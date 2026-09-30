@@ -333,6 +333,7 @@ release cycles, when no pre-release is newer than the latest release, the build 
 ./gradlew check                                                        # everything
 ./gradlew test --tests "org.elixir_lang.psi.operation.PrefixTest"      # a single test
 ./gradlew test --tests "org.elixir_lang.parser_definition.*"           # just the parser suite
+./gradlew testFullMatrix                                               # the code intelligence matrix
 ```
 
 `test` runs on the JUnit Platform, with the JUnit 3 and 4 tests going through the Vintage engine, and
@@ -395,6 +396,10 @@ command line stays on Gradle's JVM):
 
 A new committed golden compares through `org.elixir_lang.golden.CommittedGolden.assertMatches`, which on CI also
 writes its diff to the job summary.
+
+`CodeIntelligenceMatrixTest` takes minutes, so it is a JUnit 5 (Jupiter) suite that only `testFullMatrix` runs:
+`test` (and so `check`) excludes it by name and never finds it, even under `--tests`. It needs neither the quoter
+nor an Elixir SDK. Its results are in `build/test-results/testFullMatrix/`.
 
 `test` builds and starts the Elixir quoter daemon, because the parser tests
 (`org.elixir_lang.parser_definition.*`) quote source through it and compare the result against the
@@ -556,6 +561,10 @@ not reused either. Qodana's runs on `main` are not affected. A nightly run runs 
 `main` is the same as at the last nightly run that got past that job, however that run ended. A run started by hand
 compares with the last successful run instead.
 
+None of those legs runs the code intelligence matrix: its answers depend on the IDEA version alone, so each
+declared IDEA version gets one more leg, `matrix, IDEA <version>`, that runs only the matrix. Those legs
+are informational and run on every event.
+
 Two scripts in `.github/scripts` read that file, so you can see what a change to it produces without
 pushing:
 
@@ -628,7 +637,7 @@ runner still fail the job.
 
 Each leg is named after the axis its group varies, so the part that distinguishes it survives the
 checks list's truncation: `test (IDEA 2026.2.2)`, `test (1.19.5+28.4)` (Elixir + OTP),
-`test (Win25, IDEA 2026.1.5)`. The same name is used for the leg's `Test Results (...)` check, so a
+`test (Win25, IDEA 2026.1.5)`, `test (matrix, IDEA 2026.1.5)`. The same name is used for the leg's `Test Results (...)` check, so a
 row in one list maps to the other without translating.
 
 A leg that stopped **before its tests ran** says so in the name:
