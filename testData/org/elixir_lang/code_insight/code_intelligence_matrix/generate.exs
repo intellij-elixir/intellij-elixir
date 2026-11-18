@@ -439,8 +439,8 @@ defmodule Matrix do
   # `Queue` declares `snoc/2`; its `List` impl has a same-named `defp snoc/3` and its `Tuple` impl an undeclared `def
   # snoc/1`, neither of which the protocol dispatches to. `Stack` has the callback `push/2`; `ListStack` implements it
   # with a head whose default also covers `push/1`.
-  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility"]
-  @impl_names [:snoc, :push, :make_name, :overridden, :shown]
+  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote"]
+  @impl_names [:snoc, :push, :make_name, :overridden, :shown, :helper, :f]
 
   # The impl world's callback reached the other way a module takes one: a `use`d module's quote holds the `@behaviour`
   # and the implementing `def`, which belong to the module that `use`s it. A call is of the callback's family, as is the
@@ -609,6 +609,89 @@ defmodule Matrix do
     "      Src.Impl.Impl.ListStack.push([]) # @push_default_call",
     "    ]",
     "  end",
+    "end"
+  ]
+
+  # `__MODULE__` in a quote names the module the quote runs in, and `unquote(__MODULE__)` the module that wrote it. A call is of
+  # the function of the module the language says: `unquote(__MODULE__).helper(1)` and a bare `f()` after `import
+  # unquote(__MODULE__)` of `Lib`; `__MODULE__.helper(1)` of the module that calls the macro, whose own `helper/1` it is.
+  # `never_expanded`'s `use __MODULE__` is rejected where the quote is injected, so its quote is never injected.
+  @impl_module_quote_lines [
+    "defmodule Src.Impl.ImplModuleQuote.Lib do",
+    "  def f(), do: 1 # @lib_f",
+    "  def helper(x), do: x # @lib_helper",
+    "",
+    "  defmacro in_macro() do",
+    "    quote do",
+    "      def macro_call(), do: unquote(__MODULE__).helper(1) # @macro_call",
+    "    end",
+    "  end",
+    "",
+    "  defmacro in_inner() do",
+    "    quote do",
+    "      defmodule Inner do",
+    "        def inner_call(), do: unquote(__MODULE__).helper(1) # @inner_call",
+    "      end",
+    "    end",
+    "  end",
+    "",
+    "  defmacro bare() do",
+    "    quote do",
+    "      def bare_call(), do: __MODULE__.helper(1) # @bare_call",
+    "    end",
+    "  end",
+    "",
+    "  defmacro delegating() do",
+    "    quote do",
+    "      defdelegate helper(x), to: unquote(__MODULE__) # @delegate_head",
+    "    end",
+    "  end",
+    "",
+    "  defmacro __using__(_) do",
+    "    quote do",
+    "      import unquote(__MODULE__)",
+    "      alias __MODULE__",
+    "",
+    "      def using_call(), do: unquote(__MODULE__).helper(1) # @using_call",
+    "      def import_call(), do: f() # @import_call",
+    "      def alias_call(), do: Src.Impl.ImplModuleQuote.Lib.f() # @alias_call",
+    "    end",
+    "  end",
+    "",
+    "  defmacro never_expanded() do",
+    "    quote do",
+    "      use __MODULE__",
+    "",
+    "      def use_call(), do: f() # @use_call",
+    "    end",
+    "  end",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplModuleQuote.UserMacro do",
+    "  require Src.Impl.ImplModuleQuote.Lib",
+    "",
+    "  Src.Impl.ImplModuleQuote.Lib.in_macro()",
+    "  Src.Impl.ImplModuleQuote.Lib.in_inner()",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplModuleQuote.UserBare do",
+    "  require Src.Impl.ImplModuleQuote.Lib",
+    "",
+    "  def helper(x), do: x # @user_helper",
+    "",
+    "  Src.Impl.ImplModuleQuote.Lib.bare()",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplModuleQuote.UserDelegate do",
+    "  require Src.Impl.ImplModuleQuote.Lib",
+    "",
+    "  Src.Impl.ImplModuleQuote.Lib.delegating()",
+    "",
+    "  def delegate_call(), do: helper(1) # @delegate_call",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplModuleQuote.UserUsing do",
+    "  use Src.Impl.ImplModuleQuote.Lib",
     "end"
   ]
 
@@ -1686,6 +1769,7 @@ defmodule Matrix do
   defp impl_lines("impl_name_call"), do: @impl_name_call_lines
   defp impl_lines("impl_overridable"), do: @impl_overridable_lines
   defp impl_lines("impl_visibility"), do: @impl_visibility_lines
+  defp impl_lines("impl_module_quote"), do: @impl_module_quote_lines
 
   defp impl_scenario(backing, form, world) do
     [prefix] = module_names(backing, form, world, 1)
@@ -1697,10 +1781,10 @@ defmodule Matrix do
     diagnostics = variable_compile!(source, path)
     if diagnostics != [], do: raise("#{path} compiled with diagnostics: #{inspect(diagnostics)}")
 
-    {_ast, %{heads: heads, calls: calls, uses: uses}} =
+    {_ast, %{heads: heads, calls: calls, uses: uses, macro_calls: macro_calls}} =
       source
       |> Code.string_to_quoted!(columns: true, emit_warnings: false)
-      |> Macro.traverse(%{stack: [], aliases: [], heads: [], calls: [], uses: [], quoting: 0}, &impl_enter/2, &impl_leave/2)
+      |> Macro.traverse(%{stack: [], aliases: [], heads: [], calls: [], uses: [], quoting: 0, quoter: nil, macro: nil, macro_calls: [], self_import: false}, &impl_enter/2, &impl_leave/2)
 
     lines = Enum.with_index(String.split(source, "\n"), 1)
     pattern = ~r/\b(?:#{Enum.join(@impl_names, "|")})(?=\()/
@@ -1726,8 +1810,14 @@ defmodule Matrix do
     # A head written in a `quote` belongs to the module that `use`s the quoting one.
     heads =
       Enum.map(heads, fn
-        %{injected: true, module: injector} = head -> %{head | module: Enum.find_value(uses, fn {used, user} -> used == injector && user end)}
+        %{injected: true, module: injector, via: via} = head -> %{head | module: impl_caller(via, injector, uses, macro_calls)}
         head -> head
+      end)
+
+    calls =
+      Enum.map(calls, fn
+        %{module: {:caller, quoter, macro}} = call -> %{call | module: impl_caller({quoter, macro}, quoter, uses, macro_calls)}
+        call -> call
       end)
 
     head_at = Map.new(heads, &{{&1.line, &1.column}, &1})
@@ -1839,7 +1929,12 @@ defmodule Matrix do
 
   defp impl_enter({:quote, _, _} = node, state), do: {node, %{state | quoting: state.quoting + 1}}
 
-  defp impl_enter({definer, _, [head | _]} = node, state) when definer in [:def, :defp] do
+  defp impl_enter({:defmacro, _, [{name, _, _} | _]} = node, %{stack: [quoter | _]} = state),
+    do: {node, %{state | macro: name, quoter: quoter, self_import: false}}
+
+  defp impl_enter({:import, _, [{:unquote, _, [{:__MODULE__, _, _}]} | _]} = node, state), do: {node, %{state | self_import: true}}
+
+  defp impl_enter({definer, _, [head | _]} = node, state) when definer in [:def, :defp, :defdelegate] do
     {name, meta, args} =
       case head do
         {:when, _, [inner | _]} -> inner
@@ -1855,10 +1950,24 @@ defmodule Matrix do
   defp impl_enter({{:., _, [{:__aliases__, _, parts}, name]}, meta, args} = node, state) when name in @impl_names and is_list(args),
     do: {node, impl_call(state, impl_resolve(state, parts), name, meta, args)}
 
+  # In a quote, `unquote(__MODULE__)` is the module that wrote the macro; a bare `__MODULE__` is the module that calls it.
+  defp impl_enter({{:., _, [{:unquote, _, [{:__MODULE__, _, _}]}, name]}, meta, args} = node, %{macro: macro} = state) when name in @impl_names and is_list(args) and macro != nil,
+    do: {node, impl_call(state, state.quoter, name, meta, args)}
+
+  defp impl_enter({{:., _, [{:__MODULE__, _, _}, name]}, meta, args} = node, %{macro: macro, quoting: quoting} = state) when name in @impl_names and is_list(args) and macro != nil and quoting > 0,
+    do: {node, impl_call(state, {:caller, state.quoter, macro}, name, meta, args)}
+
+  # A module's call of a macro, whose quote lands in that module.
+  defp impl_enter({{:., _, [{:__aliases__, _, parts}, name]}, _, args} = node, %{quoting: 0, stack: [caller | _]} = state) when is_atom(name) and is_list(args),
+    do: {node, %{state | macro_calls: [{Module.concat(parts), name, caller} | state.macro_calls]}}
+
   defp impl_enter({name, meta, args} = node, state) when name in @impl_names and is_list(args) do
-    if Enum.any?(state.heads, &(&1.line == meta[:line] and &1.column == meta[:column])),
-      do: {node, state},
-      else: {node, impl_call(state, hd(state.stack), name, meta, args)}
+    cond do
+      Enum.any?(state.heads, &(&1.line == meta[:line] and &1.column == meta[:column])) -> {node, state}
+      # A bare call in a macro's quote is of what the quote imported; with no import of the quoting module, of nothing.
+      state.macro != nil and state.quoting > 0 -> {node, impl_call(state, if(state.self_import, do: state.quoter, else: nil), name, meta, args)}
+      true -> {node, impl_call(state, hd(state.stack), name, meta, args)}
+    end
   end
 
   defp impl_enter(node, state), do: {node, state}
@@ -1871,10 +1980,19 @@ defmodule Matrix do
     end
   end
 
+  # The module a quote lands in: the one that `use`s the quoting module, or the one that calls the macro that holds it.
+  defp impl_caller({_, macro}, quoter, uses, _macro_calls) when macro in [nil, :__using__],
+    do: Enum.find_value(uses, fn {used, user} -> used == quoter && user end)
+
+  defp impl_caller({_, macro}, quoter, _uses, macro_calls),
+    do: Enum.find_value(macro_calls, fn {module, name, caller} -> module == quoter and name == macro and caller end)
+
   defp impl_leave({kind, _, [{:__aliases__, _, _} | _]} = node, %{stack: [_ | rest]} = state) when kind in [:defmodule, :defprotocol, :defimpl],
     do: {node, %{state | stack: rest}}
 
   defp impl_leave({:quote, _, _} = node, state), do: {node, %{state | quoting: state.quoting - 1}}
+
+  defp impl_leave({:defmacro, _, _} = node, state), do: {node, %{state | macro: nil, self_import: false}}
 
   defp impl_leave(node, state), do: {node, state}
 
@@ -1882,7 +2000,7 @@ defmodule Matrix do
   defp impl_head(state, name, meta, args, declares) when name in @impl_names and is_list(args) do
     last = length(args)
     first = last - Enum.count(args, &match?({:\\, _, _}, &1))
-    head = %{module: hd(state.stack), name: name, line: meta[:line], column: meta[:column], first: first, last: last, declares: declares, injected: state.quoting > 0, parameters: Enum.map_join(args, ", ", &Macro.to_string/1)}
+    head = %{module: hd(state.stack), name: name, line: meta[:line], column: meta[:column], first: first, last: last, declares: declares, injected: state.quoting > 0, via: {state.quoter, state.macro}, parameters: Enum.map_join(args, ", ", &Macro.to_string/1)}
     %{state | heads: [head | state.heads]}
   end
 
@@ -1898,6 +2016,8 @@ defmodule Matrix do
   end
 
   # What the language says the function is: the callback a module itself declares or lists in `@behaviour`, else its own.
+  defp impl_family({nil, name, arity}), do: "unbound.#{name}/#{arity}"
+
   defp impl_family({module, name, arity}) do
     behaviours = for {:behaviour, list} <- module.module_info(:attributes), behaviour <- list, do: behaviour
     declares? = fn candidate -> function_exported?(candidate, :behaviour_info, 1) and {name, arity} in candidate.behaviour_info(:callbacks) end
