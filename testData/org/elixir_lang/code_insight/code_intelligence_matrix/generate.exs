@@ -492,8 +492,8 @@ defmodule Matrix do
     "end"
   ]
   # `defoverridable` of one arity of a defaults head: `overridden/1` stays the head's own generated clause, which the new
-  # `overridden/2` does not replace, so a call at arity 1 is of the head alone and a call at arity 2 is of the head and its
-  # redefinition.
+  # `overridden/2` does not replace, so a call at arity 1 is of the head alone and a call at arity 2 is of the redefinition
+  # alone.
   @impl_overridable_lines [
     "defmodule Src.Impl.ImplOverridable.Subject do",
     "  def overridden(a, b \\\\ 1), do: {:head, a, b} # @head",
@@ -1812,12 +1812,12 @@ defmodule Matrix do
     %{"shows" => Enum.map(shown, signature), "hides" => Enum.map(hidden, signature)}
   end
 
-  # A redefinition replaces only the arity it is written at, so a call is of every head whose arities cover the call's,
-  # and Parameter Info shows the first such head's parameters.
+  # A redefinition replaces only the arity it is written at: a call at that arity is of the redefinition alone, and a call
+  # at an arity it does not replace stays the head's. Parameter Info shows the first covering head's parameters.
   defp overridable_answers(site, bound) do
     covering = for other <- bound, other.role != :call, other.name == site.name, other.first <= site.arity, site.arity <= other.last, do: other
 
-    %{"declarations" => Enum.map(covering, & &1.id), "signatures" => [hd(covering).parameters]}
+    %{"declarations" => [List.last(covering).id], "signatures" => [hd(covering).parameters]}
   end
 
   defp impl_enter({kind, _, [{:__aliases__, _, parts} | _]} = node, %{stack: []} = state) when kind in [:defmodule, :defprotocol],
