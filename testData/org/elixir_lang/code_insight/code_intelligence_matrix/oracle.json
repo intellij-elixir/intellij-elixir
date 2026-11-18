@@ -490112,7 +490112,6 @@
           "id": "two_call",
           "impl": {
             "declarations": [
-              "head",
               "redefinition"
             ],
             "family": "Src.Impl.ImplOverridable.Subject.overridden/2",
