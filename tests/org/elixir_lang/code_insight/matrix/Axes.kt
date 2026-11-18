@@ -328,6 +328,17 @@ object Crossing {
             scenario.world == "impl_visibility" ->
                 if (site.impl!!.role == "call" && feature == Feature.QUICK_DOCUMENTATION) Applicability.Applicable
                 else Applicability.NotApplicable("an arity of mixed visibility is asked only where Quick Documentation at a call lists the arities")
+            scenario.world == "impl_module_quote" -> when {
+                site.impl!!.role != "call" && feature != Feature.FIND_USAGES && feature != Feature.RENAME ->
+                    Applicability.NotApplicable("a name is asked where a call lands, the calls of its family, rename, and that nothing is said of a call")
+                site.impl.family.startsWith("unbound.") && feature != Feature.GO_TO_DECLARATION ->
+                    Applicability.NotApplicable("a call the compiler never sees binds to nothing, so only where it lands is asked")
+                feature in setOf(Feature.GO_TO_DECLARATION, Feature.FIND_USAGES, Feature.RENAME) ->
+                    if (feature == Feature.GO_TO_DECLARATION && site.impl.role != "call") Applicability.NotApplicable("Ctrl+Click on a declaration is Show Usages, asked as findUsages")
+                    else Applicability.Applicable
+                feature == Feature.DIAGNOSTIC && site.impl.role == "call" -> Applicability.Applicable
+                else -> Applicability.NotApplicable("a name is asked where a call lands, the calls of its family, rename, and that nothing is said of a call")
+            }
             feature != Feature.GO_TO_DECLARATION && feature != Feature.FIND_USAGES && feature != Feature.RENAME ->
                 Applicability.NotApplicable("a protocol or behaviour function is asked only where a call lands, which calls share its family, and rename")
             feature == Feature.GO_TO_DECLARATION && site.impl!!.role != "call" ->

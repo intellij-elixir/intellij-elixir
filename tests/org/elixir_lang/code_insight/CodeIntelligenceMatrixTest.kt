@@ -1059,6 +1059,10 @@ private class Group(val scenario: Scenario) {
             Feature.GO_TO_DECLARATION -> checkImplGoToDeclaration()
             Feature.FIND_USAGES -> checkImplFindUsages()
             Feature.RENAME -> checkImplRename()
+            Feature.DIAGNOSTIC -> {
+                openAt(place)
+                assertEquals("The editor complains about ${place.id}, which the compiler accepts", emptyList<String>(), inspectionDescriptionsAtCaret())
+            }
             Feature.PARAMETER_INFO -> {
                 openAt(place)
                 moveIntoArguments()
