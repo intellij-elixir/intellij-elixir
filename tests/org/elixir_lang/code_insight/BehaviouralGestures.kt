@@ -47,6 +47,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiUtilBase
 import com.intellij.testFramework.AutoPopupParameterInfoTestUtil
@@ -667,6 +668,30 @@ fun CodeInsightTestFixture.everyTargetPsiUsagesAtCaret(project: Project): List<P
                 .distinctBy { Triple(it.file, it.range, it.declaration) }
         }).executeSynchronously()
     }
+}
+
+/**
+ * Highlight Usages in File from every search target at the caret: the same query as Find Usages, over the caret file
+ * alone. Returns the file as well, so a usage in another file, or past the end of this one, can be told from the rest.
+ */
+@Suppress("UnstableApiUsage")
+fun CodeInsightTestFixture.everyTargetPsiUsagesInFileAtCaret(project: Project): Pair<PsiFile, List<PsiUsage>> {
+    PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+    val targetFile = symbolResolutionFile(project)
+    val offset = caretOffset
+    val allOptions = AllSearchOptions(
+        UsageOptions.createOptions(LocalSearchScope(targetFile)),
+        textSearch = false
+    )
+    val usages = onPooledThread {
+        ReadAction.nonBlocking(Callable {
+            searchTargets(targetFile, offset)
+                .flatMap { target -> buildQuery(project, target, allOptions).findAll().filterIsInstance<PsiUsage>() }
+                .distinctBy { Triple(it.file, it.range, it.declaration) }
+        }).executeSynchronously()
+    }
+
+    return targetFile to usages
 }
 
 /** Number of Find Usages results at the caret that are *not* the declaration itself. */

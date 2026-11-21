@@ -38,6 +38,7 @@ enum class Backing(
 enum class Feature(val testName: String, val edits: Boolean = false) {
     GO_TO_DECLARATION("goToDeclaration"),
     FIND_USAGES("findUsages"),
+    HIGHLIGHT_USAGES_IN_FILE("highlightUsagesInFile"),
     LABEL("label"),
     DESCRIPTION("description"),
     QUICK_DOCUMENTATION("quickDocumentation"),
@@ -211,6 +212,7 @@ object Crossing {
         val backing = Backing.of(scenario)
 
         return when {
+            feature == Feature.HIGHLIGHT_USAGES_IN_FILE -> applicability(scenario, Feature.FIND_USAGES, place)
             scenario.attribute -> attributeApplicability(scenario, feature, place)
             scenario.variable -> variableApplicability(scenario, feature, place)
             scenario.impl -> implApplicability(scenario, feature, place)

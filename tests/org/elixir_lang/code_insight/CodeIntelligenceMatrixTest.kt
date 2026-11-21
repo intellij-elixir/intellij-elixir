@@ -316,6 +316,7 @@ private class Group(val scenario: Scenario) {
     }
 
     private fun check(feature: Feature, binding: Binding?, name: String?) {
+        if (feature == Feature.HIGHLIGHT_USAGES_IN_FILE) return checkHighlightUsagesInFile()
         if (scenario.attribute) return checkAttribute(feature, name)
         if (scenario.variable) return checkVariable(feature)
         if (scenario.impl) return checkImpl(feature)
@@ -1352,6 +1353,26 @@ private class Group(val scenario: Scenario) {
             val expected = goToDeclarationLines(binding)
             assertEquals("Go To Declaration from ${place.id} landed on the wrong heads", expected, landed)
         }
+    }
+
+    /**
+     * Highlight Usages in File marks only the caret file: no usage in another file, none past this file's end (which
+     * the editor cannot mark), and the same calls Find Usages finds there.
+     */
+    private fun checkHighlightUsagesInFile() {
+        openAt(place)
+        val (file, local) = myFixture.everyTargetPsiUsagesInFileAtCaret(project)
+        val strays = local.filter { it.file.originalFile != file.originalFile || it.range.endOffset > file.textLength }.map {
+            "${it.file.name}:${it.range.startOffset}-${it.range.endOffset} (caret file ${file.name}, length ${file.textLength})"
+        }.sorted()
+
+        assertEquals("Highlight Usages in File from ${place.id} marked ranges outside the caret file", emptyList<String>(), strays)
+
+        val marked = local.filterNot { it.declaration }.map { it.range }.toSet()
+        val found = myFixture.everyTargetPsiUsagesAtCaret(project)
+            .filter { !it.declaration && it.file.originalFile == file.originalFile }.map { it.range }.toSet()
+
+        assertEquals("Highlight Usages in File from ${place.id} did not mark the calls Find Usages finds in the file", found, marked)
     }
 
     private fun checkFindUsages(binding: Binding?) {
