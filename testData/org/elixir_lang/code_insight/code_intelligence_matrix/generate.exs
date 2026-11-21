@@ -439,7 +439,7 @@ defmodule Matrix do
   # `Queue` declares `snoc/2`; its `List` impl has a same-named `defp snoc/3` and its `Tuple` impl an undeclared `def
   # snoc/1`, neither of which the protocol dispatches to. `Stack` has the callback `push/2`; `ListStack` implements it
   # with a head whose default also covers `push/1`.
-  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote"]
+  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote", "copies_def_macro"]
   @impl_names [:snoc, :push, :make_name, :overridden, :shown, :helper, :f]
 
   # The impl world's callback reached the other way a module takes one: a `use`d module's quote holds the `@behaviour`
@@ -1763,6 +1763,34 @@ defmodule Matrix do
   # Which of them are heads is the AST's answer, and what a call is of is the language's: a protocol function and a
   # callback are what their `@callback`s declare, so a module whose `@behaviour` lists the protocol or the behaviour
   # defines that one function there, at every arity its defaults cover. A function nothing declares is its own.
+  # Two modules of one name, one with `def f/1` and one with `defmacro f/1`, as a project holds them beside a dependency's
+  # copy. A remote call dispatches to the `def` unless its caller has `require`d the module, and then to the copy
+  # loaded last, the macro: Elixir never reads a macro into a call that did not require it. Each copy is compiled with
+  # its own caller, since a file cannot hold two modules of one name.
+  @copies_def [
+    "defmodule Src.Impl.CopiesDefMacro.Target do",
+    "  def f(a), do: {:def, a} # @def_head",
+    "end"
+  ]
+  @copies_macro [
+    "defmodule Src.Impl.CopiesDefMacro.Target do",
+    "  defmacro f(a), do: quote(do: {:macro, unquote(a)}) # @macro_head",
+    "end"
+  ]
+  @copies_plain [
+    "defmodule Src.Impl.CopiesDefMacro.Plain do",
+    "  def run, do: Src.Impl.CopiesDefMacro.Target.f(1) # @plain_call",
+    "end"
+  ]
+  @copies_required [
+    "defmodule Src.Impl.CopiesDefMacro.Required do",
+    "  require Src.Impl.CopiesDefMacro.Target",
+    "",
+    "  def run, do: Src.Impl.CopiesDefMacro.Target.f(1) # @required_call",
+    "end"
+  ]
+  @impl_copies_lines @copies_def ++ [""] ++ @copies_macro ++ [""] ++ @copies_plain ++ [""] ++ @copies_required
+
   defp impl_lines("impl"), do: @impl_lines
   defp impl_lines("impl_use"), do: @impl_use_lines
   defp impl_lines("impl_nested"), do: @impl_nested_lines
@@ -1770,6 +1798,7 @@ defmodule Matrix do
   defp impl_lines("impl_overridable"), do: @impl_overridable_lines
   defp impl_lines("impl_visibility"), do: @impl_visibility_lines
   defp impl_lines("impl_module_quote"), do: @impl_module_quote_lines
+  defp impl_lines("copies_def_macro"), do: @impl_copies_lines
 
   defp impl_scenario(backing, form, world) do
     [prefix] = module_names(backing, form, world, 1)
@@ -1778,7 +1807,7 @@ defmodule Matrix do
     File.mkdir_p!(Path.dirname(path))
     File.write!(path, source)
 
-    diagnostics = variable_compile!(source, path)
+    diagnostics = impl_compile!(world, source, path)
     if diagnostics != [], do: raise("#{path} compiled with diagnostics: #{inspect(diagnostics)}")
 
     {_ast, %{heads: heads, calls: calls, uses: uses, macro_calls: macro_calls}} =
@@ -1820,6 +1849,8 @@ defmodule Matrix do
         call -> call
       end)
 
+    {heads, calls} = if world == "copies_def_macro", do: impl_copies(heads, calls), else: {heads, calls}
+
     head_at = Map.new(heads, &{{&1.line, &1.column}, &1})
     call_at = Enum.group_by(calls, & &1.line)
 
@@ -1833,7 +1864,7 @@ defmodule Matrix do
             end
 
           head ->
-            role = if head.declares or function_exported?(head.module, :__protocol__, 1), do: :declaration, else: :head
+            role = if head.declares or (is_atom(head.module) and function_exported?(head.module, :__protocol__, 1)), do: :declaration, else: :head
             %{id: id, line: line, column: column, name: name, role: role, arity: head.last, first: head.first, last: head.last, parameters: head.parameters, key: impl_key(heads, head)}
         end
       end)
@@ -1929,8 +1960,14 @@ defmodule Matrix do
 
   defp impl_enter({:quote, _, _} = node, state), do: {node, %{state | quoting: state.quoting + 1}}
 
-  defp impl_enter({:defmacro, _, [{name, _, _} | _]} = node, %{stack: [quoter | _]} = state),
-    do: {node, %{state | macro: name, quoter: quoter, self_import: false}}
+  defp impl_enter({:defmacro, _, [{name, meta, args} | _]} = node, %{stack: [quoter | _]} = state) do
+    state = %{state | macro: name, quoter: quoter, self_import: false}
+
+    case impl_head(state, name, meta, args, false) do
+      %{heads: [head | rest]} = headed when name in @impl_names and is_list(args) -> {node, %{headed | heads: [Map.put(head, :macro, true) | rest]}}
+      _ -> {node, state}
+    end
+  end
 
   defp impl_enter({:import, _, [{:unquote, _, [{:__MODULE__, _, _}]} | _]} = node, state), do: {node, %{state | self_import: true}}
 
@@ -2007,7 +2044,7 @@ defmodule Matrix do
   defp impl_head(state, _name, _meta, _args, _declares), do: state
 
   defp impl_call(state, module, name, meta, args),
-    do: %{state | calls: [%{module: module, name: name, line: meta[:line], arity: length(args), first: length(args), last: length(args)} | state.calls]}
+    do: %{state | calls: [%{module: module, caller: List.first(state.stack), name: name, line: meta[:line], arity: length(args), first: length(args), last: length(args)} | state.calls]}
 
   # The function a head or call is of, at the largest arity the head it falls under covers.
   defp impl_key(heads, %{module: module, name: name, first: first, last: last}) do
@@ -2018,12 +2055,53 @@ defmodule Matrix do
   # What the language says the function is: the callback a module itself declares or lists in `@behaviour`, else its own.
   defp impl_family({nil, name, arity}), do: "unbound.#{name}/#{arity}"
 
+  defp impl_family({{:copy, module, kind}, name, arity}), do: "#{inspect(module)}.#{name}/#{arity} (#{kind})"
+
   defp impl_family({module, name, arity}) do
     behaviours = for {:behaviour, list} <- module.module_info(:attributes), behaviour <- list, do: behaviour
     declares? = fn candidate -> function_exported?(candidate, :behaviour_info, 1) and {name, arity} in candidate.behaviour_info(:callbacks) end
 
     "#{inspect(Enum.find([module | behaviours], module, declares?))}.#{name}/#{arity}"
   end
+
+  # Each copy of `Target` is a function of its own: a head is of the copy it is written in, a call of the one its caller
+  # reaches, which is the macro only where the caller `require`s the module.
+  defp impl_copies(heads, calls) do
+    required = Module.concat(Src.Impl.CopiesDefMacro, Required)
+    heads = Enum.map(heads, &%{&1 | module: {:copy, &1.module, if(Map.get(&1, :macro), do: :macro, else: :def)}})
+    calls = Enum.map(calls, &%{&1 | module: {:copy, &1.module, if(&1.caller == required, do: :macro, else: :def)}})
+    {heads, calls}
+  end
+
+  # Both copies compile, each with its caller, and each caller binds as the world says: the caller that did not `require`
+  # reaches only the `def`, which the macro alone cannot serve.
+  defp impl_compile!("copies_def_macro", _source, path) do
+    target = Src.Impl.CopiesDefMacro.Target
+    unit = &Enum.join(["# #{@header}" | &1], "\n") <> "\n"
+    forget = fn ->
+      :code.purge(target)
+      :code.delete(target)
+      :code.purge(target)
+    end
+
+    first = variable_compile!(unit.(@copies_def ++ [""] ++ @copies_plain), path)
+    {:def, 1} = Src.Impl.CopiesDefMacro.Plain.run()
+    forget.()
+
+    # Only a warning, at the call: it is compiled as a call of a function the module does not have.
+    case variable_compile!(unit.(@copies_macro ++ [""] ++ @copies_plain), path) do
+      [] -> raise("a caller that did not `require` the macro compiled against it without a word")
+      _ -> :ok
+    end
+
+    forget.()
+
+    second = variable_compile!(unit.(@copies_macro ++ [""] ++ @copies_required), path)
+    {:macro, 1} = Src.Impl.CopiesDefMacro.Required.run()
+    first ++ second
+  end
+
+  defp impl_compile!(_world, source, path), do: variable_compile!(source, path)
 
   defp variable_compile!(source, path) do
     # `use ExUnit.Case` raises after compiling unless the application is running.

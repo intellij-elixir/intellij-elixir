@@ -6,6 +6,12 @@
       "backing": "src",
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -259,6 +265,12 @@
       "form": "def",
       "reason": "a variable world's subject is its variable, which no other form declares",
       "world": "x_paren_definer_module"
+    },
+    {
+      "backing": "src",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
@@ -624,6 +636,12 @@
       "backing": "src",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -955,6 +973,12 @@
       "form": "defmacro",
       "reason": "only the forms that declare functions are given a `@spec`",
       "world": "x_spec_parens_space"
+    },
+    {
+      "backing": "src",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
@@ -1327,6 +1351,12 @@
       "form": "defmacrop",
       "reason": "only the forms that declare functions are given a `@spec`",
       "world": "x_spec_parens_space"
+    },
+    {
+      "backing": "src",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
@@ -1740,6 +1770,12 @@
       "backing": "src",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -2634,6 +2670,12 @@
       "backing": "src",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -3474,6 +3516,12 @@
       "backing": "src",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -4314,6 +4362,12 @@
       "backing": "src",
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -5166,6 +5220,12 @@
       "backing": "src",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -6162,6 +6222,12 @@
       "backing": "src",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -7188,6 +7254,12 @@
       "backing": "src",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -8214,6 +8286,12 @@
       "backing": "src",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -9240,6 +9318,12 @@
       "backing": "src",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -10261,6 +10345,12 @@
       "form": "defdelegate_list_lines",
       "reason": "how the options are spelled asks nothing w1 does not",
       "world": "x_with"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
@@ -11298,6 +11388,12 @@
       "backing": "src",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -12330,6 +12426,12 @@
       "backing": "src",
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -13351,6 +13453,12 @@
       "form": "defdelegate_doc",
       "reason": "a delegate's own `@doc` asks nothing w1 does not",
       "world": "x_with"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
@@ -14262,6 +14370,12 @@
       "backing": "src",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -15258,6 +15372,12 @@
       "backing": "src",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -16249,6 +16369,12 @@
       "form": "eex_function_from_args",
       "reason": "reading the kind or the arguments from an attribute is w1's question; a wrapper does not change it",
       "world": "x_with"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
@@ -17172,6 +17298,12 @@
       "backing": "src",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -18163,6 +18295,12 @@
       "form": "eex_function_from_open_tail",
       "reason": "reading the kind or the arguments from an attribute is w1's question; a wrapper does not change it",
       "world": "x_with"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
@@ -19074,6 +19212,12 @@
       "backing": "src",
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -20107,6 +20251,12 @@
       "form": "defexception",
       "reason": "defexception declares `exception/1` and `message/1`, which is x_exception",
       "world": "x_with"
+    },
+    {
+      "backing": "src",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
@@ -21144,6 +21294,12 @@
       "backing": "src",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "src",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -22099,6 +22255,12 @@
       "form": "attribute",
       "reason": "the attribute form's subject is a module attribute, which only the attribute worlds write and read",
       "world": "x_with"
+    },
+    {
+      "backing": "src",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
@@ -24043,6 +24205,12 @@
       "form": "impl",
       "reason": "the impl form's subject is a protocol or behaviour function, which only the impl world declares and calls",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_dbgi",
@@ -24967,6 +25135,12 @@
       "form": "def",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_dbgi",
@@ -25908,6 +26082,12 @@
       "backing": "ex_dbgi",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -26827,6 +27007,12 @@
       "form": "defmacro",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_dbgi",
@@ -27871,6 +28057,12 @@
       "form": "defmacrop",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_dbgi",
@@ -28830,6 +29022,12 @@
       "backing": "ex_dbgi",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -29869,6 +30067,12 @@
       "form": "defguardp",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_dbgi",
@@ -30810,6 +31014,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -31849,6 +32059,12 @@
       "form": "defdelegate_compiled",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_dbgi",
@@ -32802,6 +33018,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -33816,6 +34038,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -34860,6 +35088,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -35904,6 +36138,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -36948,6 +37188,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -37992,6 +38238,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -39036,6 +39288,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -40080,6 +40338,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -41119,6 +41383,12 @@
       "form": "defdelegate_doc",
       "reason": "compiled, a delegate's own doc is an ordinary one in its Docs chunk; whether it outranks the target is the source's question",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_dbgi",
@@ -42126,6 +42396,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -43128,6 +43404,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -44130,6 +44412,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -45132,6 +45420,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -46134,6 +46428,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -47131,6 +47431,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_dbgi",
@@ -48169,6 +48475,12 @@
       "form": "defexception",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_dbgi",
@@ -49212,6 +49524,12 @@
       "backing": "ex_dbgi",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -50256,6 +50574,12 @@
       "backing": "ex_dbgi",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -51300,6 +51624,12 @@
       "backing": "ex_dbgi",
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl"
     },
     {
@@ -52339,6 +52669,12 @@
       "form": "impl",
       "reason": "the impl form's subject is a protocol or behaviour function, which only the impl world declares and calls",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_docs",
@@ -53287,6 +53623,12 @@
       "form": "def",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_docs",
@@ -54252,6 +54594,12 @@
       "backing": "ex_docs",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -55195,6 +55543,12 @@
       "form": "defmacro",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_docs",
@@ -56239,6 +56593,12 @@
       "form": "defmacrop",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_docs",
@@ -57216,6 +57576,12 @@
       "backing": "ex_docs",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -58255,6 +58621,12 @@
       "form": "defguardp",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_docs",
@@ -59196,6 +59568,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -60235,6 +60613,12 @@
       "form": "defdelegate_compiled",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_docs",
@@ -61188,6 +61572,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -62202,6 +62592,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -63246,6 +63642,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -64290,6 +64692,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -65334,6 +65742,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -66378,6 +66792,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -67422,6 +67842,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -68466,6 +68892,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -69505,6 +69937,12 @@
       "form": "defdelegate_doc",
       "reason": "compiled, a delegate's own doc is an ordinary one in its Docs chunk; whether it outranks the target is the source's question",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_docs",
@@ -70512,6 +70950,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -71514,6 +71958,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -72516,6 +72966,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -73518,6 +73974,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -74520,6 +74982,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -75517,6 +75985,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_docs",
@@ -76555,6 +77029,12 @@
       "form": "defexception",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_docs",
@@ -77598,6 +78078,12 @@
       "backing": "ex_docs",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -78642,6 +79128,12 @@
       "backing": "ex_docs",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -79686,6 +80178,12 @@
       "backing": "ex_docs",
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl"
     },
     {
@@ -80725,6 +81223,12 @@
       "form": "impl",
       "reason": "the impl form's subject is a protocol or behaviour function, which only the impl world declares and calls",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_gen",
@@ -81673,6 +82177,12 @@
       "form": "def",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_gen",
@@ -82638,6 +83148,12 @@
       "backing": "ex_gen",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -83581,6 +84097,12 @@
       "form": "defmacro",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_gen",
@@ -84625,6 +85147,12 @@
       "form": "defmacrop",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_gen",
@@ -85602,6 +86130,12 @@
       "backing": "ex_gen",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -86641,6 +87175,12 @@
       "form": "defguardp",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_gen",
@@ -87582,6 +88122,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -88621,6 +89167,12 @@
       "form": "defdelegate_compiled",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_gen",
@@ -89574,6 +90126,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -90588,6 +91146,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -91632,6 +92196,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -92676,6 +93246,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -93720,6 +94296,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -94764,6 +95346,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -95808,6 +96396,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -96852,6 +97446,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -97891,6 +98491,12 @@
       "form": "defdelegate_doc",
       "reason": "compiled, a delegate's own doc is an ordinary one in its Docs chunk; whether it outranks the target is the source's question",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_gen",
@@ -98898,6 +99504,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -99900,6 +100512,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -100902,6 +101520,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -101904,6 +102528,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -102906,6 +103536,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -103903,6 +104539,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_gen",
@@ -104941,6 +105583,12 @@
       "form": "defexception",
       "reason": "compiled, the definition is an ordinary one; only its source is written differently",
       "world": "x_with"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "ex_gen",
@@ -105984,6 +106632,12 @@
       "backing": "ex_gen",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -107028,6 +107682,12 @@
       "backing": "ex_gen",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -108072,6 +108732,12 @@
       "backing": "ex_gen",
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl"
     },
     {
@@ -109111,6 +109777,12 @@
       "form": "impl",
       "reason": "the impl form's subject is a protocol or behaviour function, which only the impl world declares and calls",
       "world": "x_with"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "erl_abst",
@@ -110082,6 +110754,12 @@
       "backing": "erl_abst",
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -111060,6 +111738,12 @@
       "backing": "erl_abst",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -112104,6 +112788,12 @@
       "backing": "erl_abst",
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -113148,6 +113838,12 @@
       "backing": "erl_abst",
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -114192,6 +114888,12 @@
       "backing": "erl_abst",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -115236,6 +115938,12 @@
       "backing": "erl_abst",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -116280,6 +116988,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -117324,6 +118038,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -118368,6 +119088,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -119412,6 +120138,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -120456,6 +121188,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -121500,6 +122238,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -122544,6 +123288,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -123588,6 +124338,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -124632,6 +125388,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -125676,6 +126438,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -126720,6 +127488,12 @@
       "backing": "erl_abst",
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -127764,6 +128538,12 @@
       "backing": "erl_abst",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -128808,6 +129588,12 @@
       "backing": "erl_abst",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -129852,6 +130638,12 @@
       "backing": "erl_abst",
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -130896,6 +131688,12 @@
       "backing": "erl_abst",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -131940,6 +132738,12 @@
       "backing": "erl_abst",
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -132984,6 +133788,12 @@
       "backing": "erl_abst",
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -134028,6 +134838,12 @@
       "backing": "erl_abst",
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -135067,6 +135883,12 @@
       "form": "generator_embed",
       "reason": "Erlang has only functions",
       "world": "x_with"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "erl_abst",
@@ -136111,6 +136933,12 @@
       "form": "attribute",
       "reason": "the attribute form's subject is a module attribute, which only the attribute worlds write and read",
       "world": "x_with"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "erl_abst",
@@ -137160,6 +137988,12 @@
       "backing": "erl_abst",
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl"
     },
     {
@@ -138204,6 +139038,12 @@
       "backing": "erl_gen",
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -139237,6 +140077,12 @@
       "form": "def",
       "reason": "erl_gen runs the same decompiler as ex_gen; one scenario is kept only to pin that fallback",
       "world": "x_with"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "erl_gen",
@@ -140286,6 +141132,12 @@
       "backing": "erl_gen",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -141330,6 +142182,12 @@
       "backing": "erl_gen",
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -142374,6 +143232,12 @@
       "backing": "erl_gen",
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -143418,6 +144282,12 @@
       "backing": "erl_gen",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -144462,6 +145332,12 @@
       "backing": "erl_gen",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -145506,6 +146382,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -146550,6 +147432,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -147594,6 +148482,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -148638,6 +149532,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -149682,6 +150582,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -150726,6 +151632,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -151770,6 +152682,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -152814,6 +153732,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -153858,6 +154782,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -154902,6 +155832,12 @@
       "backing": "erl_gen",
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -155946,6 +156882,12 @@
       "backing": "erl_gen",
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -156990,6 +157932,12 @@
       "backing": "erl_gen",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -158034,6 +158982,12 @@
       "backing": "erl_gen",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -159078,6 +160032,12 @@
       "backing": "erl_gen",
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -160122,6 +161082,12 @@
       "backing": "erl_gen",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -161166,6 +162132,12 @@
       "backing": "erl_gen",
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -162210,6 +163182,12 @@
       "backing": "erl_gen",
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -163254,6 +164232,12 @@
       "backing": "erl_gen",
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -164293,6 +165277,12 @@
       "form": "generator_embed",
       "reason": "erl_gen runs the same decompiler as ex_gen; one scenario is kept only to pin that fallback",
       "world": "x_with"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
     },
     {
       "backing": "erl_gen",
@@ -165342,6 +166332,12 @@
       "backing": "erl_gen",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "copies_def_macro"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
     },
     {
@@ -166381,6 +167377,12 @@
       "form": "variable",
       "reason": "the variable form's subject is a variable, which only the variable worlds bind and read",
       "world": "x_with"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "copies_def_macro"
     },
     {
       "backing": "erl_gen",
@@ -490497,6 +491499,95 @@
         }
       ],
       "world": "x_paren_definer_module"
+    },
+    {
+      "backing": "src",
+      "brokenCallers": [],
+      "caller": "lib/src/src.impl.copies_def_macro.ex",
+      "form": "impl",
+      "importCallers": [],
+      "modules": [
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Impl.CopiesDefMacro.Caller",
+          "source": "lib/src/src.impl.copies_def_macro.ex",
+          "spec": "lib/src/src.impl.copies_def_macro.ex"
+        }
+      ],
+      "sites": [
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 7,
+          "file": "lib/src/src.impl.copies_def_macro.ex",
+          "id": "def_head",
+          "impl": {
+            "declarations": [
+              "def_head"
+            ],
+            "family": "Src.Impl.CopiesDefMacro.Target.f/1 (def)",
+            "role": "head"
+          },
+          "line": 3,
+          "name": "f"
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 12,
+          "file": "lib/src/src.impl.copies_def_macro.ex",
+          "id": "macro_head",
+          "impl": {
+            "declarations": [
+              "macro_head"
+            ],
+            "family": "Src.Impl.CopiesDefMacro.Target.f/1 (macro)",
+            "role": "head"
+          },
+          "line": 7,
+          "name": "f"
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "file": "lib/src/src.impl.copies_def_macro.ex",
+          "id": "plain_call",
+          "impl": {
+            "declarations": [
+              "def_head"
+            ],
+            "family": "Src.Impl.CopiesDefMacro.Target.f/1 (def)",
+            "role": "call"
+          },
+          "line": 11,
+          "name": "f"
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "file": "lib/src/src.impl.copies_def_macro.ex",
+          "id": "required_call",
+          "impl": {
+            "declarations": [
+              "macro_head"
+            ],
+            "family": "Src.Impl.CopiesDefMacro.Target.f/1 (macro)",
+            "role": "call"
+          },
+          "line": 17,
+          "name": "f"
+        }
+      ],
+      "world": "copies_def_macro"
     },
     {
       "backing": "src",
