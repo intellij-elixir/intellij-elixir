@@ -1104,7 +1104,8 @@ private class Group(val scenario: Scenario) {
         val found = myFixture.everyTargetPsiUsagesAtCaret(project).filterNot { it.declaration }.map { usage ->
             siteIdAt(usage.file, usage.range.startOffset)
         }.distinct().sorted()
-        val expected = scenario.sites.filter { it.impl!!.role == "call" && it.impl.family == family }.map { it.id }.sorted()
+        // A delegation without `as:` is a use of the function it delegates to.
+        val expected = scenario.sites.filter { (it.impl!!.role == "call" && it.impl.family == family) || it.impl.delegatesTo == family }.map { it.id }.sorted()
 
         assertEquals("Find Usages from ${place.id} found the wrong calls from $targets search targets at the caret", expected, found)
     }
@@ -1115,7 +1116,12 @@ private class Group(val scenario: Scenario) {
         val site = siteOrNull()!!
         val family = site.impl!!.family
         val newName = "renamed_${site.name}"
-        val positions = scenario.sites.filter { it.impl!!.family == family }.map { it.file to (it.line to it.column) }
+        // One rename covers a delegation without `as:` and the function it delegates to.
+        val families = mutableSetOf(family).also { set ->
+            site.impl.delegatesTo?.let(set::add)
+            scenario.sites.filter { it.impl!!.delegatesTo in set }.forEach { set += it.impl!!.family }
+        }
+        val positions = scenario.sites.filter { it.impl!!.family in families }.map { it.file to (it.line to it.column) }
         val targets = myFixture.renameTargetsAtCaret()
         rename(
             singleRenameTarget(targets),
