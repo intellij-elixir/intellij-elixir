@@ -122,6 +122,10 @@ private val ATOM_NAMED =
     setOf("apply", "apply_quoted", "apply_module_quoted", "mfa_quoted", "mfa_module_quoted", "apply_1", "mfa_1") + NOT_FUNCTION_ATOMS
 
 /** The sites with no argument list of their own: a capture, `apply`'s atom and a non-call. */
+/** `x_exception` writes each place once for each name it declares, as `exception_apply` and `message_apply`; the shape is what follows. */
+private fun unprefixed(scenario: Scenario, id: String): String =
+    if (scenario.world == "x_exception") id.removePrefix("exception_").removePrefix("message_") else id
+
 private val NO_ARGUMENT_LIST = setOf("capture", "capture_quoted", "variable", "atom", "keyword", "capture_1") + ATOM_NAMED
 
 /** The site written without an argument list, which is a different shape in the parser. */
@@ -245,6 +249,8 @@ object Crossing {
                 Applicability.NotApplicable("Ctrl+Click on a declaration is Show Usages, asked separately")
             feature == Feature.CTRL_CLICK && place !is Place.Head ->
                 Applicability.NotApplicable("a call's Ctrl+Click is Go To Declaration, asked separately")
+            feature == Feature.PARAMETER_INFO && place is Place.Marked && unprefixed(scenario, place.id).let { it in ATOM_NAMED || it in NO_ARGUMENT_LIST } ->
+                Applicability.NotApplicable("${place.id} is written where nothing calls the function, so there is no argument list to show hints for")
             feature == Feature.PARAMETER_INFO && (place is Place.Head || place.id in NO_ARGUMENT_LIST) ->
                 Applicability.NotApplicable("${place.id} has no argument list to show hints for")
             feature == Feature.PARAMETER_INFO && writtenWithoutArguments(place.id) ->
