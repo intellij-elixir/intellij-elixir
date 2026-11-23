@@ -213,7 +213,7 @@ class VariableSite(val binding: Boolean, val declarations: List<String>, val ren
  * the parameters Parameter Info shows at a call, where its world asks; null elsewhere. [shows] and [hides] are the
  * signatures Quick Documentation at a call includes and leaves out, where its world asks.
  */
-class ImplSite(val role: String, val family: String, val declarations: List<String>, val signatures: List<String>? = null, val shows: List<String>? = null, val hides: List<String>? = null)
+class ImplSite(val role: String, val family: String, val declarations: List<String>, val delegatesTo: String? = null, val signatures: List<String>? = null, val shows: List<String>? = null, val hides: List<String>? = null)
 
 /** Whether a bare call at [this] site can reach [definition] at any of its arities: always, unless [Site.visible] says. */
 fun Site.sees(definition: Definition): Boolean =

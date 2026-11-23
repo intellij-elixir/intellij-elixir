@@ -1865,7 +1865,7 @@ defmodule Matrix do
 
           head ->
             role = if head.declares or (is_atom(head.module) and function_exported?(head.module, :__protocol__, 1)), do: :declaration, else: :head
-            %{id: id, line: line, column: column, name: name, role: role, arity: head.last, first: head.first, last: head.last, parameters: head.parameters, key: impl_key(heads, head)}
+            %{id: id, line: line, column: column, name: name, role: role, arity: head.last, first: head.first, last: head.last, parameters: head.parameters, key: impl_key(heads, head), delegates_to: head[:delegates_to] && impl_key(heads, %{head | module: head.delegates_to})}
         end
       end)
 
@@ -1884,7 +1884,8 @@ defmodule Matrix do
               %{
                 "role" => to_string(site.role),
                 "family" => impl_family(site.key),
-                "declarations" => for(other <- bound, other.role != :call, other.key == site.key, do: other.id)
+                "declarations" => for(other <- bound, other.role != :call, other.key == site.key, do: other.id),
+                "delegatesTo" => site[:delegates_to] && impl_family(site.delegates_to)
               },
               cond do
                 world == "impl_overridable" and site.role == :call -> overridable_answers(site, bound)
@@ -1971,14 +1972,23 @@ defmodule Matrix do
 
   defp impl_enter({:import, _, [{:unquote, _, [{:__MODULE__, _, _}]} | _]} = node, state), do: {node, %{state | self_import: true}}
 
-  defp impl_enter({definer, _, [head | _]} = node, state) when definer in [:def, :defp, :defdelegate] do
+  defp impl_enter({definer, _, [head | rest]} = node, state) when definer in [:def, :defp, :defdelegate] do
     {name, meta, args} =
       case head do
         {:when, _, [inner | _]} -> inner
         inner -> inner
       end
 
-    {node, impl_head(state, name, meta, args, false)}
+    state = impl_head(state, name, meta, args, false)
+
+    # A `defdelegate` without `as:` and written `to: unquote(__MODULE__)` in a quote is of the quoting module's function.
+    case {definer, rest, state.heads} do
+      {:defdelegate, [[to: {:unquote, _, [{:__MODULE__, _, _}]}]], [head | tail]} when name in @impl_names and is_list(args) ->
+        {node, %{state | heads: [Map.put(head, :delegates_to, state.quoter) | tail]}}
+
+      _ ->
+        {node, state}
+    end
   end
 
   defp impl_enter({:@, _, [{:callback, _, [{:"::", _, [{name, meta, args} | _]}]}]} = node, state),

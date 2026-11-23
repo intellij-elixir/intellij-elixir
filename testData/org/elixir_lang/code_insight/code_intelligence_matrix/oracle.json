@@ -491532,6 +491532,7 @@
             "declarations": [
               "def_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.CopiesDefMacro.Target.f/1 (def)",
             "role": "head"
           },
@@ -491548,6 +491549,7 @@
             "declarations": [
               "macro_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.CopiesDefMacro.Target.f/1 (macro)",
             "role": "head"
           },
@@ -491564,6 +491566,7 @@
             "declarations": [
               "def_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.CopiesDefMacro.Target.f/1 (def)",
             "role": "call"
           },
@@ -491580,6 +491583,7 @@
             "declarations": [
               "macro_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.CopiesDefMacro.Target.f/1 (macro)",
             "role": "call"
           },
@@ -491621,6 +491625,7 @@
             "declarations": [
               "declaration"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.snoc/2",
             "role": "declaration"
           },
@@ -491637,6 +491642,7 @@
             "declarations": [
               "list_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.snoc/2",
             "role": "head"
           },
@@ -491653,6 +491659,7 @@
             "declarations": [
               "private_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.List.snoc/3",
             "role": "call"
           },
@@ -491669,6 +491676,7 @@
             "declarations": [
               "private_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.List.snoc/3",
             "role": "head"
           },
@@ -491685,6 +491693,7 @@
             "declarations": [
               "tuple_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.snoc/2",
             "role": "head"
           },
@@ -491701,6 +491710,7 @@
             "declarations": [
               "extra_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.Tuple.snoc/1",
             "role": "head"
           },
@@ -491717,6 +491727,7 @@
             "declarations": [
               "callback"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Stack.push/2",
             "role": "declaration"
           },
@@ -491735,6 +491746,7 @@
               "push_clause_1",
               "push_clause_2"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Stack.push/2",
             "role": "head"
           },
@@ -491753,6 +491765,7 @@
               "push_clause_1",
               "push_clause_2"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Stack.push/2",
             "role": "head"
           },
@@ -491771,6 +491784,7 @@
               "push_clause_1",
               "push_clause_2"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Stack.push/2",
             "role": "head"
           },
@@ -491787,6 +491801,7 @@
             "declarations": [
               "declaration"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.snoc/2",
             "role": "call"
           },
@@ -491803,6 +491818,7 @@
             "declarations": [
               "list_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.snoc/2",
             "role": "call"
           },
@@ -491819,6 +491835,7 @@
             "declarations": [
               "tuple_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.snoc/2",
             "role": "call"
           },
@@ -491835,6 +491852,7 @@
             "declarations": [
               "extra_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.Tuple.snoc/1",
             "role": "call"
           },
@@ -491853,6 +491871,7 @@
               "push_clause_1",
               "push_clause_2"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Stack.push/2",
             "role": "call"
           },
@@ -491871,6 +491890,7 @@
               "push_clause_1",
               "push_clause_2"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.Impl.Stack.push/2",
             "role": "call"
           },
@@ -491912,6 +491932,7 @@
             "declarations": [
               "lib_f"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.Lib.f/0",
             "role": "head"
           },
@@ -491928,6 +491949,7 @@
             "declarations": [
               "lib_helper"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.Lib.helper/1",
             "role": "head"
           },
@@ -491944,6 +491966,7 @@
             "declarations": [
               "lib_helper"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.Lib.helper/1",
             "role": "call"
           },
@@ -491960,6 +491983,7 @@
             "declarations": [
               "lib_helper"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.Lib.helper/1",
             "role": "call"
           },
@@ -491976,6 +492000,7 @@
             "declarations": [
               "user_helper"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.UserBare.helper/1",
             "role": "call"
           },
@@ -491992,6 +492017,7 @@
             "declarations": [
               "delegate_head"
             ],
+            "delegatesTo": "Src.Impl.ImplModuleQuote.Lib.helper/1",
             "family": "Src.Impl.ImplModuleQuote.UserDelegate.helper/1",
             "role": "head"
           },
@@ -492008,6 +492034,7 @@
             "declarations": [
               "lib_helper"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.Lib.helper/1",
             "role": "call"
           },
@@ -492024,6 +492051,7 @@
             "declarations": [
               "lib_f"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.Lib.f/0",
             "role": "call"
           },
@@ -492040,6 +492068,7 @@
             "declarations": [
               "lib_f"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.Lib.f/0",
             "role": "call"
           },
@@ -492054,6 +492083,7 @@
           "id": "use_call",
           "impl": {
             "declarations": [],
+            "delegatesTo": null,
             "family": "unbound.f/0",
             "role": "call"
           },
@@ -492070,6 +492100,7 @@
             "declarations": [
               "user_helper"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.UserBare.helper/1",
             "role": "head"
           },
@@ -492086,6 +492117,7 @@
             "declarations": [
               "delegate_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.UserDelegate.helper/1",
             "role": "call"
           },
@@ -492127,6 +492159,7 @@
             "declarations": [
               "head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplNameCall.Names.make_name/0",
             "role": "head"
           },
@@ -492141,6 +492174,7 @@
           "id": "eex_call",
           "impl": {
             "declarations": [],
+            "delegatesTo": null,
             "family": "unbound.make_name/0",
             "role": "call"
           },
@@ -492155,6 +492189,7 @@
           "id": "embed_call",
           "impl": {
             "declarations": [],
+            "delegatesTo": null,
             "family": "unbound.make_name/0",
             "role": "call"
           },
@@ -492169,6 +492204,7 @@
           "id": "clause_call",
           "impl": {
             "declarations": [],
+            "delegatesTo": null,
             "family": "unbound.make_name/0",
             "role": "call"
           },
@@ -492210,6 +492246,7 @@
             "declarations": [
               "inner_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplNested.Outer.Inner.snoc/2",
             "role": "head"
           },
@@ -492226,6 +492263,7 @@
             "declarations": [
               "inner_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplNested.Outer.Inner.snoc/2",
             "role": "call"
           },
@@ -492242,6 +492280,7 @@
             "declarations": [
               "inner_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplNested.Outer.Inner.snoc/2",
             "role": "call"
           },
@@ -492258,6 +492297,7 @@
             "declarations": [
               "first_declaration"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplNested.First.Queue.snoc/2",
             "role": "declaration"
           },
@@ -492274,6 +492314,7 @@
             "declarations": [
               "first_declaration"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplNested.First.Queue.snoc/2",
             "role": "call"
           },
@@ -492290,6 +492331,7 @@
             "declarations": [
               "second_declaration"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplNested.Second.Queue.snoc/2",
             "role": "declaration"
           },
@@ -492306,6 +492348,7 @@
             "declarations": [
               "second_declaration"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplNested.Second.Queue.snoc/2",
             "role": "call"
           },
@@ -492322,6 +492365,7 @@
             "declarations": [
               "inner_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplNested.Outer.Inner.snoc/2",
             "role": "call"
           },
@@ -492364,6 +492408,7 @@
               "head",
               "redefinition"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplOverridable.Subject.overridden/2",
             "role": "head"
           },
@@ -492381,6 +492426,7 @@
               "head",
               "redefinition"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplOverridable.Subject.overridden/2",
             "role": "head"
           },
@@ -492397,6 +492443,7 @@
             "declarations": [
               "head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplOverridable.Subject.overridden/2",
             "role": "call",
             "signatures": [
@@ -492416,6 +492463,7 @@
             "declarations": [
               "redefinition"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplOverridable.Subject.overridden/2",
             "role": "call",
             "signatures": [
@@ -492460,6 +492508,7 @@
             "declarations": [
               "callback"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplUse.Stack.push/2",
             "role": "declaration"
           },
@@ -492476,6 +492525,7 @@
             "declarations": [
               "injected_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplUse.Stack.push/2",
             "role": "head"
           },
@@ -492492,6 +492542,7 @@
             "declarations": [
               "injected_head"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplUse.Stack.push/2",
             "role": "call"
           },
@@ -492533,6 +492584,7 @@
             "declarations": [
               "public"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplVisibility.Subject.shown/1",
             "role": "head"
           },
@@ -492549,6 +492601,7 @@
             "declarations": [
               "private"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplVisibility.Subject.shown/2",
             "role": "head"
           },
@@ -492565,6 +492618,7 @@
             "declarations": [
               "hidden"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplVisibility.Subject.shown/3",
             "role": "head"
           },
@@ -492581,6 +492635,7 @@
             "declarations": [
               "private"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplVisibility.Subject.shown/2",
             "hides": [],
             "role": "call",
@@ -492603,6 +492658,7 @@
             "declarations": [
               "public"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplVisibility.Subject.shown/1",
             "hides": [
               "shown(a, b)",
@@ -492626,6 +492682,7 @@
             "declarations": [
               "hidden"
             ],
+            "delegatesTo": null,
             "family": "Src.Impl.ImplVisibility.Subject.shown/3",
             "hides": [
               "shown(a, b)"
