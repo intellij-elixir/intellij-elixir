@@ -267,6 +267,12 @@ defmodule Matrix do
   @module_references [{"module_qualified", :module}, {"module_aliased", :module_aliased}]
   @module_shapes [:module, :module_aliased]
 
+  # `x_rooted_module`: the main module's calls that need its alias, import or require, and the top-level module's, each
+  # written with `Elixir.` in front of its name wherever a module name is written.
+  @rooted_world "x_rooted_module"
+  @rooted_main_shapes [:aliased, :aliased_as, :unqualified, :pipe]
+  @rooted_shapes [:qualified, :capture, :qualified_quoted, :capture_quoted | [:apply, :apply_quoted, :apply_module_quoted, :apply_interpolated, :apply_nested, :apply_nested_quoted, :mfa_quoted, :mfa_module_quoted, :mfa_interpolated]]
+
   # The places that name a function by an atom beside its module, in `apply/3` or an MFA tuple, at the call's arity.
   @atom_named [
     :apply,
@@ -781,6 +787,12 @@ defmodule Matrix do
       # A module that also holds `fn 1 -> :a end` and `Kernel.abs(1)`, whose argument lists are all small integers.
       "x_small_int_list" => %{modules: [[snoc_2]], calls: one_calls},
       "x_other_module" => %{modules: [[snoc_2], [snoc_2]], calls: one_calls ++ [{"other_qualified", 1, "snoc", 2, :qualified}]},
+      # A top-level module whose name is the last segment of the main module's, which the caller has aliased: every
+      # place that writes the first rooted, as `Elixir.Name`, names the top-level one, and the aliased ones the main one.
+      "x_rooted_module" => %{
+        modules: [[snoc_2], [snoc_2]],
+        calls: calls_to(0, "snoc", 2, @rooted_main_shapes) ++ calls_to(1, "snoc", 2, @rooted_shapes)
+      },
       "x_not_a_call" => %{modules: [[snoc_2]], calls: one_calls ++ [{"variable", 0, "snoc", 0, :variable}, {"atom", 0, "snoc", 0, :atom}, {"keyword", 0, "snoc", 0, :keyword}]},
       "x_defaults" => %{modules: [[{"snoc", [{["q", {"x", "nil"}], nil}]}]], calls: one_calls ++ [{"default_arity", 0, "snoc", 1, :qualified}] ++ lower_arity_uses},
       # Only `snoc/2` exists, so a call at any other arity has exactly one candidate and none of them match it.
@@ -942,9 +954,8 @@ defmodule Matrix do
     }
   end
 
-  defp calls_to(module, name, arity) do
-    for shape <- [:qualified, :aliased, :aliased_as, :unqualified, :pipe, :capture, :qualified_quoted, :capture_quoted | @atom_named],
-        do: {to_string(shape), module, name, arity, shape}
+  defp calls_to(module, name, arity, shapes \\ [:qualified, :aliased, :aliased_as, :unqualified, :pipe, :capture, :qualified_quoted, :capture_quoted | @atom_named]) do
+    for shape <- shapes, do: {to_string(shape), module, name, arity, shape}
   end
 
   # Which (backing, form, world) cannot exist, and why; the generator skips them and records the reason.
@@ -1050,6 +1061,11 @@ defmodule Matrix do
 
   def not_applicable(_backing, %{guard: true}, world) when world in ["x_arity_zero", "x_arity_separate"],
     do: "a guard takes at least one argument, so it cannot define the zero-arity clause this world is about"
+  def not_applicable(%{language: :erlang}, _form, @rooted_world), do: "an Erlang module has no `Elixir.` root to write"
+
+  def not_applicable(_backing, %{private: true}, @rooted_world),
+    do: "a private definition cannot be called from outside, so the world adds no site"
+
   def not_applicable(_backing, %{private: true}, world) when world in ["x_other_module", "x_not_a_call"],
     do: "a private definition cannot be called from outside, so the world adds no site"
 
@@ -2390,6 +2406,12 @@ defmodule Matrix do
     end
   end
 
+  # The main module's last segment is the top-level module's whole name, and is unique to the scenario.
+  defp module_names(%{language: :elixir, prefix: prefix}, form, @rooted_world, 2) do
+    rooted = "Rooted#{prefix}#{Macro.camelize(form.id)}"
+    ["#{prefix}.#{Macro.camelize(form.id)}.#{rooted}", rooted]
+  end
+
   defp module_names(%{language: :elixir, prefix: prefix}, form, world, count) do
     main = "#{prefix}.#{Macro.camelize(form.id)}.#{Macro.camelize(world)}"
     [main | Enum.map(1..(count - 1)//1, fn _ -> main <> ".Other" end)]
@@ -2402,6 +2424,10 @@ defmodule Matrix do
 
   defp reference(%{language: :elixir}, module), do: module
   defp reference(%{language: :erlang}, module), do: ":" <> module
+
+  # Only the top-level module is written rooted; the main one, beside it, is reached by its alias.
+  defp rooted([main, top_level], @rooted_world), do: [main, "Elixir." <> top_level]
+  defp rooted(references, _world), do: references
 
   # The modules a `use` world's main module uses, compiled before it, and the form its users are compiled with.
   #
@@ -3460,7 +3486,7 @@ defmodule Matrix do
   end
 
   defp render_caller(backing, form, world, names, calls) do
-    references = Enum.map(names, &reference(backing, &1))
+    references = names |> Enum.map(&reference(backing, &1)) |> rooted(world)
 
     body =
       Enum.map_join(calls, "\n", fn
@@ -3544,6 +3570,7 @@ defmodule Matrix do
   defp call(:module_aliased, _backing, module, _name, _arity), do: last_segment(module)
 
   defp quoted_module(":" <> module), do: ~s(:"#{module}")
+  defp quoted_module("Elixir." <> _ = module), do: ~s(:"#{module}")
   defp quoted_module(module), do: ~s(:"Elixir.#{module}")
 
   # Erlang keeps a decomposed name as written, so Elixir must quote it to call it; unquoted, it would normalise it.
