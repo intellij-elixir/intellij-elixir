@@ -1417,7 +1417,7 @@ val matrixLauncherServices = tasks.register("matrixLauncherServices") {
 
 // The code intelligence matrix takes minutes and its answers depend on the IDE version alone, so it is a
 // JUnit 5 suite that only this task runs: `test` excludes it by name and never finds it. It asks no
-// quoter and no SDK, so none of `test`'s set-up applies.
+// quoter, so none of `test`'s quoter set-up applies.
 intellijPlatformTesting.testIde.register("testFullMatrix") {
     // A `testIde` task does not inherit `test`'s test frameworks.
     testFrameworks(TestFrameworkType.Platform, TestFrameworkType.Plugin.Java, TestFrameworkType.JUnit5)
@@ -1441,6 +1441,10 @@ intellijPlatformTesting.testIde.register("testFullMatrix") {
         systemProperty("elixir.matrix.shards", shards)
         systemProperty("elixir.test.forks", shards)
         systemProperty("idea.split.test.logs", "true")
+        // The expander leg's SDK reads the Erlang and Elixir homes from the test JVM's environment.
+        dependsOn("resolveElixirErlangSdks")
+        val sdkProps = sdkPropertiesFile
+        doFirst { environment(elixirTestEnvironment(sdkProps.get().asFile)) }
     }
 }
 
