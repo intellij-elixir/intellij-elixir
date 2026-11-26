@@ -11,4 +11,5 @@ defmodule Callers.Src.Defmacro.SrcStaleBeam do
   def at_unqualified(a, b), do: src_defmacro_src_stale_beam_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> src_defmacro_src_stale_beam_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: Src.Defmacro.SrcStaleBeam."src_defmacro_src_stale_beam_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(Src.Defmacro.SrcStaleBeam).src_defmacro_src_stale_beam_snoc(a, b) # @qualified_macro_module
 end

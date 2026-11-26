@@ -954,7 +954,7 @@ defmodule Matrix do
     }
   end
 
-  defp calls_to(module, name, arity, shapes \\ [:qualified, :aliased, :aliased_as, :unqualified, :pipe, :capture, :qualified_quoted, :capture_quoted | @atom_named]) do
+  defp calls_to(module, name, arity, shapes \\ [:qualified, :aliased, :aliased_as, :unqualified, :pipe, :capture, :qualified_quoted, :capture_quoted, :qualified_macro_module, :capture_macro_module, :capture_macro_module_call | @atom_named]) do
     for shape <- shapes, do: {to_string(shape), module, name, arity, shape}
   end
 
@@ -1234,7 +1234,7 @@ defmodule Matrix do
 
         true ->
           Enum.reject(spec.calls, fn {_, _, _, _, shape} ->
-            (form[:macro] && shape in [:capture, :capture_quoted, :mfa | @atom_named]) ||
+            (form[:macro] && shape in [:capture, :capture_quoted, :capture_macro_module, :capture_macro_module_call, :mfa | @atom_named]) ||
               (backing.language == :erlang && shape in [:aliased, :aliased_as])
           end)
       end
@@ -3545,6 +3545,11 @@ defmodule Matrix do
   defp call(:capture, backing, module, name, arity), do: "{&#{module}.#{call_name(backing, name)}/#{arity}, a, b}"
   defp call(:qualified_quoted, _backing, module, name, arity), do: ~s[#{module}."#{name}"(#{arguments(arity)})]
   defp call(:capture_quoted, _backing, module, name, arity), do: ~s({&#{module}."#{name}"/#{arity}, a, b})
+  # The module part is a macro call (`alias!/1`); the expander turns it into the module, the plain walk sees a call.
+  defp call(:qualified_macro_module, backing, module, name, arity), do: "alias!(#{module}).#{call_name(backing, name)}(#{arguments(arity)})"
+  defp call(:capture_macro_module, backing, module, name, arity), do: "{&alias!(#{module}).#{call_name(backing, name)}/#{arity}, a, b}"
+  defp call(:capture_macro_module_call, backing, module, name, 0), do: call(:capture_macro_module, backing, module, name, 0)
+  defp call(:capture_macro_module_call, backing, module, name, arity), do: "{&alias!(#{module}).#{call_name(backing, name)}(#{Enum.map_join(1..arity, ", ", &"&#{&1}")}), a, b}"
   defp call(:apply, _backing, module, name, arity), do: "apply(#{module}, :#{name}, [#{arguments(arity)}])"
   defp call(:apply_quoted, _backing, module, name, arity), do: "apply(#{module}, :\"#{name}\", [#{arguments(arity)}])"
   defp call(:apply_module_quoted, _backing, module, name, arity), do: "apply(#{quoted_module(module)}, :#{name}, [#{arguments(arity)}])"

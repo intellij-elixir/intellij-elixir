@@ -11,4 +11,5 @@ defmodule Callers.ExDocs.Defmacro.W1 do
   def at_unqualified(a, b), do: ex_docs_defmacro_w1_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_docs_defmacro_w1_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: ExDocs.Defmacro.W1."ex_docs_defmacro_w1_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDocs.Defmacro.W1).ex_docs_defmacro_w1_snoc(a, b) # @qualified_macro_module
 end

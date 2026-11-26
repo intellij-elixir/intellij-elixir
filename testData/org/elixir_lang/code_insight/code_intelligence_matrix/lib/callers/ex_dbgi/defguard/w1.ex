@@ -11,4 +11,5 @@ defmodule Callers.ExDbgi.Defguard.W1 do
   def at_unqualified(a, b), do: ex_dbgi_defguard_w1_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_dbgi_defguard_w1_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: ExDbgi.Defguard.W1."ex_dbgi_defguard_w1_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDbgi.Defguard.W1).ex_dbgi_defguard_w1_snoc(a, b) # @qualified_macro_module
 end

@@ -11,6 +11,7 @@ defmodule Callers.ExDbgi.Defmacro.XLookalikeAbsent do
   def at_unqualified(a, b), do: ex_dbgi_defmacro_x_lookalike_absent_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_dbgi_defmacro_x_lookalike_absent_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: ExDbgi.Defmacro.XLookalikeAbsent."ex_dbgi_defmacro_x_lookalike_absent_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDbgi.Defmacro.XLookalikeAbsent).ex_dbgi_defmacro_x_lookalike_absent_snoc(a, b) # @qualified_macro_module
   def at_lookalike_xsnoc(a, b), do: ExDbgi.Defmacro.XLookalikeAbsent.ex_dbgi_defmacro_x_lookalike_absent_xsnoc(a, b) # @lookalike_xsnoc
   def at_lookalike_snoc_x(a, b), do: ExDbgi.Defmacro.XLookalikeAbsent.ex_dbgi_defmacro_x_lookalike_absent_snoc_x(a, b) # @lookalike_snoc_x
   def at_lookalike_snoc_question(a, b), do: ExDbgi.Defmacro.XLookalikeAbsent.ex_dbgi_defmacro_x_lookalike_absent_snoc?(a, b) # @lookalike_snoc_question

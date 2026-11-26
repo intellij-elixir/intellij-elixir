@@ -12,6 +12,9 @@ defmodule Callers.ExGen.Defdelegate.XDelegateMulticlauseTarget do
   def at_capture(a, b), do: {&ExGen.Defdelegate.XDelegateMulticlauseTarget.ex_gen_defdelegate_x_delegate_multiclause_target_snoc/1, a, b} # @capture
   def at_qualified_quoted(a, _b), do: ExGen.Defdelegate.XDelegateMulticlauseTarget."ex_gen_defdelegate_x_delegate_multiclause_target_snoc"(a) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&ExGen.Defdelegate.XDelegateMulticlauseTarget."ex_gen_defdelegate_x_delegate_multiclause_target_snoc"/1, a, b} # @capture_quoted
+  def at_qualified_macro_module(a, _b), do: alias!(ExGen.Defdelegate.XDelegateMulticlauseTarget).ex_gen_defdelegate_x_delegate_multiclause_target_snoc(a) # @qualified_macro_module
+  def at_capture_macro_module(a, b), do: {&alias!(ExGen.Defdelegate.XDelegateMulticlauseTarget).ex_gen_defdelegate_x_delegate_multiclause_target_snoc/1, a, b} # @capture_macro_module
+  def at_capture_macro_module_call(a, b), do: {&alias!(ExGen.Defdelegate.XDelegateMulticlauseTarget).ex_gen_defdelegate_x_delegate_multiclause_target_snoc(&1), a, b} # @capture_macro_module_call
   def at_apply(a, _b), do: apply(ExGen.Defdelegate.XDelegateMulticlauseTarget, :ex_gen_defdelegate_x_delegate_multiclause_target_snoc, [a]) # @apply
   def at_apply_quoted(a, _b), do: apply(ExGen.Defdelegate.XDelegateMulticlauseTarget, :"ex_gen_defdelegate_x_delegate_multiclause_target_snoc", [a]) # @apply_quoted
   def at_apply_module_quoted(a, _b), do: apply(:"Elixir.ExGen.Defdelegate.XDelegateMulticlauseTarget", :ex_gen_defdelegate_x_delegate_multiclause_target_snoc, [a]) # @apply_module_quoted

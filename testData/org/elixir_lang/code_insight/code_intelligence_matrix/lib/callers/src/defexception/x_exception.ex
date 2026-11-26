@@ -12,6 +12,9 @@ defmodule Callers.Src.Defexception.XException do
   def at_exception_capture(a, b), do: {&Src.Defexception.XException.exception/1, a, b} # @exception_capture
   def at_exception_qualified_quoted(a, _b), do: Src.Defexception.XException."exception"(a) # @exception_qualified_quoted
   def at_exception_capture_quoted(a, b), do: {&Src.Defexception.XException."exception"/1, a, b} # @exception_capture_quoted
+  def at_exception_qualified_macro_module(a, _b), do: alias!(Src.Defexception.XException).exception(a) # @exception_qualified_macro_module
+  def at_exception_capture_macro_module(a, b), do: {&alias!(Src.Defexception.XException).exception/1, a, b} # @exception_capture_macro_module
+  def at_exception_capture_macro_module_call(a, b), do: {&alias!(Src.Defexception.XException).exception(&1), a, b} # @exception_capture_macro_module_call
   def at_exception_apply(a, _b), do: apply(Src.Defexception.XException, :exception, [a]) # @exception_apply
   def at_exception_apply_quoted(a, _b), do: apply(Src.Defexception.XException, :"exception", [a]) # @exception_apply_quoted
   def at_exception_apply_module_quoted(a, _b), do: apply(:"Elixir.Src.Defexception.XException", :exception, [a]) # @exception_apply_module_quoted
@@ -29,6 +32,9 @@ defmodule Callers.Src.Defexception.XException do
   def at_message_capture(a, b), do: {&Src.Defexception.XException.message/1, a, b} # @message_capture
   def at_message_qualified_quoted(a, _b), do: Src.Defexception.XException."message"(a) # @message_qualified_quoted
   def at_message_capture_quoted(a, b), do: {&Src.Defexception.XException."message"/1, a, b} # @message_capture_quoted
+  def at_message_qualified_macro_module(a, _b), do: alias!(Src.Defexception.XException).message(a) # @message_qualified_macro_module
+  def at_message_capture_macro_module(a, b), do: {&alias!(Src.Defexception.XException).message/1, a, b} # @message_capture_macro_module
+  def at_message_capture_macro_module_call(a, b), do: {&alias!(Src.Defexception.XException).message(&1), a, b} # @message_capture_macro_module_call
   def at_message_apply(a, _b), do: apply(Src.Defexception.XException, :message, [a]) # @message_apply
   def at_message_apply_quoted(a, _b), do: apply(Src.Defexception.XException, :"message", [a]) # @message_apply_quoted
   def at_message_apply_module_quoted(a, _b), do: apply(:"Elixir.Src.Defexception.XException", :message, [a]) # @message_apply_module_quoted

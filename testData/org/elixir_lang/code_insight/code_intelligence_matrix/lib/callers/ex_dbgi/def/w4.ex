@@ -12,6 +12,9 @@ defmodule Callers.ExDbgi.Def.W4 do
   def at_capture(a, b), do: {&ExDbgi.Def.W4.ex_dbgi_def_w4_snoc/2, a, b} # @capture
   def at_qualified_quoted(a, b), do: ExDbgi.Def.W4."ex_dbgi_def_w4_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&ExDbgi.Def.W4."ex_dbgi_def_w4_snoc"/2, a, b} # @capture_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDbgi.Def.W4).ex_dbgi_def_w4_snoc(a, b) # @qualified_macro_module
+  def at_capture_macro_module(a, b), do: {&alias!(ExDbgi.Def.W4).ex_dbgi_def_w4_snoc/2, a, b} # @capture_macro_module
+  def at_capture_macro_module_call(a, b), do: {&alias!(ExDbgi.Def.W4).ex_dbgi_def_w4_snoc(&1, &2), a, b} # @capture_macro_module_call
   def at_apply(a, b), do: apply(ExDbgi.Def.W4, :ex_dbgi_def_w4_snoc, [a, b]) # @apply
   def at_apply_quoted(a, b), do: apply(ExDbgi.Def.W4, :"ex_dbgi_def_w4_snoc", [a, b]) # @apply_quoted
   def at_apply_module_quoted(a, b), do: apply(:"Elixir.ExDbgi.Def.W4", :ex_dbgi_def_w4_snoc, [a, b]) # @apply_module_quoted

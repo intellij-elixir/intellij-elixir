@@ -12,6 +12,7 @@ defmodule Callers.Src.Defguard.XUseInQuoteForScopeReduce do
   def at_unqualified(a, b), do: src_defguard_x_use_in_quote_for_scope_reduce_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> src_defguard_x_use_in_quote_for_scope_reduce_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: Src.Defguard.XUseInQuoteForScopeReduce."src_defguard_x_use_in_quote_for_scope_reduce_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(Src.Defguard.XUseInQuoteForScopeReduce).src_defguard_x_use_in_quote_for_scope_reduce_snoc(a, b) # @qualified_macro_module
   def at_arity_1(a, _b), do: Src.Defguard.XUseInQuoteForScopeReduce.src_defguard_x_use_in_quote_for_scope_reduce_snoc(a) # @arity_1
   def at_other_qualified(a, b), do: Src.Defguard.XUseInQuoteForScopeReduce.Other.src_defguard_x_use_in_quote_for_scope_reduce_snoc(a, b) # @other_qualified
 end
