@@ -11,4 +11,5 @@ defmodule Callers.ExDocs.Defmacro.XSmallIntList do
   def at_unqualified(a, b), do: ex_docs_defmacro_x_small_int_list_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_docs_defmacro_x_small_int_list_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: ExDocs.Defmacro.XSmallIntList."ex_docs_defmacro_x_small_int_list_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDocs.Defmacro.XSmallIntList).ex_docs_defmacro_x_small_int_list_snoc(a, b) # @qualified_macro_module
 end

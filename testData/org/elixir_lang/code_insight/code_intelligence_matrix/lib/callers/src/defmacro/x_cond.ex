@@ -11,4 +11,5 @@ defmodule Callers.Src.Defmacro.XCond do
   def at_unqualified(a, b), do: src_defmacro_x_cond_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> src_defmacro_x_cond_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: Src.Defmacro.XCond."src_defmacro_x_cond_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(Src.Defmacro.XCond).src_defmacro_x_cond_snoc(a, b) # @qualified_macro_module
 end

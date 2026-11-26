@@ -11,4 +11,5 @@ defmodule Callers.ExDbgi.Defguard.XArityAbsent do
   def at_unqualified(a, b), do: ex_dbgi_defguard_x_arity_absent_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_dbgi_defguard_x_arity_absent_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: ExDbgi.Defguard.XArityAbsent."ex_dbgi_defguard_x_arity_absent_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDbgi.Defguard.XArityAbsent).ex_dbgi_defguard_x_arity_absent_snoc(a, b) # @qualified_macro_module
 end

@@ -11,6 +11,7 @@ defmodule Callers.Src.Defmacro.XArity do
   def at_unqualified(a, b), do: src_defmacro_x_arity_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> src_defmacro_x_arity_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: Src.Defmacro.XArity."src_defmacro_x_arity_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(Src.Defmacro.XArity).src_defmacro_x_arity_snoc(a, b) # @qualified_macro_module
   def at_arity_3(a, b), do: Src.Defmacro.XArity.src_defmacro_x_arity_snoc(a, b, a) # @arity_3
   def at_unqualified_arity_3(a, b), do: src_defmacro_x_arity_snoc(a, b, a) # @unqualified_arity_3
 end

@@ -12,6 +12,9 @@ defmodule Callers.Src.DefdelegateUnresolvable.XNfc do
   def at_capture(a, b), do: {&Src.DefdelegateUnresolvable.XNfc.src_defdelegate_unresolvable_x_nfc_snoć/2, a, b} # @capture
   def at_qualified_quoted(a, b), do: Src.DefdelegateUnresolvable.XNfc."src_defdelegate_unresolvable_x_nfc_snoć"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&Src.DefdelegateUnresolvable.XNfc."src_defdelegate_unresolvable_x_nfc_snoć"/2, a, b} # @capture_quoted
+  def at_qualified_macro_module(a, b), do: alias!(Src.DefdelegateUnresolvable.XNfc).src_defdelegate_unresolvable_x_nfc_snoć(a, b) # @qualified_macro_module
+  def at_capture_macro_module(a, b), do: {&alias!(Src.DefdelegateUnresolvable.XNfc).src_defdelegate_unresolvable_x_nfc_snoć/2, a, b} # @capture_macro_module
+  def at_capture_macro_module_call(a, b), do: {&alias!(Src.DefdelegateUnresolvable.XNfc).src_defdelegate_unresolvable_x_nfc_snoć(&1, &2), a, b} # @capture_macro_module_call
   def at_apply(a, b), do: apply(Src.DefdelegateUnresolvable.XNfc, :src_defdelegate_unresolvable_x_nfc_snoć, [a, b]) # @apply
   def at_apply_quoted(a, b), do: apply(Src.DefdelegateUnresolvable.XNfc, :"src_defdelegate_unresolvable_x_nfc_snoć", [a, b]) # @apply_quoted
   def at_apply_module_quoted(a, b), do: apply(:"Elixir.Src.DefdelegateUnresolvable.XNfc", :src_defdelegate_unresolvable_x_nfc_snoć, [a, b]) # @apply_module_quoted

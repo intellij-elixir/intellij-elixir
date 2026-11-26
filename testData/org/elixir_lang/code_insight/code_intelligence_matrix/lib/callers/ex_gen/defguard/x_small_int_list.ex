@@ -11,4 +11,5 @@ defmodule Callers.ExGen.Defguard.XSmallIntList do
   def at_unqualified(a, b), do: ex_gen_defguard_x_small_int_list_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_gen_defguard_x_small_int_list_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: ExGen.Defguard.XSmallIntList."ex_gen_defguard_x_small_int_list_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExGen.Defguard.XSmallIntList).ex_gen_defguard_x_small_int_list_snoc(a, b) # @qualified_macro_module
 end

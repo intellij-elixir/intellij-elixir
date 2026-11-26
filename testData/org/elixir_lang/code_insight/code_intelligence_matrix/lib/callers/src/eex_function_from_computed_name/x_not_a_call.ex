@@ -12,6 +12,9 @@ defmodule Callers.Src.EexFunctionFromComputedName.XNotACall do
   def at_capture(a, b), do: {&Src.EexFunctionFromComputedName.XNotACall.src_eex_function_from_computed_name_x_not_a_call_snoc/2, a, b} # @capture
   def at_qualified_quoted(a, b), do: Src.EexFunctionFromComputedName.XNotACall."src_eex_function_from_computed_name_x_not_a_call_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&Src.EexFunctionFromComputedName.XNotACall."src_eex_function_from_computed_name_x_not_a_call_snoc"/2, a, b} # @capture_quoted
+  def at_qualified_macro_module(a, b), do: alias!(Src.EexFunctionFromComputedName.XNotACall).src_eex_function_from_computed_name_x_not_a_call_snoc(a, b) # @qualified_macro_module
+  def at_capture_macro_module(a, b), do: {&alias!(Src.EexFunctionFromComputedName.XNotACall).src_eex_function_from_computed_name_x_not_a_call_snoc/2, a, b} # @capture_macro_module
+  def at_capture_macro_module_call(a, b), do: {&alias!(Src.EexFunctionFromComputedName.XNotACall).src_eex_function_from_computed_name_x_not_a_call_snoc(&1, &2), a, b} # @capture_macro_module_call
   def at_apply(a, b), do: apply(Src.EexFunctionFromComputedName.XNotACall, :src_eex_function_from_computed_name_x_not_a_call_snoc, [a, b]) # @apply
   def at_apply_quoted(a, b), do: apply(Src.EexFunctionFromComputedName.XNotACall, :"src_eex_function_from_computed_name_x_not_a_call_snoc", [a, b]) # @apply_quoted
   def at_apply_module_quoted(a, b), do: apply(:"Elixir.Src.EexFunctionFromComputedName.XNotACall", :src_eex_function_from_computed_name_x_not_a_call_snoc, [a, b]) # @apply_module_quoted

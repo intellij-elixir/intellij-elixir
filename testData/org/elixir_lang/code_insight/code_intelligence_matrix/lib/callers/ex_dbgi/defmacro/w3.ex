@@ -11,6 +11,7 @@ defmodule Callers.ExDbgi.Defmacro.W3 do
   def at_unqualified(a, b), do: ex_dbgi_defmacro_w3_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_dbgi_defmacro_w3_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: ExDbgi.Defmacro.W3."ex_dbgi_defmacro_w3_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDbgi.Defmacro.W3).ex_dbgi_defmacro_w3_snoc(a, b) # @qualified_macro_module
   def at_lookalike_xsnoc(a, b), do: ExDbgi.Defmacro.W3.ex_dbgi_defmacro_w3_xsnoc(a, b) # @lookalike_xsnoc
   def at_lookalike_snoc_x(a, b), do: ExDbgi.Defmacro.W3.ex_dbgi_defmacro_w3_snoc_x(a, b) # @lookalike_snoc_x
   def at_lookalike_snoc_question(a, b), do: ExDbgi.Defmacro.W3.ex_dbgi_defmacro_w3_snoc?(a, b) # @lookalike_snoc_question

@@ -12,6 +12,9 @@ defmodule Callers.Src.Def.XUseInQuoteEnvKeyError do
   def at_capture(a, b), do: {&Src.Def.XUseInQuoteEnvKeyError.src_def_x_use_in_quote_env_key_error_snoc/2, a, b} # @capture
   def at_qualified_quoted(a, b), do: Src.Def.XUseInQuoteEnvKeyError."src_def_x_use_in_quote_env_key_error_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&Src.Def.XUseInQuoteEnvKeyError."src_def_x_use_in_quote_env_key_error_snoc"/2, a, b} # @capture_quoted
+  def at_qualified_macro_module(a, b), do: alias!(Src.Def.XUseInQuoteEnvKeyError).src_def_x_use_in_quote_env_key_error_snoc(a, b) # @qualified_macro_module
+  def at_capture_macro_module(a, b), do: {&alias!(Src.Def.XUseInQuoteEnvKeyError).src_def_x_use_in_quote_env_key_error_snoc/2, a, b} # @capture_macro_module
+  def at_capture_macro_module_call(a, b), do: {&alias!(Src.Def.XUseInQuoteEnvKeyError).src_def_x_use_in_quote_env_key_error_snoc(&1, &2), a, b} # @capture_macro_module_call
   def at_apply(a, b), do: apply(Src.Def.XUseInQuoteEnvKeyError, :src_def_x_use_in_quote_env_key_error_snoc, [a, b]) # @apply
   def at_apply_quoted(a, b), do: apply(Src.Def.XUseInQuoteEnvKeyError, :"src_def_x_use_in_quote_env_key_error_snoc", [a, b]) # @apply_quoted
   def at_apply_module_quoted(a, b), do: apply(:"Elixir.Src.Def.XUseInQuoteEnvKeyError", :src_def_x_use_in_quote_env_key_error_snoc, [a, b]) # @apply_module_quoted

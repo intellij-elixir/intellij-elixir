@@ -11,6 +11,7 @@ defmodule Callers.ExDbgi.Defmacro.XDefaultsHead do
   def at_unqualified(a, b), do: ex_dbgi_defmacro_x_defaults_head_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_dbgi_defmacro_x_defaults_head_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: ExDbgi.Defmacro.XDefaultsHead."ex_dbgi_defmacro_x_defaults_head_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDbgi.Defmacro.XDefaultsHead).ex_dbgi_defmacro_x_defaults_head_snoc(a, b) # @qualified_macro_module
   def at_no_arguments(_a, _b), do: ExDbgi.Defmacro.XDefaultsHead.ex_dbgi_defmacro_x_defaults_head_snoc # @no_arguments
   def at_arity_1(a, _b), do: ExDbgi.Defmacro.XDefaultsHead.ex_dbgi_defmacro_x_defaults_head_snoc(a) # @arity_1
 end

@@ -12,6 +12,9 @@ defmodule Callers.ExGen.Defdelegate.XArityZero do
   def at_capture(a, b), do: {&ExGen.Defdelegate.XArityZero.ex_gen_defdelegate_x_arity_zero_snoc/2, a, b} # @capture
   def at_qualified_quoted(a, b), do: ExGen.Defdelegate.XArityZero."ex_gen_defdelegate_x_arity_zero_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&ExGen.Defdelegate.XArityZero."ex_gen_defdelegate_x_arity_zero_snoc"/2, a, b} # @capture_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExGen.Defdelegate.XArityZero).ex_gen_defdelegate_x_arity_zero_snoc(a, b) # @qualified_macro_module
+  def at_capture_macro_module(a, b), do: {&alias!(ExGen.Defdelegate.XArityZero).ex_gen_defdelegate_x_arity_zero_snoc/2, a, b} # @capture_macro_module
+  def at_capture_macro_module_call(a, b), do: {&alias!(ExGen.Defdelegate.XArityZero).ex_gen_defdelegate_x_arity_zero_snoc(&1, &2), a, b} # @capture_macro_module_call
   def at_apply(a, b), do: apply(ExGen.Defdelegate.XArityZero, :ex_gen_defdelegate_x_arity_zero_snoc, [a, b]) # @apply
   def at_apply_quoted(a, b), do: apply(ExGen.Defdelegate.XArityZero, :"ex_gen_defdelegate_x_arity_zero_snoc", [a, b]) # @apply_quoted
   def at_apply_module_quoted(a, b), do: apply(:"Elixir.ExGen.Defdelegate.XArityZero", :ex_gen_defdelegate_x_arity_zero_snoc, [a, b]) # @apply_module_quoted

@@ -126,7 +126,7 @@ private val ATOM_NAMED =
 private fun unprefixed(scenario: Scenario, id: String): String =
     if (scenario.world == "x_exception") id.removePrefix("exception_").removePrefix("message_") else id
 
-private val NO_ARGUMENT_LIST = setOf("capture", "capture_quoted", "variable", "atom", "keyword", "capture_1") + ATOM_NAMED
+private val NO_ARGUMENT_LIST = setOf("capture", "capture_quoted", "capture_macro_module", "capture_macro_module_call", "variable", "atom", "keyword", "capture_1") + ATOM_NAMED
 
 /** The site written without an argument list, which is a different shape in the parser. */
 const val NO_ARGUMENTS = "no_arguments"

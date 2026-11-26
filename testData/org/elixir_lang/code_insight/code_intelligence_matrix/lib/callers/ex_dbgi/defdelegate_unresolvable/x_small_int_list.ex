@@ -12,6 +12,9 @@ defmodule Callers.ExDbgi.DefdelegateUnresolvable.XSmallIntList do
   def at_capture(a, b), do: {&ExDbgi.DefdelegateUnresolvable.XSmallIntList.ex_dbgi_defdelegate_unresolvable_x_small_int_list_snoc/2, a, b} # @capture
   def at_qualified_quoted(a, b), do: ExDbgi.DefdelegateUnresolvable.XSmallIntList."ex_dbgi_defdelegate_unresolvable_x_small_int_list_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&ExDbgi.DefdelegateUnresolvable.XSmallIntList."ex_dbgi_defdelegate_unresolvable_x_small_int_list_snoc"/2, a, b} # @capture_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDbgi.DefdelegateUnresolvable.XSmallIntList).ex_dbgi_defdelegate_unresolvable_x_small_int_list_snoc(a, b) # @qualified_macro_module
+  def at_capture_macro_module(a, b), do: {&alias!(ExDbgi.DefdelegateUnresolvable.XSmallIntList).ex_dbgi_defdelegate_unresolvable_x_small_int_list_snoc/2, a, b} # @capture_macro_module
+  def at_capture_macro_module_call(a, b), do: {&alias!(ExDbgi.DefdelegateUnresolvable.XSmallIntList).ex_dbgi_defdelegate_unresolvable_x_small_int_list_snoc(&1, &2), a, b} # @capture_macro_module_call
   def at_apply(a, b), do: apply(ExDbgi.DefdelegateUnresolvable.XSmallIntList, :ex_dbgi_defdelegate_unresolvable_x_small_int_list_snoc, [a, b]) # @apply
   def at_apply_quoted(a, b), do: apply(ExDbgi.DefdelegateUnresolvable.XSmallIntList, :"ex_dbgi_defdelegate_unresolvable_x_small_int_list_snoc", [a, b]) # @apply_quoted
   def at_apply_module_quoted(a, b), do: apply(:"Elixir.ExDbgi.DefdelegateUnresolvable.XSmallIntList", :ex_dbgi_defdelegate_unresolvable_x_small_int_list_snoc, [a, b]) # @apply_module_quoted

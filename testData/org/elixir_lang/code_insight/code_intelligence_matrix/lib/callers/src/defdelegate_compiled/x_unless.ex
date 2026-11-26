@@ -12,6 +12,9 @@ defmodule Callers.Src.DefdelegateCompiled.XUnless do
   def at_capture(a, b), do: {&Src.DefdelegateCompiled.XUnless.src_defdelegate_compiled_x_unless_snoc/2, a, b} # @capture
   def at_qualified_quoted(a, b), do: Src.DefdelegateCompiled.XUnless."src_defdelegate_compiled_x_unless_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&Src.DefdelegateCompiled.XUnless."src_defdelegate_compiled_x_unless_snoc"/2, a, b} # @capture_quoted
+  def at_qualified_macro_module(a, b), do: alias!(Src.DefdelegateCompiled.XUnless).src_defdelegate_compiled_x_unless_snoc(a, b) # @qualified_macro_module
+  def at_capture_macro_module(a, b), do: {&alias!(Src.DefdelegateCompiled.XUnless).src_defdelegate_compiled_x_unless_snoc/2, a, b} # @capture_macro_module
+  def at_capture_macro_module_call(a, b), do: {&alias!(Src.DefdelegateCompiled.XUnless).src_defdelegate_compiled_x_unless_snoc(&1, &2), a, b} # @capture_macro_module_call
   def at_apply(a, b), do: apply(Src.DefdelegateCompiled.XUnless, :src_defdelegate_compiled_x_unless_snoc, [a, b]) # @apply
   def at_apply_quoted(a, b), do: apply(Src.DefdelegateCompiled.XUnless, :"src_defdelegate_compiled_x_unless_snoc", [a, b]) # @apply_quoted
   def at_apply_module_quoted(a, b), do: apply(:"Elixir.Src.DefdelegateCompiled.XUnless", :src_defdelegate_compiled_x_unless_snoc, [a, b]) # @apply_module_quoted

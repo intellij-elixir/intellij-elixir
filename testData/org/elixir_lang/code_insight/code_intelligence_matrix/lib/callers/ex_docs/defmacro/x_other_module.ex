@@ -12,5 +12,6 @@ defmodule Callers.ExDocs.Defmacro.XOtherModule do
   def at_unqualified(a, b), do: ex_docs_defmacro_x_other_module_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_docs_defmacro_x_other_module_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: ExDocs.Defmacro.XOtherModule."ex_docs_defmacro_x_other_module_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(ExDocs.Defmacro.XOtherModule).ex_docs_defmacro_x_other_module_snoc(a, b) # @qualified_macro_module
   def at_other_qualified(a, b), do: ExDocs.Defmacro.XOtherModule.Other.ex_docs_defmacro_x_other_module_snoc(a, b) # @other_qualified
 end

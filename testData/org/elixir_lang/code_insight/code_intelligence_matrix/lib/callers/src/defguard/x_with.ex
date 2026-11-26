@@ -11,4 +11,5 @@ defmodule Callers.Src.Defguard.XWith do
   def at_unqualified(a, b), do: src_defguard_x_with_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> src_defguard_x_with_snoc(b) # @pipe
   def at_qualified_quoted(a, b), do: Src.Defguard.XWith."src_defguard_x_with_snoc"(a, b) # @qualified_quoted
+  def at_qualified_macro_module(a, b), do: alias!(Src.Defguard.XWith).src_defguard_x_with_snoc(a, b) # @qualified_macro_module
 end
