@@ -107,6 +107,25 @@ object Alias {
             else -> aliasNameIntroducedBy(aliasCall)?.let(::listOf)
         }
 
+    /**
+     * The elements naming the modules a directive names: each member of `Foo.{A, B.C}`, which Elixir expands alike for
+     * `alias`, `require`, `import` and `use`, else its first argument; `null` when it has none.
+     */
+    @RequiresReadLock
+    fun moduleNamesIn(directive: Call): List<PsiElement>? =
+        when (val module = firstArgument(directive)) {
+            is QualifiedMultipleAliases -> members(module)
+            else -> module?.let(::listOf)
+        }
+
+    /**
+     * The modules [moduleNamesIn] gives, read without expansion as [moduleName] reads them: `Foo.A` and `Foo.B.C` of
+     * `Foo.{A, B.C}`, and `Kernel` of `:"Elixir.Kernel"`. A name [moduleName] can't read is its text.
+     */
+    @RequiresReadLock
+    fun modulesNamedBy(directive: Call): List<String> =
+        moduleNamesIn(directive).orEmpty().map { name -> moduleName(name)?.name ?: name.text }
+
     /** The members of `Foo.{A, B.C}`, `A` and `B.C`. */
     private fun members(module: QualifiedMultipleAliases): List<PsiElement>? =
         (module.unqualified() as? ElixirMultipleAliases)?.children?.stripAccessExpressions()

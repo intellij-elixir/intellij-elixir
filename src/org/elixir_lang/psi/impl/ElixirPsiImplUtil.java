@@ -311,6 +311,7 @@ public class ElixirPsiImplUtil {
         return MaybeModuleNameImpl.isModuleName(qualifiableAlias);
     }
 
+    @RequiresReadLock
     public static boolean isModuleName(@NotNull final ElixirNoParenthesesOneArgument noParenthesesOneArgument) {
         return MaybeModuleNameImpl.isModuleName(noParenthesesOneArgument);
     }
