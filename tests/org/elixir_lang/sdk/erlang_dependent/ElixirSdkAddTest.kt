@@ -5,10 +5,8 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
-import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.wsl.wslCompat
 import java.util.concurrent.Callable
@@ -196,8 +194,7 @@ class ElixirSdkAddTest : PlatformTestCase() {
     }
 
     fun testOnASmallIdeTheErlangStepIsStillAsked() {
-        onSmallIde()
-        onProjectStructure()
+        SdkFixtures.asSmallIde(testRootDisposable)
         val model = model(registeredErlang("Add small IDE Erlang", "27.3.4"))
         script(ScriptedErlangStep.pick("Add small IDE Erlang"))
 
@@ -218,11 +215,6 @@ class ElixirSdkAddTest : PlatformTestCase() {
         val registered = tableSdksAt(install).single()
         assertTrue(registered in model.projectSdks.keys)
         assertTrue("no Elixir SDK was added", model.sdks.none { it.sdkType is ElixirSdkType })
-    }
-
-    private fun onSmallIde() {
-        ProcessOutput.isSmallIdeOverride = true
-        Disposer.register(testRootDisposable) { ProcessOutput.isSmallIdeOverride = null }
     }
 
     private fun onProjectStructure() = ProjectStructureFake.install(project, testRootDisposable)
