@@ -5,6 +5,7 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.elixir_surface.LegManifest
@@ -14,7 +15,11 @@ import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.elixir_lang.sdk.Type as SdkRoots
 
-/** The leg's Erlang and Elixir as [Module]'s SDK, with the Elixir SDK's code paths as its class roots. */
+/**
+ * The leg's Erlang and Elixir as [Module]'s SDK, with the Elixir SDK's code paths and the Erlang SDK's `lib/<app>/ebin`
+ * as its class roots, as the plugin's own setup gives them ([org.elixir_lang.sdk.elixir.ElixirErlangClasspath]): the
+ * fixture Erlang SDK has no roots of its own to expand.
+ */
 internal object LegSdk {
     const val ERLANG = "leg Erlang"
 
@@ -26,6 +31,7 @@ internal object LegSdk {
         WriteAction.runAndWait<Throwable> {
             elixir.sdkModificator.apply {
                 SdkRoots.addCodePaths(this)
+                SdkRoots.eachEbinRoot(erlangHome) { addRoot(it, OrderRootType.CLASSES) }
                 commitChanges()
             }
         }

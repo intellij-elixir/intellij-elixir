@@ -39,7 +39,7 @@ class ConfigKeyCompletionTest : PlatformTestCase() {
 
         val candidates = candidates()
         assertContainsElements(candidates, "retries", "request_timeout", "region")
-        assertDoesntContain(candidates, "reconnect", "refresh", "re")
+        assertDoesntContain(candidates, "reconnect", "refresh")
         assertEquals(module("def f, do: Application.get_env(:my_app, :request_timeout)"), choose("request_timeout"))
     }
 

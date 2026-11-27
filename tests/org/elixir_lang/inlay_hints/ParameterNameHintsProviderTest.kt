@@ -175,11 +175,11 @@ class ParameterNameHintsProviderTest : InlayHintsTestCase() {
 
     /** On OTP 27+, an Erlang module's `Docs` chunk names its parameters as Erlang writes them. */
     fun testAnErlangDocsChunkNameIsNamedAsErlangWritesIt() =
-        assertCallerHints("beam/decompiler/OTP29_embedded_docs/stdlib/ebin/queue.beam", ":queue.in(/*<# Item: #>*/x, /*<# Q1: #>*/y)")
+        assertCallerHints("inlay_hints/docs_named/ebin/docs_named.beam", ":docs_named.in(/*<# Item: #>*/x, /*<# Q1: #>*/y)")
 
     /** Without a `Docs` chunk, the names are the ones the stub reads from the function's spec. */
     fun testAnErlangStubNameIsNamed() =
-        assertCallerHints("code_insight/parameter_info/beam/ebin/queue.beam", ":queue.in(/*<# item: #>*/x, /*<# q1: #>*/y)")
+        assertCallerHints("inlay_hints/spec_named/ebin/spec_named.beam", ":spec_named.in(/*<# item: #>*/x, /*<# q1: #>*/y)")
 
     /** `pattern({X}, Y)` has no spec, so the stub keeps its first clause, whose first parameter is no name. */
     fun testAnErlangStubPatternIsNotNamed() =
