@@ -23,17 +23,8 @@ internal val USE = object : Summary.Rewrite() {
             call.arguments!!.map { ref ->
                 ProgressManager.checkCanceled()
 
-                when (ref) {
-                    is ElixirAst.Alias -> {
-                        val segments = ref.segments.map { (it as? ElixirAst.Literal.Atom)?.name }
-
-                        if (null in segments) return Summary.Output.Unported(ref)
-
-                        concatenated(base, first, segments.filterNotNull()) ?: return Summary.Output.Unported(base)
-                    }
-                    is ElixirAst.Literal.Atom ->
-                        concatenated(base, first, listOf(ref.name)) ?: return Summary.Output.Unported(base)
-                    else -> null
+                multiAliasSegments(ref)?.map { it ?: return Summary.Output.Unported(ref) }?.let { segments ->
+                    concatenated(base, first, segments) ?: return Summary.Output.Unported(base)
                 }
             }
         } else {
