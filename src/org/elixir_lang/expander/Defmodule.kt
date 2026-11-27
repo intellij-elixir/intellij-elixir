@@ -47,8 +47,8 @@ internal fun defmoduleAliasHead(name: ElixirAst): String? {
 
 /**
  * `Kernel`'s `alias_defmodule/3` (`expand_module/3` before 1.13): what `defmodule` with [name], which expanded to
- * [expanded], defines inside the module [enclosing], or at the top when it is `null`. `null` where a name it builds is
- * past an atom's length, which raises `system_limit`.
+ * [expanded], defines inside the module [enclosing], or at the top when it is `null`. `null` where a segment after
+ * [name]'s head isn't an atom, or a name it builds is past an atom's length, which raises `system_limit`.
  */
 internal fun aliasDefmodule(name: ElixirAst, expanded: String, enclosing: String?): DefmoduleAlias? {
     val head = defmoduleAliasHead(name)
@@ -58,7 +58,7 @@ internal fun aliasDefmodule(name: ElixirAst, expanded: String, enclosing: String
     }
 
     val module = concat(listOf(enclosing, head)) ?: return null
-    val tail = (name as ElixirAst.Alias).segments.drop(1).map { (it as ElixirAst.Literal.Atom).name }
+    val tail = (name as ElixirAst.Alias).tailAtomNames() ?: return null
     val full = (listOf(module) + tail).joinToString(".").takeIf(::fitsAnAtom) ?: return null
 
     return DefmoduleAlias(full, module, "Elixir.$head")
