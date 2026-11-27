@@ -46,6 +46,7 @@ import org.elixir_lang.ui.framework.core.cancelErlangStep
 import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.fieldText
+import org.elixir_lang.ui.framework.core.isHome
 import org.elixir_lang.ui.framework.core.pickInErlangStep
 import org.elixir_lang.ui.framework.core.pickInField
 import org.elixir_lang.ui.framework.core.projectStructure
@@ -309,6 +310,12 @@ private fun Driver.fatalErrors(): List<AbstractMessageRef> =
 private fun pluginErrors(errors: List<AbstractMessageRef>): List<String> =
     errors.map { it.getThrowableText() }.filter(::blamesPlugin).map { it.lineSequence().first() }
 
+/** The IDE reported no error that is the plugin's; checked under [label]. */
+fun Driver.checkNoIdeErrors(rows: Rows, label: String = "no IDE error") {
+    val errors = ideErrors()
+    rows.check(label, "the IDE reported none through the plugin: $errors", errors.isEmpty())
+}
+
 private fun Driver.modalSettings() = ui.x(xQuery { and(byType(JDialog::class.java), byAccessibleName("Settings")) })
 
 /**
@@ -526,7 +533,16 @@ interface PairingRef {
     fun getErlangSdkName(): String?
 }
 
-class Stored(val home: String?, val version: String?, val classesRoots: List<String>, val pairedErlang: String?)
+/** The one SDK saved at [home]; [row] fails when there isn't one. */
+internal fun Driver.checkOneSdkAt(rows: Rows, row: String, home: String): String {
+    val saved = sdksAt(home)
+    rows.check(row, "one SDK is saved at $home: $saved", saved.size == 1)
+    return saved.single()
+}
+
+class Stored(val home: String?, val version: String?, val classesRoots: List<String>, val pairedErlang: String?) {
+    fun isAt(home: String): Boolean = isHome(this.home, home)
+}
 
 fun Driver.stored(model: String): Stored = withReadAction {
     val sdk = utility(SdkTable::class).getInstance().findJdk(model) ?: error("no SDK named '$model' in the table")
@@ -544,6 +560,10 @@ fun Driver.checkPaired(rows: Rows, row: String, elixir: String, erlang: String) 
     val paired = runCatching { stored(elixir).pairedErlang }.getOrNull()
     rows.check(row, "'$elixir' is saved paired with '$erlang': '$paired'", paired == erlang)
 }
+
+/** The page's Erlang SDK field shows [erlang] within 20 seconds; checked under [label]. */
+fun UiComponent.checkPreselects(rows: Rows, label: String, erlang: String) =
+    rows.check(label, "the page preselects '$erlang': '${fieldText()}'", appears("the preselection", 20.seconds) { erlang in fieldText() })
 
 /** Whether [url] names a path under [home]. */
 fun under(url: String, home: String): Boolean = url.substringAfter("://").removeSuffix("!/").startsWith(home.trimEnd('/') + "/")

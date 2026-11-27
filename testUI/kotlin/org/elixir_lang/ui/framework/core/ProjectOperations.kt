@@ -196,9 +196,12 @@ private fun WindowUiComponent.addedAt(sdkPath: String, add: ProjectStructureUI.(
  */
 fun Driver.sdksAt(home: String): List<String> = withReadAction {
     utility(SdkTable::class).getInstance().getAllJdks()
-        .filter { sdk -> sdk.getHomePath()?.let(Path::of) == Path.of(home) }
+        .filter { sdk -> isHome(sdk.getHomePath(), home) }
         .map { it.getName() }
 }
+
+/** Whether an SDK's [stored] home is [home], compared as paths, so separators don't matter. */
+fun isHome(stored: String?, home: String): Boolean = stored?.let(Path::of) == Path.of(home)
 
 /** Project Structure's SDKs page's button, which no other page shows. */
 const val ADD_NEW_SDK = "//div[@visible_text='Add New SDK' or @accessiblename='Add New SDK']"
@@ -300,7 +303,7 @@ fun ProjectStructureUI.newElixirSdk(sdkPath: String) = newSdk(ELIXIR_FROM_DISK, 
 /** Add New SDK > Elixir, up to its folder chooser. */
 fun ProjectStructureUI.openElixirSdkFromDisk() = openNewSdk(ELIXIR_FROM_DISK)
 
-private const val ELIXIR_FROM_DISK = "Add Elixir SDK from disk"
+internal const val ELIXIR_FROM_DISK = "Add Elixir SDK from disk"
 
 private fun ProjectStructureUI.newSdk(sdkType: String, sdkPath: String, dialogTitle: String) = step("Add SDK: $sdkType from $sdkPath") {
     openNewSdk(sdkType)
