@@ -612,12 +612,44 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         )
     }
 
+    /**
+     * `String.replace/3` of a value not known recurses over its matches until a call repeats, whose value may be any
+     * module being compiled, so a decline on the result may have written the module, as `phoenix_live_reload`'s
+     * `Phoenix.LiveReloader` interpolates `File.read!/1`'s.
+     */
+    fun testADeclineOnARepeatedReplacesResultMayHaveWrittenTheModule() {
+        val code = "defmodule A do\n  s = if(Process.whereis(:init) != nil, do: \"x//y\", else: :x)\n" +
+            "  @html \"#{String.replace(s, \"//\", \"/\")}\"\nend\n"
+
+        assertEquals("an unknown value in 'Elixir.String.Chars':to_string(#Unknown)", lastModule(code).written?.declined)
+    }
+
+    /** `elixir_config:get/2` of a key not known may return its default, so a decline on the result holds the module. */
+    fun testADeclineOnAConfigReadsDefaultMayHaveWrittenTheModule() {
+        val code = "defmodule A do\n  k = if(Process.whereis(:init) != nil, do: :a, else: :b)\n" +
+            "  @x \"#{:elixir_config.get(k, __MODULE__)}\"\nend\n"
+
+        assertEquals("an unknown value in 'Elixir.String.Chars':to_string(#Unknown)", lastModule(code).written?.declined)
+    }
+
+    /** `elixir_config:static/1` returns `ok`, never its argument, so its decline holds no module. */
+    fun testAConfigStaticDeclineHoldsNoModule() =
+        assertDeclineHoldsNoModule("defmodule A do\n  :elixir_config.static(%{a: __MODULE__})\nend\n")
+
     /** A file whose module `A` passes `Callee.g/2` a closure that raises, which `g` runs as [body], under a `rescue`. */
     private fun raisingInto(body: String) =
         "defmodule Callee do\n  def g(m, f) do\n    try do\n      $body\n    rescue\n      _ -> :ok\n    end\n  end\nend\n" +
             "defmodule A do\n  Callee.g(__MODULE__, fn ->\n    defmodule M do\n      hd([])\n    end\n  end)\nend\n"
 
     private fun lastModule(code: String): ExpansionResult = expandedModules(code).last()
+
+    /** A decline in [code]'s last module holds no module, so it leaves no text: the module compiles, uncertain. */
+    private fun assertDeclineHoldsNoModule(code: String) {
+        val module = lastModule(code)
+
+        assertEquals(Ended.Compiled to false, module.ended to module.certain)
+        assertNull(module.written)
+    }
 
     /** A module that stopped may have run code after the stop that changed the directory a later module reads. */
     fun testTheWorkingDirectoryAfterAStoppedModuleIsUnknown() {
@@ -8494,6 +8526,21 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
                 defp count(0), do: 0
                 defp count(n), do: count(n - 1)
+                """,
+            ),
+            // The difference of two values not known, each holding an atom, is a number, so holds neither: the call
+            // given it is given again, and the recursion ends there.
+            macro(
+                "pure:recursion-over-a-difference-of-unknowns",
+                """
+                defmacro m do
+                  c = Process.whereis(:init) != nil
+                  _ = count(if(c, do: 10, else: :x), if(c, do: 1, else: :y))
+                  :ok
+                end
+
+                defp count(n, d) when n > 0, do: count(n - d, d)
+                defp count(_, _), do: :done
                 """,
             ),
             macro(
