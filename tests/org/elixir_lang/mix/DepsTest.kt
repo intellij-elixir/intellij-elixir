@@ -435,6 +435,24 @@ class DepsTest : PlatformTestCase() {
     fun testTheWatcherGathersNothingForABareDepsNameAssignedInADoKeywordOfAListValue() =
         assertEmpty(gatheredApps(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]")))
 
+    /** A function is given its `do:` as a value, so its match binds in the clause. */
+    fun testABareDepsNameAssignedInAFunctionsDoKeywordIsUnread() =
+        assertUnread(bound("IO.inspect(do: deps = [{:foo, \"~> 1.0\"}])"))
+
+    /** A function is given its `do` block as its `do:` value. */
+    fun testABareDepsNameAssignedInAFunctionsDoBlockIsUnread() =
+        assertUnread(bound("IO.inspect do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
+
+    /** A local macro may discard the code it is given, so a match in it doesn't bind in the clause. */
+    fun testABareDepsNameAssignedInALocalMacrosDoBlockIsItsDepsFunction() =
+        assertDeclared(setOf("ghost"), "defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
+
+    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInALocalMacrosDoBlock() =
+        assertEquals(
+            setOf("ghost"),
+            gatheredApps("defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
+        )
+
     /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
     fun testABareDepsNameAssignedInABracketedKeywordBodyIsItsDepsFunction() =
         assertDeclared(setOf("ghost"), bound("if(true, [do: (deps = [{:foo, \"~> 1.0\"}])])"))

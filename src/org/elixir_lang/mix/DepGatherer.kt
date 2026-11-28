@@ -15,6 +15,7 @@ import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Macro
 import org.elixir_lang.NameArity
+import org.elixir_lang.expander.mayBeCode
 import org.elixir_lang.expander.specialForm
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
@@ -33,7 +34,6 @@ import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.structure_view.element.CallDefinitionHead
-import org.elixir_lang.psi.impl.call.blockCall
 
 /**
  * @param isDependency whether the `mix.exs` being visited belongs to a dependency; see [Dep.from].
@@ -203,23 +203,27 @@ private fun isBoundBefore(name: Call): Boolean {
         PsiTreeUtil.collectElementsOfType(pattern, UnqualifiedNoArgumentsCall::class.java).any { it.functionName() == variable }
     }
     val enclosing = { element: PsiElement -> element.parents(withSelf = false).takeWhile { it !== project } }
+    val level = ElixirLanguageLevelResolver.languageLevelFor(project)
 
     return enclosing(name).filterIsInstance<ElixirStabOperation>().any { binds(it.leftOperand()) } ||
         PsiTreeUtil.findChildrenOfType(project, Match::class.java).any { match ->
-            match.textOffset < name.textOffset && enclosing(match).none { opensScope(project, it) } && binds(match.leftOperand())
+            match.textOffset < name.textOffset && binds(match.leftOperand()) && enclosing(match).none { opensScope(project, it, level) }
         }
 }
 
 /**
- * Whether variables bound under [element] stay there: an `fn`, a `do`, `else`, `after`, `rescue` or `catch` body other than
- * [project]'s own, written as a block or as a keyword, or a `with` or `for` clause. A match in the arguments of a call that
- * opens a body, as in `case deps = x do`, binds outside it.
+ * Whether variables bound under [element] stay there: an `fn`, code a call other than [project] may be given at [level]
+ * as [mayBeCode] reads it, or a `with` or `for` clause. A match in the arguments of a call that opens a body, as in
+ * `case deps = x do`, binds outside it, as does one in the `do` block or `do:` of a call known to call a function, which
+ * it is given as values.
  */
-private fun opensScope(project: Call, element: PsiElement): Boolean =
+private fun opensScope(project: Call, element: PsiElement, level: ElixirLanguageLevel): Boolean =
     when (element) {
         is ElixirAnonymousFunction -> true
-        is ElixirDoBlock -> PsiTreeUtil.getParentOfType(element, Call::class.java) !== project
-        is QuotableKeywordPair -> element.blockCall().let { it != null && it !== project }
+        is ElixirDoBlock, is QuotableKeywordPair ->
+            PsiTreeUtil.getParentOfType(element, Call::class.java).let { call ->
+                call != null && call !== project && mayBeCode(call, element, level)
+            }
         is Call -> element !is Qualified && element.functionName() in CLAUSE_SCOPES
         else -> false
     }

@@ -91,9 +91,8 @@ fun aliasStore(call: Call, level: ElixirLanguageLevel): AliasStore =
 private fun calleeStore(call: Call, level: ElixirLanguageLevel): AliasStore {
     val modules = macroModules(call, level)
 
-    if (call is Qualified && modules.isEmpty()) {
-        return if (isNamedBefore(call, level)) AliasStore.MAY_STORE else AliasStore.NONE
-    }
+    if (callsAFunction(call, modules, level)) return AliasStore.NONE
+    if (call is Qualified && modules.isEmpty()) return AliasStore.MAY_STORE
 
     val (module, store) = reached(call, modules, level) ?: return unlisted(call, level)
     val byMacro = macroAliasStore(call, store, level) ?: return unlisted(call, level)
@@ -135,27 +134,44 @@ private fun argumentsStore(call: Call, level: ElixirLanguageLevel): Boolean =
     }
 
 /**
- * [call], then each call in its arguments, and in theirs, that Elixir expands where [call] is written: none in what
- * [exposedCalls] leaves out of [call], nor, where [call] reaches a macro, in its [code].
+ * Each call in [call]'s arguments, and in theirs, that Elixir expands where [call] is written: none in what
+ * [exposedCalls] leaves out of [call], nor in its [macroCode].
  */
 @RequiresReadLock
-private fun expandedWhere(call: Call, level: ElixirLanguageLevel): Sequence<Call> = sequenceOf(call) + expandedArguments(call, level)
-
-/** The calls [expandedWhere] [call] is written, other than [call]. */
-@RequiresReadLock
 private fun expandedArguments(call: Call, level: ElixirLanguageLevel): Sequence<Call> =
-    exposedCalls(call, if (reached(call, level) != null) code(call) else emptySet()).flatMap { expandedWhere(it, level) }
+    exposedCalls(call, macroCode(call, level)).flatMap { sequenceOf(it) + expandedArguments(it, level) }
 
-/** What a macro [call] is given as code: its `do` block, or its [blockKeywordPairs]. */
+/** What [call] is given as code where it is written at [level]: its [code] where it reaches a macro, else nothing. */
 @RequiresReadLock
-private fun code(call: Call): Set<PsiElement> =
-    call.doBlock?.let { setOf(it) } ?: call.blockKeywordPairs().toSet()
+private fun macroCode(call: Call, level: ElixirLanguageLevel): List<PsiElement> =
+    if (reached(call, level) != null) code(call) else emptyList()
+
+/**
+ * Whether [call] may be given [element] as code where it is written at [level]: [element] is one of its [code], and
+ * [call] isn't known to call a function ([callsAFunction]), which is given them as values.
+ */
+@RequiresReadLock
+internal fun mayBeCode(call: Call, element: PsiElement, level: ElixirLanguageLevel): Boolean =
+    element in code(call) && !callsAFunction(call, macroModules(call, level), level)
+
+/** The code a macro [call] is given: its `do` block, or its [blockKeywordPairs]. */
+private fun code(call: Call): List<PsiElement> = call.doBlock?.let { listOf(it) } ?: call.blockKeywordPairs()
+
+/**
+ * Whether [call], reaching a macro of [modules] where it reaches one, is known to call a function: it has a qualifier,
+ * and reaches none, to a module that isn't [Env.defaultRequires]'s only where no `require`, `import` or `use` written
+ * before it names that module. A call with no qualifier may reach a macro its own module defines, or one an `import`
+ * brings.
+ */
+@RequiresReadLock
+private fun callsAFunction(call: Call, modules: List<String>, level: ElixirLanguageLevel): Boolean =
+    call is Qualified && if (modules.isEmpty()) !isNamedBefore(call, level) else reached(call, modules, level) == null
 
 /**
  * The outermost calls under [element] that Elixir expands where [element] is written: none in [code], nor in a clause,
  * an `fn` or a capture, which each run in a scope of their own.
  */
-private fun exposedCalls(element: PsiElement, code: Set<PsiElement>): Sequence<Call> =
+private fun exposedCalls(element: PsiElement, code: List<PsiElement>): Sequence<Call> =
     if (element is NonNumeric) {
         emptySequence()
     } else {
@@ -330,7 +346,7 @@ private fun earlierInScope(element: PsiElement, until: PsiElement? = null): Sequ
         .flatMap { earlier ->
             when {
                 earlier is Call -> sequenceOf(earlier)
-                earlier.parent is PsiFile || earlier.parent is ElixirStabBody -> exposedCalls(earlier, emptySet())
+                earlier.parent is PsiFile || earlier.parent is ElixirStabBody -> exposedCalls(earlier, emptyList())
                 else -> emptySequence()
             }
         }
