@@ -21,6 +21,7 @@ import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function.ALIAS
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
+import org.elixir_lang.psi.impl.call.blockCall
 import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
@@ -101,21 +102,7 @@ tailrec fun PsiElement.selfOrEnclosingMacroCall(): Call? =
                 else -> null
             }
 
-        is QuotableKeywordPair ->
-            if (blockKeyword() != null) {
-                parent.let { it as? QuotableKeywordList }?.parent.let { keywordListParent ->
-                    when (keywordListParent) {
-                        is ElixirNoParenthesesOneArgument -> keywordListParent
-                        is ElixirParenthesesArguments -> {
-                            keywordListParent.parent.let { it as? ElixirMatchedParenthesesArguments }
-                        }
-
-                        else -> null
-                    }
-                }?.parent.let { it as? Call }
-            } else {
-                null
-            }
+        is QuotableKeywordPair -> blockCall()
 
         else -> null
     }

@@ -26,7 +26,6 @@ import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.blockKeyword
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.elements
@@ -34,6 +33,7 @@ import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.structure_view.element.CallDefinitionHead
+import org.elixir_lang.psi.impl.call.blockCall
 
 /**
  * @param isDependency whether the `mix.exs` being visited belongs to a dependency; see [Dep.from].
@@ -219,9 +219,7 @@ private fun opensScope(project: Call, element: PsiElement): Boolean =
     when (element) {
         is ElixirAnonymousFunction -> true
         is ElixirDoBlock -> PsiTreeUtil.getParentOfType(element, Call::class.java) !== project
-        is QuotableKeywordPair ->
-            element.blockKeyword() != null &&
-                PsiTreeUtil.getParentOfType(element, Call::class.java) !== project
+        is QuotableKeywordPair -> element.blockCall().let { it != null && it !== project }
         is Call -> element !is Qualified && element.functionName() in CLAUSE_SCOPES
         else -> false
     }

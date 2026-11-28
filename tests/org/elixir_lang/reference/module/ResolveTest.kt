@@ -194,6 +194,38 @@ class ResolveTest : PlatformTestCase() {
         )
     }
 
+    /** A `do:` in a list in a call's arguments is a value, which Elixir expands where the call is written. */
+    fun testAModuleDefinedInADoKeywordOfAListInACallsArgumentsResolvesAfterTheCall() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                elem({:x, [do: defmodule(InTuple, do: nil)]}, 0)
+
+                <caret>InTuple
+              end
+            end
+            """,
+            "use.ex:3: elem({:x, [do: defmodule(InTuple, do: nil)]}, 0)"
+        )
+    }
+
+    /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
+    fun testAModuleDefinedInABracketedDoKeywordDoesNotResolveAfterIt() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                if(true, [do: defmodule(InBrackets, do: nil)])
+
+                <caret>InBrackets
+              end
+            end
+            """,
+            null
+        )
+    }
+
     fun testAModuleDefinedInADoKeywordDoesNotResolveAfterIt() {
         assertResolvesAtCaret(
             """

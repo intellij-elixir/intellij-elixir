@@ -25,7 +25,6 @@ import org.elixir_lang.psi.Quote
 import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.blockKeyword
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
@@ -112,7 +111,7 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
         /** The statements of each of [call]'s blocks, or of each clause of one: its `do` and the blocks after it. */
         @RequiresReadLock
         private fun blocks(call: Call): List<List<PsiElement>> {
-            val doBlock = call.doBlock ?: return call.blockKeywordPairs().filter { it.blockKeyword() != null }.flatMap { pair ->
+            val doBlock = call.doBlock ?: return call.blockKeywordPairs().flatMap { pair ->
                 when (val value = pair.keywordValue) {
                     is ElixirParentheticalStab -> value.stab?.let(::blocks).orEmpty()
                     else -> listOf(listOf(value))

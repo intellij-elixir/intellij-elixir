@@ -27,11 +27,9 @@ import org.elixir_lang.psi.call.name.Function.IMPORT
 import org.elixir_lang.psi.call.name.Function.REQUIRE
 import org.elixir_lang.psi.call.name.Function.USE
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.blockKeyword
+import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.call.keywordArgument
-import org.elixir_lang.psi.impl.call.keywordArguments
 import org.elixir_lang.psi.impl.siblingExpressions
-import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.qualification.Unqualified
 
@@ -148,19 +146,10 @@ private fun expandedWhere(call: Call, level: ElixirLanguageLevel): Sequence<Call
 private fun expandedArguments(call: Call, level: ElixirLanguageLevel): Sequence<Call> =
     exposedCalls(call, if (reached(call, level) != null) code(call) else emptySet()).flatMap { expandedWhere(it, level) }
 
-/**
- * What a macro [call] is given as code: its `do` block, or the block keywords, such as `do:`, of its last argument. A
- * `do` block is the last argument where it is written, so a keyword list before it is a value, as is a `do:` in a list
- * anywhere else, an operator's operand included.
- */
+/** What a macro [call] is given as code: its `do` block, or its [blockKeywordPairs]. */
 @RequiresReadLock
 private fun code(call: Call): Set<PsiElement> =
-    if (call is Operation) {
-        emptySet()
-    } else {
-        call.doBlock?.let { setOf(it) }
-            ?: call.keywordArguments()?.quotableKeywordPairList().orEmpty().filter { it.blockKeyword() != null }.toSet()
-    }
+    call.doBlock?.let { setOf(it) } ?: call.blockKeywordPairs().toSet()
 
 /**
  * The outermost calls under [element] that Elixir expands where [element] is written: none in [code], nor in a clause,

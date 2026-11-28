@@ -169,6 +169,9 @@ class ConfigIndexTest : PlatformTestCase() {
     fun testAReturnedConditionalBesideAConfigCallIsRead() =
         assertConfig("if config_env() == :prod do\n  config :my_app, retries: 9\nend", "App(my_app) Set Atom(retries) `retries`")
 
+    fun testAReturnedBracketedConditionalBesideAConfigCallIsRead() =
+        assertConfig("if(config_env() == :prod, [do: config(:my_app, retries: 9)])", "App(my_app) Set Atom(retries) `retries`")
+
     fun testAnEnvWriteIsUnreadForItsApp() =
         assertConfig(
             "Application.put_env(:my_app, :greeting, \"hi\")\n" +

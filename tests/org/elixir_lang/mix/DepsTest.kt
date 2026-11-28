@@ -428,6 +428,17 @@ class DepsTest : PlatformTestCase() {
     fun testTheWatcherGathersNothingForABareDepsNameAssignedInAnElseOptionWithoutDo() =
         assertEmpty(gatheredApps(bound("foo(else: deps = [{:foo, \"~> 1.0\"}])")))
 
+    /** A `do:` in a list written as a value is no body, so its match binds in the clause. */
+    fun testABareDepsNameAssignedInADoKeywordOfAListValueIsUnread() =
+        assertUnread(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]"))
+
+    fun testTheWatcherGathersNothingForABareDepsNameAssignedInADoKeywordOfAListValue() =
+        assertEmpty(gatheredApps(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]")))
+
+    /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
+    fun testABareDepsNameAssignedInABracketedKeywordBodyIsItsDepsFunction() =
+        assertDeclared(setOf("ghost"), bound("if(true, [do: (deps = [{:foo, \"~> 1.0\"}])])"))
+
     /** A match in the arguments of a call that opens a body binds in the clause. */
     fun testABareDepsNameAssignedInACaseSubjectIsUnread() =
         assertUnread(bound("case deps = [{:foo, \"~> 1.0\"}] do\n  _ -> :ok\nend"))

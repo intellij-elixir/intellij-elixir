@@ -24,8 +24,8 @@ import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.blockKeyword
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
+import org.elixir_lang.psi.impl.keywordAtom
 import org.elixir_lang.psi.impl.keywordPairs
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
@@ -241,7 +241,7 @@ object ProjectKeywords {
         } else {
             definition.blockKeywordPairs()
                 .mapNotNull { pair ->
-                    pair.blockKeyword()?.let { keyword ->
+                    pair.keywordAtom()?.let { keyword ->
                         val value = pair.keywordValue
 
                         keyword to if (keyword != DO && value is ElixirParentheticalStab) lastExpressions(value.stab) else listOf(value)

@@ -140,6 +140,18 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
         assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "inside")
     }
 
+    /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
+    fun testRemoteCompletionOffersDefInBracketedKeywordDo() {
+        myFixture.configureByText(
+            "x.ex",
+            "defmodule BracketComp do\n  def a, do: 1\n\n  if(true, [do: def(inside, do: 3)])\nend\n\ndefmodule BracketCompUse do\n  def f do\n    BracketComp.<caret>\n  end\nend\n"
+        )
+
+        myFixture.complete(CompletionType.BASIC, 1)
+
+        assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "inside")
+    }
+
     fun testRemoteCompletionOffersDefInKeywordElse() {
         myFixture.configureByText(
             "x.ex",
@@ -471,6 +483,7 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
                 "def(q, do: 16)",
                 "Keyword.keys(else: def(r, do: 17))",
                 "if(true, [do: nil, else: def(s, do: 18)])",
+                "def(s, do: 18)",
                 "def g, do: 5",
                 "def(h, do: 7)",
                 "describe \"x\" do",
@@ -725,6 +738,9 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
 
     fun testStructureViewNestsDefInKeywordElseList() =
         assertStructureViewNestsDef("if true, do: nil, else: [def(f, do: 1)]", "def(f, do: 1)")
+
+    fun testStructureViewNestsDefInBracketedKeywordElse() =
+        assertStructureViewNestsDef("if(true, [do: nil, else: def(f, do: 1)])", "def(f, do: 1)")
 
     fun testStructureViewNestsDefInQuoteWithOptions() {
         myFixture.configureByText(

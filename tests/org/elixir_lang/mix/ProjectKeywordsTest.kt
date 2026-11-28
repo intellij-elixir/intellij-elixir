@@ -102,6 +102,14 @@ class ProjectKeywordsTest : PlatformTestCase() {
         )
     }
 
+    /** A `do:` in brackets as a definition's last argument is its body, as one written bare is. */
+    fun testABracketedKeywordBodyIsRead() {
+        assertEquals(
+            ProjectKeywords.Reading.Written("a"),
+            ProjectKeywords.app(mixExs("defmodule MyApp.MixProject do\n  use Mix.Project\n\n  def project, [do: [app: :a]]\nend\n")),
+        )
+    }
+
     fun testAnElseKeywordReplacesTheBodysList() {
         assertEquals(ProjectKeywords.Reading.Written("b"), ProjectKeywords.app(keywordsProject("[app: :a], else: (_ -> [app: :b])")))
     }

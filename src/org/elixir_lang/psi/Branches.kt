@@ -3,9 +3,9 @@ package org.elixir_lang.psi
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.blockKeyword
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.childExpressions
+import org.elixir_lang.psi.impl.keywordAtom
 import org.elixir_lang.psi.impl.stripAccessExpression
 
 /** The statements of an `if` or `unless` call's `do` and `else` bodies, written as blocks or as keywords. */
@@ -35,7 +35,7 @@ class Branches @RequiresReadLock constructor(call: Call) {
     }
 
     private fun keywordStatements(pairs: List<QuotableKeywordPair>, keyword: String): Sequence<PsiElement> =
-        pairs.asSequence().filter { it.blockKeyword() == keyword }.flatMap { statements(it.keywordValue) }
+        pairs.asSequence().filter { it.keywordAtom() == keyword }.flatMap { statements(it.keywordValue) }
 
     private fun statements(value: PsiElement): Sequence<PsiElement> =
         when (value) {

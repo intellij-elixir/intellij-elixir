@@ -15,7 +15,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.ex_unit.Case
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
-import org.elixir_lang.psi.impl.blockKeyword
+import org.elixir_lang.psi.impl.call.blockCall
 import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.call.whileInStabBodyChildExpressions
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.UseScopeSelector.SELF
@@ -263,7 +263,7 @@ abstract class Module : PsiScopeProcessor {
                 when (child) {
                     is Call if isModular(child) -> add(child)
                     is ElixirDoBlock, is NonNumeric -> Unit
-                    is QuotableKeywordPair if child.blockKeyword() != null -> Unit
+                    is QuotableKeywordPair if child.blockCall() != null -> Unit
                     else -> if (selector(child) != SELF) addArgumentModulars(child)
                 }
             }

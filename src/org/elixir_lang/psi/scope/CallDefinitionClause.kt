@@ -28,7 +28,6 @@ import org.elixir_lang.psi.ex_unit.Case
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.hasDoBlockOrKeyword
 import org.elixir_lang.psi.impl.ancestorSequence
-import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.impl.enclosingMacroCall
 import org.elixir_lang.psi.impl.call.*
 import org.elixir_lang.psi.impl.keywordValue
@@ -615,7 +614,7 @@ abstract class CallDefinitionClause : PsiScopeProcessor {
                     is ElixirKeywords, is ElixirNoParenthesesKeywords,
                     is ElixirAssociations, is ElixirAssociationsBase,
                     is ElixirContainerAssociationOperation -> ancestor.parent
-                    is QuotableKeywordPair -> ancestor.selfOrEnclosingMacroCall() ?: ancestor.parent
+                    is QuotableKeywordPair -> ancestor.blockCall() ?: ancestor.parent
                     is Call ->
                         if (If.`is`(ancestor) || Unless.`is`(ancestor)) {
                             yield(ancestor)
