@@ -362,6 +362,27 @@ class ResolveTest : ExpanderSettingTestCase() {
         assertNull(myFixture.quickDocumentationAtCaret(project))
     }
 
+    /** A call in a macro's `do` block resolves to a function the macro's `quote` defines before `unquote(block)`. */
+    fun testACallInAMacrosDoBlockResolvesToTheFunctionItsQuoteDefinesControl() =
+        assertResolvesToTheInjectedHelper("defmacro with_helpers(x, do: block) do")
+
+    /** A head's `[do: block]` is the same pattern as `do: block`. */
+    fun testACallInAMacrosDoBlockResolvesToTheFunctionItsQuoteDefinesWithABracketedHead() =
+        assertResolvesToTheInjectedHelper("defmacro with_helpers(x, [do: block]) do")
+
+    private fun assertResolvesToTheInjectedHelper(head: String) {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule Macros do\n  $head\n    quote do\n      def injected_helper(a), do: a\n      unquote(block)\n    end\n  end\nend\n\n" +
+                "defmodule UsesMacro do\n  import Macros\n\n  with_helpers 1 do\n    def inside, do: <caret>injected_helper(1)\n  end\nend\n"
+        )
+
+        assertResolves<Callable>(
+            "m.ex:4: def injected_helper(a), do: a",
+            listOf("m.ex:4: def injected_helper(a), do: a (true)")
+        )
+    }
+
     private fun delegation() {
         myFixture.addFileToProject("t.ex", "defmodule T do\n  def x(a), do: a\nend\n")
         myFixture.addFileToProject("m.ex", "defmodule M do\n  defdelegate x(a), to: T\nend\n")

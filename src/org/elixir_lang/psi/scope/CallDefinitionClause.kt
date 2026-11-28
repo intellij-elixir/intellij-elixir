@@ -30,7 +30,6 @@ import org.elixir_lang.psi.impl.ElixirPsiImplUtil.hasDoBlockOrKeyword
 import org.elixir_lang.psi.impl.ancestorSequence
 import org.elixir_lang.psi.impl.enclosingMacroCall
 import org.elixir_lang.psi.impl.call.*
-import org.elixir_lang.psi.impl.keywordValue
 import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
@@ -412,23 +411,22 @@ abstract class CallDefinitionClause : PsiScopeProcessor {
             true
         }
 
-    private fun executeOnUnknownMacroDefinition(macroDefinition: Call, state: ResolveState): Boolean =
-        org.elixir_lang.psi.CallDefinitionClause.head(macroDefinition)?.let { it as? Call }?.finalArguments()
-            ?.lastOrNull()?.let { it as? QuotableKeywordList }?.let { keywords ->
-                keywords.keywordValue("do")?.let { block ->
-                    macroDefinition.stabBodyChildExpressions(forward = false)?.filterIsInstance<Call>()?.firstOrNull()
-                        ?.takeIf { QuoteMacro.`is`(it) }?.let { quote ->
-                            quote.stabBodyChildExpressions()?.filterIsInstance<Call>()?.filter { Unquote.`is`(it) }
-                                ?.singleOrNull { unquote -> unquote.textMatches("unquote(${block.text})") }
-                                ?.let { unquoteBlock ->
-                                    unquoteBlock
-                                        .siblingExpressions(forward = false, withSelf = false)
-                                        .filterIsInstance<Call>()
-                                        .let { QuoteMacro.treeWalkUp(it, state, ::execute) }
-                                }
-                        }
-                }
-            } ?: true
+    private fun executeOnUnknownMacroDefinition(macroDefinition: Call, state: ResolveState): Boolean {
+        val head = org.elixir_lang.psi.CallDefinitionClause.head(macroDefinition) as? Call ?: return true
+        val block = head.keywordArgument("do") ?: return true
+        val quote =
+            macroDefinition.stabBodyChildExpressions(forward = false)?.filterIsInstance<Call>()?.firstOrNull()
+                ?.takeIf { QuoteMacro.`is`(it) } ?: return true
+        val unquoteBlock =
+            quote.stabBodyChildExpressions()?.filterIsInstance<Call>()
+                ?.singleOrNull { Unquote.`is`(it) && it.textMatches("unquote(${block.text})") } ?: return true
+
+        return QuoteMacro.treeWalkUp(
+            unquoteBlock.siblingExpressions(forward = false, withSelf = false).filterIsInstance<Call>(),
+            state,
+            ::execute
+        )
+    }
 
     private fun modularContainsEntrance(call: Call, state: ResolveState): Boolean =
         state.get(ENTRANCE)?.let { entrance ->
