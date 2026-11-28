@@ -1,9 +1,7 @@
 package org.elixir_lang.ui.sdk_choice
 
-import org.elixir_lang.ui.framework.core.chooser
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.isSdk
-import org.elixir_lang.ui.framework.core.waitUntilReady
 import org.elixir_lang.ui.sdk_choice.RowsTable.NEW
 import org.elixir_lang.ui.sdk_choice.RowsTable.OLD
 import org.elixir_lang.ui.sdk_settings.Rows
@@ -22,11 +20,7 @@ class RowsChooserSmallIdeTest {
 
     @Test
     fun `File Open's chooser stays open, and each row writes its own facet`() {
-        val modules = hubModules(
-            StagedModule(HUB, "", facetIml(NEW)),
-            StagedModule("alpha", "apps/alpha", facetIml(OLD)),
-            StagedModule("beta", "apps/beta", facetIml(null)),
-        )
+        val modules = facetHubModules()
         launchPyCharm("RowsChooserSmallIdeTest", configure = { RowsTable.seed(it) }) { _ ->
             row(rows, OPEN) { fileOpenStaysOpen(rows, OPEN, "open_cancel", close = "Cancel") }
 
@@ -34,9 +28,7 @@ class RowsChooserSmallIdeTest {
             val frame = openStaged(project)
             val before = savedImls(project, modules)
             row(rows, FACETS) {
-                rows.check(FACETS, "Choose Elixir SDK... shows the chooser", openChooser(frame))
-                chooser().apply {
-                    waitUntilReady()
+                readyChooser(rows, FACETS, frame).apply {
                     rows.check(FACETS, "no Project SDK row", !hasRow(PROJECT_ROW))
                     for (module in modules.map(StagedModule::name)) {
                         val items = rowItems(module)
@@ -56,9 +48,6 @@ class RowsChooserSmallIdeTest {
         }
         rows.assertAllHeld()
     }
-
-    /** A Python module whose Elixir facet names [sdk], or none. */
-    private fun facetIml(sdk: String?): String = moduleIml("PYTHON_MODULE", "<configuration${sdk?.let { " sdkName=\"$it\"" }.orEmpty()} />")
 
     private companion object {
         const val OPEN = "File > Open's chooser"

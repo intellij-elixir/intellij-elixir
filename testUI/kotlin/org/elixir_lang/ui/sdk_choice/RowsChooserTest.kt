@@ -17,6 +17,7 @@ import org.elixir_lang.ui.sdk_choice.RowsTable.OLD
 import org.elixir_lang.ui.sdk_settings.ERROR_OUTLINE
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
+import org.elixir_lang.ui.sdk_settings.checkOneSdkAt
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
@@ -47,9 +48,7 @@ class RowsChooserTest {
 
             val frame = openStaged(stageModules(HUB, hubModules()))
             row(rows, OFFERS) {
-                rows.check(OFFERS, "Choose Elixir SDK... shows the chooser", openChooser(frame))
-                chooser().apply {
-                    waitUntilReady()
+                readyChooser(rows, OFFERS, frame).apply {
                     rows.check(OFFERS, "a Project SDK row", hasRow(PROJECT_ROW))
                     val offered = rowText(PROJECT_ROW)
                     rows.check(OFFERS, "the Project SDK row offers the newest working Elixir '$NEW': '$offered'", isSdk(NEW)(offered))
@@ -230,9 +229,8 @@ class RowsChooserTest {
                 rows.check(AT_OK, "Cancel makes none: ${sdksAt(install)}", sdksAt(install).isEmpty())
 
                 okChooser(frame, AT_OK) { appears("alpha's entry", 30.seconds) { isMiseEntry(rowText("alpha")) } }
-                val made = sdksAt(install)
-                rows.check(AT_OK, "one SDK on mise's install: $made", made.size == 1)
-                rows.check(AT_OK, "alpha has it as its own: '${moduleSdk("alpha")}'", hasOwnSdk("alpha", made.singleOrNull()))
+                val made = checkOneSdkAt(rows, AT_OK, install)
+                rows.check(AT_OK, "alpha has it as its own: '${moduleSdk("alpha")}'", hasOwnSdk("alpha", made))
             }
         }
         rows.assertAllHeld()
@@ -268,9 +266,8 @@ class RowsChooserTest {
                     rows.check(SAME, "the Project SDK row holds '$entry': '${rowText(PROJECT_ROW)}'", appears("the Project SDK row's entry", 60.seconds) { holds(PROJECT_ROW, entry) })
                     for (module in MODULES) rows.check(SAME, "$module's row holds its own folder's entry: '${rowText(module)}'", holds(module, entry))
                 }
-                val made = sdksAt(install)
-                rows.check(SAME, "one SDK on mise's install: $made", made.size == 1)
-                rows.check(SAME, "the project SDK is it: '${projectSdk()}'", projectSdk() == made.singleOrNull())
+                val made = checkOneSdkAt(rows, SAME, install)
+                rows.check(SAME, "the project SDK is it: '${projectSdk()}'", projectSdk() == made)
                 for (module in MODULES) rows.check(SAME, "$module inherits", moduleInheritsSdk(module))
             }
         }

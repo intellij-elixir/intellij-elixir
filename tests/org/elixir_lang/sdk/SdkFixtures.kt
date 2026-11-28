@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.application.impl.LaterInvocator
 import com.intellij.openapi.components.service
@@ -25,6 +26,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.diagnostic.ThreadDumper
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
+import com.intellij.testFramework.replaceService
 import com.intellij.ui.navigation.History
 import com.intellij.ui.navigation.Place
 import com.intellij.util.concurrency.annotations.RequiresEdt
@@ -33,6 +35,8 @@ import org.jdom.Element
 import java.io.File
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.elixir.NoProjectStructureSdkPage
+import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
@@ -253,6 +257,13 @@ internal object SdkFixtures {
     @RequiresEdt
     fun commitPairing(elixirSdk: Sdk, erlangName: String, erlangHome: String? = null): Sdk =
         elixirSdk.also { commit(it, storedPairing(it, erlangName, erlangHome)) }
+
+    /** Runs as a small IDE, whose SDK pages have no Project Structure, until [disposable] is disposed. */
+    fun asSmallIde(disposable: Disposable) {
+        ProcessOutput.isSmallIdeOverride = true
+        Disposer.register(disposable) { ProcessOutput.isSmallIdeOverride = null }
+        ApplicationManager.getApplication().replaceService(SdkPageInDialog::class.java, NoProjectStructureSdkPage(), disposable)
+    }
 
     /** Runs the events queued on the EDT, as a closed dialog's `invokeLater`. */
     @RequiresEdt

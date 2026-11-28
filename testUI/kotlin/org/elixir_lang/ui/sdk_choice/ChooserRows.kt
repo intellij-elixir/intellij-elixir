@@ -7,21 +7,32 @@ import com.intellij.driver.sdk.ui.AccessibleNameCellRendererReader
 import com.intellij.driver.sdk.ui.UiText.Companion.asString
 import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
+import com.intellij.driver.sdk.ui.components.elements.DialogUiComponent
 import com.intellij.driver.sdk.ui.components.elements.JCheckBoxUi
 import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
 import com.intellij.driver.sdk.ui.components.elements.checkBoxWithName
 import com.intellij.driver.sdk.waitFor
+import org.elixir_lang.ui.framework.core.ELIXIR_FROM_DISK
 import org.elixir_lang.ui.framework.core.SDK_FIELD
 import org.elixir_lang.ui.framework.core.chooser
+import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.popupList
 import org.elixir_lang.ui.framework.core.popupRows
+import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.waitUntilReady
+import org.elixir_lang.ui.sdk_settings.ERROR_OUTLINE
 import org.elixir_lang.ui.sdk_settings.Rows
+import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
+import org.elixir_lang.ui.sdk_settings.checkNoErlangStep
+import org.elixir_lang.ui.sdk_settings.checkOneSdkAt
 import org.elixir_lang.ui.sdk_settings.checkPaired
+import org.elixir_lang.ui.sdk_settings.checkPreselects
+import org.elixir_lang.ui.sdk_settings.nameField
 import org.elixir_lang.ui.sdk_settings.outline
+import org.elixir_lang.ui.sdk_settings.tableNames
 import java.awt.event.KeyEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -39,6 +50,18 @@ internal fun Driver.chooserCloses(timeout: Duration = 30.seconds): Boolean = clo
 internal fun Driver.openChooser(frame: IdeaFrameUI): Boolean {
     invokeAction("Elixir.ChooseElixirSdk", now = false, component = frame.component)
     return chooserShows()
+}
+
+/** Choose Elixir SDK... over [frame], which [label] checks shows the chooser; the chooser, once ready. */
+internal fun Driver.readyChooser(rows: Rows, label: String, frame: IdeaFrameUI): DialogUiComponent {
+    rows.check(label, "Choose Elixir SDK... shows the chooser", openChooser(frame))
+    return chooser().apply { waitUntilReady() }
+}
+
+/** The chooser's Cancel, which [label] checks closes it. */
+internal fun Driver.cancelTheChooser(rows: Rows, label: String) {
+    chooser().clickButtonText("Cancel")
+    rows.check(label, "Cancel closes the chooser", chooserCloses())
 }
 
 /** The field of the chooser's row [row]: [PROJECT_ROW], or a module's name. */
@@ -85,16 +108,86 @@ internal fun UiComponent.rowItems(row: String): List<String> {
     return items
 }
 
-/** [row]'s first item [matches] accepts, clicked, once its field shows it. */
-internal fun UiComponent.pickInRow(row: String, matches: (String) -> Boolean) {
+/** [row]'s first item [matches] accepts, clicked, with no wait after, as for an item that opens a dialog; that item. */
+internal fun UiComponent.clickInRow(row: String, matches: (String) -> Boolean): String {
     val items = openRow(row, matches)
     val item = items.first(matches)
     driver.popupList().clickItemAtIndex(items.indexOf(item))
+    return item
+}
+
+/** [row]'s first item [matches] accepts, clicked, once its field shows it. */
+internal fun UiComponent.pickInRow(row: String, matches: (String) -> Boolean) {
+    val item = clickInRow(row, matches)
     waitFor("row '$row' to show '$item'", 10.seconds) { matches(rowText(row)) }
 }
 
+/** Whether a row's item is its Add from disk. */
+internal fun isFromDisk(item: String): Boolean = item.startsWith(ELIXIR_FROM_DISK)
+
 /** The outline [row]'s field shows, or null. */
 internal fun UiComponent.rowOutline(row: String): String? = rowField(row).outline()
+
+/** [row]'s Edit SDK... link. */
+internal fun UiComponent.editLink(row: String): UiComponent = x("//div[@accessiblename='Edit SDK for $row']")
+
+/** [row] changed to the broken [sdk], which outlines it and shows its Edit SDK..., then that link clicked; checked under [label]. */
+internal fun UiComponent.editPicked(rows: Rows, label: String, row: String, sdk: String) {
+    pickInRow(row, isSdk(sdk))
+    rows.check(label, "$row, changed to '$sdk', is outlined", appears("$row's outline", 10.seconds) { rowOutline(row) == ERROR_OUTLINE })
+    rows.check(label, "and shows Edit SDK...", appears("the link", 10.seconds) { editLink(row).shows() })
+    editLink(row).click()
+}
+
+/** Whether [dialog] shows within [timeout]; [closes] is its counterpart. */
+internal fun opens(dialog: UiComponent, timeout: Duration = 30.seconds): Boolean = appears("the dialog", timeout) { dialog.present() }
+
+/**
+ * Edit SDK...'s [dialog] opens at [sdk]'s page, where [mend] makes it work, and its OK saves [sdk] paired with [erlang];
+ * checked under [label].
+ */
+internal fun Driver.mendAtPage(rows: Rows, label: String, dialog: DialogUiComponent, sdk: String, erlang: String, mend: UiComponent.() -> Unit) {
+    rows.check(label, "Edit SDK... opens the dialog", opens(dialog))
+    dialog.apply {
+        rows.check(label, "at '$sdk''s page: '${nameField().text}'", appears("$sdk's page", 10.seconds) { nameField().text == sdk })
+        mend(this)
+        clickButtonText("OK")
+    }
+    rows.check(label, "the dialog closes", closes(dialog))
+    checkPaired(rows, label, sdk, erlang)
+}
+
+/**
+ * A from-disk pick in [row], clicked, choosing [install]: with no Erlang step, [dialog] opens at the new SDK, preselecting
+ * [erlang], and its OK saves one SDK there paired with [erlang], which [row] then holds; checked under [label]. Its name.
+ */
+internal fun Driver.saveFromDisk(rows: Rows, label: String, dialog: DialogUiComponent, row: String, install: String, erlang: String): String {
+    choosePath(SdkPage.ELIXIR.chooserTitle, install)
+    checkNoErlangStep(rows, label)
+    rows.check(label, "the new SDK's dialog opens", opens(dialog))
+    dialog.apply {
+        checkPreselects(rows, label, erlang)
+        clickButtonText("OK")
+    }
+    rows.check(label, "the dialog closes", closes(dialog))
+    val name = checkOneSdkMade(rows, label, install, erlang)
+    chooser().apply {
+        rows.check(label, "$row's row holds '$name': '${rowText(row)}'", appears("the row", 10.seconds) { isSdk(name)(rowText(row)) })
+    }
+    return name
+}
+
+/** Once Edit SDK... saved [row]'s [sdk] paired: its outline and link go, OK is allowed, and it still holds [sdk]; then the chooser's Cancel. */
+internal fun Driver.checkEditedAndCancel(rows: Rows, label: String, row: String, sdk: String) {
+    chooser().apply {
+        rows.check(label, "$row's outline clears", appears("the outline to clear", 10.seconds) { rowOutline(row) != ERROR_OUTLINE })
+        rows.check(label, "Edit SDK... hides", appears("the link to hide", 10.seconds) { !editLink(row).shows() })
+        rows.check(label, "OK is allowed", okButton.isEnabled())
+        val text = rowText(row)
+        rows.check(label, "$row still holds '$sdk': '$text'", isSdk(sdk)(text))
+    }
+    cancelTheChooser(rows, label)
+}
 
 /** Whether the component is in the hierarchy and showing, not hidden. */
 internal fun UiComponent.shows(): Boolean = present() && component.isShowing()
@@ -126,6 +219,22 @@ internal fun isProjectSdk(text: String): Boolean = text.startsWith(PROJECT_ROW)
 
 /** Whether a row's text is "Project SDK" naming [sdk]. */
 internal fun showsProjectSdk(text: String, sdk: String): Boolean = isProjectSdk(text) && sdk in text
+
+/** Under [row], one SDK is on [install], paired with [erlang]; its name. */
+internal fun Driver.checkOneSdkMade(rows: Rows, row: String, install: String, erlang: String): String =
+    checkOneSdkAt(rows, row, install).also { checkPaired(rows, row, it, erlang) }
+
+/** Under [row], no SDK is on [install] once the take-out is done, and the table's SDKs are still [names]. */
+internal fun Driver.checkNoSdkMade(rows: Rows, row: String, install: String, names: List<String>) {
+    rows.check(row, "no SDK on the install: ${sdksAt(install)}", appears("the take-out", 10.seconds) { sdksAt(install).isEmpty() })
+    val now = tableNames()
+    rows.check(row, "no new SDK of any kind: $now", now == names)
+}
+
+/** Under [label], the chooser is showing and enabled. */
+internal fun Driver.checkChooserShows(rows: Rows, label: String) {
+    rows.check(label, "the chooser is showing and enabled", chooser().let { it.shows() && it.isEnabled() })
+}
 
 /**
  * In the chooser, [elixir] picked in the focused row, already paired with [erlang] before OK, and OK: the chooser closes
