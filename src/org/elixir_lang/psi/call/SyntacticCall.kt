@@ -5,6 +5,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.__module__.enclosingQuote as enclosingQuoteOf
 import org.elixir_lang.psi.__module__.enclosingQuoteOrModular as enclosingQuoteOrModularOf
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.ModuleName
@@ -57,6 +58,9 @@ interface SyntacticCall {
      * the top level.
      */
     fun enclosingQuoteOrModular(): SyntacticCall?
+
+    /** The `quote` whose body this call runs in, past any modular written in that body; `null` when none does. */
+    fun enclosingQuote(): SyntacticCall?
 
     /** The call whose arguments hold this call directly. */
     fun argumentOf(): SyntacticCall?
@@ -148,6 +152,8 @@ private class PsiBacked(val call: Call) : SyntacticCall {
     override fun enclosingMacroCall(): SyntacticCall? = call.enclosingMacroCall()?.let(::PsiBacked)
 
     override fun enclosingQuoteOrModular(): SyntacticCall? = enclosingQuoteOrModularOf(call)?.let(::PsiBacked)
+
+    override fun enclosingQuote(): SyntacticCall? = enclosingQuoteOf(call)?.let(::PsiBacked)
 
     override fun argumentOf(): SyntacticCall? =
         (call.parent as? Arguments)?.parent

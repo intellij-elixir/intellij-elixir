@@ -150,6 +150,15 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
 
     fun testAnUnresolvedReadIsOfferedAQuotesMatchWithoutParentheses() = assertOfferedTheQuotedMatch("quote do: quoted = 1")
 
+    fun testAnUnresolvedReadIsOfferedAQuotesMatchInACallsArguments() =
+        assertOfferedTheQuotedMatch("quote do: foo(quoted = 1)")
+
+    fun testAnUnresolvedReadIsOfferedAQuotesMatchInAModuleItWrites() =
+        assertOfferedTheQuotedMatch("quote do: (defmodule N do quoted = 1 end)")
+
+    fun testAnUnresolvedReadIsOfferedAQuotesMatchInAFunctionItWrites() =
+        assertOfferedTheQuotedMatch("quote do: (def g do quoted = 1 end)")
+
     /** A read nothing in scope binds is offered, unresolved, each variable of its name that a `quote` binds. */
     private fun assertOfferedTheQuotedMatch(quote: String) {
         val text = "defmodule M do\n  defmacro m do\n    $quote\n  end\n\n  def f(y), do: y + quoted\nend\n"

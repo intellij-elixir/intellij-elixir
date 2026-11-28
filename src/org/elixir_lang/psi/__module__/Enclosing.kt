@@ -5,6 +5,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.util.parentsOfType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
@@ -25,9 +26,17 @@ fun enclosingQuoteOrModular(element: PsiElement): Call? =
 @RequiresReadLock
 fun currentModularAt(element: PsiElement): Call? = enclosingQuoteOrModular(element)?.takeUnless(QuoteMacro::`is`)
 
-/** The `quote` whose body holds [element]: a `__MODULE__` there names the module the `quote` is injected into. */
+/**
+ * The `quote` whose body holds [element], past any modular written in that body, whose code is quoted too. Outside a
+ * template, every step is a call around [element], so with no `quote` among those calls there is none.
+ */
 @RequiresReadLock
-fun enclosingQuote(element: PsiElement): Call? = enclosingQuoteOrModular(element)?.takeIf(QuoteMacro::`is`)
+fun enclosingQuote(element: PsiElement): Call? =
+    if (!isTemplate(element) && element.parentsOfType<Call>(withSelf = false).none(QuoteMacro::`is`)) {
+        null
+    } else {
+        generateSequence(enclosingQuoteOrModular(element), ::enclosingQuoteOrModular).firstOrNull(QuoteMacro::`is`)
+    }
 
 /**
  * The outermost [enclosingQuote] of [element], whose scope an alias [element] names is expanded in: each `quote` inside
@@ -53,6 +62,6 @@ fun innermostQuoteOrModular(element: PsiElement): Call? =
 /** A template sigil's Elixir is compiled in the module that holds the sigil; a documentation example's is not. */
 @RequiresReadLock
 private fun templateHost(element: PsiElement): PsiElement? =
-    element.containingFile.viewProvider.takeIf { it is TemplateLanguageFileViewProvider }?.let {
-        InjectedLanguageManager.getInstance(element.project).getInjectionHost(element)
-    }
+    if (isTemplate(element)) InjectedLanguageManager.getInstance(element.project).getInjectionHost(element) else null
+
+private fun isTemplate(element: PsiElement): Boolean = element.containingFile.viewProvider is TemplateLanguageFileViewProvider

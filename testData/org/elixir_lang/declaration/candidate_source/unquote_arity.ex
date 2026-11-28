@@ -29,4 +29,10 @@ defmodule Arities do
       end
     end
   end
+
+  defmacro defined(defined) do
+    quote do
+      def call_it, do: Arities.unquote(defined)(1)
+    end
+  end
 end

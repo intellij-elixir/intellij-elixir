@@ -1449,7 +1449,7 @@ containers.ex@0137	{:local_or_var, ~c"fo"}	{:local_or_var, ~c"for"} 135-138	-	-	
 containers.ex@0138	{:local_or_var, ~c"for"}	{:local_or_var, ~c"for"} 135-138	-	-	[]	1 call:1 ~c"for"	135-138	[]	agree	agree	agree	agree	-
 containers.ex@0139	{:local_call, ~c"for"}	:none	-	-	[for/1@0]	223 call:223 ~c""	139-140	[for/1@0]	agree	agree	-	agree	-
 containers.ex@0140	{:local_or_var, ~c"x"}	{:local_or_var, ~c"x"} 139-140	-	-	[for/1@0]	8 call:7,variable:1 ~c"x"	139-140	[for/2@0]	agree	agree	agree	agree	-
-containers.ex@0141	{:local_call, ~c"x"}	:none	-	-	[for/1@0 x/1@0]	225 call:223,variable:2 ~c""	141-141	[for/1@0 x/2@0]	agree	agree	-	agree	-
+containers.ex@0141	{:local_call, ~c"x"}	:none	-	-	[for/1@0 x/1@0]	225 call:223,other:1,variable:1 ~c""	141-141	[for/1@0 x/2@0]	agree	differ	-	agree	kind(other)
 containers.ex@0142	{:operator, ~c"<"}	{:operator, ~c"<-"} 141-143	-	-	[for/1@0 </2@1]	227 call:227 ~c"",~c"<"	141,142-143	[for/2@0 </2@1]	differ	differ	differ	agree	prefix(~c"") name(!,!=,!==,+152) range begin
 containers.ex@0143	{:operator, ~c"<-"}	{:operator, ~c"<-"} 141-143	-	-	[for/1@0 <-/2@1]	223 call:223 ~c""	143-143	[for/1@0 <-/2@1]	differ	differ	differ	agree	prefix(~c"") name(!,!=,!==,+156) range begin
 containers.ex@0144	{:operator_call, ~c"<-"}	:none	-	-	[for/1@0 <-/2@1]	223 call:223 ~c""	144-144	[for/1@0 <-/2@1]	agree	agree	-	agree	-

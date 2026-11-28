@@ -49,15 +49,11 @@ fun moduleAttributeDefinition(call: SyntacticCall): Definition? =
     }
 
 /**
- * What an unqualified no-arguments [call] declares: a variable where its nearest enclosing modular macro call is a
- * `quote`, else nothing.
+ * What an unqualified no-arguments [call] declares: a variable in quoted code, else nothing.
  */
 @RequiresReadLock
 fun variableDefinition(call: SyntacticCall): Definition? =
-    Definition.VARIABLE.takeIf {
-        Variable.isDeclaration(call) &&
-            CallDefinitionClause.enclosingModularMacroCall(call)?.let { QuoteMacro.`is`(it) } == true
-    }
+    Definition.VARIABLE.takeIf { Variable.isDeclaration(call) && QuoteMacro.encloses(call) }
 
 fun definition(resolvedModuleName: String?, functionName: String?, resolvedFinalArity: Int, hasDoBlockOrKeyword: Boolean) =
         when (resolvedModuleName) {
