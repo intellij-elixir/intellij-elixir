@@ -55,6 +55,7 @@ enum class Feature(val testName: String, val edits: Boolean = false) {
     RENAME("rename", edits = true),
     INCOMPLETE_RESOLUTION("incompleteResolution"),
     GO_TO_RELATED("goToRelated"),
+    COMPLETION_AT_QUOTE("completionAtQuote"),
 }
 
 /**
@@ -120,6 +121,10 @@ private val NOT_FUNCTION_ATOMS = setOf("apply_interpolated", "mfa_interpolated",
 /** The sites that name the function with an atom: `apply`'s argument and an MFA tuple's middle element. */
 private val ATOM_NAMED =
     setOf("apply", "apply_quoted", "apply_module_quoted", "mfa_quoted", "mfa_module_quoted", "apply_1", "mfa_1") + NOT_FUNCTION_ATOMS
+
+/** The sites whose line writes a quoted atom, as the module or the name. */
+private val QUOTED_ATOM_ARGUMENT =
+    setOf("apply_quoted", "apply_module_quoted", "mfa_quoted", "mfa_module_quoted", "apply_nested_quoted", "apply_interpolated", "mfa_interpolated")
 
 /** The sites with no argument list of their own: a capture, `apply`'s atom and a non-call. */
 /** `x_exception` writes each place once for each name it declares, as `exception_apply` and `message_apply`; the shape is what follows. */
@@ -222,6 +227,8 @@ object Crossing {
             scenario.impl -> implApplicability(scenario, feature, place)
             place is Place.Marked && namesModule(scenario, place) && feature != Feature.QUICK_DOCUMENTATION ->
                 Applicability.NotApplicable("a moduledoc world asks only what Quick Documentation shows of the module")
+            feature == Feature.COMPLETION_AT_QUOTE && !(place is Place.Marked && unprefixed(scenario, place.id) in QUOTED_ATOM_ARGUMENT) ->
+                Applicability.NotApplicable("asked only where an argument is written as a quoted atom")
             feature == Feature.GO_TO_RELATED && !(place is Place.Head && backing in setOf(Backing.EX_DBGI, Backing.EX_DOCS, Backing.EX_GEN)) ->
                 Applicability.NotApplicable("Go To Related goes from an Elixir source declaration to its compiled module's decompiled definition, so it asks only where both exist")
             feature == Feature.GO_TO_RELATED && scenario.injected ->
