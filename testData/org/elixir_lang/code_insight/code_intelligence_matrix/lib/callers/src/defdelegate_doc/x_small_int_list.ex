@@ -10,6 +10,7 @@ defmodule Callers.Src.DefdelegateDoc.XSmallIntList do
   def at_unqualified(a, b), do: src_defdelegate_doc_x_small_int_list_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> src_defdelegate_doc_x_small_int_list_snoc(b) # @pipe
   def at_capture(a, b), do: {&Src.DefdelegateDoc.XSmallIntList.src_defdelegate_doc_x_small_int_list_snoc/2, a, b} # @capture
+  def at_capture_local(a, b), do: {&src_defdelegate_doc_x_small_int_list_snoc/2, a, b} # @capture_local
   def at_qualified_quoted(a, b), do: Src.DefdelegateDoc.XSmallIntList."src_defdelegate_doc_x_small_int_list_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&Src.DefdelegateDoc.XSmallIntList."src_defdelegate_doc_x_small_int_list_snoc"/2, a, b} # @capture_quoted
   def at_qualified_macro_module(a, b), do: alias!(Src.DefdelegateDoc.XSmallIntList).src_defdelegate_doc_x_small_int_list_snoc(a, b) # @qualified_macro_module
