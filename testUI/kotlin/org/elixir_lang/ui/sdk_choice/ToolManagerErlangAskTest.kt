@@ -16,7 +16,6 @@ import org.elixir_lang.ui.sdk_settings.dialogShown
 import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
-import org.elixir_lang.ui.sdk_settings.stored
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
@@ -73,9 +72,7 @@ class ToolManagerErlangAskTest {
             pickInErlangStep(erlang)
             val registered = appears("the Elixir SDK at the install", 60.seconds) { sdksAt(install).isNotEmpty() }
             rows.check(row, "an Elixir SDK is registered at the install", registered)
-            val sdk = sdksAt(install).single()
-            val paired = stored(sdk).pairedErlang
-            rows.check(row, "it is paired with the pick '$erlang': '$paired'", paired == erlang)
+            val sdk = checkOneSdkMade(rows, row, install, erlang)
             val assigned = appears("the module's SDK", 30.seconds) { moduleSdk() == sdk }
             rows.check(row, "the module's SDK '${moduleSdk()}' is it, '$sdk'", assigned)
         }.onFailure { failure -> failedErlangStepRow(rows, row, failure) {} }

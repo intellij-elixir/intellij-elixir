@@ -516,8 +516,7 @@ class ProjectStructureDetectedTest {
         launchIdea("ProjectStructureDetectedTest-$name", vmOptions, configure, plugins) { homes ->
             runCatching {
                 body(Installs(stageElixirInstall(), if (detectedErlang) Homes.stageErlangInstall() else ""), homes)
-                val errors = ideErrors()
-                rows.check(row, "no IDE error: $errors", errors.isEmpty())
+                checkNoIdeErrors(rows, row)
             }.onFailure { failure ->
                 runCatching { popupList().keyboard { key(KeyEvent.VK_ESCAPE) } }
                 failedErlangStepRow(rows, row, failure) { closeProjectStructure() }

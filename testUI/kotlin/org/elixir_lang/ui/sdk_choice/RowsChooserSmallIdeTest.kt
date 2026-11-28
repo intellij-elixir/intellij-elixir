@@ -1,9 +1,7 @@
 package org.elixir_lang.ui.sdk_choice
 
-import org.elixir_lang.ui.framework.core.chooser
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.isSdk
-import org.elixir_lang.ui.framework.core.waitUntilReady
 import org.elixir_lang.ui.sdk_choice.RowsTable.NEW
 import org.elixir_lang.ui.sdk_choice.RowsTable.OLD
 import org.elixir_lang.ui.sdk_settings.Rows
@@ -30,9 +28,7 @@ class RowsChooserSmallIdeTest {
             val frame = openStaged(project)
             val before = savedImls(project, modules)
             row(rows, FACETS) {
-                rows.check(FACETS, "Choose Elixir SDK... shows the chooser", openChooser(frame))
-                chooser().apply {
-                    waitUntilReady()
+                readyChooser(rows, FACETS, frame).apply {
                     rows.check(FACETS, "no Project SDK row", !hasRow(PROJECT_ROW))
                     for (module in modules.map(StagedModule::name)) {
                         val items = rowItems(module)
