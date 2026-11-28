@@ -18,6 +18,12 @@
       "backing": "src",
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "src",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -283,6 +289,12 @@
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -666,6 +678,12 @@
       "backing": "src",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "src",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -1009,6 +1027,12 @@
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -1399,6 +1423,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -1824,6 +1854,12 @@
       "backing": "src",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "src",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -2736,6 +2772,12 @@
       "backing": "src",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -3588,6 +3630,12 @@
       "backing": "src",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -4435,6 +4483,12 @@
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -5299,6 +5353,12 @@
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -6318,6 +6378,12 @@
       "backing": "src",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -7362,6 +7428,12 @@
       "backing": "src",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -8401,6 +8473,12 @@
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -9445,6 +9523,12 @@
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -10489,6 +10573,12 @@
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -11539,6 +11629,12 @@
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -12589,6 +12685,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -13633,6 +13735,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -14557,6 +14665,12 @@
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -15571,6 +15685,12 @@
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -16585,6 +16705,12 @@
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -17521,6 +17647,12 @@
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -18535,6 +18667,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -19459,6 +19597,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -20520,6 +20664,12 @@
       "backing": "src",
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "src",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -21565,6 +21715,12 @@
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -22543,6 +22699,12 @@
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",
@@ -24511,6 +24673,12 @@
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -25447,6 +25615,12 @@
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -26401,6 +26575,12 @@
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -27337,6 +27517,12 @@
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -28399,6 +28585,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -29370,6 +29562,12 @@
       "backing": "ex_dbgi",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -30432,6 +30630,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -31375,6 +31579,12 @@
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -32442,6 +32652,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -33397,6 +33613,12 @@
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -34429,6 +34651,12 @@
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -35491,6 +35719,12 @@
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -36553,6 +36787,12 @@
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -37615,6 +37855,12 @@
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -38677,6 +38923,12 @@
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -39739,6 +39991,12 @@
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -40801,6 +41059,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -41863,6 +42127,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -42883,6 +43153,12 @@
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -43903,6 +44179,12 @@
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -44923,6 +45205,12 @@
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -45943,6 +46231,12 @@
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -46963,6 +47257,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -47983,6 +48283,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -49039,6 +49345,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -50100,6 +50412,12 @@
       "backing": "ex_dbgi",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -51162,6 +51480,12 @@
       "backing": "ex_dbgi",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -52219,6 +52543,12 @@
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_dbgi",
@@ -53281,6 +53611,12 @@
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -54241,6 +54577,12 @@
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -55219,6 +55561,12 @@
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -56179,6 +56527,12 @@
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -57241,6 +57595,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -58230,6 +58590,12 @@
       "backing": "ex_docs",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -59292,6 +59658,12 @@
       "backing": "ex_docs",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -60235,6 +60607,12 @@
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -61302,6 +61680,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -62257,6 +62641,12 @@
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -63289,6 +63679,12 @@
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -64351,6 +64747,12 @@
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -65413,6 +65815,12 @@
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -66475,6 +66883,12 @@
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -67537,6 +67951,12 @@
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -68599,6 +69019,12 @@
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -69661,6 +70087,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -70723,6 +71155,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -71743,6 +72181,12 @@
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -72763,6 +73207,12 @@
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -73783,6 +74233,12 @@
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -74803,6 +75259,12 @@
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -75823,6 +76285,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -76843,6 +77311,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -77899,6 +78373,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -78960,6 +79440,12 @@
       "backing": "ex_docs",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -80022,6 +80508,12 @@
       "backing": "ex_docs",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -81079,6 +81571,12 @@
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_docs",
@@ -82141,6 +82639,12 @@
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -83101,6 +83605,12 @@
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -84079,6 +84589,12 @@
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -85039,6 +85555,12 @@
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -86101,6 +86623,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -87090,6 +87618,12 @@
       "backing": "ex_gen",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -88152,6 +88686,12 @@
       "backing": "ex_gen",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -89095,6 +89635,12 @@
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -90162,6 +90708,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -91117,6 +91669,12 @@
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -92149,6 +92707,12 @@
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -93211,6 +93775,12 @@
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -94273,6 +94843,12 @@
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -95335,6 +95911,12 @@
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -96397,6 +96979,12 @@
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -97459,6 +98047,12 @@
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -98521,6 +99115,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -99583,6 +100183,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -100603,6 +101209,12 @@
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -101623,6 +102235,12 @@
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -102643,6 +103261,12 @@
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -103663,6 +104287,12 @@
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -104683,6 +105313,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -105703,6 +106339,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -106759,6 +107401,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -107820,6 +108468,12 @@
       "backing": "ex_gen",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -108882,6 +109536,12 @@
       "backing": "ex_gen",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -109939,6 +110599,12 @@
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "ex_gen",
@@ -111001,6 +111667,12 @@
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -111990,6 +112662,12 @@
       "backing": "erl_abst",
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -112986,6 +113664,12 @@
       "backing": "erl_abst",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -114048,6 +114732,12 @@
       "backing": "erl_abst",
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -115105,6 +115795,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -116167,6 +116863,12 @@
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -117229,6 +117931,12 @@
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -118291,6 +118999,12 @@
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -119353,6 +120067,12 @@
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -120415,6 +121135,12 @@
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -121477,6 +122203,12 @@
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -122539,6 +123271,12 @@
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -123601,6 +124339,12 @@
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -124663,6 +125407,12 @@
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -125725,6 +126475,12 @@
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -126787,6 +127543,12 @@
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -127849,6 +128611,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -128911,6 +129679,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -129973,6 +130747,12 @@
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -131035,6 +131815,12 @@
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -132097,6 +132883,12 @@
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -133159,6 +133951,12 @@
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -134221,6 +135019,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -135283,6 +136087,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -136345,6 +137155,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -137407,6 +138223,12 @@
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -138469,6 +139291,12 @@
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_abst",
@@ -139536,6 +140364,12 @@
       "backing": "erl_abst",
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl_module_quote"
     },
     {
@@ -140598,6 +141432,12 @@
       "backing": "erl_gen",
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -141649,6 +142489,12 @@
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -142716,6 +143562,12 @@
       "backing": "erl_gen",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_module_quote"
     },
     {
@@ -143773,6 +144625,12 @@
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -144835,6 +145693,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -145897,6 +146761,12 @@
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -146959,6 +147829,12 @@
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -148021,6 +148897,12 @@
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -149083,6 +149965,12 @@
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -150145,6 +151033,12 @@
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -151207,6 +152101,12 @@
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -152269,6 +153169,12 @@
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -153331,6 +154237,12 @@
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -154393,6 +155305,12 @@
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -155455,6 +156373,12 @@
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -156517,6 +157441,12 @@
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -157579,6 +158509,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -158641,6 +159577,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -159703,6 +160645,12 @@
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -160765,6 +161713,12 @@
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -161827,6 +162781,12 @@
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -162889,6 +163849,12 @@
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -163951,6 +164917,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -165013,6 +165985,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -166075,6 +167053,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -167137,6 +168121,12 @@
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -168199,6 +169189,12 @@
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -169261,6 +170257,12 @@
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "erl_gen",
@@ -512087,6 +513089,61 @@
         }
       ],
       "world": "impl"
+    },
+    {
+      "backing": "src",
+      "brokenCallers": [],
+      "caller": "lib/src/src.impl.impl_kernel_reimport.ex",
+      "form": "impl",
+      "importCallers": [],
+      "modules": [
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Impl.ImplKernelReimport.Caller",
+          "source": "lib/src/src.impl.impl_kernel_reimport.ex",
+          "spec": "lib/src/src.impl.impl_kernel_reimport.ex"
+        }
+      ],
+      "sites": [
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 19,
+          "file": "lib/src/src.impl.impl_kernel_reimport.ex",
+          "id": "except_dropped",
+          "impl": {
+            "declarations": [],
+            "delegatesTo": null,
+            "family": "kernel",
+            "role": "call"
+          },
+          "line": 5,
+          "name": "tuple_size"
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 19,
+          "file": "lib/src/src.impl.impl_kernel_reimport.ex",
+          "id": "only_dropped",
+          "impl": {
+            "declarations": [],
+            "delegatesTo": null,
+            "family": "kernel",
+            "role": "call"
+          },
+          "line": 11,
+          "name": "tuple_size"
+        }
+      ],
+      "world": "impl_kernel_reimport"
     },
     {
       "backing": "src",

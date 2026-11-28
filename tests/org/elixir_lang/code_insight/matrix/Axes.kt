@@ -360,6 +360,9 @@ object Crossing {
             scenario.world == "impl_visibility" ->
                 if (site.impl!!.role == "call" && feature == Feature.QUICK_DOCUMENTATION) Applicability.Applicable
                 else Applicability.NotApplicable("an arity of mixed visibility is asked only where Quick Documentation at a call lists the arities")
+            scenario.world == "impl_kernel_reimport" ->
+                if (feature == Feature.GO_TO_DECLARATION || feature == Feature.COMPLETION_OFFERED) Applicability.Applicable
+                else Applicability.NotApplicable("a Kernel name the caller's import drops is asked where it lands and whether it is offered")
             scenario.world == "impl_quote_alias" ->
                 if (feature == Feature.DIAGNOSTIC && site.impl!!.role == "call") Applicability.Applicable
                 else Applicability.NotApplicable("a qualifier rooted in `__MODULE__` is asked only that nothing is said of its call")

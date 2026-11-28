@@ -445,7 +445,7 @@ defmodule Matrix do
   # `Queue` declares `snoc/2`; its `List` impl has a same-named `defp snoc/3` and its `Tuple` impl an undeclared `def
   # snoc/1`, neither of which the protocol dispatches to. `Stack` has the callback `push/2`; `ListStack` implements it
   # with a head whose default also covers `push/1`.
-  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote", "impl_quote_alias", "copies_def_macro"]
+  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote", "impl_quote_alias", "impl_kernel_reimport", "copies_def_macro"]
   @impl_names [:snoc, :push, :make_name, :overridden, :shown, :helper, :f]
 
   # The impl world's callback reached the other way a module takes one: a `use`d module's quote holds the `@behaviour`
@@ -1834,6 +1834,12 @@ defmodule Matrix do
     "end"
   ]
 
+  # One module a dropped name: Elixir rejects the call, so the world's file is never compiled whole.
+  @impl_kernel_reimport [
+    {"except_dropped", "Except", "import Kernel, except: [tuple_size: 1]"},
+    {"only_dropped", "Only", "import Kernel, only: [def: 2, map_size: 1]"}
+  ]
+
   defp impl_lines("impl"), do: @impl_lines
   defp impl_lines("impl_use"), do: @impl_use_lines
   defp impl_lines("impl_nested"), do: @impl_nested_lines
@@ -1843,6 +1849,54 @@ defmodule Matrix do
   defp impl_lines("impl_module_quote"), do: @impl_module_quote_lines
   defp impl_lines("impl_quote_alias"), do: @impl_quote_alias_lines
   defp impl_lines("copies_def_macro"), do: @impl_copies_lines
+
+  defp impl_scenario(backing, form, "impl_kernel_reimport" = world) do
+    [prefix] = module_names(backing, form, world, 1)
+    path = Path.join(["lib", backing.id, (prefix |> Macro.underscore() |> String.replace("/", ".")) <> ".ex"])
+
+    modules =
+      for {id, module, directive} <- @impl_kernel_reimport do
+        lines = ["defmodule #{prefix}.#{module} do", "  #{directive}", "", "  def run(x), do: tuple_size(x) # @#{id}", "end"]
+        source = Enum.join(lines, "\n") <> "\n"
+
+        {result, diagnostics} =
+          Code.with_diagnostics(fn ->
+            try do
+              Code.compile_string(source, path)
+            rescue
+              CompileError -> :rejected
+            end
+          end)
+
+        if result != :rejected or not Enum.any?(diagnostics, &(&1.message =~ "undefined function tuple_size/1")),
+          do: raise("#{id}: expected `tuple_size/1` to be undefined, got #{inspect(diagnostics)}")
+
+        {id, lines}
+      end
+
+    lines = ["# #{@header}"] ++ (modules |> Enum.map(&elem(&1, 1)) |> Enum.intersperse([""]) |> Enum.concat())
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, Enum.join(lines, "\n") <> "\n")
+
+    sites =
+      for {id, _} <- modules do
+        {text, line} = lines |> Enum.with_index(1) |> Enum.find(fn {text, _} -> String.ends_with?(text, "# @#{id}") end)
+        {start, _} = :binary.match(text, "tuple_size(")
+
+        %{
+          "id" => id,
+          "file" => path,
+          "line" => line,
+          "column" => start + 1,
+          "name" => "tuple_size",
+          "arity" => 1,
+          "binding" => nil,
+          "impl" => %{"role" => "call", "family" => "kernel", "declarations" => [], "delegatesTo" => nil}
+        }
+      end
+
+    impl_result(backing, form, world, path, prefix, sites)
+  end
 
   defp impl_scenario(backing, form, world) do
     [prefix] = module_names(backing, form, world, 1)
@@ -1941,6 +1995,10 @@ defmodule Matrix do
         }
       end
 
+    impl_result(backing, form, world, path, prefix, sites)
+  end
+
+  defp impl_result(backing, form, world, path, prefix, sites) do
     %{
       "backing" => backing.id,
       "form" => form.id,
