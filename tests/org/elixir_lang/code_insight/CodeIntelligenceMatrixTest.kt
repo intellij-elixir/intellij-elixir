@@ -44,6 +44,9 @@ import java.awt.Color
 import java.io.File
 import java.util.concurrent.ExecutionException
 import com.intellij.testFramework.TestLoggerFactory
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.EnumSet
+import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.refactoring.rename.api.RenameTarget
 import com.intellij.refactoring.rename.api.RenameValidationResult
 import java.lang.management.ManagementFactory
@@ -152,6 +155,8 @@ abstract class CodeIntelligenceMatrixTest(private val shard: Int) {
     }
 }
 
+private val COMPLETION_FEATURES = setOf(Feature.COMPLETION_OFFERED, Feature.COMPLETION_INSERTED, Feature.COMPLETION_AT_QUOTE)
+
 /**
  * Every applicable feature asked at every place of [scenario], in one light fixture.
  *
@@ -184,6 +189,7 @@ private class Group(val scenario: Scenario) {
     private var binding: Binding? = null
     /** completionInserted's outcome at [place], already decided by completionOffered's completion there. */
     private var inserted: Result<Unit>? = null
+    private val logged = CopyOnWriteArrayList<String>()
 
     /**
      * Asks [feature] at [atPlace], opening the fixture for this scenario's first cell and closing it after its last.
@@ -205,7 +211,11 @@ private class Group(val scenario: Scenario) {
                 timed("check", feature, atPlace) {
                     val answered = if (feature == Feature.COMPLETION_INSERTED && name == null) inserted.also { inserted = null } else null
                     try {
-                        if (answered != null) answered.getOrThrow() else check(feature, binding, name)
+                        when {
+                            answered != null -> answered.getOrThrow()
+                            feature in COMPLETION_FEATURES -> failingOnLoggedError { check(feature, binding, name) }
+                            else -> check(feature, binding, name)
+                        }
                     } catch (e: Throwable) {
                         if (e is ControlFlowException || e is CancellationException) breakOnFailure { throw e }
                         if (e is junit.framework.AssertionFailedError || e.javaClass == AssertionError::class.java) trimToCheck(e)
@@ -340,6 +350,7 @@ private class Group(val scenario: Scenario) {
             Feature.RENAME -> checkRename(binding)
             Feature.INCOMPLETE_RESOLUTION -> checkIncompleteResolution()
             Feature.GO_TO_RELATED -> checkGoToRelated()
+            Feature.COMPLETION_AT_QUOTE -> checkCompletionAtQuote()
         }
     }
 
@@ -669,6 +680,55 @@ private class Group(val scenario: Scenario) {
         }
     }
 
+    /** Completion between a quoted atom's colon and its opening quote logs no error, whatever it offers. */
+    private fun checkCompletionAtQuote() {
+        val site = scenario.sites.single { it.id == place.id }
+        myFixture.configureFromExistingVirtualFile(fileOf(site))
+        opened = false
+        val document = myFixture.editor.document
+        val start = document.getLineStartOffset(site.line - 1)
+        val line = document.text.substring(start, document.getLineEndOffset(site.line - 1))
+        val colons = generateSequence(line.indexOf(":\"")) { line.indexOf(":\"", it + 1) }.takeWhile { it >= 0 }.toList()
+        assertTrue("${place.id} writes no quoted atom: `$line`", colons.isNotEmpty())
+
+        val settings = CodeInsightSettings.getInstance()
+        val autocompleteWas = settings.AUTOCOMPLETE_ON_CODE_COMPLETION
+        settings.AUTOCOMPLETE_ON_CODE_COMPLETION = false
+        try {
+            for (colon in colons) {
+                myFixture.editor.caretModel.moveToOffset(start + colon + 1)
+                myFixture.completeBasic()
+                LookupManager.hideActiveLookup(project)
+            }
+        } finally {
+            settings.AUTOCOMPLETE_ON_CODE_COMPLETION = autocompleteWas
+        }
+    }
+
+    /**
+     * [block], failed when anything logged an error while it ran: the platform logs what a completion contributor
+     * throws and goes on to offer a partial list.
+     */
+    private fun failingOnLoggedError(block: () -> Unit) {
+        logged.clear()
+        val processor = object : LoggedErrorProcessor() {
+            override fun processError(category: String, message: String, details: Array<out String>, t: Throwable?): Set<Action> {
+                logged.add("$category: ${message.lineSequence().first()} ${t?.javaClass?.name.orEmpty()}")
+                return EnumSet.of(Action.LOG)
+            }
+        }
+        val failure = runCatching { LoggedErrorProcessor.executeWith<Throwable>(processor) { block() } }.exceptionOrNull()
+        if (logged.isEmpty()) {
+            failure?.let { throw it }
+            return
+        }
+        val error = loggedError()
+        failure?.let { throw it.apply { addSuppressed(error) } }
+        throw error
+    }
+
+    private fun loggedError() = AssertionError("Completion at ${place.id} logged an error: ${logged.first()}")
+
     /** Every definition visible at the call whose name starts with what is typed, under its own name, byte for byte. */
     private fun checkCompletionOffered() {
         val (name, prefix) = typeCallPrefix(null)
@@ -684,7 +744,14 @@ private class Group(val scenario: Scenario) {
         val completion = myFixture.completionAtCaret()
         // Decided before inserting, so that neither outcome can decide the other.
         val offered = runCatching { assertOffered(name, prefix, completion.candidates()) }
-        inserted = runCatching { assertInserted(name, prefix, completion.complete(name, '\n') { it == name }) }
+        // What the completion logged fails both cells; what inserting logs fails only completionInserted.
+        val offering = logged.toList()
+        inserted = runCatching {
+            assertInserted(name, prefix, completion.complete(name, '\n') { it == name })
+            if (logged.isNotEmpty()) throw loggedError()
+        }
+        logged.clear()
+        logged.addAll(offering)
         offered.getOrThrow()
     }
 
