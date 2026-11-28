@@ -56,6 +56,9 @@ enum class Feature(val testName: String, val edits: Boolean = false) {
     INCOMPLETE_RESOLUTION("incompleteResolution"),
     GO_TO_RELATED("goToRelated"),
     COMPLETION_AT_QUOTE("completionAtQuote"),
+    COMPLETION_OFFERED_BARE_CAPTURE("completionOfferedBareCapture", edits = true),
+    COMPLETION_INSERTED_BARE_CAPTURE("completionInsertedBareCapture", edits = true),
+    COMPLETION_OFFERED_OTHER_ARITY("completionOfferedOtherArity", edits = true),
 }
 
 /**
@@ -131,7 +134,7 @@ private val QUOTED_ATOM_ARGUMENT =
 private fun unprefixed(scenario: Scenario, id: String): String =
     if (scenario.world == "x_exception") id.removePrefix("exception_").removePrefix("message_") else id
 
-private val NO_ARGUMENT_LIST = setOf("capture", "capture_quoted", "capture_macro_module", "capture_macro_module_call", "variable", "atom", "keyword", "capture_1") + ATOM_NAMED
+private val NO_ARGUMENT_LIST = setOf("capture", "capture_local", "capture_quoted", "capture_macro_module", "capture_macro_module_call", "variable", "atom", "keyword", "capture_1") + ATOM_NAMED
 
 /** The site written without an argument list, which is a different shape in the parser. */
 const val NO_ARGUMENTS = "no_arguments"
@@ -221,6 +224,20 @@ object Crossing {
         val backing = Backing.of(scenario)
 
         return when {
+            feature == Feature.COMPLETION_OFFERED_BARE_CAPTURE || feature == Feature.COMPLETION_INSERTED_BARE_CAPTURE ->
+                if (place !is Place.Marked || unprefixed(scenario, place.id) != "capture_local") {
+                    Applicability.NotApplicable("asked only where a local capture can be written without its arity")
+                } else {
+                    val withArity =
+                        if (feature == Feature.COMPLETION_OFFERED_BARE_CAPTURE) Feature.COMPLETION_OFFERED else Feature.COMPLETION_INSERTED
+                    applicability(scenario, withArity, place)
+                }
+            feature == Feature.COMPLETION_OFFERED_OTHER_ARITY ->
+                if (place !is Place.Marked || unprefixed(scenario, place.id) !in setOf("capture", "capture_local", "capture_quoted")) {
+                    Applicability.NotApplicable("asked only where a capture is written with an arity")
+                } else {
+                    applicability(scenario, Feature.COMPLETION_OFFERED, place)
+                }
             feature == Feature.HIGHLIGHT_USAGES_IN_FILE -> applicability(scenario, Feature.FIND_USAGES, place)
             scenario.attribute -> attributeApplicability(scenario, feature, place)
             scenario.variable -> variableApplicability(scenario, feature, place)

@@ -10,6 +10,7 @@ defmodule Callers.ExGen.EexFunctionFromLiteralTail.XNotACall do
   def at_unqualified(a, b), do: ex_gen_eex_function_from_literal_tail_x_not_a_call_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_gen_eex_function_from_literal_tail_x_not_a_call_snoc(b) # @pipe
   def at_capture(a, b), do: {&ExGen.EexFunctionFromLiteralTail.XNotACall.ex_gen_eex_function_from_literal_tail_x_not_a_call_snoc/2, a, b} # @capture
+  def at_capture_local(a, b), do: {&ex_gen_eex_function_from_literal_tail_x_not_a_call_snoc/2, a, b} # @capture_local
   def at_qualified_quoted(a, b), do: ExGen.EexFunctionFromLiteralTail.XNotACall."ex_gen_eex_function_from_literal_tail_x_not_a_call_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&ExGen.EexFunctionFromLiteralTail.XNotACall."ex_gen_eex_function_from_literal_tail_x_not_a_call_snoc"/2, a, b} # @capture_quoted
   def at_qualified_macro_module(a, b), do: alias!(ExGen.EexFunctionFromLiteralTail.XNotACall).ex_gen_eex_function_from_literal_tail_x_not_a_call_snoc(a, b) # @qualified_macro_module

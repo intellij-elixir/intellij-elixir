@@ -10,6 +10,7 @@ defmodule Callers.Src.DefdelegateCompiled.XDelegateMulticlauseTarget do
   def at_unqualified(a, _b), do: src_defdelegate_compiled_x_delegate_multiclause_target_snoc(a) # @unqualified
   def at_pipe(a, _b), do: a |> src_defdelegate_compiled_x_delegate_multiclause_target_snoc() # @pipe
   def at_capture(a, b), do: {&Src.DefdelegateCompiled.XDelegateMulticlauseTarget.src_defdelegate_compiled_x_delegate_multiclause_target_snoc/1, a, b} # @capture
+  def at_capture_local(a, b), do: {&src_defdelegate_compiled_x_delegate_multiclause_target_snoc/1, a, b} # @capture_local
   def at_qualified_quoted(a, _b), do: Src.DefdelegateCompiled.XDelegateMulticlauseTarget."src_defdelegate_compiled_x_delegate_multiclause_target_snoc"(a) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&Src.DefdelegateCompiled.XDelegateMulticlauseTarget."src_defdelegate_compiled_x_delegate_multiclause_target_snoc"/1, a, b} # @capture_quoted
   def at_qualified_macro_module(a, _b), do: alias!(Src.DefdelegateCompiled.XDelegateMulticlauseTarget).src_defdelegate_compiled_x_delegate_multiclause_target_snoc(a) # @qualified_macro_module

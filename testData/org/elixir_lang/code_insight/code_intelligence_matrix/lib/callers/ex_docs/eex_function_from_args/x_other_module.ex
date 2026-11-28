@@ -10,6 +10,7 @@ defmodule Callers.ExDocs.EexFunctionFromArgs.XOtherModule do
   def at_unqualified(a, b), do: ex_docs_eex_function_from_args_x_other_module_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_docs_eex_function_from_args_x_other_module_snoc(b) # @pipe
   def at_capture(a, b), do: {&ExDocs.EexFunctionFromArgs.XOtherModule.ex_docs_eex_function_from_args_x_other_module_snoc/2, a, b} # @capture
+  def at_capture_local(a, b), do: {&ex_docs_eex_function_from_args_x_other_module_snoc/2, a, b} # @capture_local
   def at_qualified_quoted(a, b), do: ExDocs.EexFunctionFromArgs.XOtherModule."ex_docs_eex_function_from_args_x_other_module_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&ExDocs.EexFunctionFromArgs.XOtherModule."ex_docs_eex_function_from_args_x_other_module_snoc"/2, a, b} # @capture_quoted
   def at_qualified_macro_module(a, b), do: alias!(ExDocs.EexFunctionFromArgs.XOtherModule).ex_docs_eex_function_from_args_x_other_module_snoc(a, b) # @qualified_macro_module

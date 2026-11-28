@@ -954,7 +954,7 @@ defmodule Matrix do
     }
   end
 
-  defp calls_to(module, name, arity, shapes \\ [:qualified, :aliased, :aliased_as, :unqualified, :pipe, :capture, :qualified_quoted, :capture_quoted, :qualified_macro_module, :capture_macro_module, :capture_macro_module_call | @atom_named]) do
+  defp calls_to(module, name, arity, shapes \\ [:qualified, :aliased, :aliased_as, :unqualified, :pipe, :capture, :capture_local, :qualified_quoted, :capture_quoted, :qualified_macro_module, :capture_macro_module, :capture_macro_module_call | @atom_named]) do
     for shape <- shapes, do: {to_string(shape), module, name, arity, shape}
   end
 
@@ -1234,7 +1234,7 @@ defmodule Matrix do
 
         true ->
           Enum.reject(spec.calls, fn {_, _, _, _, shape} ->
-            (form[:macro] && shape in [:capture, :capture_quoted, :capture_macro_module, :capture_macro_module_call, :mfa | @atom_named]) ||
+            (form[:macro] && shape in [:capture, :capture_local, :capture_quoted, :capture_macro_module, :capture_macro_module_call, :mfa | @atom_named]) ||
               (backing.language == :erlang && shape in [:aliased, :aliased_as])
           end)
       end
@@ -2285,7 +2285,7 @@ defmodule Matrix do
 
   # Calling an undefined function locally is a compile error and takes the whole module with it, so the remote calls
   # in the same file would never reach the warning that names them. The two kinds get a file each.
-  @imported_shapes [:unqualified, :pipe]
+  @imported_shapes [:unqualified, :pipe, :capture_local]
 
   defp broken_caller(backing, form, world, names, calls) do
     {imported, remote} = Enum.split_with(calls, fn {_, _, _, _, shape} -> shape in @imported_shapes end)
@@ -3543,6 +3543,7 @@ defmodule Matrix do
   defp call(:unqualified, _backing, _module, name, arity), do: "#{name}(#{arguments(arity)})"
   defp call(:pipe, _backing, _module, name, arity), do: "a |> #{name}(#{arguments(arity - 1) |> String.replace_prefix("a", "b")})"
   defp call(:capture, backing, module, name, arity), do: "{&#{module}.#{call_name(backing, name)}/#{arity}, a, b}"
+  defp call(:capture_local, _backing, _module, name, arity), do: "{&#{name}/#{arity}, a, b}"
   defp call(:qualified_quoted, _backing, module, name, arity), do: ~s[#{module}."#{name}"(#{arguments(arity)})]
   defp call(:capture_quoted, _backing, module, name, arity), do: ~s({&#{module}."#{name}"/#{arity}, a, b})
   # The module part is a macro call (`alias!/1`); the expander turns it into the module, the plain walk sees a call.

@@ -10,6 +10,7 @@ defmodule Callers.Src.DefdelegateCompiled.XNfc do
   def at_unqualified(a, b), do: src_defdelegate_compiled_x_nfc_snoć(a, b) # @unqualified
   def at_pipe(a, b), do: a |> src_defdelegate_compiled_x_nfc_snoć(b) # @pipe
   def at_capture(a, b), do: {&Src.DefdelegateCompiled.XNfc.src_defdelegate_compiled_x_nfc_snoć/2, a, b} # @capture
+  def at_capture_local(a, b), do: {&src_defdelegate_compiled_x_nfc_snoć/2, a, b} # @capture_local
   def at_qualified_quoted(a, b), do: Src.DefdelegateCompiled.XNfc."src_defdelegate_compiled_x_nfc_snoć"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&Src.DefdelegateCompiled.XNfc."src_defdelegate_compiled_x_nfc_snoć"/2, a, b} # @capture_quoted
   def at_qualified_macro_module(a, b), do: alias!(Src.DefdelegateCompiled.XNfc).src_defdelegate_compiled_x_nfc_snoć(a, b) # @qualified_macro_module

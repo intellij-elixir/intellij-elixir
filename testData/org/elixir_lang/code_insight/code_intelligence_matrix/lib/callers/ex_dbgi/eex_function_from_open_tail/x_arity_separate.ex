@@ -10,6 +10,7 @@ defmodule Callers.ExDbgi.EexFunctionFromOpenTail.XAritySeparate do
   def at_unqualified(a, b), do: ex_dbgi_eex_function_from_open_tail_x_arity_separate_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_dbgi_eex_function_from_open_tail_x_arity_separate_snoc(b) # @pipe
   def at_capture(a, b), do: {&ExDbgi.EexFunctionFromOpenTail.XAritySeparate.ex_dbgi_eex_function_from_open_tail_x_arity_separate_snoc/2, a, b} # @capture
+  def at_capture_local(a, b), do: {&ex_dbgi_eex_function_from_open_tail_x_arity_separate_snoc/2, a, b} # @capture_local
   def at_qualified_quoted(a, b), do: ExDbgi.EexFunctionFromOpenTail.XAritySeparate."ex_dbgi_eex_function_from_open_tail_x_arity_separate_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&ExDbgi.EexFunctionFromOpenTail.XAritySeparate."ex_dbgi_eex_function_from_open_tail_x_arity_separate_snoc"/2, a, b} # @capture_quoted
   def at_qualified_macro_module(a, b), do: alias!(ExDbgi.EexFunctionFromOpenTail.XAritySeparate).ex_dbgi_eex_function_from_open_tail_x_arity_separate_snoc(a, b) # @qualified_macro_module

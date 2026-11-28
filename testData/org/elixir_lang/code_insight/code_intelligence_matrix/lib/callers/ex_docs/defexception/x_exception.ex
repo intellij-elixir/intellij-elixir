@@ -10,6 +10,7 @@ defmodule Callers.ExDocs.Defexception.XException do
   def at_exception_unqualified(a, _b), do: exception(a) # @exception_unqualified
   def at_exception_pipe(a, _b), do: a |> exception() # @exception_pipe
   def at_exception_capture(a, b), do: {&ExDocs.Defexception.XException.exception/1, a, b} # @exception_capture
+  def at_exception_capture_local(a, b), do: {&exception/1, a, b} # @exception_capture_local
   def at_exception_qualified_quoted(a, _b), do: ExDocs.Defexception.XException."exception"(a) # @exception_qualified_quoted
   def at_exception_capture_quoted(a, b), do: {&ExDocs.Defexception.XException."exception"/1, a, b} # @exception_capture_quoted
   def at_exception_qualified_macro_module(a, _b), do: alias!(ExDocs.Defexception.XException).exception(a) # @exception_qualified_macro_module
@@ -30,6 +31,7 @@ defmodule Callers.ExDocs.Defexception.XException do
   def at_message_unqualified(a, _b), do: message(a) # @message_unqualified
   def at_message_pipe(a, _b), do: a |> message() # @message_pipe
   def at_message_capture(a, b), do: {&ExDocs.Defexception.XException.message/1, a, b} # @message_capture
+  def at_message_capture_local(a, b), do: {&message/1, a, b} # @message_capture_local
   def at_message_qualified_quoted(a, _b), do: ExDocs.Defexception.XException."message"(a) # @message_qualified_quoted
   def at_message_capture_quoted(a, b), do: {&ExDocs.Defexception.XException."message"/1, a, b} # @message_capture_quoted
   def at_message_qualified_macro_module(a, _b), do: alias!(ExDocs.Defexception.XException).message(a) # @message_qualified_macro_module

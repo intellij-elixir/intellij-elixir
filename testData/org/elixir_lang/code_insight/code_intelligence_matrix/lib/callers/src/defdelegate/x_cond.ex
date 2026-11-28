@@ -10,6 +10,7 @@ defmodule Callers.Src.Defdelegate.XCond do
   def at_unqualified(a, b), do: src_defdelegate_x_cond_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> src_defdelegate_x_cond_snoc(b) # @pipe
   def at_capture(a, b), do: {&Src.Defdelegate.XCond.src_defdelegate_x_cond_snoc/2, a, b} # @capture
+  def at_capture_local(a, b), do: {&src_defdelegate_x_cond_snoc/2, a, b} # @capture_local
   def at_qualified_quoted(a, b), do: Src.Defdelegate.XCond."src_defdelegate_x_cond_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&Src.Defdelegate.XCond."src_defdelegate_x_cond_snoc"/2, a, b} # @capture_quoted
   def at_qualified_macro_module(a, b), do: alias!(Src.Defdelegate.XCond).src_defdelegate_x_cond_snoc(a, b) # @qualified_macro_module

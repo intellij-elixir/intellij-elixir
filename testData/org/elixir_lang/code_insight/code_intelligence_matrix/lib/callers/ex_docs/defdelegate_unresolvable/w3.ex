@@ -10,6 +10,7 @@ defmodule Callers.ExDocs.DefdelegateUnresolvable.W3 do
   def at_unqualified(a, b), do: ex_docs_defdelegate_unresolvable_w3_snoc(a, b) # @unqualified
   def at_pipe(a, b), do: a |> ex_docs_defdelegate_unresolvable_w3_snoc(b) # @pipe
   def at_capture(a, b), do: {&ExDocs.DefdelegateUnresolvable.W3.ex_docs_defdelegate_unresolvable_w3_snoc/2, a, b} # @capture
+  def at_capture_local(a, b), do: {&ex_docs_defdelegate_unresolvable_w3_snoc/2, a, b} # @capture_local
   def at_qualified_quoted(a, b), do: ExDocs.DefdelegateUnresolvable.W3."ex_docs_defdelegate_unresolvable_w3_snoc"(a, b) # @qualified_quoted
   def at_capture_quoted(a, b), do: {&ExDocs.DefdelegateUnresolvable.W3."ex_docs_defdelegate_unresolvable_w3_snoc"/2, a, b} # @capture_quoted
   def at_qualified_macro_module(a, b), do: alias!(ExDocs.DefdelegateUnresolvable.W3).ex_docs_defdelegate_unresolvable_w3_snoc(a, b) # @qualified_macro_module

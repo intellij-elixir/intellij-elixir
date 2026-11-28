@@ -155,7 +155,16 @@ abstract class CodeIntelligenceMatrixTest(private val shard: Int) {
     }
 }
 
-private val COMPLETION_FEATURES = setOf(Feature.COMPLETION_OFFERED, Feature.COMPLETION_INSERTED, Feature.COMPLETION_AT_QUOTE)
+private val CAPTURE_ARITY = Regex("^/\\d+")
+
+private val COMPLETION_FEATURES = setOf(
+    Feature.COMPLETION_OFFERED,
+    Feature.COMPLETION_INSERTED,
+    Feature.COMPLETION_AT_QUOTE,
+    Feature.COMPLETION_OFFERED_BARE_CAPTURE,
+    Feature.COMPLETION_INSERTED_BARE_CAPTURE,
+    Feature.COMPLETION_OFFERED_OTHER_ARITY,
+)
 
 /**
  * Every applicable feature asked at every place of [scenario], in one light fixture.
@@ -351,6 +360,9 @@ private class Group(val scenario: Scenario) {
             Feature.INCOMPLETE_RESOLUTION -> checkIncompleteResolution()
             Feature.GO_TO_RELATED -> checkGoToRelated()
             Feature.COMPLETION_AT_QUOTE -> checkCompletionAtQuote()
+            Feature.COMPLETION_OFFERED_BARE_CAPTURE -> checkCompletionOfferedAfter("")
+            Feature.COMPLETION_INSERTED_BARE_CAPTURE -> checkCompletionInserted(name, captureArity = "")
+            Feature.COMPLETION_OFFERED_OTHER_ARITY -> checkCompletionOfferedAfter("/9")
         }
     }
 
@@ -755,6 +767,12 @@ private class Group(val scenario: Scenario) {
         offered.getOrThrow()
     }
 
+    /** Completion at a capture offers every name, whatever [captureArity] is written after it, or none. */
+    private fun checkCompletionOfferedAfter(captureArity: String) {
+        val (name, prefix) = typeCallPrefix(null, captureArity)
+        assertOffered(name, prefix, myFixture.completionCandidatesAtCaret())
+    }
+
     /**
      * The completion items at the caret that stand for a function: an atom completed as a plain atom names no function
      * even when its text is a function's name, so an item is told apart by the element it stands for, not its string.
@@ -803,13 +821,14 @@ private class Group(val scenario: Scenario) {
      * The signature is the one a caller could type - [org.elixir_lang.code_insight.matrix.Head.callSignature], without the `\\` that declares a
      * default - since inserting a default marker at a call site would insert a syntax error.
      */
-    private fun checkCompletionInserted(name: String?) {
-        val (completing, prefix) = typeCallPrefix(name)
-        assertInserted(completing, prefix, myFixture.completeCandidateOrSoleMatchAtCaret(completing, '\n') { it == completing })
+    private fun checkCompletionInserted(name: String?, captureArity: String? = null) {
+        val (completing, prefix) = typeCallPrefix(name, captureArity)
+        val text = myFixture.completeCandidateOrSoleMatchAtCaret(completing, '\n') { it == completing }
+        assertInserted(completing, prefix, text, captureArity)
     }
 
-    private fun assertInserted(name: String, prefix: String, text: String) {
-        val line = typedLine()
+    private fun assertInserted(name: String, prefix: String, text: String, captureArity: String? = null) {
+        val line = typedLine(captureArity)
         val inserted = text.split('\n')[line.index]
         val site = siteOrNull()!!
         if (site.attribute != null) {
@@ -1222,21 +1241,22 @@ private class Group(val scenario: Scenario) {
     /** The line the call is on, and the text completion leaves alone around its name; nothing [after] a call. */
     private class TypedLine(val index: Int, val before: String, val after: String)
 
-    private fun typedLine(): TypedLine {
+    private fun typedLine(captureArity: String? = null): TypedLine {
         val site = scenario.sites.single { it.id == place.id }
         val written = written(site)
-        return TypedLine(site.line - 1, written.before, if (site.attribute != null || written.call) "" else written.after)
+        val after = if (site.attribute != null || written.call) "" else written.after
+        return TypedLine(site.line - 1, written.before, captureArity?.let { after.replaceFirst(CAPTURE_ARITY, it) } ?: after)
     }
 
     /**
      * Cuts the name at [place] back to its [Crossing.prefix], with the caret after it, toward [name] or else the site's
      * own name: a call at an arity nothing defines still names what it meant.
      */
-    private fun typeCallPrefix(name: String?): Pair<String, String> {
+    private fun typeCallPrefix(name: String?, captureArity: String? = null): Pair<String, String> {
         val site = scenario.sites.single { it.id == place.id }
         val prefix = Crossing.prefix(scenario, site)
         val file = fileOf(site)
-        val line = typedLine()
+        val line = typedLine(captureArity)
         // Opening rewrites the file on disk, which conflicts with an unsaved edit, so it comes first.
         myFixture.configureFromExistingVirtualFile(file)
         val document = myFixture.editor.document
@@ -2089,11 +2109,17 @@ private class Group(val scenario: Scenario) {
          */
         fun cellsOf(scenario: Scenario): List<Cell> = Crossing.places(scenario).flatMap { place ->
             val features = Feature.entries.filter { Crossing.applicability(scenario, it, place) is Applicability.Applicable }
-            val last = features.lastOrNull { it == Feature.COMPLETION_OFFERED || it == Feature.COMPLETION_INSERTED }
+            val insertions = listOf(
+                Feature.COMPLETION_OFFERED to Feature.COMPLETION_INSERTED,
+                Feature.COMPLETION_OFFERED_BARE_CAPTURE to Feature.COMPLETION_INSERTED_BARE_CAPTURE,
+            ).associate { (offered, inserted) ->
+                features.lastOrNull { it == offered || it == inserted } to inserted
+            }
             features.flatMap { feature ->
-                val others = if (feature == last) {
+                val inserting = insertions[feature]
+                val others = if (inserting != null) {
                     val site = scenario.sites.single { it.id == place.id }
-                    (Crossing.offered(scenario, site) - site.name).map { Cell(scenario, Feature.COMPLETION_INSERTED, place, it) }
+                    (Crossing.offered(scenario, site) - site.name).map { Cell(scenario, inserting, place, it) }
                 } else {
                     emptyList()
                 }
