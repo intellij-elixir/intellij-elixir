@@ -4,6 +4,7 @@ import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.Computable
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiPolyVariantReference
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.psi.call.Call
@@ -75,6 +76,27 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         })
 
         assertEquals(listOf(VariableSymbol.Kind.PARAMETER to text.indexOf("block")), symbols.map { it.kind to it.range.startOffset })
+    }
+
+    /** A `quote` binds nothing where it is written, so a read after it is the earlier assignment's. */
+    fun testAReadAfterAQuoteResolvesToTheEarlierAssignment() =
+        assertResolvesToTheEarlierAssignment("a = 1\n    quote(do: a)\n    <caret>a")
+
+    /** A `bind_quoted:` value runs where the `quote` is, outside the code it quotes. */
+    fun testAReadInABindQuotedValueResolvesToTheEarlierAssignment() =
+        assertResolvesToTheEarlierAssignment("a = 1\n    quote(bind_quoted: [b: <caret>a], do: a)")
+
+    fun testAReadInABracketedBindQuotedValueResolvesToTheEarlierAssignment() =
+        assertResolvesToTheEarlierAssignment("a = 1\n    quote([bind_quoted: [b: <caret>a], do: a])")
+
+    private fun assertResolvesToTheEarlierAssignment(body: String) {
+        myFixture.configureByText("m.ex", "defmodule M do\n  defmacro m do\n    $body\n  end\nend\n")
+        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
+
+        assertEquals(
+            listOf("a = 1"),
+            reference.multiResolve(false).filter { it.isValidResult }.map { it.element?.parent?.text }
+        )
     }
 
     /**

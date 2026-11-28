@@ -193,7 +193,11 @@ abstract class Variable : PsiScopeProcessor {
                     executeMatchQuestionPattern(pipe.leftOperand(), state) &&
                             (pipe.rightOperand()?.let { execute(it, state) } ?: true)
                 }
-                QuoteMacro.`is`(match) -> executeOnBindQuoted(match, state) && executeOnOnlyChild(match, state)
+                // Its options, and an `unquote` that is on, run where the `quote` is: what it binds is bound in the code
+                // it quotes only.
+                QuoteMacro.`is`(match) ->
+                    state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !Unquote.isQuotedBy(match, it) } == true ||
+                            (executeOnBindQuoted(match, state) && executeOnOnlyChild(match, state))
                 ElixirPsiImplUtil.hasDoBlockOrKeyword(match) -> {
                     match.finalArguments()?.let { finalArguments ->
                         val macroArgumentsState = state.put(DECLARING_SCOPE, true)
@@ -426,17 +430,9 @@ abstract class Variable : PsiScopeProcessor {
         val keywordPairList =
                 (QuoteMacro.option(quote, "bind_quoted")?.keywordList() as? ElixirKeywords)?.keywordPairList ?: return true
 
-        // The values, and an `unquote` that is on, run where the `quote` is: the keys are variables in its body only.
-        if (state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !isBoundBy(quote, it) } == true) return true
-
         // the last of two keys of one name is the binding a read gets
         return whileIn(keywordPairList.asReversed()) { executeOnVariable(it.keywordKey, state) }
     }
-
-    /** A `bind_quoted:` key is bound in [quote]'s body, but not in what it unquotes, which runs where the `quote` is. */
-    @RequiresReadLock
-    private fun isBoundBy(quote: Call, entrance: PsiElement): Boolean =
-            Unquote.isQuotedBy(quote, entrance)
 
     private fun executeOnOnlyChild(quote: Call, state: ResolveState): Boolean =
             quote
