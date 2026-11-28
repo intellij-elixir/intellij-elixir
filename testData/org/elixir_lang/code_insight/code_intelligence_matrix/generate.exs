@@ -445,7 +445,7 @@ defmodule Matrix do
   # `Queue` declares `snoc/2`; its `List` impl has a same-named `defp snoc/3` and its `Tuple` impl an undeclared `def
   # snoc/1`, neither of which the protocol dispatches to. `Stack` has the callback `push/2`; `ListStack` implements it
   # with a head whose default also covers `push/1`.
-  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote", "copies_def_macro"]
+  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote", "impl_quote_alias", "copies_def_macro"]
   @impl_names [:snoc, :push, :make_name, :overridden, :shown, :helper, :f]
 
   # The impl world's callback reached the other way a module takes one: a `use`d module's quote holds the `@behaviour`
@@ -1807,6 +1807,33 @@ defmodule Matrix do
   ]
   @impl_copies_lines @copies_def ++ [""] ++ @copies_macro ++ [""] ++ @copies_plain ++ [""] ++ @copies_required
 
+  # Apart from `impl_module_quote`: a `use` in a quote anywhere in a file stops its unresolved qualifiers being reported.
+  @impl_quote_alias_lines [
+    "defmodule Src.Impl.ImplQuoteAlias.Lib do",
+    "  defmacro aliasing() do",
+    "    quote do",
+    "      alias __MODULE__, as: Me",
+    "",
+    "      def me_call(), do: Me.helper(1) # @rooted_me",
+    "      def me_sub_call(), do: Me.Sub.helper(1) # @rooted_me_sub",
+    "      def sub_call(), do: __MODULE__.Sub.helper(1) # @rooted_sub",
+    "    end",
+    "  end",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplQuoteAlias.User.Sub do",
+    "  def helper(x), do: x # @rooted_sub_head",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplQuoteAlias.User do",
+    "  require Src.Impl.ImplQuoteAlias.Lib",
+    "",
+    "  def helper(x), do: x # @rooted_head",
+    "",
+    "  Src.Impl.ImplQuoteAlias.Lib.aliasing()",
+    "end"
+  ]
+
   defp impl_lines("impl"), do: @impl_lines
   defp impl_lines("impl_use"), do: @impl_use_lines
   defp impl_lines("impl_nested"), do: @impl_nested_lines
@@ -1814,6 +1841,7 @@ defmodule Matrix do
   defp impl_lines("impl_overridable"), do: @impl_overridable_lines
   defp impl_lines("impl_visibility"), do: @impl_visibility_lines
   defp impl_lines("impl_module_quote"), do: @impl_module_quote_lines
+  defp impl_lines("impl_quote_alias"), do: @impl_quote_alias_lines
   defp impl_lines("copies_def_macro"), do: @impl_copies_lines
 
   defp impl_scenario(backing, form, world) do
@@ -1862,6 +1890,7 @@ defmodule Matrix do
     calls =
       Enum.map(calls, fn
         %{module: {:caller, quoter, macro}} = call -> %{call | module: impl_caller({quoter, macro}, quoter, uses, macro_calls)}
+        %{module: {:caller, quoter, macro, below}} = call -> %{call | module: Module.concat([impl_caller({quoter, macro}, quoter, uses, macro_calls) | below])}
         call -> call
       end)
 
@@ -2009,6 +2038,11 @@ defmodule Matrix do
 
   defp impl_enter({:@, _, [{:callback, _, [{:"::", _, [{name, meta, args} | _]}]}]} = node, state),
     do: {node, impl_head(state, name, meta, args, true)}
+
+  # In a quote, `__MODULE__.Sub`, and `Me` after `alias __MODULE__, as: Me`, are rooted in the module that calls the macro.
+  defp impl_enter({{:., _, [{:__aliases__, _, [root | below]}, name]}, meta, args} = node, %{macro: macro, quoting: quoting} = state)
+       when name in @impl_names and is_list(args) and macro != nil and quoting > 0 and (root == :Me or is_tuple(root)),
+       do: {node, impl_call(state, {:caller, state.quoter, macro, below}, name, meta, args)}
 
   defp impl_enter({{:., _, [{:__aliases__, _, parts}, name]}, meta, args} = node, state) when name in @impl_names and is_list(args),
     do: {node, impl_call(state, impl_resolve(state, parts), name, meta, args)}
