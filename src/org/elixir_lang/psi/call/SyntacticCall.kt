@@ -11,10 +11,11 @@ import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
+import org.elixir_lang.psi.impl.call.blockCall
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.finalArity
+import org.elixir_lang.psi.impl.call.oneLinerDoValue
 import org.elixir_lang.psi.impl.enclosingMacroCall
-import org.elixir_lang.psi.impl.hasKeywordKey
 import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.impl.stripAccessExpression
@@ -66,8 +67,8 @@ interface SyntacticCall {
     fun guardOf(): SyntacticCall?
 
     /**
-     * The call reached through parenthesised argument lists, a `do:` keyword and no-arguments calls, as `quote` reaches
-     * `quote(do: x)`'s `x`.
+     * The call reached through parenthesised argument lists and no-arguments calls, or whose `do:` holds this call, as
+     * `quote` reaches the `x` of `quote(do: x)`, `quote do: x` and `quote([do: x])`.
      */
     fun bareArgumentOf(): SyntacticCall?
 
@@ -165,10 +166,12 @@ private class PsiBacked(val call: Call) : SyntacticCall {
         while (true) {
             element = when (element) {
                 is UnqualifiedNoArgumentsCall<*>,
-                is QuotableKeywordList,
                 is ElixirParenthesesArguments,
                 is ElixirMatchedParenthesesArguments -> element.parent
-                is QuotableKeywordPair -> if (element.hasKeywordKey("do")) element.parent else return null
+                is QuotableKeywordPair ->
+                    return element.blockCall()
+                        ?.takeIf { it.oneLinerDoValue() === element.keywordValue }
+                        ?.let(::PsiBacked)
                 is Call -> return PsiBacked(element)
                 else -> return null
             }

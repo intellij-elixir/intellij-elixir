@@ -5,6 +5,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.Computable
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.psi.call.Call
@@ -119,6 +120,23 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
             symbols.size
         )
         assertEquals("bar", symbols.single().name)
+    }
+
+    fun testAQuotesOnlyVariableResolvesToItselfControl() = assertQuotesOnlyVariableResolvesToItself("quote(do: query)")
+
+    fun testAQuotesOnlyVariableInBracketsResolvesToItself() = assertQuotesOnlyVariableResolvesToItself("quote([do: query])")
+
+    /** The `query` that [quote] quotes is a variable of the quoted code. */
+    private fun assertQuotesOnlyVariableResolvesToItself(quote: String) {
+        val text = "defmodule M do\n  defmacro m do\n    $quote\n  end\nend\n"
+        myFixture.configureByText("m.ex", text)
+        val use = text.indexOf("query")
+        val call = PsiTreeUtil.getParentOfType(myFixture.file.findElementAt(use), Call::class.java)!!
+
+        assertEquals(
+            listOf(use),
+            (call.reference as PsiPolyVariantReference).multiResolve(false).map { it.element?.textOffset }
+        )
     }
 
     private fun hostOf(leaf: PsiElement): PsiElement =

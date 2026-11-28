@@ -219,14 +219,10 @@ fun Call.macroChildCalls(): Array<Call> {
     return childCallList.toTypedArray()
 }
 
-/** The value of the `do:` key that starts this call's last argument, as `1` in `def f, do: 1`. */
+/** The value of the `do:` among this call's [blockKeywordPairs], as `1` in `def f, do: 1` and `def f, [do: 1]`. */
 @RequiresReadLock
 fun Call.oneLinerDoValue(): Quotable? =
-    (finalArguments()?.lastOrNull() as? QuotableKeywordList)
-        ?.quotableKeywordPairList()
-        ?.firstOrNull()
-        ?.takeIf { it.keywordAtom() == "do" }
-        ?.keywordValue
+    blockKeywordList()?.quotableKeywordPairList()?.firstOrNull { it.keywordAtom() == "do" }?.keywordValue
 
 @RequiresReadLock
 fun Call.macroChildCallList(): List<Call> {

@@ -311,6 +311,24 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
     fun testUseOfQuotedKeywordElseInjectsDefinitions() =
         assertUseOfQuotedIfInjects("if true, do: nil, else: def(f, do: 1)", "def(f, do: 1)")
 
+    fun testUseOfAKeywordQuoteInjectsDefinitionsControl() = assertUseOfQuoteInjects("quote do: def(f, do: 1)")
+
+    fun testUseOfAKeywordQuoteWithAnOptionBeforeItsDoInjectsDefinitions() =
+        assertUseOfQuoteInjects("quote location: :keep, do: def(f, do: 1)")
+
+    fun testUseOfABracketedKeywordQuoteInjectsDefinitions() = assertUseOfQuoteInjects("quote([do: def(f, do: 1)])")
+
+    /** [quote] is `__using__`'s one expression, injecting `def(f, do: 1)`. */
+    private fun assertUseOfQuoteInjects(quote: String) {
+        myFixture.configureByText(
+            "x.ex",
+            "defmodule Injector do\n  defmacro __using__(_) do\n    $quote\n  end\nend\n\n" +
+                "defmodule User do\n  use Injector\n\n  def caller, do: f<caret>()\nend\n"
+        )
+
+        assertContainsElements(validTexts(), "def(f, do: 1)")
+    }
+
     private fun assertUseOfQuotedIfInjects(block: String, definition: String) {
         myFixture.configureByText(
             "x.ex",
@@ -741,6 +759,12 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
 
     fun testStructureViewNestsDefInBracketedKeywordElse() =
         assertStructureViewNestsDef("if(true, [do: nil, else: def(f, do: 1)])", "def(f, do: 1)")
+
+    fun testStructureViewNestsModuleInDefKeywordBodyControl() =
+        assertStructureViewNestsDef("def f, do: defmodule(Inner, do: nil)", "defmodule(Inner, do: nil)")
+
+    fun testStructureViewNestsModuleInBracketedDefKeywordBody() =
+        assertStructureViewNestsDef("def f, [do: defmodule(Inner, do: nil)]", "defmodule(Inner, do: nil)")
 
     fun testStructureViewNestsDefInQuoteWithOptions() {
         myFixture.configureByText(
