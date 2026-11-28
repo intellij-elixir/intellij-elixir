@@ -58,9 +58,9 @@ object Alias {
     @RequiresReadLock
     fun position(element: PsiElement): Position? = positionIn(element, ::`is`)
 
-    /** [position] for the closest call around [element] when [isDirective] holds of it. */
+    /** [position] for the closest call around [element] when [isDirective] holds of it, such as `alias!/1`. */
     @RequiresReadLock
-    private fun positionIn(element: PsiElement, isDirective: (Call) -> Boolean): Position? =
+    internal fun positionIn(element: PsiElement, isDirective: (Call) -> Boolean): Position? =
         PsiTreeUtil.getParentOfType(element, Call::class.java)?.takeIf(isDirective)?.let { call ->
             val firstArgument = firstArgument(call)
 

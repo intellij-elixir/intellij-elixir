@@ -117,14 +117,14 @@ class AliasStoreTest : PlatformTestCase() {
 
     fun testStoreAliasOfAModuleUnderAnotherNameAliasesIt() {
         assertEquals(
-            AliasStored.Stored(BAR_TABLE, true),
+            AliasStored.Stored(BAR_TABLE, true, setOf("Elixir.Bar")),
             storeAlias(AliasTable.EMPTY, "Elixir.Foo.Bar", true, NO_OPTIONS, null, legLevel()),
         )
     }
 
     fun testStoreAliasOfAModuleUnderItsOwnNameRemovesItsAlias() {
         assertEquals(
-            AliasStored.Stored(AliasTable.EMPTY, false),
+            AliasStored.Stored(AliasTable.EMPTY, false, setOf("Elixir.Bar")),
             storeAlias(BAR_TABLE, "Elixir.Bar", false, NO_OPTIONS, null, ElixirLanguageLevel.of("1.15.0")),
         )
     }

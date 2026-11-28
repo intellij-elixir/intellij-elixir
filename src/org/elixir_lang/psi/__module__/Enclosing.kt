@@ -29,6 +29,13 @@ fun currentModularAt(element: PsiElement): Call? = enclosingQuoteOrModular(eleme
 @RequiresReadLock
 fun enclosingQuote(element: PsiElement): Call? = enclosingQuoteOrModular(element)?.takeIf(QuoteMacro::`is`)
 
+/**
+ * The outermost [enclosingQuote] of [element], whose scope an alias [element] names is expanded in: each `quote` inside
+ * it keeps the alias it stores (`elixir_quote.erl:357-365`).
+ */
+@RequiresReadLock
+fun outermostQuote(element: PsiElement): Call? = generateSequence(enclosingQuote(element), ::enclosingQuote).lastOrNull()
+
 @RequiresReadLock
 fun isInBody(enclosing: Call, element: PsiElement): Boolean = PsiTreeUtil.isAncestor(enclosing.body(), element, false)
 

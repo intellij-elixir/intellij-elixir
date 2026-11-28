@@ -55,6 +55,45 @@ class LexicalAliasesTest : PlatformTestCase() {
         assertProject(module("use Foo\nuse :\"Elixir.Mix.Project\""))
     }
 
+    /** A rooted `alias` after a `use` binds its name whatever the `use` did, so a `use` through it is known. */
+    fun testAUseThroughARootedAliasAfterAUseNamesTheProject() {
+        assertProject(module("use Defaults\nalias Elixir.Mix.Project, as: Project\nuse Project"))
+    }
+
+    /** An `alias` through a name a certain `alias` bound is itself certain. */
+    fun testAUseThroughAnAliasOfACertainAliasAfterAUseNamesTheProject() {
+        assertProject(module("use Defaults\nalias Elixir.Mix, as: M\nalias M.Project\nuse Project"))
+    }
+
+    /** An `alias` after a `use` binds its name whatever the `use` did, to the module it had before the `use` too. */
+    fun testAUseThroughARootedAliasRepeatedAfterAUseNamesTheProject() {
+        assertProject(
+            module("alias Elixir.Mix.Project, as: Project\nuse Defaults\nalias Elixir.Mix.Project, as: Project\nuse Project"),
+        )
+    }
+
+    /** `alias Elixir.Mix` unbinds `Mix` whatever the `use` before it bound, so `Mix.Project` after it is `Mix.Project`. */
+    fun testAUseAfterARootedAliasUnbindingItsHeadAfterAUseNamesTheProject() {
+        assertProject(module("use Defaults\nalias Elixir.Mix\nuse Mix.Project"))
+    }
+
+    /** Before Elixir 1.16 a name expands through each alias in turn, so `M`'s `Elixir.Mix` may be another alias's. */
+    fun testAUseThroughAnAliasOfASingleSegmentModuleAfterAUseBefore116MakesItUnknown() {
+        atLanguageLevel(project, "1.15.0") {
+            assertModule(UsesMixProject.UNKNOWN, module("use Defaults\nalias Elixir.Mix, as: M\nalias M.Project\nuse Project"))
+        }
+    }
+
+    /** An `alias` of a name the `use` may have aliased is no more certain than that name. */
+    fun testAUseThroughAnUnrootedAliasAfterAUseMakesItUnknown() {
+        assertModule(UsesMixProject.UNKNOWN, module("use Defaults\nalias Mix.Project, as: Project\nuse Project"))
+    }
+
+    /** A `use` after the rooted `alias` may alias its name again. */
+    fun testAUseBetweenARootedAliasAndTheUseMakesItUnknown() {
+        assertModule(UsesMixProject.UNKNOWN, module("use Defaults\nalias Elixir.Mix.Project, as: Project\nuse Other\nuse Project"))
+    }
+
     /** `defmodule __MODULE__.Helper` defines `MyApp.MixProject.Helper` and aliases nothing. */
     fun testANestedDefmoduleThroughModuleBeforeTheUseKeepsTheProject() {
         assertProject(module("defmodule __MODULE__.Helper do\nend\n\nuse Mix.Project"))
@@ -209,6 +248,11 @@ class LexicalAliasesTest : PlatformTestCase() {
     /** `alias __MODULE__.{Mix}` aliases `Mix` to `MyApp.MixProject.Mix`, so `use Mix.Project` names another module. */
     fun testAGroupedAliasThroughModuleOfMixMakesMixProjectAnotherModule() {
         assertModule(UsesMixProject.NO, module("alias __MODULE__.{Mix}\nuse Mix.Project"))
+    }
+
+    /** `use __MODULE__.Project` names `MyApp.MixProject.Project`, not `Mix.Project`. */
+    fun testAUseThroughModuleNamesAnotherModule() {
+        assertModule(UsesMixProject.NO, module("use __MODULE__.Project"))
     }
 
     /** An alias whose module can't be read may alias `Mix`, so what the `use` names isn't known. */

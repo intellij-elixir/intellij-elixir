@@ -364,11 +364,18 @@ private tailrec fun lookup(
     if (entry.counter != null && entry.counter != counter) return name
 
     return when {
-        ALIAS_EXPANDS_ONE_STEP.isSufficient(level) -> entry.module
+        !expandsAgain(entry.module, level) -> entry.module
         name in seen -> null
         else -> lookup(entry.module, entries, counter, level, seen + name)
     }
 }
+
+/**
+ * Whether [lookup] at [level] looks [module], the module an alias gives, up again as a name: below
+ * [ALIAS_EXPANDS_ONE_STEP], where it recurses, and only a one-segment module, as an alias's name is one segment.
+ */
+internal fun expandsAgain(module: String, level: ElixirLanguageLevel): Boolean =
+    !ALIAS_EXPANDS_ONE_STEP.isSufficient(level) && module.count { it == '.' } <= 1
 
 /**
  * `elixir_aliases:concat/1` over atom texts: `nil` is skipped, and an `Elixir.` prefix after the first is dropped. The
@@ -501,8 +508,11 @@ private inline fun alias(
 
 /** What [storeAlias] gives for a call. */
 internal sealed interface AliasStored {
-    /** The table after the call, which aliased a name, or removed the alias keyed by its module where not [aliased]. */
-    data class Stored(val table: AliasTable, val aliased: Boolean) : AliasStored
+    /**
+     * The table after the call, which aliased a name, or removed the alias keyed by its module where not [aliased]. [keys]
+     * are the names it stored or removed, whatever the table held under them before.
+     */
+    data class Stored(val table: AliasTable, val aliased: Boolean, val keys: Set<String>) : AliasStored
 
     /** The call stores nothing: from 1.16, a call without `as:` that doesn't alias by default. */
     data object Untouched : AliasStored
@@ -553,7 +563,7 @@ internal fun storeAlias(
         else -> keystore(table.macroAliases, Env.MacroAlias(new, counter, module)) { it.alias }
     }
 
-    return AliasStored.Stored(AliasTable(aliases, macroAliases), new != module)
+    return AliasStored.Stored(AliasTable(aliases, macroAliases), new != module, setOf(new))
 }
 
 /**
@@ -589,7 +599,12 @@ internal fun storedBy(
         ProgressManager.checkCanceled()
 
         when (val stored = storeAlias(result?.table ?: table, module, directive == Directive.ALIAS, opts, null, level)) {
-            is AliasStored.Stored -> result = AliasStored.Stored(stored.table, stored.aliased || result?.aliased == true)
+            is AliasStored.Stored ->
+                result = AliasStored.Stored(
+                    stored.table,
+                    stored.aliased || result?.aliased == true,
+                    result?.keys.orEmpty() + stored.keys,
+                )
             AliasStored.Untouched -> {}
             is AliasStored.Error -> return null
         }
@@ -620,7 +635,7 @@ private fun checkedOptions(directive: Directive, opts: ElixirAst?): Term? =
  * `expand_multi_alias_call/7`: each module `Base.{A, B.C}` names, the base through [table], `__MODULE__` read as
  * [enclosing] as [moduleOf] reads it, and each ref as written.
  */
-private fun multiAliased(
+internal fun multiAliased(
     multi: ElixirAst.Call,
     table: AliasTable,
     level: ElixirLanguageLevel,

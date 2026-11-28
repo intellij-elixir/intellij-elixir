@@ -2,14 +2,22 @@ package org.elixir_lang.expander
 
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Module
+import org.elixir_lang.declaration.MacroKey
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Alias
+import org.elixir_lang.psi.ElixirAccessExpression
+import org.elixir_lang.psi.ElixirMultipleAliases
 import org.elixir_lang.psi.Implementation
+import org.elixir_lang.psi.QualifiedMultipleAliases
+import org.elixir_lang.psi.Unquote
+import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.call.Call
 
 /**
@@ -17,64 +25,184 @@ import org.elixir_lang.psi.call.Call
  * without an index or the expander.
  */
 internal object LexicalAliases {
+    /** The [module] a name names, and whether every form before it was [known]. */
+    class Named(val module: String, val known: Boolean)
+
     /**
      * The module [name], an alias or an atom, names through the aliases in scope at it; `null` where it names none, or
-     * where those aliases aren't known. A name rooted at `Elixir.`, or an atom, is known whatever the forms before it.
+     * where those aliases aren't known.
      */
     @RequiresReadLock
-    fun moduleNamedBy(name: PsiElement): String? {
-        val level = ElixirLanguageLevelResolver.languageLevelFor(name)
-        val lowered = ElementLowering.lower(name)
-        val table = at(name, level) ?: AliasTable.EMPTY.takeIf { isRooted(lowered) } ?: return null
+    fun moduleNamedBy(name: PsiElement): String? = named(name)?.takeIf(Named::known)?.module
 
-        return moduleOf(lowered, table, level)
+    /**
+     * The module [name], an alias, an atom or a member of a multi-alias, names through the aliases in scope at it, read
+     * as [at] folds them where a form before it isn't known, and `__MODULE__` as the module around it; `null` where it
+     * names none, a member whose group can't be read included. A name rooted at `Elixir.`, or an atom, is known whatever
+     * the forms before it, as is a name headed by an alias [Scope.certain] holds, and a member of a multi-alias whose
+     * base is. A name a `quote` quotes is read where the `quote` is, where the aliases there bind its head ([quotedAt]).
+     */
+    @RequiresReadLock
+    fun named(name: PsiElement): Named? {
+        val level = ElixirLanguageLevelResolver.languageLevelFor(name)
+        val scope = quotedAt(name, level) ?: at(name, level)
+        val (module, root) = when (val member = memberOf(name)) {
+            null -> ElementLowering.lower(name).let { lowered ->
+                (moduleOf(lowered, scope.table, level, scope.module) ?: return null) to lowered
+            }
+            else -> member.module(scope, level) ?: return null
+        }
+
+        return Named(module, scope.known || isCertain(root, scope.certain))
+    }
+
+    /** Whether [ref] names one module whatever the forms before it: it is rooted, or its [head] is an alias in [certain]. */
+    private fun isCertain(ref: ElixirAst, certain: Set<String>): Boolean =
+        isRooted(ref) || head(ref)?.let { "Elixir.$it" in certain } == true
+
+    /** The first segment of the alias [ref], or of a multi-alias's base; `null` for any other name. */
+    private fun head(ref: ElixirAst): String? {
+        val name = if (isMultiAlias(ref)) dotArguments((ref as ElixirAst.Call).callee)!!.first() else ref
+
+        return (name as? ElixirAst.Alias)?.atomNames()?.first()
     }
 
     /**
-     * The aliases in scope at [element]: the forms written before it in its file and in each scope holding it, folded
-     * through [storeAlias], with the alias each enclosing `defmodule` stores where it is written. `null` where a form
-     * before it may store any alias, or stores one that can't be read. Inside a module whose name isn't read, such as
-     * a `defimpl`'s, `__MODULE__` isn't known.
+     * The aliases in scope at the [outermostQuote] of [name], where they bind its [head]; `null` where no `quote` quotes
+     * it, they don't, or an `alias!` is given it. A `quote` expands an alias it quotes through the aliases where it is
+     * written, and leaves only one they don't bind to the aliases the code it returns stores (`elixir_quote.erl:357-365`).
+     * `alias!` drops what the `quote` stored, so the name is expanded where the code is (`kernel.ex:4914-4918`).
      */
     @RequiresReadLock
-    private fun at(element: PsiElement, level: ElixirLanguageLevel): AliasTable? {
-        val holders = element.parents(false).toSet()
+    private fun quotedAt(name: PsiElement, level: ElixirLanguageLevel): Scope? {
+        if (isGivenToAliasBang(name)) return null
+
+        val quote = outermostQuote(name) ?: return null
+        val head = head(ElementLowering.lower(memberOf(name)?.multi ?: name)) ?: return null
+
+        return at(quote, level).takeIf { scope -> scope.table.aliases.any { it.alias == "Elixir.$head" } }
+    }
+
+    /** Whether [name] is the argument of the call nearest around it, and that call is `alias!/1`. */
+    private fun isGivenToAliasBang(name: PsiElement): Boolean =
+        Alias.positionIn(name) { call ->
+            MacroKey.ALIAS_BANG.let { call.isCalling(Module.partial(it.receiver), it.macroName, it.arity) }
+        } is Alias.Position.InFirstArgument
+
+    /** The member at [index] of the multi-alias [multi], `Sub` in `Inner.{Sub}`. */
+    private class Member(val multi: QualifiedMultipleAliases, val index: Int) {
+        /**
+         * The module the member names: its group's base through [scope], then the member as written, with the base,
+         * which is rooted where the member is; `null` where its group can't be read.
+         */
+        @RequiresReadLock
+        fun module(scope: Scope, level: ElixirLanguageLevel): Pair<String, ElixirAst>? {
+            val lowered = ElementLowering.lower(multi) as? ElixirAst.Call ?: return null
+            val module = multiAliased(lowered, scope.table, level, scope.module)?.getOrNull(index) ?: return null
+
+            return module to dotArguments(lowered.callee)!!.first()
+        }
+    }
+
+    /** [name] as a member of a multi-alias; `null` for any other name. */
+    private fun memberOf(name: PsiElement): Member? {
+        val members = PsiTreeUtil.skipParentsOfType(name, ElixirAccessExpression::class.java) as? ElixirMultipleAliases
+            ?: return null
+        val multi = PsiTreeUtil.skipParentsOfType(members, ElixirAccessExpression::class.java) as? QualifiedMultipleAliases
+            ?: return null
+
+        return Member(multi, members.children.indexOf(PsiTreeUtil.findPrevParent(members, name)))
+    }
+
+    /**
+     * The aliases in scope at an element, whether every form before it was [known], the aliases a form after the last
+     * one not known bound [certain]ly, and the [module] `__MODULE__` names there, `null` where it isn't read.
+     */
+    private class Scope(val table: AliasTable, val known: Boolean, val certain: Set<String>, val module: String?)
+
+    /**
+     * The aliases in scope at [element]: the forms written before it in its file and in each scope holding it, folded
+     * through [storeAlias], with the alias each enclosing `defmodule` stores where it is written. A form that may store
+     * any alias, or stores one that can't be read, is read as storing none, and the aliases aren't known. An alias a
+     * later form binds or unbinds through a module that [isCertain] is certain, whatever the forms before it did. Inside
+     * a module whose name isn't read, such as a `defimpl`'s, `__MODULE__` isn't known. Code an `unquote` escapes is read
+     * where its `quote` is ([Unquote.escaped]).
+     */
+    @RequiresReadLock
+    private fun at(element: PsiElement, level: ElixirLanguageLevel): Scope {
+        val runs = Unquote.escaped(element) ?: element
+        val holders = runs.parents(false).toSet()
         val implementations = holders.filterIsInstance<Call>().filter(Implementation::`is`)
         // Source order: an enclosing module starts after the forms written before it and before those inside it.
-        val forms = (aliasingForms(element, level) + implementations).sortedBy { it.textRange.startOffset }
+        val forms = (aliasingForms(runs, level) + implementations).sortedBy { it.textRange.startOffset }
         var table = AliasTable.EMPTY
         // The module `__MODULE__` names, `null` at the top of the file, and whether it is read.
         var module: String? = null
         var moduleRead = true
+        var known = true
+        var certain = emptySet<String>()
 
         for (form in forms) {
             ProgressManager.checkCanceled()
 
-            var defined: Pair<String, AliasTable>? = null
-            when (aliasStore(form, level)) {
-                AliasStore.NONE -> {}
-                AliasStore.MAY_STORE -> return null
-                AliasStore.DEFINES -> {
-                    defined = (if (moduleRead) defining(form, table, module, level) else null) ?: return null
-                    table = defined.second
-                }
+            val store = aliasStore(form, level)
+            val defined = if (store == AliasStore.DEFINES && moduleRead) defining(form, table, module, level) else null
+            val after = when (store) {
+                AliasStore.NONE -> unchanged(table)
+                AliasStore.MAY_STORE -> null
+                AliasStore.DEFINES -> defined?.second
                 AliasStore.STORES, AliasStore.REMOVES ->
-                    table = directive(ElementLowering.lower(form) as? ElixirAst.Call ?: return null, table, level, module)
-                        ?: return null
+                    (ElementLowering.lower(form) as? ElixirAst.Call)?.let { directive(it, table, level, module) }
             }
 
+            if (after == null) {
+                known = false
+                certain = emptySet()
+            } else {
+                if (!known) certain = certainAfter(form, after, certain, level)
+                table = after.table
+            }
             if (form in holders) {
                 module = defined?.first
                 moduleRead = defined != null
             }
         }
 
-        return table
+        return Scope(table, known, certain, module)
     }
 
     /**
-     * The module the `defmodule` or `defprotocol` [call] defines inside the module [enclosing], and [table] after the
-     * directive it expands where it is written; `null` where its name can't be read. A name through `__MODULE__` is
+     * [certain] after [form] gives [after]: each name it binds or unbinds ([AliasStored.Stored.keys]) is certain where the
+     * module it names [isCertain], and not otherwise. A name bound to a module that [expandsAgain] isn't certain, as
+     * another alias may be keyed by that module.
+     */
+    @RequiresReadLock
+    private fun certainAfter(
+        form: Call,
+        after: AliasStored.Stored,
+        certain: Set<String>,
+        level: ElixirLanguageLevel,
+    ): Set<String> {
+        if (after.keys.isEmpty()) return certain
+
+        val name = Alias.firstArgument(form)?.let(ElementLowering::lower)
+        val ref = if (isMultiAlias(name)) dotArguments((name as ElixirAst.Call).callee)!!.first() else name
+        val sure = if (ref != null && isCertain(ref, certain)) {
+            after.keys.filter { key -> after.table.aliases.none { it.alias == key && expandsAgain(it.module, level) } }
+        } else {
+            emptyList()
+        }
+
+        return buildSet {
+            addAll(certain)
+            removeAll(after.keys)
+            addAll(sure)
+        }
+    }
+
+    /**
+     * The module the `defmodule` or `defprotocol` [call] defines inside the module [enclosing], and what the directive it
+     * expands where it is written does to [table]; `null` where its name can't be read. A name through `__MODULE__` is
      * read as [enclosing], as [moduleOf] reads it.
      */
     private fun defining(
@@ -82,7 +210,7 @@ internal object LexicalAliases {
         table: AliasTable,
         enclosing: String?,
         level: ElixirLanguageLevel,
-    ): Pair<String, AliasTable>? {
+    ): Pair<String, AliasStored.Stored>? {
         val name = ElementLowering.lower(Alias.firstArgument(call) ?: return null)
         val expanded = moduleOf(name, table, level, enclosing) ?: return null
         val defined = aliasDefmodule(name, expanded, enclosing) ?: return null
@@ -92,21 +220,24 @@ internal object LexicalAliases {
     }
 
     /**
-     * [table] after the `alias`, `require` or `import` [call] in the module [enclosing], as [storedBy] reads it; `null`
-     * where it reads none.
+     * What the `alias`, `require` or `import` [call] in the module [enclosing] does to [table], as [storedBy] reads it,
+     * storing nothing where it is [AliasStored.Untouched]; `null` where it reads none.
      */
     private fun directive(
         call: ElixirAst.Call,
         table: AliasTable,
         level: ElixirLanguageLevel,
         enclosing: String?,
-    ): AliasTable? {
+    ): AliasStored.Stored? {
         val directive = (call.callee as? ElixirAst.Literal.Atom)?.name?.let(Directive::of) ?: return null
 
         return when (val stored = storedBy(directive, call.arguments ?: return null, table, level, enclosing)) {
-            is AliasStored.Stored -> stored.table
-            AliasStored.Untouched -> table
+            is AliasStored.Stored -> stored
+            AliasStored.Untouched -> unchanged(table)
             is AliasStored.Error, null -> null
         }
     }
+
+    /** [table] as a form that binds and unbinds nothing leaves it. */
+    private fun unchanged(table: AliasTable): AliasStored.Stored = AliasStored.Stored(table, false, emptySet())
 }
