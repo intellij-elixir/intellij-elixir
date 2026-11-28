@@ -47,12 +47,13 @@ internal class MixFixture(name: String, properties: String, dependency: String, 
         // Apart, so the output is the project's own.
         MixProcess.run(project, environment, listOf("deps.compile"), timeoutMinutes = 15)
 
-        return MixProcess.run(project, environment, listOf("compile"))
+        // The fetch checked the lock; Mix's own check reads git dependencies in parallel and fails at random on Windows.
+        return MixProcess.run(project, environment, listOf("compile", "--no-deps-check"))
     }
 
     /** The oracle script `oracle/[script]`, run in [project], which writes into [oracle], given it by [variable]. */
     fun runOracle(variable: String, script: String = "oracle.exs") {
-        MixProcess.run(project, environment + (variable to oracle.path), listOf("run", "--no-start", "--no-compile", "oracle/$script"))
+        MixProcess.run(project, environment + (variable to oracle.path), listOf("run", "--no-deps-check", "--no-start", "--no-compile", "oracle/$script"))
     }
 
     private fun property(name: String): String =
