@@ -1098,6 +1098,8 @@
 
 ### Build / CI
 
+- [#4891](https://github.com/intellij-elixir/intellij-elixir/pull/4891) [@sh41](https://github.com/sh41)
+  - **The Phoenix router fixture tests no longer fail at random on Windows with a Mix "lock mismatch".** Refs [#4882](https://github.com/intellij-elixir/intellij-elixir/issues/4882).
 - [#4890](https://github.com/intellij-elixir/intellij-elixir/pull/4890) [@sh41](https://github.com/sh41)
   - **The nightly UI test run on `main` has room for its whole suite again.** Fixes [#4888](https://github.com/intellij-elixir/intellij-elixir/issues/4888).
 - [#4889](https://github.com/intellij-elixir/intellij-elixir/pull/4889) [@sh41](https://github.com/sh41)
