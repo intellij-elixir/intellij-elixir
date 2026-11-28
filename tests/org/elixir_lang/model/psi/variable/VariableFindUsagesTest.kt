@@ -266,6 +266,13 @@ class VariableFindUsagesTest : PlatformTestCase() {
         )
     }
 
+    /** An operator has no body, so a `[do: ...]` default leaves the parameter's scope the clause's. */
+    fun testFindUsagesOnAParameterDefaultingToADoListFindsTheBodyRead() {
+        myFixture.configureByText("m.ex", "defmodule M do\n  def f(<caret>p \\\\ [do: 1]), do: p\nend\n")
+
+        assertEquals(1, myFixture.nonDeclarationUsageCountAtCaret(project))
+    }
+
     private fun nonDeclarationUsageCount(vararg files: String): Int {
         myFixture.configureByFiles(*files)
         return myFixture.nonDeclarationUsageCountAtCaret(project)

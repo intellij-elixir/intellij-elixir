@@ -766,6 +766,22 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
     fun testStructureViewNestsModuleInBracketedDefKeywordBody() =
         assertStructureViewNestsDef("def f, [do: defmodule(Inner, do: nil)]", "defmodule(Inner, do: nil)")
 
+    /** An unknown call with a `do:` is shown as a block of its own. */
+    fun testStructureViewShowsAnUnknownCallWithADoKeywordControl() {
+        assertEquals(listOf("m(x, do: 1)"), moduleChildTexts("m(x, do: 1)"))
+    }
+
+    /** An operator has no body, so `[do: 1]` as its operand is a value, and the statement is no block. */
+    fun testStructureViewShowsNoBlockForAnOperatorWithADoListOperand() {
+        assertEquals(emptyList<String>(), moduleChildTexts("x ++ [do: 1]"))
+    }
+
+    private fun moduleChildTexts(statement: String): List<String> {
+        myFixture.configureByText("x.ex", "defmodule M do\n  $statement\nend\n")
+
+        return descendantTexts(Model(myFixture.file as ElixirFile, null).root.children.single())
+    }
+
     fun testStructureViewNestsDefInQuoteWithOptions() {
         myFixture.configureByText(
             "x.ex",

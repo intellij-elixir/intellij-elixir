@@ -22,10 +22,9 @@ interface Stubbic {
     fun canonicalNameSet(): Set<String>
 
     /**
-     * Whether this call has a `do` block or a `:do` keyword, so it is a macro
+     * Whether this call has a body, a `do` block or a `do:` among its block keywords
      *
-     * @return `true` if [Call.getDoBlock] is NOT `null` or there is a `"do"` keyword argument
-     * @see org.elixir_lang.psi.impl.call.keywordArgument
+     * @see org.elixir_lang.psi.impl.call.body
      */
     fun hasDoBlockOrKeyword(): Boolean
 

@@ -210,6 +210,22 @@ class ResolveTest : PlatformTestCase() {
         )
     }
 
+    /** An operator has no body, so a `do:` in its list operand is a value, which Elixir expands where it is written. */
+    fun testAModuleDefinedInADoListOperandInACallsArgumentsResolvesAfterTheCall() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                elem([] ++ [do: defmodule(InOperand, do: nil)], 0)
+
+                <caret>InOperand
+              end
+            end
+            """,
+            "use.ex:3: elem([] ++ [do: defmodule(InOperand, do: nil)], 0)"
+        )
+    }
+
     /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
     fun testAModuleDefinedInABracketedDoKeywordDoesNotResolveAfterIt() {
         assertResolvesAtCaret(

@@ -35,9 +35,7 @@ public interface Call extends NavigatablePsiElement, PsiExternalReferenceHost {
     ElixirDoBlock getDoBlock();
 
     /**
-     * Whether this call has a {@code do} block or a {@code :do} keyword, so it is a macro
-     *
-     * @return {@code true} if {@link #getDoBlock()} is NOT {@code null} or there is a {@code "do"} keyword argument
+     * Whether this call has a body, a {@code do} block or a {@code do:} among its block keywords
      */
     boolean hasDoBlockOrKeyword();
 

@@ -404,8 +404,7 @@ object CallImpl {
 
     @RequiresReadLock
     @JvmStatic
-    fun hasDoBlockOrKeyword(call: Call): Boolean =
-        call.doBlock != null || call.keywordArgument("do") != null
+    fun hasDoBlockOrKeyword(call: Call): Boolean = call.body() != null
 
     @RequiresReadLock
     @JvmStatic

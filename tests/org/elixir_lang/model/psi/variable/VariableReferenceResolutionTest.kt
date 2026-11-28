@@ -90,12 +90,16 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
     fun testAReadInABracketedBindQuotedValueResolvesToTheEarlierAssignment() =
         assertResolvesToTheEarlierAssignment("a = 1\n    quote([bind_quoted: [b: <caret>a], do: a])")
 
-    private fun assertResolvesToTheEarlierAssignment(body: String) {
+    /** An operator has no body, so a `[do: ...]` operand is a value, and a match of it binds for the code after it. */
+    fun testAReadAfterAMatchOfADoListResolvesToTheMatch() =
+        assertResolvesToTheEarlierAssignment("a = [do: 1]\n    <caret>a", "a = [do: 1]")
+
+    private fun assertResolvesToTheEarlierAssignment(body: String, assignment: String = "a = 1") {
         myFixture.configureByText("m.ex", "defmodule M do\n  defmacro m do\n    $body\n  end\nend\n")
         val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
 
         assertEquals(
-            listOf("a = 1"),
+            listOf(assignment),
             reference.multiResolve(false).filter { it.isValidResult }.map { it.element?.parent?.text }
         )
     }

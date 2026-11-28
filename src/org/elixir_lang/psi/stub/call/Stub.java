@@ -183,10 +183,9 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
     }
 
     /**
-     * Whether this call has a {@code do} block or a {@code :do} keyword, so it is a macro
+     * Whether this call has a body, a {@code do} block or a {@code do:} among its block keywords
      *
-     * @return {@code true} if {@link Call#getDoBlock()} is NOT {@code null} or there is a {@code "do"} keyword argument
-     * @see org.elixir_lang.psi.impl.call.CallImplKt#keywordArgument(Call, String)
+     * @see org.elixir_lang.psi.impl.call.CallImplKt#body(Call)
      */
     @Override
     public boolean hasDoBlockOrKeyword() {
