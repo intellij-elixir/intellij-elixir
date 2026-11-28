@@ -48,6 +48,17 @@ fun moduleAttributeDefinition(call: SyntacticCall): Definition? =
             ?.let { ModuleAttribute.isCallbackName(it) || ModuleAttribute.isSpecificationName(it) } == true
     }
 
+/**
+ * What an unqualified no-arguments [call] declares: a variable where its nearest enclosing modular macro call is a
+ * `quote`, else nothing.
+ */
+@RequiresReadLock
+fun variableDefinition(call: SyntacticCall): Definition? =
+    Definition.VARIABLE.takeIf {
+        Variable.isDeclaration(call) &&
+            CallDefinitionClause.enclosingModularMacroCall(call)?.let { QuoteMacro.`is`(it) } == true
+    }
+
 fun definition(resolvedModuleName: String?, functionName: String?, resolvedFinalArity: Int, hasDoBlockOrKeyword: Boolean) =
         when (resolvedModuleName) {
             KERNEL -> if (resolvedFinalArity == 3 && hasDoBlockOrKeyword) {

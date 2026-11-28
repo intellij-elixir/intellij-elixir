@@ -130,6 +130,9 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
 
     fun testAQuotesOnlyVariableInBracketsResolvesToItself() = assertQuotesOnlyVariableResolvesToItself("quote([do: query])")
 
+    fun testAQuotesOnlyVariableWithoutParenthesesResolvesToItself() =
+        assertQuotesOnlyVariableResolvesToItself("quote do: query")
+
     /** The `query` that [quote] quotes is a variable of the quoted code. */
     private fun assertQuotesOnlyVariableResolvesToItself(quote: String) {
         val text = "defmodule M do\n  defmacro m do\n    $quote\n  end\nend\n"
@@ -140,6 +143,22 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         assertEquals(
             listOf(use),
             (call.reference as PsiPolyVariantReference).multiResolve(false).map { it.element?.textOffset }
+        )
+    }
+
+    fun testAnUnresolvedReadIsOfferedAQuotesMatchControl() = assertOfferedTheQuotedMatch("quote(do: quoted = 1)")
+
+    fun testAnUnresolvedReadIsOfferedAQuotesMatchWithoutParentheses() = assertOfferedTheQuotedMatch("quote do: quoted = 1")
+
+    /** A read nothing in scope binds is offered, unresolved, each variable of its name that a `quote` binds. */
+    private fun assertOfferedTheQuotedMatch(quote: String) {
+        val text = "defmodule M do\n  defmacro m do\n    $quote\n  end\n\n  def f(y), do: y + quoted\nend\n"
+        myFixture.configureByText("m.ex", text)
+        val reference = myFixture.file.findReferenceAt(text.lastIndexOf("quoted")) as PsiPolyVariantReference
+
+        assertEquals(
+            listOf(text.indexOf("quoted") to false),
+            reference.multiResolve(false).map { it.element?.textOffset to it.isValidResult }
         )
     }
 
