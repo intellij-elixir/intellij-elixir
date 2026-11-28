@@ -7,6 +7,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.util.descendantsOfType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.indexing.FileBasedIndex
 import org.elixir_lang.ElixirLanguage
@@ -108,10 +109,11 @@ internal object TemplateReads {
                 else -> return sigil
             }
 
+        val start = element.textRange.startOffset
+
+        // The walk is in pre-order, so once a call starts at or after `start`, every later one does.
         return sigil.takeUnless {
-            PsiTreeUtil.findChildrenOfType(element.containingFile, Call::class.java).any { call ->
-                call.textRange.startOffset < element.textRange.startOffset && renames(call)
-            }
+            element.containingFile.descendantsOfType<Call>().takeWhile { it.textRange.startOffset < start }.any(renames)
         }
     }
 
