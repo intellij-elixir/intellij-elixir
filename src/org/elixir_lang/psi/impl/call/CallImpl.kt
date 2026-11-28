@@ -168,10 +168,9 @@ fun Call.cachedReference(): PsiReference? =
 @RequiresReadLock
 fun Call.keywordArgument(keywordKeyText: String): PsiElement? = keywordArguments()?.keywordValue(keywordKeyText)
 
-/** The code that runs inside this call, its `do` block or `do:` value, unlike its other arguments. */
+/** The code that runs inside this call, its `do` block or [oneLinerDoValue], unlike its other arguments. */
 @RequiresReadLock
-fun Call.body(): PsiElement? =
-    doBlock ?: keywordArgument("do")
+fun Call.body(): PsiElement? = doBlock ?: oneLinerDoValue()
 
 /**
  * The keyword pairs that are this call's block bodies, as `do:` and `else:` in `if c, do: a, else: b`, in order: the
@@ -221,8 +220,7 @@ fun Call.macroChildCalls(): Array<Call> {
 
 /** The value of the `do:` among this call's [blockKeywordPairs], as `1` in `def f, do: 1` and `def f, [do: 1]`. */
 @RequiresReadLock
-fun Call.oneLinerDoValue(): Quotable? =
-    blockKeywordList()?.quotableKeywordPairList()?.firstOrNull { it.keywordAtom() == "do" }?.keywordValue
+fun Call.oneLinerDoValue(): Quotable? = doPair()?.keywordValue
 
 @RequiresReadLock
 fun Call.macroChildCallList(): List<Call> {

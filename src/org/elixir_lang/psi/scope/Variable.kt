@@ -16,8 +16,8 @@ import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.DECLARING_SCOPE
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.isDeclaringScope
 import org.elixir_lang.psi.impl.call.CallImpl
+import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.call.keywordList
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
@@ -436,7 +436,7 @@ abstract class Variable : PsiScopeProcessor {
 
     private fun executeOnOnlyChild(quote: Call, state: ResolveState): Boolean =
             quote
-                    .keywordArgument("do")
+                    .body()
                     ?.let { it as? PsiNamedElement}
                     ?.takeIf { org.elixir_lang.psi.Variable.isDeclaration(it) }
                     ?.let { executeOnVariable(it, state) }
