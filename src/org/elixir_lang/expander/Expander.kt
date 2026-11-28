@@ -1526,8 +1526,7 @@ internal fun isVariable(node: ElixirAst): Boolean =
     node is ElixirAst.Call && node.callee is ElixirAst.Literal.Atom && node.arguments == null
 
 /** `{'_', meta, context}`. */
-internal fun isUnderscore(node: ElixirAst): Boolean =
-    isVariable(node) && ((node as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name == "_"
+internal fun isUnderscore(node: ElixirAst): Boolean = isVariableNamed(node, "_")
 
 /** The arguments of `{'when', meta, args}`, the guard last, if [node] is one. */
 internal fun whenArguments(node: ElixirAst): List<ElixirAst>? =
