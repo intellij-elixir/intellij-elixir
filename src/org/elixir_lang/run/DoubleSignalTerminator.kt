@@ -126,8 +126,8 @@ class ElixirDoubleSignalTerminator(
      *
      * Attempts termination strategies in order of preference:
      * 1. **SelfKiller**: For a process that stops itself, such as one running through IJent (WSL with Eel).
-     * 2. **PID-based kill**: For native processes where we can access the Unix PID via reflection.
-     *    Directly sends SIGINT (signal 2) using the `kill` command.
+     * 2. **PID-based kill**: Sends SIGINT (signal 2) with the `kill` command to the PID from the
+     *    caller, or else [Process.pid].
      * 3. **Fallback strategy**: Uses the caller-provided fallback, typically the parent class's
      *    destroyProcessImpl() which may use Process.destroy() or platform-specific termination.
      *
@@ -162,31 +162,9 @@ class ElixirDoubleSignalTerminator(
         // `KillableProcessHandler`'s fallback stops a Windows BEAM gracefully; any other handler's kills it.
         if (SystemInfo.isWindows) return false
         try {
-            val providedPid = pidProvider?.invoke()
-            if (providedPid != null) {
-                logger.trace { "Using provided PID $providedPid" }
-                return sendSigint(providedPid)
-            }
-
-            // Try to get the PID using reflection
-            logger.trace { "Getting PID via reflection from ${process.javaClass.name}" }
-            val pidField = process.javaClass.getDeclaredField("pid")
-            pidField.isAccessible = true
-            val pid = pidField.get(process)
-            logger.trace { ("PID value: $pid (type: ${pid?.javaClass?.name})") }
-
-            val pidLong = when (pid) {
-                is Long -> pid
-                is Int -> pid.toLong()
-                else -> {
-                    logger.warn("Unexpected PID type: ${pid?.javaClass?.name}")
-                    return false
-                }
-            }
-
-            return sendSigint(pidLong)
-        } catch (e: NoSuchFieldException) {
-            logger.traceThrowable { Throwable("Could not find 'pid' field in ${process.javaClass.name}", e) }
+            return sendSigint(pidProvider?.invoke() ?: process.pid())
+        } catch (e: UnsupportedOperationException) {
+            logger.traceThrowable { Throwable("No PID for ${process.javaClass.name}", e) }
             return false
         } catch (e: Exception) {
             logger.error("Exception in tryPidKill: ${e.message}", e)
