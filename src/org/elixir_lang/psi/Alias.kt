@@ -103,12 +103,11 @@ object Alias {
     @RequiresReadLock
     fun aliasNamesIntroducedBy(aliasCall: Call): List<String>? =
         when (val module = firstArgument(aliasCall)) {
-            is QualifiedMultipleAliases ->
-                (module.unqualified() as? ElixirMultipleAliases)
-                    ?.children
-                    ?.stripAccessExpressions()
-                    ?.map { aliasedName(it) ?: return null }
-
+            is QualifiedMultipleAliases -> members(module)?.map { aliasedName(it) ?: return null }
             else -> aliasNameIntroducedBy(aliasCall)?.let(::listOf)
         }
+
+    /** The members of `Foo.{A, B.C}`, `A` and `B.C`. */
+    private fun members(module: QualifiedMultipleAliases): List<PsiElement>? =
+        (module.unqualified() as? ElixirMultipleAliases)?.children?.stripAccessExpressions()
 }
