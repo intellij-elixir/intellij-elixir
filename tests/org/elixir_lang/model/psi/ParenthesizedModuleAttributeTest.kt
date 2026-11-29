@@ -234,7 +234,7 @@ class ParenthesizedModuleAttributeTest : QuickDocumentationTestCase() {
 
             assertTrue(
                 "depth $depth: the heredoc of `@doc (\"\"\"...\"\"\")` should be a Markdown host",
-                MarkdownLanguage.INSTANCE in injectedLanguages()
+                injectedLanguages().any { it.isKindOf(MarkdownLanguage.INSTANCE) }
             )
         }
     }

@@ -226,7 +226,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
         return null
     }
 
-    private fun markdownTexts(): List<String> = enumeratedInjections().filter { it.language == MarkdownLanguage.INSTANCE }.map { it.text }
+    private fun markdownTexts(): List<String> = enumeratedInjections().filter { it.language.isKindOf(MarkdownLanguage.INSTANCE) }.map { it.text }
 
     private fun elixirTexts(): List<String> = enumeratedInjections().filter { it.language.isKindOf(ElixirLanguage) }.map { it.text }
 

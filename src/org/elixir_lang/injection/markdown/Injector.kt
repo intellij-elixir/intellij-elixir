@@ -12,7 +12,6 @@ import org.elixir_lang.injection.PsiLanguageInjectionHost.isDocumentationHost
 import org.elixir_lang.injection.partsOutsideInterpolations
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.impl.keywordAtom
-import org.intellij.plugins.markdown.lang.MarkdownLanguage
 
 /**
  * Registered after the platform's injection-contributor adapter: the platform keeps only the first injector that fills
@@ -60,7 +59,7 @@ class Injector : MultiHostInjector {
 
         if (places.isEmpty()) return
 
-        registrar.startInjecting(MarkdownLanguage.INSTANCE)
+        registrar.startInjecting(ElixirDocumentationMarkdownLanguage)
 
         // Caught per addPlace, not around the whole loop: doneInjecting() below must still run even when
         // one place fails, or the registrar is left mid-startInjecting and the next startInjecting() -
@@ -88,7 +87,7 @@ class Injector : MultiHostInjector {
         // doneInjecting() throws when nothing was added, as it is for a value that is all interpolation
         if (parts.isEmpty()) return
 
-        registrar.startInjecting(MarkdownLanguage.INSTANCE)
+        registrar.startInjecting(ElixirDocumentationMarkdownLanguage)
         parts.forEach { registrar.addPlace(null, null, documentation, it) }
         registrar.doneInjecting()
     }

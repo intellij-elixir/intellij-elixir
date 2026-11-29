@@ -249,7 +249,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
     private fun unescapedText(file: PsiFile): String = InjectedLanguageManager.getInstance(project).getUnescapedText(file)
 
     private fun markdownFiles(injected: List<PsiFile> = enumeratedInjections()): List<PsiFile> =
-        injected.filter { it.language == MarkdownLanguage.INSTANCE }
+        injected.filter { it.language.isKindOf(MarkdownLanguage.INSTANCE) }
 
     /** The decoded text of each Elixir file in [injected]. */
     private fun elixirTexts(injected: List<PsiFile> = enumeratedInjections()): List<String> =

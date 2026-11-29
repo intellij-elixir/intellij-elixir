@@ -76,7 +76,7 @@ class InjectorDoneInjectingBalanceTest : PlatformTestCase() {
         )
         assertTrue(
             "Fixture has no Markdown injection to have exercised the failing addPlace call",
-            registrar.startInjectingLanguages.contains(MarkdownLanguage.INSTANCE)
+            registrar.startInjectingLanguages.any { it.isKindOf(MarkdownLanguage.INSTANCE) }
         )
     }
 }

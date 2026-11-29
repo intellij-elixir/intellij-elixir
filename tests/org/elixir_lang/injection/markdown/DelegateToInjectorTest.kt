@@ -86,7 +86,7 @@ class DelegateToInjectorTest : PlatformTestCase() {
             val injectedFiles = injectedLanguageManager.getInjectedPsiFiles(element)
             injectedFiles?.forEach { pair ->
                 val injectedFile = pair.first
-                if (injectedFile.language == MarkdownLanguage.INSTANCE) {
+                if (injectedFile.language.isKindOf(MarkdownLanguage.INSTANCE)) {
                     injectedInDelegateTo.add(
                         "Markdown injected at '${element.text.take(40)}' (${element.javaClass.simpleName})"
                     )
@@ -133,7 +133,7 @@ class DelegateToInjectorTest : PlatformTestCase() {
             val injectedFiles = injectedLanguageManager.getInjectedPsiFiles(element)
             injectedFiles?.forEach { pair ->
                 val injectedFile = pair.first
-                if (injectedFile.language == MarkdownLanguage.INSTANCE) {
+                if (injectedFile.language.isKindOf(MarkdownLanguage.INSTANCE)) {
                     markdownFound = true
                 }
             }
@@ -177,7 +177,7 @@ class DelegateToInjectorTest : PlatformTestCase() {
             val injectedFiles = injectedLanguageManager.getInjectedPsiFiles(element)
             injectedFiles?.forEach { pair ->
                 val injectedFile = pair.first
-                if (injectedFile.language == MarkdownLanguage.INSTANCE) {
+                if (injectedFile.language.isKindOf(MarkdownLanguage.INSTANCE)) {
                     markdownFound = true
                 }
             }
@@ -217,7 +217,7 @@ class DelegateToInjectorTest : PlatformTestCase() {
         val injectedLanguageManager = InjectedLanguageManager.getInstance(myFixture.project)
         val markdownInjected = PsiTreeUtil.collectElements(tagsDoc) { true }
             .flatMap { element -> injectedLanguageManager.getInjectedPsiFiles(element).orEmpty() }
-            .filter { it.first.language == MarkdownLanguage.INSTANCE }
+            .filter { it.first.language.isKindOf(MarkdownLanguage.INSTANCE) }
 
         assertEmpty("`tags:` is metadata, not Markdown prose", markdownInjected)
     }

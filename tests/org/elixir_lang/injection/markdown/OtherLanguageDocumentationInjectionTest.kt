@@ -66,7 +66,7 @@ class OtherLanguageDocumentationInjectionTest : PlatformTestCase() {
 
             when {
                 host == null -> "`$doc` has no host at `$marker`"
-                (MarkdownLanguage.INSTANCE in injected[host].orEmpty()) != markdown ->
+                injected[host].orEmpty().any { it.isKindOf(MarkdownLanguage.INSTANCE) } != markdown ->
                     "`$doc` at `$marker` must ${if (markdown) "" else "not "}inject Markdown, but injected ${injected[host]}"
                 else -> null
             }

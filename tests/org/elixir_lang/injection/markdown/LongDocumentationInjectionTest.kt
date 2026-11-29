@@ -2,7 +2,6 @@ package org.elixir_lang.injection.markdown
 
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.util.TextRange
-import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiLanguageInjectionHost
 import com.intellij.psi.util.PsiTreeUtil
@@ -30,7 +29,7 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
         // getInjectedPsiFiles skips invalid hosts, so it cannot see every registered fragment
         InjectedLanguageManager.getInstance(myFixture.project)
             .enumerateEx(heredoc, myFixture.file, true) { injectedPsi, shreds ->
-                if (injectedPsi.language == MarkdownLanguage.INSTANCE) {
+                if (injectedPsi.language.isKindOf(MarkdownLanguage.INSTANCE)) {
                     injection = Pair(injectedPsi, shreds)
                 }
             }
@@ -44,10 +43,7 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
         moduleDocHeredoc()
         myFixture.doHighlighting()
 
-        val documentManager = PsiDocumentManager.getInstance(myFixture.project)
-        val languages = InjectedLanguageManager.getInstance(myFixture.project)
-            .getCachedInjectedDocumentsInRange(myFixture.file, TextRange(0, myFixture.file.textLength))
-            .mapNotNull { window -> documentManager.getPsiFile(window)?.language?.id }
+        val languages = cachedInjectedLanguageIds(myFixture.file)
 
         // The platform keeps only one of two injected documents whose host ranges overlap, so a Markdown
         // place reaching across a code block costs the whole documentation its Markdown
