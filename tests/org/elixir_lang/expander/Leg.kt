@@ -14,9 +14,12 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
-/** The leg's Elixir, and its Erlang/OTP when the test JVM is told it: an empty or missing version leaves it unknown. */
-internal fun legLevel(): ElixirLanguageLevel =
-    ElixirLanguageLevel.of(LegManifest.environment("ELIXIR_VERSION"), System.getenv("ERLANG_VERSION"))
+/**
+ * The leg's Elixir, and its Erlang/OTP when the test JVM is told it: an empty or missing version leaves it unknown.
+ * [elixir] or [otp] stands in place of the leg's.
+ */
+internal fun legLevel(elixir: String? = null, otp: String? = null): ElixirLanguageLevel =
+    ElixirLanguageLevel.of(elixir ?: LegManifest.environment("ELIXIR_VERSION"), otp ?: System.getenv("ERLANG_VERSION"))
 
 /** `compile_env/4`'s read of [path] in [app] under [env], else [default], in the leg's argument order. */
 internal fun legCompileEnv(app: String, path: String, default: String, env: String = "__ENV__"): String =

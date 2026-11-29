@@ -44,6 +44,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.INTEGERS_UP_TO_4_MBI
 import org.elixir_lang.language_level.ElixirLanguageFeature.IN_REFUSES_UNESCAPED_RIGHT_SIDE
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_READS_THE_MESSAGE_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_TAKES_AN_ENV_OR_OPTIONS
+import org.elixir_lang.language_level.ElixirLanguageFeature.IS_RECORD_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.KEY_ERROR_MESSAGE_INSPECTED_WITH_OPTIONS
 import org.elixir_lang.language_level.ElixirLanguageFeature.LISTS_CHECK_THE_FUN_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.LISTS_SORT_KEEPS_EQUAL_ORDER
@@ -77,6 +78,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.WITH_OPTIONS_BEFORE_
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.inspect
+import org.elixir_lang.sdk.erlang.Release
 import java.io.File
 import java.math.BigInteger
 import kotlin.time.Duration.Companion.seconds
@@ -637,16 +639,83 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     fun testAConfigStaticDeclineHoldsNoModule() =
         assertDeclineHoldsNoModule("defmodule A do\n  :elixir_config.static(%{a: __MODULE__})\nend\n")
 
-    /** A macro's 200 `if`s over a value not known take 400 arms, more than a run takes. */
-    fun testTwoHundredIfsOverAValueNotKnownDecline() {
-        val code = "defmodule M do\n  defmacro m do\n    x = Process.whereis(:init)\n" +
-            "    for _ <- 1..200, do: if(x, do: 1, else: 2)\n    :ok\n  end\nend\n" +
-            "defmodule A do\n  require M\n  M.m()\nend\n"
-
-        assertEquals(
-            "more arms over values not known than a run takes in 'Elixir.M':m()",
-            lastModule(code).opaque.single().declined,
+    /** `erlang:list_to_integer/1` returns a number, never its argument, so a decline on its result holds no module. */
+    fun testADeclineOnAListToIntegersResultHoldsNoModule() =
+        assertDeclineHoldsNoModule(
+            "defmodule A do\n  k = if(Process.whereis(:init) != nil, do: __MODULE__, else: [?1])\n" +
+                "  @x \"#{:erlang.list_to_integer(k)}\"\nend\n",
         )
+
+    /** `erlang:list_to_integer/1` of more digits than iodata is read for declines, where ERTS reads the list as iodata. */
+    fun testAListToIntegerOfTooManyDigitsDeclines() {
+        val digits = "[${"49,".repeat(31)}...]"
+
+        assertDeclines(
+            "l = :lists.duplicate(700_000, ?1)\n    :erlang.list_to_integer(l ++ l)",
+            "iodata or chardata of over 1048576 elements in erlang:list_to_integer($digits)",
+        )
+    }
+
+    /** `erlang:binary_to_integer/1` of more digits than a run parses declines, where ERTS answers. */
+    fun testABinaryToIntegerOfTooManyDigitsDeclines() =
+        assertDeclines(
+            ":erlang.binary_to_integer(:binary.copy(\"1\", 1_100_000))",
+            "binary_to_integer/1 of #Bin<1100000>, past 1048576 digits in erlang:binary_to_integer(#Bin<1100000>)",
+        )
+
+    /** `erlang:binary_to_integer/2` of an integer near the VM's largest declines, where ERTS may be `system_limit`. */
+    fun testABinaryToIntegerNearTheLargestIntegerDeclines() =
+        assertDeclines(
+            ":erlang.binary_to_integer(:binary.copy(\"1\", 4_194_200), 2)",
+            "binary_to_integer/2 of #Bin<4194200>, near the VM's largest integer in erlang:binary_to_integer(#Bin<4194200>,2)",
+        )
+
+    /** `erlang:binary_to_integer/1` of text with a sign past its first character declines, where ERTS may read a segment's sign. */
+    fun testABinaryToIntegerWithAnInnerSignDeclines() =
+        assertDeclines(
+            ":erlang.binary_to_integer(\"${"1".repeat(10)}+${"1".repeat(49)}\")",
+            "binary_to_integer/1 of #Bin<60>, holding a sign past its first character in erlang:binary_to_integer(#Bin<60>)",
+        )
+
+    /** Before [INTEGERS_UP_TO_4_MBIT], `erlang:binary_to_integer/1` of many digits declines, as the patch release decides. */
+    fun testABinaryToIntegerOfManyDigitsBefore4MbitDeclines() =
+        assertDeclines(
+            ":erlang.binary_to_integer(:binary.copy(\"1\", 1_300_000))",
+            "an integer whose limit depends on the OTP patch release in erlang:binary_to_integer(#Bin<1300000>)",
+            legLevel(otp = "24.3.4.6"),
+        )
+
+    fun testAnIsRecord1BeforeOtp29Declines() = assertDeclines(
+            ":erlang.is_record(%{a: 1})",
+            "erlang:is_record/1 before OTP 29 in erlang:is_record(#{a => 1})",
+            legLevel(otp = "28.4"),
+        )
+
+    /** A macro's 200 `if`s over a value not known take 400 arms, more than a run takes. */
+    fun testTwoHundredIfsOverAValueNotKnownDecline() =
+        assertDeclines(
+            "x = Process.whereis(:init)\n    for _ <- 1..200, do: if(x, do: 1, else: 2)\n    :ok",
+            "more arms over values not known than a run takes in 'Elixir.M':m()",
+        )
+
+    /** A macro whose body is [call], expanded at [level], declines with [declined]. */
+    private fun assertDeclines(call: String, declined: String, level: ElixirLanguageLevel = legLevel()) =
+        assertEquals(declined, declined(call, level))
+
+    /**
+     * Why a macro whose body is [call], expanded at [level] on [os], declines. The module calling it is expanded on the
+     * expander's threads, as a project's modules are, so a recursion has their stack.
+     */
+    private fun declined(
+        call: String,
+        level: ElixirLanguageLevel,
+        os: OS? = null,
+        exports: Exports = appExports,
+        clauses: ModuleClauses.Lookup = sdk,
+    ): String? {
+        val code = "defmodule M do\n  defmacro m do\n    $call\n  end\nend\ndefmodule A do\n  require M\n  M.m()\nend\n"
+
+        return ExpanderThreads.hop { expandedModules(code, level, os, exports, clauses) }.last().opaque.singleOrNull()?.declined
     }
 
     /** A file whose module `A` passes `Callee.g/2` a closure that raises, which `g` runs as [body], under a `rescue`. */
@@ -2866,13 +2935,16 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
     private fun expandedModule(code: String): ExpansionResult = expandedModules(code).single()
 
-    private fun expandedModules(code: String): List<ExpansionResult> {
-        val level = legLevel()
-
-        return Expander
-            .expandFile(lowered(code, level), Env.empty(level, legKernel), level, appExports, legStructs, LEG_APP_ENV, clauses = sdk)
+    private fun expandedModules(
+        code: String,
+        level: ElixirLanguageLevel = legLevel(),
+        os: OS? = null,
+        exports: Exports = appExports,
+        clauses: ModuleClauses.Lookup = sdk,
+    ): List<ExpansionResult> =
+        Expander
+            .expandFile(lowered(code, level), Env.empty(level, legKernel), level, exports, legStructs, LEG_APP_ENV, clauses = clauses, os = os)
             .modules
-    }
 
     private fun later() = ExpansionResult.Owner.Definition(DefinitionTable.Kind.DEF, "later", 0)
 
@@ -3733,6 +3805,15 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         fun declinedFrom(feature: ElixirLanguageFeature): (Source, ElixirLanguageLevel) -> String? =
             { _, level -> OPAQUE.takeIf { feature.isSufficient(level) } }
 
+        /**
+         * [DECLINED] before [INTEGERS_UP_TO_4_MBIT], whose patch releases of OTP 24 and 25 changed an integer's size
+         * limit and how `list_to_integer/1,2` and `binary_to_integer/1,2` read text past a small integer's digits.
+         */
+        val DECLINED_BEFORE_4_MBIT = declinedBefore(INTEGERS_UP_TO_4_MBIT)
+
+        /** [DECLINED] before OTP 29, which has no `erlang:is_record/1`. */
+        val DECLINED_BEFORE_IS_RECORD_1 = declinedBefore(IS_RECORD_GUARD)
+
         /** How an output renders a binary whose bytes the expander doesn't know. */
         val UNKNOWN_BINARY = OtpErlangAtom("#UnknownBinary")
 
@@ -3878,6 +3959,12 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
         /** [expression] in a `try` that gives what it raises, throws or exits with as `{kind, reason}`. */
         fun caughtIn(expression: String) = "(try do $expression catch kind, reason -> {kind, reason} end)"
+
+        /** [text]'s code points as an Elixir list, which every leg reads as a charlist. */
+        fun charlist(text: String) = text.codePoints().toArray().joinToString(", ", "[", "]")
+
+        /** The first OTP whose `list_to_atom/1` rejects a negative code point the legs run (`erlang/otp@8bb7459328`). */
+        val OTP_25: Release = Release.of("25")!!
 
         /** A row of `elixir_tokenizer:tokenize/3` from line 1, as `EEx` calls it, of each of [texts], an Elixir list's items. */
         fun tokenizes(id: String, texts: String): Row =
@@ -6185,6 +6272,77 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 end
                 """,
             ),
+            // `erts_unicode_list_to_buf`: the 256th element is `system_limit` before it is read, and a tail before it is
+            // `badarg`.
+            macro("native:list-to-atom-ok", "defmacro m, do: :erlang.list_to_atom(${charlist("aé😀")})"),
+            macro("native:list-to-atom-255", "defmacro m, do: :erlang.list_to_atom(:lists.duplicate(255, ?a))"),
+            macro("native:list-to-atom-256", "defmacro m, do: :erlang.list_to_atom(:lists.duplicate(256, ?a))"),
+            macro("native:list-to-atom-256-not-int", "defmacro m, do: :erlang.list_to_atom(:lists.duplicate(255, ?a) ++ [:x])"),
+            macro("native:list-to-atom-255-improper", "defmacro m, do: :erlang.list_to_atom(:lists.duplicate(255, ?a) ++ :x)"),
+            macro("native:list-to-atom-not-int", "defmacro m, do: :erlang.list_to_atom([?a, 1.0])"),
+            macro("native:list-to-atom-surrogate", "defmacro m, do: :erlang.list_to_atom([0xD800])"),
+            macro("native:list-to-atom-past-unicode", "defmacro m, do: :erlang.list_to_atom([0x110000])"),
+            // OTP 24.3.4.6's emulator never returns from a negative.
+            macro("native:list-to-atom-negative", "defmacro m, do: :erlang.list_to_atom([-1])", legs = { it.otp!! >= OTP_25 }),
+            macro("native:list-to-atom-improper", "defmacro m, do: :erlang.list_to_atom([?a | :b])"),
+            macro("native:list-to-atom-not-a-list", "defmacro m, do: :erlang.list_to_atom(:a)"),
+            macro("native:list-to-float-ok", "defmacro m, do: :erlang.list_to_float(${charlist("-2.5e-3")})"),
+            macro("native:list-to-float-comma", "defmacro m, do: :erlang.list_to_float(${charlist("1,5")})"),
+            macro("native:list-to-float-nul", "defmacro m, do: :erlang.list_to_float([?1, ?., ?0, 0, ?x])"),
+            macro("native:list-to-float-no-fraction", "defmacro m, do: :erlang.list_to_float(${charlist("1.")})"),
+            macro("native:list-to-float-no-whole", "defmacro m, do: :erlang.list_to_float(${charlist(".5")})"),
+            macro("native:list-to-float-no-point", "defmacro m, do: :erlang.list_to_float(${charlist("1e5")})"),
+            macro("native:list-to-float-huge", "defmacro m, do: :erlang.list_to_float(${charlist("1.0e400")})"),
+            macro("native:list-to-float-not-byte", "defmacro m, do: :erlang.list_to_float([?1, ?., 256])"),
+            macro("native:list-to-float-improper", "defmacro m, do: :erlang.list_to_float([?1, ?., ?0 | :x])"),
+            macro("native:list-to-integer-ok", "defmacro m, do: :erlang.list_to_integer(${charlist("+0012")})"),
+            macro("native:list-to-integer-negative", "defmacro m, do: :erlang.list_to_integer(${charlist("-12")})"),
+            macro("native:list-to-integer-trailing", "defmacro m, do: :erlang.list_to_integer(${charlist("12x")})"),
+            macro("native:list-to-integer-nul", "defmacro m, do: :erlang.list_to_integer([?1, 0])"),
+            macro("native:list-to-integer-sign-only", "defmacro m, do: :erlang.list_to_integer(${charlist("-")})"),
+            macro("native:list-to-integer-empty", "defmacro m, do: :erlang.list_to_integer([])"),
+            macro("native:list-to-integer-atom", "defmacro m, do: :erlang.list_to_integer(:a)"),
+            macro("native:list-to-integer-improper", "defmacro m, do: :erlang.list_to_integer([?1 | ?2])"),
+            macro("native:list-to-integer-unicode-digit", "defmacro m, do: :erlang.list_to_integer([0x0661])"),
+            macro(
+                "native:list-to-integer-base",
+                "defmacro m, do: [:erlang.list_to_integer(${charlist("ff")}, 16), :erlang.list_to_integer(${charlist("FF")}, 16), " +
+                    ":erlang.list_to_integer(${charlist("z")}, 36), :erlang.list_to_integer(${charlist("101")}, 2)]",
+            ),
+            macro("native:list-to-integer-past-base", "defmacro m, do: :erlang.list_to_integer(${charlist("12")}, 2)"),
+            macro("native:list-to-integer-base-37", "defmacro m, do: :erlang.list_to_integer(${charlist("1")}, 37)"),
+            macro("native:list-to-integer-base-1", "defmacro m, do: :erlang.list_to_integer(${charlist("1")}, 1)"),
+            // ERTS reads the low byte of each element up to a small integer's digits, and past them the list as iodata.
+            macro(
+                "native:list-to-integer-low-byte",
+                "defmacro m, do: [:erlang.list_to_integer([0x131]), :erlang.list_to_integer([0x130, 0x132, ?3]), :erlang.list_to_integer([-207])]",
+            ),
+            macro(
+                "native:list-to-integer-binary-tail",
+                "defmacro m, do: :erlang.list_to_integer(:lists.duplicate(23, ?1) ++ \"23\")",
+                pins = DECLINED_BEFORE_4_MBIT,
+            ),
+            macro(
+                "native:list-to-integer-late-past-a-byte",
+                "defmacro m, do: :erlang.list_to_integer(:lists.duplicate(23, ?1) ++ [0x131])",
+                pins = DECLINED_BEFORE_4_MBIT,
+            ),
+            macro(
+                "native:list-to-integer-system-limit",
+                "defmacro m, do: :erlang.list_to_integer(:lists.duplicate(820_000, ?z), 36)",
+                legs = INTEGERS_UP_TO_4_MBIT::isSufficient,
+            ),
+            macro(
+                "native:binary-to-integer-system-limit",
+                "defmacro m, do: :erlang.binary_to_integer(:binary.copy(\"1\", 1_300_000))",
+                legs = INTEGERS_UP_TO_4_MBIT::isSufficient,
+            ),
+            macro(
+                "native:binary-to-integer-long-not-digits",
+                "defmacro m, do: :erlang.binary_to_integer(:binary.copy(\"!\", 1_300_000))",
+                pins = DECLINED_BEFORE_4_MBIT,
+            ),
+            macro("native:binary-to-integer-inner-sign", "defmacro m, do: :erlang.binary_to_integer(\"${"1".repeat(10)}+${"1".repeat(49)}\")", pins = DECLINED),
             macro(
                 "pure:type-tests",
                 """
@@ -6950,7 +7108,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:term-to-binary-unknown", "defmacro m, do: :erlang.term_to_binary([1, :erlang.whereis(:init)])", pins = DECLINED),
             macro("native:term-to-binary-options", "defmacro m, do: :erlang.term_to_binary(1, [])", pins = DECLINED),
 
-            // The natives: `integer_to_list/1`, `binary:copy/2`, `inspect/1` of an atom, `__info__(:module)`
+            // The natives: `integer_to_list/1,2`, `binary:copy/2`, `inspect/1` of an atom, `__info__(:module)`
             macro(
                 "native:integer-to-list",
                 """
@@ -6966,7 +7124,14 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 """,
             ),
             macro("native:integer-to-list-badarg", "defmacro m, do: :erlang.integer_to_list(1.0)"),
-            macro("native:integer-to-list-base", "defmacro m, do: :erlang.integer_to_list(255, 16)", pins = DECLINED),
+            macro(
+                "native:integer-to-list-base",
+                "defmacro m, do: [:erlang.integer_to_list(255, 16), :erlang.integer_to_list(-255, 2), :erlang.integer_to_list(35, 36), Integer.to_charlist(-10, 16)]",
+            ),
+            macro("native:integer-to-list-float-base", "defmacro m, do: :erlang.integer_to_list(1.0, 10)"),
+            macro("native:integer-to-list-base-37", "defmacro m, do: :erlang.integer_to_list(1, 37)"),
+            macro("native:integer-to-list-base-1", "defmacro m, do: :erlang.integer_to_list(1, 1)"),
+            macro("native:integer-to-list-base-atom", "defmacro m, do: :erlang.integer_to_list(1, :a)"),
             macro(
                 "native:binary-copy",
                 """
@@ -7443,6 +7608,21 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:iolist-to-binary-unknown-tail", "defmacro m, do: is_binary(:erlang.iolist_to_binary([\"a\" | inspect(1)]))"),
             macro("native:iolist-to-binary-unknown-part-then-badarg", "defmacro m, do: :erlang.iolist_to_binary([inspect(1), 256])"),
             macro("native:iolist-to-binary-unknown-part-then-atom", "defmacro m, do: :erlang.iolist_to_binary([inspect(1), :a])"),
+            macro("native:iolist-size", "defmacro m, do: :erlang.iolist_size([\"a\", [98, \"c\"], 255 | \"d\"])"),
+            macro("native:iolist-size-binary", "defmacro m, do: :erlang.iolist_size(\"abc\")"),
+            macro("native:iolist-size-empty", "defmacro m, do: :erlang.iolist_size([[], \"\"])"),
+            // A size past what a binary may be built to: the bytes are counted, not collected.
+            macro("native:iolist-size-past-a-built-binary", "defmacro m, do: (b = <<0::size(9_437_184)-unit(8)>>; :erlang.iolist_size([b, b]))"),
+            macro("native:iolist-size-badarg", "defmacro m, do: :erlang.iolist_size([256])"),
+            macro("native:iolist-size-bitstring", "defmacro m, do: :erlang.iolist_size(<<1::1>>)"),
+            macro("native:iolist-size-atom", "defmacro m, do: :erlang.iolist_size(:a)"),
+            macro("native:iolist-size-unknown-part", "defmacro m, do: (_ = :erlang.iolist_size([\"a\", inspect(1)]); :ok)"),
+            macro("native:iolist-size-unknown-part-then-badarg", "defmacro m, do: :erlang.iolist_size([inspect(1), 256])"),
+            // `erlang:is_record/1` arrives in OTP 29 (`erlang/otp@5b5f2d7463`); before, it is `undef`.
+            macro("native:is-record-1-map", "defmacro m, do: :erlang.is_record(%{a: 1})", pins = DECLINED_BEFORE_IS_RECORD_1),
+            macro("native:is-record-1-tuple-record", "defmacro m, do: :erlang.is_record({:point, 1, 2})", pins = DECLINED_BEFORE_IS_RECORD_1),
+            macro("native:is-record-1-atom", "defmacro m, do: :erlang.is_record(:point)", pins = DECLINED_BEFORE_IS_RECORD_1),
+            macro("native:is-record-1-unknown", "defmacro m, do: is_boolean(:erlang.is_record(inspect(1)))", pins = DECLINED_BEFORE_IS_RECORD_1),
             macro("native:inspect-charlists", "defmacro m, do: is_binary(inspect([1], charlists: :as_lists))"),
             macro("native:inspect-charlists-any-value", "defmacro m, do: is_binary(inspect([1], charlists: :x))"),
             macro("native:inspect-charlists-as-charlists", "defmacro m, do: is_binary(inspect([1], charlists: :as_charlists))", pins = DECLINED),

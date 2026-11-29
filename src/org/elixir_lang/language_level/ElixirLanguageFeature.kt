@@ -3023,7 +3023,9 @@ enum class ElixirLanguageFeature(
      * `system_limit`.
      *
      * `erlang/otp@08334117c9` ("Lower size limit for integers to 4 Mbit"), first released in OTP 26.0.2. It was also
-     * released in OTP 24.3.4.13 and 25.3.2.3, which no single release bound admits.
+     * released in OTP 24.3.4.13 and 25.3.2.3, which no single release bound admits. The same releases read
+     * `list_to_integer/1,2` and `binary_to_integer/1,2` past a small integer's digits in Erlang, segment by segment:
+     * `erlang/otp@be186ec07d` and `166c920c63` (OTP-18659).
      */
     INTEGERS_UP_TO_4_MBIT(sinceOtp = "26.0.2"),
 

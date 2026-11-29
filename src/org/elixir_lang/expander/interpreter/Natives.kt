@@ -68,6 +68,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.INTEGERS_UP_TO_4_MBI
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_OPTIONS_TAKE_A_COLUMN
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_READS_THE_MESSAGE_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_TAKES_AN_ENV_OR_OPTIONS
+import org.elixir_lang.language_level.ElixirLanguageFeature.IS_RECORD_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.LISTS_CHECK_THE_FUN_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.LISTS_SORT_KEEPS_EQUAL_ORDER
 import org.elixir_lang.language_level.ElixirLanguageFeature.MAKE_FUN_ARITY_CHECKED
@@ -97,6 +98,9 @@ import java.nio.CharBuffer
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.log2
 
 /** The frames a stacktrace `erlang:raise/3` stores holds at most: the default `backtrace_depth`, which Elixir keeps. */
 private const val BACKTRACE_DEPTH = 8
@@ -226,9 +230,11 @@ private val RETURNABLE = mapOf(
     Triple("erlang", "is_pid", 1) to emptyList(),
     Triple("erlang", "is_function", 1) to emptyList(),
     Triple("erlang", "is_function", 2) to emptyList(),
+    Triple("erlang", "is_record", 1) to emptyList(),
     Triple("erlang", "tuple_size", 1) to emptyList(),
     Triple("erlang", "bit_size", 1) to emptyList(),
     Triple("erlang", "byte_size", 1) to emptyList(),
+    Triple("erlang", "iolist_size", 1) to emptyList(),
     Triple("erlang", "length", 1) to emptyList(),
     Triple("erlang", "map_size", 1) to emptyList(),
     Triple("erlang", "+", 2) to emptyList(),
@@ -249,6 +255,9 @@ private val RETURNABLE = mapOf(
     Triple("erlang", "binary_to_integer", 1) to emptyList(),
     Triple("erlang", "binary_to_integer", 2) to emptyList(),
     Triple("erlang", "binary_to_float", 1) to emptyList(),
+    Triple("erlang", "list_to_integer", 1) to emptyList(),
+    Triple("erlang", "list_to_integer", 2) to emptyList(),
+    Triple("erlang", "list_to_float", 1) to emptyList(),
     Triple("erlang", "phash2", 1) to emptyList(),
     Triple("erlang", "function_exported", 3) to emptyList(),
     Triple("erlang", "raise", 3) to emptyList(),
@@ -812,6 +821,15 @@ internal class Natives(private val evaluation: Evaluation) {
             "is_map/1" -> forAnyTerm { bool(typed(args[0]) is OtpErlangMap) }
             "is_boolean/1" -> forAnyTerm { bool(boolean(args[0]) != null) }
             "is_pid/1" -> forAnyTerm { bool(typed(args[0]) is OtpErlangPid) }
+            // No term held here is a native record, as none is built; a value not known stays one.
+            "is_record/1" -> {
+                if (!IS_RECORD_GUARD.isSufficient(level)) decline("erlang:is_record/1 before OTP 29")
+
+                forAnyTerm {
+                    typed(args[0])
+                    bool(false)
+                }
+            }
             "is_function/1" -> forAnyTerm { bool(arity(args[0]) != null) }
             "is_function/2" -> {
                 val arity = (seen(args[1]) as? OtpErlangLong)?.takeIf { it.signum() >= 0 } ?: badarg()
@@ -853,6 +871,13 @@ internal class Natives(private val evaluation: Evaluation) {
             }
             "byte_size/1" -> integer(((bitSize(seen(args[0]) as? OtpErlangBitstr ?: badarg()) + 7) / 8).toLong())
             "iolist_to_binary/1" -> iolistToBinary(args[0], badarg)
+            "iolist_size/1" -> {
+                var unknown = false
+                var size = 0L
+                if (!isIodata(args[0], { unknown = true }, { size += it.size() }) { size++ }) badarg()
+
+                if (unknown) Unknown else integer(size)
+            }
             "setelement/3" -> {
                 val tuple = seen(args[1]) as? OtpErlangTuple ?: badarg()
                 val elements = tuple.elements()
@@ -922,48 +947,33 @@ internal class Natives(private val evaluation: Evaluation) {
                     null -> badarg()
                 }
             }
-            "integer_to_list/1" -> {
-                val text = (seen(args[0]) as? OtpErlangLong ?: badarg()).bigIntegerValue().toString()
-
-                if (text.length > COPY_NODES) decline("integer_to_list/1 of %s, past $COPY_NODES digits", args[0])
-
-                charlist(text)
-            }
-            "integer_to_binary/1", "integer_to_binary/2" -> {
+            "integer_to_binary/1", "integer_to_binary/2", "integer_to_list/1", "integer_to_list/2" -> {
                 val integer = seen(args[0]) as? OtpErlangLong ?: badarg()
                 val base = radix(args) ?: badarg()
+                val text = integer.bigIntegerValue().toString(base).uppercase()
 
-                binary(integer.bigIntegerValue().toString(base).uppercase())
+                when {
+                    key.startsWith("integer_to_binary/") -> binary(text)
+                    text.length > COPY_NODES -> decline("$key of %s, past $COPY_NODES digits", args[0])
+                    else -> charlist(text)
+                }
             }
             "binary_to_integer/1", "binary_to_integer/2" -> {
-                val text = utf8(args[0]) ?: badarg()
+                val bytes = binaryBytes(args[0]) ?: badarg()
                 val base = radix(args) ?: badarg()
 
-                // One sign and the base's ASCII digits, where `BigInteger` takes any Unicode digit.
-                if (!INTEGER_TEXT.matches(text)) badarg()
-
-                integer(text.removePrefix("+").toBigIntegerOrNull(base) ?: badarg())
+                smallIntegerOf(bytes, base, badarg) ?: bigIntegerOf(bytes, base, key, args[0], badarg)
             }
-            "binary_to_float/1" -> {
-                // ERTS reads the text up to its first NUL (`bif.c`'s `binary_to_float`, `sys_chars_to_double`).
-                val bytes = binaryBytes(args[0]) ?: badarg()
-                val text = String(bytes, 0, bytes.indexOf(0).takeIf { it >= 0 } ?: bytes.size, Charsets.ISO_8859_1)
-
-                if (!FLOAT_TEXT.matches(text)) badarg()
-
-                OtpErlangDouble(text.replace(',', '.').toDouble().takeUnless { it.isInfinite() } ?: badarg())
-            }
+            "list_to_integer/1", "list_to_integer/2" -> listToInteger(args[0], radix(args) ?: badarg(), key, badarg)
+            // ERTS reads the text up to its first NUL (`bif.c`'s `binary_to_float` and `list_to_float_1`).
+            "binary_to_float/1" -> floatOf(upToNul(binaryBytes(args[0]) ?: badarg()), badarg)
+            "list_to_float/1" -> floatOf(upToNul(charlistText(args[0])?.let { latin1(it) } ?: badarg()), badarg)
             "atom_to_list/1" ->
                 charlist((seen(args[0]) as? OtpErlangAtom ?: badarg()).atomValue())
             "md5/1" -> OtpErlangBinary(MessageDigest.getInstance("MD5").digest(iodataBytes(args[0], badarg)))
             "term_to_binary/1" -> termToBinary(args[0])
-            "binary_to_atom/1", "binary_to_atom/2" -> {
-                val text = atomText(args) ?: badarg()
-
-                if (!fitsAnAtom(text)) evaluation.error(atom("system_limit"))
-
-                atom(text).also { with(evaluation.run) { (if (mayNotRun) atomsThatMayExist else atoms) += text } }
-            }
+            "binary_to_atom/1", "binary_to_atom/2" -> madeAtom(atomText(args) ?: badarg())
+            "list_to_atom/1" -> madeAtom(atomListText(args[0], badarg))
             "binary_to_existing_atom/1", "binary_to_existing_atom/2" -> {
                 val atom = atom(atomText(args) ?: badarg())
 
@@ -3187,11 +3197,18 @@ internal class Natives(private val evaluation: Evaluation) {
 
         return when {
             fitsEveryVmInteger(bits) -> integer(value)
-            bits > OLD_INTEGER_WORDS * Long.SIZE_BITS || INTEGERS_UP_TO_4_MBIT.isSufficient(level) ->
-                evaluation.error(atom("system_limit"))
-            else -> decline("an integer whose limit depends on the OTP patch release")
+            bits > OLD_INTEGER_WORDS * Long.SIZE_BITS -> evaluation.error(atom("system_limit"))
+            else -> pastLargest()
         }
     }
+
+    /** `system_limit` for an integer past the VM's largest from [INTEGERS_UP_TO_4_MBIT]; before it the patch release decides. */
+    private fun pastLargest(): Nothing =
+        if (INTEGERS_UP_TO_4_MBIT.isSufficient(level)) {
+            evaluation.error(atom("system_limit"))
+        } else {
+            decline("an integer whose limit depends on the OTP patch release")
+        }
 
     /** [term]'s integer, or `badarith` where it isn't one, as Erlang's integer operators raise. */
     private fun bigInteger(term: OtpErlangObject): BigInteger = (seen(term) as? OtpErlangLong)?.bigIntegerValue() ?: badarith()
@@ -4145,7 +4162,161 @@ internal class Natives(private val evaluation: Evaluation) {
     /** The bytes of the binary [term], `null` where it isn't one. */
     private fun binaryBytes(term: OtpErlangObject): ByteArray? = (seen(term) as? OtpErlangBitstr)?.takeIf(::isBinary)?.binaryValue()
 
-    /** The base `integer_to_binary/2` and `binary_to_integer/2` are given, 10 where they aren't, `null` past 2..36. */
+    /** [bytes] up to their first NUL, as Latin-1 text. */
+    private fun upToNul(bytes: ByteArray): String =
+        String(bytes, 0, bytes.indexOf(0).takeIf { it >= 0 } ?: bytes.size, Charsets.ISO_8859_1)
+
+    /**
+     * The text of `list_to_atom/1`'s [list], read as ERTS reads it (`erts_unicode_list_to_buf`, `utils.c:2862-2942` at
+     * OTP 29.0.6), element by element: one past the 255th is `system_limit` before it is read, and one that isn't a code
+     * point, or a tail before it that isn't `[]`, is `badarg`.
+     */
+    private fun atomListText(list: OtpErlangObject, badarg: () -> Nothing): String {
+        val (elements, tail) = cells(seen(list)) ?: badarg()
+        val text = StringBuilder()
+
+        for ((index, element) in elements.withIndex()) {
+            if (index == OtpExternal.maxAtomLength) evaluation.error(atom("system_limit"))
+
+            text.appendCodePoint(codePoint(seen(element)) ?: badarg())
+        }
+
+        if (tail != null) badarg()
+
+        return text.toString()
+    }
+
+    /** The atom [text], which the run then knows exists; `system_limit` where it is too long for one. */
+    private fun madeAtom(text: String): OtpErlangAtom {
+        if (!fitsAnAtom(text)) evaluation.error(atom("system_limit"))
+
+        return atom(text).also { with(evaluation.run) { (if (mayNotRun) atomsThatMayExist else atoms) += text } }
+    }
+
+    /**
+     * `list_to_integer/1,2` of [list] in [base], as ERTS reads it (`erts_internal_list_to_integer_2`, `big.c:3129-3222`,
+     * and `erlang.erl:4111-4190` at OTP 29.0.6): one sign, then each element's low byte as a digit, up to one past a
+     * small integer's digits ([DIGITS_PER_SMALL]); past them, the list as iodata ([bigIntegerOf]). Before
+     * [INTEGERS_UP_TO_4_MBIT] such a list that isn't all bytes declines, as a patch release changed how it is read.
+     */
+    private fun listToInteger(list: OtpErlangObject, base: Int, key: String, badarg: () -> Nothing): OtpErlangObject {
+        val (elements, tail) = cells(seen(list))?.takeIf { it.first.isNotEmpty() } ?: badarg()
+        val first = small(elements[0])
+        // The low byte of the element at [index], `null` where it isn't a small integer.
+        val lowByte = { index: Int -> small(elements[index])?.toInt()?.and(0xFF) }
+        val start = if (first == MINUS.toLong() || first == PLUS.toLong()) 1 else 0
+        var at = start
+
+        while (at < elements.size) {
+            val byte = lowByte(at) ?: break
+
+            if (byte != ZERO.toInt()) {
+                if (digitOf(byte, base) == null) badarg()
+                break
+            }
+
+            at++
+        }
+
+        if (at == elements.size) return if (at > start && tail == null) integer(0) else badarg()
+
+        val most = DIGITS_PER_SMALL[base - 2]
+        var digits = 0
+        var value = 0L
+
+        while (digits <= most && at < elements.size) {
+            value = value * base + (lowByte(at)?.let { digitOf(it, base) } ?: break)
+            digits++
+            at++
+        }
+
+        return when {
+            digits == 0 || digits <= most && (at < elements.size || tail != null) -> badarg()
+            digits <= most -> integer(if (first == MINUS.toLong()) -value else value)
+            !INTEGERS_UP_TO_4_MBIT.isSufficient(level) && (tail != null || !elements.all { byteOf(seen(it)) != null }) ->
+                decline("$key of %s, whose reading depends on the OTP patch release", list)
+            else -> bigIntegerOf(iodataBytes(list, badarg), base, key, list, badarg)
+        }
+    }
+
+    /**
+     * The integer [bytes] write in [base] where they hold at most a small integer's digits ([DIGITS_PER_SMALL]), as
+     * `chars_to_integer` reads them (`big.c:3033-3101` at OTP 29.0.6): one sign, then digits, leading zeros apart.
+     * `null` past those digits, and [badarg] where [bytes] aren't such.
+     */
+    private fun smallIntegerOf(bytes: ByteArray, base: Int, badarg: () -> Nothing): OtpErlangLong? {
+        var at = digitsStart(bytes)
+
+        if (at == bytes.size) return if (at > 0 && bytes[at - 1] == ZERO) integer(0) else badarg()
+        if (bytes.size - at > DIGITS_PER_SMALL[base - 2]) return null
+
+        var value = 0L
+
+        while (at < bytes.size) value = value * base + (digitOf(bytes[at++], base) ?: badarg())
+
+        return integer(if (bytes[0] == MINUS) -value else value)
+    }
+
+    /**
+     * The integer [bytes] write in [base] past a small integer's digits, as `big_binary_to_int` gives it
+     * (`erlang.erl:1108-1135` at OTP 29.0.6): past the digits of any integer it reads, [pastLargest] before a digit is
+     * checked; `badarg` on a byte that isn't a digit; then [pastLargest] for an integer past the VM's largest. A sign
+     * past the first byte declines, as each segment `big_binary_to_int` parses may hold one, as do digits whose width
+     * may or may not fit the largest integer and text past [COPY_NODES] digits.
+     */
+    private fun bigIntegerOf(bytes: ByteArray, base: Int, key: String, term: OtpErlangObject, badarg: () -> Nothing): OtpErlangLong {
+        val start = digitsStart(bytes)
+        val size = bytes.size - start
+
+        if (size > MOST_DIGITS || size > MOST_DIGITS_FROM_BASE_10 && base >= 10) pastLargest()
+
+        var signs = false
+
+        for (at in start until bytes.size) {
+            if (digitOf(bytes[at], base) != null) continue
+            if (bytes[at] != MINUS && bytes[at] != PLUS) badarg()
+
+            signs = true
+        }
+
+        if (signs) decline("$key of %s, holding a sign past its first character", term)
+
+        val bitsPerDigit = log2(base.toDouble())
+
+        if (!fitsEveryVmInteger(floor((size - 1) * bitsPerDigit - 1e-9).toInt() + 1)) pastLargest()
+        if (ceil(size * bitsPerDigit + 1e-9).toLong() > (INTEGER_WORDS - 1L) * Long.SIZE_BITS) {
+            decline("$key of %s, near the VM's largest integer", term)
+        }
+        if (size > COPY_NODES) decline("$key of %s, past $COPY_NODES digits", term)
+
+        val value = BigInteger(String(bytes, start, size, Charsets.ISO_8859_1), base)
+
+        return integer(if (bytes[0] == MINUS) value.negate() else value)
+    }
+
+    /** Where the digits of [bytes] start: past one sign and the zeros leading them. */
+    private fun digitsStart(bytes: ByteArray): Int {
+        var at = if (bytes.isNotEmpty() && (bytes[0] == MINUS || bytes[0] == PLUS)) 1 else 0
+
+        while (at < bytes.size && bytes[at] == ZERO) at++
+
+        return at
+    }
+
+    /**
+     * The digit [byte] is in [base], `null` where it isn't one (`c2int_is_valid_char`, `big.c` at OTP 29.0.6). From 0
+     * to 255, [Character.digit] counts only `0-9`, `A-Z` and `a-z`, as ERTS does.
+     */
+    private fun digitOf(byte: Int, base: Int): Int? = Character.digit(byte, base).takeIf { it >= 0 }
+
+    /** [digitOf] a text's [byte], read unsigned. */
+    private fun digitOf(byte: Byte, base: Int): Int? = digitOf(byte.toInt() and 0xFF, base)
+
+    /** The float [text] is ([FLOAT_TEXT]), `badarg` where it isn't one or isn't finite. */
+    private fun floatOf(text: String, badarg: () -> Nothing): OtpErlangDouble =
+        if (FLOAT_TEXT.matches(text)) OtpErlangDouble(text.replace(',', '.').toDouble().takeUnless { it.isInfinite() } ?: badarg()) else badarg()
+
+    /** The base `integer_to_binary/2`, `integer_to_list/2`, `binary_to_integer/2` and `list_to_integer/2` are given, 10 where they aren't, `null` past 2..36. */
     private fun radix(args: List<OtpErlangObject>): Int? =
         if (args.size == 1) 10 else smallInt(seen(args[1]))?.takeIf { it in 2..36 }
 
@@ -4241,6 +4412,7 @@ internal class Natives(private val evaluation: Evaluation) {
             if (small(integer) == null) decline("$function/1 of %s, which is no code point", integer)
 
             codePoint(integer)?.let { bytes.write(Character.toString(it).toByteArray()) } ?: run { codePoints = false }
+            true
         }
 
         if (!chardata) notChardata()
@@ -4335,14 +4507,14 @@ internal class Natives(private val evaluation: Evaluation) {
     /**
      * Gives [binary] each binary and [integer] each integer of the iodata or chardata [term], in order, and answers whether
      * [term] is such: a binary, or a list of integers, binaries and such lists whose tail is `[]` or a binary. It stops at
-     * the first term that isn't. Past [COPY_NODES] elements, nested lists' included, it declines, as their parts may be
-     * shared many times over.
+     * the first term that isn't, or at the first integer [integer] refuses. Past [COPY_NODES] elements, nested lists'
+     * included, it declines, as their parts may be shared many times over.
      */
     private fun leaves(
         term: OtpErlangObject,
         binary: (OtpErlangBitstr) -> Unit,
         unknownBinary: (() -> Unit)? = null,
-        integer: (OtpErlangLong) -> Unit,
+        integer: (OtpErlangLong) -> Boolean,
     ): Boolean {
         var met = 0
 
@@ -4364,7 +4536,9 @@ internal class Natives(private val evaluation: Evaluation) {
             for (element in elements) {
                 if (++met > COPY_NODES) decline("iodata or chardata of over $COPY_NODES elements")
 
-                if (element is OtpErlangLong) integer(element) else if (!walk(element)) return false
+                val taken = if (element is OtpErlangLong) integer(element) else walk(element)
+
+                if (!taken) return false
             }
 
             return tail == null || (tail === UnknownBinary || seen(tail) is OtpErlangBitstr) && walk(tail)
@@ -4381,17 +4555,24 @@ internal class Natives(private val evaluation: Evaluation) {
         return if (unknown) UnknownBinary else OtpErlangBinary(bytes)
     }
 
+    /** [term] as a byte, an integer from 0 to 255; `null` where it isn't one. */
+    private fun byteOf(term: OtpErlangObject): Int? = (term as? OtpErlangLong)?.takeIf { it.signum() >= 0 && it.bitLength() <= 8 }?.intValue()
+
     /** The bytes of the iodata [term], as `iolist_to_binary/1` gives them; [badarg] where [term] isn't iodata. */
     private fun iodataBytes(term: OtpErlangObject, badarg: () -> Nothing, unknownBinary: (() -> Unit)? = null): ByteArray {
         val bytes = Built()
-        val iodata = leaves(term, { bytes.write(it.binaryValue()) }, unknownBinary) { byte ->
-            bytes.write(byte.bigIntegerValue().takeIf { it.signum() >= 0 && it.bitLength() <= 8 }?.toInt() ?: badarg())
-        }
-
-        if (!iodata) badarg()
+        if (!isIodata(term, unknownBinary, { bytes.write(it.binaryValue()) }) { bytes.write(it) }) badarg()
 
         return bytes.toByteArray()
     }
+
+    /** Whether [term] is iodata, giving [binary] each binary and [byte] each byte, in order, up to the first part that isn't. */
+    private fun isIodata(
+        term: OtpErlangObject,
+        unknownBinary: (() -> Unit)?,
+        binary: (OtpErlangBitstr) -> Unit,
+        byte: (Int) -> Unit,
+    ): Boolean = leaves(term, binary, unknownBinary) { integer -> byteOf(integer)?.let(byte) != null }
 
     /**
      * `term_to_binary/1`: version 131, uncompressed. An atom whose characters are all Latin-1 is written in Latin-1
@@ -4615,14 +4796,30 @@ private const val MAX_ARITY = 255L
 /** The one option of `sets:new/1` and `sets:from_list/2` that their first clause takes. */
 private val VERSION_2 = tuple(atom("version"), integer(2))
 
-/** The text `erlang:binary_to_integer/1,2` takes: a sign at most, then digits, which the base must hold. */
-private val INTEGER_TEXT = Regex("[+-]?[0-9a-zA-Z]+")
-
 /**
- * The text `erlang:binary_to_float/1` takes: digits on both sides of a point, then an exponent at most. The point is a
+ * The text `erlang:binary_to_float/1` and `list_to_float/1` take: digits on both sides of a point, then an exponent at most. The point is a
  * `.` or a `,`, on every OS (`sys_chars_to_double`).
  */
 private val FLOAT_TEXT = Regex("[+-]?[0-9]+[.,][0-9]+([eE][+-]?[0-9]+)?")
+
+/**
+ * The digits of a small integer in each base from 2, past which `list_to_integer/1,2` and `binary_to_integer/1,2` read
+ * text as a big integer (`digits_per_small_lookup`, `big.c:2986-2998` at OTP 29.0.6, 64-bit).
+ */
+private val DIGITS_PER_SMALL = intArrayOf(
+    59, 37, 29, 25, 22, 21, 19, 18, 17, 17, 16, 15, 15, 15, 14, 14, 14, 13, 13,
+    13, 13, 13, 12, 12, 12, 12, 12, 12, 12, 11, 11, 11, 11, 11, 11,
+)
+
+private const val MINUS = '-'.code.toByte()
+private const val PLUS = '+'.code.toByte()
+private const val ZERO = '0'.code.toByte()
+
+/** The most digits, past its sign and leading zeros, of an integer `big_binary_to_int` reads (`erlang.erl:1115` at OTP 29.0.6). */
+private const val MOST_DIGITS = 4_194_304
+
+/** [MOST_DIGITS] in a base of 10 or more (`erlang.erl:1118` at OTP 29.0.6). */
+private const val MOST_DIGITS_FROM_BASE_10 = 1_262_611
 
 /** The time units the VM's clocks name, the ones before OTP 19 included. */
 private val TIME_UNITS = setOf(
