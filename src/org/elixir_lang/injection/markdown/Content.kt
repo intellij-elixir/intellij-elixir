@@ -233,10 +233,10 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
         }
 
         val codeStart = when {
-            !lineMarkdownText.startsWith(CODE_BLOCK_INDENT) -> null
             // A code block in a list item is indented from the item's content, not from the margin
             inListCode -> offsetAtColumn(lineMarkdownText, items.last().contentIndent + CODE_BLOCK_INDENT_LENGTH)
-            else -> CODE_BLOCK_INDENT_LENGTH
+            lineMarkdownText.startsWith(CODE_BLOCK_INDENT) -> CODE_BLOCK_INDENT_LENGTH
+            else -> null
         }
 
         if (codeStart == null) {

@@ -179,6 +179,13 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
     fun testATabbedLineOfAListItemsCodeBlockStaysItsCodeInAnIndentedHeredoc() =
         assertElixirTexts(listOf("  * item", "", "        x = 1", "      \ty = 2"), 2, "x = 1\n\ty = 2\n")
 
+    /** Two tabs reach column 8, past the code block's column 6, so a tab-led line is the item's code, cut before the tab. */
+    fun testATabLedLineOfAListItemIsItsCode() =
+        assertElixirTexts(listOf("* item", "", "\t\tx = 1"), 0, "\tx = 1\n")
+
+    fun testATabLedLineOfAListItemIsItsCodeInAnIndentedHeredoc() =
+        assertElixirTexts(listOf("  * item", "", "  \t\tx = 1"), 2, "\tx = 1\n")
+
     /** A paragraph of the item between two code blocks ends the first: the examples are separate Elixir files. */
     fun testAListItemsParagraphBetweenTwoCodeBlocksSeparatesThem() =
         assertSeparateElixirTexts(listOf("* item", "", "      x = 1", "", "  Another example:", "", "      x"), 0)
