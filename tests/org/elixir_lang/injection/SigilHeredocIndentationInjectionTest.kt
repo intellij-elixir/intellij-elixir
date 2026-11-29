@@ -116,7 +116,7 @@ class SigilHeredocIndentationInjectionTest : HeexHostTestCase() {
         val caretLine = before.indexOfFirst { it.contains("<caret>") }
         val expected = before.map { it.replace("<caret>", "") }.toMutableList().apply { add(caretLine + 1, newLine) }
 
-        assertEquals(source(sigil, expected), InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file).text)
+        assertEquals(source(sigil, expected), topLevelFile().text)
     }
 
     fun testReformattingATemplateLeavesItsLinesWhereTheyAre() =

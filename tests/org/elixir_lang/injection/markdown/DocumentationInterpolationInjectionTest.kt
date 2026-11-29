@@ -180,9 +180,6 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
     private fun flushHeredoc(attribute: String, vararg lines: String): String =
         "$attribute\"\"\"\n" + lines.joinToString("") { "$it\n" } + "\"\"\""
 
-    /** The configured file, whose `myFixture.file` is the injected file once the caret is in one. */
-    private fun hostFile(): PsiFile = InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file)
-
     private fun configure(body: String): PsiFile =
         myFixture.configureByText("doc.ex", "defmodule Doc do\n  $body\n  def f(x), do: 1\nend\n")
 
@@ -208,7 +205,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
         // run the injectors and highlighting before probing offsets
         enumeratedInjections()
 
-        val file = hostFile()
+        val file = topLevelFile()
         val manager = InjectedLanguageManager.getInstance(project)
         val interpolations = PsiTreeUtil.findChildrenOfType(file, ElixirInterpolation::class.java)
 
@@ -254,7 +251,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
     }
 
     private fun assertGotoDeclarationLandsOnDefault() {
-        val declaration = hostFile().text.indexOf("@default 1")
+        val declaration = topLevelFile().text.indexOf("@default 1")
         val destination = myFixture.gotoDeclarationDestinationAtCaret()
         assertNotNull("Go To Declaration produced no destination element", destination)
 

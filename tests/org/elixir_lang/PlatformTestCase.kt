@@ -117,7 +117,7 @@ abstract class PlatformTestCase : LightTestCase() {
      * injection, [myFixture]'s own file may be the injected one.
      */
     protected fun enumeratedInjections(
-        file: PsiFile = InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file),
+        file: PsiFile = topLevelFile(),
         subject: String = "the file"
     ): kotlin.collections.List<PsiFile> {
         val (injected, loggedErrors) = captureLoggedErrors {
@@ -128,6 +128,9 @@ abstract class PlatformTestCase : LightTestCase() {
 
         return injected
     }
+
+    /** The file [myFixture] configured, also when the caret, inside an injection, makes its own file the injected one. */
+    protected fun topLevelFile(): PsiFile = InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file)
 
     /** Every file injected into [file], driven through `enumerateEx` on every element alone, with no highlighting. */
     protected fun injectedByEnumeration(file: PsiFile): kotlin.collections.List<PsiFile> {
