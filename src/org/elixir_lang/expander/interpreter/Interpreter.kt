@@ -2661,13 +2661,13 @@ internal class Evaluation(
 
         when (definition?.kind) {
             DefinitionTable.Kind.DEF -> return invoke(clauses, definition, function, args, tail = tail, guard = guard)
-            DefinitionTable.Kind.DEFMACRO, DefinitionTable.Kind.DEFMACROP -> decline("calls the macro $module.$nameArity")
+            DefinitionTable.Kind.DEFMACRO, DefinitionTable.Kind.DEFMACROP -> decline("calls the macro $module.$function/${args.size}")
             DefinitionTable.Kind.DEFP, null -> {}
         }
 
         when (val exports = run.exports.of(module)) {
             is ModuleExports.Present ->
-                if (nameArity in exports.exported) decline("$module exports $nameArity, whose clauses aren't read")
+                if (nameArity in exports.exported) decline("$module exports $function/${args.size}, whose clauses aren't read")
             ModuleExports.Absent, ModuleExports.Unreadable -> decline("$module's exports aren't known")
         }
 

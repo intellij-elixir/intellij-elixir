@@ -835,6 +835,20 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             legLevel(elixir = "1.12.3"),
         )
 
+    /** A call of an export the compiler adds, which has no clauses, declines naming it as `f/a`. */
+    fun testACallOfAnExportWithNoClausesDeclinesNamingIt() =
+        assertDeclines(
+            "Enum.module_info()",
+            "Elixir.Enum exports module_info/0, whose clauses aren't read in 'Elixir.Enum':module_info()",
+        )
+
+    /** A call of a macro by `apply/3` declines naming it as `f/a`. */
+    fun testAMacroAppliedDeclinesNamingIt() =
+        assertDeclines(
+            "apply(Kernel, :if, [true, [do: 1]])",
+            "calls the macro Elixir.Kernel.if/2 in 'Elixir.Kernel':if(true,[{do,1}])",
+        )
+
     /** A macro whose body is [call], expanded at [level], declines with [declined]. */
     private fun assertDeclines(call: String, declined: String, level: ElixirLanguageLevel = legLevel()) =
         assertEquals(declined, declined(call, level))
