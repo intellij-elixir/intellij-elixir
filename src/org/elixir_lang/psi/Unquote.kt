@@ -8,7 +8,6 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentsOfType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.AtomName
-import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.__module__.innermostQuoteOrModular
 import org.elixir_lang.psi.__module__.isInBody
 import org.elixir_lang.psi.call.Call
@@ -89,10 +88,6 @@ object Unquote {
     /** Whether [entrance] is code [quote] returns: in its body, and not in what it unquotes. */
     @RequiresReadLock
     fun isQuotedBy(quote: Call, entrance: PsiElement): Boolean = isInBody(quote, entrance) && !isUnquotedIn(quote, entrance)
-
-    /** The `quote` that returns [entrance] as code, which [enclosingQuote] decides. */
-    @RequiresReadLock
-    fun quoting(entrance: PsiElement): Call? = enclosingQuote(entrance)
 
     /**
      * The `quote` where [entrance] runs, as code in an `unquote` that escapes it ([isUnquotedIn]), past any module

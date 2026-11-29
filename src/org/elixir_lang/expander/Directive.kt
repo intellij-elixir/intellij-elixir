@@ -228,7 +228,7 @@ private fun expandAliases(
     val tail = node.tailAtomNames() ?: return Expansion.Unported(node)
 
     if (head is ElixirAst.Literal.Atom) {
-        return aliasesModule(node, env, run.level)?.let { next(it, state, env) } ?: Expansion.Unported(node)
+        return aliasesModule(node, env.aliasTable, run.level)?.let { next(it, state, env) } ?: Expansion.Unported(node)
     }
 
     return Expander.expand(head, state, env, run).thenValue { s, e, value ->
@@ -243,12 +243,9 @@ private fun expandAliases(
 }
 
 /**
- * `elixir_aliases:expand_or_concat/4` of [node]: the module it names, or `null` where [aliasExpansion] gives none.
+ * `elixir_aliases:expand_or_concat/4` of [node] through [table]: the module it names, or `null` where [aliasExpansion]
+ * gives none.
  */
-internal fun aliasesModule(node: ElixirAst.Alias, env: Env, level: ElixirLanguageLevel): String? =
-    aliasesModule(node, env.aliasTable, level)
-
-/** [aliasesModule] through [table]. */
 internal fun aliasesModule(node: ElixirAst.Alias, table: AliasTable, level: ElixirLanguageLevel): String? =
     when (val expansion = aliasExpansion(node, table, level)) {
         is AliasExpansion.Aliased -> expansion.module
@@ -312,13 +309,9 @@ internal sealed class AliasExpansion {
 }
 
 /**
- * `elixir_aliases:expand/4` of [node] through [env]'s aliases, or through its macro aliases when `quote` marked it
+ * `elixir_aliases:expand/4` of [node] through [table]'s aliases, or through its macro aliases when `quote` marked it
  * `alias: false`; `null` for an alias whose head isn't an atom, or where Elixir crashes or never returns.
  */
-internal fun aliasExpansion(node: ElixirAst.Alias, env: Env, level: ElixirLanguageLevel): AliasExpansion? =
-    aliasExpansion(node, env.aliasTable, level)
-
-/** [aliasExpansion] through [table]. */
 internal fun aliasExpansion(node: ElixirAst.Alias, table: AliasTable, level: ElixirLanguageLevel): AliasExpansion? {
     val names = node.atomNames() ?: return null
     val head = names.first()

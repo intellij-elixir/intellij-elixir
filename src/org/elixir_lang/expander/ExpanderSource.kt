@@ -65,6 +65,7 @@ import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.currentModularAt
+import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -396,7 +397,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * returns: it then runs in, or under, the module that code is injected into, which may define its name itself.
      */
     private fun isQuoted(at: At, call: Call): Boolean =
-        if (call is Qualified) isOpenQuoted(at, call.qualifier()) else Unquote.quoting(call) != null
+        if (call is Qualified) isOpenQuoted(at, call.qualifier()) else enclosingQuote(call) != null
 
     /**
      * Whether [qualifier] is code a `quote` returns that names a module the `quote` doesn't say. Elixir expands an alias
@@ -407,12 +408,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * read. Anything under `__MODULE__` is the module the code is injected into.
      */
     private fun isOpenQuoted(at: At, qualifier: PsiElement): Boolean {
-        val quote = Unquote.quoting(qualifier) ?: return false
+        val quote = enclosingQuote(qualifier) ?: return false
 
         return when (val head = head(qualifier)) {
             is QualifiableAlias -> {
                 val expansion =
-                    (at.lowering.lower(head) as? ElixirAst.Alias)?.let { aliasExpansion(it, at.env, at.inputs.level) }
+                    (at.lowering.lower(head) as? ElixirAst.Alias)?.let { aliasExpansion(it, at.env.aliasTable, at.inputs.level) }
 
                 when (expansion) {
                     is AliasExpansion.Aliased -> false

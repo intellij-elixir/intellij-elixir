@@ -552,7 +552,7 @@ internal object Quote {
 
     /** [value] as it expands, as far as [quotedValue] reads it: an alias is the atom it names. */
     private fun expandedValue(value: ElixirAst, env: Env, level: ElixirLanguageLevel): ElixirAst =
-        (value as? ElixirAst.Alias)?.let { aliasesModule(it, env, level) }?.let { ElixirAst.Literal.Atom(value.meta, it) }
+        (value as? ElixirAst.Alias)?.let { aliasesModule(it, env.aliasTable, level) }?.let { ElixirAst.Literal.Atom(value.meta, it) }
             ?: value
 
     /** `elixir_quote:has_unquotes/1` over [exprs], `quote`'s body, raising where it raises. */
@@ -641,7 +641,7 @@ internal object Quote {
             // A call or a value can have the alias head's shape.
             val alias = node(input) as? ElixirAst.Alias ?: throw Stop(Expansion.Unported(node(input)))
 
-            return when (val expansion = aliasExpansion(alias, env, level)) {
+            return when (val expansion = aliasExpansion(alias, env.aliasTable, level)) {
                 is AliasExpansion.Aliased -> expansion.module
                 is AliasExpansion.Unaliased -> "false"
                 null -> throw Stop(Expansion.Unported(alias))

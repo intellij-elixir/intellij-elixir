@@ -8,6 +8,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.Unquote
+import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.putInitialVisitedElement
@@ -63,4 +64,4 @@ internal fun walkUp(processor: PsiScopeProcessor, entrance: PsiElement) {
 /** Whether [scope] is code a `quote` returns, one in [escaped] or [escaped] itself, that [entrance] escapes. */
 private fun isReturnedCode(escaped: Call, scope: PsiElement, entrance: PsiElement): Boolean =
     PsiTreeUtil.isAncestor(escaped, scope, false) &&
-        Unquote.quoting(scope)?.let { PsiTreeUtil.isAncestor(escaped, it, false) && Unquote.isUnquotedIn(it, entrance) } == true
+        enclosingQuote(scope)?.let { PsiTreeUtil.isAncestor(escaped, it, false) && Unquote.isUnquotedIn(it, entrance) } == true

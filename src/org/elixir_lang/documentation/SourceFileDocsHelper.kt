@@ -29,8 +29,8 @@ import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
-import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.Use as PsiUse
+import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
@@ -444,7 +444,7 @@ object SourceFileDocsHelper {
     private fun atHead(declaring: Call, form: Form, listed: Declaration): List<Found>? {
         val (_, use) = UseSymbols.headUse(DeclaringForm.head(declaring, form, listed.name, listed.arity)?.let(CallDefinitionHead::strip))
             ?: return null
-        val source = if (Unquote.quoting(declaring) != null) LegacyWalkSource else sourceFor(Feature.DOCUMENTATION)
+        val source = if (enclosingQuote(declaring) != null) LegacyWalkSource else sourceFor(Feature.DOCUMENTATION)
 
         return Resolved.candidates(use, incompleteCode = true, feature = Feature.DOCUMENTATION, among = { it.candidate.reach.held }, source = source)
     }
