@@ -121,7 +121,11 @@ private fun offsetAtColumn(text: String, column: Int): Int? {
 }
 
 /** A list item of the Markdown being classified: [indent] is its marker's column and [contentIndent] the column after it. */
-private class ListItem(val indent: Int, val contentIndent: Int)
+private class ListItem(val indent: Int, val contentIndent: Int) {
+    /** The column a code block in the item starts at. */
+    val codeColumn: Int
+        get() = contentIndent + CODE_BLOCK_INDENT_LENGTH
+}
 
 private val CLASSIFIED_LINES: Key<CachedValue<List<ClassifiedLine>>> = Key.create("ELIXIR_MARKDOWN_CLASSIFIED_LINES")
 
@@ -179,7 +183,7 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
     }
 
     fun continuesList(indent: Int): Boolean =
-        items.isNotEmpty() && indent < items.last().contentIndent + CODE_BLOCK_INDENT_LENGTH
+        items.isNotEmpty() && indent < items.last().codeColumn
 
     for (line in documentation.heredocLineList) {
         val textStart = line.decodedTextStart(indentation)
@@ -227,8 +231,7 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
                     items.clear()
                 }
 
-                inListCode = items.isNotEmpty() &&
-                    indent >= items.last().contentIndent + CODE_BLOCK_INDENT_LENGTH && (followsBlank || inListCode)
+                inListCode = items.isNotEmpty() && !continuesList(indent) && (followsBlank || inListCode)
             }
         }
 
@@ -239,7 +242,7 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
 
         val codeStart = when {
             // A code block in a list item is indented from the item's content, not from the margin
-            inListCode -> offsetAtColumn(lineMarkdownText, items.last().contentIndent + CODE_BLOCK_INDENT_LENGTH)
+            inListCode -> offsetAtColumn(lineMarkdownText, items.last().codeColumn)
             lineMarkdownText.startsWith(CODE_BLOCK_INDENT) -> CODE_BLOCK_INDENT_LENGTH
             else -> null
         }
