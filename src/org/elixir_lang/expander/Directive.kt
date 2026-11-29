@@ -54,7 +54,7 @@ internal fun expandMultiAlias(call: ElixirAst.Call, state: ExState, env: Env, ru
     val directive = Directive.of((call.callee as ElixirAst.Literal.Atom).name)!!
     val arguments = call.arguments!!
     val multi = arguments.first() as ElixirAst.Call
-    val base = dotArguments(multi.callee)!!.first()
+    val base = multiAliasBase(multi)
     val opts = arguments.getOrNull(1)
 
     // `case Rest` has no clause for more arguments.
@@ -575,10 +575,11 @@ internal fun storedBy(
 ): AliasStored? {
     val ref = arguments.firstOrNull() ?: return null
     val written = arguments.getOrNull(1)
-    val modules = if (isMultiAlias(ref)) {
+    val multi = multiAliasCall(ref)
+    val modules = if (multi != null) {
         if (multiAliasOptionsRaise(written) != null) return null
 
-        multiAliased(ref as ElixirAst.Call, table, level, enclosing) ?: return null
+        multiAliased(multi, table, level, enclosing) ?: return null
     } else {
         listOf(moduleOf(ref, table, level, enclosing) ?: return null)
     }
@@ -634,7 +635,7 @@ internal fun multiAliased(
     level: ElixirLanguageLevel,
     enclosing: String?,
 ): List<String>? {
-    val base = moduleOf(dotArguments(multi.callee)!!.first(), table, level, enclosing) ?: return null
+    val base = moduleOf(multiAliasBase(multi), table, level, enclosing) ?: return null
 
     return multi.arguments!!.map { ref ->
         val segments = multiAliasSegments(ref)?.map { it ?: return null } ?: return null

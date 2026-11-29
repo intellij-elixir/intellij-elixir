@@ -15,9 +15,9 @@ internal val USE = object : Summary.Rewrite() {
         val arguments = node.arguments!!
         val module = arguments[0]
         val opts = arguments.getOrNull(1) ?: s.list()
-        val modules = if (isMultiAlias(module)) {
-            val call = module as ElixirAst.Call
-            val base = expandArgument(dotArguments(call.callee)!![0], state, env, run) { return it }
+        val call = multiAliasCall(module)
+        val modules = if (call != null) {
+            val base = expandArgument(multiAliasBase(call), state, env, run) { return it }
             val first = baseName(base)
 
             call.arguments!!.map { ref ->

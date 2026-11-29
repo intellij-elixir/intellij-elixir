@@ -66,27 +66,33 @@ internal object LexicalAliases {
     @RequiresReadLock
     fun named(name: PsiElement): Named? {
         val level = ElixirLanguageLevelResolver.languageLevelFor(name)
-        val scope = quotedAt(name, level) ?: at(name, level)
-        val (module, root) = when (val member = memberOf(name)) {
-            null -> ElementLowering.lower(name).let { lowered ->
-                (moduleOf(lowered, scope.table, level, scope.module) ?: return null) to lowered
-            }
-            else -> member.module(scope, level) ?: return null
-        }
+        val member = memberOf(name)
+        // a member is read with its group
+        val root = ElementLowering.lower(member?.multi ?: name)
+        val scope = quotedAt(name, head(baseOf(root)), level) ?: at(name, level)
+        val module = when (member) {
+            null -> moduleOf(root, scope.table, level, scope.module)
+            else -> member.module(root, scope, level)
+        } ?: return null
 
         return Named(module, scope.known || isCertain(root, scope.certain))
     }
 
-    /** Whether [ref] names one module whatever the forms before it: it is rooted, or its [head] is an alias in [certain]. */
-    private fun isCertain(ref: ElixirAst, certain: Set<String>): Boolean =
-        isRooted(ref) || head(ref)?.let { "Elixir.$it" in certain } == true
+    /**
+     * Whether [ref] names one module whatever the forms before it: it is rooted, or its head is an alias in [certain]. A
+     * multi-alias is read through its base.
+     */
+    private fun isCertain(ref: ElixirAst, certain: Set<String>): Boolean {
+        val base = baseOf(ref)
 
-    /** The first segment of the alias [ref], or of a multi-alias's base; `null` for any other name. */
-    private fun head(ref: ElixirAst): String? {
-        val name = if (isMultiAlias(ref)) dotArguments((ref as ElixirAst.Call).callee)!!.first() else ref
-
-        return (name as? ElixirAst.Alias)?.atomNames()?.first()
+        return isRooted(base) || head(base)?.let { "Elixir.$it" in certain } == true
     }
+
+    /** The name [ref] is read through: a multi-alias's base, else [ref]. */
+    private fun baseOf(ref: ElixirAst): ElixirAst = multiAliasCall(ref)?.let(::multiAliasBase) ?: ref
+
+    /** The first segment of the alias [base], a name's [baseOf]; `null` for any other name. */
+    private fun head(base: ElixirAst): String? = (base as? ElixirAst.Alias)?.atomNames()?.first()
 
     /**
      * The aliases in scope at the [outermostQuote] of [name], where they bind its [head]; `null` where no `quote` quotes
@@ -95,11 +101,10 @@ internal object LexicalAliases {
      * `alias!` drops what the `quote` stored, so the name is expanded where the code is (`kernel.ex:4914-4918`).
      */
     @RequiresReadLock
-    private fun quotedAt(name: PsiElement, level: ElixirLanguageLevel): Scope? {
-        if (isGivenToAliasBang(name)) return null
+    private fun quotedAt(name: PsiElement, head: String?, level: ElixirLanguageLevel): Scope? {
+        if (head == null || isGivenToAliasBang(name)) return null
 
         val quote = outermostQuote(name) ?: return null
-        val head = head(ElementLowering.lower(memberOf(name)?.multi ?: name)) ?: return null
 
         return at(quote, level).takeIf { scope -> scope.table.aliases.any { it.alias == "Elixir.$head" } }
     }
@@ -113,16 +118,12 @@ internal object LexicalAliases {
     /** The member at [index] of the multi-alias [multi], `Sub` in `Inner.{Sub}`. */
     private class Member(val multi: QualifiedMultipleAliases, val index: Int) {
         /**
-         * The module the member names: its group's base through [scope], then the member as written, with the base,
-         * which is rooted where the member is; `null` where its group can't be read.
+         * The module the member names: its group's base through [scope], then the member as written, read from [lowered],
+         * its group lowered; `null` where its group can't be read.
          */
         @RequiresReadLock
-        fun module(scope: Scope, level: ElixirLanguageLevel): Pair<String, ElixirAst>? {
-            val lowered = ElementLowering.lower(multi) as? ElixirAst.Call ?: return null
-            val module = multiAliased(lowered, scope.table, level, scope.module)?.getOrNull(index) ?: return null
-
-            return module to dotArguments(lowered.callee)!!.first()
-        }
+        fun module(lowered: ElixirAst, scope: Scope, level: ElixirLanguageLevel): String? =
+            (lowered as? ElixirAst.Call)?.let { multiAliased(it, scope.table, level, scope.module)?.getOrNull(index) }
     }
 
     /** [name] as a member of a multi-alias; `null` for any other name. */
@@ -206,8 +207,7 @@ internal object LexicalAliases {
     ): Set<String> {
         if (after.keys.isEmpty()) return certain
 
-        val name = Alias.firstArgument(form)?.let(ElementLowering::lower)
-        val ref = if (isMultiAlias(name)) dotArguments((name as ElixirAst.Call).callee)!!.first() else name
+        val ref = Alias.firstArgument(form)?.let(ElementLowering::lower)
         val sure = if (ref != null && isCertain(ref, certain)) {
             after.keys.filter { key -> after.table.aliases.none { it.alias == key && expandsAgain(it.module, level) } }
         } else {
