@@ -146,13 +146,10 @@ private fun expandedArguments(call: Call, level: ElixirLanguageLevel): Sequence<
 private fun macroCode(call: Call, level: ElixirLanguageLevel): List<PsiElement> =
     if (reached(call, level) != null) code(call) else emptyList()
 
-/**
- * Whether [call] may be given [element] as code where it is written at [level]: [element] is one of its [code], and
- * [call] isn't known to call a function ([callsAFunction]), which is given them as values.
- */
+/** [callsAFunction] for the modules [macroModules] gives [call] at [level]. */
 @RequiresReadLock
-internal fun mayBeCode(call: Call, element: PsiElement, level: ElixirLanguageLevel): Boolean =
-    element in code(call) && !callsAFunction(call, macroModules(call, level), level)
+internal fun callsAFunction(call: Call, level: ElixirLanguageLevel): Boolean =
+    callsAFunction(call, macroModules(call, level), level)
 
 /** The code a macro [call] is given: its `do` block, or its [blockKeywordPairs]. */
 private fun code(call: Call): List<PsiElement> = call.doBlock?.let { listOf(it) } ?: call.blockKeywordPairs()

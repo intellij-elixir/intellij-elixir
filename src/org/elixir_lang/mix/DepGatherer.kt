@@ -15,7 +15,6 @@ import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Macro
 import org.elixir_lang.NameArity
-import org.elixir_lang.expander.mayBeCode
 import org.elixir_lang.expander.specialForm
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
@@ -29,7 +28,9 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.declarations.UseScopeImpl.bodyIsOwnScope
 import org.elixir_lang.psi.impl.elements
+import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
@@ -212,18 +213,16 @@ private fun isBoundBefore(name: Call): Boolean {
 }
 
 /**
- * Whether variables bound under [element] stay there: an `fn`, code a call other than [project] may be given at [level]
- * as [mayBeCode] reads it, or a `with` or `for` clause. A match in the arguments of a call that opens a body, as in
- * `case deps = x do`, binds outside it, as does one in the `do` block or `do:` of a call known to call a function, which
- * it is given as values.
+ * Whether variables bound under [element] stay there: an `fn`, a `do` block or block keyword of a call other than
+ * [project] whose body is its own scope at [level] ([bodyIsOwnScope]), or a `with` or `for` clause. A match in the
+ * arguments of a call that opens a body, as in `case deps = x do`, binds outside it, as does one in the `do` block or
+ * `do:` of a call known to call a function, which it is given as values.
  */
 private fun opensScope(project: Call, element: PsiElement, level: ElixirLanguageLevel): Boolean =
     when (element) {
         is ElixirAnonymousFunction -> true
         is ElixirDoBlock, is QuotableKeywordPair ->
-            PsiTreeUtil.getParentOfType(element, Call::class.java).let { call ->
-                call != null && call !== project && mayBeCode(call, element, level)
-            }
+            element.selfOrEnclosingMacroCall().let { call -> call != null && call !== project && bodyIsOwnScope(call, level) }
         is Call -> element !is Qualified && element.functionName() in CLAUSE_SCOPES
         else -> false
     }

@@ -18,7 +18,9 @@ import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.isDeclaringScope
 import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.call.keywordList
+import org.elixir_lang.psi.impl.call.stabs
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
 import org.elixir_lang.psi.operation.Type
@@ -198,7 +200,7 @@ abstract class Variable : PsiScopeProcessor {
                 QuoteMacro.`is`(match) ->
                     state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !Unquote.isQuotedBy(match, it) } == true ||
                             (executeOnBindQuoted(match, state) && executeOnOnlyChild(match, state))
-                ElixirPsiImplUtil.hasDoBlockOrKeyword(match) -> {
+                UseScopeImpl.bodyIsOwnScope(match) -> {
                     match.finalArguments()?.let { finalArguments ->
                         val macroArgumentsState = state.put(DECLARING_SCOPE, true)
 
@@ -206,6 +208,18 @@ abstract class Variable : PsiScopeProcessor {
                             execute(it, macroArgumentsState)
                         }
                     }
+                }
+                /* A function is given its arguments as values, its `do` block last, after the others, so a match in
+                   any of them binds after the call, the last to bind a name winning, and a read in one sees only those
+                   before it. */
+                ElixirPsiImplUtil.hasDoBlockOrKeyword(match) -> {
+                    val reading = state.put(DECLARING_SCOPE, false)
+                    val finalArguments = match.finalArguments().orEmpty()
+                    val before = finalArguments.takeWhile { !isEnteredFrom(it, state) }
+                    val doBlock = match.doBlock?.takeIf { before.size == finalArguments.size && !isEnteredFrom(it, state) }
+
+                    (doBlock?.let { whileIn(it.stabs().asReversed()) { stab -> execute(stab, reading) } } ?: true) &&
+                        whileIn(readingOrder(before, match)) { execute(it, reading) }
                 }
                 // The variable is used as compile-time in the body of a defmodule, but declared in a `use`, such
                 // `if code_reloading? do` in `MyApp.Endpoint`, which is declared in `use Phoenix.Endpoint, ...` at
@@ -421,6 +435,10 @@ abstract class Variable : PsiScopeProcessor {
                 ?.let { if (it is When) it.leftOperand() else it }
                 ?.let { execute(it, state.put(DECLARING_SCOPE, true)) }
                 ?: true
+
+    /** Whether the walk entered from inside [part]; `false` where it names no entrance. */
+    private fun isEnteredFrom(part: PsiElement, state: ResolveState): Boolean =
+            state.get(ElixirPsiImplUtil.ENTRANCE)?.let { PsiTreeUtil.isAncestor(part, it, false) } == true
 
     /** Whether the walk entered from outside [scope]; `false` where it names no entrance. */
     private fun isEnteredFromOutside(scope: PsiElement, state: ResolveState): Boolean =

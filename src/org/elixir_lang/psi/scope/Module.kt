@@ -15,11 +15,12 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.ex_unit.Case
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
-import org.elixir_lang.psi.impl.call.blockCall
 import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.call.whileInStabBodyChildExpressions
+import org.elixir_lang.psi.impl.declarations.UseScopeImpl.UseScopeSelector.PARENT
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.UseScopeSelector.SELF
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
+import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.impl.whileInChildExpressions
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.scope.WhileIn.whileIn
@@ -243,9 +244,9 @@ abstract class Module : PsiScopeProcessor {
 
         /**
          * The modules defined in [call]'s arguments, and theirs in turn, as in `write_beam(defmodule X do ... end)`:
-         * their aliases hold after the call, but one in a `&` capture, a `do`, `else`, `after`, `rescue` or `catch`
-         * block, or a scope of its own, such as a `fn` or a `for`, holds only there. In the companion, so the cached
-         * value's provider holds no processor.
+         * their aliases hold after the call, but one in a `&` capture, a macro's `do`, `else`, `after`, `rescue` or
+         * `catch` block, or a scope of its own, such as a `fn` or a `for`, holds only there. In the companion, so the
+         * cached value's provider holds no processor.
          */
         private fun argumentModulars(call: Call): List<Call> =
             CachedValuesManager.getCachedValue(call) {
@@ -259,8 +260,10 @@ abstract class Module : PsiScopeProcessor {
             for (child in element.children) {
                 when (child) {
                     is Call if isModular(child) -> add(child)
-                    is ElixirDoBlock, is NonNumeric -> Unit
-                    is QuotableKeywordPair if child.blockCall() != null -> Unit
+                    // a function is given its `do` block and block keywords as values, so they are its arguments
+                    is ElixirDoBlock, is QuotableKeywordPair ->
+                        if ((child.selfOrEnclosingMacroCall()?.let(::selector) ?: PARENT) == PARENT) addArgumentModulars(child)
+                    is NonNumeric -> Unit
                     else -> if (selector(child) != SELF) addArgumentModulars(child)
                 }
             }

@@ -226,6 +226,31 @@ class ResolveTest : ExpanderSettingTestCase() {
         assertEquals("lib.ex:1: defmodule Tools.Lib do", resolved)
     }
 
+    /**
+     * A function is given its `do` block as a value, which runs in the caller's scope: a module defined there is
+     * nested in the module around the call, and Elixir reads `X` after it as that module.
+     */
+    fun testACallThroughAModuleDefinedInAFunctionsDoBlockResolvesToTheNestedModule() {
+        myFixture.addFileToProject("top.ex", "defmodule X do\n  def x, do: :top\nend\n")
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  IO.inspect do\n    defmodule X do\n      def x, do: :nested\n    end\n  end\n\n" +
+                "  def run, do: X.<caret>x()\nend\n"
+        )
+
+        assertResolves<Callable>("m.ex:4: def x, do: :nested", listOf("m.ex:4: def x, do: :nested (true)"))
+    }
+
+    /** A function defined in a function's `do` block is defined in the module around the call. */
+    fun testACallOfAFunctionDefinedInAFunctionsDoBlockResolvesToIt() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule N do\n  IO.inspect do\n    def helper, do: :helper\n  end\n\n  def run, do: <caret>helper()\nend\n"
+        )
+
+        assertResolves<Callable>("m.ex:3: def helper, do: :helper", listOf("m.ex:3: def helper, do: :helper (true)"))
+    }
+
     private fun addToolsLibAndLib() {
         myFixture.addFileToProject("lib.ex", "defmodule Tools.Lib do\n  def helper, do: 1\nend\n")
         myFixture.addFileToProject("top.ex", "defmodule Lib do\n  def helper, do: 2\nend\n")

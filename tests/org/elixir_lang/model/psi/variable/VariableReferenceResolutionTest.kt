@@ -94,14 +94,100 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
     fun testAReadAfterAMatchOfADoListResolvesToTheMatch() =
         assertResolvesToTheEarlierAssignment("a = [do: 1]\n    <caret>a", "a = [do: 1]")
 
+    /** A function is given its `do` block as a value, expanded where the call is, so a match in it binds after the call. */
+    fun testAReadAfterAMatchInAFunctionsDoBlockResolvesToTheMatch() =
+        assertResolvesToTheMatchNotTheFunction("IO.inspect do\n      deps = [ghost: \"1.0\"]\n    end")
+
+    fun testAReadAfterAMatchInAFunctionsDoKeywordResolvesToTheMatch() =
+        assertResolvesToTheMatchNotTheFunction("IO.inspect(do: deps = [ghost: \"1.0\"])")
+
+    /** A function's `do` block is its last argument, expanded after the others, so its match is the one read after. */
+    fun testAReadAfterAMatchInAFunctionsDoBlockResolvesToItOverAMatchInAnEarlierArgument() =
+        assertResolvesToTheMatchNotTheFunction("IO.inspect(deps = []) do\n      deps = [ghost: \"1.0\"]\n    end")
+
+    fun testAReadAfterAMatchInAFunctionsDoKeywordResolvesToItOverAMatchInAnEarlierArgument() =
+        assertResolvesToTheMatchNotTheFunction("IO.inspect(deps = [], do: deps = [ghost: \"1.0\"])")
+
+    /** A function's arguments are values, so a variable given as one is read, not bound. */
+    fun testAReadAfterAFunctionGivenTheVariableWithADoBlockResolvesToTheMatch() =
+        assertResolvesToTheMatchNotTheFunction("deps = [ghost: \"1.0\"]\n    IO.inspect deps do\n      :ok\n    end")
+
+    fun testAReadAfterAFunctionGivenTheVariableInADoKeywordResolvesToTheMatch() =
+        assertResolvesToTheMatchNotTheFunction("deps = [ghost: \"1.0\"]\n    IO.inspect(:a, do: deps)")
+
+    fun testAReadInAFunctionsDoBlockAfterTheVariableGivenAsAnArgumentResolvesToTheMatch() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    deps = [ghost: \"1.0\"]\n\n    IO.inspect deps do\n      [app: :a, deps: <caret>deps]\n    end\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertEquals(listOf("deps = [ghost: \"1.0\"]"), resolvedParentTexts())
+    }
+
+    /**
+     * A known limit (#4884): a `use` may inject a `require` of the call's module, as a `Setup.__using__` that gives
+     * `require Macros` does, which makes `Macros.ignore` a macro whose `do` block is a scope of its own. Elixir then reads
+     * `deps` as a call of `defp deps`, as the plugin did when every `do` block was a scope of its own. Telling the two
+     * apart needs the `require`s that `__using__`'s expansion gives, so a remote call after a `use` is read as the
+     * function most are, and `deps` resolves to the match.
+     */
+    fun testAReadAfterAMatchInTheDoBlockOfARemoteCallAfterAUseResolvesToTheMatch() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  use Setup\n\n  def project do\n    Macros.ignore do\n      deps = [ghost: \"1.0\"]\n    end\n\n    [app: :a, deps: <caret>deps]\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertEquals(listOf("deps = [ghost: \"1.0\"]"), resolvedParentTexts())
+    }
+
+    /** A macro's `do` block, such as `if`'s, is a scope of its own, so a read after it is the function's. */
+    fun testAReadAfterAMatchInAMacrosDoBlockIsNotTheMatch() {
+        configureDeps("if true do\n      deps = [ghost: \"1.0\"]\n    end")
+
+        assertFalse(resolvedParentTexts().contains("deps = [ghost: \"1.0\"]"))
+    }
+
+    /** A name an `alias` gives a required module calls its macros, so a match in such a call's `do` block isn't read after it. */
+    fun testAReadAfterAMatchInTheDoBlockOfAMacroCalledThroughAnAliasIsNotTheMatch() {
+        configureDeps(
+            "require Macros\n    alias Macros, as: Ms\n\n    Ms.ignore do\n      deps = [ghost: \"1.0\"]\n    end"
+        )
+
+        assertFalse(resolvedParentTexts().contains("deps = [ghost: \"1.0\"]"))
+    }
+
+    /** `K.if` after `alias Kernel, as: K` is `Kernel`'s `if`, whose `do` block is a scope of its own. */
+    fun testAReadAfterAMatchInTheDoBlockOfAKernelMacroCalledThroughAnAliasIsNotTheMatch() {
+        configureDeps("alias Kernel, as: K\n\n    K.if true do\n      deps = [ghost: \"1.0\"]\n    end")
+
+        assertFalse(resolvedParentTexts().contains("deps = [ghost: \"1.0\"]"))
+    }
+
+    /** `deps` read after [binding] in a function that a `defp deps` follows resolves to the match alone. */
+    private fun assertResolvesToTheMatchNotTheFunction(binding: String) {
+        configureDeps(binding)
+
+        assertEquals(listOf("deps = [ghost: \"1.0\"]"), resolvedParentTexts())
+    }
+
+    private fun configureDeps(binding: String) {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    $binding\n    [app: :a, deps: <caret>deps]\n  end\n\n  defp deps, do: []\nend\n"
+        )
+    }
+
     private fun assertResolvesToTheEarlierAssignment(body: String, assignment: String = "a = 1") {
         myFixture.configureByText("m.ex", "defmodule M do\n  defmacro m do\n    $body\n  end\nend\n")
+
+        assertEquals(listOf(assignment), resolvedParentTexts())
+    }
+
+    /** The text of the parent of each valid target of the reference at the caret. */
+    private fun resolvedParentTexts(): List<String?> {
         val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
 
-        assertEquals(
-            listOf(assignment),
-            reference.multiResolve(false).filter { it.isValidResult }.map { it.element?.parent?.text }
-        )
+        return reference.multiResolve(false).filter { it.isValidResult }.map { it.element?.parent?.text }
     }
 
     /**

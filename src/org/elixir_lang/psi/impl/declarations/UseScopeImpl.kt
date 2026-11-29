@@ -8,6 +8,9 @@ import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.Form
+import org.elixir_lang.expander.callsAFunction
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.ModuleAttribute.isNonReferencing
 import org.elixir_lang.psi.call.Call
@@ -113,7 +116,7 @@ object UseScopeImpl {
                         break
                     } else if (DeclaringForm.shapedForm(ancestorCall) == Form.DELEGATION) {
                         break
-                    } else if (ancestorCall.hasDoBlockOrKeyword()) {
+                    } else if (bodyIsOwnScope(ancestorCall)) {
                         break
                     }
                 } else if (ancestor is ElixirStabOperation) {
@@ -143,6 +146,14 @@ object UseScopeImpl {
         return useScope
     }
 
+    /**
+     * Whether [call]'s `do` block or block keywords are a scope of their own: it has some, and it isn't known to call a
+     * function at [level], else [call]'s own ([callsAFunction]), which is given them as values.
+     */
+    @RequiresReadLock
+    internal fun bodyIsOwnScope(call: Call, level: ElixirLanguageLevel? = null): Boolean =
+        hasDoBlockOrKeyword(call) && !callsAFunction(call, level ?: ElixirLanguageLevelResolver.languageLevelFor(call))
+
     @RequiresReadLock
     @JvmStatic
     fun selector(element: PsiElement): UseScopeSelector {
@@ -161,7 +172,7 @@ object UseScopeImpl {
                     element.isCalling(KERNEL, UNLESS) ||
                     element.isCalling(KERNEL, VAR_BANG)) {
                 useScopeSelector = UseScopeSelector.SELF_AND_FOLLOWING_SIBLINGS
-            } else if (DeclaringForm.syntacticForm(element) == Form.CLAUSE || isModular(element) || hasDoBlockOrKeyword(element)) {
+            } else if (DeclaringForm.syntacticForm(element) == Form.CLAUSE || isModular(element) || bodyIsOwnScope(element)) {
                 useScopeSelector = UseScopeSelector.SELF
             }
         }

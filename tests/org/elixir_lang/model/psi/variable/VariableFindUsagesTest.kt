@@ -266,6 +266,30 @@ class VariableFindUsagesTest : PlatformTestCase() {
         )
     }
 
+    /** A function is given its `do` block as a value, so a match in it binds for the code after the call. */
+    fun testFindUsagesOnAMatchInAFunctionsDoBlockFindsTheReadAfterTheCall() {
+        myFixture.configureByText("m.ex", FUNCTION_DO_BLOCK.replace("      deps =", "      <caret>deps ="))
+
+        assertEquals(1, myFixture.nonDeclarationUsageCountAtCaret(project))
+    }
+
+    fun testFindUsagesOnAMatchInAFunctionsDoKeywordFindsTheReadAfterTheCall() {
+        myFixture.configureByText("m.ex", FUNCTION_DO_KEYWORD.replace("(do: deps =", "(do: <caret>deps ="))
+
+        assertEquals(1, myFixture.nonDeclarationUsageCountAtCaret(project))
+    }
+
+    /** Rename edits what Find Usages finds, so it renames the read after the call, and leaves the function. */
+    fun testRenameOfAMatchInAFunctionsDoBlockRenamesTheReadAfterTheCall() {
+        myFixture.configureByText("m.ex", FUNCTION_DO_BLOCK.replace("      deps =", "      <caret>deps ="))
+        myFixture.renameTargetAtCaret("found")
+
+        assertEquals(
+            FUNCTION_DO_BLOCK.replace("      deps =", "      found =").replace("deps: deps]", "deps: found]"),
+            myFixture.file.text
+        )
+    }
+
     /** An operator has no body, so a `[do: ...]` default leaves the parameter's scope the clause's. */
     fun testFindUsagesOnAParameterDefaultingToADoListFindsTheBodyRead() {
         myFixture.configureByText("m.ex", "defmodule M do\n  def f(<caret>p \\\\ [do: 1]), do: p\nend\n")
@@ -291,6 +315,10 @@ class VariableFindUsagesTest : PlatformTestCase() {
     }
 
     private companion object {
+        const val FUNCTION_DO_BLOCK =
+            "defmodule M do\n  def project do\n    IO.inspect do\n      deps = [ghost: \"1.0\"]\n    end\n\n    [app: :a, deps: deps]\n  end\n\n  defp deps, do: []\nend\n"
+        const val FUNCTION_DO_KEYWORD =
+            "defmodule M do\n  def project do\n    IO.inspect(do: deps = [ghost: \"1.0\"])\n\n    [app: :a, deps: deps]\n  end\n\n  defp deps, do: []\nend\n"
         const val CALLS_OF_ITS_NAME =
             "defmodule M do\n  def x(a), do: a\n\n  def name(<caret>x, v) do\n    x(v)\n    v |> x\n    &x/1\n\n    x do\n      1\n    end\n\n    x\n  end\nend\n"
     }
