@@ -30,3 +30,31 @@ Don't write one for a bug fix, a refactor that changes no behaviour, or a choice
 
 | ADR | Read before you... | Title | Status |
 |---|---|---|---|
+| [0001](0001-modal-dialogs-only-after-a-priming-action.md) | open a dialog | A modal dialog opens only after a user action that primes the user to expect one | accepted |
+| [0002](0002-offer-never-choose-for-the-user.md) | add a choice for the user | The plugin offers, and never chooses for the user | accepted |
+| [0003](0003-one-owner-per-decision.md) | add code that answers a question another feature also asks | One owner per decision: every question the plugin answers is decided in one place | accepted |
+| [0004](0004-invalid-blocks-warning-warns.md) | refuse or block an action | Invalid issues block; warning issues only warn | accepted |
+| [0005](0005-platform-controls-one-flow-everywhere.md) | build a control or a flow | Use the platform's controls, and one flow on every route and IDE | accepted |
+| [0006](0006-test-paths-off-screen-smoke-routes-on-screen.md) | write a feature's test | Every path is tested without the screen; the screen proves each route works | accepted |
+| [0007](0007-every-setting-has-a-deliberate-scope.md) | add or move a setting | Every setting has a deliberate scope | accepted |
+| [0008](0008-elixir-sdk-saved-only-with-its-erlang.md) | touch how SDK Models are created, or their pages | An Elixir SDK Model is saved only with its Erlang SDK Model, chosen on the Elixir SDK Model's own page | accepted |
+| [0009](0009-top-level-mix-project-owns-the-sdk.md) | touch where an SDK Model is set | The top-level Mix project owns the Elixir SDK Model; its apps share it | accepted |
+| [0010](0010-each-mix-app-is-its-own-module.md) | change modules, dependencies or resolve scopes | Each Mix app is its own IDE module, so code intelligence sees only what it declares | accepted |
+| [0011](0011-sdk-names-follow-and-renames-are-repaired.md) | change how an SDK Model is named, renamed or found by a project | SDK Model names the plugin made follow their SDK Model, and renames are repaired when a project opens | accepted |
+| [0012](0012-the-answer-is-elixirs-or-mixs-own.md) | give any answer Elixir or Mix also gives | The plugin's answer is Elixir's or Mix's own | accepted |
+| [0013](0013-what-code-declares-is-known-by-expanding-it-inside-the-ide.md) | change how code intelligence gets its answers | What code declares is known by expanding it as Elixir does, inside the IDE, without running it | accepted |
+| [0014](0014-a-names-identity-is-the-atom-it-quotes-to.md) | compare, key or look up a name | A name's identity is the atom it quotes to, however it is spelled | accepted |
+| [0015](0015-written-text-is-spelled-as-mix-format-writes-it.md) | write or show a name | Text the IDE writes is spelled as `mix format` writes it; text it shows uses the raw name | accepted |
+| [0016](0016-release-differences-are-language-feature-windows.md) | handle something that differs between Elixir or OTP releases | Release differences are language-feature windows, and each file is read at its module's release | accepted |
+| [0017](0017-unknown-is-named-and-only-suggestions-use-uncertain-answers.md) | handle an answer the plugin can't be sure of | What the plugin can't know is a named unknown; suggesting features may use an uncertain answer, precise features never do | accepted |
+| [0018](0018-structure-enforces-a-rule-not-an-allow-list.md) | enforce a rule in code | Structure enforces a rule, not an allow list | accepted |
+| [0019](0019-no-slow-work-under-a-lock-or-on-a-gesture.md) | do I/O, take a lock or add work to a gesture | No slow work under a lock or on a user's gesture | accepted |
+| [0020](0020-oldest-platform-and-internal-apis-under-the-ceiling.md) | use a platform API | The plugin builds against its oldest supported platform, and uses an internal platform API only under the agreed ceiling, each behind one helper | accepted |
+| [0021](0021-rename-never-breaks-code.md) | change rename or Find Usages | Rename never breaks code: it rewrites what keeps every call working, or refuses and says why | accepted |
+| [0022](0022-module-copy-decided-once-by-purpose.md) | choose which copy of a module answers | Which copy of a module answers is decided once, by purpose, and a `.beam` and its source read the same | accepted |
+| [0023](0023-a-declaration-is-never-marked-as-a-use.md) | add or change navigation for a kind of name | A declaration is never marked as a use, and each navigable kind uses the platform's Symbol API | accepted |
+| [0024](0024-an-sdk-model-is-identified-by-its-source.md) | touch how an SDK Model is identified or a Source's version read | An SDK Model is identified by its SDK Source's home, with versions read from the Source's own files, on the project's own machine | accepted |
+| [0025](0025-dependency-library-named-for-the-project-that-builds-it.md) | change how dependency libraries are named | A Mix dependency's library is named for the Mix project that builds it | accepted |
+| [0026](0026-experimental-work-ships-behind-its-own-setting.md) | deliver risky or experimental work | Experimental work ships behind its own setting, off by default when its failure could break what users rely on | accepted |
+| [0027](0027-tool-managers-are-opt-in.md) | touch tool managers | A project uses at most one tool manager, chosen by the user, and adopting its environment is a second opt-in | accepted |
+| [0028](0028-no-project-process-in-an-untrusted-project.md) | start a process | The plugin starts no process the project can change in a project the platform doesn't trust | accepted |
