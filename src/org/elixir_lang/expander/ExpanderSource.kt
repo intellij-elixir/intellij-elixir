@@ -1833,8 +1833,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         private val indexedByName = Key.create<CachedValue<ConcurrentHashMap<String, List<Defined>>>>(
             "org.elixir_lang.expander.ExpanderSource.indexed",
         )
-
-        private const val KERNEL = "Elixir.Kernel"
     }
 
     /**
