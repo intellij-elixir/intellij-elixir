@@ -339,7 +339,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
                 top.children.map { "  ${it.node.elementType} <${normalized(it.text)}>" }
         }
 
-        CodeFoldingManager.getInstance(project).buildInitialFoldings(myFixture.editor)
+        CodeFoldingManager.getInstance(project).updateFoldRegions(myFixture.editor)
 
         val document = myFixture.editor.document
         val folds = myFixture.editor.foldingModel.allFoldRegions.sortedBy { it.startOffset }.map {
