@@ -65,6 +65,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.POST_MODULE_LOCAL_CH
 import org.elixir_lang.language_level.ElixirLanguageFeature.QUOTE_IMPORTS_EVERY_ARITY
 import org.elixir_lang.language_level.ElixirLanguageFeature.QUOTE_KEEPS_IMPORTS_META
 import org.elixir_lang.language_level.ElixirLanguageFeature.READ_FILE_TAKES_OPTIONS
+import org.elixir_lang.language_level.ElixirLanguageFeature.RE_IMPORTS_EXPORTED_PATTERNS
 import org.elixir_lang.language_level.ElixirLanguageFeature.REGEX_ESCAPED_IN_FIXED_FIELD_ORDER
 import org.elixir_lang.language_level.ElixirLanguageFeature.RESCUE_CALL_EXPANDED_AS_MACRO
 import org.elixir_lang.language_level.ElixirLanguageFeature.RESCUED_ERROR_MESSAGE_FROM_ERROR_INFO
@@ -685,10 +686,69 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             legLevel(otp = "24.3.4.6"),
         )
 
+    // The texts of the `native:` rows pinned DECLINED.
+
+    fun testAReCompileOfAnAtomDeclines() = assertDeclines(":re.compile(:a, [])", "re:compile/2 of a in re:compile(a,[])")
+
+    fun testAReCompileOfACodePointPastAByteDeclines() = assertDeclines(":re.compile(${charlist("😀")}, [])", "re:compile/2 of [128512] in re:compile([128512],[])")
+
+    fun testAReCompileOfAListHoldingABinaryNotUtf8Declines() = assertDeclines(":re.compile([<<255>>], [:unicode])", "re:compile/2 of [#Bin<1>] in re:compile([#Bin<1>],[unicode])")
+
+    fun testAReRunOfAnAtomDeclines() = assertDeclines(":re.run(:a, \"a\", [])", "re:run/3 of a in re:run(a,#Bin<1>,[])")
+
+    fun testAReRunOfAnIntegerPastAByteDeclines() = assertDeclines(":re.run([256], \"a\", [])", "re:run/3 of [256] in re:run([256],#Bin<1>,[])")
+
+    fun testAReRunOfABinaryNotUtf8Declines() = assertDeclines(":re.run([<<255>>], \"a\", [:unicode])", "re:run/3 of [#Bin<1>] in re:run([#Bin<1>],#Bin<1>,[unicode])")
+
+    fun testAReRunWithAPatternNotUtf8Declines() =
+        assertDeclines(":re.run(\"a\", [<<255>>], [:unicode])", "re:run/3 with the pattern [#Bin<1>] in re:run(#Bin<1>,[#Bin<1>],[unicode])")
+
+    fun testAReRunWithAPatternOfAnotherTagDeclines() = assertDeclines(
+            ":re.run(\"a\", {:other, 0, 0, 0, \"x\"}, [])",
+            "re:run/3 with the pattern {other,0,0,0,#Bin<1>} in re:run(#Bin<1>,{other,0,0,0,#Bin<1>},[])",
+        )
+
+    fun testAReRunWithAnExportedPatternDeclines() =
+        assertDeclines(
+            ":re.run(\"baa\", {:re_exported_pattern, \"h\", \"b\", \"o\", []}, [])",
+            "re:run/3 with the pattern {re_exported_pattern,#Bin<1>,#Bin<1>,#Bin<1>,[]} in " +
+                "re:run(#Bin<3>,{re_exported_pattern,#Bin<1>,#Bin<1>,#Bin<1>,[]},[])",
+        )
+
+    fun testASystemInfoOfAnotherItemDeclines() = assertDeclines(":erlang.system_info(:wordsize)", "erlang:system_info/1 of wordsize in erlang:system_info(wordsize)")
+
+    fun testAReImportOfAnotherTagDeclines() =
+        assertDeclines(
+            ":re.import({:re_pattern, 0, 0, 0, \"x\"})",
+            "re:import/1 of {re_pattern,0,0,0,#Bin<1>} in re:import({re_pattern,0,0,0,#Bin<1>})",
+            legLevel(otp = "28.1"),
+        )
+
     fun testAnIsRecord1BeforeOtp29Declines() = assertDeclines(
             ":erlang.is_record(%{a: 1})",
             "erlang:is_record/1 before OTP 29 in erlang:is_record(#{a => 1})",
             legLevel(otp = "28.4"),
+        )
+
+    /**
+     * A `re_pattern` the run builds is taken unread, as `re:run/3` of a compiled pattern is, so ERTS may raise on it,
+     * and the `try`'s value isn't known.
+     */
+    fun testAReRunOfAPatternTheRunBuildsMayRaise() =
+        assertDeclines(
+            "try do\n      _ = :re.run(\"a\", {:re_pattern, 0, 0, 0, \"x\"}, [])\n      :ok\n    rescue\n      _ -> :raised\n    end",
+            "the result isn't quoted or is too large to copy in 'Elixir.M':m()",
+        )
+
+    /**
+     * From OTP 28.1 a `re_exported_pattern` the run builds is taken unread by `re:import/1`, so ERTS may raise on it,
+     * and the `try`'s value isn't known.
+     */
+    fun testAReImportOfAnExportedPatternTheRunBuildsMayRaise() =
+        assertDeclines(
+            "try do\n      _ = :re.import({:re_exported_pattern, \"h\", \"b\", \"o\", []})\n      :ok\n    rescue\n      _ -> :raised\n    end",
+            "the result isn't quoted or is too large to copy in 'Elixir.M':m()",
+            legLevel(otp = "28.1"),
         )
 
     /** A macro's 200 `if`s over a value not known take 400 arms, more than a run takes. */
@@ -6343,6 +6403,134 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 pins = DECLINED_BEFORE_4_MBIT,
             ),
             macro("native:binary-to-integer-inner-sign", "defmacro m, do: :erlang.binary_to_integer(\"${"1".repeat(10)}+${"1".repeat(49)}\")", pins = DECLINED),
+            // `re` gives a value not known for arguments of the types it takes, as no regex is matched, and declines on others.
+            macro("native:re-compile-unknown", "defmacro m, do: (_ = :re.compile(\"a+\", []); :ok)"),
+            macro("native:re-compile-iolist", "defmacro m, do: (_ = :re.compile([?a, \"+\" | \"b\"], [:caseless]); :ok)"),
+            macro("native:re-compile-unicode-charlist", "defmacro m, do: (_ = :re.compile(${charlist("é😀")}, [:unicode]); :ok)"),
+            macro("native:re-compile-not-iodata", "defmacro m, do: :re.compile(:a, [])", pins = DECLINED),
+            macro("native:re-compile-not-byte", "defmacro m, do: :re.compile(${charlist("😀")}, [])", pins = DECLINED),
+            macro("native:re-compile-options-not-a-list", "defmacro m, do: :re.compile(\"a\", :caseless)"),
+            macro("native:re-run-unknown", "defmacro m, do: ({:ok, re} = :re.compile(\"a+\", []); _ = :re.run(\"baa\", re, []); :ok)"),
+            macro("native:re-run-text-pattern", "defmacro m, do: (_ = :re.run([\"b\", ?a], \"a+\"); :ok)"),
+            macro("native:re-run-charlist", "defmacro m, do: (_ = :re.run(${charlist("aé😀")}, \"é\", [:unicode]); :ok)"),
+            macro("native:re-run-not-iodata", "defmacro m, do: :re.run(:a, \"a\", [])", pins = DECLINED),
+            macro("native:re-run-past-a-byte", "defmacro m, do: :re.run([256], \"a\", [])", pins = DECLINED),
+            macro("native:re-run-not-utf8", "defmacro m, do: :re.run([<<255>>], \"a\", [:unicode])", pins = DECLINED),
+            macro("native:re-run-pattern-not-utf8", "defmacro m, do: :re.run(\"a\", <<255>>, [:unicode])", pins = DECLINED),
+            // A binary pattern of any bytes compiles or gives an error tuple, as in `re:compile/2`.
+            macro("native:re-run-binary-pattern-not-utf8-reported", "defmacro m, do: (_ = :re.run(\"a\", <<255>>, [:unicode, :report_errors]); :ok)"),
+            // So does a binary pattern whose bytes aren't known.
+            macro("native:re-run-binary-pattern-not-known", "defmacro m, do: (_ = :re.run(\"a\", inspect(1), [:report_errors]); :ok)"),
+            macro("native:re-run-binary-pattern-not-known-unicode", "defmacro m, do: (_ = :re.run(\"a\", inspect(1), [:unicode, :report_errors]); :ok)"),
+            macro("native:re-compile-binary-not-known", "defmacro m, do: (_ = :re.compile(inspect(1), []); :ok)"),
+            macro("native:re-compile-binary-not-known-unicode", "defmacro m, do: (_ = :re.compile(inspect(1), [:unicode]); :ok)"),
+            macro("native:re-run-iolist-pattern-not-utf8-reported", "defmacro m, do: :re.run(\"a\", [<<255>>], [:unicode, :report_errors])", pins = DECLINED),
+            macro("native:re-compile-not-utf8", "defmacro m, do: :re.compile([<<255>>], [:unicode])", pins = DECLINED),
+            macro("native:re-run-exported-pattern", "defmacro m, do: :re.run(\"baa\", {:re_exported_pattern, \"h\", \"b\", \"o\", []}, [])", pins = DECLINED),
+            macro("native:re-run-not-a-pattern", "defmacro m, do: :re.run(\"a\", {:other, 0, 0, 0, \"x\"}, [])", pins = DECLINED),
+            macro("native:re-run-options-not-a-list", "defmacro m, do: :re.run(\"a\", \"a\", :global)"),
+            macro("native:re-run-options-improper", "defmacro m, do: :re.run(\"a\", \"a\", [:global | :bogus])"),
+            // Options that aren't a list, or a tail that isn't `[]`, raise `badarg` whatever value not known they hold, as does
+            // an option that is a binary.
+            macro("native:re-run-options-tuple-not-known", "defmacro m, do: :re.run(\"a\", \"a\", {if(inspect(1) == \"1\", do: :global, else: :bogus)})"),
+            macro("native:re-run-options-tail-holds-not-known", "defmacro m, do: :re.run(\"a\", \"a\", [:global | {if(inspect(1) == \"1\", do: :a, else: :b)}])"),
+            macro("native:re-run-options-tail-binary-not-known", "defmacro m, do: :re.run(\"a\", \"a\", [:global | inspect(1)])"),
+            macro("native:re-run-option-binary-not-known", "defmacro m, do: :re.run(\"a\", \"a\", [inspect(1)])"),
+            // `build_capture` refuses a capture spec whose values it can't read once the pattern compiles.
+            macro("native:re-run-capture-values", "defmacro m, do: :re.run(\"a\", \"a\", [{:capture, :bogus}])"),
+            macro("native:re-run-capture-negative", "defmacro m, do: :re.run(\"a\", \"a\", [{:capture, [-1]}])"),
+            macro("native:re-run-capture-nil", "defmacro m, do: :re.run(\"a\", \"a\", [{:capture, [[]]}])"),
+            macro("native:re-run-capture-improper", "defmacro m, do: :re.run(\"a\", \"a\", [{:capture, [0 | 1]}])"),
+            macro("native:re-run-capture-names", "defmacro m, do: (_ = :re.run(\"a\", \"(?<n>a)\", [{:capture, [0, :n, \"n\", [?n]], :list}]); :ok)"),
+            // It reads the last capture spec given, wherever an earlier one is the same.
+            macro("native:re-run-capture-repeated-last", "defmacro m, do: (_ = :re.run(\"a\", \"a\", [{:capture, :all}, {:capture, :bogus}, {:capture, :all}]); :ok)"),
+            macro("native:re-run-capture-repeated-bad", "defmacro m, do: :re.run(\"a\", \"a\", [{:capture, :bogus}, {:capture, :all}, {:capture, :bogus}])"),
+            // A text pattern given `report_errors` may not compile. A type `re` doesn't read gives a value not known, unless it
+            // raised: `global`, `unicode` and the arguments' types say which spec's type is read and whether it raises.
+            macro("native:re-run-capture-reported", "defmacro m, do: (_ = :re.run(\"a\", \"(\", [:report_errors, {:capture, :bogus}]); :ok)"),
+            macro("native:re-run-capture-type", "defmacro m, do: :re.run(\"a\", \"a\", [{:capture, :all, :bogus}])", pins = DECLINED),
+            macro("native:re-run-capture-global-type", "defmacro m, do: (_ = :re.run(\"a\", \"b\", [:global, {:capture, :all, :bogus}]); :ok)"),
+            macro(
+                "native:re-run-capture-global-earlier-type",
+                "defmacro m, do: (try do _ = :re.run(\"a\", \"a\", [:global, {:capture, :all, :bogus}, {:capture, :all}]); :ok rescue _ -> :raised end)",
+                pins = DECLINED,
+            ),
+            macro("native:re-run-capture-unicode-text-type", "defmacro m, do: (_ = :re.run(~c\"a\", \"a\", [:unicode, {:capture, :all, :bogus}]); :ok)"),
+            // `parse_options` reads only its options; `re:compile/2` takes no exec option, and `re:run/3` no `export`.
+            macro("native:re-compile-unread-option", "defmacro m, do: :re.compile(\"a\", [:bogus])"),
+            macro("native:re-run-unread-option", "defmacro m, do: :re.run(\"a\", \"a\", [:bogus])"),
+            macro("native:re-compile-unread-newline", "defmacro m, do: :re.compile(\"a\", [{:newline, :bogus}])"),
+            macro("native:re-run-negative-offset", "defmacro m, do: :re.run(\"a\", \"a\", [{:offset, -1}])"),
+            macro("native:re-compile-exec-option", "defmacro m, do: :re.compile(\"a\", [:global])"),
+            macro("native:re-compile-capture-option", "defmacro m, do: :re.compile(\"a\", [{:capture, :all}])"),
+            // `parse_options` reads an option by its key and arity, and refuses a run-only one in `re:compile/2` whatever its
+            // value, so a value not known leaves it refused; a value it reads may still refuse the option.
+            macro("native:re-compile-capture-option-not-known", "defmacro m, do: :re.compile(\"a\", [{:capture, if(inspect(1) == \"1\", do: :all, else: :first)}])"),
+            macro("native:re-compile-offset-option-not-known", "defmacro m, do: :re.compile(\"a\", [{:offset, if(inspect(1) == \"1\", do: 0, else: 1)}])"),
+            macro("native:re-compile-unread-option-not-known", "defmacro m, do: :re.compile(\"a\", [{:bogus, if(inspect(1) == \"1\", do: 1, else: 2)}])"),
+            macro("native:re-run-unread-option-not-known", "defmacro m, do: :re.run(\"a\", \"a\", [{:bogus, if(inspect(1) == \"1\", do: 1, else: 2)}])"),
+            macro("native:re-run-capture-arity-not-known", "defmacro m, do: :re.run(\"a\", \"a\", [{:capture, :all, :list, if(inspect(1) == \"1\", do: 1, else: 2)}])"),
+            macro("native:re-compile-newline-not-known", "defmacro m, do: (_ = :re.compile(\"a\", [{:newline, if(inspect(1) == \"1\", do: :lf, else: :cr)}]); :ok)"),
+            macro("native:re-compile-option-key-not-known", "defmacro m, do: (_ = :re.compile(\"a\", [{if(inspect(1) == \"1\", do: :newline, else: :bogus), :lf}]); :ok)"),
+            macro("native:re-run-export", "defmacro m, do: :re.run(\"a\", \"a\", [:export])"),
+            macro("native:re-compile-export", "defmacro m, do: (_ = :re.compile(\"a\", [:export]); :ok)"),
+            macro("native:re-compile-newline-nul", "defmacro m, do: (_ = :re.compile(\"a\", [{:newline, :nul}]); :ok)"),
+            macro(
+                "native:re-compile-either-options",
+                "defmacro m, do: (_ = :re.compile(\"a\", [:anchored, :bsr_unicode, {:newline, :lf}, :caseless]); :ok)",
+            ),
+            macro(
+                "native:re-run-exec-options",
+                "defmacro m, do: (_ = :re.run(\"a\", \"a\", [:global, {:capture, :all, :binary}, {:offset, 0}, :notempty]); :ok)",
+            ),
+            // An option `parse_options` doesn't read, or one the call refuses whatever the others are, raises beside one
+            // not known.
+            macro(
+                "native:re-compile-option-not-known-then-unread",
+                "defmacro m, do: :re.compile(\"a\", [if(inspect(1) == \"1\", do: :caseless, else: :bogus), :global])",
+            ),
+            macro(
+                "native:re-run-option-not-known-then-unread",
+                "defmacro m, do: :re.run(\"a\", \"a\", [if(inspect(1) == \"1\", do: :global, else: :bogus), :bogus])",
+            ),
+            macro(
+                "native:re-run-option-not-known-then-export",
+                "defmacro m, do: :re.run(\"a\", \"a\", [if(inspect(1) == \"1\", do: :global, else: :bogus), :export])",
+            ),
+            macro(
+                "native:re-run-compiled-option-not-known-then-caseless",
+                "defmacro m, do: :re.run(\"a\", {:re_pattern, 0, 0, 0, \"x\"}, [if(inspect(1) == \"1\", do: :global, else: :bogus), :caseless])",
+            ),
+            macro(
+                "native:re-compile-option-not-known",
+                "defmacro m, do: (_ = :re.compile(\"a\", [if(inspect(1) == \"1\", do: :caseless, else: :bogus)]); :ok)",
+            ),
+            // A compiled pattern given an option that compiles one raises `badarg`, as ERTS checks options before the pattern.
+            macro("native:re-run-compiled-unicode", "defmacro m, do: :re.run(\"a\", {:re_pattern, 0, 0, 0, \"x\"}, [:unicode])"),
+            macro("native:re-run-compiled-caseless", "defmacro m, do: :re.run(\"a\", {:re_pattern, 0, 0, 0, \"x\"}, [:caseless])"),
+            // A text pattern may not compile, which raises `badarg` unless `report_errors` makes it an error tuple.
+            macro("native:re-run-text-pattern-in-try", "defmacro m, do: (try do: (_ = :re.run(\"a\", \"(\"); :ok), rescue: (_ -> :raised))", pins = DECLINED),
+            macro("native:re-run-text-pattern-in-try-2", "defmacro m, do: (try do: (_ = :re.run(\"a\", \"(\", []); :ok), rescue: (_ -> :raised))", pins = DECLINED),
+            // `report_errors` makes a pattern that doesn't compile an error tuple, but an offset inside a character still raises.
+            macro(
+                "native:re-run-offset-in-a-character-reported-in-try",
+                "defmacro m, do: (try do: (_ = :re.run(\"é\", \"a\", [:unicode, {:offset, 1}, :report_errors]); :ok), rescue: (_ -> :raised))",
+                pins = DECLINED,
+            ),
+            // A character split between two binaries of iodata is one character, as ERTS joins them first.
+            macro("native:re-run-split-character", "defmacro m, do: (_ = :re.run([<<0xC3>>, <<0xA9>>], \"é\", [:unicode]); :ok)"),
+            macro("native:re-compile-split-character", "defmacro m, do: (_ = :re.compile([<<0xC3>>, <<0xA9>>], [:unicode]); :ok)"),
+            macro("native:re-version", "defmacro m, do: (_ = :re.version(); :ok)"),
+            macro("native:system-info-endian", "defmacro m, do: (_ = :erlang.system_info(:endian); :ok)"),
+            macro("native:system-info-otp-release", "defmacro m, do: (_ = :erlang.system_info(:otp_release); :ok)"),
+            macro("native:system-info-other", "defmacro m, do: :erlang.system_info(:wordsize)", pins = DECLINED),
+            // `re:import/1` arrives in OTP 28.1 (`erlang/otp@efd5ef0c6c`); before, it is `undef`.
+            macro(
+                "native:re-import-unknown",
+                "defmacro m, do: ({:ok, re} = :re.compile(\"a+\", [:export]); _ = :re.import(re); :ok)",
+                legs = RE_IMPORTS_EXPORTED_PATTERNS::isSufficient,
+            ),
+            macro("native:re-import-wrong-shape", "defmacro m, do: :re.import({:re_pattern, 0, 0, 0, \"x\"})", pins = DECLINED),
             macro(
                 "pure:type-tests",
                 """

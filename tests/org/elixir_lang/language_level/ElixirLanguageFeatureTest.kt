@@ -406,6 +406,8 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             TERM_TO_BINARY_UTF8_ATOMS to ("26.0-rc1" to "26.0-rc2"),
             BINARY_COPY_CHECKS_WHOLE_BYTES_FIRST to ("26.2.5.21" to "27.0-rc1"),
             READ_FILE_TAKES_OPTIONS to ("26.2.5.21" to "27.0-rc1"),
+            RE_NEWLINE_NUL to ("27.3.4.9" to "28.0-rc1"),
+            RE_IMPORTS_EXPORTED_PATTERNS to ("28.0.4" to "28.1"),
             NEGATIVE_ZERO_IS_DISTINCT to ("26.2.5.21" to "27.0-rc1"),
             BINARY_PART_REJECTS_BITSTRINGS to ("26.2.5.21" to "27.0-rc1"),
             MAP_UPDATE_RAISES_WHERE_DISCARDED to ("25.3" to "25.3.1"),

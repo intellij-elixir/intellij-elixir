@@ -3077,6 +3077,21 @@ enum class ElixirLanguageFeature(
     READ_FILE_TAKES_OPTIONS(sinceOtp = "27.0-rc1"),
 
     /**
+     * `re:compile/2` and `re:run/3` take the option `{newline, nul}`. Before it, they raise `badarg` on it.
+     *
+     * `erlang/otp@f326983e5b` ("Add support for option {newline, nul}"), first released in OTP 28.0-rc1.
+     */
+    RE_NEWLINE_NUL(sinceOtp = "28.0-rc1"),
+
+    /**
+     * `re:import/1` makes a compiled pattern of a `re_exported_pattern`, which `re:compile/2`'s `export` option gives.
+     * Before it, there is no `re:import/1`.
+     *
+     * `erlang/otp@efd5ef0c6c` ("erts: Add re:import/1 and export option to re:compile"), first released in OTP 28.1.
+     */
+    RE_IMPORTS_EXPORTED_PATTERNS(sinceOtp = "28.1"),
+
+    /**
      * `Path.Wildcard` reads a file's info, which `filelib:wildcard/2` reads at a `..` after a part with a wildcard.
      * Before it, `Path.wildcard/2` there raises `undef`, as `Path.Wildcard.read_file_info/1` isn't defined.
      *
