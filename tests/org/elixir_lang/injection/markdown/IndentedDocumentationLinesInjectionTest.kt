@@ -19,9 +19,6 @@ import org.intellij.plugins.markdown.lang.MarkdownLanguage
  * interpolation evaluated to the empty string because the plugin's Markdown holds none.
  */
 class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
-    /** Each documentation heredoc's opening delimiter; it closes with its last three characters. */
-    private val opens = listOf("\"\"\"", "'''", "~S\"\"\"", "~s\"\"\"")
-
     // ---- Row 1: the decoded text ----
 
     fun testAnEmptyLineIsKept() = assertDecodedInEveryHost(listOf("  A", "", "  B"), 2) { "A\n\nB\n" }
@@ -71,7 +68,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     /** The first line of a decoded range loses its indentation as the lines after it do. */
     fun testAWholeRangeDecodesWithoutTheFirstLinesIndentation() {
-        configure(source(listOf("  ## Heading", "  body"), 2))
+        configure(documentationSource(listOf("  ## Heading", "  body"), 2))
         val heredoc = PsiTreeUtil.findChildOfType(myFixture.file, HeredocLiteral::class.java)!!
         val escaper = heredoc.createLiteralTextEscaper()
         val decoded = StringBuilder()
@@ -100,10 +97,10 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
         val withEmptyLine = listOf("  A paragraph.", "", "      iex> a = 1", "", "      iex> b = 2")
         val withWhitespaceLine = listOf("  A paragraph.", "", "      iex> a = 1", "  ", "      iex> b = 2")
 
-        configure(source(withEmptyLine, 2))
+        configure(documentationSource(withEmptyLine, 2))
         val emptyLineTexts = elixirTexts()
 
-        configure(source(withWhitespaceLine, 2), "whitespace.ex")
+        configure(documentationSource(withWhitespaceLine, 2), "whitespace.ex")
         val whitespaceLineTexts = elixirTexts()
 
         assertEquals("one Elixir injection", 1, emptyLineTexts.size)
@@ -112,7 +109,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     fun testAnOutdentedProseLineEndsTheCodeBlock() {
         configure(
-            source(listOf("  A paragraph.", "", "      iex> a = 1", "x", "", "      iex> b = 2"), 2)
+            documentationSource(listOf("  A paragraph.", "", "      iex> a = 1", "x", "", "      iex> b = 2"), 2)
         )
 
         assertEquals(
@@ -204,7 +201,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
         assertElixirTexts(listOf("* item", "", "      ** (RuntimeError) boom", "", "* next", "", "      x = 1"), 0, "x = 1\n")
 
     private fun assertSeparateElixirTexts(lines: List<String>, closeIndent: Int) {
-        configure(source(lines, closeIndent))
+        configure(documentationSource(lines, closeIndent))
 
         assertEquals(listOf("x = 1\n", "x\n"), elixirTexts())
     }
@@ -237,7 +234,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     /** [expected] is the Markdown's whole decoded text. */
     private fun assertListItemParagraphIsMarkdown(lines: List<String>, closeIndent: Int, expected: String) {
-        configure(source(lines, closeIndent))
+        configure(documentationSource(lines, closeIndent))
 
         val injected = enumeratedInjections()
 
@@ -247,7 +244,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     /** The Elixir injections of [lines] have [expected] as their texts, in order. */
     private fun assertElixirTexts(lines: List<String>, closeIndent: Int, vararg expected: String) {
-        configure(source(lines, closeIndent))
+        configure(documentationSource(lines, closeIndent))
 
         assertEquals(expected.toList(), elixirTexts())
     }
@@ -273,15 +270,9 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
         assertTypingWhitespaceKeepsTheInjectedDocumentWhole(listOf("      iex> a = 1", "<caret>", "  A paragraph."))
 
     private fun assertTypingWhitespaceKeepsTheInjectedDocumentWhole(lines: List<String>) =
-        assertTypingWhitespaceKeepsInjectedDocumentsWhole(source(lines, 2)) { markdownFiles() }
+        assertTypingWhitespaceKeepsInjectedDocumentsWhole(documentationSource(lines, 2)) { markdownFiles() }
 
     // ---- Helpers ----
-
-    /** [lines] as written between `@moduledoc <open>` and the closing delimiter at column [closeIndent]. */
-    private fun source(lines: List<String>, closeIndent: Int, open: String = opens[0]): String =
-        "defmodule Doc do\n  @moduledoc $open\n" +
-            lines.joinToString("") { "$it\n" } +
-            " ".repeat(closeIndent) + open.takeLast(3) + "\n\n  def f(x), do: 1\nend\n"
 
     /** A fresh file per [name]: configuring the same one again edits its document, and the injections follow the edit. */
     private fun configure(text: String, name: String = "doc.ex") {
@@ -298,8 +289,8 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
         injected.filter { it.language.isKindOf(ElixirLanguage) }.map(::unescapedText)
 
     private fun assertDecodedInEveryHost(lines: List<String>, closeIndent: Int, expected: (open: String) -> String) {
-        val problems = opens.mapNotNull { open ->
-            configure(source(lines, closeIndent, open))
+        val problems = DOCUMENTATION_OPENS.mapNotNull { open ->
+            configure(documentationSource(lines, closeIndent, open))
 
             val decoded = markdownFiles().map(::unescapedText)
             val expectedText = expected(open)
@@ -318,12 +309,10 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
      * compared without their trailing whitespace.
      */
     private fun assertAsInAColumnZeroHeredoc(lines: List<String>) {
-        fun padded(pad: String) = lines.map { if (it.isEmpty()) it else "$pad$it" }
-
-        configure(source(padded("  "), 2))
+        configure(documentationSource(indented(lines, 2), 2))
         val indented = elementsAndFolds()
 
-        configure(source(padded(""), 0))
+        configure(documentationSource(lines, 0))
         val reference = elementsAndFolds()
 
         assertEquals(reference.joinToString("\n"), indented.joinToString("\n"))
