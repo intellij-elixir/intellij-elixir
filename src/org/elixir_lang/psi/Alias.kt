@@ -151,6 +151,6 @@ object Alias {
         }
 
     /** The members of `Foo.{A, B.C}`, `A` and `B.C`. */
-    private fun members(module: QualifiedMultipleAliases): List<PsiElement>? =
+    internal fun members(module: QualifiedMultipleAliases): List<PsiElement>? =
         (module.unqualified() as? ElixirMultipleAliases)?.children?.stripAccessExpressions()
 }

@@ -2,7 +2,6 @@ package org.elixir_lang.expander
 
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
-import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
@@ -12,13 +11,13 @@ import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Alias
-import org.elixir_lang.psi.ElixirAccessExpression
-import org.elixir_lang.psi.ElixirMultipleAliases
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.QualifiedMultipleAliases
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.enclosingMultipleAliases
+import org.elixir_lang.psi.impl.stripAccessExpression
 
 /**
  * The aliases in lexical scope at a PSI element, read from the forms written before it as [aliasStore] classifies them,
@@ -128,12 +127,10 @@ internal object LexicalAliases {
 
     /** [name] as a member of a multi-alias; `null` for any other name. */
     private fun memberOf(name: PsiElement): Member? {
-        val members = PsiTreeUtil.skipParentsOfType(name, ElixirAccessExpression::class.java) as? ElixirMultipleAliases
-            ?: return null
-        val multi = PsiTreeUtil.skipParentsOfType(members, ElixirAccessExpression::class.java) as? QualifiedMultipleAliases
-            ?: return null
+        val multi = name.enclosingMultipleAliases() ?: return null
+        val members = Alias.members(multi) ?: return null
 
-        return Member(multi, members.children.indexOf(PsiTreeUtil.findPrevParent(members, name)))
+        return Member(multi, members.indexOf(name.stripAccessExpression()))
     }
 
     /**
