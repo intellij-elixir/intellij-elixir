@@ -4,10 +4,10 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.ImportMatch
+import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.utils.ElixirModulesUtil
@@ -101,15 +101,21 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
             }
         }
 
-        /** Whether [file]'s top level imports one of [modules], as written. */
+        /** Whether [file]'s top level imports one of [modules], as written, each member of `import Foo.{A, B}` included. */
         @RequiresReadLock
         private fun imports(file: PsiFile, modules: Collection<String>): Boolean =
             file.children.any { child ->
                 child is Call && child !is Qualified &&
-                    child.finalArguments()?.firstOrNull()?.let(::written).let { module ->
-                        module in modules && (child.functionName() == "import" || child.functionName() == "use" && module == MIX_CONFIG)
+                    when (child.functionName()) {
+                        "import" -> writtenNamedBy(child).any { it in modules }
+                        "use" -> MIX_CONFIG in modules && MIX_CONFIG in writtenNamedBy(child)
+                        else -> false
                     }
             }
+
+        /** Each module the directive [call] names, as [written] reads it. */
+        @RequiresReadLock
+        private fun writtenNamedBy(call: Call): List<String?> = Alias.moduleNamesIn(call).orEmpty().map(::written)
 
         private const val MIX_CONFIG = "Elixir.Mix.Config"
     }

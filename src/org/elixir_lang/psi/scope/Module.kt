@@ -118,12 +118,9 @@ abstract class Module : PsiScopeProcessor {
     private fun executeOnMultipleAliasChild(child: PsiElement, state: ResolveState): Boolean =
             when (child) {
                 is ElixirAccessExpression -> executeOnMultipleAliasChild(child, state)
-                is QualifiableAlias -> executeOnMultipleAliasChild(child, state)
+                is QualifiableAlias, is ElixirAtom -> executeOnMaybeAliasedName(child, Alias.memberName(child), state)
                 else -> true
             }
-
-    private fun executeOnMultipleAliasChild(element: QualifiableAlias, state: ResolveState): Boolean =
-            executeOnMaybeAliasedName(element, aliasedName(element), state)
 
     private fun executeOnMultipleAliasChildren(elements: Array<PsiElement>, state: ResolveState): Boolean {
         var keepProcessing = true

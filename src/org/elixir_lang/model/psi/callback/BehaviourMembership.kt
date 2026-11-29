@@ -5,6 +5,7 @@ import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
@@ -67,7 +68,7 @@ object BehaviourMembership {
         calls
             .filter { Use.`is`(it) }
             .forEach { useCall ->
-                Use.modulars(useCall).filterIsInstance<Call>().forEach { used -> collectUseInjected(used, out, visited) }
+                Alias.modularsNamedBy(useCall).filterIsInstance<Call>().forEach { used -> collectUseInjected(used, out, visited) }
             }
     }
 

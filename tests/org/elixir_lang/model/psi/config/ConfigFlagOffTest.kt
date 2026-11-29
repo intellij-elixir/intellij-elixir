@@ -202,6 +202,18 @@ class ConfigFlagOffTest : PlatformTestCase() {
         assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
     }
 
+    fun testATopLevelImportOfAGroupHoldingConfigSets() {
+        config("import Elixir.{Config}\n\nconfig :my_app, k: 1", import = false)
+
+        assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
+    fun testATopLevelUseOfAGroupHoldingMixConfigSets() {
+        config("use Mix.{Config}\n\nconfig :my_app, k: 1", import = false)
+
+        assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
     fun testAReadThroughAVariableIsNotARead() {
         lib("reader.ex", "defmodule MyApp.Reader do\n  def read do\n    mod = Application\n    mod.get_env(:my_app, :k)\n  end\nend\n")
 

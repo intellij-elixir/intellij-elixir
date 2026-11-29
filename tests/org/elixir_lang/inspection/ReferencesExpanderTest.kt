@@ -460,6 +460,28 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         assertEquals(listOf("Missing.f(): $UNRESOLVED"), reports(inQuote("alias Elixir.Missing\nMissing.f()")))
     }
 
+    /** `alias Foo.{:"Elixir.Other"}` aliases `Foo.Other` as `Other`, which gives `Missing` no name. */
+    fun testACallOnANameAnAtomMemberOfAGroupInAQuoteDoesNotNameIsReported() {
+        assertEquals(listOf("Missing.f(): $UNRESOLVED"), reports(inQuote("alias Foo.{:\"Elixir.Other\"}\nMissing.f()")))
+    }
+
+    /** An atom member's name is its own, `Other` for `:"Elixir.Other"`, whatever module the group's base is. */
+    fun testACallOnANameAnAtomMemberOfAGroupOfAnUnreadableBaseDoesNotNameIsReported() {
+        assertEquals(
+            listOf("Missing.f(): $UNRESOLVED"),
+            reports(inQuote("alias unquote(module).{A, :\"Elixir.Other\"}\nMissing.f()", parameters = "(module)"))
+        )
+    }
+
+    fun testACallOnANameAnAtomMemberOfAGroupOfAnUnreadableBaseNamesIsNotReported() {
+        assertEmpty(reports(inQuote("alias unquote(module).{:\"Elixir.Missing\"}\nMissing.f()", parameters = "(module)")))
+    }
+
+    /** `Tools.{:Missing}` joins the atom to the base as `Tools.{:"Elixir.Missing"}` does, so it names `Missing` too. */
+    fun testACallOnANameAnAtomMemberWithoutElixirOfAGroupOfAnUnreadableBaseNamesIsNotReported() {
+        assertEmpty(reports(inQuote("alias unquote(module).{:Missing}\nMissing.f()", parameters = "(module)")))
+    }
+
     /** An `import` without `as:` gives no name whatever its module, so one the `quote` can't read gives none either. */
     fun testACallOnANameAnImportOfAnUnreadableModuleInAQuoteNamesIsReported() {
         for (version in listOf("1.15.0", "1.16.0")) {

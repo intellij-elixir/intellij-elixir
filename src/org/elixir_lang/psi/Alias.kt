@@ -1,16 +1,21 @@
 package org.elixir_lang.psi
 
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Module.partial
+import org.elixir_lang.Module.split
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.ALIAS
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.keywordArgument
+import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.impl.stripAccessExpressions
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.reference.module.UnaliasedName
 
 object Alias {
@@ -96,15 +101,27 @@ object Alias {
     }
 
     /**
-     * Every short name an `alias` or `require` call introduces: [aliasNameIntroducedBy]'s one, or the last segment of
-     * each member of `Foo.{A, B.C}` (`A` and `C`), which that function leaves `null`. `null` when one can't be read, as
-     * with `alias unquote(module)` or a member that is no alias.
+     * Every short name an `alias` or `require` call introduces: [aliasNameIntroducedBy]'s one, or the [memberName] of
+     * each member of a group, which that function leaves `null`. `null` when one can't be read, as with
+     * `alias unquote(module)` or a member that is neither an alias nor an atom.
      */
     @RequiresReadLock
     fun aliasNamesIntroducedBy(aliasCall: Call): List<String>? =
         when (val module = firstArgument(aliasCall)) {
-            is QualifiedMultipleAliases -> members(module)?.map { aliasedName(it) ?: return null }
+            is QualifiedMultipleAliases -> members(module)?.map { memberName(it) ?: return null }
             else -> aliasNameIntroducedBy(aliasCall)?.let(::listOf)
+        }
+
+    /**
+     * The short name an `alias` of `Foo.{A, B.C, :"Elixir.D.E", :F}` gives the member [member]: `A`, `C`, `E` and `F`,
+     * the last segment of the member as `Module.concat/2` adds it, whatever module the group's base is
+     * (`elixir_expand.erl:614-628`); `null` for any other element.
+     */
+    @RequiresReadLock
+    fun memberName(member: PsiElement): String? =
+        when (member) {
+            is ElixirAtom -> quotedAtomValue(member)?.let(::partial)?.let(::split)?.last()
+            else -> aliasedName(member)
         }
 
     /**
@@ -125,6 +142,13 @@ object Alias {
     @RequiresReadLock
     fun modulesNamedBy(directive: Call): List<String> =
         moduleNamesIn(directive).orEmpty().map { name -> moduleName(name)?.name ?: name.text }
+
+    /** The `defmodule`, `defimpl` or `defprotocol` of each module [moduleNamesIn] gives for [directive]. */
+    @RequiresReadLock
+    fun modularsNamedBy(directive: Call): Set<PsiNamedElement> =
+        moduleNamesIn(directive).orEmpty().flatMapTo(LinkedHashSet()) { name ->
+            name.maybeModularNameToModulars(maxScope = directive.parent, useCall = null, incompleteCode = false)
+        }
 
     /** The members of `Foo.{A, B.C}`, `A` and `B.C`. */
     private fun members(module: QualifiedMultipleAliases): List<PsiElement>? =

@@ -8,11 +8,11 @@ import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.NamedElement
-import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Module.KERNEL_SPECIAL_FORMS
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
@@ -29,7 +29,7 @@ object Resolver : ResolveCache.PolyVariantResolver<Reference> {
 
         return when {
             enclosingQuote(call) == null -> ResolveResult.EMPTY_ARRAY
-            useCall != null -> Use.modulars(useCall).map(::PsiElementResolveResult).toTypedArray()
+            useCall != null -> Alias.modularsNamedBy(useCall).map(::PsiElementResolveResult).toTypedArray()
             else -> specialForms(call)
         }
     }

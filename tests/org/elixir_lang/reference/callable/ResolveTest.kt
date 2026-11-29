@@ -173,6 +173,64 @@ class ResolveTest : ExpanderSettingTestCase() {
         assertResolves<Callable>(DELEGATION, listOf("$DELEGATION (true)", "$TARGET (true)"))
     }
 
+    /** `import Tools.{Lib}` imports each member, so a call resolves to `Tools.Lib`'s function. */
+    fun testACallAfterAGroupedImportResolvesToTheMembersFunction() {
+        myFixture.addFileToProject("lib.ex", "defmodule Tools.Lib do\n  def helper, do: 1\nend\n")
+        myFixture.configureByText("use.ex", "defmodule U do\n  import Tools.{Lib}\n\n  def run, do: <caret>helper()\nend\n")
+
+        assertResolves<Callable>(HELPER, listOf("$HELPER (true)"))
+    }
+
+    /** `use Tools.{Lib}` uses each member, so a call its `__using__` imports resolves to `Tools.Lib`'s function. */
+    fun testACallAfterAGroupedUseResolvesToTheFunctionItsUsingImports() {
+        myFixture.addFileToProject(
+            "lib.ex",
+            "defmodule Tools.Lib do\n  def helper, do: 1\n\n  defmacro __using__(_) do\n    quote do\n      import Tools.Lib\n    end\n  end\nend\n"
+        )
+        myFixture.configureByText("use.ex", "defmodule U do\n  use Tools.{Lib}\n\n  def run, do: <caret>helper()\nend\n")
+
+        assertResolves<Callable>(HELPER, listOf("$HELPER (true)"))
+    }
+
+    /** `import Tools.{:"Elixir.Lib"}` imports `Tools.Lib`, the atom joined to its group's base, not `Lib`. */
+    fun testACallAfterAGroupedImportOfAnAtomResolvesToTheMembersFunction() {
+        addToolsLibAndLib()
+        myFixture.configureByText("use.ex", "defmodule U do\n  import Tools.{:\"Elixir.Lib\"}\n\n  def run, do: <caret>helper()\nend\n")
+
+        assertResolves<Callable>(HELPER, listOf("$HELPER (true)"))
+    }
+
+    /** `alias Tools.{:"Elixir.Lib"}` aliases `Tools.Lib` as `Lib`, so `Lib.helper()` is `Tools.Lib`'s. */
+    fun testACallThroughAGroupedAliasOfAnAtomResolvesToTheMembersFunction() {
+        addToolsLibAndLib()
+        myFixture.configureByText("use.ex", "defmodule U do\n  alias Tools.{:\"Elixir.Lib\"}\n\n  def run, do: Lib.<caret>helper()\nend\n")
+
+        assertResolves<Callable>(HELPER, listOf("$HELPER (true)"))
+    }
+
+    /** `alias Tools.{:Lib}` joins the atom as `Tools.{:"Elixir.Lib"}` does, aliasing `Tools.Lib` as `Lib`. */
+    fun testACallThroughAGroupedAliasOfAnAtomWithoutElixirResolvesToTheMembersFunction() {
+        addToolsLibAndLib()
+        myFixture.configureByText("use.ex", "defmodule U do\n  alias Tools.{:Lib}\n\n  def run, do: Lib.<caret>helper()\nend\n")
+
+        assertResolves<Callable>(HELPER, listOf("$HELPER (true)"))
+    }
+
+    /** The atom of `alias Tools.{:"Elixir.Lib"}` names `Tools.Lib`, so Go to Declaration goes there. */
+    fun testAnAtomInAGroupedAliasResolvesToTheMembersModule() {
+        addToolsLibAndLib()
+        myFixture.configureByText("use.ex", "defmodule U do\n  alias Tools.{<caret>:\"Elixir.Lib\"}\nend\n")
+
+        val resolved = readAction { myFixture.file.findReferenceAt(myFixture.caretOffset)?.resolve()?.let(::describe) }
+
+        assertEquals("lib.ex:1: defmodule Tools.Lib do", resolved)
+    }
+
+    private fun addToolsLibAndLib() {
+        myFixture.addFileToProject("lib.ex", "defmodule Tools.Lib do\n  def helper, do: 1\nend\n")
+        myFixture.addFileToProject("top.ex", "defmodule Lib do\n  def helper, do: 2\nend\n")
+    }
+
     /** A name a variable binds is the variable, so Quick Documentation documents nothing. */
     fun testABoundNameIsOnlyItsVariable() {
         myFixture.configureByText(
@@ -447,5 +505,6 @@ class ResolveTest : ExpanderSettingTestCase() {
         const val DELEGATION = "m.ex:2: defdelegate x(a), to: T"
         const val EMBED_TEMPLATE = "m.ex:4: Mix.Generator.embed_template(:page, \"Hi\")"
         const val TARGET = "t.ex:2: def x(a), do: a"
+        const val HELPER = "lib.ex:2: def helper, do: 1"
     }
 }

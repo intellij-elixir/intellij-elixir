@@ -12,8 +12,6 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.USE
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
-import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.scope.Recording
 import org.elixir_lang.psi.scope.reachedThroughInjection
 
@@ -44,7 +42,7 @@ object Use {
                 .putVisitedElement(useCall)
                 .let(reached)
 
-            outer@ for (modular in modulars(useCall)) {
+            outer@ for (modular in Alias.modularsNamedBy(useCall)) {
                 ProgressManager.checkCanceled()
                 val directDefiners = Using.definers(modular).toList()
 
@@ -102,19 +100,4 @@ object Use {
     @JvmStatic
     fun `is`(call: Call): Boolean =
         call.isCalling(KERNEL, USE, 1) || call.isCalling(KERNEL, USE, 2)
-
-    /**
-     * The modular that is used by `useCall`.
-     *
-     * @param useCall a [Call] where [is] is `true`.
-     * @return `defmodule`, `defimpl`, or `defprotocol` used by `useCall`.  It can be `null` if Alias passed to
-     *    `useCall` cannot be resolved.
-     */
-    @RequiresReadLock
-    fun modulars(useCall: Call): Set<PsiElement> =
-        useCall
-            .finalArguments()
-            ?.firstOrNull()
-            ?.maybeModularNameToModulars(maxScope = useCall.parent, useCall = null, incompleteCode = false)
-            ?: emptySet()
 }

@@ -109,8 +109,8 @@ private fun QualifiableAlias.isMultipleAliasesQualifier(): Boolean =
     (PsiTreeUtil.skipParentsOfType(this, ElixirAccessExpression::class.java) as? QualifiedMultipleAliases)
         ?.qualifier() === this
 
-/** The `Foo.{A, B}` whose braces this alias is written in, past access expressions. */
-private fun QualifiableAlias.enclosingMultipleAliases(): QualifiedMultipleAliases? =
+/** The `Foo.{A, B}` whose braces this element is written in, past access expressions. */
+internal fun PsiElement.enclosingMultipleAliases(): QualifiedMultipleAliases? =
     PsiTreeUtil.skipParentsOfType(this, ElixirAccessExpression::class.java)
         ?.takeIf { it is ElixirMultipleAliases }
         ?.let { PsiTreeUtil.skipParentsOfType(it, ElixirAccessExpression::class.java, ElixirMultipleAliases::class.java) }

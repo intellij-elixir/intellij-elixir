@@ -17,7 +17,8 @@ object UnaliasedName {
     fun unaliasedName(namedElement: PsiNamedElement): String? =
             when (namedElement) {
                 is QualifiableAlias -> unaliasedName(namedElement)
-                is ElixirAtom -> namedElement.indexName()
+                // a member of `Foo.{:"Elixir.A"}` names `Foo.A`
+                is ElixirAtom -> org.elixir_lang.psi.impl.moduleName(namedElement)?.name
                 is Call if __MODULE__.`is`(namedElement) -> moduleName(namedElement)
                 else -> namedElement.name
             }

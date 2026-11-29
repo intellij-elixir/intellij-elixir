@@ -330,7 +330,7 @@ object Using {
                 CallDefinitionClause.modularChildCalls(modular)
                     .filter { Use.`is`(it) }
                     .any { useCall ->
-                        Use.modulars(useCall).any { inner ->
+                        Alias.modularsNamedBy(useCall).any { inner ->
                             isCaseTemplate(inner, updatedState)
                         }
                     }
