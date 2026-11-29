@@ -331,6 +331,10 @@
 
 ### Bug Fixes
 
+- [#4900](https://github.com/intellij-elixir/intellij-elixir/pull/4900) [@sh41](https://github.com/sh41)
+  - **Editing an indented Markdown `@doc`, `@moduledoc` or `@typedoc` heredoc no longer logs an error, Enter there, and in a `"..."` documentation string, no longer indents the new line too far, a heading, list item or paragraph directly after a code line is no longer treated as code, an indented line is highlighted as Elixir just where Markdown reads it as an indented code block, so no longer one that continues a paragraph or sits in a fenced or HTML block, and in a list a tab-indented code line is highlighted as code while an empty nested item no longer is.** Refs [#4876](https://github.com/intellij-elixir/intellij-elixir/issues/4876).
+  - Documentation's Markdown no longer supports inline HTML, which is now plain text, nor Markdown's file drop, image gutter icon and intention, table and block-quote reformatting, code style settings or trailing-space stripping. Headings still fold. Backspace before a top-level list item now takes a second press to join it to the line above.
+
 - [#4869](https://github.com/intellij-elixir/intellij-elixir/pull/4869) [@sh41](https://github.com/sh41)
   - **The Markdown in an indented `@doc`, `@moduledoc` or `@typedoc` heredoc keeps its blank lines and its lines indented less than the closing `"""`, so two paragraphs stay two, a paragraph after a list is no longer part of its last item, and a list item's paragraph after a blank line stays Markdown in a heredoc closed at column 0 or after a blank line holding as many spaces as the closing `"""` is indented, and an example indented as code after a list item's blank line is Elixir code.** Fixes [#4866](https://github.com/intellij-elixir/intellij-elixir/issues/4866).
   - **Quick Documentation keeps a documentation heredoc line indented less than the closing `"""` whole.**
