@@ -23,8 +23,8 @@ internal const val DEBUG_PREFIX = "*DBG* "
 internal val LIST_START_PATTERN: Pattern = Pattern.compile("(?<indent>\\s*)(?<marker>[-*+]|\\d+\\.) \\S+.*\n")
 internal val INDENTED_PATTERN: Pattern = Pattern.compile("(?<indent>\\s*).*\n")
 
-/** One `addPlace` of Markdown: [prefix] and [suffix] are text that is not in the host at all. */
-internal class MarkdownPlace(val prefix: String, val rangeInHost: TextRange, val suffix: String)
+/** One `addPlace` of Markdown: [suffix] is text that is not in the host at all. */
+internal class MarkdownPlace(val rangeInHost: TextRange, val suffix: String)
 
 /**
  * How the Markdown in a documentation heredoc is injected: the [places] to register, and the host ranges
@@ -36,6 +36,9 @@ internal class MarkdownPlace(val prefix: String, val rangeInHost: TextRange, val
  * the neighbouring place as synthetic text instead of taking a place of their own, and why the runs between
  * code blocks are as long as they are - each place is a shred, and validating the injected document walks
  * every shred on nearly every access.
+ *
+ * The synthetic text is always a suffix, on an empty place at the body's start where no place precedes it: after
+ * an edit, the platform's reparse loses what the escaper drops at the start of a place that has a prefix.
  */
 internal class MarkdownInjection(val places: List<MarkdownPlace>, val contentRanges: List<TextRange>)
 
@@ -309,22 +312,26 @@ private fun computeMarkdownInjection(documentation: HeredocLiteral): MarkdownInj
     val places = mutableListOf<MarkdownPlace>()
     val contentRanges = mutableListOf<TextRange>()
     val pending = StringBuilder()
-    var runPrefix = ""
     var runStartOffset = -1
     var runEndOffset = -1
 
-    // A run with no part outside the interpolations adds no place, so its prefix passes on as `pending` does
-    fun closeRun() {
-        val parts = partsOutsideInterpolations(documentation, TextRange(runStartOffset, runEndOffset))
+    // Puts the pending text, which is not in the host, after the places so far
+    fun addPending() {
+        if (pending.isEmpty()) return
 
-        if (parts.isEmpty()) {
-            pending.insert(0, runPrefix)
-        } else {
-            parts.forEachIndexed { index, part -> places.add(MarkdownPlace(if (index == 0) runPrefix else "", part, "")) }
-        }
+        val last = places.removeLastOrNull()
+            ?: markdownRangeInHost(documentation)?.startOffset?.let { MarkdownPlace(TextRange(it, it), "") }
+            ?: return
+
+        places.add(MarkdownPlace(last.rangeInHost, last.suffix + pending))
+        pending.setLength(0)
+    }
+
+    fun closeRun() {
+        partsOutsideInterpolations(documentation, TextRange(runStartOffset, runEndOffset))
+            .forEach { places.add(MarkdownPlace(it, "")) }
 
         runStartOffset = -1
-        runPrefix = ""
     }
 
     for (classifiedLine in classifyLines(documentation)) {
@@ -344,8 +351,8 @@ private fun computeMarkdownInjection(documentation: HeredocLiteral): MarkdownInj
 
             if (runStartOffset < 0) {
                 runStartOffset = markdownOffsetRelativeToQuote
-                runPrefix = pending.toString()
-                pending.setLength(0)
+                // The code lines' text rides on the place before this run, as no place of its own
+                addPending()
             }
 
             runEndOffset = markdownOffsetRelativeToQuote + lineMarkdownTextLength
@@ -354,21 +361,8 @@ private fun computeMarkdownInjection(documentation: HeredocLiteral): MarkdownInj
 
     if (runStartOffset >= 0) closeRun()
 
-    if (pending.isNotEmpty()) {
-        if (places.isNotEmpty()) {
-            // Documentation ending in a code block: its indent has no following place to ride on
-            val last = places.removeAt(places.size - 1)
-
-            places.add(MarkdownPlace(last.prefix, last.rangeInHost, last.suffix + pending))
-        } else {
-            // Every line is a code line: no run ever opened for the pending indent to ride on as a
-            // prefix. Anchor one empty place at the body's start and let it carry that indent alone,
-            // the same role `pending` plays for the first real run when one exists.
-            markdownRangeInHost(documentation)?.startOffset?.let { start ->
-                places.add(MarkdownPlace(pending.toString(), TextRange(start, start), ""))
-            }
-        }
-    }
+    // Documentation ending in a code block, or of code lines only, still owes Markdown the block's indent
+    addPending()
 
     return MarkdownInjection(places, contentRanges)
 }

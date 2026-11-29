@@ -6,6 +6,7 @@ import com.intellij.psi.PsiLanguageInjectionHost
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.heex.HeexLanguage
+import org.elixir_lang.psi.HeredocLiteral
 import org.intellij.lang.regexp.RegExpLanguage
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
 import org.elixir_lang.eex.Language as EexLanguage
@@ -36,6 +37,25 @@ class OtherLanguageDocumentationInjectionTest : PlatformTestCase() {
             Case(heredoc(sigil = "~r"), RegExpLanguage.INSTANCE),
         )
     )
+
+    /** [Injector] asked alone, so that being registered after the sigil injector is not what answers. */
+    fun testTheMarkdownInjectorStartsNothingForAMappedDocumentationSigil() {
+        val failures = listOf("~H" to false, "~E" to false, "~L" to false, "~r" to false, "~S" to true, "~s" to true)
+            .mapNotNull { (sigil, markdown) ->
+                myFixture.configureByText("doc.ex", source(null, heredoc(sigil = sigil)))
+                val registrar = RecordingRegistrar()
+                Injector().getLanguagesToInject(
+                    registrar,
+                    PsiTreeUtil.findChildOfType(myFixture.file, HeredocLiteral::class.java)!!
+                )
+                val started = registrar.startInjectingLanguages
+                val expected = if (markdown) listOf<Language>(ElixirDocumentationMarkdownLanguage) else emptyList()
+
+                if (started == expected) null else "`$sigil` started $started"
+            }
+
+        assertEmpty(failures.joinToString("\n"), failures)
+    }
 
     fun testACommentInjectedTemplateStaysValidWhenTheDocIsInjected() {
         val source = source("eex", heredoc())

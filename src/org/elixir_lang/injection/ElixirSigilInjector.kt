@@ -39,6 +39,9 @@ internal fun languageForSigil(sigilName: String): Language? {
     }
 }
 
+/** The language the injector fills [host] with, or `null` where it is no sigil the injector fills. */
+internal fun sigilLanguage(host: PsiElement): Language? = (host as? Sigil)?.let { languageForSigil(it.sigilName()) }
+
 /**
  * Whether the platform gives a fragment of [language] a file with a single root, parsed from the text the escaper
  * decodes. The roots of a view provider that holds a file per language, as HEEx's, EEx's and Markdown's do, are parsed

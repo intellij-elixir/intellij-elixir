@@ -5,6 +5,7 @@ import com.intellij.openapi.application.ApplicationInfo
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.UsefulTestCase
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
 
 /** Whether the platform, and so its Markdown plugin, is 2026.3 or later. */
@@ -28,6 +29,23 @@ internal fun documentationSource(
 /** [lines] written at [indent], but for an empty one or one that is only the caret. */
 internal fun indented(lines: List<String>, indent: Int): List<String> =
     lines.map { if (it.replace("<caret>", "").isEmpty()) it else " ".repeat(indent) + it }
+
+/**
+ * Asserts that no documentation host, at closing indents 2 and 4 with each opener, has [problems]. [problems] is given
+ * the closing indent, the opener and a run number to name its file by.
+ */
+internal fun assertNoProblemsInEveryDocumentationHost(problems: (indent: Int, open: String, run: Int) -> List<String>) {
+    val all = mutableListOf<String>()
+    var run = 0
+
+    for (indent in listOf(2, 4)) {
+        for (open in DOCUMENTATION_OPENS) {
+            all += problems(indent, open, ++run).map { "closing indent $indent, $open: $it" }
+        }
+    }
+
+    UsefulTestCase.assertEmpty(all.joinToString("\n"), all)
+}
 
 /** The language id of each document the platform keeps injected in [file], with documentation's dialect as `Markdown`. */
 internal fun cachedInjectedLanguageIds(file: PsiFile): List<String> {

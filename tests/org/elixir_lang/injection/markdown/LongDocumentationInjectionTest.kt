@@ -138,23 +138,22 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
         assertEmpty("Host offsets that decrease as the decoded offset grows", decreases)
     }
 
-    fun testAGrownRangeKeepsTheTextBeforeItsStart() {
+    fun testAGrownRangeDecodesTheContentItCoversAndDropsTheRest() {
         val heredoc = moduleDocHeredoc()
-        val rangeInsideHost = markdownInjection(heredoc).second.last().rangeInsideHost
+        val places = markdownInjection(heredoc).second
+        val rangeInsideHost = places.last().rangeInsideHost
+        val previous = places[places.size - 2].rangeInsideHost
         val escaper = heredoc.createLiteralTextEscaper()
-        val own = StringBuilder()
-        val decoded = StringBuilder()
+        fun decode(range: TextRange): String = StringBuilder().also { assertTrue(escaper.decode(range, it)) }.toString()
 
         // The shred's marker is greedy at both ends, so text typed at the run's start widens the range a reparse decodes
-        val grown = TextRange(rangeInsideHost.startOffset - 4, rangeInsideHost.endOffset)
+        val codeLine = TextRange(heredoc.text.indexOf("      [2, 4]"), rangeInsideHost.endOffset)
 
-        assertTrue(escaper.decode(rangeInsideHost, own))
-        assertTrue(escaper.decode(grown, decoded))
-
+        assertEquals("a code line is no content", decode(rangeInsideHost), decode(codeLine))
         assertEquals(
-            "A grown range is the text typed at its start, then the place's own text",
-            TextRange(grown.startOffset, rangeInsideHost.startOffset).substring(heredoc.text) + own,
-            decoded.toString()
+            "content before the run is decoded",
+            decode(previous) + decode(rangeInsideHost),
+            decode(TextRange(previous.startOffset, rangeInsideHost.endOffset))
         )
     }
 

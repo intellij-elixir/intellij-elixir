@@ -4,8 +4,10 @@ import com.intellij.codeInsight.folding.CodeFoldingManager
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiFile
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.psi.HeredocLiteral
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
 
 /**
@@ -48,6 +50,17 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
     fun testAFormFeedAfterTheIndentationIsKept() = assertDecodedInEveryHost(listOf("  A", " \u000Cb", "  C"), 2) { "A\n\u000Cb\nC\n" }
 
     fun testContentPastThePrefixIsKept() = assertDecodedInEveryHost(listOf("  A", "   B"), 2) { "A\n B\n" }
+
+    /** The first line of a decoded range loses its indentation as the lines after it do. */
+    fun testAWholeRangeDecodesWithoutTheFirstLinesIndentation() {
+        configure(source(listOf("  ## Heading", "  body"), 2))
+        val heredoc = PsiTreeUtil.findChildOfType(myFixture.file, HeredocLiteral::class.java)!!
+        val escaper = heredoc.createLiteralTextEscaper()
+        val decoded = StringBuilder()
+
+        assertTrue(escaper.decode(escaper.relevantTextRange, decoded))
+        assertEquals("## Heading\nbody\n", decoded.toString())
+    }
 
     // ---- Row 2: what a user sees ----
 
@@ -229,6 +242,10 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
         assertTypingWhitespaceKeepsTheInjectedDocumentWhole(
             listOf("  A paragraph.", "", "      iex> a = 1", "<caret>x", "", "      iex> b = 2")
         )
+
+    // The code block leads, so no Markdown comes before the indent Markdown is owed for it
+    fun testTypingWhitespaceOnAnEmptyLineAfterALeadingCodeLine() =
+        assertTypingWhitespaceKeepsTheInjectedDocumentWhole(listOf("      iex> a = 1", "<caret>", "  A paragraph."))
 
     private fun assertTypingWhitespaceKeepsTheInjectedDocumentWhole(lines: List<String>) =
         assertTypingWhitespaceKeepsInjectedDocumentsWhole(source(lines, 2)) { markdownFiles() }

@@ -11,61 +11,102 @@ import org.elixir_lang.PlatformTestCase
  * and its tree is the one a fresh injection of the edited text gives.
  */
 class DocumentationMarkdownEditTest : PlatformTestCase() {
-    fun testEnterAtTheEndOfATextLine() = assertEditsAreClean("\n") { i -> listOf("${i}First paragraph.<caret>", "", "${i}Second.") }
+    /** [typed] typed at the caret of the heredoc's [lines], given its closing indent. */
+    private class Edit(val typed: String, val lines: (indent: String) -> List<String>) {
+        /** [typed] typed at the caret of [lines], each written at the closing indent. */
+        constructor(typed: String, vararg lines: String) : this(typed, { i -> indented(lines.toList(), i.length) })
+    }
 
-    fun testEnterOnABlankLine() = assertEditsAreClean("\n") { i -> listOf("${i}First paragraph.", "<caret>", "${i}Second.") }
+    private val enterAtTheEndOfATextLine = Edit("\n", "First paragraph.<caret>", "", "Second.")
+    private val enterOnABlankLine = Edit("\n", "First paragraph.", "<caret>", "Second.")
+    private val enterAtTheEndOfAListItem = Edit("\n", "* item<caret>", "", "Second.")
+    private val typingOnABlankLine = Edit("x", "First paragraph.", "<caret>", "Second.")
+    private val typingAtTheEndOfATextLine = Edit("x", "First paragraph.<caret>", "", "Second.")
+    private val typingAtTheEndOfTheLastTextLine = Edit("x", "First paragraph.", "", "Second.<caret>")
+    private val enterAtTheEndOfTheLastTextLine = Edit("\n", "First paragraph.", "", "Second.<caret>")
 
-    fun testEnterAtTheEndOfAListItem() = assertEditsAreClean("\n") { i -> listOf("${i}* item<caret>", "", "${i}Second.") }
+    // Typing at a line's start, which the platform widens a place over
+    private val typingAtTheStartOfTheFirstLine = Edit("x", "<caret>First paragraph.", "", "Second.")
+    private val typingASpaceAtTheStartOfTheFirstLine = Edit(" ", "<caret>First paragraph.", "", "Second.")
+    private val typingInTheIndentationOfTheFirstLine =
+        Edit("x") { i -> listOf("${caretInIndent(i)}First paragraph.", "", "${i}Second.") }
+    private val typingAtTheStartOfALaterLine = Edit("x", "First paragraph.", "", "<caret>Second.")
+    private val typingASpaceAtTheStartOfALaterLine = Edit(" ", "First paragraph.", "", "<caret>Second.")
+    private val typingInTheIndentationOfALaterLine =
+        Edit("x") { i -> listOf("${i}First paragraph.", "", "${caretInIndent(i)}Second.") }
 
-    fun testTypingOnABlankLine() = assertEditsAreClean("x") { i -> listOf("${i}First paragraph.", "<caret>", "${i}Second.") }
+    private val edits = listOf(
+        enterAtTheEndOfATextLine, enterOnABlankLine, enterAtTheEndOfAListItem, typingOnABlankLine,
+        typingAtTheEndOfATextLine, typingAtTheEndOfTheLastTextLine, enterAtTheEndOfTheLastTextLine,
+        typingAtTheStartOfTheFirstLine, typingASpaceAtTheStartOfTheFirstLine, typingInTheIndentationOfTheFirstLine,
+        typingAtTheStartOfALaterLine, typingASpaceAtTheStartOfALaterLine, typingInTheIndentationOfALaterLine
+    )
 
-    fun testTypingAtTheEndOfATextLine() =
-        assertEditsAreClean("x") { i -> listOf("${i}First paragraph.<caret>", "", "${i}Second.") }
+    fun testEnterAtTheEndOfATextLine() = assertEditsAreClean(enterAtTheEndOfATextLine)
 
-    fun testTypingAtTheEndOfTheLastTextLine() =
-        assertEditsAreClean("x") { i -> listOf("${i}First paragraph.", "", "${i}Second.<caret>") }
+    fun testEnterOnABlankLine() = assertEditsAreClean(enterOnABlankLine)
 
-    fun testEnterAtTheEndOfTheLastTextLine() =
-        assertEditsAreClean("\n") { i -> listOf("${i}First paragraph.", "", "${i}Second.<caret>") }
+    fun testEnterAtTheEndOfAListItem() = assertEditsAreClean(enterAtTheEndOfAListItem)
 
-    // ---- Typing at a line's start, which the platform widens a place over ----
+    fun testTypingOnABlankLine() = assertEditsAreClean(typingOnABlankLine)
 
-    fun testTypingAtTheStartOfTheFirstLine() = assertEditsAreClean("x") { i -> listOf("$i<caret>First paragraph.", "", "${i}Second.") }
+    fun testTypingAtTheEndOfATextLine() = assertEditsAreClean(typingAtTheEndOfATextLine)
 
-    fun testTypingASpaceAtTheStartOfTheFirstLine() =
-        assertEditsAreClean(" ") { i -> listOf("$i<caret>First paragraph.", "", "${i}Second.") }
+    fun testTypingAtTheEndOfTheLastTextLine() = assertEditsAreClean(typingAtTheEndOfTheLastTextLine)
+
+    fun testEnterAtTheEndOfTheLastTextLine() = assertEditsAreClean(enterAtTheEndOfTheLastTextLine)
+
+    fun testTypingAtTheStartOfTheFirstLine() = assertEditsAreClean(typingAtTheStartOfTheFirstLine)
+
+    fun testTypingASpaceAtTheStartOfTheFirstLine() = assertEditsAreClean(typingASpaceAtTheStartOfTheFirstLine)
 
     // The character lands before the fragment's first shred starts, so the platform builds the file anew
     fun testTypingInTheIndentationOfTheFirstLine() =
-        assertEditsAreClean("x", keepsFile = false) { i -> listOf("${caretInIndent(i)}First paragraph.", "", "${i}Second.") }
+        assertEditsAreClean(typingInTheIndentationOfTheFirstLine, keepsFile = false)
 
-    fun testTypingAtTheStartOfALaterLine() = assertEditsAreClean("x") { i -> listOf("${i}First paragraph.", "", "$i<caret>Second.") }
+    fun testTypingAtTheStartOfALaterLine() = assertEditsAreClean(typingAtTheStartOfALaterLine)
 
-    fun testTypingASpaceAtTheStartOfALaterLine() =
-        assertEditsAreClean(" ") { i -> listOf("${i}First paragraph.", "", "$i<caret>Second.") }
+    fun testTypingASpaceAtTheStartOfALaterLine() = assertEditsAreClean(typingASpaceAtTheStartOfALaterLine)
 
-    fun testTypingInTheIndentationOfALaterLine() =
-        assertEditsAreClean("x") { i -> listOf("${i}First paragraph.", "", "${caretInIndent(i)}Second.") }
+    fun testTypingInTheIndentationOfALaterLine() = assertEditsAreClean(typingInTheIndentationOfALaterLine)
+
+    // A documentation sigil mapped to a template language is that language's fragment. The platform reparses its
+    // several roots as for any such sigil, which can give another tree than a fresh injection's, or another file, so
+    // only the log is held
+
+    fun testEditingAHeexDocumentationSigil() = assertSigilEditsLogNothing("~H")
+
+    fun testEditingAnEexDocumentationSigil() = assertSigilEditsLogNothing("~E")
+
+    fun testEditingALiveEexDocumentationSigil() = assertSigilEditsLogNothing("~L")
 
     private fun caretInIndent(indent: String): String = indent.substring(1) + "<caret>" + indent.substring(0, 1)
 
-    /** [lines] of the heredoc, given its closing indent, with [typed] typed at the caret, for every opener. */
-    private fun assertEditsAreClean(typed: String, keepsFile: Boolean = true, lines: (indent: String) -> List<String>) {
-        val problems = mutableListOf<String>()
-        var run = 0
+    /** [edit] in documentation, for every closing indent and opener. */
+    private fun assertEditsAreClean(edit: Edit, keepsFile: Boolean = true) {
+        assertNoProblemsInEveryDocumentationHost { indent, open, run ->
+            editProblems(documentationSource(edit.lines(" ".repeat(indent)), indent, open), edit.typed, keepsFile, run)
+        }
+    }
 
-        for (indent in listOf(2, 4)) {
-            for (open in DOCUMENTATION_OPENS) {
-                run++
-                problems += editProblems(documentationSource(lines(" ".repeat(indent)), indent, open), typed, keepsFile, run)
-                    .map { "closing indent $indent, $open: $it" }
-            }
+    /** Every edit in `@doc` [sigil] at closing indent 2. */
+    private fun assertSigilEditsLogNothing(sigil: String) {
+        val problems = edits.flatMapIndexed { index, edit ->
+            val source = documentationSource(edit.lines("  "), 2, "$sigil\"\"\"", "@doc")
+
+            editProblems(source, edit.typed, true, index, loggedOnly = true).map { "edit $index: $it" }
         }
 
         assertEmpty(problems.joinToString("\n"), problems)
     }
 
-    private fun editProblems(source: String, typed: String, keepsFile: Boolean, run: Int): List<String> {
+    private fun editProblems(
+        source: String,
+        typed: String,
+        keepsFile: Boolean,
+        run: Int,
+        loggedOnly: Boolean = false
+    ): List<String> {
         myFixture.configureByText("edit$run.ex", source)
         val before = fragments(enumeratedInjections())
         if (before.isEmpty()) return listOf("there is no injected fragment before the edit")
@@ -84,8 +125,12 @@ class DocumentationMarkdownEditTest : PlatformTestCase() {
         myFixture.configureByText("fresh$run.ex", hostText)
         val fresh = trees(fragments(enumeratedInjections()))
 
+        val logged = (commitErrors + highlightErrors).firstOrNull()
+            ?.let { "logged ${it.message.lineSequence().first()}" }
+        if (loggedOnly) return listOfNotNull(logged)
+
         return listOfNotNull(
-            (commitErrors + highlightErrors).firstOrNull()?.let { "logged ${it.message.lineSequence().first()}" },
+            logged,
             "the injected file was not kept".takeUnless { kept },
             "the tree differs from a fresh injection's:\n$tree\nfresh:\n$fresh".takeUnless { tree == fresh }
         )
