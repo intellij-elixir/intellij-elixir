@@ -20,7 +20,8 @@ internal const val IEX_CONTINUATION_LENGTH = IEX_CONTINUATION.length
 internal const val EXCEPTION_PREFIX = "** ("
 internal const val DEBUG_PREFIX = "*DBG* "
 
-internal val LIST_START_PATTERN: Pattern = Pattern.compile("(?<indent>\\s*)(?<marker>[-*+]|\\d+\\.) \\S+.*\n")
+internal val LIST_START_PATTERN: Pattern =
+    Pattern.compile("(?<indent>\\s*)(?<marker>[-*+]|\\d+\\.)(?:(?<text> \\S+.*)|[ \\t]*)\n")
 internal val INDENTED_PATTERN: Pattern = Pattern.compile("(?<indent>\\s*).*\n")
 
 /** One `addPlace` of Markdown: [suffix] is text that is not in the host at all. */
@@ -177,6 +178,9 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
         while (items.isNotEmpty() && indent < items.last().contentIndent) items.removeLast()
     }
 
+    fun continuesList(indent: Int): Boolean =
+        items.isNotEmpty() && indent < items.last().contentIndent + CODE_BLOCK_INDENT_LENGTH
+
     for (line in documentation.heredocLineList) {
         val textStart = line.decodedTextStart(indentation)
 
@@ -195,13 +199,14 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
 
         val listStartMatcher = LIST_START_PATTERN.matcher(lineMarkdownText)
 
-        if (listStartMatcher.matches()) {
-            val indent = columns(listStartMatcher.group("indent"))
+        val listIndent = if (listStartMatcher.matches()) columns(listStartMatcher.group("indent")) else null
 
+        // A marker with nothing after it is an empty item of the open list, unless it is deep enough to be the item's code
+        if (listIndent != null && (listStartMatcher.group("text") != null || continuesList(listIndent))) {
             // A new item is nested in the items whose content it is indented to, and a sibling of the others
-            closeItemsPast(indent)
+            closeItemsPast(listIndent)
 
-            items.add(ListItem(indent, indent + listStartMatcher.group("marker").length + 1))
+            items.add(ListItem(listIndent, listIndent + listStartMatcher.group("marker").length + 1))
             inListCode = false
 
             wholeLine(LineKind.LIST_START, lineStart, markdownOffsetRelativeToQuote, lineMarkdownText)

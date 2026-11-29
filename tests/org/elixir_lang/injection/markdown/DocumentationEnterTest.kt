@@ -52,6 +52,16 @@ class DocumentationEnterTest : PlatformTestCase() {
         listOf("* item", "  * nested", "  * <caret>", "", "Second.")
     )
 
+    fun testEnterAfterAThirdLevelListItem() = assertMarkdownEnter(
+        listOf("* item", "  * nested", "    * deep<caret>", "", "Second."),
+        listOf("* item", "  * nested", "    * deep", "    * <caret>", "", "Second.")
+    )
+
+    fun testEnterAfterATabLedListItem() = assertMarkdownEnter(
+        listOf("* item", "\t* nested<caret>", "", "Second."),
+        listOf("* item", "\t* nested", "    * <caret>", "", "Second.")
+    )
+
     fun testEnterAfterAFirstListItemWithALeadingSpace() = assertMarkdownEnter(
         listOf("  * item<caret>", "", "Second."),
         listOf("  * item", "  * <caret>", "", "Second.")

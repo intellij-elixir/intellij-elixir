@@ -232,6 +232,23 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
     fun testALineAtAWideListItemsContentAfterABlankLineStaysMarkdown() =
         assertListItemParagraphIsMarkdown(listOf("100. a", "", "     b"), 0, "100. a\n\n     b\n")
 
+    fun testAnEmptyItemFourColumnsInIsMarkdown() =
+        assertListItemParagraphIsMarkdown(
+            listOf("* item", "  * nested", "    * deep", "    * "), 0, "* item\n  * nested\n    * deep\n    * \n"
+        )
+
+    fun testAnEmptyOrderedItemFourColumnsInIsMarkdownInAnIndentedHeredoc() =
+        assertListItemParagraphIsMarkdown(
+            listOf("  * item", "    * nested", "      1. one", "      2."), 2, "* item\n  * nested\n    1. one\n    2.\n"
+        )
+
+    /** A code block of the item's, and one outside a list, may hold a lone marker. */
+    fun testALoneMarkerInAListItemsCodeBlockIsItsCode() =
+        assertElixirTexts(listOf("* item", "", "      *"), 0, "*\n")
+
+    fun testALoneMarkerOutsideAListIsCode() =
+        assertElixirTexts(listOf("Text.", "", "    *"), 0, "*\n")
+
     /** [expected] is the Markdown's whole decoded text. */
     private fun assertListItemParagraphIsMarkdown(lines: List<String>, closeIndent: Int, expected: String) {
         configure(documentationSource(lines, closeIndent))
