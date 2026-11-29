@@ -98,14 +98,14 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
             assertTrue(escaper.decode(rangeInsideHost, decoded))
 
             // Collect every mismatch: asserting inside the loop would report only the first one
-            for (offsetInDecoded in 0 until decoded.length) {
+            for ((offsetInDecoded, char) in decoded.withIndex()) {
                 val offsetInHost = escaper.getOffsetInHost(offsetInDecoded, rangeInsideHost)
 
                 if (offsetInHost < 0 ||
                     offsetInHost >= hostText.length ||
-                    hostText[offsetInHost] != decoded[offsetInDecoded]
+                    hostText[offsetInHost] != char
                 ) {
-                    mismatches.add("$rangeInsideHost decoded[$offsetInDecoded] = '${decoded[offsetInDecoded]}' " +
+                    mismatches.add("$rangeInsideHost decoded[$offsetInDecoded] = '$char' " +
                             "maps to host offset $offsetInHost")
                 }
             }
