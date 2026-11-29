@@ -4,6 +4,7 @@ import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.heex.reference.HeexHostTestCase
+import org.elixir_lang.injection.markdown.functionHeredocSource
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.psi.SigilHeredocLiteral
@@ -102,21 +103,25 @@ class SigilHeredocIndentationInjectionTest : HeexHostTestCase() {
 
     fun testEnterInARegexKeepsTheHostIndent() = assertEnter("r", "    a+", "    b<caret>", newLine = "    ")
 
+    fun testEnterInAHeexTemplateClosedAtTwo() = assertEnter("H", "  <p>a</p><caret>", newLine = "  ", closing = 2)
+
+    fun testEnterInARegexClosedAtTwo() = assertEnter("r", "  a+<caret>", newLine = "  ", closing = 2)
+
     fun testEnterInATemplateWithADecodedEscapeLogsNoError() {
         ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.13.0"))
 
         assertEnter("H", "    <p>\\\"\"\"</p>", "    <b>x</b><caret>", newLine = "    ")
     }
 
-    private fun assertEnter(sigil: String, vararg lines: String, newLine: String) {
+    private fun assertEnter(sigil: String, vararg lines: String, newLine: String, closing: Int = 4) {
         val before = lines.toList()
-        myFixture.configureByText("enter.ex", source(sigil, before))
+        myFixture.configureByText("enter.ex", source(sigil, before, closing))
         myFixture.type("\n")
 
         val caretLine = before.indexOfFirst { it.contains("<caret>") }
         val expected = before.map { it.replace("<caret>", "") }.toMutableList().apply { add(caretLine + 1, newLine) }
 
-        assertEquals(source(sigil, expected), topLevelFile().text)
+        assertEquals(source(sigil, expected, closing), topLevelFile().text)
     }
 
     fun testReformattingATemplateLeavesItsLinesWhereTheyAre() =
@@ -150,8 +155,6 @@ class SigilHeredocIndentationInjectionTest : HeexHostTestCase() {
     private fun assertTypingKeepsTheInjectedDocumentWhole(sigil: String, lines: List<String>) =
         assertTypingWhitespaceKeepsInjectedDocumentsWhole(source(sigil, lines)) { enumeratedInjections() }
 
-    private fun source(sigil: String, lines: List<String>): String =
-        "defmodule T do\n  def f(assigns) do\n    ~$sigil\"\"\"\n" +
-            lines.joinToString("") { "$it\n" } +
-            "    \"\"\"\n  end\nend\n"
+    private fun source(sigil: String, lines: List<String>, closing: Int = 4): String =
+        functionHeredocSource("~$sigil", lines, closing, "(assigns)")
 }

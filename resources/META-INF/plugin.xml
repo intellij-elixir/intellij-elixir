@@ -95,6 +95,12 @@
                                       implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownFileViewProviderFactory"/>
         <lang.foldingBuilder language="ElixirDocumentationMarkdown"
                              implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownFoldingBuilder"/>
+        <!-- After Markdown's, whose fence indent this writes over -->
+        <enterHandlerDelegate implementation="org.elixir_lang.injection.markdown.DocumentationFenceEnterHandler"
+                              order="after MarkdownEnterHandler"/>
+        <!-- Before Markdown's list provider, which claims the dialect from 2026.3 -->
+        <lineIndentProvider implementation="org.elixir_lang.injection.markdown.DocumentationLineIndentProvider"
+                            order="first"/>
         <!--<lang.psiStructureViewFactory language="EEx" implementationClass="org.elixir_lang.eex.PsiStructureViewFactory"/>-->
 
         <!-- HEEx -->
