@@ -636,6 +636,18 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     fun testAConfigStaticDeclineHoldsNoModule() =
         assertDeclineHoldsNoModule("defmodule A do\n  :elixir_config.static(%{a: __MODULE__})\nend\n")
 
+    /** A macro's 200 `if`s over a value not known take 400 arms, more than a run takes. */
+    fun testTwoHundredIfsOverAValueNotKnownDecline() {
+        val code = "defmodule M do\n  defmacro m do\n    x = Process.whereis(:init)\n" +
+            "    for _ <- 1..200, do: if(x, do: 1, else: 2)\n    :ok\n  end\nend\n" +
+            "defmodule A do\n  require M\n  M.m()\nend\n"
+
+        assertEquals(
+            "more arms over values not known than a run takes in 'Elixir.M':m()",
+            lastModule(code).opaque.single().declined,
+        )
+    }
+
     /** A file whose module `A` passes `Callee.g/2` a closure that raises, which `g` runs as [body], under a `rescue`. */
     private fun raisingInto(body: String) =
         "defmodule Callee do\n  def g(m, f) do\n    try do\n      $body\n    rescue\n      _ -> :ok\n    end\n  end\nend\n" +

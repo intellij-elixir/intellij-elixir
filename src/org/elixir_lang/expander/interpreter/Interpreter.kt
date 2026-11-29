@@ -4283,7 +4283,7 @@ private val nesting = ThreadLocal.withInitial(::Nesting)
 private const val CALLERS = 0
 
 /** The arms that may not be taken, past which the next declines, as arms calling functions with arms double. */
-internal const val ARM_BUDGET = 4096
+internal const val ARM_BUDGET = 256
 
 /**
  * The combinations of what a call's or a clause's values may be that are tried ([Evaluation.overPossible],
