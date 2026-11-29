@@ -54,7 +54,7 @@ internal fun expandMultiAlias(call: ElixirAst.Call, state: ExState, env: Env, ru
     val directive = Directive.of((call.callee as ElixirAst.Literal.Atom).name)!!
     val arguments = call.arguments!!
     val multi = arguments.first() as ElixirAst.Call
-    val base = (multi.callee as ElixirAst.Call).arguments!!.first()
+    val base = dotArguments(multi.callee)!!.first()
     val opts = arguments.getOrNull(1)
 
     // `case Rest` has no clause for more arguments.
