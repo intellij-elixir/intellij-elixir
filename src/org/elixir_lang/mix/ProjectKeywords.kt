@@ -11,7 +11,6 @@ import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.lowering.content
 import org.elixir_lang.lowering.pieces
-import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.CallDefinitionClause.capabilities
 import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
@@ -201,22 +200,25 @@ object ProjectKeywords {
     private fun runsWhereWritten(call: Call): Boolean = call.parents(false).filterIsInstance<Call>().all(Module::isDefmodule)
 
     /**
-     * Whether [module] uses `Mix.Project`: [UsesMixProject.YES] at the first `use` that names it;
-     * [UsesMixProject.UNKNOWN] where a `use` before it names a module that can't be read, or where that `use` isn't
-     * [runsWhereWritten].
+     * Whether [module] uses `Mix.Project`: [UsesMixProject.YES] where a [runsWhereWritten] `use` names it, each member of
+     * `use Mix.{Project}` included, whatever the other `use`s name; else [UsesMixProject.UNKNOWN] where a `use` names a
+     * module that can't be read, or names it but isn't [runsWhereWritten].
      */
     @RequiresReadLock
     private fun usesMixProject(module: Call): UsesMixProject {
+        var unknown = false
+
         for (use in modularChildCalls(module).asSequence().filter(Use::`is`)) {
             ProgressManager.checkCanceled()
 
-            when (Alias.firstArgument(use)?.let(LexicalAliases::moduleNamedBy)) {
-                null -> return UsesMixProject.UNKNOWN
-                MIX_PROJECT -> return if (runsWhereWritten(use)) UsesMixProject.YES else UsesMixProject.UNKNOWN
+            when (LexicalAliases.namesModule(use) { it == MIX_PROJECT }) {
+                true -> if (runsWhereWritten(use)) return UsesMixProject.YES else unknown = true
+                null -> unknown = true
+                false -> Unit
             }
         }
 
-        return UsesMixProject.NO
+        return if (unknown) UsesMixProject.UNKNOWN else UsesMixProject.NO
     }
 
     /** Whether [call] defines `project/0`. */

@@ -36,6 +36,27 @@ internal object LexicalAliases {
     fun moduleNamedBy(name: PsiElement): String? = named(name)?.takeIf(Named::known)?.module
 
     /**
+     * Whether [directive] names a module [isModule] holds for, each member of its group included, each read as
+     * [moduleNamedBy] reads it: `true` where one does, else `null` where a name, or the directive's names, can't be
+     * read, else `false`.
+     */
+    @RequiresReadLock
+    fun namesModule(directive: Call, isModule: (String) -> Boolean): Boolean? {
+        var unknown = false
+
+        for (name in Alias.moduleNamesIn(directive) ?: return null) {
+            ProgressManager.checkCanceled()
+
+            when (val module = moduleNamedBy(name)) {
+                null -> unknown = true
+                else -> if (isModule(module)) return true
+            }
+        }
+
+        return if (unknown) null else false
+    }
+
+    /**
      * The module [name], an alias, an atom or a member of a multi-alias, names through the aliases in scope at it, read
      * as [at] folds them where a form before it isn't known, and `__MODULE__` as the module around it; `null` where it
      * names none, a member whose group can't be read included. A name rooted at `Elixir.`, or an atom, is known whatever

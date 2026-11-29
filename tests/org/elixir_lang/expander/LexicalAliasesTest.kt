@@ -26,6 +26,16 @@ class LexicalAliasesTest : PlatformTestCase() {
         assertProject("Code.ensure_loaded?(Hex) and Hex.start()\n\n${module("use Mix.Project")}")
     }
 
+    /** `use` expands a group into a `use` of each member, so `use Mix.{Project}` is `use Mix.Project`. */
+    fun testAGroupedUseOfMixProjectNamesTheProject() {
+        assertProject(module("use Mix.{Project}"))
+    }
+
+    /** A member of `Elixir.Mix.{Project}` is rooted as its base is, so no form before it changes what it names. */
+    fun testAGroupedUseRootedAtElixirAfterAUseNamesTheProject() {
+        assertProject(module("use Foo\nuse Elixir.Mix.{Project}"))
+    }
+
     fun testAModuleAttributeBeforeTheUseKeepsTheProject() {
         assertProject(module("@moduledoc false\nuse Mix.Project"))
     }
@@ -53,6 +63,19 @@ class LexicalAliasesTest : PlatformTestCase() {
     /** No alias applies to an atom, so what it names is known after a `use`. */
     fun testAnAtomUseAfterAUseKeepsTheProject() {
         assertProject(module("use Foo\nuse :\"Elixir.Mix.Project\""))
+    }
+
+    /** A module that uses `Mix.Project` is the project whatever else it uses, so a `use` whose name isn't known doesn't hide a later one. */
+    fun testARootedUseAfterAUseWhoseNameIsNotKnownNamesTheProject() {
+        assertProject(module("use Foo\nuse Bar\nuse Elixir.Mix.Project"))
+    }
+
+    fun testARootedUseAfterAUseWhoseModuleCannotBeReadNamesTheProject() {
+        assertProject(module("use unquote(m)\nuse Elixir.Mix.Project"))
+    }
+
+    fun testAUseAfterAUseUnderABranchNamesTheProject() {
+        assertProject(module("if Mix.env() == :prod, do: use(Mix.Project)\nuse Mix.Project"))
     }
 
     /** A rooted `alias` after a `use` binds its name whatever the `use` did, so a `use` through it is known. */
@@ -268,6 +291,11 @@ class LexicalAliasesTest : PlatformTestCase() {
     /** Elixir raises on `as:` in a group even when it has no members. */
     fun testAnAliasOfAnEmptyGroupWithAsMakesItUnknown() {
         assertModule(UsesMixProject.UNKNOWN, module("alias Foo.{}, as: X\nuse Mix.Project"))
+    }
+
+    /** A member's module comes from its group, so a member of a group that can't be read names no module. */
+    fun testAUseOfAMemberOfAnUnreadableGroupMakesItUnknown() {
+        assertModule(UsesMixProject.UNKNOWN, module("alias Mix.Project\nuse Foo.{Project, unquote(x)}"))
     }
 
     /** A `require` in a match's operand is expanded where the match is written, so a call after it may be a macro. */
