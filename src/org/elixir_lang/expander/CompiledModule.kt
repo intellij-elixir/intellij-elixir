@@ -9,13 +9,16 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamReader
 import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.beam.ReadResult
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.V1
+import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.AbstractCodeCompileOptions
 import org.elixir_lang.expander.DefinitionTable.Entry
 import org.elixir_lang.expander.DefinitionTable.Kind
+import org.elixir_lang.expander.erl.ErlClauses
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.CallDefinitionClause
@@ -25,25 +28,30 @@ import org.elixir_lang.toOtpErlangList
 
 /**
  * A module read from its `.beam`'s debug info, as [ExpansionResult] is one compiled from source: what it defines, its
- * definitions' clauses and its deprecations.
+ * definitions' clauses and its deprecations. Elixir's compiler stores `elixir_erl` debug info, which holds each
+ * definition's clauses. Erlang's stores `erl_abstract_code`, the module's forms, which [ErlClauses] translates: a function
+ * the `.beam` exports is a `def`, any other a `defp`.
  *
  * @property module the module's name as atom text
  * @property table what it defines
- * @property clauses each definition's debug info clauses, in order, by the kind debug info stores each as, its name and
- *   arity: each as Elixir quotes an `fn` clause, `{:->, meta, [args, body]}`, with guards joined into the arguments by
- *   `when`, and every node's origin [TextRange.EMPTY_RANGE]
+ * @property clauses each definition's debug info clauses, in order, by its kind, name and arity: each as Elixir quotes
+ *   an `fn` clause, `{:->, meta, [args, body]}`, with guards joined into the arguments by `when`, and every node's origin
+ *   [TextRange.EMPTY_RANGE]
  * @property deprecations what its `__info__(:deprecated)` lists, as its exports read it
+ * @property unread each function of an Erlang module that has no clauses, a stub, one holding a form with no rule or
+ *   one whose clauses can't be read, to its kind
  */
 internal data class CompiledModule(
     val module: String,
     val table: DefinitionTable,
     val clauses: Map<MacroNameArity, List<ElixirAst>>,
     val deprecations: Deprecations,
+    val unread: Map<NameArity, Kind> = emptyMap(),
 ) {
     companion object {
         /**
          * The module [beam], read from [path], its table at [level], with the [deprecations] its exports'
-         * `ModuleExports.Present.deprecated` read; null where the `.beam` can't be read or holds no Elixir debug info.
+         * `ModuleExports.Present.deprecated` read; null where the `.beam` can't be read or holds neither debug info.
          */
         fun of(beam: ByteArray, path: String, level: ElixirLanguageLevel, deprecations: Deprecations): CompiledModule? =
             (BeamReader.readResult(beam, path) { fromDebugInfo(it, level, deprecations) } as? ReadResult.Present)?.value
@@ -84,7 +92,9 @@ private fun mirroredKey(call: Call): MacroNameArity? {
 /** [reader]'s [CompiledModule], its table at [level]; null where a definition can't be read. */
 private fun fromDebugInfo(reader: BeamReader, level: ElixirLanguageLevel, deprecations: Deprecations): CompiledModule? {
     val module = reader.atomsResult.valueOrNull?.moduleName() ?: return null
-    val definitions = (reader.debugInfoResult.valueOrNull as? V1)?.definitions?.definitionList ?: return null
+    val debugInfo = reader.debugInfoResult.valueOrNull
+    if (debugInfo is AbstractCodeCompileOptions) return fromAbstractCode(reader, module, debugInfo.abstractCode ?: return null, level, deprecations)
+    val definitions = (debugInfo as? V1)?.definitions?.definitionList ?: return null
     val table = DefinitionTable(level)
     val bodies = mutableMapOf<MacroNameArity, List<ElixirAst>>()
 
@@ -94,17 +104,64 @@ private fun fromDebugInfo(reader: BeamReader, level: ElixirLanguageLevel, deprec
         val key = definition.macroNameArity ?: return null
         val clauses = (definition.clausesTerm as? OtpErlangList)?.elements()?.map { it as? OtpErlangTuple ?: return null }
             ?: return null
-        val at = dbgiHead(key, clauses.firstOrNull() ?: return null) ?: return null
 
-        table.put(
-            key.toNameArity(),
-            entry(table, Kind.of(key.macro), at, clauses.size, definition.defaults, CompiledIdentity.generated(definition)),
-        )
-
-        bodies[key] = clauses.map { fnClause(it) ?: return null }
+        if (!put(table, bodies, key, clauses, definition.defaults, CompiledIdentity.generated(definition))) return null
     }
 
     return CompiledModule(module, table, bodies, deprecations)
+}
+
+/**
+ * [reader]'s Erlang module [module], with the clauses [ErlClauses] translates its [forms] to, its table at [level], and
+ * the functions it gives none, or whose clauses can't be read, [unread][CompiledModule.unread]; null where its exports
+ * can't be read.
+ */
+private fun fromAbstractCode(
+    reader: BeamReader,
+    module: String,
+    forms: OtpErlangList,
+    level: ElixirLanguageLevel,
+    deprecations: Deprecations,
+): CompiledModule? {
+    val exported = reader.exportsResult.valueOrNull?.callDefinitionCollection?.mapNotNullTo(HashSet()) { export ->
+        export.name?.let { NameArity(it, export.arity.toInt()) }
+    } ?: return null
+    val table = DefinitionTable(level)
+    val bodies = mutableMapOf<MacroNameArity, List<ElixirAst>>()
+    val unread = HashMap<NameArity, Kind>()
+
+    for ((nameArity, clauses) in ErlClauses.translate(forms, module, level)) {
+        ProgressManager.checkCanceled()
+
+        val kind = if (nameArity in exported) Kind.DEF else Kind.DEFP
+
+        if (clauses == null || !put(table, bodies, MacroNameArity(kind.keyword, nameArity.name, nameArity.arity), clauses, 0, false)) {
+            unread[nameArity] = kind
+        }
+    }
+
+    return CompiledModule(module, table, bodies, deprecations, unread)
+}
+
+/**
+ * Puts [key] with [defaults], [generated] where the compiler made it, in [table], and its [clauses] in [bodies]; false
+ * where a clause can't be read.
+ */
+private fun put(
+    table: DefinitionTable,
+    bodies: MutableMap<MacroNameArity, List<ElixirAst>>,
+    key: MacroNameArity,
+    clauses: List<OtpErlangTuple>,
+    defaults: Int,
+    generated: Boolean,
+): Boolean {
+    val at = dbgiHead(key, clauses.firstOrNull() ?: return false) ?: return false
+    val arrows = clauses.map { fnClause(it) ?: return false }
+
+    table.put(key.toNameArity(), entry(table, Kind.of(key.macro), at, clauses.size, defaults, generated))
+    bodies[key] = arrows
+
+    return true
 }
 
 /**
@@ -114,9 +171,13 @@ private fun fromDebugInfo(reader: BeamReader, level: ElixirLanguageLevel, deprec
 private fun entry(table: DefinitionTable, kind: Kind, at: ElixirAst, clauses: Int, defaults: Int, default: Boolean): Entry =
     Entry(kind, listOf(DefinitionTable.Head(at, table.stored(at), null, null)), clauses, defaults, default, ordered = true, checksClauses = false)
 
-/** The head [key]'s debug info [clause] is written with. */
+/**
+ * The head [key]'s debug info [clause] is written with: a call of [key]'s name, which isn't read as the special form it
+ * may name, as an Erlang function's may (`'__aliases__'/0`).
+ */
 private fun dbgiHead(key: MacroNameArity, clause: OtpErlangTuple): ElixirAst? =
-    ElixirAst.fromOtp(OtpErlangTuple(arrayOf(OtpErlangAtom(key.name), clause.elementAt(0), clause.elementAt(1))), TextRange.EMPTY_RANGE)
+    (ElixirAst.fromOtp(OtpErlangTuple(arrayOf(HEAD, clause.elementAt(0), clause.elementAt(1))), TextRange.EMPTY_RANGE) as? ElixirAst.Call)
+        ?.let { ElixirAst.Call(it.meta, ElixirAst.Literal.Atom(it.callee.meta, key.name), it.arguments) }
 
 /**
  * The debug info [clause] `{meta, args, guards, body}` as Elixir quotes an `fn` clause: guards nest as `when`, right to
@@ -149,4 +210,7 @@ private fun whenOf(arguments: List<OtpErlangObject>): OtpErlangTuple =
     OtpErlangTuple(arrayOf(WHEN, OtpErlangList(), OtpErlangList(arguments.toTypedArray())))
 
 private val ARROW = OtpErlangAtom("->")
+
+/** A name no special form has, which [dbgiHead] reads a head's metadata and arguments under. */
+private val HEAD = OtpErlangAtom("head")
 private val WHEN = OtpErlangAtom("when")

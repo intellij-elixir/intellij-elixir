@@ -41,9 +41,9 @@ internal class ModuleClauses(
     }
 
     /**
-     * The bytes these clauses retain: each clause, each node its arguments, guards, body and quotes hold, each node and
-     * term its dispatch records hold, each variable's version, each place, and the bytes of each binary those hold, once
-     * for each array.
+     * The bytes these clauses retain: each clause, each definition with none, each node its arguments, guards, body and
+     * quotes hold, each node and term its dispatch records hold, each variable's version, each place, and the bytes of
+     * each binary those hold, once for each array.
      */
     fun weight(): Long {
         val clauses = definitions.values.flatMap { it.clauses.orEmpty() }
@@ -60,7 +60,9 @@ internal class ModuleClauses(
 
         val arrays = Collections.newSetFromMap(IdentityHashMap<ByteArray, Boolean>())
 
-        return BYTES_PER_NODE * (clauses.size + dispatches.versions + places.nodes.size) + weigh(roots, arrays) +
+        val unread = definitions.values.count { it.clauses == null }
+
+        return BYTES_PER_NODE * (clauses.size + unread + dispatches.versions + places.nodes.size) + weigh(roots, arrays) +
             dispatches.terms.sumOf { weigh(it, arrays) }
     }
 
@@ -274,20 +276,20 @@ internal class ModuleClauses(
                 file,
             )
 
-        /** [compiled]'s clauses, read from [beam] at [stamp]. */
+        /** [compiled]'s clauses, read from [beam] at [stamp]; those of its [unread][CompiledModule.unread] functions aren't known. */
         fun of(compiled: CompiledModule, beam: VirtualFile, stamp: Long): ModuleClauses {
             val kinds = compiled.table.kinds
 
             return ModuleClauses(
                 compiled.module,
-                compiled.clauses.entries.associate { (key, clauses) ->
+                compiled.clauses.entries.associateTo(LinkedHashMap()) { (key, clauses) ->
                     val nameArity = key.toNameArity()
 
                     nameArity to Definition(
                         kinds.getValue(nameArity),
                         clauses.mapIndexed { index, clause -> dbgiClause(clause, CompiledClause(beam, stamp, key, index)) },
                     )
-                },
+                }.also { compiled.unread.mapValuesTo(it) { (_, kind) -> Definition(kind, null) } },
                 Source.DBGI,
                 Quotes(),
                 Dispatches(),

@@ -10,6 +10,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
+import org.elixir_lang.NameArity
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.ElixirLanguage
@@ -183,6 +184,21 @@ class ClauseCacheTest : PlatformTestCase() {
         // `f`: its clause, `1`, `true` and `2`. `m`: its clause; `quote(do: 3)`, its callee, `[do: 3]`, `{:do, 3}`, `:do`
         // and `3`; and the escaped `3`.
         assertEquals(ModuleClauses.BYTES_PER_NODE * (4 + 8), clauses(holder, a, "Elixir.B")!!.weight())
+    }
+
+    /** A function whose clauses aren't known weighs its entry. */
+    fun testAnUnreadFunctionWeighsItsEntry() {
+        val clauses = ModuleClauses(
+            "m",
+            mapOf(NameArity("f", 0) to ModuleClauses.Definition(DefinitionTable.Kind.DEF, null)),
+            ModuleClauses.Source.DBGI,
+            ModuleClauses.Quotes(),
+            ModuleClauses.Dispatches(),
+            ModuleClauses.Places(),
+            null,
+        )
+
+        assertEquals(ModuleClauses.BYTES_PER_NODE, clauses.weight())
     }
 
     /** A binary's bytes weigh too, once for each array, as a clause retains them. */

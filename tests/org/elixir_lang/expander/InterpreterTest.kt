@@ -13,6 +13,7 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.util.system.OS
+import com.intellij.util.text.SemVer
 import org.elixir_lang.FIXED_STACK
 import org.elixir_lang.SMALL_STACK
 import org.elixir_lang.expander.ExpansionResult.Ended
@@ -44,6 +45,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.INTEGERS_UP_TO_4_MBI
 import org.elixir_lang.language_level.ElixirLanguageFeature.IN_REFUSES_UNESCAPED_RIGHT_SIDE
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_READS_THE_MESSAGE_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.IO_WARN_TAKES_AN_ENV_OR_OPTIONS
+import org.elixir_lang.language_level.ElixirLanguageFeature.IS_INTEGER_RANGE_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.IS_RECORD_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.KEY_ERROR_MESSAGE_INSPECTED_WITH_OPTIONS
 import org.elixir_lang.language_level.ElixirLanguageFeature.LISTS_CHECK_THE_FUN_FIRST
@@ -842,6 +844,85 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             "Elixir.Enum exports module_info/0, whose clauses aren't read in 'Elixir.Enum':module_info()",
         )
 
+    /** A call of a stub an Erlang module exports, whose clauses only raise `nif_error`, declines naming it. */
+    fun testACallOfAnErlangStubDeclinesNamingIt() =
+        assertDeclines(
+            ":re.inspect(Process.whereis(:init), :namelist)",
+            "re.inspect/2's clauses aren't known in re:inspect(#Unknown,namelist)",
+        )
+
+    /** A local call of an Erlang function whose every clause ends in `erlang:nif_error/1,2` declines naming it. */
+    fun testALocalCallOfAnErlangStubDeclinesNamingIt() =
+        assertEquals(
+            "stubbed.stub/1's clauses aren't known in stubbed:stub(1)",
+            declinedWith(
+                ":stubbed.calls_stub(1)",
+                "stubbed",
+                "-module(stubbed).\n-export([calls_stub/1]).\n\ncalls_stub(X) -> stub(X).\n\nstub(_) -> erlang:nif_error(undef).\n",
+            ),
+        )
+
+    /**
+     * A local call of an Erlang function holding a form with no rule declines naming it, as
+     * [testALocalCallOfAnErlangStubDeclinesNamingIt] does: a strict generator, from [OTP_28].
+     */
+    fun testALocalCallOfAnErlangFunctionWithNoRuleDeclinesNamingIt() {
+        if (legLevel().otp!! < OTP_28) return
+
+        assertEquals(
+            "no_rule.no_rule/1's clauses aren't known in no_rule:no_rule([1])",
+            declinedWith(
+                ":no_rule.calls_no_rule([1])",
+                "no_rule",
+                "-module(no_rule).\n-export([calls_no_rule/1]).\n\ncalls_no_rule(L) -> no_rule(L).\n\nno_rule(L) -> [X || X <:- L].\n",
+            ),
+        )
+    }
+
+    /**
+     * An Erlang module's local call of `module_info/1`, which the compiler adds after it saves the abstract code, calls
+     * the module's own, declining naming it as it has no clauses.
+     */
+    fun testALocalCallOfModuleInfoCallsTheModulesOwn() =
+        assertEquals(
+            "mi exports module_info/1, whose clauses aren't read in mi:module_info(module)",
+            declinedWith(":mi.f()", "mi", "-module(mi).\n-export([f/0]).\n\nf() -> module_info(module).\n"),
+        )
+
+    /** As [testALocalCallOfModuleInfoCallsTheModulesOwn], through `fun module_info/1`. */
+    fun testALocalFunOfModuleInfoIsTheModulesOwn() =
+        assertEquals(
+            "mi exports module_info/1, whose clauses aren't read in mi:module_info(module)",
+            declinedWith(":mi.g()", "mi", "-module(mi).\n-export([g/0]).\n\ng() -> (fun module_info/1)(module).\n"),
+        )
+
+    /** Why a macro whose body is [call] declines, where the Erlang module [module] that [source] defines is compiled. */
+    private fun declinedWith(call: String, module: String, source: String): String? {
+        val copies = copies(mapOf(module to erlangBeam(module, source)))
+
+        return declined(
+            call,
+            legLevel(),
+            exports = Exports { copies[it]?.exports ?: appExports.of(it) },
+            clauses = ModuleClauses.Lookup { copies[it]?.clauses ?: sdk.of(it) },
+        )
+    }
+
+    /**
+     * A filter `is_record/2` whose record isn't an atom calls `erlang:is_record/2`, which no native answers, and its decline
+     * isn't the filter failing. `erl_lint` takes it from [OTP_28_1].
+     */
+    fun testAFilterIsRecordOfATagNotAnAtomDeclines() {
+        if (legLevel().otp!! < OTP_28_1) return
+
+        assertEquals(
+            listOf("erlang:is_record/2 isn't a native in erlang:is_record(a,1)"),
+            listOf("is_record(Y, 1)", "erlang:is_record(Y, 1)").map {
+                declinedWith(":tag.f(:a)", "tag", "-module(tag).\n-export([f/1]).\n\nf(X) -> [Y || Y <- [X], $it].\n")
+            }.distinct(),
+        )
+    }
+
     /** A call of a macro by `apply/3` declines naming it as `f/a`. */
     fun testAMacroAppliedDeclinesNamingIt() =
         assertDeclines(
@@ -852,6 +933,13 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     /** A macro whose body is [call], expanded at [level], declines with [declined]. */
     private fun assertDeclines(call: String, declined: String, level: ElixirLanguageLevel = legLevel()) =
         assertEquals(declined, declined(call, level))
+
+    /** A macro whose body is [call], expanded on [os], declines in a call of [callee] as a run's arms run out. */
+    private fun assertStopsAtTheBudgetIn(call: String, callee: String, os: OS? = null) {
+        val declined = declined(call, legLevel(), os)
+
+        assertTrue("$declined", declined?.startsWith("more arms over values not known than a run takes in $callee(") == true)
+    }
 
     /** A macro whose body is [call], expanded at [level], runs to its end, and the module calling it compiles. */
     private fun assertRuns(call: String, level: ElixirLanguageLevel = legLevel()) {
@@ -885,6 +973,60 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         exports: Exports = appExports,
         clauses: ModuleClauses.Lookup = sdk,
     ): String? = macroModule(call, level, os, exports, clauses).opaque.singleOrNull()?.declined
+
+    /**
+     * `io_lib:format/2` of a control over a value not known gives `io_lib_format:count_small/2` a list not known, whose
+     * recursion stops at the budget.
+     */
+    fun testIoLibFormatOverAValueNotKnownDeclines() =
+        assertStopsAtTheBudgetIn(":io_lib.format(~c\"~c\", [Process.whereis(:init)])", "io_lib_format:count_small")
+
+    /** `filename:join/1` of a path not known gives `filename:unix_pathtype/1` it, whose recursion stops at the budget. */
+    fun testFilenameJoinOfAPathNotKnownDeclines() =
+        assertStopsAtTheBudgetIn(":filename.join([~c\"/lib\" | Process.whereis(:init)])", "filename:unix_pathtype", OS.Linux)
+
+    /**
+     * `Code.string_to_quoted/1` of a text that tokenizes declines where `elixir:string_to_quoted/5` keeps the parser's
+     * state in the process dictionary, which no native answers: a call.
+     */
+    fun testStringToQuotedOfACallDeclinesAtTheParsersState() =
+        assertDeclines("Code.string_to_quoted(\"foo(1, bar)\")", parsersStatePut())
+
+    /** As [testStringToQuotedOfACallDeclinesAtTheParsersState], a `do` block. */
+    fun testStringToQuotedOfADoBlockDeclinesAtTheParsersState() =
+        assertDeclines("Code.string_to_quoted(\"if a do\\n  b\\nend\")", parsersStatePut())
+
+    /**
+     * `elixir_tokenizer:tokenize/4` of an identifier past ASCII declines from [ELIXIR_1_15], whose tokenizer checks it for
+     * confusables: before OTP 29 at the `unicode_util:gc/1` row, and on 29 sooner, at the stub `erlang:is_integer/3`.
+     */
+    fun testTokenizingAnIdentifierPastAsciiDeclinesFromElixir115() {
+        val level = legLevel()
+        val declined = when {
+            level.elixir < ELIXIR_1_15 -> null
+            IS_INTEGER_RANGE_GUARD.isSufficient(level) -> "erlang:is_integer/3 isn't a native in erlang:is_integer(233,0,255)"
+            else -> "unicode_util:gc/1 of a list holding #Bin<1> in unicode_util:gc([#Bin<1>,#Bin<2>,#Bin<1>,#Bin<1>,#Bin<2>])"
+        }
+
+        val call = ":elixir_tokenizer.tokenize(String.to_charlist(\"é_ü = 名前\"), 1, 1, [])\n    :ok"
+
+        if (declined == null) assertRuns(call, level) else assertDeclines(call, declined, level)
+    }
+
+    /**
+     * The decline at the first `erlang:put/2` of `elixir:string_to_quoted/5` on the leg: of the parser's warnings from
+     * [ELIXIR_1_20_0_RC_2], of the file it names under another key from [ELIXIR_1_13_2], and under its first key before.
+     */
+    private fun parsersStatePut(): String {
+        val elixir = legLevel().elixir
+        val put = when {
+            elixir >= ELIXIR_1_20_0_RC_2 -> "elixir_parser_warnings,[]"
+            elixir >= ELIXIR_1_13_2 -> "elixir_parser_warning_file,#Bin<6>"
+            else -> "elixir_parser_file,#Bin<6>"
+        }
+
+        return "erlang:put/2 isn't a native in erlang:put($put)"
+    }
 
     /** A file whose module `A` passes `Callee.g/2` a closure that raises, which `g` runs as [body], under a `rescue`. */
     private fun raisingInto(body: String) =
@@ -3392,19 +3534,22 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         val tokens = mutableListOf(token)
         val ownEnds = mutableMapOf<Int, String>()
         // A raise ends its file, so each row has a file of its own, with only its own modules: Elixir takes longer
-        // over each compile the more modules it has compiled and unloaded, and every row's would pass the timeout.
+        // over each compile the more modules it has compiled and unloaded, and every row's would pass the timeout. Each
+        // expands on the expander's threads, as a project's modules do, so a recursion has their stack.
         val expansions = rows.mapIndexed { index, row ->
-            val expansion = probes.expandAll(
-                listOf(row.body(index, if (source == Source.DBGI) token else TOKEN)),
-                if (source == Source.SOURCE) preamble(rows, TOKEN, only = listOf(index)) else "",
-                exports,
-                hook = hook,
-                clauses = clauses,
-                file = FILE,
-                directories = DIRECTORIES,
-                os = OS.CURRENT,
-                files = files,
-            )
+            val expansion = ExpanderThreads.hop {
+                probes.expandAll(
+                    listOf(row.body(index, if (source == Source.DBGI) token else TOKEN)),
+                    if (source == Source.SOURCE) preamble(rows, TOKEN, only = listOf(index)) else "",
+                    exports,
+                    hook = hook,
+                    clauses = clauses,
+                    file = FILE,
+                    directories = DIRECTORIES,
+                    os = OS.CURRENT,
+                    files = files,
+                )
+            }
 
             tokens += expansion.layout.token
             if (source == Source.SOURCE && row.ownEnd != null) {
@@ -3466,12 +3611,14 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         actual: MutableList<String>,
     ) {
         for (batch in rows.indices.filter { expansions[it].ended == Ended.Compiled }.chunked(TABLES_BATCH)) {
-            val together = probes.expandAll(
-                batch.map { expansions[it].origin.body },
-                expansions[batch.first()].origin.inputs.copy(
-                    preamble = if (source == Source.SOURCE) preamble(rows, TOKEN, only = batch) else "",
-                ),
-            )
+            val together = ExpanderThreads.hop {
+                probes.expandAll(
+                    batch.map { expansions[it].origin.body },
+                    expansions[batch.first()].origin.inputs.copy(
+                        preamble = if (source == Source.SOURCE) preamble(rows, TOKEN, only = batch) else "",
+                    ),
+                )
+            }
             val attempt = harness.attempt(together.layout)
 
             batch.forEachIndexed { index, row ->
@@ -3557,7 +3704,8 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     /**
      * Each of [rows]' calls expanded once as `Macro.expand_once/2` expands it, in a `{token}.Case` that requires the
      * row's modules, with those modules as [source] holds them: compiled from the preamble, each row's in a file of its
-     * own, as [assertRows] compiles them, or [copies].
+     * own, as [assertRows] compiles them, or [copies]. They expand on the expander's threads, as a project's modules do,
+     * so a recursion has their stack.
      */
     private fun outputs(rows: List<Row>, token: String, source: Source, copies: Map<String, Copy>): List<String> {
         val level = legLevel()
@@ -3582,19 +3730,21 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
                 if (file.isEmpty()) continue
 
-                Expander.expandFile(
-                    lowered(file, level),
-                    Env.empty(level, legKernel),
-                    level,
-                    appExports,
-                    legStructs,
-                    LEG_APP_ENV,
-                    observer,
-                    file = { FILE },
-                    directories = DIRECTORIES,
-                    clauses = sdk,
-                    os = OS.CURRENT,
-                )
+                ExpanderThreads.hop {
+                    Expander.expandFile(
+                        lowered(file, level),
+                        Env.empty(level, legKernel),
+                        level,
+                        appExports,
+                        legStructs,
+                        LEG_APP_ENV,
+                        observer,
+                        file = { FILE },
+                        directories = DIRECTORIES,
+                        clauses = sdk,
+                        os = OS.CURRENT,
+                    )
+                }
             }
         }
 
@@ -3625,7 +3775,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             )
             val call = lowered(row.call(index, token), level)
 
-            when (val expanded = macroExpandOnce(call, ExState.empty(level), env, run)) {
+            when (val expanded = ExpanderThreads.hop { macroExpandOnce(call, ExState.empty(level), env, run) }) {
                 is MacroExpanded.Node ->
                     if (expanded.expanded) rendered(expanded.node.toOtp(), listOf(token), level, row.unordered) else "unexpanded"
                 MacroExpanded.Dir -> "dir"
@@ -3669,7 +3819,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             // The quoter unloads `{token}.Case` after each compile, so the next batch defines it again.
             val preamble = elixirString(preamble(rows, token, only = batch))
             val compiled = Quoter.compile(
-                "for {module, binary} <- Code.compile_string($preamble) do\n" +
+                "for {module, binary} <- Code.compile_string($preamble) ++ (Process.delete(:$COMPILED_ERL) || []) do\n" +
                     "  IntellijElixir.Quoter.Probe.send(__ENV__, {:module, module, binary})\n" +
                     "end\n" +
                     "defmodule $token.Case do\n" +
@@ -3908,6 +4058,12 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         /** The directory of the files the file natives' rows read and list, absolute as [TEMPLATE] is. */
         val FILES: String = FileUtil.toSystemIndependentName(File("testData/org/elixir_lang/expander/files").absolutePath)
 
+        /** The directory of the Erlang modules the `erl:` rows compile, absolute as [TEMPLATE] is. */
+        val ERL_CLAUSES: String = FileUtil.toSystemIndependentName(File("testData/org/elixir_lang/expander/erl_clauses").absolutePath)
+
+        /** The Erlang module an `erl:` row's preamble compiles. */
+        const val ERL = "$ROW.Erl"
+
         /** The template of `Makeup.Styles.HTML.Style`'s `render_css/5` in Makeup 1.2.1. */
         val MAKEUP_TEMPLATE = """
             .<%= highlight_class %> .hll {background-color: <%= highlight_color %>}
@@ -3981,6 +4137,13 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
         /** [DECLINED] before OTP 29, which has no `erlang:is_record/1`. */
         val DECLINED_BEFORE_IS_RECORD_1 = declinedBefore(IS_RECORD_GUARD)
+
+        /**
+         * From [ELIXIR_1_15] the tokenizer checks an identifier past ASCII for confusables, and its `unicode_util:gc/1` row
+         * declines there; on OTP 29 it declines sooner, at the stub `erlang:is_integer/3`.
+         */
+        val PAST_ASCII_FROM_1_15: (Source, ElixirLanguageLevel) -> String? =
+            { _, level -> OPAQUE.takeIf { level.elixir >= ELIXIR_1_15 } }
 
         /** How an output renders a binary whose bytes the expander doesn't know. */
         val UNKNOWN_BINARY = OtpErlangAtom("#UnknownBinary")
@@ -4133,6 +4296,78 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
         /** The first OTP whose `list_to_atom/1` rejects a negative code point the legs run (`erlang/otp@8bb7459328`). */
         val OTP_25: Release = Release.of("25")!!
+
+        /** The first Elixir whose tokenizer checks an identifier past ASCII for confusables (`elixir-lang/elixir@851ac2727`). */
+        val ELIXIR_1_15: SemVer = SemVer.parseFromText("1.15.0-rc.0")!!
+
+        /**
+         * The first Elixir whose `elixir:string_to_quoted/5` keeps the file under `elixir_parser_warning_file`
+         * (`elixir-lang/elixir@3d3453c1e`, released in 1.13.2).
+         */
+        val ELIXIR_1_13_2: SemVer = SemVer.parseFromText("1.13.2")!!
+
+        /** The first Elixir whose `elixir:string_to_quoted/5` keeps the parser's warnings (`elixir-lang/elixir@85b1ad0764`). */
+        val ELIXIR_1_20_0_RC_2: SemVer = SemVer.parseFromText("1.20.0-rc.2")!!
+
+        /** The process dictionary key under which the preamble lists the Erlang modules it compiles ([compiledErl]). */
+        const val COMPILED_ERL = "compiled_erl"
+
+        /** The first OTP with map comprehensions (EEP 58, `erlang/otp@08b53f6d65`). */
+        val OTP_26: Release = Release.of("26")!!
+
+        /** The first OTP with strict generators (EEP 70, `erlang/otp@46f149593e`). */
+        val OTP_28: Release = Release.of("28")!!
+
+        /** The first OTP whose `erl_lint` takes a guard `is_record/2` whose record isn't an atom (`erlang/otp@cbacd22b39`). */
+        val OTP_28_1: Release = Release.of("28.1")!!
+
+        /**
+         * A row whose macro escapes [expression], which calls [ERL], the module `erl_clauses/`[file] defines with `{row}`
+         * the row's module. The preamble compiles it with its abstract code and loads it, and `oracle` sends it with
+         * `Code.compile_string`'s modules ([compiledErl]).
+         */
+        fun erl(
+            id: String,
+            expression: String,
+            file: String = "fixture.erl",
+            legs: (ElixirLanguageLevel) -> Boolean = EVERY_LEG,
+            unordered: Boolean = false,
+            pins: (Source, ElixirLanguageLevel) -> String? = UNPINNED,
+        ): Row =
+            macro(
+                id,
+                "defmacro m, do: Macro.escape($expression)",
+                source = SourceRun.NONE,
+                legs = legs,
+                unordered = unordered,
+                pins = pins,
+                helper = "erl = Path.join(System.tmp_dir!(), \"Elixir.$ERL.erl\")\n" +
+                    "File.write!(erl, String.replace(File.read!(\"$ERL_CLAUSES/$file\"), \"{\" <> \"row}\", \"Elixir.$ROW\"))\n" +
+                    compiledErl("erl"),
+            )
+
+        /**
+         * Elixir that compiles the `.erl` at [path], an Elixir expression, with its abstract code, deletes it, loads the
+         * module and lists it under [COMPILED_ERL], for `oracle` to send: `Probe.send` in the preamble reaches no
+         * collector, as `Code.compile_string`'s file is `nofile`.
+         */
+        fun compiledErl(path: String) =
+            compileErl(path, "File.rm!($path)") + "\n" +
+                "{:module, _} = :code.load_binary(module, String.to_charlist($path), binary)\n" +
+                "Process.put(:$COMPILED_ERL, [{module, binary} | Process.get(:$COMPILED_ERL, [])])"
+
+        /** An [erl] row of `erl_clauses/fixture_mc.erl`, whose map comprehensions compile from [OTP_26]. */
+        fun erlMc(id: String, expression: String, unordered: Boolean = false, pins: (Source, ElixirLanguageLevel) -> String? = UNPINNED): Row =
+            erl(id, expression, file = "fixture_mc.erl", legs = { it.otp!! >= OTP_26 }, unordered = unordered, pins = pins)
+
+        /** A row of `elixir_tokenizer:tokenize/4` from line 1 and column 1 of each of [texts], an Elixir list's items. */
+        fun tokenizes4(id: String, texts: String, pins: (Source, ElixirLanguageLevel) -> String? = UNPINNED): Row =
+            macro(
+                id,
+                "defp t(e), do: :elixir_tokenizer.tokenize(String.to_charlist(e), 1, 1, [])\n" +
+                    "defmacro m, do: Macro.escape(for e <- [\n${texts.trimIndent()}\n], do: t(e))",
+                pins = pins,
+            )
 
         /** A row of `elixir_tokenizer:tokenize/3` from line 1, as `EEx` calls it, of each of [texts], an Elixir list's items. */
         fun tokenizes(id: String, texts: String): Row =
@@ -6639,6 +6874,180 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 legs = RE_IMPORTS_EXPORTED_PATTERNS::isSufficient,
             ),
             macro("native:re-import-wrong-shape", "defmacro m, do: :re.import({:re_pattern, 0, 0, 0, \"x\"})", pins = DECLINED),
+            erl("erl:fixture-literals", "$ERL.literals()"),
+            erl("erl:fixture-operators", "$ERL.operators(7, 2)"),
+            erl("erl:fixture-matches", "$ERL.matches({1, 2})"),
+            erl("erl:fixture-block", "$ERL.block(1)"),
+            erl("erl:fixture-lists", "$ERL.lists([1, 2, 3])"),
+            erl("erl:fixture-binaries", "$ERL.binaries(3)"),
+            erl("erl:fixture-comprehensions", "$ERL.comprehensions([1, 2, 3])"),
+            erl("erl:fixture-binary-generator-skips", "$ERL.binary_generator_skips(<<8, 2, 1, 8, 1, 0, 8, 2, 1, 8, 3, 0>>)"),
+            erl("erl:fixture-tuples", "$ERL.tuples({1, 2})"),
+            erl("erl:fixture-maps", "$ERL.maps(:k)", unordered = true),
+            erl("erl:fixture-records", "$ERL.records(1)"),
+            erl("erl:fixture-record-pattern", "{$ERL.record_pattern({:point, 1, 2}), $ERL.record_pattern(:x)}"),
+            erl("erl:fixture-if-binds", "{$ERL.if_binds(1), $ERL.if_binds(-1), $ERL.if_binds(0)}"),
+            erl("erl:fixture-case-binds", "{$ERL.case_binds({:a, 1}), $ERL.case_binds(:b)}"),
+            erl("erl:fixture-receive-binds", "$ERL.receive_binds(1)"),
+            erl("erl:fixture-receive-after", "$ERL.receive_after(1)"),
+            erl("erl:fixture-funs", "$ERL.funs(3)"),
+            erl("erl:fixture-named-fun", "$ERL.named_fun(5)"),
+            erl("erl:fixture-try-of", "{$ERL.try_of({:a, 1}), $ERL.try_of(:b)}"),
+            erl("erl:fixture-try-catch", "$ERL.try_catch(:a)"),
+            erl("erl:fixture-catches", "$ERL.catches(:a)"),
+            erl("erl:fixture-guards", "{$ERL.guards(1), $ERL.guards(:a), $ERL.guards([1, 2]), $ERL.guards(-1)}"),
+            erl("erl:fixture-bif-locals", "$ERL.bif_locals([1, 2])"),
+            erl("erl:fixture-imported", "$ERL.imported([1, 2])"),
+            erl("erl:fixture-calls-internal", "$ERL.calls_internal(2)"),
+            // Erlang raises where a construct Elixir's way would give a value: a failed `if`, a filter that isn't a
+            // boolean, a record operation on another term.
+            erl("erl:fixture-if-fails", "{$ERL.if_fails(0), $ERL.if_fails(1)}"),
+            erl("erl:fixture-filters", "$ERL.filters([true, :a, {1}])"),
+            erl("erl:fixture-bad-records", "{$ERL.bad_records({:other, 1, 2}), $ERL.bad_records({:point, 1, 2})}"),
+            // A `fun`'s head, a named `fun`'s name and a generator's pattern bind afresh a variable bound outside them.
+            erl("erl:fixture-shadows", "$ERL.shadows(3)"),
+            erl("erl:fixture-pinned", "{$ERL.pinned(1, 1), $ERL.pinned(1, 2)}"),
+            erl(
+                "erl:fixture-is-record-body",
+                "{$ERL.is_record_body({:point, 1, 2}), $ERL.is_record_body({:point, 1}), $ERL.is_record_body({:other, 1, 2}), $ERL.is_record_body(:a)}",
+            ),
+            erl(
+                "erl:fixture-is-record-guard",
+                "{$ERL.is_record_guard({:point, 1, 2}), $ERL.is_record_guard({:point, 1}), $ERL.is_record_guard({:other, 1, 2}), $ERL.is_record_guard(:a)}",
+            ),
+            erl(
+                "erl:fixture-record-field-guard",
+                "{$ERL.record_guard({:point, 1, 2}), $ERL.record_guard({:point, 0, 2}), $ERL.record_guard({:other, 1, 2}), $ERL.record_guard(:a)}",
+            ),
+            // Erlang's old type tests, such as `integer/1`, are its `is_` tests in a guard.
+            erl(
+                "erl:fixture-old-type-tests",
+                "{$ERL.old_type_tests(1), $ERL.old_type_tests({:point, 1, 2}), $ERL.old_type_tests(:a), $ERL.old_type_tests([1]), $ERL.old_type_tests(1.5)}",
+            ),
+            // A record field read under a boolean operator is checked before that operand alone: `orelse` may not reach
+            // it, and under `not` the guard fails where it isn't of its record.
+            erl(
+                "erl:fixture-guard-operands",
+                "{$ERL.guard_operands(:undefined), $ERL.guard_operands({:point, 1, 2}), $ERL.guard_operands({:point, 0, 2}), $ERL.guard_operands(:a)}",
+            ),
+            erl("erl:fixture-guard-not", "{$ERL.guard_not({:point, 1, 2}), $ERL.guard_not({:point, 2, 2}), $ERL.guard_not(:a)}"),
+            // `try ... of` raises `try_clause` with the body's value, whatever the `of` clauses read of the body's variables.
+            erl("erl:fixture-try-clause", "{$ERL.try_clause(0), $ERL.try_clause(5)}"),
+            // A generator over a term of the wrong type raises `bad_generator`, where Elixir's `for` would enumerate a map.
+            erl("erl:fixture-bad-generators", "$ERL.bad_generators(%{a: 1})"),
+            erl("erl:fixture-improper-generator", "$ERL.improper_generator(2)", pins = DECLINED),
+            // A variable a `case` subject or a match's right side binds inside is the one the arms or the pattern read.
+            erl("erl:fixture-case-subject-binds", "{$ERL.case_subject_binds(1), $ERL.case_subject_binds(2)}"),
+            erl("erl:fixture-match-binds", "$ERL.match_binds(1)"),
+            erl("erl:fixture-record-info", "$ERL.record_info_of()"),
+            erl("erl:fixture-dynamic-calls", "$ERL.dynamic_calls(:lists, :sort)"),
+            erl("erl:fixture-folded", "{$ERL.folded(-1), $ERL.folded(4), $ERL.folded(0)}"),
+            erl("erl:fixture-typed-record", "$ERL.typed(:b)"),
+            // A function ending in a call of a NIF stub runs to it, so its own checks raise.
+            erl("erl:fixture-wrapper", "$ERL.wrapper(:a)"),
+            // A variable the left operand of `andalso`, or a filter, binds is the one the operands and qualifiers after it read.
+            erl("erl:fixture-andalso-binds", "{$ERL.andalso_binds(1), $ERL.andalso_binds(2)}"),
+            erl("erl:fixture-filter-binds", "$ERL.filter_binds([1, 2])"),
+            // A sibling binding a name an earlier one's `case` binds compares the two, whichever runs first.
+            erl("erl:fixture-siblings-rebind", "{$ERL.siblings_rebind(1), $ERL.siblings_rebind(2)}"),
+            // An `after` timeout that binds has no rule.
+            erl("erl:fixture-after-binds", "$ERL.after_binds(1)", pins = DECLINED),
+            // From OTP 25 a fun or comprehension in a later sibling binds afresh a name an earlier sibling binds, where OTP 24
+            // compares the two (`erlang/otp@9006ea80b8`): it has no rule.
+            erl("erl:fixture-fun-rebinds-case", "$ERL.fun_rebinds_case(1)", pins = DECLINED),
+            erl("erl:fixture-fun-rebinds-match", "$ERL.fun_rebinds_match()", pins = DECLINED),
+            erl("erl:fixture-fun-rebinds-filter", "$ERL.fun_rebinds_filter()", pins = DECLINED),
+            erl("erl:fixture-fun-rebinds-operator", "$ERL.fun_rebinds_operator(1)", pins = DECLINED),
+            // A map update with no fields raises `{badmap, M}`, or fails its guard, where `M` isn't a map.
+            erl("erl:fixture-empty-update", "$ERL.empty_update(1)"),
+            erl("erl:fixture-empty-update-guard", "{$ERL.empty_update_guard(1), $ERL.empty_update_guard(%{})}"),
+            // A name a generator's expression binds is its own, and a later qualifier or the template binds it afresh, but
+            // a `bc` whose first qualifier is a generator runs its expression before the `bc`, so a later match, in the
+            // `bc` or after it, compares.
+            erl("erl:fixture-generator-binds", "$ERL.generator_binds()"),
+            erl("erl:fixture-generator-binds-template", "$ERL.generator_binds_template()"),
+            erl("erl:fixture-generator-binds-filter", "$ERL.generator_binds_filter()"),
+            erl("erl:fixture-generator-binds-bc", "$ERL.generator_binds_bc()"),
+            erl("erl:fixture-generator-binds-bc-after", "$ERL.generator_binds_bc_after()"),
+            erl("erl:fixture-generator-binds-bc-sibling", "$ERL.generator_binds_bc_sibling()"),
+            erl("erl:fixture-generator-binds-bc-nested", "$ERL.generator_binds_bc_nested()"),
+            erl("erl:fixture-generator-binds-bc-second", "$ERL.generator_binds_bc_second()"),
+            erl("erl:fixture-generator-binds-bc-filter-first", "$ERL.generator_binds_bc_filter_first()"),
+            // An `of` pattern reads what the body binds, as a map key and as a size.
+            erl("erl:fixture-try-of-reads-body-key", "$ERL.try_of_reads_body_key()"),
+            erl("erl:fixture-try-of-reads-body-size", "$ERL.try_of_reads_body_size()"),
+            // A named fun's parameter named as the fun matches its argument against the fun, and a guard reads the fun, which
+            // no rule gives.
+            erl("erl:fixture-named-fun-parameter", "$ERL.named_fun_parameter()", pins = DECLINED),
+            erl("erl:fixture-named-fun-guard", "$ERL.named_fun_guard()", pins = DECLINED),
+            erl(
+                "erl:special-names",
+                "{$ERL.ok(), apply($ERL, :__aliases__, []), apply($ERL, :__block__, [1]), apply($ERL, :{}, [2])}",
+                file = "special_names.erl",
+            ),
+            erlMc("erl:fixture-map-comprehensions", "$ERL.map_comprehensions(%{1 => 1, 2 => 2, 3 => 3})", unordered = true),
+            erlMc("erl:fixture-map-binary-generator-skips", "$ERL.binary_generator_skips(<<8, 2, 1, 8, 1, 0, 8, 2, 1, 8, 3, 0>>)", unordered = true),
+            // A map comprehension's template runs its key first, and from OTP 29 its value.
+            erlMc("erl:fixture-mc-template-binds", "$ERL.template_binds(1)"),
+            erlMc("erl:fixture-mc-template-raises", "$ERL.template_raises()"),
+            erlMc("erl:fixture-mc-generator-binds", "$ERL.generator_binds()"),
+            tokenizes4(
+                "erl:tokenize4-identifiers",
+                """
+                "foo(1, :b)",
+                "Foo.Bar.baz!",
+                "@attr 1\n# comment\nfoo",
+                "a.1"
+                """,
+            ),
+            tokenizes4("erl:tokenize4-unicode-identifiers", "\"é_ü = 名前\"", pins = PAST_ASCII_FROM_1_15),
+            tokenizes4(
+                "erl:tokenize4-literals",
+                """
+                ":\"quoted atom\" :+ :foo?",
+                "1_000 0x1F 0b101 0o17 1.5e-3 ?a ?\\n",
+                "%{a: 1, \"b\" => 2}",
+                "[a: 1, \"b c\": 2]",
+                "<<1::8, x::binary>>"
+                """,
+            ),
+            tokenizes4(
+                "erl:tokenize4-strings",
+                """
+                "\"a \#{b} c\"",
+                "'chars \#{x}'",
+                "\"\"\"\n  heredoc \#{x}\n  \"\"\"",
+                "~H\"<p>{@x}</p>\"",
+                "~w(a b)a ~r/x+/i"
+                """,
+            ),
+            tokenizes4(
+                "erl:tokenize4-operators",
+                """
+                "x |> f() && y || !z",
+                "a <> b ++ c -- d",
+                "fn x when x > 0 -> x end",
+                "&(&1 + 1)",
+                "a..b//2",
+                "if a do\n  b\nelse\n  c\nend"
+                """,
+            ),
+            tokenizes4("erl:tokenize4-error-unterminated-string", """"\"unterminated""""),
+            tokenizes4("erl:tokenize4-error-missing-terminator", """"foo(""""),
+            tokenizes4("erl:tokenize4-error-unexpected-terminator", """")""""),
+            tokenizes4("erl:tokenize4-error-number-then-letter", """"1a""""),
+            tokenizes4("erl:tokenize4-error-heredoc-on-its-line", """"\"\"\"x""""),
+            tokenizes4("erl:tokenize4-error-sigil-name", """"~1""""),
+            tokenizes4("erl:tokenize4-error-unexpected-character", """"\u0000""""),
+            tokenizes4("erl:tokenize4-error-invalid-escape", """"\"\\x\"""""),
+            tokenizes4("erl:tokenize4-error-mixed-script", """"аb"""", pins = PAST_ASCII_FROM_1_15),
+            tokenizes4("erl:tokenize4-error-bidirectional", """"# \u202E""""),
+            tokenizes4("erl:tokenize4-error-unterminated-charlist", """"x = 'a\n""""),
+            // `elixir:string_to_quoted/5` keeps the parser's warnings in the process dictionary, `erlang:put/2`, which no
+            // native answers; a text the tokenizer rejects never reaches it.
+            macro("erl:string-to-quoted-call", "defmacro m, do: Macro.escape(Code.string_to_quoted(\"foo(1, bar)\"))", pins = DECLINED),
+            macro("erl:string-to-quoted-error", "defmacro m, do: Macro.escape(Code.string_to_quoted(\"foo(\"))"),
+            macro("erl:string-to-quoted-do", "defmacro m, do: Macro.escape(Code.string_to_quoted(\"if a do\\n  b\\nend\"))", pins = DECLINED),
             macro(
                 "pure:type-tests",
                 """

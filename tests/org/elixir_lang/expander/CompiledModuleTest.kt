@@ -192,9 +192,16 @@ class CompiledModuleTest private constructor(
         assertNull(compiledOf(compiledFixture.strippedBeam))
     }
 
-    /** An Erlang module holds no Elixir debug info clauses to read. */
+    /**
+     * An Erlang module's clauses are read from its abstract code: a function its `.beam` exports is a `def`, any other a
+     * `defp`, and a stub, which only raises `nif_error`, has none.
+     */
     private fun erlang() {
-        assertNull(compiledOf(appBeams.getValue("queue")))
+        val queue = read(appBeams.getValue("queue")).table.kinds
+
+        assertEquals(DefinitionTable.Kind.DEF, queue[NameArity("new", 0)])
+        assertEquals(DefinitionTable.Kind.DEFP, queue[NameArity("r2f", 1)])
+        assertFalse(NameArity("inspect", 2) in read(appBeams.getValue("re")).table.kinds)
     }
 
     /**
