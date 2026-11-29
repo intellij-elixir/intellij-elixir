@@ -23,10 +23,13 @@ object Alias {
     fun `is`(call: Call): Boolean =
             call.isCalling(KERNEL, ALIAS)
 
-    /** The module an `alias` call names, read through its parentheses: `Foo.Bar` in `alias (Foo.Bar), as: B`. */
+    /**
+     * The first argument of [call], read through its parentheses: the module a directive or a definition names, such as
+     * `Foo.Bar` in `alias (Foo.Bar), as: B`.
+     */
     @RequiresReadLock
-    fun firstArgument(aliasCall: Call): PsiElement? =
-            aliasCall.finalArguments()?.firstOrNull()?.stripAccessExpressionAndParentheses()
+    fun firstArgument(call: Call): PsiElement? =
+            call.finalArguments()?.firstOrNull()?.stripAccessExpressionAndParentheses()
 
     /**
      * The name an `alias` or `require` call's `as:` gives, read through its parentheses as [firstArgument] is, since
