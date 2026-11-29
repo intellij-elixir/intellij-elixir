@@ -482,6 +482,16 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         assertEmpty(reports(inQuote("alias unquote(module).{:Missing}\nMissing.f()", parameters = "(module)")))
     }
 
+    /**
+     * A name a nested `quote` quotes is expanded where the outermost `quote` is, and an `alias` that `quote` writes
+     * before it names it in each injection.
+     */
+    fun testACallOnAnAliasTheOuterQuoteWritesIsReadInANestedQuote() {
+        myFixture.addRepo()
+
+        assertEmpty(reports(inQuote("alias MyApp.Repo\nquote do\n  Repo.insert!(1)\nend")))
+    }
+
     /** An `import` without `as:` gives no name whatever its module, so one the `quote` can't read gives none either. */
     fun testACallOnANameAnImportOfAnUnreadableModuleInAQuoteNamesIsReported() {
         for (version in listOf("1.15.0", "1.16.0")) {

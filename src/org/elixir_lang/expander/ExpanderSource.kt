@@ -66,6 +66,7 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.currentModularAt
 import org.elixir_lang.psi.__module__.enclosingQuote
+import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -401,14 +402,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * Whether [qualifier] is code a `quote` returns that names a module the `quote` doesn't say. Elixir expands an alias
-     * in the env outside the `quote`: where that env aliases its head, every injection reads that expansion, and an
+     * in the env outside its [outermostQuote]: where that env aliases its head, every injection reads that expansion, and an
      * `Elixir.`-rooted name is literal. Any other alias is looked up in the aliases the macro's output writes, so it is
      * the literal module unless an `alias`, a `require` with `as:`, a `defmodule` or a `defprotocol` in the `quote` names
      * its head first in a scope that reaches it, a call there may store an alias ([aliasStore]), or a name there can't be
      * read. Anything under `__MODULE__` is the module the code is injected into.
      */
     private fun isOpenQuoted(at: At, qualifier: PsiElement): Boolean {
-        val quote = enclosingQuote(qualifier) ?: return false
+        val quote = outermostQuote(qualifier) ?: return false
 
         return when (val head = head(qualifier)) {
             is QualifiableAlias -> {
