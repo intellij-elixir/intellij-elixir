@@ -1104,6 +1104,8 @@
 
 ### Build / CI
 
+- [#4902](https://github.com/intellij-elixir/intellij-elixir/pull/4902) [@sh41](https://github.com/sh41)
+  - **Architecture Decision Records for the plugin's design are kept in `docs/adr/`, linked from `CONTRIBUTING.md` and a new `AGENTS.md`.** Fixes [#4897](https://github.com/intellij-elixir/intellij-elixir/issues/4897).
 - [#4891](https://github.com/intellij-elixir/intellij-elixir/pull/4891) [@sh41](https://github.com/sh41)
   - **The Phoenix router fixture tests no longer fail at random on Windows with a Mix "lock mismatch".** Refs [#4882](https://github.com/intellij-elixir/intellij-elixir/issues/4882).
 - [#4890](https://github.com/intellij-elixir/intellij-elixir/pull/4890) [@sh41](https://github.com/sh41)
