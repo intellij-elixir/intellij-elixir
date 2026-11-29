@@ -194,10 +194,10 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
             append("\n")
             append("A paragraph before the code block.\n")
             append("\n")
-            // The `iex> ` line keeps its prompt and code-block indent but not its code, the `[2, 4]` line
-            // only its indent, and neither keeps its newline; the exception lines are kept whole
-            append("    iex> ")
-            append("    ")
+            // The `iex> ` line keeps its prompt and code-block indent but not its code, and the `[2, 4]` line
+            // only its indent; the exception lines are kept whole
+            append("    iex> \n")
+            append("    \n")
             append("\n")
             append("    ** (ArgumentError) argument error\n")
             append("        :erlang.length(1)\n")

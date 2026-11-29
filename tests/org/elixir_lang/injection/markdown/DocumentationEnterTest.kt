@@ -67,6 +67,11 @@ class DocumentationEnterTest : PlatformTestCase() {
         listOf("  * item", "  * <caret>", "", "Second.")
     )
 
+    fun testEnterAfterAListItemDirectlyAfterACodeLine() = assertMarkdownEnter(
+        listOf("Text.", "", "    x = 1", "* next<caret>", "", "Second."),
+        listOf("Text.", "", "    x = 1", "* next", "* <caret>", "", "Second.")
+    )
+
     // Markdown numbers the new item by editing the injected PSI, which writes back to the heredoc
     fun testEnterAfterAnOrderedListItem() = assertMarkdownEnter(
         listOf("1. one<caret>", "", "Second."),

@@ -52,10 +52,10 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
             if (open.startsWith("~S")) "#{x} y\n" else " y\n"
         }
 
-    /** The code line's own indentation is Markdown's. */
+    /** The code line's own indentation is Markdown's, before the newline it is owed. */
     fun testALineAfterACodeLineOpeningWithAnInterpolationLosesItsIndentation() =
         assertDecodedInEveryHost(listOf("      x = 1", "  #{x}# Heading"), 2) { open ->
-            if (open.startsWith("~S")) "    #{x}# Heading\n" else "    # Heading\n"
+            if (open.startsWith("~S")) "    \n#{x}# Heading\n" else "    \n# Heading\n"
         }
 
     fun testWhitespaceLineAsLongAsTheIndentIsKept() =

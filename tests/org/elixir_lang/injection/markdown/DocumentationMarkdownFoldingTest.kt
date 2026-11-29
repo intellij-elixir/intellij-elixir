@@ -32,6 +32,10 @@ class DocumentationMarkdownFoldingTest : PlatformTestCase() {
     fun testATableThatStartsTheDocumentationFoldsAsInMarkdown() =
         assertFoldsAsMarkdown(listOf("|a|", "|-|", "|1|"))
 
+    // The line after a code line starts a run of its own
+    fun testAParagraphThatFollowsACodeLineFoldsAsInMarkdown() =
+        assertFoldsAsMarkdown(listOf("Code:", "", "    x = 1", "Some text", "more."))
+
     private fun assertSectionsFoldAsMarkdown(indent: Int) {
         assertFoldsAsMarkdown(sectionLines, indent) { expected ->
             assertEquals("one fold for each of the four headers", 4, expected.count { it.contains("## ") })

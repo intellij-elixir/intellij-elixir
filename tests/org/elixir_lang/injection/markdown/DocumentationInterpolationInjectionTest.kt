@@ -69,14 +69,14 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
     }
 
     fun testRunThatIsOnlyAnInterpolationKeepsTheCodeBlocksIndent() =
-        assertShape(flushHeredoc("@doc ", "    code", "#{x}", "Text"), "    \nText\n")
+        assertShape(flushHeredoc("@doc ", "    code", "#{x}", "Text"), "    \n\nText\n")
 
     // ---- The Elixir injected into a code block ----
 
     fun testCodeBlockLineHoldsNoInterpolation() {
         val doc = flushHeredoc("@doc ", "Hello #{name}.", "    code #{x}", "Text")
 
-        assertShape(doc, "Hello .\n    Text\n")
+        assertShape(doc, "Hello .\n    \nText\n")
         assertEquals(listOf("code \n"), elixirTexts())
     }
 

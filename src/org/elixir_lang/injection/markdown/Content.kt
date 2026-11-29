@@ -33,10 +33,10 @@ internal class MarkdownPlace(val rangeInHost: TextRange, val suffix: String)
  *
  * No place may overlap the Elixir injected into a code block, because the platform discards one of two
  * injected documents whose host ranges overlap, and a Markdown place reaching across a code block would
- * cost the whole documentation its Markdown. That is why a code block's indent and `iex> ` prompt ride on
- * the neighbouring place as synthetic text instead of taking a place of their own, and why the runs between
- * code blocks are as long as they are - each place is a shred, and validating the injected document walks
- * every shred on nearly every access.
+ * cost the whole documentation its Markdown. That is why a code line's indent, `iex> ` prompt and newline
+ * ride on the neighbouring place as synthetic text instead of taking a place of their own, and why the runs
+ * between code blocks are as long as they are - each place is a shred, and validating the injected document
+ * walks every shred on nearly every access.
  *
  * The synthetic text is always a suffix, on an empty place at the body's start where no place precedes it: after
  * an edit, the platform's reparse loses what the escaper drops at the start of a place that has a prefix.
@@ -138,7 +138,7 @@ private val CLASSIFIED_LINES: Key<CachedValue<List<ClassifiedLine>>> = Key.creat
  * A line contributes the text Elixir decodes from it, which starts after the heredoc prefix, or after the
  * line's own whitespace when that is shorter, so that the heredoc's own indentation does not read as an
  * indented code block. No line Elixir keeps is skipped, blank lines included. A code block's lines
- * contribute only the four-space indent that marks them as code - plus the `iex> ` prompt, which is prose
+ * contribute the four-space indent - plus the `iex> ` prompt, which is prose
  * to Markdown - because their code is injected as Elixir instead. Exception and `*DBG*` output is not
  * code, so it is contributed whole.
  *
@@ -369,7 +369,8 @@ private fun computeMarkdownInjection(documentation: HeredocLiteral): MarkdownInj
         if (classifiedLine.elixirRangeRelativeToQuote != null) {
             if (runStartOffset >= 0) closeRun()
 
-            pending.append(lineMarkdownText, 0, lineMarkdownTextLength)
+            // The line's newline is the Elixir's, so Markdown is owed one, or the next line joins this one
+            pending.append(lineMarkdownText, 0, lineMarkdownTextLength).append('\n')
         } else {
             if (runStartOffset < 0) {
                 // From the line's start, so that every line's column in the injected document is its column in the host,
