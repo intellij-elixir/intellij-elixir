@@ -163,6 +163,18 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         assertFalse(resolvedParentTexts().contains("deps = [ghost: \"1.0\"]"))
     }
 
+    /** `Kernel` names `Foo.Kernel` through the first `alias`, so `K.if` is a function, given its `do` block as a value. */
+    fun testAReadAfterAMatchInTheDoBlockOfAFunctionCalledThroughAnAliasOfAnAliasedKernelResolvesToTheMatch() =
+        assertResolvesToTheMatchNotTheFunction(
+            "alias Foo.Kernel\n    alias Kernel, as: K\n\n    K.if true do\n      deps = [ghost: \"1.0\"]\n    end"
+        )
+
+    /** `require X` requires `A.X`, and `Y` names `B.X`, so `Y.foo` is a function, given its `do` block as a value. */
+    fun testAReadAfterAMatchInTheDoBlockOfAFunctionOfAModuleNamedLikeARequiredOneResolvesToTheMatch() =
+        assertResolvesToTheMatchNotTheFunction(
+            "alias A.X\n    alias B.X, as: Y\n    require X\n\n    Y.foo do\n      deps = [ghost: \"1.0\"]\n    end"
+        )
+
     /** `deps` read after [binding] in a function that a `defp deps` follows resolves to the match alone. */
     private fun assertResolvesToTheMatchNotTheFunction(binding: String) {
         configureDeps(binding)

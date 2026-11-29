@@ -1,10 +1,15 @@
 package org.elixir_lang.expander
 
+import com.intellij.openapi.progress.EmptyProgressIndicator
+import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.AppExecutorUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.psi.call.Call
+import java.util.concurrent.TimeUnit
 
 /** What a call written in a module body does to the aliases of the scope around it, as [aliasStore] reads it. */
 class AliasStoreTest : PlatformTestCase() {
@@ -198,12 +203,96 @@ class AliasStoreTest : PlatformTestCase() {
         assertStore(AliasStore.MAY_STORE, "alias Kernel, as: K\nK.use(Foo)", "use")
     }
 
+    /** `Kernel` names `Foo.Kernel` through the first `alias`, so `K` does too, and `K.use` is a function call. */
+    fun testARemoteUseThroughAnAliasOfAnAliasedKernelStoresNone() {
+        assertStore(AliasStore.NONE, "alias Foo.Kernel\nalias Kernel, as: K\nK.use(Bar)", "use")
+    }
+
+    /** `Elixir.Kernel` is rooted, so no alias of `Kernel` renames it, and `Elixir.Kernel.use` may store any alias. */
+    fun testARootedUseAfterAnAliasOfKernelMayStore() {
+        assertStore(AliasStore.MAY_STORE, "alias Other.Kernel\nElixir.Kernel.use(Foo)", "use")
+    }
+
+    /**
+     * Pins: the `alias` in the match's argument may store any alias, as a directive inside another call's arguments is
+     * not read, so `K` isn't known after it, and `K.use` may store any alias.
+     */
+    fun testARemoteUseThroughAnAliasAnArgumentRebindsMayStore() {
+        assertStore(AliasStore.MAY_STORE, "alias Kernel, as: K\n_ = alias Other, as: K\nK.use(Foo)", "use")
+    }
+
+    /** After a `use`, `K` may be `Kernel`, so `K.use` in an argument may store any alias where the call is. */
+    fun testACallGivenAUseThroughAnUnknownQualifierMayStore() {
+        assertStore(AliasStore.MAY_STORE, "use Foo\nIO.inspect(K.use(Bar))", "inspect")
+    }
+
+    fun testARemoteCallAfterARequireThroughAnUnknownQualifierInAnArgumentMayStore() {
+        assertStore(AliasStore.MAY_STORE, "use X\nIO.inspect(K.require(Elixir.Foo))\nElixir.Foo.bar()", "bar")
+    }
+
+    /** After a `use`, `K.defmodule` may be any macro, which may alias `R` in its body to the module `Other` names. */
+    fun testARemoteCallAfterARequireInsideACallOfAnUnknownDefmoduleMayStore() {
+        assertStore(AliasStore.MAY_STORE, "use X\nalias Elixir.Macros, as: R\nK.defmodule Inner do\n  require R\n  Other.bar()\nend", "bar")
+    }
+
+    /** A `require` whose module can't be read may require any, so `Foo.bar` may be a macro. */
+    fun testARemoteCallAfterAnUnreadableRequireMayStore() {
+        assertStore(AliasStore.MAY_STORE, "require unquote(m)\nFoo.bar()", "bar")
+    }
+
+    /** A piped `require` names its module in no argument of its own, so it may require any, and `Foo.bar` be a macro. */
+    fun testARemoteCallAfterAPipedRequireMayStore() {
+        assertStore(AliasStore.MAY_STORE, "Foo |> require()\nFoo.bar()", "bar")
+    }
+
+    /** After a `use`, `Bar` may name `Baz`'s module, so `Baz.x` may be a macro. */
+    fun testARemoteCallAfterARequireWhoseAliasesAreNotKnownMayStore() {
+        assertStore(AliasStore.MAY_STORE, "use X\nrequire Bar\nBaz.x()", "x")
+    }
+
+    /** A scope of many remote calls to a macro's name is read in bounded time. */
+    fun testAScopeOfManyRemoteCallsToAMacrosNameIsReadInBoundedTime() {
+        val body = "Kernel.to_string(:ok)\n".repeat(200) + "Kernel.use(Foo)"
+        val indicator = EmptyProgressIndicator()
+        val cancellation = AppExecutorUtil.getAppScheduledExecutorService().schedule(indicator::cancel, 10, TimeUnit.SECONDS)
+
+        try {
+            ProgressManager.getInstance().runProcess({ assertStore(AliasStore.MAY_STORE, body, "use") }, indicator)
+        } catch (_: ProcessCanceledException) {
+            fail("aliasStore did not return within 10 seconds")
+        } finally {
+            cancellation.cancel(false)
+        }
+
+        assertFalse("aliasStore did not return within 10 seconds", indicator.isCanceled)
+    }
+
     /** Pins: `Ms` names `Other`, which nothing requires, so `Ms.install` is a function call. */
     fun testARemoteCallThroughAnAliasOfAModuleNothingRequiresStoresNone() {
         assertStore(AliasStore.NONE, "require Macros\nalias Other, as: Ms\nMs.install()", "install")
     }
 
-    /** Pins: the nearest `alias` before the call gives `Ms`, so a later one naming `Other` hides the one naming `Macros`. */
+    /** `require X` requires `A.X`, and `Y` names `B.X`, which nothing requires, so `Y.foo` is a function. */
+    fun testARemoteCallThroughAnAliasOfAModuleARequireOfAnotherModuleOfItsLastSegmentStoresNone() {
+        assertStore(AliasStore.NONE, "alias A.X\nalias B.X, as: Y\nrequire X\nY.foo()", "foo")
+    }
+
+    /** `require Foo.Bar` gives no alias, so `Bar` is `Bar`, which nothing requires, and `Bar.install` is a function. */
+    fun testARemoteCallToTheLastSegmentOfARequiredModuleStoresNone() {
+        assertStore(AliasStore.NONE, "require Foo.Bar\nBar.install()", "install")
+    }
+
+    /** `Bar` names `Foo.Bar` at the `require` and at the call alike, so `Bar.install` may be a macro. */
+    fun testARemoteCallThroughAnAliasARequireAlsoReadsMayStore() {
+        assertStore(AliasStore.MAY_STORE, "alias Foo.Bar\nrequire Bar\nBar.install()", "install")
+    }
+
+    /** `Ms` names the module the `require` gives it, which may be a macro's. */
+    fun testARemoteCallThroughTheNameARequireGivesMayStore() {
+        assertStore(AliasStore.MAY_STORE, "require Macros, as: Ms\nMs.install()", "install")
+    }
+
+    /** Pins: the later `alias` binds `Ms` to `Other`, which nothing requires, in place of `Macros`. */
     fun testARemoteCallThroughARebindingAliasOfAModuleNothingRequiresStoresNone() {
         assertStore(AliasStore.NONE, "require Macros\nalias Macros, as: Ms\nalias Other, as: Ms\nMs.install()", "install")
     }
@@ -236,9 +325,33 @@ class AliasStoreTest : PlatformTestCase() {
         assertStore(AliasStore.MAY_STORE, "import Kernel, except: [if: 2]\nif true, do: 1", "if")
     }
 
+    /** `K` names `Kernel` through the `alias`, so this `import` drops `if`, and `if` may be another module's macro. */
+    fun testAnIfAfterAnImportOfKernelThroughAnAliasExceptItMayStore() {
+        assertStore(AliasStore.MAY_STORE, "alias Kernel, as: K\nimport K, except: [if: 2]\nimport Foo\nif true, do: 1", "if")
+    }
+
+    /** `Kernel` names `Foo.Kernel` through the `alias`, so this `import` leaves `Kernel`'s `if` imported. */
+    fun testAnIfAfterAnImportOfAnAliasedKernelExceptItStoresNone() {
+        assertStore(AliasStore.NONE, "alias Foo.Kernel\nimport Kernel, except: [if: 2]\nif true, do: 1", "if")
+    }
+
     /** Once `Kernel` is imported without `defmodule`, `defmodule` may be another module's macro. */
     fun testADefmoduleAfterAnImportOfKernelExceptItMayStore() {
         assertStore(AliasStore.MAY_STORE, "import Kernel, except: [defmodule: 2]\ndefmodule Inner do\nend", "defmodule")
+    }
+
+    /** The argument's `alias` makes `K` `Kernel`, which the plugin can't tell, so this `import` may drop `defmodule`. */
+    fun testADefmoduleAfterAnImportExceptItOfANameWhoseAliasesAreNotKnownMayStore() {
+        assertStore(
+            AliasStore.MAY_STORE,
+            "alias Other, as: K\n_ = alias Kernel, as: K\nimport K, except: [defmodule: 2]\ndefmodule Inner do\nend",
+            "defmodule"
+        )
+    }
+
+    /** An `import` whose module can't be read may be of `Kernel`, so it may drop `defmodule`. */
+    fun testADefmoduleAfterAnUnreadableImportExceptItMayStore() {
+        assertStore(AliasStore.MAY_STORE, "import unquote(m), except: [defmodule: 2]\ndefmodule Inner do\nend", "defmodule")
     }
 
     /** `Elixir.{Kernel}` names `Kernel`, so this `import` drops `defmodule` as the ungrouped one does. */

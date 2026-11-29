@@ -138,14 +138,6 @@ object Alias {
             else -> module?.let(::listOf)
         }
 
-    /**
-     * The modules [moduleNamesIn] gives, read without expansion as [moduleName] reads them: `Foo.A` and `Foo.B.C` of
-     * `Foo.{A, B.C}`, and `Kernel` of `:"Elixir.Kernel"`. A name [moduleName] can't read is its text.
-     */
-    @RequiresReadLock
-    fun modulesNamedBy(directive: Call): List<String> =
-        moduleNamesIn(directive).orEmpty().map { name -> moduleName(name)?.name ?: name.text }
-
     /** The `defmodule`, `defimpl` or `defprotocol` of each module [moduleNamesIn] gives for [directive]. */
     @RequiresReadLock
     fun modularsNamedBy(directive: Call): Set<PsiNamedElement> =

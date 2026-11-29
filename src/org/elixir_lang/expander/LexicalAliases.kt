@@ -1,7 +1,10 @@
 package org.elixir_lang.expander
 
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.util.Key
+import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
@@ -18,6 +21,7 @@ import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.enclosingMultipleAliases
 import org.elixir_lang.psi.impl.stripAccessExpression
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The aliases in lexical scope at a PSI element, read from the forms written before it as [aliasStore] classifies them,
@@ -32,7 +36,10 @@ internal object LexicalAliases {
      * where those aliases aren't known.
      */
     @RequiresReadLock
-    fun moduleNamedBy(name: PsiElement): String? = named(name)?.takeIf(Named::known)?.module
+    fun moduleNamedBy(
+        name: PsiElement,
+        level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(name),
+    ): String? = named(name, level)?.takeIf(Named::known)?.module
 
     /**
      * Whether [directive] names a module [isModule] holds for, each member of its group included, each read as
@@ -40,13 +47,17 @@ internal object LexicalAliases {
      * read, else `false`.
      */
     @RequiresReadLock
-    fun namesModule(directive: Call, isModule: (String) -> Boolean): Boolean? {
+    fun namesModule(
+        directive: Call,
+        level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(directive),
+        isModule: (String) -> Boolean,
+    ): Boolean? {
         var unknown = false
 
         for (name in Alias.moduleNamesIn(directive) ?: return null) {
             ProgressManager.checkCanceled()
 
-            when (val module = moduleNamedBy(name)) {
+            when (val module = moduleNamedBy(name, level)) {
                 null -> unknown = true
                 else -> if (isModule(module)) return true
             }
@@ -61,10 +72,20 @@ internal object LexicalAliases {
      * names none, a member whose group can't be read included. A name rooted at `Elixir.`, or an atom, is known whatever
      * the forms before it, as is a name headed by an alias [Scope.certain] holds, and a member of a multi-alias whose
      * base is. A name a `quote` quotes is read where the `quote` is, where the aliases there bind its head ([quotedAt]).
+     * Each name's reading is kept until the PSI changes, as [aliasStore]'s is.
      */
     @RequiresReadLock
-    fun named(name: PsiElement): Named? {
-        val level = ElixirLanguageLevelResolver.languageLevelFor(name)
+    fun named(name: PsiElement, level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(name)): Named? =
+        cached(name, NAMED, level) { Ref.create(read(name, level)) }.get()
+
+    private val NAMED =
+        Key.create<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, Ref<Named?>>>>(
+            "org.elixir_lang.expander.LexicalAliases.named"
+        )
+
+    /** [named], read anew. */
+    @RequiresReadLock
+    private fun read(name: PsiElement, level: ElixirLanguageLevel): Named? {
         val member = memberOf(name)
         // a member is read with its group
         val root = ElementLowering.lower(member?.multi ?: name)

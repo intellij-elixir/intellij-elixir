@@ -308,6 +308,14 @@ class LexicalAliasesTest : PlatformTestCase() {
         assertModule(UsesMixProject.UNKNOWN, module("_ = import Foo\nbar()\nuse Mix.Project"))
     }
 
+    /** After a `use`, `K.defmodule` may be any macro, so the aliases in its body aren't known, a rooted one's included. */
+    fun testANameInsideACallOfAnUnknownDefmoduleAfterAUseNamesNoModule() {
+        val file = myFixture.configureByText("m.ex", "use X\nalias Elixir.Foo.Bar\nK.defmodule Sub do\n  B<caret>ar\nend\n")
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
     private fun assertProject(text: String) {
         assertEquals(ProjectKeywords.Reading.Written("my_app"), ProjectKeywords.app(mixExs(text)))
     }

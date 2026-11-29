@@ -1,7 +1,12 @@
 package org.elixir_lang.expander
 
+import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.util.CachedValue
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
+import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
@@ -15,14 +20,13 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.TAP_AND_THEN_MACROS
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
-import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.ElixirStabOperation
 import org.elixir_lang.psi.Module as DefModule
+import org.elixir_lang.psi.__module__.isInBody
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
-import org.elixir_lang.psi.call.name.Function.ALIAS
 import org.elixir_lang.psi.call.name.Function.IMPORT
 import org.elixir_lang.psi.call.name.Function.REQUIRE
 import org.elixir_lang.psi.call.name.Function.USE
@@ -32,6 +36,7 @@ import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.qualification.Unqualified
+import java.util.concurrent.ConcurrentHashMap
 
 /** What a call does to the aliases of the scope around it. */
 enum class AliasStore {
@@ -75,23 +80,42 @@ enum class AliasStore {
  *   it names that module, when it may store one.
  * - A call these say stores none may store one where a call in its arguments that Elixir expands where it is written,
  *   as [argumentsStore] reads them, reaches a macro that stores one.
+ *
+ * Each call's answer is kept until the PSI changes, so a call is read once however many calls after it read it.
  */
 @RequiresReadLock
 fun aliasStore(call: Call, level: ElixirLanguageLevel): AliasStore =
-    calleeStore(call, level).let { store ->
-        if (store == AliasStore.NONE && argumentsStore(call, level)) {
-            AliasStore.MAY_STORE
-        } else {
-            store
+    cached(call, ALIAS_STORES, level) {
+        calleeStore(call, level).let { store ->
+            if (store == AliasStore.NONE && argumentsStore(call, level)) {
+                AliasStore.MAY_STORE
+            } else {
+                store
+            }
         }
     }
+
+private val ALIAS_STORES =
+    Key.create<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, AliasStore>>>("org.elixir_lang.expander.aliasStore")
+
+/** What [compute] gives for [element] at [level], kept with [element] under [key] until the PSI changes. */
+@RequiresReadLock
+internal fun <T : Any> cached(
+    element: PsiElement,
+    key: Key<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, T>>>,
+    level: ElixirLanguageLevel,
+    compute: () -> T,
+): T =
+    CachedValuesManager.getCachedValue(element, key) {
+        CachedValueProvider.Result.create(ConcurrentHashMap<ElixirLanguageLevel, T>(), PsiModificationTracker.MODIFICATION_COUNT)
+    }.getOrPut(level, compute)
 
 /** What [call] does to the aliases of its scope, read from what it calls alone. */
 @RequiresReadLock
 private fun calleeStore(call: Call, level: ElixirLanguageLevel): AliasStore {
-    val modules = macroModules(call, level)
+    val modules = macroModules(call, level) ?: return AliasStore.MAY_STORE
 
-    if (callsAFunction(call, modules, level)) return AliasStore.NONE
+    if (callsAFunction(call, level)) return AliasStore.NONE
     if (call is Qualified && modules.isEmpty()) return AliasStore.MAY_STORE
 
     val (module, store) = reached(call, modules, level) ?: return unlisted(call, level)
@@ -123,8 +147,8 @@ private fun macroAliasStore(call: Call, store: MacroStore, level: ElixirLanguage
     }
 
 /**
- * Whether a call of [call]'s [expandedArguments] reaches a macro that stores an alias, as
- * [macroAliasStore] reads it. A macro an `import` or `use` may bring isn't read there.
+ * Whether a call of [call]'s [expandedArguments] reaches a macro that stores an alias, or may, as [reached] and
+ * [macroAliasStore] read it. A macro an `import` or `use` may bring isn't read there.
  */
 @RequiresReadLock
 private fun argumentsStore(call: Call, level: ElixirLanguageLevel): Boolean =
@@ -141,28 +165,35 @@ private fun argumentsStore(call: Call, level: ElixirLanguageLevel): Boolean =
 private fun expandedArguments(call: Call, level: ElixirLanguageLevel): Sequence<Call> =
     exposedCalls(call, macroCode(call, level)).flatMap { sequenceOf(it) + expandedArguments(it, level) }
 
-/** What [call] is given as code where it is written at [level]: its [code] where it reaches a macro, else nothing. */
+/**
+ * What [call] is given as code where it is written at [level]: its [code] where it reaches a macro of a module it knows,
+ * else nothing, so the calls in the code of a call whose modules aren't known count as expanded where it is.
+ */
 @RequiresReadLock
 private fun macroCode(call: Call, level: ElixirLanguageLevel): List<PsiElement> =
-    if (reached(call, level) != null) code(call) else emptyList()
+    if (reached(call, level)?.first != null) code(call) else emptyList()
 
-/** [callsAFunction] for the modules [macroModules] gives [call] at [level]. */
+/**
+ * Whether [call], reaching a macro of the modules [macroModules] gives it at [level] where it reaches one, is known to
+ * call a function: it has a qualifier, and reaches none, to a module that isn't [Env.defaultRequires]'s only where no
+ * `require`, `import` or `use` written before it names that module; `false` where [macroModules] gives none. A call
+ * with no qualifier may reach a macro its own module defines, or one an `import` brings. Each call's is kept until the
+ * PSI changes, as [aliasStore]'s is.
+ */
 @RequiresReadLock
 internal fun callsAFunction(call: Call, level: ElixirLanguageLevel): Boolean =
-    callsAFunction(call, macroModules(call, level), level)
+    call is Qualified &&
+        cached(call, CALLS_A_FUNCTION, level) {
+            macroModules(call, level)?.let { modules ->
+                if (modules.isEmpty()) !isNamedBefore(call, level) else reached(call, modules, level) == null
+            } == true
+        }
+
+private val CALLS_A_FUNCTION =
+    Key.create<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, Boolean>>>("org.elixir_lang.expander.callsAFunction")
 
 /** The code a macro [call] is given: its `do` block, or its [blockKeywordPairs]. */
 private fun code(call: Call): List<PsiElement> = call.doBlock?.let { listOf(it) } ?: call.blockKeywordPairs()
-
-/**
- * Whether [call], reaching a macro of [modules] where it reaches one, is known to call a function: it has a qualifier,
- * and reaches none, to a module that isn't [Env.defaultRequires]'s only where no `require`, `import` or `use` written
- * before it names that module. A call with no qualifier may reach a macro its own module defines, or one an `import`
- * brings.
- */
-@RequiresReadLock
-private fun callsAFunction(call: Call, modules: List<String>, level: ElixirLanguageLevel): Boolean =
-    call is Qualified && if (modules.isEmpty()) !isNamedBefore(call, level) else reached(call, modules, level) == null
 
 /**
  * The outermost calls under [element] that Elixir expands where [element] is written: none in [code], nor in a clause,
@@ -220,37 +251,35 @@ internal fun isRooted(ref: ElixirAst): Boolean =
 
 /**
  * The modules of `Kernel.SpecialForms` and those [Env.defaultRequires] holds at [level] whose macros [call] may reach:
- * none for a call to any other module. A call's [qualifierModule] is read only for a name one of them defines a macro
- * of.
+ * none for a call to any other module; `null` where its [qualifierModule] isn't known. A call's [qualifierModule] is
+ * read only for a name one of them defines a macro of.
  */
 @RequiresReadLock
-private fun macroModules(call: Call, level: ElixirLanguageLevel): List<String> =
+private fun macroModules(call: Call, level: ElixirLanguageLevel): List<String>? =
     if (call is Qualified) {
         // The name first: no alias makes a call of any other name reach a macro.
-        val module = if (call.functionName() in MACRO_NAMES) qualifierModule(call, level) else call.resolvedModuleName()
+        val module =
+            if (call.functionName() in MACRO_NAMES) qualifierModule(call, level) ?: return null else written(call)
 
-        listOfNotNull(Module.atom(module)?.takeIf { it in Env.defaultRequires(level) })
+        listOfNotNull(module.takeIf { it in Env.defaultRequires(level) })
     } else {
         UNQUALIFIED_MACRO_MODULES
     }
 
 /**
- * The module [call]'s qualifier names, read without expansion as [Call.resolvedModuleName] reads it, or, for a
- * qualifier of one segment, the module the nearest `alias` written before [call] in scope gives that name.
+ * The module [call]'s qualifier names at [level]: an alias or an atom through the aliases in scope at it, as
+ * [LexicalAliases.named] reads them, and any other as it is [written]; `null` where those aliases aren't known.
  */
 @RequiresReadLock
-private fun qualifierModule(call: Qualified, level: ElixirLanguageLevel): String =
-    qualifierModule(call, directivesBefore(call, level))
+private fun qualifierModule(call: Qualified, level: ElixirLanguageLevel): String? =
+    when (val named = LexicalAliases.named(call.qualifier(), level)) {
+        null -> written(call)
+        else -> named.module.takeIf { named.known }
+    }
 
-/** [qualifierModule] read from [directives], the [directivesBefore] [call]. */
+/** The module [call]'s qualifier names as written, as [Call.resolvedModuleName] reads it, through no alias. */
 @RequiresReadLock
-private fun qualifierModule(call: Qualified, directives: Sequence<Pair<Call, String>>): String {
-    val written = call.resolvedModuleName()
-
-    return Module.split(written).singleOrNull()?.let { name ->
-        directives.firstNotNullOfOrNull { (directive, kind) -> if (kind == ALIAS) aliasedTo(directive, name) else null }
-    } ?: written
-}
+private fun written(call: Qualified): String = call.resolvedModuleName().let { Module.atom(it) ?: it }
 
 /** The module of [modules] whose macro [call] reaches, and what [macroStore] says it does; `null` where it reaches none. */
 @RequiresReadLock
@@ -261,26 +290,33 @@ private fun reached(call: Call, modules: List<String>, level: ElixirLanguageLeve
     return modules.firstNotNullOfOrNull { module -> macroStore(module, name, arity, level)?.let { module to it } }
 }
 
-/** [reached] over the modules [macroModules] gives for [call]. */
+/**
+ * [reached] over the modules [macroModules] gives for [call]; `null` where it reaches none. Where those modules aren't
+ * known, a call of a macro's name may reach one that stores any alias: [MacroStore.MAY_STORE], under no module.
+ */
 @RequiresReadLock
-private fun reached(call: Call, level: ElixirLanguageLevel): Pair<String, MacroStore>? =
+private fun reached(call: Call, level: ElixirLanguageLevel): Pair<String?, MacroStore>? =
     // The name first: reading a qualified call's module quotes its qualifier.
-    if (call.functionName() in MACRO_NAMES) reached(call, macroModules(call, level), level) else null
+    if (call.functionName() in MACRO_NAMES) {
+        when (val modules = macroModules(call, level)) {
+            null -> null to MacroStore.MAY_STORE
+            else -> reached(call, modules, level)
+        }
+    } else {
+        null
+    }
 
 /** Whether [call], which reaches a macro that [MacroStore.DEFINES], is a defining clause: [AliasStore.DEFINES]. */
 @RequiresReadLock
 private fun isDefinition(call: Call): Boolean = DefModule.isDefiningClause(SyntacticCall.of(call))
 
-/**
- * The directive, `alias`, `import`, `require` or `use`, whose macro [call] reaches, as [aliasStore] reads it; `null`
- * for any other call.
- */
+/** Whether [call] reaches the macro of a directive, `import`, `require` or `use`, as [aliasStore] reads it. */
 @RequiresReadLock
-private fun directiveReached(call: Call, level: ElixirLanguageLevel): String? =
-    call.functionName()?.takeIf { it in DIRECTIVES && reached(call, level) != null }
+private fun reachesDirective(call: Call, level: ElixirLanguageLevel): Boolean =
+    call.functionName() in DIRECTIVES && reached(call, level) != null
 
-/** The directives [directiveReached] names. */
-private val DIRECTIVES = setOf(ALIAS, IMPORT, REQUIRE, USE)
+/** The directives [reachesDirective] reads. */
+private val DIRECTIVES = setOf(IMPORT, REQUIRE, USE)
 
 /** The directives that may bring a macro a call with no qualifier reaches. */
 private val IMPORTING = setOf(IMPORT, USE)
@@ -288,7 +324,7 @@ private val IMPORTING = setOf(IMPORT, USE)
 /** What [call], which reaches no macro [macroStore] holds, stores. */
 @RequiresReadLock
 private fun unlisted(call: Call, level: ElixirLanguageLevel): AliasStore =
-    if (call is Unqualified && directivesBefore(call, level).any { (_, kind) -> kind in IMPORTING }) {
+    if (call is Unqualified && directivesBefore(call, level).any { it.functionName() in IMPORTING }) {
         AliasStore.MAY_STORE
     } else {
         AliasStore.NONE
@@ -300,37 +336,36 @@ private fun unlisted(call: Call, level: ElixirLanguageLevel): AliasStore =
  */
 @RequiresReadLock
 private fun kernelShadowedBefore(call: Call, level: ElixirLanguageLevel, byUse: Boolean): Boolean =
-    directivesBefore(call, level).any { (directive, kind) ->
-        when (kind) {
+    directivesBefore(call, level).any { directive ->
+        when (directive.functionName()) {
             USE -> byUse
             IMPORT ->
                 (directive.keywordArgument("only") != null || directive.keywordArgument("except") != null) &&
-                    Alias.modulesNamedBy(directive).any { Module.partial(it) == Module.partial(KERNEL) }
+                    mayName(directive, Module.partial(KERNEL), level)
             else -> false
         }
     }
 
 /**
- * Whether a `require`, `import` or `use` written before [call] in scope names its module, or the `as:` of a `require`
- * does. Aliases are not expanded, so a module is named when the last segment of its name is: of the qualifier as
- * written, or of its [qualifierModule].
+ * Whether a `require`, `import` or `use` written before [call] in scope may name [call]'s module, as [mayName] reads it.
+ * [call]'s module is its [qualifierModule], or, where that isn't known, the qualifier as written, as [macroModules]
+ * reads a call of a name no default require has a macro of.
  */
 @RequiresReadLock
 private fun isNamedBefore(call: Qualified, level: ElixirLanguageLevel): Boolean {
-    val directives = directivesBefore(call, level).toList().asSequence()
-    val written = setOf(call.moduleName(), qualifierModule(call, directives)).mapTo(HashSet()) { Module.split(it).last() }
+    val module by lazy(LazyThreadSafetyMode.NONE) { Module.partial(qualifierModule(call, level) ?: written(call)) }
 
-    return directives.any { (directive, kind) ->
-        kind != ALIAS &&
-            (Alias.modulesNamedBy(directive) + listOfNotNull(Alias.asValue(directive)?.text))
-                .any { Module.split(it).last() in written }
-    }
+    return directivesBefore(call, level).any { mayName(it, module, level) }
 }
 
-/** The module the `alias` [alias] gives [name] to; `null` where it gives none that name, or can't be read. */
+/**
+ * Whether [directive] may name [module], or one of its group's members may, each read through the aliases in scope at
+ * it as [LexicalAliases.moduleNamedBy] reads them. A module name that can't be read, or whose aliases aren't known, may
+ * be any, as may a directive whose module names can't be read.
+ */
 @RequiresReadLock
-private fun aliasedTo(alias: Call, name: String): String? =
-    Alias.aliasNamesIntroducedBy(alias)?.indexOf(name)?.takeIf { it >= 0 }?.let { Alias.modulesNamedBy(alias).getOrNull(it) }
+private fun mayName(directive: Call, module: String, level: ElixirLanguageLevel): Boolean =
+    LexicalAliases.namesModule(directive, level) { Module.partial(it) == module } != false
 
 /**
  * The calls written before [element] in the scopes that hold it, below [until] or else its file, the nearest first:
@@ -349,15 +384,14 @@ private fun earlierInScope(element: PsiElement, until: PsiElement? = null): Sequ
         }
 
 /**
- * The directives among the calls [earlierInScope] than [call] and those [expandedWhere] each is written, each with the
- * one it [directiveReached]: they reach [call], as `required = require Foo` requires `Foo` for what follows it. The
- * calls [earlierInScope] come first, so a directive written as a statement is found before any statement's arguments
- * are walked.
+ * The calls that [reachesDirective] among those [earlierInScope] than [call] and their [expandedArguments]: they reach
+ * [call], as `required = require Foo` requires `Foo` for what follows it. The calls [earlierInScope] come first, so a
+ * directive written as a statement is found before any statement's arguments are walked.
  */
 @RequiresReadLock
-private fun directivesBefore(call: Call, level: ElixirLanguageLevel): Sequence<Pair<Call, String>> =
+private fun directivesBefore(call: Call, level: ElixirLanguageLevel): Sequence<Call> =
     (earlierInScope(call) + earlierInScope(call).flatMap { expandedArguments(it, level) })
-        .mapNotNull { directive -> directiveReached(directive, level)?.let { directive to it } }
+        .filter { reachesDirective(it, level) }
 
 /**
  * The calls, below [until] or else its file, whose aliases reach [element]: [enclosingDefinitions], then the calls
@@ -368,16 +402,21 @@ internal fun aliasingForms(element: PsiElement, level: ElixirLanguageLevel, unti
     enclosingDefinitions(element, level, until) + earlierInScope(element, until)
 
 /**
- * The calls holding [element], below [until] or else its file, that store an alias where they are written, as [aliasStore]
- * says at [level]: the `defmodule` and `defprotocol` calls, the nearest first. An `alias` or `require` holding [element]
- * stores nothing [element] reads.
+ * The calls whose body holds [element], below [until] or else its file, that store an alias where they are written, as
+ * [aliasStore] says at [level]: the `defmodule` and `defprotocol` calls, and one through a qualifier whose module isn't
+ * known, which may be either, the nearest first. Elixir expands a call's qualifier and its other arguments, such as a
+ * `defmodule`'s name, where the call is written, so the call's alias doesn't reach them. An `alias` or `require` holding
+ * [element] stores nothing [element] reads.
  */
 @RequiresReadLock
 private fun enclosingDefinitions(element: PsiElement, level: ElixirLanguageLevel, until: PsiElement?): Sequence<Call> =
     scopes(element, withSelf = false, until)
         .filterIsInstance<Call>()
-        // `aliasStore`'s `DEFINES`, without the walks over earlier statements it makes for other calls.
-        .filter { call -> reached(call, level)?.second == MacroStore.DEFINES && isDefinition(call) }
+        .filter { call ->
+            isInBody(call, element) &&
+                isDefinition(call) &&
+                reached(call, level)?.let { (module, store) -> store == MacroStore.DEFINES || module == null } == true
+        }
 
 /** The elements holding [element], and it [withSelf], below [until] or else its file. */
 private fun scopes(element: PsiElement, withSelf: Boolean, until: PsiElement?): Sequence<PsiElement> =
