@@ -991,6 +991,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#4906](https://github.com/intellij-elixir/intellij-elixir/pull/4906) [@sh41](https://github.com/sh41)
+  - **Stop interrupts a running Elixir process through public platform and Java APIs instead of reflection, and two unused deprecated APIs are removed.** Refs [#4898](https://github.com/intellij-elixir/intellij-elixir/issues/4898).
 - [#4656](https://github.com/intellij-elixir/intellij-elixir/pull/4656) [@sh41](https://github.com/sh41)
   - **The Project view no longer logs an error against the plugin the first time it shows a `lib`, `src` or `ebin` folder.** Refs [#4087](https://github.com/intellij-elixir/intellij-elixir/issues/4087).
 - [#4626](https://github.com/intellij-elixir/intellij-elixir/pull/4626) [@sh41](https://github.com/sh41)
