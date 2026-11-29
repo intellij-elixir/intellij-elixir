@@ -5,7 +5,8 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.text.CharSequenceSubSequence
 import org.elixir_lang.injection.PsiLanguageInjectionHost.isDocumentation
-import org.elixir_lang.injection.sigilIsTemplate
+import org.elixir_lang.injection.injectsSingleRoot
+import org.elixir_lang.injection.languageForSigil
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.Piece
@@ -22,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * @param decodesTemplates whether a template sigil's text is decoded, its escapes and its heredoc indentation. The
- * platform's fragment of a template is not (see [sigilIsTemplate]); a caller that reads the decoded text itself is.
+ * platform's fragment of a template is not (see [injectsSingleRoot]); a caller that reads the decoded text itself is.
  */
 class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean = false) :
     com.intellij.psi.LiteralTextEscaper<Parent>(parent) {
@@ -111,7 +112,8 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
         val hostStart = sigil.textRange.startOffset
         // The file's text is cached, where the sigil's own would be built afresh for each of its lines.
         val hostText = CharSequenceSubSequence(sigil.containingFile.node.chars, hostStart, hostStart + sigil.textLength)
-        val decodesNothing = !decodesTemplates && sigilIsTemplate(sigil.sigilName())
+        val language = languageForSigil(sigil.sigilName())
+        val decodesNothing = !decodesTemplates && language != null && !injectsSingleRoot(sigil.project, language)
         val parts = if (decodesNothing) emptyList() else partsIn(decodedParts(sigil), rangeInsideHost)
 
         if (parts.isEmpty()) {

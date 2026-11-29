@@ -6,10 +6,15 @@ import com.intellij.lang.injection.MultiHostInjector
 import com.intellij.lang.injection.MultiHostRegistrar
 import com.intellij.openapi.diagnostic.debug
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.LanguageFileViewProviders
+import com.intellij.psi.MultiplePsiFilesPerDocumentFileViewProvider
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiManager
+import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
 import com.intellij.psi.tree.IElementType
+import com.intellij.testFramework.LightVirtualFile
 import org.elixir_lang.eex.psi.Types as EexTypes
 import org.elixir_lang.heex.HeexLanguage
 import org.elixir_lang.heex.psi.Types as HeexTypes
@@ -17,6 +22,7 @@ import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
 import org.intellij.lang.regexp.RegExpLanguage
+import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.eex.Language as EexLanguage
 
 private val LOG = logger<ElixirSigilInjector>()
@@ -34,16 +40,26 @@ internal fun languageForSigil(sigilName: String): Language? {
 }
 
 /**
- * Whether the injector fills a sigil named [sigilName] with a template language: one with a file view provider of its own,
- * as HEEx and EEx have.
- *
- * The platform parses such a language from a multi-root injected view provider, which reads the injected window's text,
- * the host's, and not the text the escaper decodes; it then fails to reparse the fragment after an edit, as
- * `InjectionRegistrarImpl.reparse` asserts the two agree. So the escaper decodes nothing for the platform's fragment of a
- * template: no escape, no indentation.
+ * Whether the platform gives a fragment of [language] a file with a single root, parsed from the text the escaper
+ * decodes. The roots of a view provider that holds a file per language, as HEEx's, EEx's and Markdown's do, are parsed
+ * from the injected window's text instead, the host's, and `InjectionRegistrarImpl.reparse` fails after an edit when the
+ * two disagree. So the escaper may decode text away only where this is `true`.
  */
-internal fun sigilIsTemplate(sigilName: String): Boolean =
-    languageForSigil(sigilName)?.let(LanguageFileViewProviders.INSTANCE::forLanguage) != null
+internal fun injectsSingleRoot(project: Project, language: Language): Boolean {
+    val factory = LanguageFileViewProviders.INSTANCE.forLanguage(language) ?: return true
+
+    // Kept, as a template sigil's escaper asks once per line
+    return SINGLE_ROOT_BY_LANGUAGE_ID.computeIfAbsent(language.id) {
+        val provider = factory.createFileViewProvider(
+            LightVirtualFile("injected", language, ""), language, PsiManager.getInstance(project), false
+        )
+
+        // The two the platform's `InjectedFileViewProvider.create` gives several roots
+        provider !is TemplateLanguageFileViewProvider && provider !is MultiplePsiFilesPerDocumentFileViewProvider
+    }
+}
+
+private val SINGLE_ROOT_BY_LANGUAGE_ID = ConcurrentHashMap<String, Boolean>()
 
 /** The token type each language the injector fills a sigil with gives the parts of its body that are Elixir. */
 private val ELIXIR_TOKENS: Map<Language, IElementType> = mapOf(
