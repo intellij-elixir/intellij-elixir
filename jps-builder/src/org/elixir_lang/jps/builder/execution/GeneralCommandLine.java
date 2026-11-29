@@ -79,25 +79,6 @@ public class GeneralCommandLine extends UserDataHolderBase {
     }
 
     /**
-     * @deprecated use {@link #getEnvironment()} (to remove in IDEA 14)
-     */
-    @Deprecated
-    public Map<String, String> getEnvParams() {
-        return getEnvironment();
-    }
-
-    /**
-     * @deprecated use {@link #getEnvironment()} (to remove in IDEA 14)
-     */
-    @Deprecated
-    public void setEnvParams(@Nullable Map<String, String> envParams) {
-        myEnvParams.clear();
-        if (envParams != null) {
-            myEnvParams.putAll(envParams);
-        }
-    }
-
-    /**
      * @return unmodifiable map of the parent environment, that will be passed to the process if isPassParentEnvironment() == true
      */
     @NotNull
