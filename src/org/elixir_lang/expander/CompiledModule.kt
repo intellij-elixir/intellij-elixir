@@ -126,18 +126,17 @@ private fun fnClause(clause: OtpErlangTuple): ElixirAst? {
     val (meta, arguments, guards, body) = clause.elements()
     val guardList = elementsOf(guards) ?: return null
     val argumentList = elementsOf(arguments) ?: return null
-    val head =
-        if (guardList.isEmpty()) {
-            argumentList
-        } else {
-            listOf(whenOf(argumentList + guardList.reduceRight { guard, nested -> whenOf(listOf(guard, nested)) }))
-        }
+    val head = fnHead(argumentList, guardList)
 
     return ElixirAst.fromOtp(
         OtpErlangTuple(arrayOf(ARROW, meta, OtpErlangList(arrayOf(OtpErlangList(head.toTypedArray()), body)))),
         TextRange.EMPTY_RANGE,
     )
 }
+
+/** An `fn` clause's head: [args], then [guards] nested as `when`, right to left. */
+internal fun fnHead(args: List<OtpErlangObject>, guards: List<OtpErlangObject>): List<OtpErlangObject> =
+    if (guards.isEmpty()) args else listOf(whenOf(args + guards.reduceRight { guard, nested -> whenOf(listOf(guard, nested)) }))
 
 /** The elements of the list [term], which a list of bytes decodes to an [OtpErlangString] as. */
 private fun elementsOf(term: OtpErlangObject): List<OtpErlangObject>? =
