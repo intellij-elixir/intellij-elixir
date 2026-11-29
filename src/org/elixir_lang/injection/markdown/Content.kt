@@ -9,10 +9,12 @@ import com.intellij.util.text.CharArrayUtil
 import org.elixir_lang.injection.partsOutsideInterpolations
 import org.elixir_lang.psi.HeredocLiteral
 import org.elixir_lang.psi.decodedTextStart
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.ast.ASTNode
+import org.intellij.plugins.markdown.lang.parser.MarkdownParserManager
 import java.util.regex.Pattern
 
-internal const val CODE_BLOCK_INDENT = "    "
-internal const val CODE_BLOCK_INDENT_LENGTH = CODE_BLOCK_INDENT.length
+internal const val CODE_BLOCK_INDENT_LENGTH = 4
 internal const val IEX_PROMPT = "iex> "
 internal const val IEX_PROMPT_LENGTH = IEX_PROMPT.length
 internal const val IEX_CONTINUATION = "...> "
@@ -127,6 +129,16 @@ private class ListItem(val indent: Int, val contentIndent: Int) {
         get() = contentIndent + CODE_BLOCK_INDENT_LENGTH
 }
 
+/**
+ * A heredoc line starting at [lineStart] in the host documentation heredoc, whose decoded [text] is at [textOffset], before
+ * it is classified.
+ */
+private class WholeLine(val lineStart: Int, val textOffset: Int, val text: String) {
+    /** This line as [kind], of which Markdown keeps [markdownLength], by default all of it. */
+    fun classified(kind: LineKind, markdownLength: Int = text.length) =
+        ClassifiedLine(kind, lineStart, textOffset, text, markdownLength)
+}
+
 private val CLASSIFIED_LINES: Key<CachedValue<List<ClassifiedLine>>> = Key.create("ELIXIR_MARKDOWN_CLASSIFIED_LINES")
 
 /**
@@ -138,16 +150,15 @@ private val CLASSIFIED_LINES: Key<CachedValue<List<ClassifiedLine>>> = Key.creat
  * A line contributes the text Elixir decodes from it, which starts after the heredoc prefix, or after the
  * line's own whitespace when that is shorter, so that the heredoc's own indentation does not read as an
  * indented code block. No line Elixir keeps is skipped, blank lines included. A code block's lines
- * contribute the four-space indent - plus the `iex> ` prompt, which is prose
- * to Markdown - because their code is injected as Elixir instead. Exception and `*DBG*` output is not
- * code, so it is contributed whole.
+ * contribute the indent - plus the `iex> ` prompt, which is prose to Markdown - because their code is
+ * injected as Elixir instead. Exception and `*DBG*` output is not code, so it is contributed whole.
  *
  * The open list items are kept outermost first, so that a line indented back to an outer item's content
  * returns to it. After a blank line, a line stays in the innermost item it is indented to the content of, the
  * column after its marker (CommonMark); directly after a line of the item, anything indented past the item's
- * own indent continues it. A line four columns past an item's content after a blank line opens a code block
- * inside the item, which is code like any other, cut at its own indent: it, the lines as far in as it and the
- * blank lines between them are classified as the code lines below.
+ * own indent continues it. A code block inside an item, four columns past the item's content, is code like any
+ * other, cut at its own indent: its lines, the lines as far in as it and the blank lines between them are
+ * classified as the code lines below.
  *
  * Cached per [documentation]: `LiteralTextEscaper.decode` calls into this by way of [markdownInjection] on
  * nearly every access to the injected document - once per shred, per `DocumentWindowImpl.isValid()` call -
@@ -168,15 +179,6 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
 
     val result = mutableListOf<ClassifiedLine>()
 
-    // A line Markdown keeps whole
-    fun wholeLine(kind: LineKind, lineStart: Int, markdownOffsetRelativeToQuote: Int, lineMarkdownText: String) {
-        if (kind.endsCodeBlock) inException = false
-
-        result.add(
-            ClassifiedLine(kind, lineStart, markdownOffsetRelativeToQuote, lineMarkdownText, lineMarkdownText.length)
-        )
-    }
-
     // Closes the items whose content [indent] does not reach
     fun closeItemsPast(indent: Int) {
         while (items.isNotEmpty() && indent < items.last().contentIndent) items.removeLast()
@@ -185,16 +187,31 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
     fun continuesList(indent: Int): Boolean =
         items.isNotEmpty() && indent < items.last().codeColumn
 
-    for (line in documentation.heredocLineList) {
+    // Every line whole, as a `.md` file of the documentation holds it, before any is classified
+    val wholeLines = documentation.heredocLineList.mapNotNull { line ->
         val textStart = line.decodedTextStart(indentation)
 
         // Only the last line of an unterminated heredoc can be empty
-        if (textStart == line.textLength) continue
-
-        val lineMarkdownText = line.text.substring(textStart)
+        if (textStart == line.textLength) return@mapNotNull null
 
         val lineStart = line.textRange.startOffset - hostStartOffset
-        val markdownOffsetRelativeToQuote = lineStart + textStart
+
+        WholeLine(lineStart, lineStart + textStart, line.text.substring(textStart))
+    }
+    val isCodeInMarkdown by lazy { readAsIndentedCode(documentation, wholeLines) }
+
+    fun addWhole(line: WholeLine, kind: LineKind) {
+        if (kind.endsCodeBlock) inException = false
+
+        result.add(line.classified(kind))
+    }
+
+    // Whether the indented line at [index] is code. One directly after a code line is, whatever follows: Markdown ends a
+    // block before its trailing whitespace lines, which is where more of the example is typed
+    fun readsAsCode(index: Int) = result.lastOrNull()?.kind == LineKind.CODE || isCodeInMarkdown[index]
+
+    for ((index, whole) in wholeLines.withIndex()) {
+        val lineMarkdownText = whole.text
         // Markdown's blank line holds only spaces and tabs, so a no-break space is text
         val blank = CharArrayUtil.containsOnlyWhiteSpaces(lineMarkdownText)
         val followsBlank = afterBlank
@@ -213,7 +230,7 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
             items.add(ListItem(listIndent, listIndent + listStartMatcher.group("marker").length + 1))
             inListCode = false
 
-            wholeLine(LineKind.LIST_START, lineStart, markdownOffsetRelativeToQuote, lineMarkdownText)
+            addWhole(whole, LineKind.LIST_START)
             continue
         }
 
@@ -231,29 +248,28 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
                     items.clear()
                 }
 
-                inListCode = items.isNotEmpty() && !continuesList(indent) && (followsBlank || inListCode)
+                inListCode = items.isNotEmpty() && !continuesList(indent) && readsAsCode(index)
             }
         }
 
         if (items.isNotEmpty() && !inListCode) {
-            wholeLine(LineKind.LIST_CONTINUATION, lineStart, markdownOffsetRelativeToQuote, lineMarkdownText)
+            addWhole(whole, LineKind.LIST_CONTINUATION)
             continue
         }
 
-        val codeStart = when {
+        val codeStart = if (inListCode) {
             // A code block in a list item is indented from the item's content, not from the margin
-            inListCode -> offsetAtColumn(lineMarkdownText, items.last().codeColumn)
-            lineMarkdownText.startsWith(CODE_BLOCK_INDENT) -> CODE_BLOCK_INDENT_LENGTH
-            else -> null
+            offsetAtColumn(lineMarkdownText, items.last().codeColumn)
+        } else {
+            offsetAtColumn(lineMarkdownText.takeWhile { it == ' ' || it == '\t' }, CODE_BLOCK_INDENT_LENGTH)
+                ?.takeIf { readsAsCode(index) }
         }
 
         if (codeStart == null) {
             // A line that is not code-indented, but still blank, is not prose - it is a blank line *inside* a
             // code block (CommonMark allows one between two indented-code paragraphs) and must not end an
             // open Elixir code block, the way a real prose line does.
-            val kind = if (blank) LineKind.BLANK else LineKind.PROSE
-
-            wholeLine(kind, lineStart, markdownOffsetRelativeToQuote, lineMarkdownText)
+            addWhole(whole, if (blank) LineKind.BLANK else LineKind.PROSE)
             continue
         }
 
@@ -302,12 +318,55 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
             }
         }
 
-        result.add(
-            ClassifiedLine(LineKind.CODE, lineStart, markdownOffsetRelativeToQuote, lineMarkdownText, markdownLength)
-        )
+        result.add(whole.classified(LineKind.CODE, markdownLength))
     }
 
     return result
+}
+
+/** The ranges, relative to [documentation], that Markdown reads of what it keeps of [line]. */
+private fun markdownParts(documentation: HeredocLiteral, line: ClassifiedLine): List<TextRange> =
+    partsOutsideInterpolations(documentation, TextRange.from(line.markdownOffsetRelativeToQuote, line.markdownLength))
+
+/** The text Markdown is given for [line]. */
+private fun markdownText(documentation: HeredocLiteral, line: ClassifiedLine): String =
+    if (line.elixirRangeRelativeToQuote != null) {
+        // The line's newline is the Elixir's, so Markdown is owed one, or the next line joins this one
+        line.lineMarkdownText.substring(0, line.markdownLength) + "\n"
+    } else {
+        markdownParts(documentation, line).joinToString("") {
+            it.shiftLeft(line.markdownOffsetRelativeToQuote).substring(line.lineMarkdownText)
+        }
+    }
+
+/**
+ * Whether Markdown reads each of [wholeLines], all of [documentation]'s, as part of an indented code block. They are read
+ * together, as the lines after a whitespace line decide whether it is in one.
+ */
+private fun readAsIndentedCode(documentation: HeredocLiteral, wholeLines: List<WholeLine>): BooleanArray {
+    val markdown = StringBuilder()
+    val textStarts = IntArray(wholeLines.size) { index ->
+        val lineStart = markdown.length
+        // Every kind but code is kept whole, so the kind does not change the text
+        markdown.append(markdownText(documentation, wholeLines[index].classified(LineKind.PROSE)))
+        // Past the line's indent, which a list item the line is in takes part of
+        CharArrayUtil.shiftForward(markdown, lineStart, " \t")
+    }
+    val isCode = BooleanArray(textStarts.size)
+    var line = 0
+
+    // The code blocks are met in the order of the lines, so one pass over each matches them
+    fun markCodeBlocks(node: ASTNode) {
+        if (node.type == MarkdownElementTypes.CODE_BLOCK) {
+            while (line < textStarts.size && textStarts[line] < node.startOffset) line++
+            while (line < textStarts.size && textStarts[line] < node.endOffset) isCode[line++] = true
+        } else {
+            node.children.forEach(::markCodeBlocks)
+        }
+    }
+    markCodeBlocks(MarkdownParserManager.parseContent(markdown))
+
+    return isCode
 }
 
 private val MARKDOWN_INJECTION: Key<CachedValue<MarkdownInjection>> = Key.create("ELIXIR_MARKDOWN_INJECTION")
@@ -361,16 +420,11 @@ private fun computeMarkdownInjection(documentation: HeredocLiteral): MarkdownInj
     }
 
     for (classifiedLine in classifyLines(documentation)) {
-        val lineMarkdownText = classifiedLine.lineMarkdownText
-        val markdownOffsetRelativeToQuote = classifiedLine.markdownOffsetRelativeToQuote
-        val lineMarkdownTextLength = classifiedLine.markdownLength
-
         // A non-null elixirRangeRelativeToQuote is what marks a code line: the rest of it is the Elixir
         if (classifiedLine.elixirRangeRelativeToQuote != null) {
             if (runStartOffset >= 0) closeRun()
 
-            // The line's newline is the Elixir's, so Markdown is owed one, or the next line joins this one
-            pending.append(lineMarkdownText, 0, lineMarkdownTextLength).append('\n')
+            pending.append(markdownText(documentation, classifiedLine))
         } else {
             if (runStartOffset < 0) {
                 // From the line's start, so that every line's column in the injected document is its column in the host,
@@ -381,11 +435,9 @@ private fun computeMarkdownInjection(documentation: HeredocLiteral): MarkdownInj
                 addPending()
             }
 
-            contentRanges.addAll(
-                partsOutsideInterpolations(documentation, TextRange.from(markdownOffsetRelativeToQuote, lineMarkdownTextLength))
-            )
+            contentRanges.addAll(markdownParts(documentation, classifiedLine))
 
-            runEndOffset = markdownOffsetRelativeToQuote + lineMarkdownTextLength
+            runEndOffset = classifiedLine.markdownOffsetRelativeToQuote + classifiedLine.markdownLength
         }
     }
 

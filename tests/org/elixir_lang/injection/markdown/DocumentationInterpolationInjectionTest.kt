@@ -74,9 +74,9 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
     // ---- The Elixir injected into a code block ----
 
     fun testCodeBlockLineHoldsNoInterpolation() {
-        val doc = flushHeredoc("Hello #{name}.", "    code #{x}", "Text")
+        val doc = flushHeredoc("Hello #{name}.", "", "    code #{x}", "Text")
 
-        assertShape(doc, "Hello .\n    \nText\n")
+        assertShape(doc, "Hello .\n\n    \nText\n")
         assertEquals(listOf("code \n"), elixirTexts())
     }
 

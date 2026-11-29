@@ -296,6 +296,27 @@ class DocumentationEnterTest : PlatformTestCase() {
     fun testEnterAfterAMoreIndentedQuoteLine() =
         assertQuoteNewLine(if (isPlatform263OrLater) "  > " else "  ", listOf("> a", "  > b<caret>"))
 
+    // From 2026.3, a heredoc's new line is at column 4 whatever its closing indent, and `"..."` gives what `.md` does
+    fun testEnterAfterAMoreIndentedLazyLine() {
+        val before = quoteDocumentation(listOf("> a", "    lazy<caret>"))
+
+        for (indent in listOf(2, 4)) {
+            val newLine = " ".repeat(if (isPlatform263OrLater) 4 else indent + 2)
+
+            assertEnterKept(
+                documentationSource(indented(before, indent), indent),
+                documentationSource(addingLine(indented(before, indent), newLine), indent)
+            )
+        }
+
+        val newLine = if (isPlatform263OrLater) "" else "    "
+
+        assertEnterKept(
+            stringDocumentationSource(before.joinToString("\n")),
+            stringDocumentationSource(addingLine(before, newLine).joinToString("\n"))
+        )
+    }
+
     /**
      * Enter in [quote]. From 2026.3 it gives what a `.md` file gives. Before that only a `.md` file's Enter writes the
      * `>`, a known limit, and the new line is at column 2.

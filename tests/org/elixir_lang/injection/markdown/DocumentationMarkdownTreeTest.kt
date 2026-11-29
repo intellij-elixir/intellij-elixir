@@ -21,6 +21,10 @@ class DocumentationMarkdownTreeTest : PlatformTestCase() {
 
     fun testTheTreeAtClosingIndentTwo() = assertParsesAsMarkdown(2)
 
+    fun testIndentedLinesThatContinueAParagraph() = assertParsesAsMarkdown(
+        2, listOf("Text.", "    x = 1", "More.", "", "* item", "text", "    y")
+    )
+
     // ---- The line directly after a code line ----
 
     fun testAParagraphAfterACodeLine() = assertReadAsMarkdown(listOf("    x = 1"), "plain")
@@ -53,13 +57,13 @@ class DocumentationMarkdownTreeTest : PlatformTestCase() {
     private fun injectedMarkdown(): PsiFile =
         enumeratedInjections().single { it.language.isKindOf(MarkdownLanguage.INSTANCE) }
 
-    private fun assertParsesAsMarkdown(indent: Int) {
-        val expected = tree(myFixture.configureMarkdownOracle(lines))
+    private fun assertParsesAsMarkdown(indent: Int, documentation: List<String> = lines) {
+        val expected = tree(myFixture.configureMarkdownOracle(documentation))
         val i = " ".repeat(indent)
 
         myFixture.configureByText(
             "tree.ex",
-            documentationSource(indented(lines, indent), indent)
+            documentationSource(indented(documentation, indent), indent)
         )
         val injected = injectedMarkdown()
 

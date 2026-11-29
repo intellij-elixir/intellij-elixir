@@ -8,6 +8,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.HeredocLiteral
+import org.intellij.plugins.markdown.lang.MarkdownElementTypes
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
 
 /**
@@ -167,7 +168,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     /** Outside a list too: the no-break-space line is a paragraph, so it ends the code block before it. */
     fun testALineOfANoBreakSpaceEndsTheCodeBlockBeforeIt() =
-        assertElixirTexts(listOf("    x = 1", "\u00A0", "    y = x"), 0, "x = 1\n", "y = x\n")
+        assertElixirTexts(listOf("    x = 1", "\u00A0", "", "    y = x"), 0, "x = 1\n", "y = x\n")
 
     /** A tab advances to the next multiple of 4, so `    \t` reaches column 8, past the code block's column 6: the line is its code. */
     fun testATabbedLineOfAListItemsCodeBlockStaysItsCode() =
@@ -248,6 +249,104 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     fun testALoneMarkerOutsideAListIsCode() =
         assertElixirTexts(listOf("Text.", "", "    *"), 0, "*\n")
+
+    // ---- A four-column line directly after another line ----
+
+    /** An indented line cannot interrupt a paragraph, so it is the paragraph's text. */
+    fun testAnIndentedLineAfterAParagraphLineIsNotCode() =
+        assertElixirTexts(listOf("  Text.", "      x = 1", "  More."), 2)
+
+    fun testTwoIndentedLinesAfterAParagraphLineAreNotCode() =
+        assertElixirTexts(listOf("  Text.", "      x = 1", "      y = 2"), 2)
+
+    // Whether an indented line goes on with a block quote differs between platform versions' Markdown
+    fun testAnIndentedLineAfterABlockQuoteLineIsCodeWhereMarkdownReadsItSo() {
+        val lines = listOf("> quote", "    x = 1")
+
+        assertCodeAsMarkdown(lines, isCode = readAsCodeInMarkdown(lines))
+    }
+
+    fun testAnIndentedLineAfterAListItemIsNotCode() =
+        assertElixirTexts(listOf("  * item", "      x = 1"), 2)
+
+    fun testAnIndentedLineAfterALineThatEndsAListIsNotCode() =
+        assertElixirTexts(listOf("  * item", "  text", "      x = 1"), 2)
+
+    fun testAnIndentedLineAfterAHeadingIsCode() =
+        assertElixirTexts(listOf("  ## Head", "      x = 1"), 2, "x = 1\n")
+
+    fun testAnIndentedLineAfterAClosedFenceIsCode() =
+        assertElixirTexts(listOf("  ```", "  text", "  ```", "      x = 1"), 2, "x = 1\n")
+
+    // Markdown's text holds no interpolation, so a line of one alone is a blank line to it
+
+    fun testAnIndentedLineAfterAnInterpolationLineIsCode() =
+        assertElixirTexts(listOf("  Text.", "", "  #{@intro}", "      x = 1"), 2, "x = 1\n")
+
+    fun testAnIndentedLineAfterAMultiLineInterpolationIsCode() =
+        assertElixirTexts(listOf("  Text.", "  #{intro(", "  )}", "      x = 1"), 2, "x = 1\n")
+
+    fun testAnIndentedInterpolationAfterAParagraphLineDoesNotContinueIt() =
+        assertElixirTexts(listOf("  Text.", "      #{x}", "      y = 1"), 2, "y = 1\n")
+
+    // As in a `.md` file: a line is Elixir just when Markdown reads it as an indented code block
+
+    fun testALineAfterAHeadingInAnItemIsCode() =
+        assertCodeAsMarkdown(listOf("* item", "", "  ## Head", "      x = 1"), isCode = true)
+
+    fun testALineAfterAParagraphInAnItemIsNotCode() =
+        assertCodeAsMarkdown(listOf("* item", "", "  para", "      x = 1"), isCode = false)
+
+    fun testALineAfterAHeadingInANestedItemIsCode() =
+        assertCodeAsMarkdown(listOf("* item", "  * ## Head", "        x = 1"), isCode = true)
+
+    fun testALineAfterAHeadingBelowANestedItemIsCode() =
+        assertCodeAsMarkdown(listOf("* item", "  * nested", "", "  ## Head", "      x = 1"), isCode = true)
+
+    fun testALineAfterANestedItemIsNotCode() =
+        assertCodeAsMarkdown(listOf("* item", "  * nested", "        x = 1"), isCode = false)
+
+    fun testALineOfAFenceInAnItemIsNotCode() =
+        assertCodeAsMarkdown(listOf("* item", "", "  ```", "  text", "      x = 1", "  ```"), isCode = false)
+
+    fun testALineOfAFenceIsNotCode() =
+        assertCodeAsMarkdown(listOf("```", "text", "    x = 1", "```"), isCode = false)
+
+    fun testALineOfAnHtmlBlockIsNotCode() =
+        assertCodeAsMarkdown(listOf("<div>", "    x = 1", "</div>"), isCode = false)
+
+    fun testALineAfterABlankLineOfAFenceIsNotCode() =
+        assertCodeAsMarkdown(listOf("```", "", "    x = 1", "```"), isCode = false)
+
+    fun testALineAfterABlankLineOfAFenceInAnItemIsNotCode() =
+        assertCodeAsMarkdown(listOf("* item", "", "  ```", "", "      x = 1", "  ```"), isCode = false)
+
+    // The lines after a whitespace line decide whether the code block goes on through it
+    fun testAWhitespaceLineBetweenBlankAndCodeLinesIsCode() =
+        assertElixirTexts(indented(listOf("    a", "", "    ", "    b"), 2), 2, "a\n\nb\n")
+
+    // Where the caret is while more of the example is typed
+    fun testAWhitespaceLineDirectlyAfterACodeLineIsCode() =
+        assertElixirTexts(indented(listOf("    a", "    "), 2), 2, "a\n\n")
+
+    fun testATabLedLineAfterABlankLineIsCode() =
+        assertCodeAsMarkdown(listOf("Text.", "", "\tx = 1"), isCode = true)
+
+    fun testASpaceAndTabLedLineAfterABlankLineIsCode() =
+        assertCodeAsMarkdown(listOf("Text.", "", "  \tx = 1"), isCode = true)
+
+    fun testATabLedLineAfterAParagraphLineIsNotCode() =
+        assertCodeAsMarkdown(listOf("Text.", "\tx = 1"), isCode = false)
+
+    private fun readAsCodeInMarkdown(lines: List<String>): Boolean =
+        ancestorsAt(myFixture.configureMarkdownOracle(lines), "x = 1")
+            .any { it.node.elementType == MarkdownElementTypes.CODE_BLOCK }
+
+    /** [lines] have `x = 1` as Elixir if [isCode], which is how a `.md` file of them reads it. */
+    private fun assertCodeAsMarkdown(lines: List<String>, isCode: Boolean) {
+        assertEquals("the `.md` file reads it as code", isCode, readAsCodeInMarkdown(lines))
+        assertElixirTexts(indented(lines, 2), 2, *if (isCode) arrayOf("x = 1\n") else emptyArray())
+    }
 
     /** [expected] is the Markdown's whole decoded text. */
     private fun assertListItemParagraphIsMarkdown(lines: List<String>, closeIndent: Int, expected: String) {

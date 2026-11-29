@@ -12,7 +12,7 @@ import org.elixir_lang.psi.HeredocLiteral
  * CommonMark allows a blank line between two paragraphs of the same indented code block - it's still
  * one code block, not two. A "blank" line here still carries the heredoc's own prefix as leading
  * whitespace (an editor commonly preserves a doc string's base indent even on an otherwise-empty line),
- * so after the prefix is stripped it is short - shorter than `CODE_BLOCK_INDENT` - but not truly empty.
+ * so after the prefix is stripped it is short - shorter than `CODE_BLOCK_INDENT_LENGTH` - but not truly empty.
  * Such a line must not end an open Elixir code block, the way real prose does.
  */
 class BlankLineInCodeBlockInjectionTest : PlatformTestCase() {
