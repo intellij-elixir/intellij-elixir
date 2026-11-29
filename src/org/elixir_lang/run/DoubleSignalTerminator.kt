@@ -1,11 +1,11 @@
 package org.elixir_lang.run
 
+import com.intellij.execution.process.SelfKiller
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.diagnostic.trace
 import com.intellij.openapi.diagnostic.traceThrowable
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.util.concurrency.AppExecutorUtil
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.TimeUnit
 
 /**
@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
  * ## Implementation Strategy
  *
  * Implementations should attempt termination in this order:
- * 1. WSL/IJent-specific interrupt (for remote processes)
+ * 1. `SelfKiller.tryDestroyGracefully`, for a process that stops itself
  * 2. PID-based SIGINT via kill command
  * 3. Caller-provided fallback (typically `super.destroyProcessImpl()`)
  *
@@ -125,21 +125,19 @@ class ElixirDoubleSignalTerminator(
      * Sends a single SIGINT signal to the process using the most appropriate method.
      *
      * Attempts termination strategies in order of preference:
-     * 1. **IJent/WSL interrupt**: For processes running in WSL2 or remote environments via IntelliJ's
-     *    IJent (IntelliJ Agent) framework. Uses EelProcess.interrupt() which properly handles
-     *    cross-environment signaling.
+     * 1. **SelfKiller**: For a process that stops itself, such as one running through IJent (WSL with Eel).
      * 2. **PID-based kill**: For native processes where we can access the Unix PID via reflection.
      *    Directly sends SIGINT (signal 2) using the `kill` command.
      * 3. **Fallback strategy**: Uses the caller-provided fallback, typically the parent class's
      *    destroyProcessImpl() which may use Process.destroy() or platform-specific termination.
      *
      * @param process The process to send a signal to
-     * @param fallback Termination strategy to use if IJent and PID-based approaches fail
+     * @param fallback Termination strategy to use if SelfKiller and PID-based approaches fail
      * @return true if signal was sent successfully, false otherwise
      */
     private fun sendSignal(process: Process, fallback: () -> Unit): Boolean {
-        // Try IJent-aware approach first (WSL2/remote processes)
-        if (tryIjentInterrupt(process)) {
+        @Suppress("UnstableApiUsage")
+        if ((process as? SelfKiller)?.tryDestroyGracefully() == true) {
             return true
         }
 
@@ -157,48 +155,6 @@ class ElixirDoubleSignalTerminator(
             logger.error("Fallback termination failed: ${e.message}", e)
             false
         }
-    }
-
-    // EelProcess interrupt is experimental; required for IJent/WSL interrupt with no stable alternative.
-    @Suppress("UnstableApiUsage")
-    private fun tryIjentInterrupt(process: Process): Boolean {
-        try {
-            // Check if this is an IJent wrapper process
-            if (!process.javaClass.name.contains("IjentChildProcessAdapter")) {
-                return false
-            }
-
-            logger.trace { ("Detected IjentChildProcessAdapter, using EelProcess.interrupt()") }
-
-            // Access the internal ijentChildProcess field (EelProcess)
-            val ijentChildProcessField = process.javaClass.getDeclaredField("ijentChildProcess")
-            ijentChildProcessField.isAccessible = true
-            val ijentChildProcess = ijentChildProcessField.get(process)
-
-            if (ijentChildProcess != null) {
-                logger.trace { ("Got ijentChildProcess, calling interrupt()") }
-
-                // Cast to EelProcess and call interrupt()
-                val eelProcess = ijentChildProcess as? com.intellij.platform.eel.EelProcess
-                if (eelProcess != null) {
-                    runBlocking {
-                        try {
-                            eelProcess.interrupt()
-                            logger.trace { ("interrupt() completed successfully") }
-                        } catch (e: Exception) {
-                            logger.error("interrupt() failed: ${e.message}", e)
-                            throw e
-                        }
-                    }
-                    return true
-                } else {
-                    logger.trace { "Could not cast to EelProcess" }
-                }
-            }
-        } catch (e: Exception) {
-            logger.error("Failed to call EelProcess.interrupt(): ${e.message}", e)
-        }
-        return false
     }
 
     private fun tryPidKill(process: Process): Boolean {
