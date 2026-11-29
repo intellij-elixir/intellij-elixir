@@ -76,12 +76,7 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
         name: String,
         incompleteCode: Boolean,
         inScope: Boolean = true
-    ): Array<ResolveResult> {
-        val preferred = resolvePreferred(element, name, incompleteCode, inScope)
-        val expanded = expand(preferred)
-
-        return expanded.toTypedArray()
-    }
+    ): Array<ResolveResult> = expand(resolvePreferred(element, name, incompleteCode, inScope)).toTypedArray()
 
     private fun expand(visitedElementSetResolveResultList: List<VisitedElementSetResolveResult>): List<PsiElementResolveResult> =
         visitedElementSetResolveResultList

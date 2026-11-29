@@ -84,11 +84,6 @@ abstract class Module : PsiScopeProcessor {
         return firstArgument != null && entrance != null && PsiTreeUtil.isAncestor(firstArgument, entrance, false)
     }
 
-    private fun executeOnAliasCallArgument(multipleAliases: ElixirMultipleAliases,
-                                           state: ResolveState): Boolean =
-            executeOnMultipleAliasChildren(multipleAliases.children, state)
-
-
     private fun executeOnAliasCallArgument(element: PsiElement?, state: ResolveState): Boolean =
             when (element) {
                 // __MODULE__
@@ -113,49 +108,21 @@ abstract class Module : PsiScopeProcessor {
             true
         }
 
-    private fun executeOnMultipleAliasChild(child: ElixirAccessExpression, state: ResolveState): Boolean =
-        executeOnMultipleAliasChildren(child.children, state)
-
-    private fun executeOnMultipleAliasChild(child: PsiElement, state: ResolveState): Boolean =
-            when (child) {
-                is ElixirAccessExpression -> executeOnMultipleAliasChild(child, state)
-                is QualifiableAlias, is ElixirAtom -> executeOnMaybeAliasedName(child, Alias.memberName(child), state)
-                else -> true
-            }
-
-    private fun executeOnMultipleAliasChildren(elements: Array<PsiElement>, state: ResolveState): Boolean {
-        var keepProcessing = true
-
-        for (element in elements) {
-            keepProcessing = executeOnMultipleAliasChild(element, state)
-
-            if (!keepProcessing) {
-                break
-            }
-        }
-
-        return keepProcessing
-    }
-
     private fun executeOnAliasCallArgument(qualifiableAlias: QualifiableAlias,
                                            state: ResolveState): Boolean =
             executeOnMaybeAliasedName(qualifiableAlias, aliasedName(qualifiableAlias), state)
 
     private fun executeOnAliasCallArgument(qualifiedMultipleAliases: QualifiedMultipleAliases,
                                            state: ResolveState): Boolean {
+        val members = Alias.members(qualifiedMultipleAliases) ?: return true
         val qualifier = qualifiedMultipleAliases.qualifier() as? PsiNamedElement
-        val unqualified = qualifiedMultipleAliases.unqualified()
+        val membersState = if (qualifier != null) state.put(MULTIPLE_ALIASES_QUALIFIER, qualifier) else state
 
-        return if (unqualified is ElixirMultipleAliases) {
-            val unqualifiedState = if (qualifier != null) {
-                state.put(MULTIPLE_ALIASES_QUALIFIER, qualifier)
-            } else {
-                state
+        return whileIn(members) { member ->
+            when (member) {
+                is QualifiableAlias, is ElixirAtom -> executeOnMaybeAliasedName(member, Alias.memberName(member), membersState)
+                else -> true
             }
-
-            executeOnAliasCallArgument(unqualified, unqualifiedState)
-        } else {
-            true
         }
     }
 
