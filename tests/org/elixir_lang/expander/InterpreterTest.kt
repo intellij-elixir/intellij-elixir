@@ -758,25 +758,119 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             "more arms over values not known than a run takes in 'Elixir.M':m()",
         )
 
+    /**
+     * Where a row on an Erlang module refuses its arguments, the call declines with the row's text, and never runs the
+     * module's clauses, so no name/arity has two sources.
+     */
+    fun testAVersion1SetsNewDeclines() =
+        assertDeclines(":sets.new(version: 1)", "sets:new/1 given the options [{version,1}] in sets:new([{version,1}])")
+
+    fun testAVersion1SetsFromListDeclines() =
+        assertDeclines(
+            ":sets.from_list([1], version: 1)",
+            "sets:from_list/2 given the options [{version,1}] in sets:from_list([1],[{version,1}])",
+        )
+
+    fun testSetsAddElementToATupleDeclines() =
+        assertDeclines(":sets.add_element(1, {:set})", "sets:add_element/2 of {set}, not a version 2 set in sets:add_element(1,{set})")
+
+    fun testSetsDelElementOfATupleDeclines() =
+        assertDeclines(":sets.del_element(1, {:set})", "sets:del_element/2 of {set}, not a version 2 set in sets:del_element(1,{set})")
+
+    fun testSetsIsElementOfATupleDeclines() =
+        assertDeclines(":sets.is_element(1, {:set})", "sets:is_element/2 of {set}, not a version 2 set in sets:is_element(1,{set})")
+
+    fun testSetsSizeOfATupleDeclines() =
+        assertDeclines(":sets.size({:set})", "sets:size/1 of {set}, not a version 2 set in sets:size({set})")
+
+    fun testSetsToListOfATupleDeclines() =
+        assertDeclines(":sets.to_list({:set})", "sets:to_list/1 of {set}, not a version 2 set in sets:to_list({set})")
+
+    fun testSetsUnionWithATupleDeclines() =
+        assertDeclines(":sets.union(%{}, {:set})", "sets:union/2 of {set}, not a version 2 set in sets:union(#{},{set})")
+
+    fun testRandUniformOfZeroDeclines() = assertDeclines(":rand.uniform(0)", "rand:uniform/1 of 0 in rand:uniform(0)")
+
+    /** `rand:uniform/1` takes any positive integer, a bignum among them. */
+    fun testRandUniformOfABignumRuns() = assertRuns("_ = :rand.uniform(576460752303423488)\n    :ok")
+
+    fun testCryptoStrongRandBytesOfANegativeDeclines() =
+        assertDeclines(":crypto.strong_rand_bytes(-1)", "crypto:strong_rand_bytes/1 of -1 in crypto:strong_rand_bytes(-1)")
+
+    /** `strong_rand_bytes_nif` refuses a size past `INT_MAX` (`crypto/c_src/rand.c:34`). */
+    fun testCryptoStrongRandBytesPastIntMaxDeclines() =
+        assertDeclines(
+            ":crypto.strong_rand_bytes(2147483648)",
+            "crypto:strong_rand_bytes/1 of 2147483648 in crypto:strong_rand_bytes(2147483648)",
+        )
+
+    fun testInitGetArgumentOfABinaryDeclines() =
+        assertDeclines(":init.get_argument(\"x\")", "init:get_argument/1 of #Bin<1> in init:get_argument(#Bin<1>)")
+
+    fun testErlangError3BeforeOtp24Declines() =
+        assertDeclines(
+            ":erlang.error(:x, [], [])",
+            "erlang:error/3 before OTP 24 in erlang:error(x,[],[])",
+            legLevel(otp = "23.3.4.20"),
+        )
+
+    fun testFileReadFile2BeforeOtp27Declines() =
+        assertDeclines(
+            ":file.read_file(\"x\", [])",
+            "file:read_file/2 before OTP 27 in file:read_file(#Bin<1>,[])",
+            legLevel(otp = "26.2.5.21"),
+        )
+
+    fun testElixirConfigIsBootstrapBeforeElixir113Declines() =
+        assertDeclines(
+            ":elixir_config.is_bootstrap()",
+            "elixir_config:is_bootstrap/0 before Elixir 1.13 in elixir_config:is_bootstrap()",
+            legLevel(elixir = "1.12.3"),
+        )
+
+    fun testElixirConfigIdentifierTokenizerBeforeElixir113Declines() =
+        assertDeclines(
+            ":elixir_config.identifier_tokenizer()",
+            "elixir_config:identifier_tokenizer/0 before Elixir 1.13 in elixir_config:identifier_tokenizer()",
+            legLevel(elixir = "1.12.3"),
+        )
+
     /** A macro whose body is [call], expanded at [level], declines with [declined]. */
     private fun assertDeclines(call: String, declined: String, level: ElixirLanguageLevel = legLevel()) =
         assertEquals(declined, declined(call, level))
 
+    /** A macro whose body is [call], expanded at [level], runs to its end, and the module calling it compiles. */
+    private fun assertRuns(call: String, level: ElixirLanguageLevel = legLevel()) {
+        val module = macroModule(call, level)
+
+        assertEquals(emptyList<String?>(), module.opaque.map { it.declined })
+        assertEquals(Ended.Compiled, module.ended)
+    }
+
     /**
-     * Why a macro whose body is [call], expanded at [level] on [os], declines. The module calling it is expanded on the
-     * expander's threads, as a project's modules are, so a recursion has their stack.
+     * The module that calls a macro whose body is [call], expanded at [level] on [os]. It is expanded on the expander's
+     * threads, as a project's modules are, so a recursion has their stack.
      */
+    private fun macroModule(
+        call: String,
+        level: ElixirLanguageLevel,
+        os: OS? = null,
+        exports: Exports = appExports,
+        clauses: ModuleClauses.Lookup = sdk,
+    ): ExpansionResult {
+        val code = "defmodule M do\n  defmacro m do\n    $call\n  end\nend\ndefmodule A do\n  require M\n  M.m()\nend\n"
+
+        return ExpanderThreads.hop { expandedModules(code, level, os, exports, clauses) }.last()
+    }
+
+    /** Why a macro whose body is [call], expanded at [level] on [os], declines ([macroModule]). */
     private fun declined(
         call: String,
         level: ElixirLanguageLevel,
         os: OS? = null,
         exports: Exports = appExports,
         clauses: ModuleClauses.Lookup = sdk,
-    ): String? {
-        val code = "defmodule M do\n  defmacro m do\n    $call\n  end\nend\ndefmodule A do\n  require M\n  M.m()\nend\n"
-
-        return ExpanderThreads.hop { expandedModules(code, level, os, exports, clauses) }.last().opaque.singleOrNull()?.declined
-    }
+    ): String? = macroModule(call, level, os, exports, clauses).opaque.singleOrNull()?.declined
 
     /** A file whose module `A` passes `Callee.g/2` a closure that raises, which `g` runs as [body], under a `rescue`. */
     private fun raisingInto(body: String) =

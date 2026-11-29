@@ -478,17 +478,22 @@ internal class Natives(private val evaluation: Evaluation) {
             "rand" to reading { key, args ->
                 when (key) {
                     "uniform/0", "uniform_real/0", "normal/0" -> Unknown
-                    "uniform/1" -> Unknown.takeIf { small(args[0])?.let { it > 0 } == true }
+                    "uniform/1" ->
+                        if (positiveInteger(args[0]) != null) Unknown else decline("rand:uniform/1 of %s", args[0])
                     else -> null
                 }
             },
             "crypto" to reading { key, args ->
-                if (key == "strong_rand_bytes/1") UnknownBinary.takeIf { small(args[0])?.let { it >= 0 } == true } else null
+                when {
+                    key != "strong_rand_bytes/1" -> null
+                    isNonNegativeInt(args[0]) -> UnknownBinary
+                    else -> decline("crypto:strong_rand_bytes/1 of %s", args[0])
+                }
             },
             "inet" to reading { key, _ -> if (key == "gethostname/0") Unknown else null },
             "init" to reading { key, args ->
                 when (key) {
-                    "get_argument/1" -> Unknown.takeIf { isAtom(args[0]) }
+                    "get_argument/1" -> if (isAtom(args[0])) Unknown else decline("init:get_argument/1 of %s", args[0])
                     "get_arguments/0" -> Unknown
                     else -> null
                 }
@@ -497,7 +502,8 @@ internal class Natives(private val evaluation: Evaluation) {
                 when (key) {
                     "get_cwd/0" -> workingDirectory()
                     "read_file/1" -> readFile(args[0])
-                    "read_file/2" -> if (READ_FILE_TAKES_OPTIONS.isSufficient(level)) readFile(args[0], args[1]) else null
+                    "read_file/2" ->
+                        if (READ_FILE_TAKES_OPTIONS.isSufficient(level)) readFile(args[0], args[1]) else decline("file:read_file/2 before OTP 27")
                     else -> null
                 }
             },
@@ -1015,7 +1021,8 @@ internal class Natives(private val evaluation: Evaluation) {
             }
             "error/1" -> evaluation.raiseAs("error", args[0])
             "error/2" -> evaluation.error(args[0], args[1], null)
-            "error/3" if ERLANG_ERROR_3.isSufficient(level) -> evaluation.error(args[0], args[1], errorInfo(args[2]))
+            "error/3" ->
+                if (ERLANG_ERROR_3.isSufficient(level)) evaluation.error(args[0], args[1], errorInfo(args[2])) else decline("erlang:error/3 before OTP 24")
             "throw/1" -> evaluation.raiseAs("throw", args[0])
             "exit/1" -> evaluation.raiseAs("exit", args[0])
             "raise/3" -> {
@@ -1581,7 +1588,10 @@ internal class Natives(private val evaluation: Evaluation) {
         }
     }
 
-    /** [term] where it is an integer above 0: `lists:keydelete/3`'s, `keytake/3`'s and `keysort/2`'s `N`, or a `counters` size. */
+    /**
+     * [term] where it is an integer above 0: `lists:keydelete/3`'s, `keytake/3`'s and `keysort/2`'s `N`, `rand:uniform/1`'s
+     * `N`, or a `counters` size.
+     */
     private fun positiveInteger(term: OtpErlangObject): BigInteger? =
         (seen(term) as? OtpErlangLong)?.bigIntegerValue()?.takeIf { it.signum() > 0 }
 
@@ -1666,29 +1676,39 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /**
      * `sets` at version 2, the one `MapSet` asks for: a map from each element to `[]`, its keys compared exactly. A
-     * version 1 set, or options that may ask for one, is left to `sets`' clauses; any other term has none.
+     * version 1 set, which is a tuple, or options that may ask for one, declines; any other term has no clause.
      */
     private fun sets(key: String, args: List<OtpErlangObject>): OtpErlangObject? {
-        fun version2(options: OtpErlangObject): Boolean =
-            properElements(seen(options))?.singleOrNull()?.let { equal(it, VERSION_2, true, level) } == true
-        // The set each of the other functions is given last; a version 1 set is a record, which only `sets`' clauses read.
-        fun set(): OtpErlangMap? =
+        fun checkVersion2(options: OtpErlangObject) {
+            if (properElements(seen(options))?.singleOrNull()?.let { equal(it, VERSION_2, true, level) } != true) {
+                decline("sets:$key given the options %s", options)
+            }
+        }
+        fun notVersion2(set: OtpErlangObject): Nothing = decline("sets:$key of %s, not a version 2 set", set)
+        // The set each of the other functions is given last.
+        fun set(): OtpErlangMap =
             when (val seen = seen(args.last())) {
                 is OtpErlangMap -> seen
-                is OtpErlangTuple -> null
+                is OtpErlangTuple -> notVersion2(seen)
                 else -> functionClause("sets", key.substringBefore('/'), args)
             }
 
         return when (key) {
-            "new/1" -> if (version2(args[0])) mapOf(emptyList(), level) else null
-            "from_list/2" -> if (version2(args[1])) maps("from_keys/2", listOf(args[0], EMPTY)) else null
-            "add_element/2" -> maps("put/3", listOf(args[0], EMPTY, set() ?: return null))
-            "del_element/2" -> maps("remove/2", listOf(args[0], set() ?: return null))
-            "is_element/2" -> maps("is_key/2", listOf(args[0], set() ?: return null))
-            "size/1" -> integer((set() ?: return null).arity().toLong())
-            "to_list/1" -> maps("keys/1", listOf(set() ?: return null))
+            "new/1" -> {
+                checkVersion2(args[0])
+                mapOf(emptyList(), level)
+            }
+            "from_list/2" -> {
+                checkVersion2(args[1])
+                maps("from_keys/2", listOf(args[0], EMPTY))
+            }
+            "add_element/2" -> maps("put/3", listOf(args[0], EMPTY, set()))
+            "del_element/2" -> maps("remove/2", listOf(args[0], set()))
+            "is_element/2" -> maps("is_key/2", listOf(args[0], set()))
+            "size/1" -> integer(set().arity().toLong())
+            "to_list/1" -> maps("keys/1", listOf(set()))
             // Only two maps take the first clause; the other folds over the sets, and its failure is `size/1`'s.
-            "union/2" -> maps("merge/2", args.map { seen(it) as? OtpErlangMap ?: return null })
+            "union/2" -> maps("merge/2", args.map { seen(it) as? OtpErlangMap ?: notVersion2(it) })
             else -> null
         }
     }
@@ -3499,7 +3519,10 @@ internal class Natives(private val evaluation: Evaluation) {
     private fun mayBe(term: OtpErlangObject, takes: (OtpErlangObject) -> Boolean): Boolean =
         term !== UnknownBinary && possibleValues(term)?.any(takes) != false
 
-    /** Whether [term] is an integer from 0 to `INT_MAX`, as ERTS's `term_to_int` reads (`erl_bif_re.c:244-255`). */
+    /**
+     * Whether [term] is an integer from 0 to `INT_MAX`, as ERTS's `term_to_int` reads (`erl_bif_re.c:244-255`) and
+     * `strong_rand_bytes_nif` takes as a size.
+     */
     private fun isNonNegativeInt(term: OtpErlangObject): Boolean = small(term)?.let { it in 0..Int.MAX_VALUE } == true
 
     /** Whether [term] names a newline convention `{newline, _}` takes at the leg's OTP. */
@@ -4492,14 +4515,16 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /**
      * `elixir_config`'s readers of Elixir's static options ([STATIC_OPTIONS]): its own functions from
-     * [STATIC_OPTIONS_IN_PERSISTENT_TERM], `get/1,2` before it. Every other option varies with how Elixir is run.
+     * [STATIC_OPTIONS_IN_PERSISTENT_TERM], which decline before it, and `get/1,2` before it. Every other option varies with how
+     * Elixir is run.
      */
     private fun config(key: String, args: List<OtpErlangObject>): OtpErlangObject? {
         val persistent = STATIC_OPTIONS_IN_PERSISTENT_TERM.isSufficient(level)
+        fun absent(): Nothing = decline("elixir_config:$key before Elixir 1.13")
 
         return when (key) {
-            "is_bootstrap/0" -> STATIC_OPTIONS.getValue("bootstrap").takeIf { persistent }
-            "identifier_tokenizer/0" -> STATIC_OPTIONS.getValue("identifier_tokenizer").takeIf { persistent }
+            "is_bootstrap/0" -> if (persistent) STATIC_OPTIONS.getValue("bootstrap") else absent()
+            "identifier_tokenizer/0" -> if (persistent) STATIC_OPTIONS.getValue("identifier_tokenizer") else absent()
             "get/1", "get/2" ->
                 STATIC_OPTIONS[(seen(args[0]) as? OtpErlangAtom)?.atomValue()].takeUnless { persistent }
                     ?: decline("Elixir's option %s", args[0])
