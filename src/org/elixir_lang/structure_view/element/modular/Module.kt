@@ -19,6 +19,7 @@ import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
+import org.elixir_lang.psi.impl.call.stabs
 import org.elixir_lang.psi.impl.enclosingMacroCall
 import org.elixir_lang.psi.impl.locationString
 import org.elixir_lang.psi.impl.macroChildCallList
@@ -94,11 +95,10 @@ open class Module(protected val parent: Modular?, call: Call) : Element<Call>(ca
          * clause bodies, as in `case`; `null` without a `do` block.
          */
         private fun blockChildCalls(call: Call): Array<Call>? =
-            call.doBlock?.let { doBlock ->
-                (listOfNotNull(doBlock.stab) + doBlock.blockList?.blockItemList.orEmpty().mapNotNull { it.stab })
-                    .flatMap(::stabCalls)
-                    .toTypedArray()
-            }
+            call.doBlock
+                ?.stabs()
+                ?.flatMap(::stabCalls)
+                ?.toTypedArray()
 
         private fun keywordBlockChildCalls(call: Call): Array<Call> =
             call.blockKeywordPairs()

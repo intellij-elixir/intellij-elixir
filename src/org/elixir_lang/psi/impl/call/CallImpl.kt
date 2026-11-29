@@ -172,6 +172,10 @@ fun Call.keywordArgument(keywordKeyText: String): PsiElement? = keywordArguments
 @RequiresReadLock
 fun Call.body(): PsiElement? = doBlock ?: oneLinerDoValue()
 
+/** The clauses of this `do` block: its `do`'s, then each block's after it, such as `else` or `rescue`. */
+@RequiresReadLock
+fun ElixirDoBlock.stabs(): List<ElixirStab> = listOfNotNull(stab) + blockList?.blockItemList.orEmpty().mapNotNull { it.stab }
+
 /**
  * The keyword pairs that are this call's block bodies, as `do:` and `else:` in `if c, do: a, else: b`, in order: the
  * pairs of its last argument, written bare or in brackets, keyed by one of [KEYWORD_BLOCK_KEYWORDS], where that

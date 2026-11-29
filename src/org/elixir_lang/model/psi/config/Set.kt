@@ -26,6 +26,7 @@ import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
+import org.elixir_lang.psi.impl.call.stabs
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
@@ -118,7 +119,7 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
                 }
             }
 
-            return (listOfNotNull(doBlock.stab) + doBlock.blockList?.blockItemList.orEmpty().mapNotNull { it.stab }).flatMap(::blocks)
+            return doBlock.stabs().flatMap(::blocks)
         }
 
         /** The statements of [stab]'s body, or of each of its clauses' bodies. */
