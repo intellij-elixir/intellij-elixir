@@ -93,6 +93,8 @@
                                implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownParserDefinition"/>
         <lang.fileViewProviderFactory language="ElixirDocumentationMarkdown"
                                       implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownFileViewProviderFactory"/>
+        <lang.foldingBuilder language="ElixirDocumentationMarkdown"
+                             implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownFoldingBuilder"/>
         <!--<lang.psiStructureViewFactory language="EEx" implementationClass="org.elixir_lang.eex.PsiStructureViewFactory"/>-->
 
         <!-- HEEx -->

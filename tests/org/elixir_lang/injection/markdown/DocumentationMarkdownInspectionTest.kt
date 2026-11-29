@@ -14,7 +14,7 @@ class DocumentationMarkdownInspectionTest : PlatformTestCase() {
         myFixture.enableInspections(inspection.instantiateTool() as LocalInspectionTool)
 
         val lines = listOf("> quote", "lazy", "", "Second.")
-        myFixture.configureByText("oracle.md", lines.joinToString("") { "$it\n" })
+        myFixture.configureMarkdownOracle(lines)
         val expected = reported()
 
         assertEquals("the `.md` file", listOf("lazy"), expected.map { it.second })

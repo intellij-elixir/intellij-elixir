@@ -6,6 +6,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.testFramework.UsefulTestCase
+import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
 
 /** Whether the platform, and so its Markdown plugin, is 2026.3 or later. */
@@ -46,6 +47,10 @@ internal fun assertNoProblemsInEveryDocumentationHost(problems: (indent: Int, op
 
     UsefulTestCase.assertEmpty(all.joinToString("\n"), all)
 }
+
+/** A `.md` file of [lines], the oracle documentation's Markdown is compared with. */
+internal fun CodeInsightTestFixture.configureMarkdownOracle(lines: List<String>): PsiFile =
+    configureByText("oracle.md", lines.joinToString("") { "$it\n" })
 
 /** The language id of each document the platform keeps injected in [file], with documentation's dialect as `Markdown`. */
 internal fun cachedInjectedLanguageIds(file: PsiFile): List<String> {
