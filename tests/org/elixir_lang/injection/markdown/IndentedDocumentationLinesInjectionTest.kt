@@ -43,6 +43,24 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
             if (open.startsWith("~S")) "A\n#{x} y\nB\n" else "A\n y\nB\n"
         }
 
+    // No Markdown precedes these interpolations in their run, so the indentation before each is all there is to drop
+
+    fun testAFirstLineOpeningWithAnInterpolationLosesItsIndentation() =
+        assertDecodedInEveryHost(listOf("    #{x}# Heading"), 4) { open ->
+            if (open.startsWith("~S")) "#{x}# Heading\n" else "# Heading\n"
+        }
+
+    fun testAnOutdentedFirstLineOpeningWithAnInterpolationLosesItsIndentation() =
+        assertDecodedInEveryHost(listOf(" #{x} y"), 2) { open ->
+            if (open.startsWith("~S")) "#{x} y\n" else " y\n"
+        }
+
+    /** The code line's own indentation is Markdown's. */
+    fun testALineAfterACodeLineOpeningWithAnInterpolationLosesItsIndentation() =
+        assertDecodedInEveryHost(listOf("      x = 1", "  #{x}# Heading"), 2) { open ->
+            if (open.startsWith("~S")) "    #{x}# Heading\n" else "    # Heading\n"
+        }
+
     fun testWhitespaceLineAsLongAsTheIndentIsKept() =
         assertDecodedInEveryHost(listOf("  A", "   ", "  B"), 2) { "A\n \nB\n" }
 

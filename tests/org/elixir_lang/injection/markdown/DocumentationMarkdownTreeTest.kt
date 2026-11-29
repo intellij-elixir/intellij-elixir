@@ -37,8 +37,8 @@ class DocumentationMarkdownTreeTest : PlatformTestCase() {
             .distinct()
             .single()
 
-        // An injected leaf prints the host's text, which has the indent before each line
-        assertEquals(expected, tree(injected).replace("\\n$i", "\\n"))
+        // An injected leaf prints the host's text, which has each line's indent: the first line's in the first leaf
+        assertEquals(expected, tree(injected).replaceFirst("('$i", "('").replace("\\n$i", "\\n"))
     }
 
     /** [file]'s tree below its root, which is named for the file's language. */

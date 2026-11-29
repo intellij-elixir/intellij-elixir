@@ -46,20 +46,20 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
 
     fun testQuotedDeprecated() = assertShape("@doc \"deprecated\": \"a #{x} b\"", "a  b")
 
-    fun testDeprecatedHeredoc() = assertShape(heredoc("@doc deprecated: ", "a #{x} b"), "a  b\n")
+    fun testDeprecatedHeredoc() = assertShape(heredoc("@doc deprecated: ", "a #{x} b"), "  a  b\n")
 
     fun testHeredoc() = assertShape(flushHeredoc("@doc ", "Hello #{name}.", "Next line"), "Hello .\nNext line\n")
 
-    fun testCharlistHeredoc() = assertShape("@doc '''\n  Hello #{name}.\n  '''", "Hello .\n")
+    fun testCharlistHeredoc() = assertShape("@doc '''\n  Hello #{name}.\n  '''", "  Hello .\n")
 
-    fun testSigilHeredoc() = assertShape(heredoc("@doc ~s", "Hello #{name}."), "Hello .\n")
+    fun testSigilHeredoc() = assertShape(heredoc("@doc ~s", "Hello #{name}."), "  Hello .\n")
 
     fun testInterpolationSpanningLines() =
-        assertShape("@doc \"\"\"\n  Hello #{\n    name\n  } there\n  \"\"\"", "Hello  there\n")
+        assertShape("@doc \"\"\"\n  Hello #{\n    name\n  } there\n  \"\"\"", "  Hello  there\n")
 
     fun testNestedInterpolation() = assertShape("@doc \"a #{\"b#{c}\"} d\"", "a  d")
 
-    fun testNestedInterpolationInAHeredoc() = assertShape(heredoc("@doc ", "a #{\"b#{c}\"} d"), "a  d\n")
+    fun testNestedInterpolationInAHeredoc() = assertShape(heredoc("@doc ", "a #{\"b#{c}\"} d"), "  a  d\n")
 
     fun testValueThatIsAllInterpolationInjectsNothing() {
         configure("@doc \"#{x}\"")
@@ -109,7 +109,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
         myFixture.type("x")
 
         assertNoInjectionInsideInterpolations()
-        assertEquals(listOf("a  b\n"), markdownTexts())
+        assertEquals(listOf("  a  b\n"), markdownTexts())
     }
 
     // ---- Completion in an interpolation is what it is anywhere else ----
@@ -157,7 +157,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
     fun testLiteralHeredocKeepsItsInterpolationAsMarkdown() {
         configure(heredoc("@doc ~S", "text #{x}"))
 
-        assertEquals(listOf("text #{x}\n"), markdownTexts())
+        assertEquals(listOf("  text #{x}\n"), markdownTexts())
     }
 
     fun testStringNestedInAnInterpolationGetsNoMarkdown() {

@@ -5,13 +5,18 @@ import com.intellij.lang.folding.CustomFoldingBuilder
 import com.intellij.lang.folding.FoldingBuilderEx
 import com.intellij.lang.folding.FoldingDescriptor
 import com.intellij.lang.folding.LanguageFolding
+import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.childrenOfType
 import com.intellij.psi.util.elementType
 import com.intellij.psi.util.siblings
+import org.elixir_lang.psi.HeredocLineable
+import org.elixir_lang.psi.HeredocLiteral
+import org.elixir_lang.psi.decodedTextStart
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
 import org.intellij.plugins.markdown.lang.MarkdownTokenTypes
 import org.intellij.plugins.markdown.lang.psi.impl.MarkdownHeader
@@ -31,8 +36,41 @@ internal class ElixirDocumentationMarkdownFoldingBuilder : FoldingBuilderEx(), D
             LanguageFolding.INSTANCE.forLanguage(MarkdownLanguage.INSTANCE), root, document, quick
         )
         val folded = markdowns.mapTo(HashSet()) { it.element.psi }
+        val descriptors = markdowns + sections(root, document).filterNot { it.element.psi in folded }
+        val manager = InjectedLanguageManager.getInstance(root.project)
+        val host = manager.getInjectionHost(root) as? HeredocLiteral ?: return descriptors
 
-        return markdowns + sections(root, document).filterNot { it.element.psi in folded }
+        val linesByStart = host.heredocLineList.associateBy { it.textRange.startOffset }
+        val indentation = host.heredocPrefix.textLength
+
+        return descriptors.map {
+            pastIndent(it, linesByStart[manager.injectedToHost(root, it.range.startOffset)], indentation)
+        }.toTypedArray()
+    }
+
+    /**
+     * [descriptor], moved past the heredoc's indent where it starts with it, on [line], in a heredoc closed at
+     * [indentation]: the element that starts a run of Markdown holds that line's indent, which Markdown takes for the
+     * element's own text.
+     */
+    private fun pastIndent(descriptor: FoldingDescriptor, line: HeredocLineable?, indentation: Int): FoldingDescriptor {
+        if (line == null) return descriptor
+
+        val indent = line.decodedTextStart(indentation)
+
+        if (indent == 0) return descriptor
+
+        // The element's own text, which a name such as `unordered list` may come before
+        val elementStart = StringUtil.first(descriptor.element.chars, indent + 1, false).toString()
+
+        return FoldingDescriptor(
+            descriptor.element,
+            TextRange(descriptor.range.startOffset + indent, descriptor.range.endOffset),
+            descriptor.group,
+            descriptor.placeholderText?.replaceFirst(elementStart, elementStart.drop(indent)),
+            descriptor.isCollapsedByDefault,
+            descriptor.dependencies
+        )
     }
 
     // Every descriptor carries its own

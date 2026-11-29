@@ -25,7 +25,6 @@ class DocumentationMarkdownEditTest : PlatformTestCase() {
     private val typingAtTheEndOfTheLastTextLine = Edit("x", "First paragraph.", "", "Second.<caret>")
     private val enterAtTheEndOfTheLastTextLine = Edit("\n", "First paragraph.", "", "Second.<caret>")
 
-    // Typing at a line's start, which the platform widens a place over
     private val typingAtTheStartOfTheFirstLine = Edit("x", "<caret>First paragraph.", "", "Second.")
     private val typingASpaceAtTheStartOfTheFirstLine = Edit(" ", "<caret>First paragraph.", "", "Second.")
     private val typingInTheIndentationOfTheFirstLine =
@@ -60,9 +59,7 @@ class DocumentationMarkdownEditTest : PlatformTestCase() {
 
     fun testTypingASpaceAtTheStartOfTheFirstLine() = assertEditsAreClean(typingASpaceAtTheStartOfTheFirstLine)
 
-    // The character lands before the fragment's first shred starts, so the platform builds the file anew
-    fun testTypingInTheIndentationOfTheFirstLine() =
-        assertEditsAreClean(typingInTheIndentationOfTheFirstLine, keepsFile = false)
+    fun testTypingInTheIndentationOfTheFirstLine() = assertEditsAreClean(typingInTheIndentationOfTheFirstLine)
 
     fun testTypingAtTheStartOfALaterLine() = assertEditsAreClean(typingAtTheStartOfALaterLine)
 
@@ -83,9 +80,9 @@ class DocumentationMarkdownEditTest : PlatformTestCase() {
     private fun caretInIndent(indent: String): String = indent.substring(1) + "<caret>" + indent.substring(0, 1)
 
     /** [edit] in documentation, for every closing indent and opener. */
-    private fun assertEditsAreClean(edit: Edit, keepsFile: Boolean = true) {
+    private fun assertEditsAreClean(edit: Edit) {
         assertNoProblemsInEveryDocumentationHost { indent, open, run ->
-            editProblems(documentationSource(edit.lines(" ".repeat(indent)), indent, open), edit.typed, keepsFile, run)
+            editProblems(documentationSource(edit.lines(" ".repeat(indent)), indent, open), edit.typed, run)
         }
     }
 
@@ -94,7 +91,7 @@ class DocumentationMarkdownEditTest : PlatformTestCase() {
         val problems = edits.flatMapIndexed { index, edit ->
             val source = documentationSource(edit.lines("  "), 2, "$sigil\"\"\"", "@doc")
 
-            editProblems(source, edit.typed, true, index, loggedOnly = true).map { "edit $index: $it" }
+            editProblems(source, edit.typed, index, loggedOnly = true).map { "edit $index: $it" }
         }
 
         assertEmpty(problems.joinToString("\n"), problems)
@@ -103,7 +100,6 @@ class DocumentationMarkdownEditTest : PlatformTestCase() {
     private fun editProblems(
         source: String,
         typed: String,
-        keepsFile: Boolean,
         run: Int,
         loggedOnly: Boolean = false
     ): List<String> {
@@ -117,7 +113,7 @@ class DocumentationMarkdownEditTest : PlatformTestCase() {
             // Enumeration alone, so a failed reparse is not repaired by highlighting
             fragments(injectedByEnumeration(topLevelFile()))
         }
-        val kept = !keepsFile || after.size == before.size && after.all { file -> before.any { it === file } }
+        val kept = after.size == before.size && after.all { file -> before.any { it === file } }
         val tree = trees(after)
         val (_, highlightErrors) = captureLoggedErrors { myFixture.doHighlighting() }
         val hostText = topLevelFile().text
