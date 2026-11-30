@@ -361,6 +361,71 @@ class ResolveTest : PlatformTestCase() {
         )
     }
 
+    fun testAModuleDefinedInTheLeftOperandOfABitwiseAndResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                defmodule(InAndOperand, do: nil) &&& <caret>InAndOperand
+              end
+            end
+            """,
+            "use.ex:3: defmodule(InAndOperand, do: nil) &&& InAndOperand"
+        )
+    }
+
+    fun testAModuleDefinedInTheParenthesizedLeftOperandOfAnOrElseResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                (defmodule(InOrElseOperand, do: nil)) || <caret>InOrElseOperand
+              end
+            end
+            """,
+            "use.ex:3: (defmodule(InOrElseOperand, do: nil)) || InOrElseOperand"
+        )
+    }
+
+    fun testAModuleDefinedInTheListLeftOperandOfAnOrResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                [defmodule(InOrOperand, do: nil)] or <caret>InOrOperand
+              end
+            end
+            """,
+            "use.ex:3: [defmodule(InOrOperand, do: nil)] or InOrOperand"
+        )
+    }
+
+    fun testAModuleDefinedInTheLeftOperandOfAnAndResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                defmodule(InStrictAndOperand, do: nil) and <caret>InStrictAndOperand
+              end
+            end
+            """,
+            "use.ex:3: defmodule(InStrictAndOperand, do: nil) and InStrictAndOperand"
+        )
+    }
+
+    fun testAModuleDefinedInTheParenthesizedLeftOperandOfAnAndAlsoResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                (defmodule(InAndAlsoOperand, do: nil)) && <caret>InAndAlsoOperand
+              end
+            end
+            """,
+            "use.ex:3: (defmodule(InAndAlsoOperand, do: nil)) && InAndAlsoOperand"
+        )
+    }
+
     fun testAModuleDefinedInAnEarlierArgumentsCallResolvesInALaterArgumentsList() {
         assertResolvesAtCaret(
             """

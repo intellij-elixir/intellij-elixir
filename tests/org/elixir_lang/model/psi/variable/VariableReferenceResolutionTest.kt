@@ -115,6 +115,121 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
     fun testAReadAfterAFunctionGivenTheVariableInADoKeywordResolvesToTheMatch() =
         assertResolvesToTheMatchNotTheFunction("deps = [ghost: \"1.0\"]\n    IO.inspect(:a, do: deps)")
 
+    /** A function's arguments are expanded left to right, so the last match in them is the one read after the call. */
+    fun testAReadAfterAFunctionsArgumentsResolvesToTheLastMatchInThem() =
+        assertResolvesToTheMatchNotTheFunction("IO.inspect(deps = [], deps = [ghost: \"1.0\"])")
+
+    fun testAReadAfterAMatchOfAFunctionsResultResolvesToTheLastMatchInItsArguments() =
+        assertResolvesToTheMatchNotTheFunction("_ = IO.inspect(deps = [], deps = [ghost: \"1.0\"])")
+
+    fun testAReadAfterAListOfAFunctionsResultResolvesToTheLastMatchInItsArguments() =
+        assertResolvesToTheMatchNotTheFunction("[IO.inspect(deps = [], deps = [ghost: \"1.0\"])]")
+
+    fun testAReadAfterAPipeIntoAFunctionResolvesToTheLastMatchInItsArguments() =
+        assertResolvesToTheMatchNotTheFunction("(deps = []) |> IO.inspect(deps = [ghost: \"1.0\"])")
+
+    fun testAReadAfterANestedMatchOfAFunctionsResultResolvesToTheLastMatchInItsArguments() =
+        assertResolvesToTheMatchNotTheFunction("a = b = IO.inspect(deps = [], deps = [ghost: \"1.0\"])")
+
+    fun testAReadAfterANestedMatchOfAFunctionsResultResolvesToTheMatchInItsArgumentsOverAReadAfterIt() =
+        assertResolvesToTheMatchNotTheFunction("deps = []\n    a = b = IO.inspect(deps = [ghost: \"1.0\"], deps)")
+
+    fun testAReadInTheArgumentsOfANestedMatchOfAFunctionsResultIsNotABinding() {
+        configureDeps("a = b = IO.inspect(deps)")
+
+        assertFalse(resolvedParentTexts().contains("(deps)"))
+    }
+
+    fun testAReadAfterAListOfAMatchOfAFunctionsResultResolvesToTheLastMatchInItsArguments() =
+        assertResolvesToTheMatchNotTheFunction("[_ = IO.inspect(deps = [], deps = [ghost: \"1.0\"])]")
+
+    /** Each of a function's arguments, its `do` block too, reads only what was bound before the call. */
+    fun testAReadInAFunctionsArgumentAfterAMatchInAnEarlierOneIsNotTheMatch() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    IO.inspect(deps = [ghost: \"1.0\"], <caret>deps)\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertFalse(resolvedParentTexts().contains("deps = [ghost: \"1.0\"]"))
+    }
+
+    fun testAReadInAFunctionsArgumentResolvesToTheMatchBeforeTheCallOverOneInAnEarlierArgument() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    deps = [ghost: \"1.0\"]\n    IO.inspect(deps = [], <caret>deps)\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertEquals(listOf("deps = [ghost: \"1.0\"]"), resolvedParentTexts())
+    }
+
+    fun testAReadInAFunctionsDoBlockResolvesToTheMatchBeforeTheCallOverOneInItsArguments() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    deps = [ghost: \"1.0\"]\n\n    IO.inspect deps = [] do\n      <caret>deps\n    end\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertEquals(listOf("deps = [ghost: \"1.0\"]"), resolvedParentTexts())
+    }
+
+    /** A pattern binds a name at its first writing, so a default value in a head reads the first `x`. */
+    fun testAReadInADefaultValueOfAHeadThatWritesTheVariableTwiceResolvesToItsFirstWriting() {
+        val text = "defmodule M do\n  def f(x, x, y \\\\ <caret>x), do: y\nend\n"
+        myFixture.configureByText("m.ex", text)
+        val first = text.indexOf("(x") + 1
+
+        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
+        val offsets = reference.multiResolve(false).filter { it.isValidResult }.map { it.element?.textOffset }
+
+        assertEquals(listOf(first), offsets)
+    }
+
+    /** A pipe's left operand is the first argument of the call it pipes into, so a read in that call doesn't see it. */
+    fun testAReadInAPipedIntoFunctionResolvesToTheMatchBeforeThePipeOverOneInItsLeftOperand() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    deps = [ghost: \"1.0\"]\n    (deps = []) |> IO.inspect(<caret>deps)\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertEquals(listOf("deps = [ghost: \"1.0\"]"), resolvedParentTexts())
+    }
+
+    /** `||`, `or` and `and` read their left operand first, in the scope their right one is in. */
+    fun testAReadInTheRightOperandOfAnOrElseResolvesToAMatchInItsLeftOperand() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    (deps = [ghost: \"1.0\"]) || <caret>deps\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertEquals(listOf("deps = [ghost: \"1.0\"]"), resolvedParentTexts())
+    }
+
+    fun testAReadInTheRightOperandOfAnOrResolvesToAMatchInItsLeftOperand() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    (deps = true) or <caret>deps\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertEquals(listOf("deps = true"), resolvedParentTexts())
+    }
+
+    fun testAReadInTheRightOperandOfAnAndResolvesToAMatchInItsLeftOperand() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    (deps = true) and <caret>deps\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertEquals(listOf("deps = true"), resolvedParentTexts())
+    }
+
+    fun testAReadInAFunctionsArgumentBeforeAMatchInALaterOneIsNotTheMatch() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def project do\n    IO.inspect(<caret>deps, deps = [ghost: \"1.0\"])\n  end\n\n  defp deps, do: []\nend\n"
+        )
+
+        assertFalse(resolvedParentTexts().contains("deps = [ghost: \"1.0\"]"))
+    }
+
     fun testAReadInAFunctionsDoBlockAfterTheVariableGivenAsAnArgumentResolvesToTheMatch() {
         myFixture.configureByText(
             "m.ex",

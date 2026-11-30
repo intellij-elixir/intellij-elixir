@@ -209,18 +209,7 @@ abstract class Variable : PsiScopeProcessor {
                         }
                     }
                 }
-                /* A function is given its arguments as values, its `do` block last, after the others, so a match in
-                   any of them binds after the call, the last to bind a name winning, and a read in one sees only those
-                   before it. */
-                ElixirPsiImplUtil.hasDoBlockOrKeyword(match) -> {
-                    val reading = state.put(DECLARING_SCOPE, false)
-                    val finalArguments = match.finalArguments().orEmpty()
-                    val before = finalArguments.takeWhile { !isEnteredFrom(it, state) }
-                    val doBlock = match.doBlock?.takeIf { before.size == finalArguments.size && !isEnteredFrom(it, state) }
-
-                    (doBlock?.let { whileIn(it.stabs().asReversed()) { stab -> execute(stab, reading) } } ?: true) &&
-                        whileIn(readingOrder(before, match)) { execute(it, reading) }
-                }
+                ElixirPsiImplUtil.hasDoBlockOrKeyword(match) -> executeOnValues(match, state)
                 // The variable is used as compile-time in the body of a defmodule, but declared in a `use`, such
                 // `if code_reloading? do` in `MyApp.Endpoint`, which is declared in `use Phoenix.Endpoint, ...` at
                 // the top of `MyApp.Endpoint`
@@ -247,13 +236,13 @@ abstract class Variable : PsiScopeProcessor {
                             match is UnqualifiedNoArgumentsCall<*> && resolvedFinalArity == 0 -> {
                                 executeOnVariable(match as PsiNamedElement, state)
                             }
-                            maybeMacro(match, state) || macroInMatchPattern(match) -> {
+                            (maybeMacro(match, state) || macroInMatchPattern(match)) &&
+                                BindingPattern.binds(match) -> {
                                 /* macros uses in stab signatures see
                                            @see https://github.com/elixir-lang/elixir/blob/0c9e72c8d7be3ee502c43762e0ccbbf244198aeb/lib/elixir/lib/stream/reducers.ex#L7 */
                                 match.finalArguments()?.let { execute(it, state) }
                             }
-                            // a function's arguments are values, but a match inside one, `f(x = 1)`, binds after it
-                            else -> match.finalArguments()?.let { execute(it, state.put(DECLARING_SCOPE, false)) }
+                            else -> executeOnValues(match, state)
                         }
                     } else {
                         null
@@ -436,6 +425,28 @@ abstract class Variable : PsiScopeProcessor {
                 ?.let { execute(it, state.put(DECLARING_SCOPE, true)) }
                 ?: true
 
+    /**
+     * Reads [call]'s values, as a function is given them: its arguments, then its `do` block, last. Each reads only what
+     * was bound before the call, and a match in any of them binds after it, the last to bind a name winning
+     * ([readingOrder]), so a call the walk entered from one of them reads none. A pattern's parts bind in turn, so there
+     * a read sees those before it.
+     */
+    @RequiresReadLock
+    fun executeOnValues(call: Call, state: ResolveState): Boolean {
+        val reading = state.put(DECLARING_SCOPE, false)
+        val finalArguments = call.finalArguments() ?: emptyArray()
+        val before = finalArguments.takeWhile { !isEnteredFrom(it, state) }
+        val doBlock = call.doBlock
+
+        return when {
+            before.size == finalArguments.size && doBlock?.let { isEnteredFrom(it, state) } != true ->
+                (doBlock?.let { whileIn(readingOrder(it.stabs(), it)) { stab -> execute(stab, reading) } } ?: true) &&
+                    execute(readingOrder(finalArguments, call), reading)
+            BindingPattern.binds(call) -> whileIn(readingOrder(before, call)) { execute(it, reading) }
+            else -> true
+        }
+    }
+
     /** Whether the walk entered from inside [part]; `false` where it names no entrance. */
     private fun isEnteredFrom(part: PsiElement, state: ResolveState): Boolean =
             state.get(ElixirPsiImplUtil.ENTRANCE)?.let { PsiTreeUtil.isAncestor(part, it, false) } == true
@@ -465,10 +476,6 @@ abstract class Variable : PsiScopeProcessor {
 
     /**
      * Whether [call] is a macro call in the pattern of a match, so its arguments are declarations.
-     *
-     * [maybeMacro] cannot answer this. A match hands its left operand straight to the processor
-     * rather than passing itself, so the `DECLARING_SCOPE` that [execute] sets for a [Match] is never
-     * put in the state, and [isInDeclaringScope] recognises only a stab signature or an [InMatch].
      *
      * Resolving is what separates the two cases: a macro's arguments are quoted and may be bound,
      * while a function's are values and bind nothing. An unresolved call answers `false`, leaving a

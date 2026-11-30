@@ -2013,7 +2013,7 @@ operators.ex@0091	{:operator, ~c"="}	{:operator, ~c"="} 90-91	-	-	[=/2@1]	229 ca
 operators.ex@0092	{:operator_call, ~c"="}	:none	-	-	[=/2@1]	223 call:223 ~c""	92-93	[=/2@1]	agree	agree	-	agree	-
 operators.ex@0093	{:local_or_var, ~c"x"}	{:local_or_var, ~c"x"} 92-93	-	-	[=/2@1]	8 call:7,variable:1 ~c"x"	92-93	[=/2@1]	agree	agree	agree	agree	-
 operators.ex@0094	{:local_call, ~c"x"}	:none	-	-	[=/2@1 x/1@0]	228 call:223,variable:5 ~c""	94-94	[=/2@1 x/1@0]	agree	agree	-	agree	-
-operators.ex@0095	{:operator, ~c"|"}	{:operator, ~c"|>"} 94-96	-	-	[|/2@1]	231 call:225,variable:6 ~c"",~c"|"	94,95-96	[|/2@1]	differ	differ	differ	agree	prefix(~c"") kind(variable) name(!,!=,!==,+154) range begin
+operators.ex@0095	{:operator, ~c"|"}	{:operator, ~c"|>"} 94-96	-	-	[|/2@1]	230 call:225,variable:5 ~c"",~c"|"	94,95-96	[|/2@1]	differ	differ	differ	agree	prefix(~c"") kind(variable) name(!,!=,!==,+154) range begin
 operators.ex@0096	{:operator, ~c"|>"}	{:operator, ~c"|>"} 94-96	-	-	[=/2@1 |>/2@1]	224 call:224 ~c"",~c"|>"	94,96-96	[=/2@1 |>/2@1]	differ	differ	differ	agree	prefix(~c"") name(!,!=,!==,+155) range begin
 operators.ex@0097	{:operator_call, ~c"|>"}	:none	-	-	[=/2@1 |>/2@1]	223 call:223 ~c""	97-103	[=/2@1 |>/2@1]	agree	agree	-	agree	-
 operators.ex@0098	{:alias, ~c"K"}	{:alias, ~c"Kernel"} 97-103	-	-	[=/2@1 |>/2@1]	94 module:94 ~c"K"	97-103	[=/2@1 |>/2@1]	agree	differ	agree	agree	owner(ExUnit.Callbacks,File.LinkError,IEx.Broker,+86)
@@ -2095,7 +2095,7 @@ operators.ex@0173	{:operator_call, ~c"!="}	:none	-	-	[=/2@1 !=/2@1]	223 call:223
 operators.ex@0174	:none	:none	literal	-	[=/2@1 !=/2@1]	none	_-174	[=/2@1 !=/2@1]	-	-	-	-	-
 operators.ex@0175	:none	:none	-	-	[=/2@1 !=/2@1]	none	_-175	[=/2@1]	-	-	-	-	-
 operators.ex@0176	{:block_keyword_or_binary_operator, ~c""}	:none	-	-	[=/2@1 !=/2@1]	49 call:43,keyword:6 ~c""	176-176	[=/2@1]	agree	agree	-	differ	container
-operators.ex@0177	{:operator, ~c"="}	{:operator, ~c"==="} 176-179	-	-	[=/2@1 =/2@1]	240 call:229,variable:11 ~c"",~c"="	176,177-179	[=/2@1 =/2@1]	differ	differ	differ	agree	prefix(~c"") kind(variable) name(!,!=,!==,+152) range begin
+operators.ex@0177	{:operator, ~c"="}	{:operator, ~c"==="} 176-179	-	-	[=/2@1 =/2@1]	239 call:229,variable:10 ~c"",~c"="	176,177-179	[=/2@1 =/2@1]	differ	differ	differ	agree	prefix(~c"") kind(variable) name(!,!=,!==,+152) range begin
 operators.ex@0178	{:operator, ~c"=="}	{:operator, ~c"==="} 176-179	-	-	[=/2@1 ==/2@1]	236 call:225,variable:11 ~c"",~c"=="	176,178-179	[=/2@1 ==/2@1]	differ	differ	differ	agree	prefix(~c"") kind(variable) name(!,!=,!==,+154) range begin
 operators.ex@0179	{:operator, ~c"==="}	{:operator, ~c"==="} 176-179	-	-	[=/2@1 ===/2@1]	224 call:224 ~c"",~c"==="	176,179-179	[=/2@1 ===/2@1]	differ	differ	differ	agree	prefix(~c"") name(!,!=,!==,+155) range begin
 operators.ex@0180	{:operator_call, ~c"==="}	:none	-	-	[=/2@1 ===/2@1]	223 call:223 ~c""	180-180	[=/2@1 ===/2@1]	agree	agree	-	agree	-
@@ -2139,7 +2139,7 @@ operators.ex@0217	{:operator, ~c"&&&"}	{:operator, ~c"&&&"} 214-217	-	-	[=/2@1 &
 operators.ex@0218	{:operator_call, ~c"&&&"}	:none	-	-	[=/2@1 &&&/2@1]	223 call:223 ~c""	218-219	[=/2@1 &&&/2@1]	agree	agree	-	agree	-
 operators.ex@0219	:none	:none	-	-	[=/2@1 &&&/2@1]	none	_-219	[=/2@1 &&&/2@1]	-	-	-	-	-
 operators.ex@0220	{:block_keyword_or_binary_operator, ~c""}	:none	-	-	[=/2@1 &&&/2@1]	49 call:43,keyword:6 ~c""	220-220	[=/2@1]	agree	agree	-	differ	container
-operators.ex@0221	{:operator, ~c"|"}	{:operator, ~c"|||"} 220-223	-	-	[|/2@1]	237 call:225,variable:12 ~c"",~c"|"	220,221-223	[|/2@1]	differ	differ	differ	agree	prefix(~c"") kind(variable) name(!,!=,!==,+154) range begin
+operators.ex@0221	{:operator, ~c"|"}	{:operator, ~c"|||"} 220-223	-	-	[|/2@1]	236 call:225,variable:11 ~c"",~c"|"	220,221-223	[|/2@1]	differ	differ	differ	agree	prefix(~c"") kind(variable) name(!,!=,!==,+154) range begin
 operators.ex@0222	{:operator, ~c"||"}	{:operator, ~c"|||"} 220-223	-	-	[=/2@1 ||/2@1]	235 call:224,variable:11 ~c"",~c"||"	220,222-223	[=/2@1 ||/2@1]	differ	differ	differ	agree	prefix(~c"") kind(variable) name(!,!=,!==,+155) range begin
 operators.ex@0223	{:operator, ~c"|||"}	{:operator, ~c"|||"} 220-223	-	-	[=/2@1 |||/2@1]	223 call:223 ~c""	223-223	[=/2@1 |||/2@1]	differ	differ	differ	agree	prefix(~c"") name(!,!=,!==,+156) range begin
 operators.ex@0224	{:operator_call, ~c"|||"}	:none	-	-	[=/2@1 |||/2@1]	223 call:223 ~c""	224-225	[=/2@1 |||/2@1]	agree	agree	-	agree	-

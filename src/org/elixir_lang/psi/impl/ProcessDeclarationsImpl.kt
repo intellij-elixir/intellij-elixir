@@ -21,7 +21,6 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.ex_unit.Assertions
 import org.elixir_lang.psi.ex_unit.Case
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
-import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
 import org.elixir_lang.psi.mix.Generator
@@ -39,29 +38,26 @@ object ProcessDeclarationsImpl {
     val DECLARING_SCOPE = Key<Boolean>("DECLARING_SCOPE")
 
     /**
-     * `{:ok, value} = func() && value == literal`
+     * Whether [operation] is `&&`, `||`, `and` or `or`. Outside a guard or a match each expands to a `case` on its left
+     * operand with its right one in a clause, so the right one reads what the left one binds.
      */
-    @JvmStatic
-    fun processDeclarations(
-        and: And,
+    private fun isShortCircuit(operation: Infix): Boolean =
+        (operation is And || operation is Or) && operation.operator().text in SHORT_CIRCUIT
+
+    private val SHORT_CIRCUIT = setOf("&&", "||", "and", "or")
+
+    /** Entered from [operation]'s right operand, reads its left one as a value. */
+    private fun executeOnLeftOperand(
+        operation: Infix,
         processor: PsiScopeProcessor,
         state: ResolveState,
-        lastParent: PsiElement?,
-        @Suppress("UNUSED_PARAMETER") place: PsiElement
-    ): Boolean {
-        var keepProcessing = true
-
-        if (Normalized.operator(and).text == "&&") {
-            val leftOperand = org.elixir_lang.psi.operation.infix.Normalized.leftOperand(and)
-
-            if (leftOperand != null && !PsiTreeUtil.isAncestor(leftOperand, lastParent!!, false)) {
-                // the left operand is not inherently declaring, it should only be if a match is in the left operand
-                keepProcessing = processor.execute(leftOperand, state.put(DECLARING_SCOPE, false))
-            }
-        }
-
-        return keepProcessing
-    }
+        lastParent: PsiElement?
+    ): Boolean =
+        operation.leftOperand()
+            ?.takeUnless { PsiTreeUtil.isAncestor(it, lastParent!!, false) }
+            // the left operand is not inherently declaring, it should only be if a match is in the left operand
+            ?.let { processor.execute(it, state.put(DECLARING_SCOPE, false)) }
+            ?: true
 
     @RequiresReadLock
     @JvmStatic
@@ -147,6 +143,7 @@ object ProcessDeclarationsImpl {
             when {
                 // The module walk sees every call: a `defmodule` in a call's arguments sets its alias after it.
                 processor is org.elixir_lang.psi.scope.Module -> processor.execute(call, state)
+                call is Infix && isShortCircuit(call) -> executeOnLeftOperand(call, processor, state, lastParent)
                 call.isCalling(KERNEL, ALIAS) ||
                         CallDefinitionClause.`is`(call) || // call parameters
                         Callback.`is`(call) ||
@@ -181,17 +178,8 @@ object ProcessDeclarationsImpl {
                 /* a pattern piped into `match?` binds for its own guard and nowhere else; the arguments' walk below
                    would skip it from the guard, and read it as a value, whose matches bind, from after it */
                 processor is Variable && Variable.matchQuestionPipedInto(call) != null -> processor.execute(call, state)
-                /* Any other call's arguments are values, so what they hold is read, but a match inside one binds a
-                   variable for the code after the call, `IO.puts(x = 1)` then `x`, and for the arguments after it,
-                   which Elixir evaluates left to right. A read inside an argument therefore sees only the arguments
-                   before its own, the last of them to bind a name wins, and a call met as an ancestor is not walked
-                   past that point. */
-                processor is Variable -> call.finalArguments()?.let { arguments ->
-                    val reading = state.put(DECLARING_SCOPE, false)
-                    val before = arguments.takeWhile { !PsiTreeUtil.isAncestor(it, place, false) }
-
-                    whileIn(before.asReversed()) { processor.execute(it, reading) }
-                } ?: true
+                // any other call is given its arguments as values
+                processor is Variable -> processor.executeOnValues(call, state)
                 else -> true
             }
         } else {

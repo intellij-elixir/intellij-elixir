@@ -675,15 +675,6 @@ public class ElixirPsiImplUtil {
     }
 
     @RequiresReadLock
-    public static boolean processDeclarations(@NotNull final And and,
-                                              @NotNull PsiScopeProcessor processor,
-                                              @NotNull ResolveState state,
-                                              PsiElement lastParent,
-                                              @NotNull PsiElement place) {
-        return ProcessDeclarationsImpl.processDeclarations(and, processor, state, lastParent, place);
-    }
-
-    @RequiresReadLock
     public static boolean processDeclarations(@NotNull final Call call,
                                               @NotNull PsiScopeProcessor processor,
                                               @NotNull ResolveState state,
