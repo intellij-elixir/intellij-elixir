@@ -4,8 +4,9 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.text.CharSequenceSubSequence
-import org.elixir_lang.injection.PsiLanguageInjectionHost.isDocumentation
-import org.elixir_lang.injection.sigilIsTemplate
+import com.intellij.util.text.TextRangeUtil
+import org.elixir_lang.injection.injectsSingleRoot
+import org.elixir_lang.injection.sigilLanguage
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.Piece
@@ -22,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * @param decodesTemplates whether a template sigil's text is decoded, its escapes and its heredoc indentation. The
- * platform's fragment of a template is not (see [sigilIsTemplate]); a caller that reads the decoded text itself is.
+ * platform's fragment of a template is not (see [injectsSingleRoot]); a caller that reads the decoded text itself is.
  */
 class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean = false) :
     com.intellij.psi.LiteralTextEscaper<Parent>(parent) {
@@ -40,40 +41,23 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
     private var decoded: Decoded? = null
 
     override fun decode(rangeInsideHost: TextRange, outChars: StringBuilder): Boolean {
+        val host = myHost
+        val hostStart = host.textRange.startOffset
+        // The file's text is cached, where the host's own would be built afresh for each of its lines
+        val hostText = CharSequenceSubSequence(host.containingFile.node.chars, hostStart, hostStart + host.textLength)
         val contentRanges = markdownContentRanges(rangeInsideHost)
 
-        if (contentRanges.isEmpty()) {
-            val host = myHost
-
-            if (host is Sigil) {
-                decoded = Decoded(rangeInsideHost, decodeSigil(host, rangeInsideHost, outChars))
-            } else {
-                decoded = Decoded(rangeInsideHost, null)
-                outChars.append(rangeInsideHost.substring(myHost.text))
-            }
-
-            return true
+        val parts = when {
+            // Everything outside the Markdown decodes to nothing
+            contentRanges.isNotEmpty() -> TextRangeUtil.excludeRanges(rangeInsideHost, contentRanges).map { it to "" }
+            // Elixir's value, unless the language's fragment is parsed from the host's text
+            host is Sigil &&
+                (decodesTemplates || sigilLanguage(host)?.let { injectsSingleRoot(host.project, it) } != false) ->
+                partsIn(decodedParts(host), rangeInsideHost)
+            else -> emptyList()
         }
 
-        val hostText = myHost.text
-        val offsets = IntArray(rangeInsideHost.length + 1)
-        offsets.fill(rangeInsideHost.endOffset)
-        var offsetInDecoded = 0
-
-        fun copy(range: TextRange) {
-            for (offsetInRange in 0 until range.length) {
-                offsets[offsetInDecoded++] = range.startOffset + offsetInRange
-            }
-
-            outChars.append(hostText, range.startOffset, range.endOffset)
-        }
-
-        // A character typed at the range's start widens it, so the range then starts before its first content. It is
-        // kept as typed: the injected document holds the host's text there, and the parsed text has to agree
-        copy(TextRange(rangeInsideHost.startOffset, contentRanges.first().startOffset))
-        contentRanges.forEach(::copy)
-
-        decoded = Decoded(rangeInsideHost, offsets)
+        decoded = Decoded(rangeInsideHost, decodeParts(hostText, rangeInsideHost, parts, outChars))
 
         return true
     }
@@ -104,23 +88,24 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
     override fun isOneLine(): Boolean = false
 
     /**
-     * [rangeInsideHost] of [sigil] as Elixir's tokenizer keeps it, appended to [outChars], and each decoded offset's
-     * offset in the host, or `null` where no part of the range decodes to other text.
+     * [rangeInsideHost] of [hostText] with each of [parts], which are in order, replaced by its text, appended to
+     * [outChars], and each decoded offset's offset in the host, or `null` where there is no part.
      */
-    private fun decodeSigil(sigil: Sigil, rangeInsideHost: TextRange, outChars: StringBuilder): IntArray? {
-        val hostStart = sigil.textRange.startOffset
-        // The file's text is cached, where the sigil's own would be built afresh for each of its lines.
-        val hostText = CharSequenceSubSequence(sigil.containingFile.node.chars, hostStart, hostStart + sigil.textLength)
-        val decodesNothing = !decodesTemplates && sigilIsTemplate(sigil.sigilName())
-        val parts = if (decodesNothing) emptyList() else partsIn(decodedParts(sigil), rangeInsideHost)
-
+    private fun decodeParts(
+        hostText: CharSequence,
+        rangeInsideHost: TextRange,
+        parts: List<Pair<TextRange, String>>,
+        outChars: StringBuilder
+    ): IntArray? {
         if (parts.isEmpty()) {
             outChars.append(hostText, rangeInsideHost.startOffset, rangeInsideHost.endOffset)
 
             return null
         }
 
-        val offsets = IntArray(rangeInsideHost.length + 1 - parts.sumOf { (range, text) -> range.length - text.length })
+        // `hostToInjectedUnescaped` binary-searches the offsets over the host's length, which is longer than the decoded
+        // text by what was dropped, so the ones past its end stay at the range's end
+        val offsets = IntArray(rangeInsideHost.length + 1) { rangeInsideHost.endOffset }
         var offsetInDecoded = 0
         var offset = rangeInsideHost.startOffset
 
@@ -137,7 +122,6 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
         }
 
         copyTo(rangeInsideHost.endOffset)
-        offsets[offsetInDecoded] = rangeInsideHost.endOffset
 
         return offsets
     }
@@ -215,7 +199,7 @@ class LiteralTextEscaper(parent: Parent, private val decodesTemplates: Boolean =
     private fun markdownContentRanges(rangeInsideHost: TextRange): List<TextRange> {
         val host = myHost as? HeredocLiteral ?: return emptyList()
 
-        if (!isDocumentation(host)) return emptyList()
+        if (!takesDocumentationMarkdown(host)) return emptyList()
 
         return markdownInjection(host)
             .contentRanges

@@ -6,12 +6,14 @@ import com.intellij.lang.ASTNode;
 import com.intellij.navigation.ItemPresentation;
 import com.intellij.openapi.util.Key;
 import com.intellij.psi.*;
+import com.intellij.psi.codeStyle.CodeStyleManager;
 import com.intellij.psi.scope.PsiScopeProcessor;
 import com.intellij.psi.search.SearchScope;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
+import com.intellij.psi.util.PsiTreeUtil;
+import com.intellij.util.IncorrectOperationException;
 import com.intellij.util.concurrency.annotations.RequiresReadLock;
-import kotlin.NotImplementedError;
 import kotlin.jvm.functions.Function1;
 import org.elixir_lang.ElixirLanguage;
 import org.elixir_lang.declaration.Capabilities;
@@ -317,8 +319,22 @@ public class ElixirPsiImplUtil {
         return org.elixir_lang.injection.PsiLanguageInjectionHost.isValidHost(parent);
     }
 
+    /** Gives {@code parent} the text of a string of its own kind, as an edit of its injected file writes it back. */
     public static PsiLanguageInjectionHost updateText(@NotNull final Parent parent, @NotNull String text) {
-        throw new NotImplementedError();
+        // A sigil heredoc keeps the newline before a blank line that code follows, so code follows here too
+        ElixirFile file = ElementFactory.createFile(parent.getProject(), text + "\nx");
+        Parent replacement = PsiTreeUtil.findChildOfType(file, parent.getClass());
+
+        if (replacement == null || !replacement.textMatches(text)) {
+            throw new IncorrectOperationException("Not the text of a " + parent.getNode().getElementType());
+        }
+
+        // Formatting would re-indent the lines of a heredoc, whose indent is part of its text
+        CodeStyleManager.getInstance(parent.getProject()).performActionWithFormatterDisabled(
+                (Runnable) () -> parent.getNode().replaceAllChildrenToChildrenOf(replacement.getNode())
+        );
+
+        return parent;
     }
 
     public static @NotNull LiteralTextEscaper<? extends PsiLanguageInjectionHost> createLiteralTextEscaper(@NotNull final Parent parent) {

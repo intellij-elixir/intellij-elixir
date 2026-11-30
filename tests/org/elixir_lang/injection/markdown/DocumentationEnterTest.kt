@@ -1,0 +1,507 @@
+package org.elixir_lang.injection.markdown
+
+import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.psi.PsiDocumentManager
+import org.elixir_lang.PlatformTestCase
+import org.intellij.plugins.markdown.settings.MarkdownCodeInsightSettings
+
+class DocumentationEnterTest : PlatformTestCase() {
+    fun testEnterAfterATextLine() = assertMarkdownEnter(
+        listOf("First paragraph.<caret>", "", "Second."),
+        listOf("First paragraph.", "<caret>", "", "Second.")
+    )
+
+    fun testEnterOnABlankLine() = assertMarkdownEnter(
+        listOf("First paragraph.", "<caret>", "Second."),
+        listOf("First paragraph.", "", "<caret>", "Second.")
+    )
+
+    // Markdown writes no marker here, so the new line is any other blank line of the documentation
+    fun testEnterOnABlankLineAfterAListItem() = assertMarkdownEnter(
+        listOf("Text.", "", "* item", "<caret>", "Second."),
+        listOf("Text.", "", "* item", "", "<caret>", "Second.")
+    )
+
+    fun testEnterOnABlankLineAfterANestedListItem() = assertMarkdownEnter(
+        listOf("* item", "  * nested", "<caret>", "Second."),
+        listOf("* item", "  * nested", "", "<caret>", "Second.")
+    )
+
+    fun testEnterAfterTheLastTextLine() = assertMarkdownEnter(
+        listOf("First paragraph.", "", "Second.<caret>"),
+        listOf("First paragraph.", "", "Second.", "<caret>")
+    )
+
+    fun testEnterAfterAListItem() = assertMarkdownEnter(
+        listOf("* item<caret>", "", "Second."),
+        listOf("* item", "* <caret>", "", "Second.")
+    )
+
+    fun testEnterAfterAListItemThatFollowsAParagraph() = assertMarkdownEnter(
+        listOf("Text.", "", "* item<caret>", "", "Second."),
+        listOf("Text.", "", "* item", "* <caret>", "", "Second.")
+    )
+
+    fun testEnterAfterASecondListItem() = assertMarkdownEnter(
+        listOf("* item", "* other<caret>", "", "Second."),
+        listOf("* item", "* other", "* <caret>", "", "Second.")
+    )
+
+    fun testEnterAfterANestedListItem() = assertMarkdownEnter(
+        listOf("* item", "  * nested<caret>", "", "Second."),
+        listOf("* item", "  * nested", "  * <caret>", "", "Second.")
+    )
+
+    fun testEnterAfterAThirdLevelListItem() = assertMarkdownEnter(
+        listOf("* item", "  * nested", "    * deep<caret>", "", "Second."),
+        listOf("* item", "  * nested", "    * deep", "    * <caret>", "", "Second.")
+    )
+
+    fun testEnterAfterATabLedListItem() = assertMarkdownEnter(
+        listOf("* item", "\t* nested<caret>", "", "Second."),
+        listOf("* item", "\t* nested", "    * <caret>", "", "Second.")
+    )
+
+    fun testEnterAfterAFirstListItemWithALeadingSpace() = assertMarkdownEnter(
+        listOf("  * item<caret>", "", "Second."),
+        listOf("  * item", "  * <caret>", "", "Second.")
+    )
+
+    fun testEnterAfterAListItemDirectlyAfterACodeLine() = assertMarkdownEnter(
+        listOf("Text.", "", "    x = 1", "* next<caret>", "", "Second."),
+        listOf("Text.", "", "    x = 1", "* next", "* <caret>", "", "Second.")
+    )
+
+    // Markdown numbers the new item by editing the injected PSI, which writes back to the heredoc
+    fun testEnterAfterAnOrderedListItem() = assertMarkdownEnter(
+        listOf("1. one<caret>", "", "Second."),
+        listOf("1. one", "2. <caret>", "", "Second.")
+    )
+
+    fun testEnterAfterAnOrderedListItemThatFollowsAParagraph() = assertMarkdownEnter(
+        listOf("Text.", "", "1. one<caret>", "", "Second."),
+        listOf("Text.", "", "1. one", "2. <caret>", "", "Second.")
+    )
+
+    // ---- Enter in a fenced code block keeps the typed line's indent ----
+
+    // From 2026.3, Markdown's line indent provider answers from the PSI as it was before the Enter, so what a `.md`
+    // file does there depends on what that offset holds. Documentation keeps what both do on 2026.1
+    fun testEnterOnADeeperLineOfAFence() = assertDocumentationEnter(
+        listOf("Text.", "", "```", "  deeper<caret>", "```"),
+        listOf("Text.", "", "```", "  deeper", "  <caret>", "```")
+    )
+
+    fun testEnterOnATabbedLineOfAFence() = assertDocumentationEnter(
+        listOf("Text.", "", "```", "\tdeeper<caret>", "```"),
+        listOf("Text.", "", "```", "\tdeeper", "\t<caret>", "```")
+    )
+
+    fun testEnterOnATabbedLineOfAFenceInAListItem() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "", "\t```", "\tplain<caret>", "\t```"),
+        listOf("Text.", "", "* item", "", "\t```", "\tplain", " <caret>", "\t```")
+    )
+
+    fun testEnterInAFenceInAListItem() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "", "  ```", "  plain<caret>", "  ```"),
+        listOf("Text.", "", "* item", "", "  ```", "  plain", "  <caret>", "  ```")
+    )
+
+    fun testEnterOnADeeperLineOfAFenceInAListItem() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "", "  ```", "    deeper<caret>", "  ```"),
+        listOf("Text.", "", "* item", "", "  ```", "    deeper", "  <caret>", "  ```")
+    )
+
+    fun testEnterAfterTheOpenerOfAFenceInAListItem() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "  ```<caret>", "  plain", "  ```"),
+        listOf("Text.", "", "* item", "  ```", "  <caret>", "  plain", "  ```")
+    )
+
+    fun testEnterOnABlankLineOfAFenceInAListItem() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "", "  ```", "    deeper", "  <caret>", "  ```"),
+        listOf("Text.", "", "* item", "", "  ```", "    deeper", "  ", "  <caret>", "  ```")
+    )
+
+    fun testEnterAfterTheCloserOfAFenceInAListItem() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "", "  ```", "  plain", "  ```<caret>", "", "Second."),
+        listOf("Text.", "", "* item", "", "  ```", "  plain", "  ```", "  <caret>", "", "Second.")
+    )
+
+    fun testEnterInAFenceThatOpensTheDocumentation() = assertDocumentationEnter(
+        listOf("```", "  deeper<caret>", "```"),
+        listOf("```", "  deeper", "  <caret>", "```")
+    )
+
+    // Not in the fence, but from 2026.3 Markdown's Enter handler looks back to it
+    fun testEnterOnABlankLineAfterAFence() = assertDocumentationEnter(
+        listOf("Text.", "", "```", "x", "```", "<caret>", "", "Second."),
+        listOf("Text.", "", "```", "x", "```", "", "<caret>", "", "Second.")
+    )
+
+    fun testEnterOnABlankLineAfterAFenceInAListItem() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "", "  ```", "  x", "  ```", "<caret>", "", "Second."),
+        listOf("Text.", "", "* item", "", "  ```", "  x", "  ```", "", "<caret>", "", "Second.")
+    )
+
+    fun testEnterInAFenceInANestedListItem() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "  * sub", "", "    ```", "    plain<caret>", "    ```"),
+        listOf("Text.", "", "* item", "  * sub", "", "    ```", "    plain", "    <caret>", "    ```")
+    )
+
+    fun testEnterOnABlankLineAfterAFenceInANestedListItem() = assertDocumentationEnter(
+        listOf("Text.", "", "* item", "  * sub", "", "    ```", "    x", "    ```", "<caret>", "", "Second."),
+        listOf("Text.", "", "* item", "  * sub", "", "    ```", "    x", "    ```", "", "<caret>", "", "Second.")
+    )
+
+    fun testEnterAfterTheCloserOfAFenceThatEndsTheDocumentation() = assertDocumentationEnter(
+        listOf("Text.", "", "```", "x", "```<caret>"),
+        listOf("Text.", "", "```", "x", "```", "<caret>")
+    )
+
+    fun testEnterOnABlankLineAfterAFenceThatEndsTheDocumentation() = assertDocumentationEnter(
+        listOf("Text.", "", "```", "x", "```", "<caret>"),
+        listOf("Text.", "", "```", "x", "```", "", "<caret>")
+    )
+
+    fun testEnterAtTheEndOfAnUnclosedFence() = assertDocumentationEnter(
+        listOf("Text.", "", "```", "  deeper<caret>"),
+        listOf("Text.", "", "```", "  deeper", "  <caret>")
+    )
+
+    // ---- Enter in a `"..."` string's documentation ----
+
+    fun testEnterAfterAParagraphOfStringDocumentation() = assertStringDocumentationAsMarkdown(
+        "Text.", "", "more<caret>", "", "Second."
+    )
+
+    fun testEnterOnABlankLineOfStringDocumentation() = assertStringDocumentationAsMarkdown(
+        "Text.", "", "<caret>", "", "Second."
+    )
+
+    fun testEnterAfterAListItemOfStringDocumentation() = assertStringDocumentationAsMarkdown("Text.", "", "* item<caret>")
+
+    fun testEnterAfterAListItemsSecondParagraphOfStringDocumentation() = assertStringDocumentationAsMarkdown(
+        "Text.", "", "* item", "", "  more<caret>", "", "Second."
+    )
+
+    fun testEnterInAFenceInAListItemOfStringDocumentation() = assertStringDocumentationAsMarkdown(
+        "Text.", "", "* item", "", "  ```", "    deeper<caret>", "  ```"
+    )
+
+    fun testEnterAfterTheCloserOfAFenceInAListItemOfStringDocumentation() = assertStringDocumentationAsMarkdown(
+        "Text.", "", "* item", "", "  ```", "  x", "  ```<caret>", "", "Second."
+    )
+
+    fun testEnterOnABlankLineAfterAFenceInAListItemOfStringDocumentation() = assertStringDocumentationAsMarkdown(
+        "Text.", "", "* item", "", "  ```", "  x", "  ```", "<caret>", "", "Second."
+    )
+
+    // ---- Backspace and undo after Enter ----
+
+    fun testBackspaceInAFenceRightAfterAnEnter() {
+        for (indent in listOf(2, 4)) {
+            val lines = listOf("Text.", "", "```", "  deeper<caret>", "```")
+            val source = documentationSource(indented(lines, indent), indent)
+
+            myFixture.configureByText("enter$indent.ex", source)
+            myFixture.type("\n\b")
+
+            assertEquals("closing indent $indent", dots(source), dots(myFixture.topLevelEditorText()))
+        }
+    }
+
+    // The indent written over Markdown's is part of the Enter's own command
+    fun testUndoAfterAnEnterInAFence() {
+        val source = documentationSource(indented(listOf("Text.", "", "```", "  deeper<caret>", "```"), 2), 2)
+
+        myFixture.configureByText("enter.ex", source)
+        myFixture.type("\n")
+        myFixture.performEditorAction(IdeActions.ACTION_UNDO)
+
+        assertEquals(dots(source), dots(myFixture.topLevelEditorText()))
+    }
+
+    // ---- Enter after a list item, with Markdown writing no marker or its indent provider silent ----
+
+    fun testEnterAfterAListItemWithSmartEnterOff() = withMarkdownSettings(smartEnter = false) {
+        assertMarkdownEnter(
+            listOf("Text.", "", "* item<caret>", "", "Second."),
+            listOf("Text.", "", "* item", "<caret>", "", "Second.")
+        )
+    }
+
+    fun testEnterInsideAListItemWithSmartEnterOff() = withMarkdownSettings(smartEnter = false) {
+        assertMarkdownEnter(
+            listOf("Text.", "", "* it<caret>em", "", "Second."),
+            listOf("Text.", "", "* it", "<caret>em", "", "Second.")
+        )
+    }
+
+    fun testEnterAfterAnEmptyListItemWithSmartEnterOff() = withMarkdownSettings(smartEnter = false) {
+        assertMarkdownEnter(
+            listOf("Text.", "", "* item", "* <caret>", "", "Second."),
+            listOf("Text.", "", "* item", "* ", "<caret>", "", "Second.")
+        )
+    }
+
+    fun testEnterAfterANestedListItemWithSmartEnterOff() = withMarkdownSettings(smartEnter = false) {
+        assertMarkdownEnter(
+            listOf("Text.", "", "* item", "  * sub<caret>", "", "Second."),
+            listOf("Text.", "", "* item", "  * sub", "<caret>", "", "Second.")
+        )
+    }
+
+    fun testEnterAfterAListItemWithoutListIndentAdjustment() = withMarkdownSettings(adjustIndentation = false) {
+        assertMarkdownEnter(
+            listOf("Text.", "", "* item<caret>", "", "Second."),
+            listOf("Text.", "", "* item", "* <caret>", "", "Second.")
+        )
+    }
+
+    fun testEnterInsideAListItemWithoutListIndentAdjustment() = withMarkdownSettings(adjustIndentation = false) {
+        assertMarkdownEnter(
+            listOf("Text.", "", "* it<caret>em", "", "Second."),
+            listOf("Text.", "", "* it", "* <caret>em", "", "Second.")
+        )
+    }
+
+    // ---- Enter on a quote's line ----
+
+    fun testEnterAfterABlockQuoteInAListItem() = assertQuoteEnter("* item", "  > quote<caret>")
+
+    fun testEnterAfterAnIndentedQuotesSecondLine() = assertQuoteEnter("  > a", "  > b<caret>")
+
+    fun testEnterAfterAnIndentedQuotesLazyLine() = assertQuoteEnter("  > a", "  lazy<caret>")
+
+    fun testEnterAfterANestedQuote() = assertQuoteEnter("  > > a", "  > > b<caret>")
+
+    fun testEnterInAFenceInAQuote() = assertQuoteEnter("  > ```", "  > x<caret>", "  > ```")
+
+    fun testEnterInAFenceInAListItemInAQuote() =
+        assertQuoteEnter("  > * a", "  >", "  >   ```", "  >   x<caret>", "  >   ```")
+
+    fun testEnterAfterAQuoteInAListItemsSecondParagraph() =
+        assertQuoteEnter("* item", "", "  > a", "  > b<caret>")
+
+    fun testEnterAfterALazyLineOfAQuoteInAListItem() = assertQuoteEnter("* item", "", "  > a", "  lazy<caret>")
+
+    fun testEnterAfterAQuoteThatOpensOnAListItemsLine() = assertQuoteEnter("* > a", "  > b<caret>")
+
+    fun testEnterAfterAListItemInAQuote() {
+        val before = quoteDocumentation(listOf("  > * a<caret>"))
+
+        assertDocumentationEnter(before, myFixture.textAfterInMarkdown("\n", before).split("\n"))
+    }
+
+    fun testEnterAfterAMoreIndentedQuoteLine() =
+        assertQuoteNewLine(if (isPlatform263OrLater) "  > " else "  ", listOf("> a", "  > b<caret>"))
+
+    // From 2026.3, a heredoc's new line is at column 4 whatever its closing indent, and `"..."` gives what `.md` does
+    fun testEnterAfterAMoreIndentedLazyLine() {
+        val before = quoteDocumentation(listOf("> a", "    lazy<caret>"))
+
+        for (indent in listOf(2, 4)) {
+            val newLine = " ".repeat(if (isPlatform263OrLater) 4 else indent + 2)
+
+            assertEnterKept(
+                documentationSource(indented(before, indent), indent),
+                documentationSource(addingLine(indented(before, indent), newLine), indent)
+            )
+        }
+
+        val newLine = if (isPlatform263OrLater) "" else "    "
+
+        assertEnterKept(
+            stringDocumentationSource(before.joinToString("\n")),
+            stringDocumentationSource(addingLine(before, newLine).joinToString("\n"))
+        )
+    }
+
+    /**
+     * Enter in [quote]. From 2026.3 it gives what a `.md` file gives. Before that only a `.md` file's Enter writes the
+     * `>`, a known limit, and the new line is at column 2.
+     */
+    private fun assertQuoteEnter(vararg quote: String) {
+        if (isPlatform263OrLater) {
+            val before = quoteDocumentation(quote.toList())
+
+            assertQuoteEnter(before, myFixture.textAfterInMarkdown("\n", before).split("\n"))
+        } else {
+            assertQuoteNewLine("  ", quote.toList())
+        }
+    }
+
+    /** Enter in [quote] adds [newLine]. */
+    private fun assertQuoteNewLine(newLine: String, quote: List<String>) {
+        val before = quoteDocumentation(quote)
+
+        assertQuoteEnter(before, addingLine(before, newLine))
+    }
+
+    /** [lines] with [newLine] after the caret's line, and the caret at its end. */
+    private fun addingLine(lines: List<String>, newLine: String) = lines.flatMap {
+        if ("<caret>" in it) listOf(it.replace("<caret>", ""), "$newLine<caret>") else listOf(it)
+    }
+
+    private fun assertQuoteEnter(before: List<String>, after: List<String>) {
+        assertDocumentationEnter(before, after)
+        assertEnterKept(
+            stringDocumentationSource(before.joinToString("\n")),
+            stringDocumentationSource(after.joinToString("\n"))
+        )
+    }
+
+    private fun quoteDocumentation(quote: List<String>) =
+        listOf("Text.", "", *quote.toTypedArray(), "", "Second.")
+
+    fun testEnterInsideTheIndentOfAListItemsSecondLine() = assertMarkdownEnter(
+        listOf("Text.", "", "* item", "  <caret>more"),
+        listOf("Text.", "", "* item", "  ", "* <caret>more")
+    )
+
+    fun testEnterInsideTheIndentOfALineAfterABlankLine() = assertMarkdownEnter(
+        listOf("Text.", "", "* item", "", "  <caret>more"),
+        listOf("Text.", "", "* item", "", "  ", "<caret>more")
+    )
+
+    // The platform's auto-wrap types the rest of the word out of place when the wrapped line gets an indent of its own
+    fun testAutoWrapOfAContinuationLineKeepsTheTypedTextInOrder() {
+        val actual = myFixture.textAfter(" dddd", 17) {
+            myFixture.configureByText("wrap.ex", documentationSource(listOf("  * item", "    aaaa bbbb cc<caret>"), 2))
+        }.replace("<caret>", "")
+
+        assertTrue(dots(actual), actual.filterNot(Char::isWhitespace).contains("aaaabbbbccdddd"))
+    }
+
+    /**
+     * [before] and [after] are the documentation's own lines. A line [after] adds is at the closing indent; the empty line
+     * it was typed on stays empty.
+     */
+    private fun assertMarkdownEnter(before: List<String>, after: List<String>) {
+        assertEquals(
+            "the same Enter in a `.md` file", after.joinToString("\n"), myFixture.textAfterInMarkdown("\n", before)
+        )
+        assertDocumentationEnter(before, after)
+    }
+
+    // A `"..."` string strips no indent, so a `.md` file of its lines is the oracle however far they are indented
+    private fun assertStringDocumentationAsMarkdown(vararg lines: String) {
+        val problems = mutableListOf<String>()
+
+        for (indent in listOf(0, 2)) {
+            val content = lines.mapIndexed { i, line ->
+                if (i == 0 || line.isEmpty()) line else " ".repeat(indent) + line
+            }
+            val wanted = stringDocumentationSource(myFixture.textAfterInMarkdown("\n", content))
+            val (actual, errors) = hostAfterEnter(stringDocumentationSource(content.joinToString("\n")), indent)
+
+            errors.firstOrNull()?.let { problems.add("indented $indent: logged $it") }
+
+            if (actual != wanted) problems.add("indented $indent: got:\n${dots(actual)}wanted:\n${dots(wanted)}")
+        }
+
+        assertEmpty(problems.joinToString("\n"), problems)
+    }
+
+    private fun stringDocumentationSource(content: String): String =
+        "defmodule Doc do\n  @moduledoc \"$content\"\n\n  def f(x), do: 1\nend\n"
+
+    private fun assertDocumentationEnter(before: List<String>, after: List<String>) {
+        assertNoProblemsInEveryDocumentationHost { indent, open, run ->
+            val (actual, errors) = hostAfterEnter(documentationSource(indented(before, indent), indent, open), run)
+            val wanted = documentationSource(indentedInEditor(after, indent), indent, open)
+
+            listOfNotNull(
+                errors.firstOrNull()?.let { "logged $it" },
+                "got:\n${dots(actual)}wanted:\n${dots(wanted)}".takeUnless { actual == wanted }
+            )
+        }
+    }
+
+    private fun withMarkdownSettings(smartEnter: Boolean = true, adjustIndentation: Boolean = true, test: () -> Unit) {
+        val settings = MarkdownCodeInsightSettings.getInstance()
+
+        settings.state.smartEnterAndBackspace = smartEnter
+        settings.state.adjustListIndentation = adjustIndentation
+
+        try {
+            test()
+        } finally {
+            settings.reset()
+        }
+    }
+
+    // ---- Enter that the documentation's indent does not decide, kept as it is ----
+
+    fun testEnterInACodeHeredocAtClosingIndentTwo() = assertCodeHeredocEnterKept(2)
+
+    fun testEnterInACodeHeredocAtClosingIndentFour() = assertCodeHeredocEnterKept(4)
+
+    // The injected template logs on this Enter, so only the host's text is compared in the next two
+
+    fun testEnterInHeexSigilDocumentation() = assertHostKept(
+        documentationSource(listOf("  <p>a</p><caret>"), 2, "~H\"\"\"", "@doc"),
+        documentationSource(listOf("  <p>a</p>", "  <caret>"), 2, "~H\"\"\"", "@doc")
+    )
+
+    fun testEnterInCommentInjectedDocumentation() = assertHostKept(
+        documentationSource(listOf("  <p>a</p><caret>"), 2, attribute = COMMENTED_DOC),
+        documentationSource(listOf("  <p>a</p>", "  <caret>"), 2, attribute = COMMENTED_DOC)
+    )
+
+    fun testEnterAfterACodeLineOfDocumentationAtClosingIndentTwo() = assertCodeLineKept(2, "x = 1")
+
+    fun testEnterAfterACodeLineOfDocumentationAtClosingIndentFour() = assertCodeLineKept(4, "x = 1")
+
+    fun testEnterAfterAPromptLineOfDocumentationAtClosingIndentTwo() = assertCodeLineKept(2, "iex> 1 + 1")
+
+    fun testEnterAfterAPromptLineOfDocumentationAtClosingIndentFour() = assertCodeLineKept(4, "iex> 1 + 1")
+
+    // The host's heredoc Enter puts the new line two columns past the closing indent
+    private fun assertCodeLineKept(indent: Int, line: String) {
+        val i = " ".repeat(indent)
+
+        assertEnterKept(
+            documentationSource(listOf("${i}Text.", "", "$i    $line<caret>"), indent),
+            documentationSource(listOf("${i}Text.", "", "$i    $line", "${" ".repeat(indent + 2)}<caret>"), indent)
+        )
+    }
+
+    // The new line is at the indent of code inside `def`, whatever the closing delimiter's indent is
+    private fun assertCodeHeredocEnterKept(indent: Int) {
+        val i = " ".repeat(indent)
+
+        assertEnterKept(
+            functionHeredocSource("x = ", listOf("${i}text<caret>"), indent),
+            functionHeredocSource("x = ", listOf("${i}text", "    <caret>"), indent)
+        )
+    }
+
+    private fun assertEnterKept(before: String, after: String) {
+        val (actual, errors) = hostAfterEnter(before, 0)
+
+        assertEmpty(errors.joinToString("\n"), errors)
+        assertEquals(dots(after), dots(actual))
+    }
+
+    private fun assertHostKept(before: String, after: String) {
+        assertEquals(dots(after), dots(hostAfterEnter(before, 0).first))
+    }
+
+    /** The host's text with its caret after an Enter in [source], and what was logged on the way. */
+    private fun hostAfterEnter(source: String, run: Int): Pair<String, List<String>> {
+        myFixture.configureByText("enter$run.ex", source)
+        val (_, errors) = captureLoggedErrors {
+            myFixture.type("\n")
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
+        }
+
+        return myFixture.topLevelEditorText() to errors.map { it.message.lineSequence().first() }
+    }
+
+    private fun dots(text: String): String = text.replace(' ', '.')
+
+    private companion object {
+        const val COMMENTED_DOC = "# language=eex\n  @doc"
+    }
+}

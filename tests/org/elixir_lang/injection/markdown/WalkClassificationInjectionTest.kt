@@ -1,8 +1,5 @@
 package org.elixir_lang.injection.markdown
 
-import com.intellij.lang.injection.InjectedLanguageManager
-import com.intellij.openapi.util.TextRange
-import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.HeredocLiteral
@@ -33,10 +30,7 @@ class WalkClassificationInjectionTest : PlatformTestCase() {
         moduleDocHeredoc("exception_continuation_plain_line.ex")
         myFixture.doHighlighting()
 
-        val documentManager = PsiDocumentManager.getInstance(myFixture.project)
-        val languages = InjectedLanguageManager.getInstance(myFixture.project)
-            .getCachedInjectedDocumentsInRange(myFixture.file, TextRange(0, myFixture.file.textLength))
-            .mapNotNull { window -> documentManager.getPsiFile(window)?.language?.id }
+        val languages = cachedInjectedLanguageIds(myFixture.file)
 
         assertContainsElements(languages, "Markdown", "Elixir")
     }

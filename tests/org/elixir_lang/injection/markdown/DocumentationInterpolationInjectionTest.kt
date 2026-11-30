@@ -46,20 +46,20 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
 
     fun testQuotedDeprecated() = assertShape("@doc \"deprecated\": \"a #{x} b\"", "a  b")
 
-    fun testDeprecatedHeredoc() = assertShape(heredoc("@doc deprecated: ", "a #{x} b"), "a  b\n")
+    fun testDeprecatedHeredoc() = assertShape(heredoc("@doc deprecated: ", "a #{x} b"), "  a  b\n")
 
-    fun testHeredoc() = assertShape(flushHeredoc("@doc ", "Hello #{name}.", "Next line"), "Hello .\nNext line\n")
+    fun testHeredoc() = assertShape(flushHeredoc("Hello #{name}.", "Next line"), "Hello .\nNext line\n")
 
-    fun testCharlistHeredoc() = assertShape("@doc '''\n  Hello #{name}.\n  '''", "Hello .\n")
+    fun testCharlistHeredoc() = assertShape("@doc '''\n  Hello #{name}.\n  '''", "  Hello .\n")
 
-    fun testSigilHeredoc() = assertShape(heredoc("@doc ~s", "Hello #{name}."), "Hello .\n")
+    fun testSigilHeredoc() = assertShape(heredoc("@doc ~s", "Hello #{name}."), "  Hello .\n")
 
     fun testInterpolationSpanningLines() =
-        assertShape("@doc \"\"\"\n  Hello #{\n    name\n  } there\n  \"\"\"", "Hello  there\n")
+        assertShape("@doc \"\"\"\n  Hello #{\n    name\n  } there\n  \"\"\"", "  Hello  there\n")
 
     fun testNestedInterpolation() = assertShape("@doc \"a #{\"b#{c}\"} d\"", "a  d")
 
-    fun testNestedInterpolationInAHeredoc() = assertShape(heredoc("@doc ", "a #{\"b#{c}\"} d"), "a  d\n")
+    fun testNestedInterpolationInAHeredoc() = assertShape(heredoc("@doc ", "a #{\"b#{c}\"} d"), "  a  d\n")
 
     fun testValueThatIsAllInterpolationInjectsNothing() {
         configure("@doc \"#{x}\"")
@@ -69,14 +69,14 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
     }
 
     fun testRunThatIsOnlyAnInterpolationKeepsTheCodeBlocksIndent() =
-        assertShape(flushHeredoc("@doc ", "    code", "#{x}", "Text"), "    \nText\n")
+        assertShape(flushHeredoc("    code", "#{x}", "Text"), "    \n\nText\n")
 
     // ---- The Elixir injected into a code block ----
 
     fun testCodeBlockLineHoldsNoInterpolation() {
-        val doc = flushHeredoc("@doc ", "Hello #{name}.", "    code #{x}", "Text")
+        val doc = flushHeredoc("Hello #{name}.", "", "    code #{x}", "Text")
 
-        assertShape(doc, "Hello .\n    Text\n")
+        assertShape(doc, "Hello .\n\n    \nText\n")
         assertEquals(listOf("code \n"), elixirTexts())
     }
 
@@ -109,7 +109,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
         myFixture.type("x")
 
         assertNoInjectionInsideInterpolations()
-        assertEquals(listOf("a  b\n"), markdownTexts())
+        assertEquals(listOf("  a  b\n"), markdownTexts())
     }
 
     // ---- Completion in an interpolation is what it is anywhere else ----
@@ -157,7 +157,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
     fun testLiteralHeredocKeepsItsInterpolationAsMarkdown() {
         configure(heredoc("@doc ~S", "text #{x}"))
 
-        assertEquals(listOf("text #{x}\n"), markdownTexts())
+        assertEquals(listOf("  text #{x}\n"), markdownTexts())
     }
 
     fun testStringNestedInAnInterpolationGetsNoMarkdown() {
@@ -173,15 +173,12 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
         "$attribute\"\"\"\n" + lines.joinToString("") { "  $it\n" } + "  \"\"\""
 
     /**
-     * [attribute] before a `"""` heredoc of [lines] at column 0. In a multi-line Markdown file the platform patches the
+     * `@doc` before a `"""` heredoc of [lines] at column 0. In a multi-line Markdown file the platform patches the
      * end-of-line token with the host text up to the next line's content, so an indented heredoc's indent follows each
      * newline; a row that compares a multi-line text uses this to leave it out.
      */
-    private fun flushHeredoc(attribute: String, vararg lines: String): String =
-        "$attribute\"\"\"\n" + lines.joinToString("") { "$it\n" } + "\"\"\""
-
-    /** The configured file, whose `myFixture.file` is the injected file once the caret is in one. */
-    private fun hostFile(): PsiFile = InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file)
+    private fun flushHeredoc(vararg lines: String): String =
+        "@doc \"\"\"\n" + lines.joinToString("") { "$it\n" } + "\"\"\""
 
     private fun configure(body: String): PsiFile =
         myFixture.configureByText("doc.ex", "defmodule Doc do\n  $body\n  def f(x), do: 1\nend\n")
@@ -208,7 +205,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
         // run the injectors and highlighting before probing offsets
         enumeratedInjections()
 
-        val file = hostFile()
+        val file = topLevelFile()
         val manager = InjectedLanguageManager.getInstance(project)
         val interpolations = PsiTreeUtil.findChildrenOfType(file, ElixirInterpolation::class.java)
 
@@ -229,7 +226,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
         return null
     }
 
-    private fun markdownTexts(): List<String> = enumeratedInjections().filter { it.language == MarkdownLanguage.INSTANCE }.map { it.text }
+    private fun markdownTexts(): List<String> = enumeratedInjections().filter { it.language.isKindOf(MarkdownLanguage.INSTANCE) }.map { it.text }
 
     private fun elixirTexts(): List<String> = enumeratedInjections().filter { it.language.isKindOf(ElixirLanguage) }.map { it.text }
 
@@ -254,7 +251,7 @@ class DocumentationInterpolationInjectionTest : ExpanderSettingTestCase() {
     }
 
     private fun assertGotoDeclarationLandsOnDefault() {
-        val declaration = hostFile().text.indexOf("@default 1")
+        val declaration = topLevelFile().text.indexOf("@default 1")
         val destination = myFixture.gotoDeclarationDestinationAtCaret()
         assertNotNull("Go To Declaration produced no destination element", destination)
 

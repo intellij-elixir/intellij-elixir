@@ -87,6 +87,20 @@
         <lang.fileViewProviderFactory language="EEx"
                                       implementationClass="org.elixir_lang.eex.file.view_provider.Factory"/>
         <lang.parserDefinition language="EEx" implementationClass="org.elixir_lang.eex.ParserDefinition"/>
+
+        <!-- Documentation's Markdown: a dialect whose injected file has a single root -->
+        <lang.parserDefinition language="ElixirDocumentationMarkdown"
+                               implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownParserDefinition"/>
+        <lang.fileViewProviderFactory language="ElixirDocumentationMarkdown"
+                                      implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownFileViewProviderFactory"/>
+        <lang.foldingBuilder language="ElixirDocumentationMarkdown"
+                             implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownFoldingBuilder"/>
+        <!-- After Markdown's, whose fence indent this writes over -->
+        <enterHandlerDelegate implementation="org.elixir_lang.injection.markdown.DocumentationFenceEnterHandler"
+                              order="after MarkdownEnterHandler"/>
+        <!-- Before Markdown's list provider, which claims the dialect from 2026.3 -->
+        <lineIndentProvider implementation="org.elixir_lang.injection.markdown.DocumentationLineIndentProvider"
+                            order="first"/>
         <!--<lang.psiStructureViewFactory language="EEx" implementationClass="org.elixir_lang.eex.PsiStructureViewFactory"/>-->
 
         <!-- HEEx -->
@@ -600,6 +614,11 @@
                              displayName="Dialyzer"/>
 
         <search.optionContributor implementation="org.elixir_lang.settings.ElixirSearchableOptionContributor"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="org.intellij.markdown">
+        <markdownCompatibilityChecker
+            implementation="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownCompatibilityChecker"/>
     </extensions>
 
     <applicationListeners>

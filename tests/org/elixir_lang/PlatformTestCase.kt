@@ -117,20 +117,29 @@ abstract class PlatformTestCase : LightTestCase() {
      * injection, [myFixture]'s own file may be the injected one.
      */
     protected fun enumeratedInjections(
-        file: PsiFile = InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file),
+        file: PsiFile = topLevelFile(),
         subject: String = "the file"
     ): kotlin.collections.List<PsiFile> {
-        val manager = InjectedLanguageManager.getInstance(project)
-        val injected = LinkedHashSet<PsiFile>()
-
-        val (_, loggedErrors) = captureLoggedErrors {
-            PsiTreeUtil.collectElements(file) { true }.forEach { element ->
-                manager.enumerateEx(element, file, true) { injectedPsi, _ -> injected.add(injectedPsi) }
-            }
-            myFixture.doHighlighting()
+        val (injected, loggedErrors) = captureLoggedErrors {
+            injectedByEnumeration(file).also { myFixture.doHighlighting() }
         }
 
         assertEmpty("$subject logged errors: ${loggedErrors.map { it.message }}", loggedErrors)
+
+        return injected
+    }
+
+    /** The file [myFixture] configured, also when the caret, inside an injection, makes its own file the injected one. */
+    protected fun topLevelFile(): PsiFile = InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file)
+
+    /** Every file injected into [file], driven through `enumerateEx` on every element alone, with no highlighting. */
+    protected fun injectedByEnumeration(file: PsiFile): kotlin.collections.List<PsiFile> {
+        val manager = InjectedLanguageManager.getInstance(project)
+        val injected = LinkedHashSet<PsiFile>()
+
+        PsiTreeUtil.collectElements(file) { true }.forEach { element ->
+            manager.enumerateEx(element, file, true) { injectedPsi, _ -> injected.add(injectedPsi) }
+        }
 
         return injected.toList()
     }

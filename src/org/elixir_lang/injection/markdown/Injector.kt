@@ -10,13 +10,20 @@ import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.injection.PsiLanguageInjectionHost.isDocumentation
 import org.elixir_lang.injection.PsiLanguageInjectionHost.isDocumentationHost
 import org.elixir_lang.injection.partsOutsideInterpolations
+import org.elixir_lang.injection.sigilLanguage
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.impl.keywordAtom
-import org.intellij.plugins.markdown.lang.MarkdownLanguage
+
+/**
+ * Whether [host] takes documentation's Markdown: a documentation value, other than a sigil mapped to a language, which
+ * is that language's fragment.
+ */
+internal fun takesDocumentationMarkdown(host: PsiElement): Boolean =
+    sigilLanguage(host) == null && isDocumentation(host)
 
 /**
  * Registered after the platform's injection-contributor adapter: the platform keeps only the first injector that fills
- * an element, so a value a `# language=` comment or a template sigil fills gets no Markdown.
+ * an element, so a value a `# language=` comment fills gets no Markdown.
  */
 class Injector : MultiHostInjector {
     override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
@@ -40,7 +47,7 @@ class Injector : MultiHostInjector {
 
     private fun proseInQuote(documentation: PsiElement): PsiElement? =
         when (documentation) {
-            is HeredocLiteral, is ElixirLine -> documentation.takeIf(::isDocumentation)
+            is HeredocLiteral, is ElixirLine -> documentation.takeIf(::takesDocumentationMarkdown)
             // `deprecated:` is the one metadata key whose value is prose; any other key is data
             is QuotableKeywordList ->
                 documentation
@@ -60,7 +67,7 @@ class Injector : MultiHostInjector {
 
         if (places.isEmpty()) return
 
-        registrar.startInjecting(MarkdownLanguage.INSTANCE)
+        registrar.startInjecting(ElixirDocumentationMarkdownLanguage)
 
         // Caught per addPlace, not around the whole loop: doneInjecting() below must still run even when
         // one place fails, or the registrar is left mid-startInjecting and the next startInjecting() -
@@ -68,7 +75,7 @@ class Injector : MultiHostInjector {
         // IllegalStateException
         for (place in places) {
             try {
-                registrar.addPlace(place.prefix, place.suffix, documentation, place.rangeInHost)
+                registrar.addPlace(null, place.suffix, documentation, place.rangeInHost)
             } catch (runtimeExceptionWithAttachments: RuntimeExceptionWithAttachments) {
                 Logger.error(
                     javaClass,
@@ -88,7 +95,7 @@ class Injector : MultiHostInjector {
         // doneInjecting() throws when nothing was added, as it is for a value that is all interpolation
         if (parts.isEmpty()) return
 
-        registrar.startInjecting(MarkdownLanguage.INSTANCE)
+        registrar.startInjecting(ElixirDocumentationMarkdownLanguage)
         parts.forEach { registrar.addPlace(null, null, documentation, it) }
         registrar.doneInjecting()
     }

@@ -24,7 +24,7 @@ class LiteralTextEscaperRangeMismatchTest : PlatformTestCase() {
         var shreds: List<PsiLanguageInjectionHost.Shred>? = null
         InjectedLanguageManager.getInstance(myFixture.project)
             .enumerateEx(heredoc, myFixture.file, true) { injectedPsi, placeShreds ->
-                if (injectedPsi.language == MarkdownLanguage.INSTANCE) shreds = placeShreds
+                if (injectedPsi.language.isKindOf(MarkdownLanguage.INSTANCE)) shreds = placeShreds
             }
         val ranges = shreds!!.map { it.rangeInsideHost }
         assertTrue("Fixture needs at least two Markdown places to exercise a range switch", ranges.size >= 2)

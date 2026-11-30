@@ -57,13 +57,13 @@ class ExpressionDocInjectorTest : PlatformTestCase() {
     private fun assertNoMarkdown(doc: String) {
         val languages = injectedLanguages(doc)
 
-        assertFalse("`$doc` must not inject Markdown, but injected $languages", MarkdownLanguage.INSTANCE in languages)
+        assertFalse("`$doc` must not inject Markdown, but injected $languages", languages.any { it.isKindOf(MarkdownLanguage.INSTANCE) })
     }
 
     private fun assertMarkdown(doc: String) {
         val languages = injectedLanguages(doc)
 
-        assertTrue("`$doc` must inject Markdown, but injected $languages", MarkdownLanguage.INSTANCE in languages)
+        assertTrue("`$doc` must inject Markdown, but injected $languages", languages.any { it.isKindOf(MarkdownLanguage.INSTANCE) })
     }
 
     private fun injectedLanguages(doc: String): Set<Language> {

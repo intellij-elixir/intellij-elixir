@@ -1,6 +1,5 @@
 package org.elixir_lang.heex.reference
 
-import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.PsiManager
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.renameTargetsAtCaret
@@ -117,7 +116,7 @@ class HeexComponentRenameFromTagTest : HeexHostTestCase() {
 
         myFixture.renameTargetAtCaret("submit_button")
 
-        val hostText = InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file).text
+        val hostText = topLevelFile().text
         assertTrue("Expected the tag to read <.submit_button>, got: $hostText", hostText.contains(".submit_button"))
         assertTrue("Expected the declaration to read def submit_button, got: $hostText", hostText.contains("def submit_button"))
     }

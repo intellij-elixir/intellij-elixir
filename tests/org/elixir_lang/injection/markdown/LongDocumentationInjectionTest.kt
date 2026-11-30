@@ -2,7 +2,6 @@ package org.elixir_lang.injection.markdown
 
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.util.TextRange
-import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiLanguageInjectionHost
 import com.intellij.psi.util.PsiTreeUtil
@@ -30,7 +29,7 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
         // getInjectedPsiFiles skips invalid hosts, so it cannot see every registered fragment
         InjectedLanguageManager.getInstance(myFixture.project)
             .enumerateEx(heredoc, myFixture.file, true) { injectedPsi, shreds ->
-                if (injectedPsi.language == MarkdownLanguage.INSTANCE) {
+                if (injectedPsi.language.isKindOf(MarkdownLanguage.INSTANCE)) {
                     injection = Pair(injectedPsi, shreds)
                 }
             }
@@ -44,10 +43,7 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
         moduleDocHeredoc()
         myFixture.doHighlighting()
 
-        val documentManager = PsiDocumentManager.getInstance(myFixture.project)
-        val languages = InjectedLanguageManager.getInstance(myFixture.project)
-            .getCachedInjectedDocumentsInRange(myFixture.file, TextRange(0, myFixture.file.textLength))
-            .mapNotNull { window -> documentManager.getPsiFile(window)?.language?.id }
+        val languages = cachedInjectedLanguageIds(myFixture.file)
 
         // The platform keeps only one of two injected documents whose host ranges overlap, so a Markdown
         // place reaching across a code block costs the whole documentation its Markdown
@@ -102,14 +98,14 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
             assertTrue(escaper.decode(rangeInsideHost, decoded))
 
             // Collect every mismatch: asserting inside the loop would report only the first one
-            for (offsetInDecoded in 0 until decoded.length) {
+            for ((offsetInDecoded, char) in decoded.withIndex()) {
                 val offsetInHost = escaper.getOffsetInHost(offsetInDecoded, rangeInsideHost)
 
                 if (offsetInHost < 0 ||
                     offsetInHost >= hostText.length ||
-                    hostText[offsetInHost] != decoded[offsetInDecoded]
+                    hostText[offsetInHost] != char
                 ) {
-                    mismatches.add("$rangeInsideHost decoded[$offsetInDecoded] = '${decoded[offsetInDecoded]}' " +
+                    mismatches.add("$rangeInsideHost decoded[$offsetInDecoded] = '$char' " +
                             "maps to host offset $offsetInHost")
                 }
             }
@@ -142,23 +138,22 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
         assertEmpty("Host offsets that decrease as the decoded offset grows", decreases)
     }
 
-    fun testAGrownRangeKeepsTheTextBeforeItsStart() {
+    fun testAGrownRangeDecodesTheContentItCoversAndDropsTheRest() {
         val heredoc = moduleDocHeredoc()
-        val rangeInsideHost = markdownInjection(heredoc).second.last().rangeInsideHost
+        val places = markdownInjection(heredoc).second
+        val rangeInsideHost = places.last().rangeInsideHost
+        val previous = places[places.size - 2].rangeInsideHost
         val escaper = heredoc.createLiteralTextEscaper()
-        val own = StringBuilder()
-        val decoded = StringBuilder()
+        fun decode(range: TextRange): String = StringBuilder().also { assertTrue(escaper.decode(range, it)) }.toString()
 
         // The shred's marker is greedy at both ends, so text typed at the run's start widens the range a reparse decodes
-        val grown = TextRange(rangeInsideHost.startOffset - 4, rangeInsideHost.endOffset)
+        val codeLine = TextRange(heredoc.text.indexOf("      [2, 4]"), rangeInsideHost.endOffset)
 
-        assertTrue(escaper.decode(rangeInsideHost, own))
-        assertTrue(escaper.decode(grown, decoded))
-
+        assertEquals("a code line is no content", decode(rangeInsideHost), decode(codeLine))
         assertEquals(
-            "A grown range is the text typed at its start, then the place's own text",
-            TextRange(grown.startOffset, rangeInsideHost.startOffset).substring(heredoc.text) + own,
-            decoded.toString()
+            "content before the run is decoded",
+            decode(previous) + decode(rangeInsideHost),
+            decode(TextRange(previous.startOffset, rangeInsideHost.endOffset))
         )
     }
 
@@ -199,10 +194,10 @@ class LongDocumentationInjectionTest : PlatformTestCase() {
             append("\n")
             append("A paragraph before the code block.\n")
             append("\n")
-            // The `iex> ` line keeps its prompt and code-block indent but not its code, the `[2, 4]` line
-            // only its indent, and neither keeps its newline; the exception lines are kept whole
-            append("    iex> ")
-            append("    ")
+            // The `iex> ` line keeps its prompt and code-block indent but not its code, and the `[2, 4]` line
+            // only its indent; the exception lines are kept whole
+            append("    iex> \n")
+            append("    \n")
             append("\n")
             append("    ** (ArgumentError) argument error\n")
             append("        :erlang.length(1)\n")

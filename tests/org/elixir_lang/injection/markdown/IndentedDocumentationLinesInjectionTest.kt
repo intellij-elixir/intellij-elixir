@@ -4,8 +4,11 @@ import com.intellij.codeInsight.folding.CodeFoldingManager
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiFile
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.psi.HeredocLiteral
+import org.intellij.plugins.markdown.lang.MarkdownElementTypes
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
 
 /**
@@ -17,9 +20,6 @@ import org.intellij.plugins.markdown.lang.MarkdownLanguage
  * interpolation evaluated to the empty string because the plugin's Markdown holds none.
  */
 class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
-    /** Each documentation heredoc's opening delimiter; it closes with its last three characters. */
-    private val opens = listOf("\"\"\"", "'''", "~S\"\"\"", "~s\"\"\"")
-
     // ---- Row 1: the decoded text ----
 
     fun testAnEmptyLineIsKept() = assertDecodedInEveryHost(listOf("  A", "", "  B"), 2) { "A\n\nB\n" }
@@ -41,6 +41,24 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
             if (open.startsWith("~S")) "A\n#{x} y\nB\n" else "A\n y\nB\n"
         }
 
+    // No Markdown precedes these interpolations in their run, so the indentation before each is all there is to drop
+
+    fun testAFirstLineOpeningWithAnInterpolationLosesItsIndentation() =
+        assertDecodedInEveryHost(listOf("    #{x}# Heading"), 4) { open ->
+            if (open.startsWith("~S")) "#{x}# Heading\n" else "# Heading\n"
+        }
+
+    fun testAnOutdentedFirstLineOpeningWithAnInterpolationLosesItsIndentation() =
+        assertDecodedInEveryHost(listOf(" #{x} y"), 2) { open ->
+            if (open.startsWith("~S")) "#{x} y\n" else " y\n"
+        }
+
+    /** The code line's own indentation is Markdown's, before the newline it is owed. */
+    fun testALineAfterACodeLineOpeningWithAnInterpolationLosesItsIndentation() =
+        assertDecodedInEveryHost(listOf("      x = 1", "  #{x}# Heading"), 2) { open ->
+            if (open.startsWith("~S")) "    \n#{x}# Heading\n" else "    \n# Heading\n"
+        }
+
     fun testWhitespaceLineAsLongAsTheIndentIsKept() =
         assertDecodedInEveryHost(listOf("  A", "   ", "  B"), 2) { "A\n \nB\n" }
 
@@ -48,6 +66,17 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
     fun testAFormFeedAfterTheIndentationIsKept() = assertDecodedInEveryHost(listOf("  A", " \u000Cb", "  C"), 2) { "A\n\u000Cb\nC\n" }
 
     fun testContentPastThePrefixIsKept() = assertDecodedInEveryHost(listOf("  A", "   B"), 2) { "A\n B\n" }
+
+    /** The first line of a decoded range loses its indentation as the lines after it do. */
+    fun testAWholeRangeDecodesWithoutTheFirstLinesIndentation() {
+        configure(documentationSource(listOf("  ## Heading", "  body"), 2))
+        val heredoc = PsiTreeUtil.findChildOfType(myFixture.file, HeredocLiteral::class.java)!!
+        val escaper = heredoc.createLiteralTextEscaper()
+        val decoded = StringBuilder()
+
+        assertTrue(escaper.decode(escaper.relevantTextRange, decoded))
+        assertEquals("## Heading\nbody\n", decoded.toString())
+    }
 
     // ---- Row 2: what a user sees ----
 
@@ -69,10 +98,10 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
         val withEmptyLine = listOf("  A paragraph.", "", "      iex> a = 1", "", "      iex> b = 2")
         val withWhitespaceLine = listOf("  A paragraph.", "", "      iex> a = 1", "  ", "      iex> b = 2")
 
-        configure(source(withEmptyLine, 2))
+        configure(documentationSource(withEmptyLine, 2))
         val emptyLineTexts = elixirTexts()
 
-        configure(source(withWhitespaceLine, 2), "whitespace.ex")
+        configure(documentationSource(withWhitespaceLine, 2), "whitespace.ex")
         val whitespaceLineTexts = elixirTexts()
 
         assertEquals("one Elixir injection", 1, emptyLineTexts.size)
@@ -81,7 +110,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     fun testAnOutdentedProseLineEndsTheCodeBlock() {
         configure(
-            source(listOf("  A paragraph.", "", "      iex> a = 1", "x", "", "      iex> b = 2"), 2)
+            documentationSource(listOf("  A paragraph.", "", "      iex> a = 1", "x", "", "      iex> b = 2"), 2)
         )
 
         assertEquals(
@@ -139,7 +168,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     /** Outside a list too: the no-break-space line is a paragraph, so it ends the code block before it. */
     fun testALineOfANoBreakSpaceEndsTheCodeBlockBeforeIt() =
-        assertElixirTexts(listOf("    x = 1", "\u00A0", "    y = x"), 0, "x = 1\n", "y = x\n")
+        assertElixirTexts(listOf("    x = 1", "\u00A0", "", "    y = x"), 0, "x = 1\n", "y = x\n")
 
     /** A tab advances to the next multiple of 4, so `    \t` reaches column 8, past the code block's column 6: the line is its code. */
     fun testATabbedLineOfAListItemsCodeBlockStaysItsCode() =
@@ -147,6 +176,13 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     fun testATabbedLineOfAListItemsCodeBlockStaysItsCodeInAnIndentedHeredoc() =
         assertElixirTexts(listOf("  * item", "", "        x = 1", "      \ty = 2"), 2, "x = 1\n\ty = 2\n")
+
+    /** Two tabs reach column 8, past the code block's column 6, so a tab-led line is the item's code, cut before the tab. */
+    fun testATabLedLineOfAListItemIsItsCode() =
+        assertElixirTexts(listOf("* item", "", "\t\tx = 1"), 0, "\tx = 1\n")
+
+    fun testATabLedLineOfAListItemIsItsCodeInAnIndentedHeredoc() =
+        assertElixirTexts(listOf("  * item", "", "  \t\tx = 1"), 2, "\tx = 1\n")
 
     /** A paragraph of the item between two code blocks ends the first: the examples are separate Elixir files. */
     fun testAListItemsParagraphBetweenTwoCodeBlocksSeparatesThem() =
@@ -166,7 +202,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
         assertElixirTexts(listOf("* item", "", "      ** (RuntimeError) boom", "", "* next", "", "      x = 1"), 0, "x = 1\n")
 
     private fun assertSeparateElixirTexts(lines: List<String>, closeIndent: Int) {
-        configure(source(lines, closeIndent))
+        configure(documentationSource(lines, closeIndent))
 
         assertEquals(listOf("x = 1\n", "x\n"), elixirTexts())
     }
@@ -197,9 +233,124 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
     fun testALineAtAWideListItemsContentAfterABlankLineStaysMarkdown() =
         assertListItemParagraphIsMarkdown(listOf("100. a", "", "     b"), 0, "100. a\n\n     b\n")
 
+    fun testAnEmptyItemFourColumnsInIsMarkdown() =
+        assertListItemParagraphIsMarkdown(
+            listOf("* item", "  * nested", "    * deep", "    * "), 0, "* item\n  * nested\n    * deep\n    * \n"
+        )
+
+    fun testAnEmptyOrderedItemFourColumnsInIsMarkdownInAnIndentedHeredoc() =
+        assertListItemParagraphIsMarkdown(
+            listOf("  * item", "    * nested", "      1. one", "      2."), 2, "* item\n  * nested\n    1. one\n    2.\n"
+        )
+
+    /** A code block of the item's, and one outside a list, may hold a lone marker. */
+    fun testALoneMarkerInAListItemsCodeBlockIsItsCode() =
+        assertElixirTexts(listOf("* item", "", "      *"), 0, "*\n")
+
+    fun testALoneMarkerOutsideAListIsCode() =
+        assertElixirTexts(listOf("Text.", "", "    *"), 0, "*\n")
+
+    // ---- A four-column line directly after another line ----
+
+    /** An indented line cannot interrupt a paragraph, so it is the paragraph's text. */
+    fun testAnIndentedLineAfterAParagraphLineIsNotCode() =
+        assertElixirTexts(listOf("  Text.", "      x = 1", "  More."), 2)
+
+    fun testTwoIndentedLinesAfterAParagraphLineAreNotCode() =
+        assertElixirTexts(listOf("  Text.", "      x = 1", "      y = 2"), 2)
+
+    // Whether an indented line goes on with a block quote differs between platform versions' Markdown
+    fun testAnIndentedLineAfterABlockQuoteLineIsCodeWhereMarkdownReadsItSo() {
+        val lines = listOf("> quote", "    x = 1")
+
+        assertCodeAsMarkdown(lines, isCode = readAsCodeInMarkdown(lines))
+    }
+
+    fun testAnIndentedLineAfterAListItemIsNotCode() =
+        assertElixirTexts(listOf("  * item", "      x = 1"), 2)
+
+    fun testAnIndentedLineAfterALineThatEndsAListIsNotCode() =
+        assertElixirTexts(listOf("  * item", "  text", "      x = 1"), 2)
+
+    fun testAnIndentedLineAfterAHeadingIsCode() =
+        assertElixirTexts(listOf("  ## Head", "      x = 1"), 2, "x = 1\n")
+
+    fun testAnIndentedLineAfterAClosedFenceIsCode() =
+        assertElixirTexts(listOf("  ```", "  text", "  ```", "      x = 1"), 2, "x = 1\n")
+
+    // Markdown's text holds no interpolation, so a line of one alone is a blank line to it
+
+    fun testAnIndentedLineAfterAnInterpolationLineIsCode() =
+        assertElixirTexts(listOf("  Text.", "", "  #{@intro}", "      x = 1"), 2, "x = 1\n")
+
+    fun testAnIndentedLineAfterAMultiLineInterpolationIsCode() =
+        assertElixirTexts(listOf("  Text.", "  #{intro(", "  )}", "      x = 1"), 2, "x = 1\n")
+
+    fun testAnIndentedInterpolationAfterAParagraphLineDoesNotContinueIt() =
+        assertElixirTexts(listOf("  Text.", "      #{x}", "      y = 1"), 2, "y = 1\n")
+
+    // As in a `.md` file: a line is Elixir just when Markdown reads it as an indented code block
+
+    fun testALineAfterAHeadingInAnItemIsCode() =
+        assertCodeAsMarkdown(listOf("* item", "", "  ## Head", "      x = 1"), isCode = true)
+
+    fun testALineAfterAParagraphInAnItemIsNotCode() =
+        assertCodeAsMarkdown(listOf("* item", "", "  para", "      x = 1"), isCode = false)
+
+    fun testALineAfterAHeadingInANestedItemIsCode() =
+        assertCodeAsMarkdown(listOf("* item", "  * ## Head", "        x = 1"), isCode = true)
+
+    fun testALineAfterAHeadingBelowANestedItemIsCode() =
+        assertCodeAsMarkdown(listOf("* item", "  * nested", "", "  ## Head", "      x = 1"), isCode = true)
+
+    fun testALineAfterANestedItemIsNotCode() =
+        assertCodeAsMarkdown(listOf("* item", "  * nested", "        x = 1"), isCode = false)
+
+    fun testALineOfAFenceInAnItemIsNotCode() =
+        assertCodeAsMarkdown(listOf("* item", "", "  ```", "  text", "      x = 1", "  ```"), isCode = false)
+
+    fun testALineOfAFenceIsNotCode() =
+        assertCodeAsMarkdown(listOf("```", "text", "    x = 1", "```"), isCode = false)
+
+    fun testALineOfAnHtmlBlockIsNotCode() =
+        assertCodeAsMarkdown(listOf("<div>", "    x = 1", "</div>"), isCode = false)
+
+    fun testALineAfterABlankLineOfAFenceIsNotCode() =
+        assertCodeAsMarkdown(listOf("```", "", "    x = 1", "```"), isCode = false)
+
+    fun testALineAfterABlankLineOfAFenceInAnItemIsNotCode() =
+        assertCodeAsMarkdown(listOf("* item", "", "  ```", "", "      x = 1", "  ```"), isCode = false)
+
+    // The lines after a whitespace line decide whether the code block goes on through it
+    fun testAWhitespaceLineBetweenBlankAndCodeLinesIsCode() =
+        assertElixirTexts(indented(listOf("    a", "", "    ", "    b"), 2), 2, "a\n\nb\n")
+
+    // Where the caret is while more of the example is typed
+    fun testAWhitespaceLineDirectlyAfterACodeLineIsCode() =
+        assertElixirTexts(indented(listOf("    a", "    "), 2), 2, "a\n\n")
+
+    fun testATabLedLineAfterABlankLineIsCode() =
+        assertCodeAsMarkdown(listOf("Text.", "", "\tx = 1"), isCode = true)
+
+    fun testASpaceAndTabLedLineAfterABlankLineIsCode() =
+        assertCodeAsMarkdown(listOf("Text.", "", "  \tx = 1"), isCode = true)
+
+    fun testATabLedLineAfterAParagraphLineIsNotCode() =
+        assertCodeAsMarkdown(listOf("Text.", "\tx = 1"), isCode = false)
+
+    private fun readAsCodeInMarkdown(lines: List<String>): Boolean =
+        ancestorsAt(myFixture.configureMarkdownOracle(lines), "x = 1")
+            .any { it.node.elementType == MarkdownElementTypes.CODE_BLOCK }
+
+    /** [lines] have `x = 1` as Elixir if [isCode], which is how a `.md` file of them reads it. */
+    private fun assertCodeAsMarkdown(lines: List<String>, isCode: Boolean) {
+        assertEquals("the `.md` file reads it as code", isCode, readAsCodeInMarkdown(lines))
+        assertElixirTexts(indented(lines, 2), 2, *if (isCode) arrayOf("x = 1\n") else emptyArray())
+    }
+
     /** [expected] is the Markdown's whole decoded text. */
     private fun assertListItemParagraphIsMarkdown(lines: List<String>, closeIndent: Int, expected: String) {
-        configure(source(lines, closeIndent))
+        configure(documentationSource(lines, closeIndent))
 
         val injected = enumeratedInjections()
 
@@ -209,7 +360,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
 
     /** The Elixir injections of [lines] have [expected] as their texts, in order. */
     private fun assertElixirTexts(lines: List<String>, closeIndent: Int, vararg expected: String) {
-        configure(source(lines, closeIndent))
+        configure(documentationSource(lines, closeIndent))
 
         assertEquals(expected.toList(), elixirTexts())
     }
@@ -230,16 +381,14 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
             listOf("  A paragraph.", "", "      iex> a = 1", "<caret>x", "", "      iex> b = 2")
         )
 
+    // The code block leads, so no Markdown comes before the indent Markdown is owed for it
+    fun testTypingWhitespaceOnAnEmptyLineAfterALeadingCodeLine() =
+        assertTypingWhitespaceKeepsTheInjectedDocumentWhole(listOf("      iex> a = 1", "<caret>", "  A paragraph."))
+
     private fun assertTypingWhitespaceKeepsTheInjectedDocumentWhole(lines: List<String>) =
-        assertTypingWhitespaceKeepsInjectedDocumentsWhole(source(lines, 2)) { markdownFiles() }
+        assertTypingWhitespaceKeepsInjectedDocumentsWhole(documentationSource(lines, 2)) { markdownFiles() }
 
     // ---- Helpers ----
-
-    /** [lines] as written between `@moduledoc <open>` and the closing delimiter at column [closeIndent]. */
-    private fun source(lines: List<String>, closeIndent: Int, open: String = opens[0]): String =
-        "defmodule Doc do\n  @moduledoc $open\n" +
-            lines.joinToString("") { "$it\n" } +
-            " ".repeat(closeIndent) + open.takeLast(3) + "\n\n  def f(x), do: 1\nend\n"
 
     /** A fresh file per [name]: configuring the same one again edits its document, and the injections follow the edit. */
     private fun configure(text: String, name: String = "doc.ex") {
@@ -249,15 +398,15 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
     private fun unescapedText(file: PsiFile): String = InjectedLanguageManager.getInstance(project).getUnescapedText(file)
 
     private fun markdownFiles(injected: List<PsiFile> = enumeratedInjections()): List<PsiFile> =
-        injected.filter { it.language == MarkdownLanguage.INSTANCE }
+        injected.filter { it.language.isKindOf(MarkdownLanguage.INSTANCE) }
 
     /** The decoded text of each Elixir file in [injected]. */
     private fun elixirTexts(injected: List<PsiFile> = enumeratedInjections()): List<String> =
         injected.filter { it.language.isKindOf(ElixirLanguage) }.map(::unescapedText)
 
     private fun assertDecodedInEveryHost(lines: List<String>, closeIndent: Int, expected: (open: String) -> String) {
-        val problems = opens.mapNotNull { open ->
-            configure(source(lines, closeIndent, open))
+        val problems = DOCUMENTATION_OPENS.mapNotNull { open ->
+            configure(documentationSource(lines, closeIndent, open))
 
             val decoded = markdownFiles().map(::unescapedText)
             val expectedText = expected(open)
@@ -276,12 +425,10 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
      * compared without their trailing whitespace.
      */
     private fun assertAsInAColumnZeroHeredoc(lines: List<String>) {
-        fun padded(pad: String) = lines.map { if (it.isEmpty()) it else "$pad$it" }
-
-        configure(source(padded("  "), 2))
+        configure(documentationSource(indented(lines, 2), 2))
         val indented = elementsAndFolds()
 
-        configure(source(padded(""), 0))
+        configure(documentationSource(lines, 0))
         val reference = elementsAndFolds()
 
         assertEquals(reference.joinToString("\n"), indented.joinToString("\n"))
@@ -297,7 +444,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
                 top.children.map { "  ${it.node.elementType} <${normalized(it.text)}>" }
         }
 
-        CodeFoldingManager.getInstance(project).buildInitialFoldings(myFixture.editor)
+        CodeFoldingManager.getInstance(project).updateFoldRegions(myFixture.editor)
 
         val document = myFixture.editor.document
         val folds = myFixture.editor.foldingModel.allFoldRegions.sortedBy { it.startOffset }.map {
