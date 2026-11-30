@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit
  *
  * The Erlang VM (BEAM) treats the first SIGINT (Ctrl-C) as entering BREAK mode, displaying
  * a menu with options to halt the VM, and requires a second SIGINT to actually exit.
- * This interface implements that behavior for clean process shutdown.
  *
  * ## Why Double SIGINT?
  *
@@ -24,13 +23,6 @@ import java.util.concurrent.TimeUnit
  * - Trigger supervision tree shutdowns
  *
  * A single SIGKILL or hard kill can leave resources in inconsistent states.
- *
- * ## Implementation Strategy
- *
- * Implementations should attempt termination in this order:
- * 1. `SelfKiller.tryDestroyGracefully`, for a process that stops itself
- * 2. PID-based SIGINT via kill command
- * 3. Caller-provided fallback (typically `super.destroyProcessImpl()`)
  *
  * @see ElixirDoubleSignalTerminator
  */
@@ -50,7 +42,7 @@ interface DoubleSignalTerminator {
 }
 
 class ElixirDoubleSignalTerminator(
-    private val pidProvider: (() -> Long?)? = null
+    private val pidProvider: () -> Long? = { null }
 ) : DoubleSignalTerminator {
     private val logger = Logger.getInstance(ElixirDoubleSignalTerminator::class.java)
     private var doubleSigintInProgress = false
@@ -73,28 +65,22 @@ class ElixirDoubleSignalTerminator(
                 return
             }
 
-            logger.trace { "Process is alive: ${process.isAlive}, attempting first SIGINT" }
+            logger.trace { "Attempting first SIGINT" }
 
-            // Send first SIGINT
             val firstSentNs = System.nanoTime()
-            val firstResult = sendSignal(process, fallback)
-            logger.trace { "First SIGINT result: $firstResult" }
+            sendSignal(process, fallback)
 
-            // Wait briefly for the BREAK menu to appear and give process a chance to exit.
-            // Using waitFor() instead of Thread.sleep() allows early return if process exits quickly.
+            // Gives the BREAK menu time to appear; returns early if the process exits.
             logger.info("Waiting up to 200ms for process to respond to first SIGINT...")
             val terminatedEarly = process.waitFor(200, TimeUnit.MILLISECONDS)
 
-            // Check if process is still alive
             if (terminatedEarly || !process.isAlive) {
                 logger.trace { "Process terminated after first SIGINT" }
                 return
             }
 
-            // Send second SIGINT
             logger.trace { "Process still alive after first SIGINT, sending second SIGINT" }
-            val secondResult = sendSignal(process, fallback)
-            logger.trace { "Second SIGINT result: $secondResult" }
+            sendSignal(process, fallback)
             logExit(process, firstSentNs)
 
         } catch (e: Exception) {
@@ -122,38 +108,21 @@ class ElixirDoubleSignalTerminator(
     private fun elapsedMs(sinceNs: Long): Long = (System.nanoTime() - sinceNs) / 1_000_000
 
     /**
-     * Sends a single SIGINT signal to the process using the most appropriate method.
-     *
-     * Attempts termination strategies in order of preference:
+     * Sends a single SIGINT, trying in order:
      * 1. **SelfKiller**: For a process that stops itself, such as one running through IJent (WSL with Eel).
      * 2. **PID-based kill**: Sends SIGINT (signal 2) with the `kill` command to the PID from the
      *    caller, or else [Process.pid].
-     * 3. **Fallback strategy**: Uses the caller-provided fallback, typically the parent class's
-     *    destroyProcessImpl() which may use Process.destroy() or platform-specific termination.
-     *
-     * @param process The process to send a signal to
-     * @param fallback Termination strategy to use if SelfKiller and PID-based approaches fail
-     * @return true if signal was sent successfully, false otherwise
+     * 3. **Fallback**: the caller's [fallback].
      */
-    private fun sendSignal(process: Process, fallback: () -> Unit): Boolean {
+    private fun sendSignal(process: Process, fallback: () -> Unit) {
         @Suppress("UnstableApiUsage")
-        if ((process as? SelfKiller)?.tryDestroyGracefully() == true) {
-            return true
-        }
+        if ((process as? SelfKiller)?.tryDestroyGracefully() == true || tryPidKill(process)) return
 
-        // Try PID-based kill command (native Unix processes)
-        if (tryPidKill(process)) {
-            return true
-        }
-
-        // Use caller's fallback (typically super.destroyProcessImpl() or process.destroy())
-        return try {
+        try {
             logger.trace { "Using provided fallback termination strategy" }
             fallback()
-            true
         } catch (e: Exception) {
             logger.error("Fallback termination failed: ${e.message}", e)
-            false
         }
     }
 
@@ -162,7 +131,7 @@ class ElixirDoubleSignalTerminator(
         // `KillableProcessHandler`'s fallback stops a Windows BEAM gracefully; any other handler's kills it.
         if (SystemInfo.isWindows) return false
         try {
-            return sendSigint(pidProvider?.invoke() ?: process.pid())
+            return sendSigint(pidProvider() ?: process.pid())
         } catch (e: UnsupportedOperationException) {
             logger.traceThrowable { Throwable("No PID for ${process.javaClass.name}", e) }
             return false
@@ -172,11 +141,10 @@ class ElixirDoubleSignalTerminator(
         }
     }
 
-    private fun sendSigint(pidLong: Long): Boolean {
-        logger.trace { ("Sending SIGINT (signal 2) to PID $pidLong") }
+    private fun sendSigint(pid: Long): Boolean {
+        logger.trace { "Sending SIGINT (signal 2) to PID $pid" }
 
-        // Send signal using kill command
-        val killProcess = Runtime.getRuntime().exec(arrayOf("kill", "-2", pidLong.toString()))
+        val killProcess = Runtime.getRuntime().exec(arrayOf("kill", "-2", pid.toString()))
         val exitCode = killProcess.waitFor()
 
         logger.trace { "kill command exit code: $exitCode" }
