@@ -236,7 +236,7 @@ abstract class Variable : PsiScopeProcessor {
                             match is UnqualifiedNoArgumentsCall<*> && resolvedFinalArity == 0 -> {
                                 executeOnVariable(match as PsiNamedElement, state)
                             }
-                            (maybeMacro(match, state) || macroInMatchPattern(match)) &&
+                            (isInDeclaringScope(match, state) || macroInMatchPattern(match)) &&
                                 BindingPattern.binds(match) -> {
                                 /* macros uses in stab signatures see
                                            @see https://github.com/elixir-lang/elixir/blob/0c9e72c8d7be3ee502c43762e0ccbbf244198aeb/lib/elixir/lib/stream/reducers.ex#L7 */
@@ -471,9 +471,6 @@ abstract class Variable : PsiScopeProcessor {
                     ?.let { executeOnVariable(it, state) }
                     ?: true
 
-    private fun maybeMacro(call: Call, state: ResolveState): Boolean =
-            !ElixirPsiImplUtil.hasDoBlockOrKeyword(call) && isInDeclaringScope(call, state)
-
     /**
      * Whether [call] is a macro call in the pattern of a match, so its arguments are declarations.
      *
@@ -483,7 +480,6 @@ abstract class Variable : PsiScopeProcessor {
      */
     private fun macroInMatchPattern(call: Call): Boolean =
             call is UnqualifiedParenthesesCall<*> &&
-                    !ElixirPsiImplUtil.hasDoBlockOrKeyword(call) &&
                     PsiTreeUtil
                             .getContextOfType(call, Match::class.java)
                             ?.let { match -> PsiTreeUtil.isAncestor(match.leftOperand(), call, false) } == true &&
