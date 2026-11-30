@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.ImportMatch
+import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.call.Call
@@ -39,8 +40,8 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
     /**
      * Whether [call], written as this says, calls one of [modules]' [name] and [arity]: its qualifier names one, or,
      * unqualified, an import of one brings it in, in the env the file's expansion reached [call] in. Where expansion did
-     * not reach, [call] is named as written: its qualifier, or, unqualified, an `import` of one at the file's top level,
-     * or a `use` of `Mix.Config`. In a template [sigil] holds, each is named where [KeyAtom.place] says.
+     * not reach, [call] is named by its qualifier, or, unqualified, by an `import` of one at the file's top level or a
+     * `use` of `Mix.Config`, read through the aliases in scope at it.
      */
     @RequiresReadLock
     fun reaches(call: Call, modules: Collection<String>, sigil: Sigil? = KeyAtom.injectedSigil(call)): Answer =
@@ -63,7 +64,8 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
                 when (val named = KeyAtom.receiver(written, KeyAtom.place(written, sigil) ?: return Answer.UNDECIDED)) {
                     is KeyAtom.Named.Module -> answer(named.name in modules)
                     KeyAtom.Named.Unknown -> Answer.UNDECIDED
-                    null -> (qualifier as? Qualifier.Written)?.let { answer(it.module in modules) } ?: Answer.UNDECIDED
+                    null ->
+                        if (qualifier is Qualifier.Written) answer(namedBy(written) in modules) else Answer.UNDECIDED
                 }
             }
         }
@@ -101,21 +103,27 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
             }
         }
 
-        /** Whether [file]'s top level imports one of [modules], as written, each member of `import Foo.{A, B}` included. */
+        /** Whether [file]'s top level imports one of [modules], each member of `import Foo.{A, B}` included. */
         @RequiresReadLock
         private fun imports(file: PsiFile, modules: Collection<String>): Boolean =
             file.children.any { child ->
                 child is Call && child !is Qualified &&
                     when (child.functionName()) {
-                        "import" -> writtenNamedBy(child).any { it in modules }
-                        "use" -> MIX_CONFIG in modules && MIX_CONFIG in writtenNamedBy(child)
+                        "import" -> namesOneOf(child, modules)
+                        "use" -> MIX_CONFIG in modules && namesOneOf(child, listOf(MIX_CONFIG))
                         else -> false
                     }
             }
 
-        /** Each module the directive [call] names, as [written] reads it. */
+        /** Whether the directive [call] names one of [modules], each module it names read as [namedBy] reads it. */
         @RequiresReadLock
-        private fun writtenNamedBy(call: Call): List<String?> = Alias.moduleNamesIn(call).orEmpty().map(::written)
+        private fun namesOneOf(call: Call, modules: Collection<String>): Boolean =
+            Alias.moduleNamesIn(call).orEmpty().any { namedBy(it) in modules }
+
+        /** The module [element], an alias or an atom, names: [LexicalAliases.moduleNamedBy], else [written]. */
+        @RequiresReadLock
+        private fun namedBy(element: PsiElement): String? =
+            LexicalAliases.moduleNamedBy(element.stripAccessExpressionAndParentheses()) ?: written(element)
 
         private const val MIX_CONFIG = "Elixir.Mix.Config"
     }
