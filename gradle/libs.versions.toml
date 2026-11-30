@@ -30,7 +30,7 @@ changelog = "2.5.0"
 commons-io = "2.22.0"
 junit = "4.13.2"
 opentest4j = "1.3.0"
-mockito-core = "5.24.0"
+mockito-core = "5.25.0"
 kodein = "7.33.0"
 kotlinx-coroutines = "1.11.0"
 # buildSrc only: available memory for sizing the test forks. Never on the plugin or test runtime classpath.
