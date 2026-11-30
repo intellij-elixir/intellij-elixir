@@ -71,7 +71,7 @@ internal object LexicalAliases {
      * as [at] folds them where a form before it isn't known, and `__MODULE__` as the module around it; `null` where it
      * names none, a member whose group can't be read included. A name rooted at `Elixir.`, or an atom, is known whatever
      * the forms before it, as is a name headed by an alias [Scope.certain] holds, and a member of a multi-alias whose
-     * base is. A name a `quote` quotes is read where the `quote` is, where the aliases there bind its head ([quotedAt]).
+     * base is. A name a `quote` quotes is read where the `quote` is, where the aliases there bind its head ([quoted]).
      * Each name's reading is kept until the PSI changes, as [aliasStore]'s is.
      */
     @RequiresReadLock
@@ -89,7 +89,7 @@ internal object LexicalAliases {
         val member = memberOf(name)
         // a member is read with its group
         val root = ElementLowering.lower(member?.multi ?: name)
-        val scope = quotedAt(name, head(baseOf(root)), level) ?: at(name, level)
+        val scope = at(name, level, quoted(name, baseOf(root), level))
         val module = when (member) {
             null -> moduleOf(root, scope.table, level, scope.module)
             else -> member.module(root, scope, level)
@@ -115,18 +115,26 @@ internal object LexicalAliases {
     private fun head(base: ElixirAst): String? = (base as? ElixirAst.Alias)?.atomNames()?.first()
 
     /**
-     * The aliases in scope at the [outermostQuote] of [name], where they bind its [head]; `null` where no `quote` quotes
-     * it, they don't, or an `alias!` is given it. A `quote` expands an alias it quotes through the aliases where it is
-     * written, and leaves only one they don't bind to the aliases the code it returns stores (`elixir_quote.erl:357-365`).
-     * `alias!` drops what the `quote` stored, so the name is expanded where the code is (`kernel.ex:4914-4918`).
+     * The [outermostQuote] of [name], read through [base], its [baseOf]; `null` where [base] has no [head], no `quote`
+     * quotes it, or an `alias!` is given it. A `quote` expands an alias it quotes through the aliases where it is
+     * written, and leaves only one they don't bind to the aliases the code it returns stores
+     * (`elixir_quote.erl:357-365`). `alias!` drops what the `quote` stored, so the name is expanded where the code is
+     * (`kernel.ex:4914-4918`).
      */
     @RequiresReadLock
-    private fun quotedAt(name: PsiElement, head: String?, level: ElixirLanguageLevel): Scope? {
-        if (head == null || isGivenToAliasBang(name)) return null
+    private fun quoted(name: PsiElement, base: ElixirAst, level: ElixirLanguageLevel): QuotedName? {
+        val alias = (base as? ElixirAst.Alias)?.takeIf { head(it) != null } ?: return null
 
-        val quote = outermostQuote(name) ?: return null
+        return if (isGivenToAliasBang(name)) null else outermostQuote(name)?.let { QuotedName(it, alias, level) }
+    }
 
-        return at(quote, level).takeIf { scope -> scope.table.aliases.any { it.alias == "Elixir.$head" } }
+    /** The `quote` that quotes a name read through the alias [base]. */
+    private class QuotedName(val quote: Call, val base: ElixirAst.Alias, val level: ElixirLanguageLevel) {
+        /**
+         * Whether the aliases of [scope], the scope at [quote], bind [base]'s head, as [aliasExpansion] reads them, so
+         * the name is read there.
+         */
+        fun binds(scope: Scope): Boolean = aliasExpansion(base, scope.table, level) is AliasExpansion.Aliased
     }
 
     /** Whether [name] is the argument of the call nearest around it, and that call is `alias!/1`. */
@@ -166,15 +174,29 @@ internal object LexicalAliases {
      * any alias, or stores one that can't be read, is read as storing none, and the aliases aren't known. An alias a
      * later form binds or unbinds through a module that [isCertain] is certain, whatever the forms before it did. Inside
      * a module whose name isn't read, such as a `defimpl`'s, `__MODULE__` isn't known. Code an `unquote` escapes is read
-     * where its `quote` is ([Unquote.escaped]).
+     * where its `quote` is ([Unquote.escaped]). Where [quoted] is given, and the aliases at its `quote` bind its head,
+     * they are the scope instead.
      */
     @RequiresReadLock
-    private fun at(element: PsiElement, level: ElixirLanguageLevel): Scope {
+    private fun at(element: PsiElement, level: ElixirLanguageLevel, quoted: QuotedName? = null): Scope {
         val runs = Unquote.escaped(element) ?: element
+        // The forms before the `quote` are those the fold meets first, unless it or [element] is read elsewhere.
+        var quote = quoted
+        if (
+            quote != null &&
+            (runs !== element || Unquote.escaped(quote.quote) != null ||
+                quote.quote.containingFile != element.containingFile)
+        ) {
+            at(quote.quote, level).takeIf(quote::binds)?.let { return it }
+            quote = null
+        }
         val holders = runs.parents(false).toSet()
         val implementations = holders.filterIsInstance<Call>().filter(Implementation::`is`)
         // Source order: an enclosing module starts after the forms written before it and before those inside it.
-        val forms = (aliasingForms(runs, level) + implementations).sortedBy { it.textRange.startOffset }
+        val forms = (aliasingForms(runs, level) + implementations)
+            .map { it to it.textRange.startOffset }
+            .sortedBy { (_, start) -> start }
+        val quoteStart = quote?.quote?.textRange?.startOffset ?: Int.MAX_VALUE
         var table = AliasTable.EMPTY
         // The module `__MODULE__` names, `null` at the top of the file, and whether it is read.
         var module: String? = null
@@ -182,8 +204,13 @@ internal object LexicalAliases {
         var known = true
         var certain = emptySet<String>()
 
-        for (form in forms) {
+        for ((form, start) in forms) {
             ProgressManager.checkCanceled()
+
+            if (quote != null && start >= quoteStart) {
+                Scope(table, known, certain, module).takeIf(quote::binds)?.let { return it }
+                quote = null
+            }
 
             val store = aliasStore(form, level)
             val defined = if (store == AliasStore.DEFINES && moduleRead) defining(form, table, module, level) else null
