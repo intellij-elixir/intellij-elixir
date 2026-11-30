@@ -1,10 +1,6 @@
 package org.elixir_lang.injection.markdown
 
-import com.intellij.lang.Language
-import com.intellij.lang.injection.MultiHostRegistrar
 import com.intellij.openapi.diagnostic.RuntimeExceptionWithAttachments
-import com.intellij.openapi.util.Key
-import com.intellij.psi.PsiLanguageInjectionHost
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.HeredocLiteral
@@ -16,41 +12,6 @@ import org.intellij.plugins.markdown.lang.MarkdownLanguage
  */
 class InjectorDoneInjectingBalanceTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/injection/markdown"
-
-    private class RecordingRegistrar(private val failOnAddPlaceCall: Int) : MultiHostRegistrar {
-        val startInjectingLanguages = mutableListOf<Language>()
-        var doneInjectingCount = 0
-        private var addPlaceCallCount = 0
-
-        override fun startInjecting(language: Language): MultiHostRegistrar {
-            startInjectingLanguages.add(language)
-            return this
-        }
-
-        override fun startInjecting(language: Language, extension: String?): MultiHostRegistrar =
-            startInjecting(language)
-
-        override fun addPlace(
-            prefix: String?,
-            suffix: String?,
-            host: PsiLanguageInjectionHost,
-            rangeInsideHost: com.intellij.openapi.util.TextRange
-        ): MultiHostRegistrar {
-            addPlaceCallCount++
-
-            if (addPlaceCallCount == failOnAddPlaceCall) {
-                throw RuntimeExceptionWithAttachments("simulated addPlace failure")
-            }
-
-            return this
-        }
-
-        override fun doneInjecting() {
-            doneInjectingCount++
-        }
-
-        override fun <T> putInjectedFileUserData(key: Key<T>, data: T): MultiHostRegistrar = this
-    }
 
     fun testDoneInjectingIsCalledEvenWhenAddPlaceThrows() {
         myFixture.configureByFile("long_documentation.ex")
