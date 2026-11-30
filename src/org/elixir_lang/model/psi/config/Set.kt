@@ -6,7 +6,9 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiWhiteSpace
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.MacroRole
+import org.elixir_lang.expander.APPLICATION
 import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.model.psi.config.CallModule.Companion.ERLANG_APPLICATION
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirBitString
 import org.elixir_lang.psi.ElixirCharToken
@@ -208,12 +210,12 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
 
         private val WRITES: Map<Signature, Writes> =
             listOf(
-                Triple(ELIXIR_APPLICATION, Signature("put_env", 3), Writer.ONE),
-                Triple(ELIXIR_APPLICATION, Signature("put_env", 4), Writer.ONE),
-                Triple(ELIXIR_APPLICATION, Signature("delete_env", 2), Writer.ONE),
-                Triple(ELIXIR_APPLICATION, Signature("delete_env", 3), Writer.ONE),
-                Triple(ELIXIR_APPLICATION, Signature("put_all_env", 1), Writer.KEYWORDS),
-                Triple(ELIXIR_APPLICATION, Signature("put_all_env", 2), Writer.KEYWORDS),
+                Triple(APPLICATION, Signature("put_env", 3), Writer.ONE),
+                Triple(APPLICATION, Signature("put_env", 4), Writer.ONE),
+                Triple(APPLICATION, Signature("delete_env", 2), Writer.ONE),
+                Triple(APPLICATION, Signature("delete_env", 3), Writer.ONE),
+                Triple(APPLICATION, Signature("put_all_env", 1), Writer.KEYWORDS),
+                Triple(APPLICATION, Signature("put_all_env", 2), Writer.KEYWORDS),
                 Triple(ERLANG_APPLICATION, Signature("set_env", 1), Writer.TUPLES),
                 Triple(ERLANG_APPLICATION, Signature("set_env", 2), Writer.TUPLES),
                 Triple(ERLANG_APPLICATION, Signature("set_env", 3), Writer.ONE),
@@ -345,8 +347,6 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
                 else -> false
             }
 
-        private const val ELIXIR_APPLICATION = "Elixir.Application"
-        private const val ERLANG_APPLICATION = "application"
         private val CONFIG_MODULES = listOf("Elixir.Config", CallModule.MIX_CONFIG)
         private const val CONFIG_FUNCTION = "config"
         private const val IMPORT_CONFIG_FUNCTION = "import_config"

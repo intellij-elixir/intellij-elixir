@@ -126,5 +126,6 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
             LexicalAliases.moduleNamedBy(element.stripAccessExpressionAndParentheses()) ?: written(element)
 
         internal const val MIX_CONFIG = "Elixir.Mix.Config"
+        internal const val ERLANG_APPLICATION = "application"
     }
 }

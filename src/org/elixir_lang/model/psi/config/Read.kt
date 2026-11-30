@@ -2,7 +2,9 @@ package org.elixir_lang.model.psi.config
 
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.expander.APPLICATION
 import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.model.psi.config.CallModule.Companion.ERLANG_APPLICATION
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirList
@@ -110,21 +112,18 @@ class Read(val app: ReadApp, val key: WrittenKey, val element: PsiElement, val c
         /** A signature's [shape], the same in every one of [modules] that has a read of it. */
         private class Reads(val shape: Shape, val modules: List<String>)
 
-        private const val ERLANG_APPLICATION = "application"
-        private const val ELIXIR_APPLICATION = "Elixir.Application"
-
         private val SHAPES: Map<Signature, Reads> =
             listOf(
-                Triple(ELIXIR_APPLICATION, Signature("get_env", 2), Shape(0, 1)),
-                Triple(ELIXIR_APPLICATION, Signature("get_env", 3), Shape(0, 1)),
-                Triple(ELIXIR_APPLICATION, Signature("fetch_env", 2), Shape(0, 1)),
-                Triple(ELIXIR_APPLICATION, Signature("fetch_env!", 2), Shape(0, 1)),
-                Triple(ELIXIR_APPLICATION, Signature("compile_env", 2), Shape(0, 1, path = true)),
-                Triple(ELIXIR_APPLICATION, Signature("compile_env", 3), Shape(0, 1, path = true)),
-                Triple(ELIXIR_APPLICATION, Signature("compile_env", 4), Shape(1, 2, path = true)),
-                Triple(ELIXIR_APPLICATION, Signature("compile_env!", 2), Shape(0, 1, path = true)),
-                Triple(ELIXIR_APPLICATION, Signature("compile_env!", 3), Shape(1, 2, path = true)),
-                Triple(ELIXIR_APPLICATION, Signature("get_all_env", 1), Shape(0, null)),
+                Triple(APPLICATION, Signature("get_env", 2), Shape(0, 1)),
+                Triple(APPLICATION, Signature("get_env", 3), Shape(0, 1)),
+                Triple(APPLICATION, Signature("fetch_env", 2), Shape(0, 1)),
+                Triple(APPLICATION, Signature("fetch_env!", 2), Shape(0, 1)),
+                Triple(APPLICATION, Signature("compile_env", 2), Shape(0, 1, path = true)),
+                Triple(APPLICATION, Signature("compile_env", 3), Shape(0, 1, path = true)),
+                Triple(APPLICATION, Signature("compile_env", 4), Shape(1, 2, path = true)),
+                Triple(APPLICATION, Signature("compile_env!", 2), Shape(0, 1, path = true)),
+                Triple(APPLICATION, Signature("compile_env!", 3), Shape(1, 2, path = true)),
+                Triple(APPLICATION, Signature("get_all_env", 1), Shape(0, null)),
                 Triple(ERLANG_APPLICATION, Signature("get_env", 1), Shape(null, 0)),
                 Triple(ERLANG_APPLICATION, Signature("get_env", 2), Shape(0, 1)),
                 Triple(ERLANG_APPLICATION, Signature("get_env", 3), Shape(0, 1)),
