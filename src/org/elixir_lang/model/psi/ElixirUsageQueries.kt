@@ -69,6 +69,7 @@ import org.elixir_lang.model.psi.words.WordOccurrenceMapper
 import org.elixir_lang.model.psi.words.buildQueryFromLeaves
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.impl.identifierTextRange
 import org.elixir_lang.psi.impl.moduleName
@@ -693,7 +694,7 @@ internal object ElixirUsageQueries {
 
             // Primary: pure structural match via fullyQualifiedName(). Works for:
             //   alias MyApp.Module, use MyApp.Module, MyApp.{Module, Other}, MyApp.Module in code
-            val fqn = alias.fullyQualifiedName().removeElixirPrefix()
+            val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
             if (fqn == symbol.moduleName) return listOf(moduleNameUsage(alias, symbol))
 
             // An `Elixir.`-rooted name is read literally: the aliases in scope and the module around it never apply.
@@ -706,7 +707,7 @@ internal object ElixirUsageQueries {
             // Secondary: a name the aliases in lexical scope at it make the module, `Module` after
             // `alias MyApp.Module`, or `Inner.Sub` after `alias A.Inner`. A form before it that may store any alias
             // still leaves the alias it follows.
-            val namesIt = named?.module?.removeElixirPrefix() == symbol.moduleName
+            val namesIt = named?.module?.removePrefix(ELIXIR_PREFIX) == symbol.moduleName
 
             return when {
                 namesIt && fqn == symbol.searchText ->
@@ -748,11 +749,7 @@ internal object ElixirUsageQueries {
                 if (declaredPrefix == qualifierPrefix) {
                     null
                 } else {
-                    { newName ->
-                        val newFqn = declaredPrefix + newName
-
-                        if (newFqn.startsWith(qualifierPrefix)) newFqn.removePrefix(qualifierPrefix) else newFqn
-                    }
+                    { newName -> (declaredPrefix + newName).removePrefix(qualifierPrefix) }
                 }
 
             return ElixirPsiUsage.create(
@@ -763,9 +760,6 @@ internal object ElixirUsageQueries {
                 usageTextByName = ModuleSymbol.textAt(alias.text, usageTextByName)
             )
         }
-
-        private fun String.removeElixirPrefix(): String =
-            if (startsWith("Elixir.")) removePrefix("Elixir.") else this
     }
 
     /**
