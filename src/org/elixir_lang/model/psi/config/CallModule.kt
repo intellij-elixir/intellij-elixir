@@ -125,6 +125,6 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
         private fun namedBy(element: PsiElement): String? =
             LexicalAliases.moduleNamedBy(element.stripAccessExpressionAndParentheses()) ?: written(element)
 
-        private const val MIX_CONFIG = "Elixir.Mix.Config"
+        internal const val MIX_CONFIG = "Elixir.Mix.Config"
     }
 }

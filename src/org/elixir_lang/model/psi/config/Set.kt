@@ -220,7 +220,7 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
                 Triple(ERLANG_APPLICATION, Signature("set_env", 4), Writer.ONE),
                 Triple(ERLANG_APPLICATION, Signature("unset_env", 2), Writer.ONE),
                 Triple(ERLANG_APPLICATION, Signature("unset_env", 3), Writer.ONE),
-                Triple(MIX_CONFIG, Signature("persist", 1), Writer.KEYWORDS),
+                Triple(CallModule.MIX_CONFIG, Signature("persist", 1), Writer.KEYWORDS),
             ).associate { (module, signature, writer) -> signature to Writes(writer, module) }
 
         /**
@@ -347,8 +347,7 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
 
         private const val ELIXIR_APPLICATION = "Elixir.Application"
         private const val ERLANG_APPLICATION = "application"
-        private const val MIX_CONFIG = "Elixir.Mix.Config"
-        private val CONFIG_MODULES = listOf("Elixir.Config", MIX_CONFIG)
+        private val CONFIG_MODULES = listOf("Elixir.Config", CallModule.MIX_CONFIG)
         private const val CONFIG_FUNCTION = "config"
         private const val IMPORT_CONFIG_FUNCTION = "import_config"
 
