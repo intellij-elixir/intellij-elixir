@@ -271,8 +271,11 @@ class ClauseCacheTest : PlatformTestCase() {
     fun testWeighingARecordedValueIsCancelled() =
         assertWeighingCancelled("@codes G.big()\n  def codes, do: @codes")
 
-    /** A function of `erlang`, `lists` or `maps` that isn't one of the natives declines without their clauses read. */
-    fun testTheNativesErlangModulesAreNeverRead() {
+    /**
+     * A native of `erlang` answers without the module's clauses read, and a function of `lists` or `maps` no native
+     * answers asks for its module's clauses.
+     */
+    fun testOnlyAFunctionNoNativeAnswersAsksForItsModulesClauses() {
         val level = legLevel()
         val text = """
             defmodule B do
@@ -313,7 +316,7 @@ class ClauseCacheTest : PlatformTestCase() {
             clauses = ModuleClauses.Lookup { module -> null.also { asked += module } },
         )
 
-        assertEquals(emptyList<String>(), asked.filter { it in setOf("erlang", "lists", "maps") })
+        assertEquals(listOf("lists", "maps"), asked.filter { it in setOf("erlang", "lists", "maps") }.distinct())
     }
 
     /** Weighing `B`'s clauses, whose [body] calls `G.big`, a list that holds itself twice at every depth, is cancelled. */

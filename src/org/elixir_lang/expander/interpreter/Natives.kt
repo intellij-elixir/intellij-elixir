@@ -423,8 +423,11 @@ private val DISPATCHES = mapOf(
 /** The functions a macro body calls that are answered as their clauses would answer, without reading them. */
 internal class Natives(private val evaluation: Evaluation) {
     companion object {
-        /** The Erlang modules whose functions are answered here or not at all: their clauses are never read. */
-        val CLAUSES_UNREAD = setOf("erlang", "lists", "maps", "elixir_quote")
+        /**
+         * The Erlang modules whose functions are answered here where a native answers them, and otherwise run from their
+         * clauses; a function of them with none, such as a BIF, declines as no native.
+         */
+        val ROW_MODULES = setOf("erlang", "lists", "maps", "elixir_quote")
 
         /**
          * The modules whose writers, the functions [ModuleEffects] has a row for, are answered here by that row

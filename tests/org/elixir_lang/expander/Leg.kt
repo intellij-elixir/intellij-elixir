@@ -93,7 +93,10 @@ internal fun appEbins(variable: String): List<File> = appEbins(File(LegManifest.
 internal fun appEbins(lib: File): List<File> = lib.listFiles { app -> app.isDirectory }.orEmpty().map { File(it, "ebin") }
 
 /** The `ebin` of the leg's OTP `stdlib`. */
-internal fun stdlibEbin(): File = appEbins("ERLANG_SDK_HOME").single { it.parentFile.name.startsWith("stdlib-") }
+internal fun stdlibEbin(): File = otpAppEbin("stdlib")
+
+/** The `ebin` of the leg's OTP [app]. */
+internal fun otpAppEbin(app: String): File = appEbins("ERLANG_SDK_HOME").single { it.parentFile.name.startsWith("$app-") }
 
 internal fun legBeam(module: String): File? = legEbins.map { File(it, "$module.beam") }.firstOrNull(File::isFile)
 

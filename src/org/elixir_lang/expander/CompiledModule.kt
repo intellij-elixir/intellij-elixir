@@ -40,6 +40,8 @@ import org.elixir_lang.toOtpErlangList
  * @property deprecations what its `__info__(:deprecated)` lists, as its exports read it
  * @property unread each function of an Erlang module that has no clauses, a stub, one holding a form with no rule or
  *   one whose clauses can't be read, to its kind
+ * @property source the debug info its clauses are read from: [ModuleClauses.Source.DBGI], or
+ *   [ModuleClauses.Source.ERL] for an Erlang module's
  */
 internal data class CompiledModule(
     val module: String,
@@ -47,6 +49,7 @@ internal data class CompiledModule(
     val clauses: Map<MacroNameArity, List<ElixirAst>>,
     val deprecations: Deprecations,
     val unread: Map<NameArity, Kind> = emptyMap(),
+    val source: ModuleClauses.Source = ModuleClauses.Source.DBGI,
 ) {
     companion object {
         /**
@@ -140,7 +143,7 @@ private fun fromAbstractCode(
         }
     }
 
-    return CompiledModule(module, table, bodies, deprecations, unread)
+    return CompiledModule(module, table, bodies, deprecations, unread, ModuleClauses.Source.ERL)
 }
 
 /**

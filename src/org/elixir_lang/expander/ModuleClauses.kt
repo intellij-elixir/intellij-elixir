@@ -29,7 +29,8 @@ internal class ModuleClauses(
     val places: Places,
     val file: VirtualFile?,
 ) {
-    enum class Source { SOURCE, DBGI }
+    /** What the clauses are read from: the source the run compiles, `elixir_erl` debug info, or an Erlang module's abstract code. */
+    enum class Source { SOURCE, DBGI, ERL }
 
     /** The clauses of a module the run doesn't compile; `null` where they can't be read. */
     fun interface Lookup {
@@ -290,7 +291,7 @@ internal class ModuleClauses(
                         clauses.mapIndexed { index, clause -> dbgiClause(clause, CompiledClause(beam, stamp, key, index)) },
                     )
                 }.also { compiled.unread.mapValuesTo(it) { (_, kind) -> Definition(kind, null) } },
-                Source.DBGI,
+                compiled.source,
                 Quotes(),
                 Dispatches(),
                 Places(),

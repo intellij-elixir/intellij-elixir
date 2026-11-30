@@ -985,6 +985,10 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     fun testFilenameJoinOfAPathNotKnownDeclines() =
         assertStopsAtTheBudgetIn(":filename.join([~c\"/lib\" | Process.whereis(:init)])", "filename:unix_pathtype", OS.Linux)
 
+    /** `lists:seq/3` from a start not known gives `lists:seq_loop/4` a count not known, whose recursion stops at the budget. */
+    fun testListsSeqFromAStartNotKnownDeclines() =
+        assertStopsAtTheBudgetIn(":lists.seq(Process.whereis(:init), 10, 1)", "lists:seq_loop")
+
     /**
      * `Code.string_to_quoted/1` of a text that tokenizes declines where `elixir:string_to_quoted/5` keeps the parser's
      * state in the process dictionary, which no native answers: a call.
@@ -3038,6 +3042,14 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             tables = true,
         )
 
+    /** A `lists` function no native answers runs from its clauses, which may call a writer it is given. */
+    fun testADeclinedForGivingAWriterToAListsFunctionRunFromItsClausesMarksTheWholeModule() =
+        assertFile(
+            "defmodule Callee do\n  def w(x, m) do\n    Module.put_attribute(m, :written, x)\n    m\n  end\n  def f(m), do: :lists.foldr(&w/2, m, [:p])\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def, w/2 def]\nmodule Elixir.M stopped `unquote(@other)` []",
+            tables = true,
+        )
+
     /** A raise's argument runs before it, and a `try` can catch the raise. */
     fun testADeclinedForWritingInTheArgumentOfACaughtRaiseMarksWhatItWrites() =
         assertFile(
@@ -3181,11 +3193,27 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             tables = true,
         )
 
-    /** A known divergence: a followed call's arguments aren't read, so Elixir's `:p` is read as `:w`. */
+    /** A known divergence: a call followed into an Elixir callee's clauses has its arguments unread, so Elixir's `:p` is read as `:w`. */
     fun testADeclinedForMissesAWriteInAnArgumentOfAFollowedCall() =
         assertFile(
             "defmodule Callee do\n  def id(x, _m), do: x\n  def f(m), do: id(Module.put_attribute(m, :written, :p), m)\nend\n$GIVEN_TO_CALLEE_F",
             "top expanded\nmodule Elixir.Callee compiled [f/1 def, id/2 def]\nmodule Elixir.M compiled [o/0 def, w/0 def]",
+            tables = true,
+        )
+
+    /** An Erlang callee's clauses are followed with the call's arguments read, so a write in one is marked. */
+    fun testADeclinedForWritingInTheArgumentOfAnErlangCallMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  def f(m), do: :lists.delete(Module.put_attribute(m, :written, :p), [m])\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    /** The same, for an Erlang module no native answers. */
+    fun testADeclinedForWritingInTheArgumentOfAnErlangCallNoNativeAnswersMarksWhatItWrites() =
+        assertFile(
+            "defmodule Callee do\n  def f(m), do: :proplists.delete(Module.put_attribute(m, :written, :p), [m])\nend\n$GIVEN_TO_CALLEE_F",
+            "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
             tables = true,
         )
 
@@ -4309,6 +4337,12 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         /** The first Elixir whose `elixir:string_to_quoted/5` keeps the parser's warnings (`elixir-lang/elixir@85b1ad0764`). */
         val ELIXIR_1_20_0_RC_2: SemVer = SemVer.parseFromText("1.20.0-rc.2")!!
 
+        /**
+         * The leg's `parsetools` `ebin`, which holds `yecc`: the quoter's release, which loads only its own modules, has
+         * none of it, so the preamble adds its path and loads its modules.
+         */
+        val PARSETOOLS_EBIN: String by lazy { FileUtil.toSystemIndependentName(otpAppEbin("parsetools").path) }
+
         /** The process dictionary key under which the preamble lists the Erlang modules it compiles ([compiledErl]). */
         const val COMPILED_ERL = "compiled_erl"
 
@@ -4355,6 +4389,42 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             compileErl(path, "File.rm!($path)") + "\n" +
                 "{:module, _} = :code.load_binary(module, String.to_charlist($path), binary)\n" +
                 "Process.put(:$COMPILED_ERL, [{module, binary} | Process.get(:$COMPILED_ERL, [])])"
+
+        /**
+         * A row of `expo_po_parser:parse/1` of [tokens], expo 1.1.1's `Expo.PO.Tokenizer` output, from the parser `yecc`
+         * builds from `erl_clauses/expo_po_parser.yrl`, its structs the row's, with expo's fields.
+         */
+        fun expoParses(id: String, tokens: String, pins: (Source, ElixirLanguageLevel) -> String? = UNPINNED): Row =
+            macro(
+                id,
+                "defmacro m, do: Macro.escape(:\"Elixir.$ROW.Parser\".parse($tokens))",
+                source = SourceRun.NONE,
+                pins = pins,
+                unordered = true,
+                helper = """
+                defmodule $ROW.Expo.Message.Singular do
+                  defstruct [:msgid, msgstr: [""], msgctxt: nil, comments: [], extracted_comments: [], flags: [], previous_messages: [], references: [], obsolete: false, __meta__: %{}]
+                end
+
+                defmodule $ROW.Expo.Message.Plural do
+                  defstruct [:msgid, :msgid_plural, msgstr: %{}, msgctxt: nil, comments: [], extracted_comments: [], flags: [], previous_messages: [], references: [], obsolete: false, __meta__: %{}]
+                end
+
+                :code.add_patha(String.to_charlist("$PARSETOOLS_EBIN"))
+                for beam <- Path.wildcard("$PARSETOOLS_EBIN/*.beam"), !:code.is_loaded(String.to_atom(Path.basename(beam, ".beam"))) do
+                  {:module, _} = :code.load_abs(String.to_charlist(Path.rootname(beam)))
+                end
+                yrl = Path.join(System.tmp_dir!(), "Elixir.$ROW.Parser.yrl")
+                File.write!(yrl, String.replace(File.read!("$ERL_CLAUSES/expo_po_parser.yrl"), "'Elixir.Expo.", "'Elixir.$ROW.Expo."))
+                {:ok, parser} =
+                  try do
+                    :yecc.file(String.to_charlist(yrl), report: false)
+                  after
+                    File.rm!(yrl)
+                  end
+                erl = List.to_string(parser)
+                """.trimIndent() + "\n" + compiledErl("erl"),
+            )
 
         /** An [erl] row of `erl_clauses/fixture_mc.erl`, whose map comprehensions compile from [OTP_26]. */
         fun erlMc(id: String, expression: String, unordered: Boolean = false, pins: (Source, ElixirLanguageLevel) -> String? = UNPINNED): Row =
@@ -6993,10 +7063,17 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             ),
             erlMc("erl:fixture-map-comprehensions", "$ERL.map_comprehensions(%{1 => 1, 2 => 2, 3 => 3})", unordered = true),
             erlMc("erl:fixture-map-binary-generator-skips", "$ERL.binary_generator_skips(<<8, 2, 1, 8, 1, 0, 8, 2, 1, 8, 3, 0>>)", unordered = true),
+            // A map generator over a term that is neither a map nor an iterator raises `bad_generator`.
+            erlMc("erl:fixture-map-generators", "$ERL.map_generators(:a)"),
+            // A map generator over an iterator declines: no native reads one.
+            erlMc("erl:fixture-map-iterator", "$ERL.map_iterator(%{a: 1})", pins = DECLINED),
             // A map comprehension's template runs its key first, and from OTP 29 its value.
             erlMc("erl:fixture-mc-template-binds", "$ERL.template_binds(1)"),
             erlMc("erl:fixture-mc-template-raises", "$ERL.template_raises()"),
             erlMc("erl:fixture-mc-generator-binds", "$ERL.generator_binds()"),
+            macro("erl:orddict-from-list-empty", "defmacro m, do: :orddict.from_list([])"),
+            macro("erl:orddict-from-list-unsorted", "defmacro m, do: :orddict.from_list(b: 2, a: 1, b: 3, c: 0)"),
+            macro("erl:orddict-from-list-sorted", "defmacro m, do: :orddict.from_list(a: 1, b: 2)"),
             tokenizes4(
                 "erl:tokenize4-identifiers",
                 """
@@ -7054,6 +7131,29 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("erl:string-to-quoted-call", "defmacro m, do: Macro.escape(Code.string_to_quoted(\"foo(1, bar)\"))", pins = DECLINED),
             macro("erl:string-to-quoted-error", "defmacro m, do: Macro.escape(Code.string_to_quoted(\"foo(\"))"),
             macro("erl:string-to-quoted-do", "defmacro m, do: Macro.escape(Code.string_to_quoted(\"if a do\\n  b\\nend\"))", pins = DECLINED),
+            expoParses(
+                "erl:expo-parse-singular",
+                "[{:msgid, 1}, {:str_lines, 1, [\"hello\"]}, {:msgstr, 2}, {:str_lines, 2, [\"hola\"]}, {:\"\$end\", 3}]",
+            ),
+            expoParses(
+                "erl:expo-parse-plural",
+                "[{:msgid, 1}, {:str_lines, 1, [\"one\"]}, {:msgid_plural, 2}, {:str_lines, 2, [\"many\"]}, {:msgstr, 3}, " +
+                    "{:plural_form, 3, 0}, {:str_lines, 3, [\"uno\"]}, {:msgstr, 4}, {:plural_form, 4, 1}, " +
+                    "{:str_lines, 4, [\"muchos\"]}, {:\"\$end\", 5}]",
+            ),
+            expoParses(
+                "erl:expo-parse-context-and-comments",
+                "[{:comment, 1, \"# translator\"}, {:comment, 2, \"#. extracted\"}, {:comment, 3, \"#: lib/a.ex:1\"}, " +
+                    "{:comment, 4, \"#, fuzzy\"}, {:msgctxt, 5}, {:str_lines, 5, [\"ctx\"]}, {:msgid, 6}, " +
+                    "{:str_lines, 6, [\"a\", \"b\"]}, {:msgstr, 8}, {:str_lines, 8, [\"c\"]}, {:\"\$end\", 9}]",
+            ),
+            expoParses(
+                "erl:expo-parse-error",
+                "[{:msgid, 1}, {:str_lines, 1, [\"a\"]}, {:msgid, 2}, {:str_lines, 2, [\"b\"]}, {:\"\$end\", 3}]",
+                // The parser's error message reads `erl_features`' state, `persistent_term:get/2`, a stub; OTP 25 adds
+                // `erl_features` (`erlang/otp@55b51892b9`).
+                pins = { _, level -> OPAQUE.takeIf { level.otp!! >= OTP_25 } },
+            ),
             macro(
                 "pure:type-tests",
                 """
