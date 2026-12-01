@@ -22,6 +22,7 @@ import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module as DefModule
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
@@ -35,6 +36,7 @@ import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.qualifier
 import org.elixir_lang.psi.stub.index.ImplementedProtocolName
+import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
@@ -123,6 +125,19 @@ interface CandidateSource {
         } ?: return
 
         implementationsNamed(protocol.project, name, consumer)
+    }
+
+    /**
+     * Each protocol [defimpl] implements, a `defprotocol` or a protocol's `.beam` module, given to [consumer] until it
+     * returns `false`; `false` where [consumer] stopped: by default, each the aliases in scope at [defimpl] give its
+     * protocol as written.
+     */
+    @RequiresReadLock
+    fun protocols(defimpl: Call, consumer: Processor<in PsiElement>): Boolean {
+        val written = Implementation.protocolModuleName(defimpl) ?: return true
+
+        return ModuleResolver.resolvePreferred(defimpl, written, false)
+            .all { !it.isValidResult || consumer.process(it.element) }
     }
 }
 

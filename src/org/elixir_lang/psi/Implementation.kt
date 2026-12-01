@@ -10,6 +10,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.Module.concat
 import org.elixir_lang.Module.indexName
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -131,12 +133,17 @@ object Implementation {
     @RequiresReadLock
     fun protocolNameElement(call: Call): PsiElement? = call.finalArguments()?.firstOrNull()
 
+    /** The protocols [defimpl] implements, as the source for [Feature.IMPLEMENTATIONS] pairs them. */
+    @RequiresReadLock
+    fun protocols(defimpl: Call): List<PsiElement> =
+        buildList { sourceFor(Feature.IMPLEMENTATIONS).protocols(defimpl) { add(it) } }
+
     /**
-     * The protocols [defimpl] implements: its [expandedProtocolName], else its protocol as written; `false` where
-     * [consumer] stopped.
+     * [protocols] with "Run the expander" on: [defimpl]'s [expandedProtocolName], else its protocol as written; `false`
+     * where [consumer] stopped.
      */
     @RequiresReadLock
-    fun processProtocols(defimpl: Call, consumer: Processor<in PsiElement>): Boolean {
+    internal fun processProtocols(defimpl: Call, consumer: Processor<in PsiElement>): Boolean {
         val protocolName = expandedProtocolName(defimpl) ?: protocolName(defimpl) ?: return true
 
         for (protocol in ModuleResolver.resolvePreferred(defimpl, protocolName, incompleteCode = false, inScope = false)) {

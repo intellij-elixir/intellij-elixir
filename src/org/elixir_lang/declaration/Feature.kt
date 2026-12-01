@@ -17,7 +17,10 @@ enum class Feature {
     STRUCTURE_VIEW,
     HEEX_COMPONENTS,
 
-    /** The `defimpl`s of a protocol, as Go To Implementation and the protocol's gutter icons list them. */
+    /**
+     * The pairing of a `defimpl` and its protocol, both ways: the `defimpl`s that implement a protocol, and the protocol a
+     * `defimpl` implements.
+     */
     IMPLEMENTATIONS;
 
     /** Whether the feature's rule takes a definition that may not be Elixir's; one that states no rule takes none. */

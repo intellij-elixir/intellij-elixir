@@ -1560,10 +1560,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
     }
 
-    /** Whether [Implementation.processProtocols] gives [protocol] for [defimpl]. */
+    /** [Implementation.processProtocols]'s protocols, the one reading of a `defimpl`'s protocol with "Run the expander" on. */
     @RequiresReadLock
-    private fun implements(defimpl: Call, protocol: PsiElement): Boolean =
-        !Implementation.processProtocols(defimpl) { resolved -> resolved != protocol }
+    override fun protocols(defimpl: Call, consumer: Processor<in PsiElement>): Boolean =
+        Implementation.processProtocols(defimpl, consumer)
+
+    /** Whether [protocols] gives [protocol] for [defimpl]. */
+    @RequiresReadLock
+    private fun implements(defimpl: Call, protocol: PsiElement): Boolean = !protocols(defimpl) { it != protocol }
 
     /**
      * [found], an index find of a `.beam`'s definition, at each head the one source its library or SDK attaches writes

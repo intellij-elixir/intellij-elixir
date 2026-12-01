@@ -55,7 +55,7 @@ internal class ModuleAttributeValueHintsProvider : InlayHintsProvider {
         private fun implementationHint(read: Call, implementation: Call): Pair<String, InlayActionData?>? {
             val moduleNames = ImplementationAttributeReference.moduleNames(read, implementation)
             val text = singleModuleText(moduleNames.map { it.name }) ?: return null
-            val actionData = (ImplementationAttributeReference.resolve(implementation, moduleNames).singleOrNull() as? ModuleSymbol)?.let {
+            val actionData = (ImplementationAttributeReference.resolve(read, implementation).singleOrNull() as? ModuleSymbol)?.let {
                 InlayActionData(SymbolPointerInlayActionPayload(it.createPointer()), SymbolNavigationHandler.HANDLER_ID)
             }
 

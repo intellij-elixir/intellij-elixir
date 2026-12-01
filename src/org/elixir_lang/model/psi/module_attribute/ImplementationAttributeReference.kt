@@ -23,7 +23,7 @@ class ImplementationAttributeReference(
     override fun getRangeInElement(): TextRange = rangeInElement
 
     @RequiresReadLock
-    override fun resolveReference(): Collection<Symbol> = resolve(implementation, moduleNames(call, implementation))
+    override fun resolveReference(): Collection<Symbol> = resolve(call, implementation)
 
     companion object {
         private const val FOR = "for"
@@ -47,9 +47,16 @@ class ImplementationAttributeReference(
                 else -> emptyList()
             }
 
-        /** The modules [moduleNames], as a read of `@for` or `@protocol` in [implementation] names them, resolve to. */
+        /**
+         * The modules [usage], `@for` or `@protocol` in [implementation], names: `@for`'s as the aliases in scope give
+         * them, and `@protocol`'s as the protocols [implementation] implements.
+         */
         @RequiresReadLock
-        fun resolve(implementation: Call, moduleNames: Collection<ModuleName>): List<Symbol> =
-            moduleNames.flatMap { module -> ModuleReference.resolve(implementation, module) }.distinct()
+        fun resolve(usage: Call, implementation: Call): List<Symbol> =
+            when (usage.functionName()) {
+                FOR -> moduleNames(usage, implementation).flatMap { ModuleReference.resolve(implementation, it) }.distinct()
+                PROTOCOL -> Implementation.protocols(implementation).mapNotNull { ModuleReference.symbol(it) }.distinct()
+                else -> emptyList()
+            }
     }
 }
