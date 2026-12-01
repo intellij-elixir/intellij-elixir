@@ -132,9 +132,6 @@ class DecodedWordQueryTest : PlatformTestCase() {
         assertEquals(1, occurrences("foo", injections = true).size)
     }
 
-    private fun sigil(body: String, name: String = "H") =
-        "defmodule C do\n  def render(assigns) do\n    ~$name\"\"\"\n    $body\n    \"\"\"\n  end\nend\n"
-
     private fun List<VirtualFile>.among(vararg of: VirtualFile): List<VirtualFile> = filter { it in of }
 
     private fun sigilHosts(atom: String, injections: Boolean): List<VirtualFile> =

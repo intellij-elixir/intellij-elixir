@@ -1,7 +1,5 @@
 package org.elixir_lang.model.psi.words
 
-import com.intellij.openapi.application.runReadActionBlocking
-import com.intellij.util.indexing.FileContentImpl
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
@@ -97,20 +95,11 @@ class SpellingsIndexTest : PlatformTestCase() {
         }
     }
 
-    private fun sigil(body: String, name: String = "H") =
-        "defmodule C do\n  def render(assigns) do\n    ~$name\"\"\"\n    $body\n    \"\"\"\n  end\nend\n"
-
     private fun assertKey(text: String, key: String) {
         val keys = keys(text)
 
         assertTrue("`$key` is not a key of `$text`: $keys", key in keys)
     }
 
-    private fun keys(text: String): Set<String> {
-        myFixture.configureByText("spellings.ex", text)
-
-        return runReadActionBlocking {
-            Spellings.INDEXER.map(FileContentImpl.createByFile(myFixture.file.virtualFile, project)).keys
-        }
-    }
+    private fun keys(text: String): Set<String> = myFixture.indexKeys(Spellings.INDEXER, text)
 }
