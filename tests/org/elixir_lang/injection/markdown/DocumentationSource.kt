@@ -33,6 +33,13 @@ internal fun documentationSource(
         lines.joinToString("") { "$it\n" } +
         " ".repeat(closeIndent) + open.takeLast(3) + "\n\n  def f(x), do: 1\nend\n"
 
+internal fun stringDocumentationSource(content: String): String =
+    "defmodule Doc do\n  @moduledoc \"$content\"\n\n  def f(x), do: 1\nend\n"
+
+/** [stringDocumentationSource] with a charlist, `'...'`, for the string. */
+internal fun charListDocumentationSource(content: String): String =
+    "defmodule Doc do\n  @moduledoc '$content'\n\n  def f(x), do: 1\nend\n"
+
 /** A function `f([parameters])` whose body is a heredoc opened by [open] holding [lines], closed at column [closeIndent]. */
 internal fun functionHeredocSource(open: String, lines: List<String>, closeIndent: Int, parameters: String = ""): String =
     "defmodule T do\n  def f$parameters do\n    $open\"\"\"\n" +

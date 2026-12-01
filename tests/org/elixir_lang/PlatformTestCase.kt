@@ -70,9 +70,15 @@ abstract class PlatformTestCase : LightTestCase() {
      *
      * [org.elixir_lang.errorreport.Logger] puts its own title in the [Throwable] and a PSI excerpt in
      * the log message, so a test asserting on what *the plugin* reported wants [title], while one
-     * asserting on what a platform logger reported wants [message].
+     * asserting on what a platform logger reported wants [message]. [throwableClass] is the logged
+     * [Throwable]'s class name, if one was logged.
      */
-    protected data class LoggedError(val category: String, val message: String, val title: String?)
+    protected data class LoggedError(
+        val category: String,
+        val message: String,
+        val title: String?,
+        val throwableClass: String? = null,
+    )
 
     /**
      * Executes code that may log errors, capturing every one of them.
@@ -100,7 +106,7 @@ abstract class PlatformTestCase : LightTestCase() {
                 details: Array<out String>,
                 t: Throwable?
             ): Set<Action> {
-                captured.add(LoggedError(category.removePrefix("#"), message, t?.message))
+                captured.add(LoggedError(category.removePrefix("#"), message, t?.message, t?.javaClass?.name))
 
                 return if (suppress) Action.NONE else super.processError(category, message, details, t)
             }
