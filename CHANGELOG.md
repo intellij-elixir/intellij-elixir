@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4922](https://github.com/intellij-elixir/intellij-elixir/pull/4922) [@sh41](https://github.com/sh41)
+  - **With "Enable ~H Sigil HEEx language injection" on, Find Usages of an operator, or of a name written with an escape, reads only the `~H`, `~E` and `~L` templates that spell it, where an operator's search read every template and a name's every one holding an escape or a non-ASCII character.** Refs [#4896](https://github.com/intellij-elixir/intellij-elixir/issues/4896).
+
 - [#4886](https://github.com/intellij-elixir/intellij-elixir/pull/4886) [@sh41](https://github.com/sh41)
   - **The Elixir SDK chooser's rows list the Elixir installs found on this machine, and picking one or adding one from disk opens the new SDK's settings over the chooser with its Erlang SDK already chosen where one matches, while a row holding a broken SDK shows Edit SDK... to fix it there.** Refs [#4859](https://github.com/intellij-elixir/intellij-elixir/issues/4859).
 
