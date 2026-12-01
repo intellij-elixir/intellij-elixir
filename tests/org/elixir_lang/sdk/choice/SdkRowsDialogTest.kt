@@ -622,7 +622,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val rows = rows()
         val row = rows.row(alpha)
         rows.projectRow!!.pick(BROKEN)
-        rows.projectRow!!.pick(NONE)
+        rows.projectRow.pick(NONE)
         row.pick(PROJECT_SDK)
 
         rows.clickOk()

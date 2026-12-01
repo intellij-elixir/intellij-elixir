@@ -345,7 +345,7 @@ internal fun stubMiseByFolder(pins: Map<Path, Pins>, delaySeconds: Int = 0) {
     }
     writeMiseStub(
         ls = $$"""sleep $$delaySeconds; echo "$LS"; echo "$PWD" >> '$$miseAnswersLog'""",
-        config = "\"\$CONFIG\"",
+        config = $$"\"$CONFIG\"",
         prelude = listOf("LS='{}'; CONFIG='[]'", $$"""case "$PWD" in""", cases, "esac"),
     )
 }
