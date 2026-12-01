@@ -8621,7 +8621,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro(
                 "native:bsl-between-limits",
                 "defmacro m, do: :erlang.bsl(1, 5_000_000) > 0",
-                pins = { _, level -> OPAQUE.takeUnless { INTEGERS_UP_TO_4_MBIT.isSufficient(level) } },
+                pins = DECLINED_BEFORE_4_MBIT,
             ),
             macro("native:binary-part", """defmacro m, do: [:erlang.binary_part("abc", 3, -2), :erlang.binary_part("abc", 0, 0)]"""),
             macro("native:binary-part-badarg", """defmacro m, do: :erlang.binary_part("abc", 1, 3)"""),
@@ -10403,7 +10403,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   :ok
                 end
                 """,
-                pins = { _, level -> OPAQUE.takeUnless { INTEGERS_UP_TO_4_MBIT.isSufficient(level) } },
+                pins = DECLINED_BEFORE_4_MBIT,
             ),
             // Every segment's value is evaluated before any is written.
             macro(
