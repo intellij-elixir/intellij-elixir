@@ -4903,7 +4903,7 @@ To configure the Elixir Facet SDK
 
 ##### Configure from a tool manager (mise)
 
-If you use [mise](https://mise.jdx.dev/) to manage your Elixir versions, the plugin can set up the SDK for you.  Choose mise as the tool manager for this project under Preferences > Languages & Frameworks > Elixir > Tool Managers: a project uses one tool manager or none, and none until you choose.  When mise has an Elixir installed for your project, a **Configure from mise** button appears:
+If you use [mise](https://mise.jdx.dev/) to manage your Elixir versions, the plugin can set up the SDK for you.  Choose mise as the tool manager for this project under Preferences > Languages & Frameworks > Elixir > Tool Managers: a project uses one tool manager or none, and none until you choose.  In a project you have not trusted, the plugin runs no tool manager.  When mise has an Elixir installed for your project, a **Configure from mise** button appears:
 
 * in the banner at the top of the editor when you open an Elixir file that doesn't have an SDK yet, and
 * next to the module's SDK combo box in Preferences > Languages & Frameworks > Elixir.

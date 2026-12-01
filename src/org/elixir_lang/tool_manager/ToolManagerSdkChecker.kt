@@ -134,10 +134,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
      * Must NOT be called on the EDT or under a read lock - tool managers may spawn subprocesses.
      */
     fun resolveVersions(contentRoots: List<Path>): Map<Path, ToolManagerResult?> =
-        resolveFirst(listOfNotNull(chosenToolManager), contentRoots)
-
-    /** The registered tool manager the project chose, if any. */
-    val chosenToolManager: ElixirToolManager? get() = ToolManagerSettings.getInstance(project).chosen
+        resolveFirst({ listOfNotNull(ToolManagerUse.of(project).chosen) }, contentRoots)
 
     /**
      * Resolves symlinks in the module SDK homes and the install paths the results name: an SDK home picked through a
@@ -465,13 +462,14 @@ internal val Module.toolManagerFolder: Path?
     @RequiresReadLock get() = ModuleRootManager.getInstance(this).contentRoots.firstOrNull()?.toNioPathOrNull()
 
 /**
- * The first non-null answer of [toolManagers], in their order, for each of [contentRoots].
+ * The first non-null answer of the tool managers [toolManagers] gives, in their order, for each of [contentRoots].
+ * [toolManagers] is asked before each root, so a project untrusted partway runs no tool manager for the roots left.
  *
  * Must NOT be called on the EDT or under a read lock - tool managers may spawn subprocesses.
  */
-internal fun resolveFirst(toolManagers: List<ElixirToolManager>, contentRoots: List<Path>): Map<Path, ToolManagerResult?> =
+internal fun resolveFirst(toolManagers: () -> List<ElixirToolManager>, contentRoots: List<Path>): Map<Path, ToolManagerResult?> =
     contentRoots.associateWith { contentRoot ->
-        toolManagers.firstNotNullOfOrNull { manager ->
+        toolManagers().firstNotNullOfOrNull { manager ->
             LOG.trace("resolveVersions: trying '${manager.name}' for $contentRoot")
             manager.resolveVersions(contentRoot).also { result ->
                 LOG.trace("resolveVersions: '${manager.name}' returned $result for $contentRoot")

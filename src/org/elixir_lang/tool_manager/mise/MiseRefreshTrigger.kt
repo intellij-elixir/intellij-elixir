@@ -5,6 +5,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -62,7 +63,33 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         project: Project,
         contentRoots: List<Path>,
         results: Map<Path, ToolManagerResult?>,
+        cycle: CheckedDisposable,
         onChangeDetected: () -> Unit,
+    ): Disposable = install(
+        project,
+        contentRoots,
+        results,
+        cycle,
+        onChangeDetected,
+        Mise::configFiles,
+        Mise::stateDir,
+        Mise::resolveVersions,
+    )
+
+    /**
+     * [install], with [configFiles], [stateDir] and [resolveVersions] standing in for mise's `config ls`, `doctor` and
+     * `ls`.
+     */
+    @VisibleForTesting
+    internal fun install(
+        project: Project,
+        contentRoots: List<Path>,
+        results: Map<Path, ToolManagerResult?>,
+        cycle: CheckedDisposable,
+        onChangeDetected: () -> Unit,
+        configFiles: (Path) -> List<Path>?,
+        stateDir: (Path) -> Path?,
+        resolveVersions: (Path) -> MiseResult?,
     ): Disposable {
         val lifetime = Disposer.newCheckedDisposable("MiseRefreshTrigger")
 
@@ -79,9 +106,9 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         poll.follow(
             pending.takeIf { it.isNotEmpty() }?.let {
                 MiseInstallPoll.Pending(
-                    check = { checkPending(it) },
+                    check = { checkPending(it, cycle, resolveVersions) },
                     onInstalled = onChangeDetected,
-                    owner = lifetime,
+                    owner = cycle,
                     installPaths = pendingPaths,
                 )
             }
@@ -94,7 +121,8 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         // Normalise to forward slashes so strings match VFileEvent.path values.
         val exactPaths: Set<String> = contentRoots
             .flatMap { root ->
-                Mise.configFiles(root)
+                if (cycle.isDisposed) return lifetime.also(Disposer::dispose)
+                configFiles(root)
                     ?.map { FileUtil.toSystemIndependentName(it.toString()) }
                     ?.also { LOG.trace("install: $root -> ${it.size} config file(s)") }
                     ?: emptyList()
@@ -106,8 +134,9 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         // --- 3. Discover the mise trusted-configs directory ---
         // Watching this directory lets us detect when the user runs `mise trust`, which writes a
         // file here but does not touch any of the watched config files themselves.
+        if (cycle.isDisposed) return lifetime.also(Disposer::dispose)
         val trustedConfigsDirString: String = contentRoots.firstOrNull()
-            ?.let { Mise.stateDir(it) }
+            ?.let { stateDir(it) }
             ?.resolve("trusted-configs")
             ?.let { FileUtil.toSystemIndependentName(it.toString()) }
             ?.also { LOG.debug("install: also watching trusted-configs dir: $it") }
@@ -195,10 +224,19 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         return lifetime
     }
 
-    /** Blocks on `mise ls` once per root, so it runs only inside the poll, off every lock. */
-    private fun checkPending(pending: List<InstallWatch>): MiseInstallPoll.Check {
+    /**
+     * Blocks on `mise ls` once per root, so it runs only inside the poll, off every lock. Once [cycle] ends, it asks
+     * about no further root.
+     */
+    @VisibleForTesting
+    internal fun checkPending(
+        pending: List<InstallWatch>,
+        cycle: CheckedDisposable,
+        resolveVersions: (Path) -> MiseResult?,
+    ): MiseInstallPoll.Check {
         val checks = pending.groupBy({ it.root }, { it.tool }).map { (root, tools) ->
-            checkOf(Mise.resolveVersions(root), tools.toSet())
+            if (cycle.isDisposed) return MiseInstallPoll.Check.NOT_YET
+            checkOf(resolveVersions(root), tools.toSet())
         }
         return when {
             MiseInstallPoll.Check.INSTALLED in checks -> MiseInstallPoll.Check.INSTALLED

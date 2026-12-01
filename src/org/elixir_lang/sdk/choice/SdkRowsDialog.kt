@@ -51,6 +51,7 @@ import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerPins
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.agreedPins
 import org.elixir_lang.tool_manager.providesEnvironment
@@ -440,7 +441,7 @@ class SdkRowsDialog(
         row.check?.cancel()
         row.check = scope.launch {
             val (answer, pins, plan) = withContext(Dispatchers.IO) {
-                val answer = resolveFirst(BuiltInToolManagers.getInstance().all, listOf(folder))[folder]
+                val answer = resolveFirst({ ToolManagerUse.of(project).pinReaders }, listOf(folder))[folder]
                 val pins = (answer as? ToolManagerResult.Success)?.versions
                 Triple(answer, pins, pins?.elixir?.takeIf { it.installed }?.let { ToolManagerPins.plan(it.installPath, listOf(pins)) })
             }

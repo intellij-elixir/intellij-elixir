@@ -50,6 +50,12 @@ internal class ToolManagerConfigurable(private val project: Project) : Configura
                 row {
                     comment("Saved for you in this project, not shared with others who open it.")
                 }
+                if (ToolManagerUse.of(project) is ToolManagerUse.Untrusted) {
+                    row {
+                        val names = managers.joinToString(" or ") { it.displayName }
+                        label("This project isn't trusted, so $names won't run until you trust it.")
+                    }
+                }
                 buttonsGroup("Tool manager for this project:") {
                     row { none = radioButton("None").applyToComponent { addItemListener(touch) }.component }
                     for (manager in managers) {

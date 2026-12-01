@@ -2,6 +2,7 @@ package org.elixir_lang.tool_manager
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.CheckedDisposable
 import java.nio.file.Path
 
 /**
@@ -35,6 +36,9 @@ fun interface ToolManagerRefreshTrigger {
      * @param project          The project this trigger belongs to.
      * @param contentRoots     Content roots that were most recently scanned.
      * @param results          What that scan found for each of [contentRoots].
+     * @param cycle            Ends when the next scan cycle begins, when the settings or the project's trust
+     *                         change, or when the project closes. Once it has, the trigger starts no further
+     *                         process.
      * @param onChangeDetected Called (on any thread) when a re-scan should be triggered.
      *                         Implementations must call this at most once per logical change event;
      *                         the scan service debounces multiple rapid calls automatically.
@@ -45,6 +49,7 @@ fun interface ToolManagerRefreshTrigger {
         project: Project,
         contentRoots: List<Path>,
         results: Map<Path, ToolManagerResult?>,
+        cycle: CheckedDisposable,
         onChangeDetected: () -> Unit,
     ): Disposable
 }

@@ -4,6 +4,8 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.keepToolManagerSettings
+import org.elixir_lang.trust.untrustUntil
+import org.elixir_lang.trust.untrusted
 import java.nio.file.Path
 import java.nio.file.Paths
 
@@ -37,6 +39,39 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         assertEquals(emptyList<Path>(), b.asked)
         assertTrue(contentRoot in a.asked)
         assertEquals(emptyList<ModuleSdkIssue>(), issues)
+    }
+
+    fun testAnUntrustedProjectIsNotScanned() {
+        val a = FakeToolManager("a").install(testRootDisposable)
+        a.pins("/a/installs/elixir/1.18.4", null)
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(a.name, environment = false))
+
+        val results = untrusted(project) { checker.resolveVersions(listOf(Paths.get("/project"))) }
+
+        assertEquals(emptyList<Path>(), a.asked)
+        assertEquals(listOf(null), results.values.toList())
+    }
+
+    fun testUntrustingTheProjectDuringAScanAsksNothingAboutTheNextRoot() {
+        val a = FakeToolManager("a").install(testRootDisposable)
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(a.name, environment = false))
+        val first = Paths.get("/first")
+        a.answer = { root -> null.also { if (root == first) untrustUntil(project, testRootDisposable) } }
+
+        checker.resolveVersions(listOf(first, Paths.get("/second")))
+
+        assertEquals(listOf(first), a.asked)
+    }
+
+    fun testNothingIsConfiguredBeforeAChoice() {
+        val a = FakeToolManager("a").install(testRootDisposable)
+        a.pins("/a/installs/elixir/1.18.4", null)
+        ToolManagerSettings.getInstance(project).loadState(ToolManagerSettingsState())
+
+        val results = checker.resolveVersions(listOf(Paths.get("/project")))
+
+        assertEquals(emptyList<Path>(), a.asked)
+        assertEquals(listOf(null), results.values.toList())
     }
 
     // -------------------------------------------------------------------------

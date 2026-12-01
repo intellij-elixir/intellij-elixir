@@ -37,12 +37,12 @@ import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
-import org.elixir_lang.tool_manager.BuiltInToolManagers
 import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.PinsModel
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerPins
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.util.ElixirAppCoroutineService
 import java.awt.Component
@@ -156,8 +156,8 @@ private fun invokeLaterAtModalityOf(component: Component, expired: () -> Boolean
 /**
  * What the chooser shows and has picked: every Elixir SDK in the table that runs in [target]'s environment, by name,
  * paired as in [model]. Nothing is picked until the user picks. [folders] are where the modules are, or go, which
- * [toolManagers] are asked about. [hostCommits] when whoever shows the chooser writes its pick at OK, so the opt-ins can
- * be written with it.
+ * the project's [ToolManagerUse.pinReaders] are asked about. [hostCommits] when whoever shows the chooser writes its pick
+ * at OK, so the opt-ins can be written with it.
  */
 @Suppress("UnstableApiUsage") // EelDescriptor is the platform's only name for an environment.
 class SdkChoiceState @RequiresEdt constructor(
@@ -167,7 +167,6 @@ class SdkChoiceState @RequiresEdt constructor(
     val hostCommits: Boolean,
 ) : Disposable {
     private val model = ProjectSdksModel()
-    private val toolManagers = BuiltInToolManagers.getInstance().all
     private val scope = service<ElixirAppCoroutineService>().supervisedChildScope(javaClass.simpleName)
     private var checking: Job? = null
 
@@ -336,9 +335,9 @@ class SdkChoiceState @RequiresEdt constructor(
     }
 
     /**
-     * Asks every tool manager, enabled or not, about [folders] off the EDT once [after] has passed, and hands [onAnswer]
-     * its answer on the EDT at [component]'s modality. A check still running is dropped, and so is one running when this
-     * state goes.
+     * Asks the project's [ToolManagerUse.pinReaders] about [folders] off the EDT once [after] has passed, and hands
+     * [onAnswer] its answer on the EDT at [component]'s modality. A check still running is dropped, and so is one running
+     * when this state goes.
      */
     @RequiresEdt
     fun check(component: Component, after: Duration = Duration.ZERO, onAnswer: (ToolManagerCheck?) -> Unit) {
@@ -346,7 +345,7 @@ class SdkChoiceState @RequiresEdt constructor(
         val folders = folders
         checking = scope.launch {
             delay(after)
-            val answer = withContext(Dispatchers.IO) { ToolManagerCheck.of(toolManagers, folders) }
+            val answer = withContext(Dispatchers.IO) { ToolManagerCheck.of({ ToolManagerUse.of(project).pinReaders }, folders) }
             val modality = modalityOf(component)
             withContext(Dispatchers.UI + modality.asContextElement()) {
                 offer = answer as? ToolManagerCheck.Offer

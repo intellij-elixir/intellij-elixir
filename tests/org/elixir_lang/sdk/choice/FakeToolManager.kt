@@ -3,26 +3,33 @@ package org.elixir_lang.sdk.choice
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.replaceService
 import com.intellij.util.ui.EDT
 import junit.framework.TestCase.assertEquals
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
+import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.BuiltInToolManagers
 import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerEnvironments
+import org.elixir_lang.tool_manager.ToolManagerRefreshTrigger
 import org.elixir_lang.tool_manager.ToolManagerResult
+import org.elixir_lang.tool_manager.ToolManagerScanListener
+import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.tool_manager.mise.MiseToolManager
 import org.elixir_lang.tool_manager.versions
 import java.nio.file.Path
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A tool manager whose answer per folder is [answer], recording what it was asked and where from. */
 internal class FakeToolManager(
@@ -47,6 +54,19 @@ internal class FakeToolManager(
         }
         synchronized(asked) { asked.add(contentRoot) }
         return answer(contentRoot)
+    }
+
+    /** Its refresh trigger's installs and disposals, as [INSTALL] and [DISPOSE], in order. */
+    val triggers: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    /** The cycle its refresh trigger was last installed in. */
+    @Volatile
+    var cycle: CheckedDisposable? = null
+
+    override fun createRefreshTrigger(): ToolManagerRefreshTrigger = ToolManagerRefreshTrigger { _, _, _, cycle, _ ->
+        this.cycle = cycle
+        triggers.add(INSTALL)
+        Disposable { triggers.add(DISPOSE) }
     }
 
     /** Answers that this manager pins the Elixir at [elixirHome], and the Erlang at [erlangHome] unless it is null, in every folder. */
@@ -109,6 +129,10 @@ internal class FakeToolManager(
 private val FOUND: String = Path.of(System.getProperty("java.home"), "bin", "java").toString()
 private const val MISSING = "elixir-plugin-test-tool-manager-on-no-path"
 
+/** What [FakeToolManager.triggers] records. */
+internal const val INSTALL = "install"
+internal const val DISPOSE = "dispose"
+
 /** The chooser's texts for the pins [FakeToolManager.pins] answers. */
 internal const val OFFER = "Use mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4"
 internal const val FOLDER_OFFER = "Use mise's Elixir 1.17.3-otp-27 and Erlang 27.3.4"
@@ -133,6 +157,23 @@ internal fun keepToolManagerSettings(project: Project, disposable: Disposable): 
     val saved = settings.state.copy()
     Disposer.register(disposable) { settings.loadState(saved) }
     return saved
+}
+
+/**
+ * Starts [project]'s scan service and answers a function, usable until [disposable] goes, that runs an action and waits
+ * for the scan after it.
+ */
+internal fun scanAfter(project: Project, disposable: Disposable): (action: () -> Unit) -> Unit {
+    val scans = AtomicInteger()
+    project.messageBus.connect(disposable)
+        .subscribe(ToolManagerSdkCheckerService.SCAN_TOPIC, ToolManagerScanListener { scans.incrementAndGet() })
+    // Tests run no startup activity, which is what starts the service.
+    ToolManagerSdkCheckerService.getInstance(project)
+    return { action ->
+        val before = scans.get()
+        action()
+        SdkFixtures.waitUntil("a scan") { scans.get() > before }
+    }
 }
 
 /** The variables a test's tool manager environment sets, and the line `env` prints for them. */

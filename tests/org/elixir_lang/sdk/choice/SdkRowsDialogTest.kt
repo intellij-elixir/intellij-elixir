@@ -52,6 +52,7 @@ import org.elixir_lang.tool_manager.mise.MiseToolManager
 import org.elixir_lang.tool_manager.pairedElixir
 import org.elixir_lang.tool_manager.registeredErlang
 import org.elixir_lang.tool_manager.twoSdksOnTheInstall
+import org.elixir_lang.trust.untrusted
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -657,6 +658,20 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         assertEquals(ENTRY, row.shown)
         assertEquals(before, tableNames)
+    }
+
+    fun testAnUntrustedProjectOffersNoPins() {
+        val alpha = inheriting("alpha")
+        folder(alpha)
+        toolManager.pinsTheOffer()
+
+        untrusted(project) {
+            val rows = rows()
+            dispatchForAWhile()
+
+            assertFalse("the mise entry is listed", ENTRY in rows.row(alpha).listed)
+        }
+        assertEquals(emptyList<Path>(), toolManager.asked)
     }
 
     fun testARowWithNoFolderLeavesTheProjectSdkRowTheOtherRowsPins() {

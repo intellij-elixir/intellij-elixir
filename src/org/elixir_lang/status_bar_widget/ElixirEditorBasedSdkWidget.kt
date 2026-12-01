@@ -636,7 +636,7 @@ class ElixirEditorBasedSdkWidget(
                 SdkStatus.Configured(elixirSdk, erlangSdk, elixirVersion)
         }
 
-        val issueKey = computeIssueKey(sdkStatus)
+        val issueKey = computeIssueKey(sdkStatus, toolManagerErrors)
 
         // No issue - expire any active notification and reset
         if (issueKey == null) {
@@ -766,8 +766,12 @@ class ElixirEditorBasedSdkWidget(
         }
     }
 
-    private fun computeIssueKey(status: SdkStatus): String? {
-        return when (status) {
+    /**
+     * What the notice is about, or null for no notice. [toolManagerErrors] are part of it, since the notice shows them,
+     * and trusting the project can bring them without changing [status].
+     */
+    private fun computeIssueKey(status: SdkStatus, toolManagerErrors: List<ToolManagerResult.Error>): String? {
+        val statusKey = when (status) {
             is SdkStatus.Configured -> null
             is SdkStatus.NotConfigured -> "not-configured"
             is SdkStatus.NotConfiguredToolManagerAvailable ->
@@ -788,7 +792,8 @@ class ElixirEditorBasedSdkWidget(
                     .sorted()
                     .joinToString(",")
             }"
-        }
+        } ?: return null
+        return "$statusKey|$toolManagerErrors"
     }
 
     private data class NotificationContent(val title: String, val message: String, val type: NotificationType)

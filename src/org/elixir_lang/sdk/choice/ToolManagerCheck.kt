@@ -10,7 +10,7 @@ import org.elixir_lang.tool_manager.resolveFirst
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** What the tool managers, enabled or not, answer for the chooser's folders. */
+/** What the tool managers asked for pins answer for the chooser's folders. */
 sealed interface ToolManagerCheck {
     /** Every folder has these pins of [manager]'s, and an Elixir SDK can be made from them. */
     data class Offer(val manager: ElixirToolManager, val versions: ToolManagerVersions) : ToolManagerCheck {
@@ -22,14 +22,17 @@ sealed interface ToolManagerCheck {
     data class Error(val description: String) : ToolManagerCheck
 
     companion object {
-        /** Asks [toolManagers] about the nearest existing folder of each of [folders]; null when there is nothing to offer. */
+        /**
+         * Asks the tool managers [toolManagers] gives, before each folder, about the nearest existing folder of each of
+         * [folders]; null when there is nothing to offer.
+         */
         @RequiresBackgroundThread
-        fun of(toolManagers: List<ElixirToolManager>, folders: List<Path>): ToolManagerCheck? {
+        fun of(toolManagers: () -> List<ElixirToolManager>, folders: List<Path>): ToolManagerCheck? {
             val results = resolveFirst(toolManagers, folders.mapNotNull(::nearestExisting).distinct()).values
             results.firstNotNullOfOrNull { it as? ToolManagerResult.Error }?.let { return Error(it.description) }
             val pins = results.map { (it as? ToolManagerResult.Success)?.versions }
             val first = agreedPins(pins)?.takeIf { it.isConfigurable } ?: return null
-            return Offer(toolManagers.single { it.name == first.toolManagerName }, first)
+            return toolManagers().singleOrNull { it.name == first.toolManagerName }?.let { Offer(it, first) }
         }
 
         /** A new project's folder does not exist yet; the one it goes in decides its pins. */

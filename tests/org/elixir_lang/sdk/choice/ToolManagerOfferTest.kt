@@ -5,15 +5,18 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.tool_manager.ToolEntry
+import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerSettings
+import org.elixir_lang.trust.untrustUntil
+import org.elixir_lang.trust.untrusted
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.swing.JPanel
 
-/** What the chooser hears from the tool managers about its folders while none of them is enabled. */
+/** What the chooser hears from the tool managers about its folders: before a choice, each; once chosen, that one. */
 class ToolManagerOfferTest : HeavyTestCase() {
     private val fake = FakeToolManager("fake")
     private val elixir = ToolEntry("1.20.4-otp-29", "/mise/installs/elixir/1.20.4-otp-29", true)
@@ -35,6 +38,23 @@ class ToolManagerOfferTest : HeavyTestCase() {
         fake.assertNeverOnTheEdtOrUnderAReadLock()
     }
 
+    fun testAnUntrustedProjectAsksNoToolManager() {
+        fake.answer = { fake.success(elixir, erlang) }
+
+        assertNull(untrusted(project) { check(folder("a")) })
+        assertEquals(emptyList<Path>(), fake.asked)
+    }
+
+    fun testOnceChosenTheOtherToolManagerIsNotAsked() {
+        val other = FakeToolManager("other")
+        FakeToolManager.install(testRootDisposable, other, fake)
+        fake.answer = { fake.success(elixir, erlang) }
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(fake.name, environment = false))
+
+        assertTrue(check(folder("a")) is ToolManagerCheck.Offer)
+        assertEquals(emptyList<Path>(), other.asked)
+    }
+
     fun testAnUntrustedConfigIsReported() {
         fake.answer = { ToolManagerResult.Error(fake.name, "<b>untrusted</b>") }
 
@@ -53,6 +73,15 @@ class ToolManagerOfferTest : HeavyTestCase() {
         check(folder("a"), folder("b"))
 
         assertEquals(listOf(folder("a"), folder("b")), fake.asked)
+    }
+
+    fun testUntrustingTheProjectDuringTheCheckAsksNothingAboutTheNextFolder() {
+        val first = folder("a")
+        fake.answer = { folder -> fake.success(elixir, erlang).also { if (folder == first) untrustUntil(project, testRootDisposable) } }
+
+        check(first, folder("b"))
+
+        assertEquals(listOf(first), fake.asked)
     }
 
     fun testPinsDifferingBetweenFoldersOfferNothing() {
