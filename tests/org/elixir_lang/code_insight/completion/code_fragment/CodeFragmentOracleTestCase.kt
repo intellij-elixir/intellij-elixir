@@ -9,7 +9,7 @@ import com.intellij.codeInsight.lookup.impl.LookupImpl
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.util.registry.Registry
-import com.intellij.openapi.util.text.StringUtil
+import com.intellij.platform.testFramework.core.FileComparisonFailedError
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.LightProjectDescriptor
@@ -95,7 +95,7 @@ abstract class CodeFragmentOracleTestCase internal constructor(
             Slice.Parses -> assertParses()
             Slice.Decodes -> assertDecodes()
             Slice.Rows -> assertRows()
-            is Slice.Row -> assertRow(slice.key, slice.expected)
+            is Slice.Row -> assertRow(slice)
             Slice.Whole -> assertWhole()
         }
     }
@@ -127,14 +127,11 @@ abstract class CodeFragmentOracleTestCase internal constructor(
     private fun assertRows() {
         val keys = CASES.flatMap { case -> asked.getValue(case.name).points.map { key(case, it.n) } + errorsKey(case) }
 
-        assertEquals(
-            "$GOLDEN's rows, by key. Review them, then regenerate with $REGENERATE",
-            committed().split('\n').joinToString("\n") { it.substringBefore('\t') },
-            keys.joinToString("") { "$it\n" },
-        )
+        CommittedGolden.assertKeysMatch(GOLDEN, keys, REGENERATE)
     }
 
-    private fun assertRow(key: String, expected: String) {
+    private fun assertRow(slice: Slice.Row) {
+        val key = slice.name
         val case = CASES.find { it.name == key.substringBefore('@') }
         val actual = when {
             case == null -> "(no case)"
@@ -142,8 +139,12 @@ abstract class CodeFragmentOracleTestCase internal constructor(
             else -> answers(case).getOrNull(key.substringAfter('@').toInt())?.let { row(case, it) } ?: "(no point)"
         }
 
-        if (actual != expected) differing += expected to actual
-        assertEquals("$GOLDEN differs at this row. Review it, then regenerate with $REGENERATE", expected, actual)
+        try {
+            CommittedGolden.assertRowsMatch(GOLDEN, slice.index, "$actual\n", REGENERATE, summarize = false)
+        } catch (error: FileComparisonFailedError) {
+            differing += slice.expected to actual
+            throw error
+        }
     }
 
     /** The shard's differing rows as one diff in the CI step summary, as a whole-golden comparison appends its own. */
@@ -282,7 +283,8 @@ abstract class CodeFragmentOracleTestCase internal constructor(
 
         object Rows : Slice("$GOLDEN has a row for each point")
 
-        class Row(val key: String, val expected: String) : Slice(key)
+        /** The golden's 0-based row [index], committed as [expected], named by its key. */
+        class Row(val index: Int, val expected: String) : Slice(CommittedGolden.key(expected))
 
         object Whole : Slice(GOLDEN)
     }
@@ -327,20 +329,16 @@ abstract class CodeFragmentOracleTestCase internal constructor(
 
         private fun errorsKey(case: Case): String = "${case.name}@errors"
 
-        private fun committed(): String = StringUtil.convertLineSeparators(File(GOLDEN).readText())
-
-        /** Each committed row's shard, key and row: a contiguous run of the points, and a case's errors with its last. */
-        private val SHARDED: List<Triple<Int, String, String>> by lazy {
-            val rows = committed().split('\n').filter(String::isNotEmpty)
-            val points = rows.count { !it.substringBefore('\t').endsWith("@errors") }
+        /** Each shard's committed rows: a contiguous run of the points, and a case's errors with its last. */
+        private val SHARDED: Map<Int, List<Slice.Row>> by lazy {
+            val slices = CommittedGolden.rows(GOLDEN).mapIndexed(Slice::Row)
+            val points = slices.count { !it.name.endsWith("@errors") }
             var point = 0
             var shard = 0
 
-            rows.map { row ->
-                val key = row.substringBefore('\t')
-
-                if (!key.endsWith("@errors")) shard = point++ * SHARDS / points
-                Triple(shard, key, row)
+            slices.groupBy { slice ->
+                if (!slice.name.endsWith("@errors")) shard = point++ * SHARDS / points
+                shard
             }
         }
 
@@ -367,7 +365,7 @@ abstract class CodeFragmentOracleTestCase internal constructor(
             val slices = try {
                 when {
                     !baseline -> listOf(Slice.Nothing("off the baseline leg"))
-                    OVERWRITE_TESTDATA || !File(GOLDEN).isFile ->
+                    !CommittedGolden.checkedByRow(GOLDEN) ->
                         if (shard == 0) {
                             listOf(Slice.Parses, Slice.Decodes, Slice.Whole)
                         } else {
@@ -375,7 +373,7 @@ abstract class CodeFragmentOracleTestCase internal constructor(
                         }
                     else -> buildList {
                         if (shard == 0) addAll(listOf(Slice.Parses, Slice.Decodes, Slice.Rows))
-                        SHARDED.filter { it.first == shard }.mapTo(this) { (_, key, row) -> Slice.Row(key, row) }
+                        addAll(SHARDED[shard].orEmpty())
                     }
                 }
             } catch (e: AssertionError) {

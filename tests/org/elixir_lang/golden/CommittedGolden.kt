@@ -1,8 +1,11 @@
 package org.elixir_lang.golden
 
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.platform.testFramework.core.FileComparisonFailedError
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.util.diff.Diff
+import org.junit.Assert
+import java.io.File
 import java.io.FileOutputStream
 
 /**
@@ -32,6 +35,67 @@ object CommittedGolden {
             throw error
         }
     }
+
+    /**
+     * Whether the golden at [path] is checked by row, each test its share, rather than whole by one test, which also
+     * writes it: it is committed and not being regenerated.
+     */
+    fun checkedByRow(path: String): Boolean = !UsefulTestCase.OVERWRITE_TESTDATA && File(path).isFile
+
+    /**
+     * [assertMatches] for one test's share of a golden that several tests compare: [actual] is the rows from the 0-based
+     * row [start] on, each ending in a newline. A difference fails against the whole file with those rows replaced, so
+     * the failure names the file and accepting it writes the file whole. The step summary is left to the caller unless
+     * [summarize].
+     */
+    fun assertRowsMatch(path: String, start: Int, actual: String, regenerate: String, summarize: Boolean = true) {
+        val committed = committed(path)
+        val from = rowOffset(committed, start)
+        val to = rowOffset(committed, start + StringUtil.countNewLines(actual))
+
+        if (committed.substring(from, to) == actual) return
+
+        val replaced = committed.replaceRange(from, to, actual)
+        val error = FileComparisonFailedError(
+            "$path differs from row ${start + 1}. Review each moved line, then regenerate with $regenerate",
+            committed,
+            replaced,
+            path,
+        )
+
+        if (summarize) {
+            appendToStepSummary("`$path` differs from row ${start + 1}", path, committed, path, replaced, regenerate)
+                ?.let(error::addSuppressed)
+        }
+
+        throw error
+    }
+
+    /**
+     * The golden at [path] has one row for each of [keys], in order, each keyed by [key], and ends in a newline.
+     */
+    fun assertKeysMatch(path: String, keys: List<String>, regenerate: String) {
+        Assert.assertEquals(
+            "$path does not have one row for each key, in order. Regenerate with $regenerate",
+            committed(path).split('\n').joinToString("\n") { key(it) },
+            keys.joinToString("") { "$it\n" },
+        )
+    }
+
+    /** [row]'s key: its text up to its first tab. */
+    fun key(row: String): String = row.substringBefore('\t')
+
+    /** The rows of the golden at [path], without their newlines, each at the 0-based row [assertRowsMatch] counts. */
+    fun rows(path: String): List<String> = rowsOf(committed(path))
+
+    /** [text]'s rows, without their newlines. */
+    fun rowsOf(text: String): List<String> = text.removeSuffix("\n").split('\n')
+
+    private fun committed(path: String): String = StringUtil.convertLineSeparators(File(path).readText())
+
+    /** The offset in [text] where its 0-based row [row] starts, or its end when it has fewer rows. */
+    private fun rowOffset(text: String, row: Int): Int =
+        StringUtil.lineColToOffset(text, row, 0).let { if (it < 0) text.length else it }
 
     /**
      * Appends the diff from [expected], labelled [expectedPath], to [actual], labelled [path], to the step summary if
@@ -68,9 +132,11 @@ object CommittedGolden {
         val removed = changes.sumOf { it.deleted }
         val added = changes.sumOf { it.inserted }
         val hunks = changes.flatMap { change ->
-            listOf("@@ -${range(change.line0, change.deleted)} +${range(change.line1, change.inserted)} @@") +
-                before.slice(change.line0 until change.line0 + change.deleted).map { "-$it" } +
-                after.slice(change.line1 until change.line1 + change.inserted).map { "+$it" }
+            buildList {
+                add("@@ -${range(change.line0, change.deleted)} +${range(change.line1, change.inserted)} @@")
+                before.slice(change.line0 until change.line0 + change.deleted).mapTo(this) { "-$it" }
+                after.slice(change.line1 until change.line1 + change.inserted).mapTo(this) { "+$it" }
+            }
         }
 
         return buildString {
