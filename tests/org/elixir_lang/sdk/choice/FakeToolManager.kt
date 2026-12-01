@@ -32,6 +32,12 @@ internal class FakeToolManager(
 
     @Volatile
     var answer: (Path) -> ToolManagerResult? = { null }
+
+    /** Whether `isInstalled` finds [executable]: the running JVM's own, or a name on no `PATH`. */
+    @Volatile
+    var installed: Boolean = true
+
+    override val executable: String get() = if (installed) FOUND else MISSING
     val asked: MutableList<Path> = mutableListOf()
     private val badThreads = mutableListOf<String>()
 
@@ -98,6 +104,10 @@ internal class FakeToolManager(
         }
     }
 }
+
+/** An executable that is always there: the JVM running the tests. */
+private val FOUND: String = Path.of(System.getProperty("java.home"), "bin", "java").toString()
+private const val MISSING = "elixir-plugin-test-tool-manager-on-no-path"
 
 /** The chooser's texts for the pins [FakeToolManager.pins] answers. */
 internal const val OFFER = "Use mise's Elixir 1.18.4-otp-27 and Erlang 27.3.4"

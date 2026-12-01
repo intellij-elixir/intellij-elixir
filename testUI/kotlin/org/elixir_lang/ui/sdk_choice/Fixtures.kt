@@ -7,7 +7,7 @@ import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.components.elements.JCheckBoxUi
 import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
-import com.intellij.driver.sdk.ui.components.elements.checkBoxWithName
+import com.intellij.driver.sdk.ui.components.elements.radioButton
 import com.intellij.driver.sdk.ui.components.settings.settingsDialog
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
@@ -277,11 +277,11 @@ internal fun UiComponent.takeMisesOffer(rows: Rows, row: String, install: String
     return inStepBox()
 }
 
-/** Whether Settings > Languages & Frameworks > Elixir > Tool Managers has mise ticked; Settings is cancelled after. */
+/** Whether Settings > Languages & Frameworks > Elixir > Tool Managers has mise selected; Settings is cancelled after. */
 internal fun Driver.toolManagersShowMiseOn(): Boolean = toolManagersShowMise().first
 
 /**
- * Whether Settings > Languages & Frameworks > Elixir > Tool Managers has mise ticked, and its environment ticked;
+ * Whether Settings > Languages & Frameworks > Elixir > Tool Managers has mise selected, and its environment ticked;
  * Settings is cancelled after.
  */
 internal fun Driver.toolManagersShowMise(): Pair<Boolean, Boolean> {
@@ -290,8 +290,8 @@ internal fun Driver.toolManagersShowMise(): Pair<Boolean, Boolean> {
     ideFrame {
         settingsDialog {
             openTreeSettingsSection("Languages & Frameworks", "Elixir", "Tool Managers")
-            val on = appears("mise ticked", 10.seconds) { checkBoxWithName("mise").isSelected() }
-            shown = on to checkBoxWithName("Apply mise environment").isSelected()
+            val on = appears("mise selected", 10.seconds) { radioButton { byAccessibleName("mise") }.isSelected }
+            shown = on to environmentBox().isSelected()
             clickButtonText("Cancel")
         }
     }

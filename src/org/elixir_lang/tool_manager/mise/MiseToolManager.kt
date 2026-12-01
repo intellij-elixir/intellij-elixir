@@ -36,6 +36,8 @@ class MiseToolManager : ElixirToolManager {
                 ToolManagerResult.Success(MiseToolManagerVersions(result.versions))
         }
 
+    override val executable: String = "mise"
+
     /**
      * Returns [MiseRefreshTrigger], which watches mise config files for changes and triggers
      * a re-scan whenever a config file is modified, deleted, or a new one is created.

@@ -4903,14 +4903,14 @@ To configure the Elixir Facet SDK
 
 ##### Configure from a tool manager (mise)
 
-If you use [mise](https://mise.jdx.dev/) to manage your Elixir versions, the plugin can set up the SDK for you.  Enable mise under Preferences > Languages & Frameworks > Elixir > Tool Managers.  When mise has an Elixir installed for your project, a **Configure from mise** button appears:
+If you use [mise](https://mise.jdx.dev/) to manage your Elixir versions, the plugin can set up the SDK for you.  Choose mise as the tool manager for this project under Preferences > Languages & Frameworks > Elixir > Tool Managers: a project uses one tool manager or none, and none until you choose.  When mise has an Elixir installed for your project, a **Configure from mise** button appears:
 
 * in the banner at the top of the editor when you open an Elixir file that doesn't have an SDK yet, and
 * next to the module's SDK combo box in Preferences > Languages & Frameworks > Elixir.
 
 One click creates the Elixir and Erlang SDKs from your mise installation and selects them for that module.  Other modules are left alone, so different modules can use different versions.
 
-**Apply mise environment**, under mise on the Tool Managers page, gives run configurations, builds, the formatter, Credo, Dialyzer and Mix tasks the environment mise gives your shell: the variables from its `[env]` and the paths of every tool it manages.  A dependency that needs another tool to compile, such as Rust for a Rustler NIF, then builds from the IDE as it does in your terminal.  Variables a run configuration sets itself take precedence, and mise sees them too, so a run configuration can set `MISE_ENV` to pick a mise profile.  If mise cannot be run or reports an error, such as a config that is not trusted or does not parse, the process does not start and shows why.
+**Use mise's environment for Mix and the build**, on the Tool Managers page while mise is chosen, gives run configurations, builds, the formatter, Credo, Dialyzer and Mix tasks the environment mise gives your shell: the variables from its `[env]` and the paths of every tool it manages.  A dependency that needs another tool to compile, such as Rust for a Rustler NIF, then builds from the IDE as it does in your terminal.  Variables a run configuration sets itself take precedence, and mise sees them too, so a run configuration can set `MISE_ENV` to pick a mise profile.  If mise cannot be run or reports an error, such as a config that is not trusted or does not parse, the process does not start and shows why.
 
 ##### Elixir SDKs
 
