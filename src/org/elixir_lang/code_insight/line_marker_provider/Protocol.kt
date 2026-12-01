@@ -8,12 +8,17 @@ import com.intellij.codeInsight.daemon.impl.PsiElementListNavigator
 import com.intellij.codeInsight.navigation.NavigationGutterIconBuilder
 import com.intellij.codeInsight.navigation.NavigationGutterIconRenderer
 import com.intellij.ide.util.PsiElementListCellRenderer
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.editor.ex.EditorGutterComponentEx
 import com.intellij.openapi.util.Computable
 import com.intellij.openapi.util.NotNullLazyValue
 import com.intellij.psi.NavigatablePsiElement
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.psi.SmartPsiElementPointer
+import com.intellij.util.concurrency.AppExecutorUtil
 import org.elixir_lang.Icons
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
@@ -23,8 +28,9 @@ import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.util.ElixirProjectDisposable
 import java.awt.event.MouseEvent
-import java.util.*
+import java.util.concurrent.Callable
 import javax.swing.Icon
 
 internal class Protocol : LineMarkerProvider {
@@ -158,22 +164,36 @@ internal class Protocol : LineMarkerProvider {
         override fun getTooltipText(): String? = tooltipText
         override fun getAlignment(): Alignment = alignment
 
+        /**
+         * Finds the targets in a read action off the EDT, where the expander may run, as the platform's own renderer
+         * does, then opens them on the EDT.
+         */
         override fun navigate(event: MouseEvent?, elt: PsiElement?) {
             if (event == null || elt == null) return
 
-            val targets = targetElements.filterIsInstance<NavigatablePsiElement>().toTypedArray()
             val renderer = myCellRenderer.compute()
-
-            Arrays.sort(targets, Comparator.comparing(renderer::getComparingObject))
             val name = escapedName(elt)
+            val loadingRemover = (event.component as? EditorGutterComponentEx)?.setLoadingIconForCurrentGutterMark()
 
-            PsiElementListNavigator.openTargets(
-                event,
-                targets,
-                CodeInsightBundle.message("goto.implementation.chooserTitle", name, targets.size, ""),
-                CodeInsightBundle.message("goto.implementation.findUsages.title", name, targets.size),
-                renderer
-            )
+            ReadAction
+                .nonBlocking(Callable {
+                    targetElements
+                        .filterIsInstance<NavigatablePsiElement>()
+                        .sortedWith(Comparator.comparing(renderer::getComparingObject))
+                        .toTypedArray()
+                })
+                .finishOnUiThread(ModalityState.defaultModalityState()) { targets ->
+                    PsiElementListNavigator.openTargets(
+                        event,
+                        targets,
+                        CodeInsightBundle.message("goto.implementation.chooserTitle", name, targets.size, ""),
+                        CodeInsightBundle.message("goto.implementation.findUsages.title", name, targets.size),
+                        renderer
+                    )
+                }
+                .expireWith(ElixirProjectDisposable.getInstance(elt.project))
+                .submit(AppExecutorUtil.getAppExecutorService())
+                .onProcessed { loadingRemover?.let { ApplicationManager.getApplication().invokeLater(it) } }
         }
     }
 }
