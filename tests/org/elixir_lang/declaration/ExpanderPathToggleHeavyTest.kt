@@ -41,13 +41,13 @@ class ExpanderPathToggleHeavyTest : ConfigHeavyTestCase() {
     private var savedProperty: String? = null
     private lateinit var original: ElixirExperimentalSettings.State
     private var expanderBefore = false
-    private var htmlInjectionBefore = false
+    private var statusBarWidgetBefore = false
     private var mixDepsCheckBefore = true
 
     override fun setUp() {
         original = ElixirExperimentalSettings.instance.state
         expanderBefore = original.enableExpander
-        htmlInjectionBefore = original.enableHtmlInjection
+        statusBarWidgetBefore = original.enableStatusBarWidget
         mixDepsCheckBefore = original.enableMixDepsCheck
         savedProperty = SystemProperties.setProperty(SOURCE_PROPERTY, null)
         super.setUp()
@@ -58,7 +58,7 @@ class ExpanderPathToggleHeavyTest : ConfigHeavyTestCase() {
     override fun tearDown() {
         try {
             original.enableExpander = expanderBefore
-            original.enableHtmlInjection = htmlInjectionBefore
+            original.enableStatusBarWidget = statusBarWidgetBefore
             if (ElixirExperimentalSettings.instance.state !== original) ElixirExperimentalSettings.instance.loadState(original)
             super.tearDown()
         } finally {
@@ -138,7 +138,7 @@ class ExpanderPathToggleHeavyTest : ConfigHeavyTestCase() {
         val count = PsiModificationTracker.getInstance(project).modificationCount
         val old = settings.state.copy()
 
-        settings.state.enableHtmlInjection = !settings.state.enableHtmlInjection
+        settings.state.enableStatusBarWidget = !settings.state.enableStatusBarWidget
         publish(old, settings.state.copy())
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 

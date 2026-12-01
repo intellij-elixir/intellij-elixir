@@ -4,7 +4,6 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.descendantsOfType
@@ -14,7 +13,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.expander.AliasStore
 import org.elixir_lang.expander.aliasStore
 import org.elixir_lang.injection.markdown.LiteralTextEscaper
-import org.elixir_lang.injection.sigilInjection
+import org.elixir_lang.injection.templateFile
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.words.Spellings
 import org.elixir_lang.model.psi.words.SpellingsIndex
@@ -49,30 +48,15 @@ internal object TemplateReads {
         file.viewProvider.getPsi(ElixirLanguage)?.let(::templateSigils).orEmpty().flatMap(::of)
 
     private fun of(sigil: Sigil): List<TemplateRead> {
-        val injection = sigilInjection(sigil) ?: return emptyList()
         val escaper = LiteralTextEscaper(sigil, decodesTemplates = true)
-        val text = StringBuilder()
-        val parts = injection.ranges.map { range ->
-            val start = text.length
-            if (!escaper.decode(range, text)) return emptyList()
-
-            Part(range, start, text.length)
-        }
-        val template = PsiFileFactory.getInstance(sigil.project).createFileFromText(
-            injection.extension?.let { "template.$it" } ?: "template",
-            injection.language,
-            text,
-            false,
-            false,
-        )
-        val elixir = template.viewProvider.getPsi(ElixirLanguage) ?: return emptyList()
+        val template = templateFile(sigil, escaper) ?: return emptyList()
         val reads = mutableListOf<TemplateRead>()
 
-        PsiTreeUtil.processElements(elixir, Call::class.java) { call ->
+        PsiTreeUtil.processElements(template.elixir, Call::class.java) { call ->
             Read.of(call)?.let { read ->
                 val range = Keys.range(read.element).shiftRight(read.element.textRange.startOffset)
-                val start = parts.first { range.startOffset < it.end }
-                val end = parts.last { range.endOffset > it.start }
+                val start = template.parts.first { range.startOffset < it.end }
+                val end = template.parts.last { range.endOffset > it.start }
 
                 reads += TemplateRead(
                     read,
@@ -116,7 +100,4 @@ internal object TemplateReads {
             element.containingFile.descendantsOfType<Call>().takeWhile { it.textRange.startOffset < start }.any(renames)
         }
     }
-
-    /** The text [range] of the host decodes to, at [start] until [end] in the template. */
-    private class Part(val range: TextRange, val start: Int, val end: Int)
 }

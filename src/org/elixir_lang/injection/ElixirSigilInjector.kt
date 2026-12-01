@@ -1,7 +1,6 @@
 package org.elixir_lang.injection
 
 import com.intellij.lang.Language
-import com.intellij.lang.LanguageParserDefinitions
 import com.intellij.lang.injection.MultiHostInjector
 import com.intellij.lang.injection.MultiHostRegistrar
 import com.intellij.openapi.diagnostic.debug
@@ -13,11 +12,8 @@ import com.intellij.psi.MultiplePsiFilesPerDocumentFileViewProvider
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
-import com.intellij.psi.tree.IElementType
 import com.intellij.testFramework.LightVirtualFile
-import org.elixir_lang.eex.psi.Types as EexTypes
 import org.elixir_lang.heex.HeexLanguage
-import org.elixir_lang.heex.psi.Types as HeexTypes
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
@@ -64,34 +60,11 @@ internal fun injectsSingleRoot(project: Project, language: Language): Boolean {
 
 private val SINGLE_ROOT_BY_LANGUAGE_ID = ConcurrentHashMap<String, Boolean>()
 
-/** The token type each language the injector fills a sigil with gives the parts of its body that are Elixir. */
-private val ELIXIR_TOKENS: Map<Language, IElementType> = mapOf(
-    HeexLanguage.INSTANCE to HeexTypes.ELIXIR,
-    EexLanguage.INSTANCE to EexTypes.ELIXIR
-)
+/** The languages the injector fills a sigil with that hold Elixir: HEEx and EEx. */
+private val ELIXIR_LANGUAGES: Set<Language> = setOf(HeexLanguage.INSTANCE, EexLanguage.INSTANCE)
 
 /** Whether the injector fills a sigil named [sigilName] with a language that holds Elixir: HEEx or EEx. */
-internal fun sigilHoldsElixir(sigilName: String): Boolean = languageForSigil(sigilName) in ELIXIR_TOKENS
-
-/**
- * The parts of [body], the text of a sigil named [sigilName], that are Elixir as the language the injector fills it
- * with lexes them, or `null` when that language holds none.
- */
-internal fun sigilElixirParts(sigilName: String, body: CharSequence): Sequence<CharSequence>? {
-    val language = languageForSigil(sigilName) ?: return null
-    val elixir = ELIXIR_TOKENS[language] ?: return null
-    val lexer = LanguageParserDefinitions.INSTANCE.forLanguage(language).createLexer(null)
-
-    return sequence {
-        lexer.start(body)
-
-        while (lexer.tokenType != null) {
-            if (lexer.tokenType == elixir) yield(lexer.tokenSequence)
-
-            lexer.advance()
-        }
-    }
-}
+internal fun sigilHoldsElixir(sigilName: String): Boolean = languageForSigil(sigilName) in ELIXIR_LANGUAGES
 
 /** What the injector fills a sigil with: [language], the [extension] it names the fragment with, and the [ranges] of the sigil it injects. */
 internal class SigilInjection(val language: Language, val extension: String?, val ranges: List<TextRange>)

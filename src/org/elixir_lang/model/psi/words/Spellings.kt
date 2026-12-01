@@ -3,15 +3,12 @@ package org.elixir_lang.model.psi.words
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.indexing.DataIndexer
 import com.intellij.util.indexing.FileContent
 import com.intellij.util.indexing.ID
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.injection.sigilElixirParts
 import org.elixir_lang.lowering.AtomName
-import org.elixir_lang.psi.Sigil
-import org.elixir_lang.psi.SigilHeredocLiteral
-import org.elixir_lang.psi.SigilLine
 
 /** What [SpellingsIndex] keys a file by, and the rule that says which atoms it keys. */
 internal object Spellings {
@@ -22,15 +19,21 @@ internal object Spellings {
 
         if (inputData.project != null) {
             inputData.psiFile.viewProvider.getPsi(ElixirLanguage)?.let { root ->
-                atomOccurrences(root) { occurrence ->
-                    if (!isFoundLiterally(occurrence, global = true)) keys[occurrence.name] = null
-                }
+                keyUnfoundAtoms(root, keys)
 
-                markSigils(root, keys)
+                if (templateSigils(root).isNotEmpty()) keys[SpellingsIndex.SIGIL_MARKER] = null
             }
         }
 
         keys
+    }
+
+    /** Keys each atom [root] spells that a literal word search over files does not find ([isFoundLiterally]). */
+    @RequiresReadLock
+    fun keyUnfoundAtoms(root: PsiElement, keys: MutableMap<String, Void?>) {
+        atomOccurrences(root) { occurrence ->
+            if (!isFoundLiterally(occurrence, global = true)) keys[occurrence.name] = null
+        }
     }
 
     /**
@@ -52,7 +55,7 @@ internal object Spellings {
      * characters or holding `$`, each starting on a letter, a digit or a Java identifier start. An atom with no
      * words, as an operator's, is looked up whole.
      */
-    fun isIndexedAsWords(atom: String): Boolean =
+    private fun isIndexedAsWords(atom: String): Boolean =
         StringUtil.getWordsIn(atom).ifEmpty { listOf(atom.trim()) }.all(::isScannerWord)
 
     private fun isScannerWord(word: String): Boolean =
@@ -73,27 +76,5 @@ internal object Spellings {
     private fun isIdentifierNeighbour(text: CharSequence, index: Int): Boolean =
         index in text.indices && text[index] != '$' && Character.isJavaIdentifierPart(text[index])
 
-    private fun markSigils(root: PsiElement, keys: MutableMap<String, Void?>) {
-        for (sigil in templateSigils(root)) {
-            keys[SpellingsIndex.SIGIL_MARKER] = null
-
-            if (SpellingsIndex.ESCAPED_SIGIL_MARKER !in keys && elixirParts(sigil).any { part -> part.any { it == '\\' || it.code > MAX_ASCII } }) {
-                keys[SpellingsIndex.ESCAPED_SIGIL_MARKER] = null
-            }
-        }
-    }
-
-    /** The Elixir parts of [sigil]'s body, as the lexer of the language it is injected with cuts them. */
-    private fun elixirParts(sigil: Sigil): Sequence<CharSequence> {
-        val body = when (sigil) {
-            is SigilLine -> sigil.body?.text
-            is SigilHeredocLiteral -> sigil.heredocLineList.joinToString("") { it.text }
-            else -> null
-        }
-
-        return if (body == null) emptySequence() else sigilElixirParts(sigil.sigilName(), body).orEmpty()
-    }
-
     private const val MAX_WORD_LENGTH = 100
-    private const val MAX_ASCII = 127
 }
