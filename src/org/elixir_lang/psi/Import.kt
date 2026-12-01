@@ -47,7 +47,6 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.keywordArguments
-import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.scope.Recording
 import org.elixir_lang.psi.scope.reachedThrough
@@ -532,7 +531,7 @@ object Import {
                 .orEmpty()
                 .filterIsInstance<Call>()
                 .filter { `is`(it) }
-                .map { BlockImport(it, modulars(it)) }
+                .map { BlockImport(it, Alias.modularsNamedBy(it)) }
                 .toList()
 
             CachedValueProvider.Result.create(blockImports, PsiModificationTracker.MODIFICATION_COUNT)
@@ -735,18 +734,4 @@ object Import {
             location === UsageViewNodeTextLocation.INSTANCE -> call.text
             else -> null
         }
-
-    /**
-     * The modular that is imported by `importCall`.
-     * @param importCall a [Call] where [is] is `true`.
-     * @return `defmodule`, `defimpl`, or `defprotocol` imported by `importCall`.  It can be
-     * `null` if Alias passed to `importCall` cannot be resolved.
-     */
-    @RequiresReadLock
-    internal fun modulars(importCall: Call): Set<PsiNamedElement> =
-        importCall
-            .finalArguments()
-            ?.firstOrNull()
-            ?.maybeModularNameToModulars(maxScope = importCall.parent, useCall = null, incompleteCode = false)
-            ?: emptySet()
 }

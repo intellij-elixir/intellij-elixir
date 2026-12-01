@@ -96,7 +96,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
      * Regression guard for the source-over-decompiled preference at the *module-alias resolution*
      * layer, which is what dedups the unqualified `import` path (a different and earlier point than
      * the qualified `provider.CallDefinitionClause`, which filters BEAM stubs itself).  The `import`
-     * scope walk only visits the modulars that `Import.modulars` returns, and `import Code` resolves
+     * scope walk only visits the modulars that `Alias.modularsNamedBy` returns, and `import Code` resolves
      * the `Code` alias via `QualifiableAlias.maybeModularNameToModulars` -> `reference.multiResolve`,
      * which returns only the source `defmodule Code` when source exists.  As a result the walk takes
      * the source `executeOnCallDefinitionClause(Call)` path and never reaches

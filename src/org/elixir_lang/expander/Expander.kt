@@ -236,27 +236,12 @@ object Expander {
      * `expand_defmodule/2`'s name: an alias as `expand_or_concat` gives it, otherwise `Macro.expand/2`'s, which
      * [env] gives `__MODULE__` alone or leading an alias. With whether it is an atom, or `null` where it isn't ported.
      */
-    private fun fastName(nameNode: ElixirAst, env: Env, level: ElixirLanguageLevel): Pair<String, Boolean>? {
-        val module = env.module ?: "nil"
-
-        return when {
-            nameNode is ElixirAst.Literal.Atom -> nameNode.name to true
-            nameNode is ElixirAst.Alias -> {
-                val head = nameNode.segments.first()
-                val tail = nameNode.segments.drop(1).map { (it as? ElixirAst.Literal.Atom)?.name ?: return null }
-
-                aliasesModule(nameNode, env, level)?.let { it to true }
-                    ?: if (isModuleVariable(head)) concat(listOf(module) + tail)?.let { it to true } else null
-            }
-            isModuleVariable(nameNode) -> module to true
-            nameNode is ElixirAst.Literal.Integer -> inspected(Term.Integer(nameNode.value))?.let { it to false }
-            nameNode is ElixirAst.Literal.Binary -> inspected(Term.Binary(nameNode.bytes))?.let { it to false }
-            else -> null
+    private fun fastName(nameNode: ElixirAst, env: Env, level: ElixirLanguageLevel): Pair<String, Boolean>? =
+        when (nameNode) {
+            is ElixirAst.Literal.Integer -> inspected(Term.Integer(nameNode.value))?.let { it to false }
+            is ElixirAst.Literal.Binary -> inspected(Term.Binary(nameNode.bytes))?.let { it to false }
+            else -> moduleOf(nameNode, env.aliasTable, level, env.module ?: "nil")?.let { it to true }
         }
-    }
-
-    private fun isModuleVariable(node: ElixirAst): Boolean =
-        isVariable(node) && ((node as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name == "__MODULE__"
 
     /** [ast] expanded by [body] in place of its clause, with the observer told of it as of any node. */
     internal inline fun observed(ast: ElixirAst, state: ExState, env: Env, run: Run, body: () -> Expansion): Expansion {
@@ -1541,8 +1526,7 @@ internal fun isVariable(node: ElixirAst): Boolean =
     node is ElixirAst.Call && node.callee is ElixirAst.Literal.Atom && node.arguments == null
 
 /** `{'_', meta, context}`. */
-internal fun isUnderscore(node: ElixirAst): Boolean =
-    isVariable(node) && ((node as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name == "_"
+internal fun isUnderscore(node: ElixirAst): Boolean = isVariableNamed(node, "_")
 
 /** The arguments of `{'when', meta, args}`, the guard last, if [node] is one. */
 internal fun whenArguments(node: ElixirAst): List<ElixirAst>? =
@@ -1563,10 +1547,7 @@ internal fun expandedShape(node: ElixirAst): ElixirAst {
                 else -> node
             }
         // The name is as written: only `literalShape` reads it, through the aliases.
-        is ElixirAst.Alias ->
-            node.segments
-                .map { (it as? ElixirAst.Literal.Atom)?.name ?: return node }
-                .let { concat(it)?.let { name -> ElixirAst.Literal.Atom(node.meta, name) } ?: node }
+        is ElixirAst.Alias -> node.atomNames()?.let { concat(it) }?.let { ElixirAst.Literal.Atom(node.meta, it) } ?: node
         else -> node
     }
 }

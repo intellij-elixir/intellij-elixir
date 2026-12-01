@@ -100,13 +100,13 @@ definitions.ex:9:38  psi  Reference  `__MODULE__`  ->  definitions.ex:1:1 `defmo
 definitions.ex:10:3  definition  Definitions  spliced/0..  clause  public function runtime
 definitions.ex:10:15  psi  Callable  `unquote_splicing`  ->  nothing
 definitions.ex:10:15  symbol  FunctionCallReference  `unquote_splicing`  ->  nothing
-definitions.ex:10:32  psi  Callable  `args`  ->  definitions.ex:10:32 `args`
+definitions.ex:10:32  psi  Callable  `args`  ->  definitions.ex:9:3 `args`
 definitions.ex:10:44  psi  GeneralAtomReference  `:ok`  ->  nothing
 definitions.ex:11:3  definition  Definitions  spliced_after/1..  clause  public function runtime
 definitions.ex:11:21  psi  Callable  `a`  ->  definitions.ex:11:21 `a`
 definitions.ex:11:24  psi  Callable  `unquote_splicing`  ->  nothing
 definitions.ex:11:24  symbol  FunctionCallReference  `unquote_splicing`  ->  nothing
-definitions.ex:11:41  psi  Callable  `args`  ->  definitions.ex:11:41 `args`
+definitions.ex:11:41  psi  Callable  `args`  ->  definitions.ex:9:3 `args`
 definitions.ex:11:53  psi  Callable  `a`  ->  definitions.ex:11:21 `a`
 definitions.ex:11:53  symbol  FunctionCallReference  `a`  ->  nothing
 definitions.ex:11:53  symbol  VariableReference  `a`  ->  definitions.ex:11:21 VariableSymbol(a, PARAMETER, (316,317))

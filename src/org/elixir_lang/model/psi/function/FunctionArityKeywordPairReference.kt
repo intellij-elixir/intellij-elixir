@@ -10,6 +10,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.FunctionArityKeywordPair
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.callback.CallbackImplementation
+import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.Import
@@ -102,7 +103,7 @@ class FunctionArityKeywordPairReference(
 
                 FunctionArityKeywordPair.Host.IMPORT_ONLY,
                 FunctionArityKeywordPair.Host.IMPORT_EXCEPT ->
-                    Import.modulars(occurrence.hostCall)
+                    Alias.modularsNamedBy(occurrence.hostCall)
                         .takeIf { it.isNotEmpty() }
                         ?.let { modulars -> Definitions.Found(modulars.flatMap { Import.importedDefinitions(it) }) }
                         ?: Definitions.UnresolvedModule

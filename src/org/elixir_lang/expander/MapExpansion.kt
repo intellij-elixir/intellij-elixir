@@ -159,7 +159,7 @@ internal fun literalShape(node: ElixirAst, env: Env, level: ElixirLanguageLevel)
         is ElixirAst.ListNode -> ElixirAst.ListNode(key.meta, key.elements.map { literalShape(it, env, level) })
         else ->
             (withoutBlocks(node) as? ElixirAst.Alias)
-                ?.let { aliasesModule(it, env, level) }
+                ?.let { aliasesModule(it, env.aliasTable, level) }
                 ?.let { ElixirAst.Literal.Atom(key.meta, it) }
                 ?: key
     }

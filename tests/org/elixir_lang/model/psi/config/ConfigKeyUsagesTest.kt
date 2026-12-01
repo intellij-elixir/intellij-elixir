@@ -220,10 +220,10 @@ class ConfigKeyUsagesTest : PlatformTestCase() {
         assertContainsElements(usages(), "attribute.ex:7 piped_held")
     }
 
-    fun testUsagesExcludeAnAliasQualifiedReadWhereExpansionDidNotReach() {
+    fun testUsagesIncludeAnAliasQualifiedReadWhereExpansionDidNotReach() {
         myFixture.caret(CONFIG, "unreached_ali<caret>as: 1")
 
-        assertEquals(EVERY_KEY, usages())
+        assertContainsElements(usages(), "unreached.ex:6 unreached_alias")
     }
 
     fun testUsagesIncludeAWrittenApplicationReadWhereExpansionDidNotReach() {

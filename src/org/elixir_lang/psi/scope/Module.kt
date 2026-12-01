@@ -15,11 +15,12 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.ex_unit.Case
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
-import org.elixir_lang.psi.impl.blockKeyword
 import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.call.whileInStabBodyChildExpressions
+import org.elixir_lang.psi.impl.declarations.UseScopeImpl.UseScopeSelector.PARENT
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.UseScopeSelector.SELF
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
+import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.impl.whileInChildExpressions
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.scope.WhileIn.whileIn
@@ -83,11 +84,6 @@ abstract class Module : PsiScopeProcessor {
         return firstArgument != null && entrance != null && PsiTreeUtil.isAncestor(firstArgument, entrance, false)
     }
 
-    private fun executeOnAliasCallArgument(multipleAliases: ElixirMultipleAliases,
-                                           state: ResolveState): Boolean =
-            executeOnMultipleAliasChildren(multipleAliases.children, state)
-
-
     private fun executeOnAliasCallArgument(element: PsiElement?, state: ResolveState): Boolean =
             when (element) {
                 // __MODULE__
@@ -112,52 +108,21 @@ abstract class Module : PsiScopeProcessor {
             true
         }
 
-    private fun executeOnMultipleAliasChild(child: ElixirAccessExpression, state: ResolveState): Boolean =
-        executeOnMultipleAliasChildren(child.children, state)
-
-    private fun executeOnMultipleAliasChild(child: PsiElement, state: ResolveState): Boolean =
-            when (child) {
-                is ElixirAccessExpression -> executeOnMultipleAliasChild(child, state)
-                is QualifiableAlias -> executeOnMultipleAliasChild(child, state)
-                else -> true
-            }
-
-    private fun executeOnMultipleAliasChild(element: QualifiableAlias, state: ResolveState): Boolean =
-            executeOnMaybeAliasedName(element, aliasedName(element), state)
-
-    private fun executeOnMultipleAliasChildren(elements: Array<PsiElement>, state: ResolveState): Boolean {
-        var keepProcessing = true
-
-        for (element in elements) {
-            keepProcessing = executeOnMultipleAliasChild(element, state)
-
-            if (!keepProcessing) {
-                break
-            }
-        }
-
-        return keepProcessing
-    }
-
     private fun executeOnAliasCallArgument(qualifiableAlias: QualifiableAlias,
                                            state: ResolveState): Boolean =
             executeOnMaybeAliasedName(qualifiableAlias, aliasedName(qualifiableAlias), state)
 
     private fun executeOnAliasCallArgument(qualifiedMultipleAliases: QualifiedMultipleAliases,
                                            state: ResolveState): Boolean {
+        val members = Alias.members(qualifiedMultipleAliases) ?: return true
         val qualifier = qualifiedMultipleAliases.qualifier() as? PsiNamedElement
-        val unqualified = qualifiedMultipleAliases.unqualified()
+        val membersState = if (qualifier != null) state.put(MULTIPLE_ALIASES_QUALIFIER, qualifier) else state
 
-        return if (unqualified is ElixirMultipleAliases) {
-            val unqualifiedState = if (qualifier != null) {
-                state.put(MULTIPLE_ALIASES_QUALIFIER, qualifier)
-            } else {
-                state
+        return whileIn(members) { member ->
+            when (member) {
+                is QualifiableAlias, is ElixirAtom -> executeOnMaybeAliasedName(member, Alias.memberName(member), membersState)
+                else -> true
             }
-
-            executeOnAliasCallArgument(unqualified, unqualifiedState)
-        } else {
-            true
         }
     }
 
@@ -246,9 +211,9 @@ abstract class Module : PsiScopeProcessor {
 
         /**
          * The modules defined in [call]'s arguments, and theirs in turn, as in `write_beam(defmodule X do ... end)`:
-         * their aliases hold after the call, but one in a `&` capture, a `do`, `else`, `after`, `rescue` or `catch`
-         * block, or a scope of its own, such as a `fn` or a `for`, holds only there. In the companion, so the cached
-         * value's provider holds no processor.
+         * their aliases hold after the call, but one in a `&` capture, a macro's `do`, `else`, `after`, `rescue` or
+         * `catch` block, or a scope of its own, such as a `fn` or a `for`, holds only there. In the companion, so the
+         * cached value's provider holds no processor.
          */
         private fun argumentModulars(call: Call): List<Call> =
             CachedValuesManager.getCachedValue(call) {
@@ -262,8 +227,10 @@ abstract class Module : PsiScopeProcessor {
             for (child in element.children) {
                 when (child) {
                     is Call if isModular(child) -> add(child)
-                    is ElixirDoBlock, is NonNumeric -> Unit
-                    is QuotableKeywordPair if child.blockKeyword() != null -> Unit
+                    // a function is given its `do` block and block keywords as values, so they are its arguments
+                    is ElixirDoBlock, is QuotableKeywordPair ->
+                        if ((child.selfOrEnclosingMacroCall()?.let(::selector) ?: PARENT) == PARENT) addArgumentModulars(child)
+                    is NonNumeric -> Unit
                     else -> if (selector(child) != SELF) addArgumentModulars(child)
                 }
             }

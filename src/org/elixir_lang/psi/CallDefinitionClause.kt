@@ -22,7 +22,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.name.Module.KERNEL_SPECIAL_FORMS
-import org.elixir_lang.psi.impl.blockKeyword
+import org.elixir_lang.psi.impl.call.blockCall
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
 object CallDefinitionClause {
@@ -126,7 +126,7 @@ object CallDefinitionClause {
             is ElixirStabBody -> true
             is ElixirList -> isStatement(parent)
             // Whether the call is the module's own, not another call's, is the caller's `enclosingModularMacroCall` test.
-            is QuotableKeywordPair -> parent.blockKeyword() != null
+            is QuotableKeywordPair -> parent.blockCall() != null
             else -> false
         }
     }

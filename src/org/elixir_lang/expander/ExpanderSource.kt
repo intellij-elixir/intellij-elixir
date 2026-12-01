@@ -65,6 +65,8 @@ import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.currentModularAt
+import org.elixir_lang.psi.__module__.enclosingQuote
+import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -396,23 +398,23 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * returns: it then runs in, or under, the module that code is injected into, which may define its name itself.
      */
     private fun isQuoted(at: At, call: Call): Boolean =
-        if (call is Qualified) isOpenQuoted(at, call.qualifier()) else Unquote.quoting(call) != null
+        if (call is Qualified) isOpenQuoted(at, call.qualifier()) else enclosingQuote(call) != null
 
     /**
      * Whether [qualifier] is code a `quote` returns that names a module the `quote` doesn't say. Elixir expands an alias
-     * in the env outside the `quote`: where that env aliases its head, every injection reads that expansion, and an
+     * in the env outside its [outermostQuote]: where that env aliases its head, every injection reads that expansion, and an
      * `Elixir.`-rooted name is literal. Any other alias is looked up in the aliases the macro's output writes, so it is
      * the literal module unless an `alias`, a `require` with `as:`, a `defmodule` or a `defprotocol` in the `quote` names
      * its head first in a scope that reaches it, a call there may store an alias ([aliasStore]), or a name there can't be
      * read. Anything under `__MODULE__` is the module the code is injected into.
      */
     private fun isOpenQuoted(at: At, qualifier: PsiElement): Boolean {
-        val quote = Unquote.quoting(qualifier) ?: return false
+        val quote = outermostQuote(qualifier) ?: return false
 
         return when (val head = head(qualifier)) {
             is QualifiableAlias -> {
                 val expansion =
-                    (at.lowering.lower(head) as? ElixirAst.Alias)?.let { aliasExpansion(it, at.env, at.inputs.level) }
+                    (at.lowering.lower(head) as? ElixirAst.Alias)?.let { aliasExpansion(it, at.env.aliasTable, at.inputs.level) }
 
                 when (expansion) {
                     is AliasExpansion.Aliased -> false
@@ -427,45 +429,23 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * Whether a directive in [quote] before [head] names it, or names a name that can't be read, where its scope holds
      * [head]: one of [head]'s ancestors or one of their previous siblings, so an `alias` inside a function, or another
-     * `do` block, is not one. The directive is an `alias`, a `require` with `as:`, or a `defmodule` or
-     * `defprotocol`, which aliases the first segment of its name, or a call that [aliasStore] says may store an alias.
+     * `do` block, is not one.
      */
-    private fun aliasedEarlierIn(at: At, quote: Call, head: QualifiableAlias): Boolean {
-        val defaultRequires = Env.defaultRequires(at.inputs.level)
-
-        fun names(directive: PsiElement, encloses: Boolean): Boolean =
-            directive is Call &&
-                Unquote.isQuotedBy(quote, directive) &&
-                namesHead(at, directive, head, encloses, defaultRequires)
-
-        return generateSequence<PsiElement>(head) { it.parent }
-            .takeWhile { it !== quote }
-            .any { names(it, encloses = true) } ||
-            earlierInScope(head, until = quote).any { names(it, encloses = false) }
-    }
+    private fun aliasedEarlierIn(at: At, quote: Call, head: QualifiableAlias): Boolean =
+        aliasingForms(head, at.inputs.level, until = quote)
+            .any { directive -> Unquote.isQuotedBy(quote, directive) && namesHead(at, directive, head) }
 
     /**
-     * Whether [directive], one of [head]'s ancestors where it [encloses] it, or written before it, names [head]'s text, or
-     * a name that can't be read, or is a call that may store any alias, as [aliasStore] says: an `alias` or `require`
-     * holding [head] names nothing [head] reads.
+     * Whether [directive], a definition holding [head] or a call written before it, names [head]'s text, or a name that
+     * can't be read, or is a call that may store any alias, as [aliasStore] says.
      */
-    private fun namesHead(
-        at: At,
-        directive: Call,
-        head: QualifiableAlias,
-        encloses: Boolean,
-        defaultRequires: List<String>,
-    ): Boolean =
-        when {
-            aliasesFirstSegment(directive) ->
-                Alias.firstArgument(directive)?.let { defmoduleAliasHead(at.lowering.lower(it)) } == head.text
-            encloses -> false
-            else -> when (aliasStore(directive, defaultRequires)) {
-                AliasStore.NONE -> false
-                AliasStore.MAY_STORE -> true
-                // An `alias`, or a `require` with `as:`.
-                AliasStore.STORES -> Alias.aliasNamesIntroducedBy(directive).let { it == null || head.text in it }
-            }
+    private fun namesHead(at: At, directive: Call, head: QualifiableAlias): Boolean =
+        when (aliasStore(directive, at.inputs.level)) {
+            AliasStore.DEFINES -> Alias.firstArgument(directive)?.let { defmoduleAliasHead(at.lowering.lower(it)) } == head.text
+            // A removal only undoes an alias a directive before it in the `quote` stored, which names the head itself.
+            AliasStore.NONE, AliasStore.REMOVES -> false
+            AliasStore.MAY_STORE -> true
+            AliasStore.STORES -> Alias.aliasNamesIntroducedBy(directive).let { it == null || head.text in it }
         }
 
     /** The leftmost segment of [qualifier]: `Foo` of `Foo.Bar`, `Foo.{Bar}` and its `Bar`, and `__MODULE__` of `__MODULE__.Sub`. */
@@ -1854,9 +1834,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         private val indexedByName = Key.create<CachedValue<ConcurrentHashMap<String, List<Defined>>>>(
             "org.elixir_lang.expander.ExpanderSource.indexed",
         )
-
-        private const val KERNEL = "Elixir.Kernel"
-        private const val SPECIAL_FORMS = "Elixir.Kernel.SpecialForms"
     }
 
     /**

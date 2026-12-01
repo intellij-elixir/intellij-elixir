@@ -35,6 +35,7 @@ fun definition(call: Call): Definition? = definition(SyntacticCall.of(call))
 @RequiresReadLock
 fun definition(call: SyntacticCall): Definition? =
         definition(call.resolvedModuleName(), call.functionName(), call.resolvedFinalArity(), call.hasDoBlockOrKeyword())
+            ?.takeUnless { it.type == Definition.Type.MODULAR && !Module.isDefiningClause(call) }
 
 /**
  * What an `@` [call] declares: a module attribute, except for a callback or spec, whose name is a function's
@@ -46,6 +47,13 @@ fun moduleAttributeDefinition(call: SyntacticCall): Definition? =
         call.moduleAttributeName()?.removePrefix("@")
             ?.let { ModuleAttribute.isCallbackName(it) || ModuleAttribute.isSpecificationName(it) } == true
     }
+
+/**
+ * What an unqualified no-arguments [call] declares: a variable in quoted code, else nothing.
+ */
+@RequiresReadLock
+fun variableDefinition(call: SyntacticCall): Definition? =
+    Definition.VARIABLE.takeIf { Variable.isDeclaration(call) && QuoteMacro.encloses(call) }
 
 fun definition(resolvedModuleName: String?, functionName: String?, resolvedFinalArity: Int, hasDoBlockOrKeyword: Boolean) =
         when (resolvedModuleName) {

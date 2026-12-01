@@ -148,6 +148,26 @@ class DepsTest : PlatformTestCase() {
         assertEquals("../deps", gatherer.depsPath)
     }
 
+    /** A nested project's `deps/0` is its own module's, not the enclosing module's of the same name. */
+    fun testANestedProjectsDepsAreItsOwnModules() {
+        val text = """
+            defmodule Outer do
+              defp deps, do: [{:a, "~> 1.0"}]
+
+              defmodule Inner do
+                use Mix.Project
+
+                def project, do: [app: :i, deps: deps()]
+
+                defp deps, do: [{:b, "~> 1.0"}]
+              end
+            end
+            """.trimIndent()
+
+        assertEquals(ProjectKeywords.Reading.Written(setOf("b")), declaredIn(text))
+        assertEquals(setOf("b"), gathered(text).apps)
+    }
+
     fun testAMixProjectUsedThroughAnAliasIsGathered() {
         val gatherer = gathered(
             """
@@ -407,6 +427,35 @@ class DepsTest : PlatformTestCase() {
 
     fun testTheWatcherGathersNothingForABareDepsNameAssignedInAnElseOptionWithoutDo() =
         assertEmpty(gatheredApps(bound("foo(else: deps = [{:foo, \"~> 1.0\"}])")))
+
+    /** A `do:` in a list written as a value is no body, so its match binds in the clause. */
+    fun testABareDepsNameAssignedInADoKeywordOfAListValueIsUnread() =
+        assertUnread(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]"))
+
+    fun testTheWatcherGathersNothingForABareDepsNameAssignedInADoKeywordOfAListValue() =
+        assertEmpty(gatheredApps(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]")))
+
+    /** A function is given its `do:` as a value, so its match binds in the clause. */
+    fun testABareDepsNameAssignedInAFunctionsDoKeywordIsUnread() =
+        assertUnread(bound("IO.inspect(do: deps = [{:foo, \"~> 1.0\"}])"))
+
+    /** A function is given its `do` block as its `do:` value. */
+    fun testABareDepsNameAssignedInAFunctionsDoBlockIsUnread() =
+        assertUnread(bound("IO.inspect do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
+
+    /** A local macro may discard the code it is given, so a match in it doesn't bind in the clause. */
+    fun testABareDepsNameAssignedInALocalMacrosDoBlockIsItsDepsFunction() =
+        assertDeclared(setOf("ghost"), "defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
+
+    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInALocalMacrosDoBlock() =
+        assertEquals(
+            setOf("ghost"),
+            gatheredApps("defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
+        )
+
+    /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
+    fun testABareDepsNameAssignedInABracketedKeywordBodyIsItsDepsFunction() =
+        assertDeclared(setOf("ghost"), bound("if(true, [do: (deps = [{:foo, \"~> 1.0\"}])])"))
 
     /** A match in the arguments of a call that opens a body binds in the clause. */
     fun testABareDepsNameAssignedInACaseSubjectIsUnread() =

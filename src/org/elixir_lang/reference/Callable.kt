@@ -35,6 +35,7 @@ import org.elixir_lang.psi.impl.ElixirPsiImplUtil.DEFAULT_OPERATOR
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
 import org.elixir_lang.psi.impl.declarations.selfAndFollowingSiblingsSearchScope
+import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.operation.Addition
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
@@ -509,8 +510,13 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                             ElixirStabOperation::class.java
                         )
 
+                        val blockCall = (ancestor as? ElixirDoBlock ?: ancestor as? ElixirBlockItem)?.selfOrEnclosingMacroCall()
+
                         if (ancestor is ElixirParentheticalStab) {
                             variableUseScope(match, parent)
+                        } else if (blockCall != null && selector(blockCall) == UseScopeImpl.UseScopeSelector.PARENT) {
+                            // a function is given its `do` block and block keywords as values, so a match in them binds after it
+                            scopeAbove(blockCall)
                         } else {
                             /* all non-ElixirParentheticalStab are block-like and so could have multiple statements after the match
                                where the match variable is used */

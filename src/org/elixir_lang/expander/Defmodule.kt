@@ -47,8 +47,8 @@ internal fun defmoduleAliasHead(name: ElixirAst): String? {
 
 /**
  * `Kernel`'s `alias_defmodule/3` (`expand_module/3` before 1.13): what `defmodule` with [name], which expanded to
- * [expanded], defines inside the module [enclosing], or at the top when it is `null`. `null` where a name it builds is
- * past an atom's length, which raises `system_limit`.
+ * [expanded], defines inside the module [enclosing], or at the top when it is `null`. `null` where a segment after
+ * [name]'s head isn't an atom, or a name it builds is past an atom's length, which raises `system_limit`.
  */
 internal fun aliasDefmodule(name: ElixirAst, expanded: String, enclosing: String?): DefmoduleAlias? {
     val head = defmoduleAliasHead(name)
@@ -58,7 +58,7 @@ internal fun aliasDefmodule(name: ElixirAst, expanded: String, enclosing: String
     }
 
     val module = concat(listOf(enclosing, head)) ?: return null
-    val tail = (name as ElixirAst.Alias).segments.drop(1).map { (it as ElixirAst.Literal.Atom).name }
+    val tail = (name as ElixirAst.Alias).tailAtomNames() ?: return null
     val full = (listOf(module) + tail).joinToString(".").takeIf(::fitsAnAtom) ?: return null
 
     return DefmoduleAlias(full, module, "Elixir.$head")
@@ -98,7 +98,7 @@ internal val DEFMODULE = Summary { _, node, state, env, run ->
                     } else {
                         val defined = aliasDefmodule(nameNode, name.name, env.module)
                             ?: return@thenValue Expansion.Unported(nameNode)
-                        val directive = linifiedOutput(node, KERNEL, counter, definingDirective(nameNode, defined, env, level), run)
+                        val directive = linifiedOutput(node, KERNEL, counter, definingDirective(nameNode, defined, env.module, level), run)
 
                         Expander.expand(directive, state, env, run).then { s, e ->
                             queueModule(node, defined.full, true, body, s, e, run)
@@ -162,18 +162,18 @@ internal fun inspected(name: Term): String? =
 /**
  * The directive `defmodule` expands where it is called, with `defined:` meta: from
  * [DEFMODULE_ALIASES_THROUGH_REQUIRE] a `require` of the module, `as:` the alias for a nested name; before it, an
- * `alias` of it `as:` the alias, or `nil` for a root name.
+ * `alias` of it `as:` the alias, or `nil` for a root name, in the module [enclosing].
  */
-private fun definingDirective(
+internal fun definingDirective(
     nameNode: ElixirAst,
     defined: DefmoduleAlias,
-    env: Env,
+    enclosing: String?,
     level: ElixirLanguageLevel,
 ): ElixirAst.Call {
     val throughRequire = DEFMODULE_ALIASES_THROUGH_REQUIRE.isSufficient(level)
     val entries = listOfNotNull(
         Meta.Key.Entry("defined", Meta.Value.Atom(defined.full)),
-        if (throughRequire) null else Meta.Key.Entry("context", Meta.Value.Atom(env.module ?: "nil")),
+        if (throughRequire) null else Meta.Key.Entry("context", Meta.Value.Atom(enclosing ?: "nil")),
     )
     val source = nameNode.meta
     val meta = Meta(source.origin, source.start, source.end, entries + source.keys)

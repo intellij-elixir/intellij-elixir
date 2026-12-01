@@ -8,7 +8,7 @@ import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Macro
 import org.elixir_lang.Module.NO_VALUE
-import org.elixir_lang.Module.nest
+import org.elixir_lang.Module.concat
 import org.elixir_lang.Module.split
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.psi.AtOperation
@@ -18,6 +18,7 @@ import org.elixir_lang.psi.ElixirAtomKeyword
 import org.elixir_lang.psi.ElixirIdentifier
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Quotable
+import org.elixir_lang.psi.qualifier
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.UNQUOTE
 import org.elixir_lang.psi.call.name.Function.__MODULE__
@@ -46,26 +47,37 @@ fun writtenAtom(atom: ElixirAtom): PsiElement = atom.node.lastChildNode.psi
  * The module [element] names, read without expansion. An atom, or an alias headed by `Elixir`, names its module outright
  * ([ModuleName.absolute]) by its [org.elixir_lang.Module.indexName]. Any other alias joins its segments, with a
  * `__MODULE__` head kept for expansion and any other head that is not an alias as [NO_VALUE]. `null` when [element]
- * quotes to anything else. A member of `Foo.{A, B}` names its qualifier's module with its own segments added, rooted where
- * the qualifier is.
+ * quotes to anything else. A member of `Foo.{A, B}` names its qualifier's module with its own name added, rooted where the
+ * qualifier is, an atom's as `Module.concat/2` adds it: `Foo.{:"Elixir.A"}` is `Foo.A` (`elixir_expand.erl:623-624`).
  */
 @RequiresReadLock
 fun moduleName(element: PsiElement): ModuleName? {
     ThreadingAssertions.assertReadAccess()
 
-    (element as? QualifiableAlias)?.multipleAliasesMember()?.let { member ->
+    val member = when (element) {
+        is QualifiableAlias -> element.multipleAliasesMember()
+        is ElixirAtom -> element.multipleAliasesMember()
+        else -> null
+    }
+
+    if (member != null) {
         return moduleName(member.qualifier)?.let { qualifier ->
-            if (qualifier.absolute) {
-                qualifier.copy(name = nest(qualifier.name, member.name))
-            } else {
-                // `Elixir.{Foo}` is rooted as `Elixir.Foo` is
-                aliasModuleName(split(qualifier.name) + split(member.name))
-            }
+            val joined = concat(qualifier.name, member.name)
+
+            // `Elixir.{Foo}` is rooted as `Elixir.Foo` is
+            if (qualifier.absolute) qualifier.copy(name = joined) else aliasModuleName(split(joined))
         }
     }
 
     return writtenModuleName(element)
 }
+
+/** The qualifier and the module name of this atom as a member of `Foo.{:"Elixir.A"}`, or `null` where it is no member. */
+@RequiresReadLock
+private fun ElixirAtom.multipleAliasesMember(): MultipleAliasesMember? =
+    enclosingMultipleAliases()?.qualifier()?.let { qualifier ->
+        writtenModuleName(this)?.let { MultipleAliasesMember(qualifier, it.name) }
+    }
 
 /** The module [element] names as written, read from its own quote alone: a member of `Foo.{A, B}` under no qualifier. */
 @RequiresReadLock

@@ -8,6 +8,7 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Macro.KEYWORD_BLOCK_KEYWORDS
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
@@ -167,15 +168,43 @@ fun Call.cachedReference(): PsiReference? =
 @RequiresReadLock
 fun Call.keywordArgument(keywordKeyText: String): PsiElement? = keywordArguments()?.keywordValue(keywordKeyText)
 
-/** The code that runs inside this call, its `do` block or `do:` value, unlike its other arguments. */
+/** The code that runs inside this call, its `do` block or [oneLinerDoValue], unlike its other arguments. */
 @RequiresReadLock
-fun Call.body(): PsiElement? =
-    doBlock ?: keywordArgument("do")
+fun Call.body(): PsiElement? = doBlock ?: oneLinerDoValue()
 
-/** The keyword pairs that are this call's block bodies, as `do:` and `else:` in `if c, do: a, else: b`, in order. */
+/** The clauses of this `do` block: its `do`'s, then each block's after it, such as `else` or `rescue`. */
+@RequiresReadLock
+fun ElixirDoBlock.stabs(): List<ElixirStab> = listOfNotNull(stab) + blockList?.blockItemList.orEmpty().mapNotNull { it.stab }
+
+/**
+ * The keyword pairs that are this call's block bodies, as `do:` and `else:` in `if c, do: a, else: b`, in order: the
+ * pairs of its last argument, written bare or in brackets, keyed by one of [KEYWORD_BLOCK_KEYWORDS], where that
+ * argument has `do`, so `Keyword.keys(else: b)` has none. A call with a `do` block has none, as the `do` block is its
+ * last argument, and an operator has none, so a `do:` in a list anywhere else is a value.
+ */
 @RequiresReadLock
 fun Call.blockKeywordPairs(): List<QuotableKeywordPair> =
-    keywordArguments()?.quotableKeywordPairList()?.filter { it.selfOrEnclosingMacroCall() == this }.orEmpty()
+    blockKeywordList()?.quotableKeywordPairList()?.filter { it.hasBlockKey() }.orEmpty()
+
+/** The call this pair is a block body of, through [blockKeywordPairs]; `null` for a pair written as a value. */
+@RequiresReadLock
+fun QuotableKeywordPair.blockCall(): Call? =
+    takeIf { it.hasBlockKey() }
+        ?.let { PsiTreeUtil.getParentOfType(it, Call::class.java) }
+        ?.takeIf { call -> call.blockKeywordList() === parent }
+
+/** The last argument whose pairs [blockKeywordPairs] reads, where it has `do`. */
+private fun Call.blockKeywordList(): QuotableKeywordList? = doPair()?.parent as? QuotableKeywordList
+
+/** The first `do:` pair of this call's last argument, which makes it a list of block keywords. */
+private fun Call.doPair(): QuotableKeywordPair? =
+    if (this is Operation || doBlock != null) {
+        null
+    } else {
+        keywordArguments()?.quotableKeywordPairList()?.firstOrNull { it.keywordAtom() == "do" }
+    }
+
+private fun QuotableKeywordPair.hasBlockKey(): Boolean = keywordAtom() in KEYWORD_BLOCK_KEYWORDS
 
 @RequiresReadLock
 fun Call.keywordArguments(): QuotableKeywordList? = finalArguments()?.lastOrNull()?.keywordList()
@@ -193,14 +222,9 @@ fun Call.macroChildCalls(): Array<Call> {
     return childCallList.toTypedArray()
 }
 
-/** The value of the `do:` key that starts this call's last argument, as `1` in `def f, do: 1`. */
+/** The value of the `do:` among this call's [blockKeywordPairs], as `1` in `def f, do: 1` and `def f, [do: 1]`. */
 @RequiresReadLock
-fun Call.oneLinerDoValue(): Quotable? =
-    (finalArguments()?.lastOrNull() as? QuotableKeywordList)
-        ?.quotableKeywordPairList()
-        ?.firstOrNull()
-        ?.takeIf { it.keywordAtom() == "do" }
-        ?.keywordValue
+fun Call.oneLinerDoValue(): Quotable? = doPair()?.keywordValue
 
 @RequiresReadLock
 fun Call.macroChildCallList(): List<Call> {
@@ -384,8 +408,7 @@ object CallImpl {
 
     @RequiresReadLock
     @JvmStatic
-    fun hasDoBlockOrKeyword(call: Call): Boolean =
-        call.doBlock != null || call.keywordArgument("do") != null
+    fun hasDoBlockOrKeyword(call: Call): Boolean = call.body() != null
 
     @RequiresReadLock
     @JvmStatic

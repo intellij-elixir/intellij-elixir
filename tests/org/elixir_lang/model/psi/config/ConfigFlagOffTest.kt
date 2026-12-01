@@ -58,16 +58,16 @@ class ConfigFlagOffTest : PlatformTestCase() {
         }
     }
 
-    fun testAnAliasOfConfigIsNotASetting() {
+    fun testAnAliasOfConfigIsASetting() {
         config("alias Config, as: C\nC.config(:my_app, :k, 1)\n:ok", import = false)
 
-        assertOffOn(off = 0, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+        assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
     }
 
-    fun testAnAliasOfConfigAsTheLastStatementIsAReturnedCandidate() {
+    fun testAnAliasOfConfigAsTheLastStatementIsNotAReturnedCandidate() {
         config("alias Config, as: C\nC.config(:my_app, :k, 1)", import = false)
 
-        assertOffOn(off = true, on = false) { ConfigSettings.unread(project, "other_app", configScope()) }
+        assertOffOn(off = false, on = false) { ConfigSettings.unread(project, "other_app", configScope()) }
     }
 
     fun testANestedImportOfConfigIsNotASetting() {
@@ -78,34 +78,34 @@ class ConfigFlagOffTest : PlatformTestCase() {
         }
     }
 
-    fun testAnEnvWriteThroughAnAliasIsNotAWrite() {
+    fun testAnEnvWriteThroughAnAliasIsAWrite() {
         config("alias Application, as: A\nA.put_env(:my_app, :flag, true)")
 
-        assertOffOn(off = 0, on = 1) { written(Decided.UNREAD).size }
+        assertOffOn(off = 1, on = 1) { written(Decided.UNREAD).size }
     }
 
-    fun testAnEnvWriteThroughAnAliasAsTheLastStatementIsAReturnedCandidate() {
+    fun testAnEnvWriteThroughAnAliasAsTheLastStatementIsNotAReturnedCandidate() {
         config("alias Application, as: A\nA.put_env(:my_app, :flag, true)")
 
-        assertOffOn(off = true, on = false) { ConfigSettings.unread(project, "other_app", configScope()) }
+        assertOffOn(off = false, on = false) { ConfigSettings.unread(project, "other_app", configScope()) }
     }
 
-    fun testABuildNameThroughAnAliasIsNotABuildName() {
+    fun testABuildNameThroughAnAliasIsABuildName() {
         config("alias Mix, as: M\nimport_config \"#{M.env()}.exs\"")
 
-        assertOffOn(off = true, on = false) { ConfigFiles.unread(project, configScope()) }
+        assertOffOn(off = false, on = false) { ConfigFiles.unread(project, configScope()) }
     }
 
-    fun testAnImportConfigThroughAnAliasOfConfigIsNotAnImport() {
+    fun testAnImportConfigThroughAnAliasOfConfigIsAnImport() {
         config("alias Config, as: C\nC.import_config(\"x.exs\")\n:ok", import = false)
 
-        assertOffOn(off = 0, on = 1) { ConfigIndexing.written(project, ConfigIndexKey.AnyApp, configScope(), Decided.IMPORT).size }
+        assertOffOn(off = 1, on = 1) { ConfigIndexing.written(project, ConfigIndexKey.AnyApp, configScope(), Decided.IMPORT).size }
     }
 
-    fun testAnImportConfigThroughAnAliasAsTheLastStatementIsAReturnedCandidate() {
+    fun testAnImportConfigThroughAnAliasAsTheLastStatementIsNotAReturnedCandidate() {
         config("alias Config, as: C\nC.import_config(\"x.exs\")", import = false)
 
-        assertOffOn(off = 1, on = 0) { ConfigIndexing.written(project, ConfigIndexKey.AnyApp, configScope(), Decided.UNREAD).size }
+        assertOffOn(off = 0, on = 0) { ConfigIndexing.written(project, ConfigIndexKey.AnyApp, configScope(), Decided.UNREAD).size }
     }
 
     // Reads
@@ -140,17 +140,17 @@ class ConfigFlagOffTest : PlatformTestCase() {
         assertOffOn(off = listOf("j", "k"), on = emptyList()) { reported("config :my_app, k: 1, j: 2") }
     }
 
-    fun testAnAliasOfApplicationIsNotARead() {
+    fun testAnAliasOfApplicationIsARead() {
         lib("reader.ex", "defmodule MyApp.Reader do\n  alias Application, as: App\n\n  def read, do: App.get_env(:my_app, :k)\nend\n")
 
-        assertOffOn(off = listOf("k"), on = emptyList()) { reported("config :my_app, k: 1") }
+        assertOffOn(off = emptyList(), on = emptyList()) { reported("config :my_app, k: 1") }
     }
 
-    fun testApplicationAliasedAwayIsARead() {
+    fun testApplicationAliasedAwayIsNotARead() {
         lib("fake.ex", "defmodule Foo.Application do\n  def get_env(_app, _key), do: nil\nend\n")
         lib("reader.ex", "defmodule MyApp.Reader do\n  alias Foo.Application\n\n  def read, do: Application.get_env(:my_app, :k)\nend\n")
 
-        assertOffOn(off = emptyList(), on = listOf("k")) { reported("config :my_app, k: 1") }
+        assertOffOn(off = listOf("k"), on = listOf("k")) { reported("config :my_app, k: 1") }
     }
 
     fun testAnImportThatExcludesTheNameIsARead() {
@@ -165,11 +165,11 @@ class ConfigFlagOffTest : PlatformTestCase() {
         assertOffOn(off = listOf("k"), on = emptyList()) { reported("config :my_app, k: 1") }
     }
 
-    fun testApplicationAliasedAwayOffersKeys() {
+    fun testApplicationAliasedAwayOffersNoKeys() {
         lib("fake.ex", "defmodule MyApp.Fake do\n  def get_env(_app, _key), do: nil\nend\n")
         val read = read("alias MyApp.Fake, as: Application\n  def f, do: Application.get_env(:my_app, :ret)")
 
-        assertOffOn(off = true, on = false) { Read.slotAt(read.element) is Slot.Key }
+        assertOffOn(off = false, on = false) { Read.slotAt(read.element) is Slot.Key }
     }
 
     // Names
@@ -198,6 +198,39 @@ class ConfigFlagOffTest : PlatformTestCase() {
 
     fun testATopLevelImportConfigStillSets() {
         config("config :my_app, k: 1")
+
+        assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
+    fun testATopLevelImportOfAGroupHoldingConfigSets() {
+        config("import Elixir.{Config}\n\nconfig :my_app, k: 1", import = false)
+
+        assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
+    /** `Config` names `Foo` through the `alias`, so the `import` brings `Foo`'s `config`, not `Config`'s. */
+    fun testATopLevelImportOfAnAliasNamingAnotherModuleDoesNotSet() {
+        config("alias Foo, as: Config\nimport Config\n\nconfig :my_app, k: 1", import = false)
+
+        assertOffOn(off = 0, on = 0) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
+    /** `Config` names `Foo` through the `alias`, so `Config.config` calls `Foo`'s `config`, not `Config`'s. */
+    fun testAQualifiedConfigThroughAnAliasNamingAnotherModuleDoesNotSet() {
+        config("alias Foo, as: Config\n\nConfig.config :my_app, k: 1", import = false)
+
+        assertOffOn(off = 0, on = 0) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
+    /** `Config` is still `Config` after an `alias` of another name, so `Config.config` sets. */
+    fun testAQualifiedConfigAfterAnAliasOfAnotherNameSets() {
+        config("alias Foo, as: Other\n\nConfig.config :my_app, k: 1", import = false)
+
+        assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
+    fun testATopLevelUseOfAGroupHoldingMixConfigSets() {
+        config("use Mix.{Config}\n\nconfig :my_app, k: 1", import = false)
 
         assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
     }

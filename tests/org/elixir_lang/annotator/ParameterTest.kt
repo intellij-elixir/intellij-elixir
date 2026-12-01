@@ -49,6 +49,28 @@ class ParameterTest : PlatformTestCase() {
         )
     }
 
+    /** A `do:` body is a body, written bare or in brackets, so a read in it is no parameter. */
+    fun testAReadInABracketedDoBodyIsNoParameter() {
+        myFixture.configureByText(
+            ElixirFileType.INSTANCE,
+            "defmodule Sample do\n  def bare(p), do: bare_read\n  def bracketed(p), [do: bracketed_read]\nend\n"
+        )
+
+        val actual = listOf("bare_read", "bracketed_read").joinToString("\n") { "$it -> ${typeOf(it)}" }
+
+        assertEquals("bare_read -> null\nbracketed_read -> null", actual)
+    }
+
+    /** An operator has no body, so a read in its `[do: ...]` operand is a read in the body around it. */
+    fun testAReadInAnOperatorsDoListOperandIsNoParameter() {
+        myFixture.configureByText(
+            ElixirFileType.INSTANCE,
+            "defmodule Sample do\n  def f(p), do: p ++ [do: operand_read]\nend\n"
+        )
+
+        assertEquals("null", typeOf("operand_read"))
+    }
+
     /** [needle] includes the delimiter that picks the head's occurrence out of the ones in the body. */
     private fun typeOf(needle: String): String {
         val offset = myFixture.file.text.indexOf(needle)

@@ -19,8 +19,6 @@ import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
 
-import static org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall;
-
 public abstract class Stub<Stub extends org.elixir_lang.psi.stub.call.Stub<Psi>,
         Psi extends org.elixir_lang.psi.call.StubBased> extends org.elixir_lang.psi.stub.type.Named<Stub, Psi> {
     /*
@@ -63,22 +61,8 @@ public abstract class Stub<Stub extends org.elixir_lang.psi.stub.call.Stub<Psi>,
     }
 
     private static boolean isQuoted(SyntacticCall call) {
-        boolean isQuoted;
-
-        if (ModuleAttribute.isDeclaration(call) || RegisterAttribute.is(call) || PutAttribute.is(call) ||
-                Variable.isDeclaration(call)) {
-            SyntacticCall enclosingModularMacroCall = enclosingModularMacroCall(call);
-
-            if (enclosingModularMacroCall != null) {
-                isQuoted = QuoteMacro.is(enclosingModularMacroCall);
-            } else {
-                isQuoted = false;
-            }
-        } else {
-            isQuoted = false;
-        }
-
-        return isQuoted;
+        return ((ModuleAttribute.isDeclaration(call) || RegisterAttribute.is(call) || PutAttribute.is(call)) &&
+                QuoteMacro.encloses(call)) || DefinitionKt.variableDefinition(call) != null;
     }
 
     @Override

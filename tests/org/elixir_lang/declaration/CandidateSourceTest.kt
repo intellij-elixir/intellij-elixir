@@ -147,6 +147,16 @@ class CandidateSourceTest : ExpanderSettingTestCase() {
         assertEquals(emptyList<String>(), actual.filter { it.startsWith("3 ") || it.startsWith("5 ") })
     }
 
+    /** A `def` a `quote` writes is quoted code, so `Left.unquote(name)(1)` in its body calls with one argument. */
+    fun testANamelessUseInADefAQuoteWritesCallsWithItsArguments() {
+        configure("unquote_arity.ex")
+
+        assertEquals(
+            listOf("3 one=OPAQUE"),
+            candidates("Arities.unquote(defined)(1)", false).filter { lineOf(it.element) in 2..4 }.map(::describe)
+        )
+    }
+
     /** A piped value is one more argument: `:x |> Left.unquote(name)(1)` calls with two. */
     fun testAPipedArgumentCountsInANamelessUsesArity() {
         configure("unquote_arity.ex")

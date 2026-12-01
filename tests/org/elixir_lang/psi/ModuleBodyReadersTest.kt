@@ -140,6 +140,18 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
         assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "inside")
     }
 
+    /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
+    fun testRemoteCompletionOffersDefInBracketedKeywordDo() {
+        myFixture.configureByText(
+            "x.ex",
+            "defmodule BracketComp do\n  def a, do: 1\n\n  if(true, [do: def(inside, do: 3)])\nend\n\ndefmodule BracketCompUse do\n  def f do\n    BracketComp.<caret>\n  end\nend\n"
+        )
+
+        myFixture.complete(CompletionType.BASIC, 1)
+
+        assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "inside")
+    }
+
     fun testRemoteCompletionOffersDefInKeywordElse() {
         myFixture.configureByText(
             "x.ex",
@@ -298,6 +310,24 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
 
     fun testUseOfQuotedKeywordElseInjectsDefinitions() =
         assertUseOfQuotedIfInjects("if true, do: nil, else: def(f, do: 1)", "def(f, do: 1)")
+
+    fun testUseOfAKeywordQuoteInjectsDefinitionsControl() = assertUseOfQuoteInjects("quote do: def(f, do: 1)")
+
+    fun testUseOfAKeywordQuoteWithAnOptionBeforeItsDoInjectsDefinitions() =
+        assertUseOfQuoteInjects("quote location: :keep, do: def(f, do: 1)")
+
+    fun testUseOfABracketedKeywordQuoteInjectsDefinitions() = assertUseOfQuoteInjects("quote([do: def(f, do: 1)])")
+
+    /** [quote] is `__using__`'s one expression, injecting `def(f, do: 1)`. */
+    private fun assertUseOfQuoteInjects(quote: String) {
+        myFixture.configureByText(
+            "x.ex",
+            "defmodule Injector do\n  defmacro __using__(_) do\n    $quote\n  end\nend\n\n" +
+                "defmodule User do\n  use Injector\n\n  def caller, do: f<caret>()\nend\n"
+        )
+
+        assertContainsElements(validTexts(), "def(f, do: 1)")
+    }
 
     private fun assertUseOfQuotedIfInjects(block: String, definition: String) {
         myFixture.configureByText(
@@ -471,6 +501,7 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
                 "def(q, do: 16)",
                 "Keyword.keys(else: def(r, do: 17))",
                 "if(true, [do: nil, else: def(s, do: 18)])",
+                "def(s, do: 18)",
                 "def g, do: 5",
                 "def(h, do: 7)",
                 "describe \"x\" do",
@@ -725,6 +756,31 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
 
     fun testStructureViewNestsDefInKeywordElseList() =
         assertStructureViewNestsDef("if true, do: nil, else: [def(f, do: 1)]", "def(f, do: 1)")
+
+    fun testStructureViewNestsDefInBracketedKeywordElse() =
+        assertStructureViewNestsDef("if(true, [do: nil, else: def(f, do: 1)])", "def(f, do: 1)")
+
+    fun testStructureViewNestsModuleInDefKeywordBodyControl() =
+        assertStructureViewNestsDef("def f, do: defmodule(Inner, do: nil)", "defmodule(Inner, do: nil)")
+
+    fun testStructureViewNestsModuleInBracketedDefKeywordBody() =
+        assertStructureViewNestsDef("def f, [do: defmodule(Inner, do: nil)]", "defmodule(Inner, do: nil)")
+
+    /** An unknown call with a `do:` is shown as a block of its own. */
+    fun testStructureViewShowsAnUnknownCallWithADoKeywordControl() {
+        assertEquals(listOf("m(x, do: 1)"), moduleChildTexts("m(x, do: 1)"))
+    }
+
+    /** An operator has no body, so `[do: 1]` as its operand is a value, and the statement is no block. */
+    fun testStructureViewShowsNoBlockForAnOperatorWithADoListOperand() {
+        assertEquals(emptyList<String>(), moduleChildTexts("x ++ [do: 1]"))
+    }
+
+    private fun moduleChildTexts(statement: String): List<String> {
+        myFixture.configureByText("x.ex", "defmodule M do\n  $statement\nend\n")
+
+        return descendantTexts(Model(myFixture.file as ElixirFile, null).root.children.single())
+    }
 
     fun testStructureViewNestsDefInQuoteWithOptions() {
         myFixture.configureByText(

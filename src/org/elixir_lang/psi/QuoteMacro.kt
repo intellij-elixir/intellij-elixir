@@ -121,4 +121,13 @@ object QuoteMacro {
                 call.isCallingMacro(KERNEL, QUOTE, 2) // with keyword arguments
     }
 
+    @JvmStatic
+    @RequiresReadLock
+    fun encloses(call: Call): Boolean = encloses(SyntacticCall.of(call))
+
+    /** Whether [call] is quoted code, which [enclosingQuote][org.elixir_lang.psi.__module__.enclosingQuote] decides. */
+    @JvmStatic
+    @RequiresReadLock
+    fun encloses(call: SyntacticCall): Boolean = call.enclosingQuote() != null
+
 }

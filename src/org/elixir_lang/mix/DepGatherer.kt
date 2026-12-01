@@ -26,10 +26,11 @@ import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.blockKeyword
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.declarations.UseScopeImpl.bodyIsOwnScope
 import org.elixir_lang.psi.impl.elements
+import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
@@ -69,7 +70,7 @@ class DepGatherer(private val isDependency: Boolean = false) : DepGatherer() {
         }
 
         // Each list `project/0` may return names its own `deps:`, and the watcher fetches what any of them declares.
-        ProjectKeywords.keyword(mixExs, "deps", ProjectKeywords.Reading.Absent) { value -> depsLists(mixExs, value)?.let { ProjectKeywords.Reading.Written(it) } }
+        ProjectKeywords.keyword(mixExs, "deps", ProjectKeywords.Reading.Absent) { value -> depsLists(value)?.let { ProjectKeywords.Reading.Written(it) } }
             .candidates
             .filterIsInstance<ProjectKeywords.Reading.Written<List<ElixirList?>>>()
             .forEach { (lists) ->
@@ -90,12 +91,12 @@ class DepGatherer(private val isDependency: Boolean = false) : DepGatherer() {
         @RequiresReadLock
         fun declared(mixExs: ElixirFile): ProjectKeywords.Reading<Set<String>> =
             ProjectKeywords.keyword(mixExs, "deps", ProjectKeywords.Reading.Written(emptySet())) { value ->
-                names(mixExs, value)?.let { ProjectKeywords.Reading.Written(it) }
+                names(value)?.let { ProjectKeywords.Reading.Written(it) }
             }
 
         @RequiresReadLock
-        private fun names(mixExs: ElixirFile, value: PsiElement): Set<String>? =
-            depsLists(mixExs, value)?.flatMapTo(mutableSetOf()) { list ->
+        private fun names(value: PsiElement): Set<String>? =
+            depsLists(value)?.flatMapTo(mutableSetOf()) { list ->
                 (list ?: return null).elements().map { element -> (element as? ElixirTuple)?.let(Dep::nameAtom)?.let(AtomName::of) ?: return null }
             }
     }
@@ -103,24 +104,22 @@ class DepGatherer(private val isDependency: Boolean = false) : DepGatherer() {
 
 /**
  * The lists a `deps:` [value] may give: each that its [definers] may return, `null` for one that isn't a list as written.
- * `null` where [value] is no call of a function the module of [mixExs] defines.
+ * `null` where [value] is no call of a function the module holding it defines.
  */
 @RequiresReadLock
-private fun depsLists(mixExs: ElixirFile, value: PsiElement): List<ElixirList?>? =
-    (value as? Call)?.let { definers(mixExs, it) }?.ifEmpty { null }?.flatMap(ProjectKeywords::returnedLists)
+private fun depsLists(value: PsiElement): List<ElixirList?>? =
+    (value as? Call)?.let(::definers)?.ifEmpty { null }?.flatMap(ProjectKeywords::returnedLists)
 
 /**
- * The clauses of the function [deps] calls ([calledFunction]), in the module of [mixExs] that holds it, that it may run. A
+ * The clauses of the function [deps] calls ([calledFunction]), in the innermost module that holds it, that it may run. A
  * head with no body, as default arguments need beside several clauses, runs none.
  */
 @RequiresReadLock
-private fun definers(mixExs: ElixirFile, deps: Call): List<Call> {
+private fun definers(deps: Call): List<Call> {
     val nameArity = calledFunction(deps) ?: return emptyList()
 
     return reached(
-        mixExs.modulars()
-            .filter { PsiTreeUtil.isAncestor(it, deps, true) }
-            .flatMap { modularChildCalls(it) }
+        Module.enclosing(deps.parent)?.let(::modularChildCalls).orEmpty()
             .onEach { ProgressManager.checkCanceled() }
             .filter { isDefining(it, nameArity) && it.body() != null },
         deps.finalArguments()?.singleOrNull(),
@@ -205,25 +204,25 @@ private fun isBoundBefore(name: Call): Boolean {
         PsiTreeUtil.collectElementsOfType(pattern, UnqualifiedNoArgumentsCall::class.java).any { it.functionName() == variable }
     }
     val enclosing = { element: PsiElement -> element.parents(withSelf = false).takeWhile { it !== project } }
+    val level = ElixirLanguageLevelResolver.languageLevelFor(project)
 
     return enclosing(name).filterIsInstance<ElixirStabOperation>().any { binds(it.leftOperand()) } ||
         PsiTreeUtil.findChildrenOfType(project, Match::class.java).any { match ->
-            match.textOffset < name.textOffset && enclosing(match).none { opensScope(project, it) } && binds(match.leftOperand())
+            match.textOffset < name.textOffset && binds(match.leftOperand()) && enclosing(match).none { opensScope(project, it, level) }
         }
 }
 
 /**
- * Whether variables bound under [element] stay there: an `fn`, a `do`, `else`, `after`, `rescue` or `catch` body other than
- * [project]'s own, written as a block or as a keyword, or a `with` or `for` clause. A match in the arguments of a call that
- * opens a body, as in `case deps = x do`, binds outside it.
+ * Whether variables bound under [element] stay there: an `fn`, a `do` block or block keyword of a call other than
+ * [project] whose body is its own scope at [level] ([bodyIsOwnScope]), or a `with` or `for` clause. A match in the
+ * arguments of a call that opens a body, as in `case deps = x do`, binds outside it, as does one in the `do` block or
+ * `do:` of a call known to call a function, which it is given as values.
  */
-private fun opensScope(project: Call, element: PsiElement): Boolean =
+private fun opensScope(project: Call, element: PsiElement, level: ElixirLanguageLevel): Boolean =
     when (element) {
         is ElixirAnonymousFunction -> true
-        is ElixirDoBlock -> PsiTreeUtil.getParentOfType(element, Call::class.java) !== project
-        is QuotableKeywordPair ->
-            element.blockKeyword() != null &&
-                PsiTreeUtil.getParentOfType(element, Call::class.java) !== project
+        is ElixirDoBlock, is QuotableKeywordPair ->
+            element.selfOrEnclosingMacroCall().let { call -> call != null && call !== project && bodyIsOwnScope(call, level) }
         is Call -> element !is Qualified && element.functionName() in CLAUSE_SCOPES
         else -> false
     }

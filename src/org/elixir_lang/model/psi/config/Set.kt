@@ -6,7 +6,9 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiWhiteSpace
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.MacroRole
+import org.elixir_lang.expander.APPLICATION
 import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.model.psi.config.CallModule.Companion.ERLANG_APPLICATION
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirBitString
 import org.elixir_lang.psi.ElixirCharToken
@@ -25,8 +27,8 @@ import org.elixir_lang.psi.Quote
 import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.blockKeyword
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
+import org.elixir_lang.psi.impl.call.stabs
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
@@ -112,14 +114,14 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
         /** The statements of each of [call]'s blocks, or of each clause of one: its `do` and the blocks after it. */
         @RequiresReadLock
         private fun blocks(call: Call): List<List<PsiElement>> {
-            val doBlock = call.doBlock ?: return call.blockKeywordPairs().filter { it.blockKeyword() != null }.flatMap { pair ->
+            val doBlock = call.doBlock ?: return call.blockKeywordPairs().flatMap { pair ->
                 when (val value = pair.keywordValue) {
                     is ElixirParentheticalStab -> value.stab?.let(::blocks).orEmpty()
                     else -> listOf(listOf(value))
                 }
             }
 
-            return (listOfNotNull(doBlock.stab) + doBlock.blockList?.blockItemList.orEmpty().mapNotNull { it.stab }).flatMap(::blocks)
+            return doBlock.stabs().flatMap(::blocks)
         }
 
         /** The statements of [stab]'s body, or of each of its clauses' bodies. */
@@ -208,19 +210,19 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
 
         private val WRITES: Map<Signature, Writes> =
             listOf(
-                Triple(ELIXIR_APPLICATION, Signature("put_env", 3), Writer.ONE),
-                Triple(ELIXIR_APPLICATION, Signature("put_env", 4), Writer.ONE),
-                Triple(ELIXIR_APPLICATION, Signature("delete_env", 2), Writer.ONE),
-                Triple(ELIXIR_APPLICATION, Signature("delete_env", 3), Writer.ONE),
-                Triple(ELIXIR_APPLICATION, Signature("put_all_env", 1), Writer.KEYWORDS),
-                Triple(ELIXIR_APPLICATION, Signature("put_all_env", 2), Writer.KEYWORDS),
+                Triple(APPLICATION, Signature("put_env", 3), Writer.ONE),
+                Triple(APPLICATION, Signature("put_env", 4), Writer.ONE),
+                Triple(APPLICATION, Signature("delete_env", 2), Writer.ONE),
+                Triple(APPLICATION, Signature("delete_env", 3), Writer.ONE),
+                Triple(APPLICATION, Signature("put_all_env", 1), Writer.KEYWORDS),
+                Triple(APPLICATION, Signature("put_all_env", 2), Writer.KEYWORDS),
                 Triple(ERLANG_APPLICATION, Signature("set_env", 1), Writer.TUPLES),
                 Triple(ERLANG_APPLICATION, Signature("set_env", 2), Writer.TUPLES),
                 Triple(ERLANG_APPLICATION, Signature("set_env", 3), Writer.ONE),
                 Triple(ERLANG_APPLICATION, Signature("set_env", 4), Writer.ONE),
                 Triple(ERLANG_APPLICATION, Signature("unset_env", 2), Writer.ONE),
                 Triple(ERLANG_APPLICATION, Signature("unset_env", 3), Writer.ONE),
-                Triple(MIX_CONFIG, Signature("persist", 1), Writer.KEYWORDS),
+                Triple(CallModule.MIX_CONFIG, Signature("persist", 1), Writer.KEYWORDS),
             ).associate { (module, signature, writer) -> signature to Writes(writer, module) }
 
         /**
@@ -345,10 +347,7 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
                 else -> false
             }
 
-        private const val ELIXIR_APPLICATION = "Elixir.Application"
-        private const val ERLANG_APPLICATION = "application"
-        private const val MIX_CONFIG = "Elixir.Mix.Config"
-        private val CONFIG_MODULES = listOf("Elixir.Config", MIX_CONFIG)
+        private val CONFIG_MODULES = listOf("Elixir.Config", CallModule.MIX_CONFIG)
         private const val CONFIG_FUNCTION = "config"
         private const val IMPORT_CONFIG_FUNCTION = "import_config"
 

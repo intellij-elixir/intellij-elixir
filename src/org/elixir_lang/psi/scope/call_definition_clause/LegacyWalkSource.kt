@@ -460,7 +460,7 @@ object LegacyWalkSource : CandidateSource {
                 .filter(Call::class.java)
                 .filter { UseCall.`is`(it) }
                 .any { useCall ->
-                    val modulars = UseCall.modulars(useCall)
+                    val modulars = Alias.modularsNamedBy(useCall)
                     modulars.isEmpty() || modulars.any { modular -> Using.definers(modular).none() }
                 }
 

@@ -3,14 +3,14 @@ package org.elixir_lang.mix
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
+import com.intellij.psi.util.descendantsOfType
+import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.lowering.content
 import org.elixir_lang.lowering.pieces
-import org.elixir_lang.psi.Alias
-import org.elixir_lang.psi.Alias.aliasNameIntroducedBy
-import org.elixir_lang.psi.Alias.aliasTargetName
 import org.elixir_lang.psi.CallDefinitionClause.capabilities
 import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
@@ -20,13 +20,12 @@ import org.elixir_lang.psi.ElixirLine
 import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.ElixirParentheticalStab
 import org.elixir_lang.psi.ElixirStab
+import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.blockKeyword
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
-import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.keywordAtom
 import org.elixir_lang.psi.impl.keywordPairs
-import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /** What a `mix.exs` file's `project/0` returns, read from its source. */
@@ -153,49 +152,73 @@ object ProjectKeywords {
         }
     }
 
+    /** Whether a module of `mix.exs` uses `Mix.Project`, which makes it a project Mix reads. */
+    internal enum class UsesMixProject {
+        YES,
+        NO,
+
+        UNKNOWN,
+    }
+
+    /** A `defmodule` [definition] of `mix.exs` and whether it [usesMixProject]. */
+    internal data class ProjectModule(val definition: Call, val usesMixProject: UsesMixProject)
+
+    /**
+     * Each module [mixExs] defines, nested ones included, in file order, with whether it uses `Mix.Project`: each `use`
+     * names a module through the aliases in scope at it ([LexicalAliases]). A module written under a call other than a
+     * module's, such as an `if`, is defined only where that call runs it, which isn't read, so whether one that may use
+     * `Mix.Project` does isn't known; one that doesn't never does. Each module is read only when it is reached.
+     */
+    @RequiresReadLock
+    internal fun projectModules(mixExs: ElixirFile): Sequence<ProjectModule> =
+        mixExs.descendantsOfType<Call>().filter(Module::isDefmodule).map { module ->
+            ProgressManager.checkCanceled()
+
+            ProjectModule(module, usesMixProject(module))
+        }
+
     private const val DEFAULT_CONFIG_PATH = "config/config.exs"
+    private const val MIX_PROJECT = "Elixir.Mix.Project"
 
     /**
      * The first `project/0` definition of the module Mix reads the project of, the clause Mix calls as it takes no
-     * argument; `null` where there is none. That module is the first that uses `Mix.Project` ([usesMixProject]).
+     * argument: the first of [projectModules] that uses `Mix.Project`. `null` where there is none, where it defines no
+     * `project/0`, as Mix raises, or where a module before it may use `Mix.Project`.
      */
     @RequiresReadLock
     private fun project(mixExs: ElixirFile): Call? =
-        mixExs
-            .modulars()
-            .asSequence()
-            .map { modularChildCalls(it) }
-            .firstNotNullOfOrNull { calls -> calls.firstOrNull(::isProject)?.takeIf { usesMixProject(calls) } }
+        projectModules(mixExs)
+            .firstOrNull { it.usesMixProject != UsesMixProject.NO }
+            ?.takeIf { it.usesMixProject == UsesMixProject.YES }
+            ?.let { modularChildCalls(it.definition).firstOrNull(::isProject) }
 
     /**
-     * Whether a module's [calls] `use Mix.Project`, which makes the module the one Mix reads the project of: named so, or
-     * through an `alias` before the `use`.
+     * Whether [call] runs wherever the file or module holding it does: no call holds it but a `defmodule`, as no branch
+     * is read.
      */
     @RequiresReadLock
-    private fun usesMixProject(calls: List<Call>): Boolean {
-        val aliases = mutableMapOf<String, String>()
+    private fun runsWhereWritten(call: Call): Boolean = call.parents(false).filterIsInstance<Call>().all(Module::isDefmodule)
 
-        for (call in calls) {
+    /**
+     * Whether [module] uses `Mix.Project`: [UsesMixProject.YES] where a [runsWhereWritten] `use` names it, each member of
+     * `use Mix.{Project}` included, whatever the other `use`s name; else [UsesMixProject.UNKNOWN] where a `use` names a
+     * module that can't be read, or names it but isn't [runsWhereWritten].
+     */
+    @RequiresReadLock
+    private fun usesMixProject(module: Call): UsesMixProject {
+        var unknown = false
+
+        for (use in modularChildCalls(module).asSequence().filter(Use::`is`)) {
             ProgressManager.checkCanceled()
-            if (Alias.`is`(call)) {
-                val name = aliasNameIntroducedBy(call) ?: continue
-                aliases[name] = aliasTargetName(call) ?: continue
-            } else if (Use.`is`(call) && used(call, aliases) == "Mix.Project") {
-                return true
+
+            when (LexicalAliases.namesModule(use) { it == MIX_PROJECT }) {
+                true -> if (runsWhereWritten(use)) return UsesMixProject.YES else unknown = true
+                null -> unknown = true
+                false -> Unit
             }
         }
 
-        return false
-    }
-
-    /** The module [use] names, its head expanded through [aliases] as Elixir expands it; `null` where it names none. */
-    @RequiresReadLock
-    private fun used(use: Call, aliases: Map<String, String>): String? {
-        val (name, absolute) = use.finalArguments()?.firstOrNull()?.stripAccessExpressionAndParentheses()?.let(::moduleName) ?: return null
-        if (absolute) return name
-        val head = name.substringBefore('.')
-
-        return aliases[head]?.let { it + name.removePrefix(head) } ?: name
+        return if (unknown) UsesMixProject.UNKNOWN else UsesMixProject.NO
     }
 
     /** Whether [call] defines `project/0`. */
@@ -220,7 +243,7 @@ object ProjectKeywords {
         } else {
             definition.blockKeywordPairs()
                 .mapNotNull { pair ->
-                    pair.blockKeyword()?.let { keyword ->
+                    pair.keywordAtom()?.let { keyword ->
                         val value = pair.keywordValue
 
                         keyword to if (keyword != DO && value is ElixirParentheticalStab) lastExpressions(value.stab) else listOf(value)

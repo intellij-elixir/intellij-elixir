@@ -194,6 +194,54 @@ class ResolveTest : PlatformTestCase() {
         )
     }
 
+    /** A `do:` in a list in a call's arguments is a value, which Elixir expands where the call is written. */
+    fun testAModuleDefinedInADoKeywordOfAListInACallsArgumentsResolvesAfterTheCall() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                elem({:x, [do: defmodule(InTuple, do: nil)]}, 0)
+
+                <caret>InTuple
+              end
+            end
+            """,
+            "use.ex:3: elem({:x, [do: defmodule(InTuple, do: nil)]}, 0)"
+        )
+    }
+
+    /** An operator has no body, so a `do:` in its list operand is a value, which Elixir expands where it is written. */
+    fun testAModuleDefinedInADoListOperandInACallsArgumentsResolvesAfterTheCall() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                elem([] ++ [do: defmodule(InOperand, do: nil)], 0)
+
+                <caret>InOperand
+              end
+            end
+            """,
+            "use.ex:3: elem([] ++ [do: defmodule(InOperand, do: nil)], 0)"
+        )
+    }
+
+    /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
+    fun testAModuleDefinedInABracketedDoKeywordDoesNotResolveAfterIt() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                if(true, [do: defmodule(InBrackets, do: nil)])
+
+                <caret>InBrackets
+              end
+            end
+            """,
+            null
+        )
+    }
+
     fun testAModuleDefinedInADoKeywordDoesNotResolveAfterIt() {
         assertResolvesAtCaret(
             """
@@ -310,6 +358,71 @@ class ResolveTest : PlatformTestCase() {
             end
             """,
             "use.ex:3: foo(defmodule(InEarlierArgument, do: nil), InEarlierArgument)"
+        )
+    }
+
+    fun testAModuleDefinedInTheLeftOperandOfABitwiseAndResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                defmodule(InAndOperand, do: nil) &&& <caret>InAndOperand
+              end
+            end
+            """,
+            "use.ex:3: defmodule(InAndOperand, do: nil) &&& InAndOperand"
+        )
+    }
+
+    fun testAModuleDefinedInTheParenthesizedLeftOperandOfAnOrElseResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                (defmodule(InOrElseOperand, do: nil)) || <caret>InOrElseOperand
+              end
+            end
+            """,
+            "use.ex:3: (defmodule(InOrElseOperand, do: nil)) || InOrElseOperand"
+        )
+    }
+
+    fun testAModuleDefinedInTheListLeftOperandOfAnOrResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                [defmodule(InOrOperand, do: nil)] or <caret>InOrOperand
+              end
+            end
+            """,
+            "use.ex:3: [defmodule(InOrOperand, do: nil)] or InOrOperand"
+        )
+    }
+
+    fun testAModuleDefinedInTheLeftOperandOfAnAndResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                defmodule(InStrictAndOperand, do: nil) and <caret>InStrictAndOperand
+              end
+            end
+            """,
+            "use.ex:3: defmodule(InStrictAndOperand, do: nil) and InStrictAndOperand"
+        )
+    }
+
+    fun testAModuleDefinedInTheParenthesizedLeftOperandOfAnAndAlsoResolvesInItsRightOne() {
+        assertResolvesAtCaret(
+            """
+            defmodule U do
+              def run do
+                (defmodule(InAndAlsoOperand, do: nil)) && <caret>InAndAlsoOperand
+              end
+            end
+            """,
+            "use.ex:3: (defmodule(InAndAlsoOperand, do: nil)) && InAndAlsoOperand"
         )
     }
 

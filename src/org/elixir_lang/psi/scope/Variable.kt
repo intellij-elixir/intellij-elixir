@@ -16,9 +16,11 @@ import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.DECLARING_SCOPE
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.isDeclaringScope
 import org.elixir_lang.psi.impl.call.CallImpl
+import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.call.keywordArgument
+import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.call.keywordList
+import org.elixir_lang.psi.impl.call.stabs
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
 import org.elixir_lang.psi.operation.Type
@@ -193,8 +195,12 @@ abstract class Variable : PsiScopeProcessor {
                     executeMatchQuestionPattern(pipe.leftOperand(), state) &&
                             (pipe.rightOperand()?.let { execute(it, state) } ?: true)
                 }
-                QuoteMacro.`is`(match) -> executeOnBindQuoted(match, state) && executeOnOnlyChild(match, state)
-                ElixirPsiImplUtil.hasDoBlockOrKeyword(match) -> {
+                // Its options, and an `unquote` that is on, run where the `quote` is: what it binds is bound in the code
+                // it quotes only.
+                QuoteMacro.`is`(match) ->
+                    state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !Unquote.isQuotedBy(match, it) } == true ||
+                            (executeOnBindQuoted(match, state) && executeOnOnlyChild(match, state))
+                UseScopeImpl.bodyIsOwnScope(match) -> {
                     match.finalArguments()?.let { finalArguments ->
                         val macroArgumentsState = state.put(DECLARING_SCOPE, true)
 
@@ -203,6 +209,7 @@ abstract class Variable : PsiScopeProcessor {
                         }
                     }
                 }
+                ElixirPsiImplUtil.hasDoBlockOrKeyword(match) -> executeOnValues(match, state)
                 // The variable is used as compile-time in the body of a defmodule, but declared in a `use`, such
                 // `if code_reloading? do` in `MyApp.Endpoint`, which is declared in `use Phoenix.Endpoint, ...` at
                 // the top of `MyApp.Endpoint`
@@ -229,13 +236,13 @@ abstract class Variable : PsiScopeProcessor {
                             match is UnqualifiedNoArgumentsCall<*> && resolvedFinalArity == 0 -> {
                                 executeOnVariable(match as PsiNamedElement, state)
                             }
-                            maybeMacro(match, state) || macroInMatchPattern(match) -> {
+                            (isInDeclaringScope(match, state) || macroInMatchPattern(match)) &&
+                                BindingPattern.binds(match) -> {
                                 /* macros uses in stab signatures see
                                            @see https://github.com/elixir-lang/elixir/blob/0c9e72c8d7be3ee502c43762e0ccbbf244198aeb/lib/elixir/lib/stream/reducers.ex#L7 */
                                 match.finalArguments()?.let { execute(it, state) }
                             }
-                            // a function's arguments are values, but a match inside one, `f(x = 1)`, binds after it
-                            else -> match.finalArguments()?.let { execute(it, state.put(DECLARING_SCOPE, false)) }
+                            else -> executeOnValues(match, state)
                         }
                     } else {
                         null
@@ -418,6 +425,32 @@ abstract class Variable : PsiScopeProcessor {
                 ?.let { execute(it, state.put(DECLARING_SCOPE, true)) }
                 ?: true
 
+    /**
+     * Reads [call]'s values, as a function is given them: its arguments, then its `do` block, last. Each reads only what
+     * was bound before the call, and a match in any of them binds after it, the last to bind a name winning
+     * ([readingOrder]), so a call the walk entered from one of them reads none. A pattern's parts bind in turn, so there
+     * a read sees those before it.
+     */
+    @RequiresReadLock
+    fun executeOnValues(call: Call, state: ResolveState): Boolean {
+        val reading = state.put(DECLARING_SCOPE, false)
+        val finalArguments = call.finalArguments() ?: emptyArray()
+        val before = finalArguments.takeWhile { !isEnteredFrom(it, state) }
+        val doBlock = call.doBlock
+
+        return when {
+            before.size == finalArguments.size && doBlock?.let { isEnteredFrom(it, state) } != true ->
+                (doBlock?.let { whileIn(readingOrder(it.stabs(), it)) { stab -> execute(stab, reading) } } ?: true) &&
+                    execute(readingOrder(finalArguments, call), reading)
+            BindingPattern.binds(call) -> whileIn(readingOrder(before, call)) { execute(it, reading) }
+            else -> true
+        }
+    }
+
+    /** Whether the walk entered from inside [part]; `false` where it names no entrance. */
+    private fun isEnteredFrom(part: PsiElement, state: ResolveState): Boolean =
+            state.get(ElixirPsiImplUtil.ENTRANCE)?.let { PsiTreeUtil.isAncestor(part, it, false) } == true
+
     /** Whether the walk entered from outside [scope]; `false` where it names no entrance. */
     private fun isEnteredFromOutside(scope: PsiElement, state: ResolveState): Boolean =
             state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !PsiTreeUtil.isAncestor(scope, it, false) } == true
@@ -426,35 +459,20 @@ abstract class Variable : PsiScopeProcessor {
         val keywordPairList =
                 (QuoteMacro.option(quote, "bind_quoted")?.keywordList() as? ElixirKeywords)?.keywordPairList ?: return true
 
-        // The values, and an `unquote` that is on, run where the `quote` is: the keys are variables in its body only.
-        if (state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !isBoundBy(quote, it) } == true) return true
-
         // the last of two keys of one name is the binding a read gets
         return whileIn(keywordPairList.asReversed()) { executeOnVariable(it.keywordKey, state) }
     }
 
-    /** A `bind_quoted:` key is bound in [quote]'s body, but not in what it unquotes, which runs where the `quote` is. */
-    @RequiresReadLock
-    private fun isBoundBy(quote: Call, entrance: PsiElement): Boolean =
-            Unquote.isQuotedBy(quote, entrance)
-
     private fun executeOnOnlyChild(quote: Call, state: ResolveState): Boolean =
             quote
-                    .keywordArgument("do")
+                    .body()
                     ?.let { it as? PsiNamedElement}
                     ?.takeIf { org.elixir_lang.psi.Variable.isDeclaration(it) }
                     ?.let { executeOnVariable(it, state) }
                     ?: true
 
-    private fun maybeMacro(call: Call, state: ResolveState): Boolean =
-            !ElixirPsiImplUtil.hasDoBlockOrKeyword(call) && isInDeclaringScope(call, state)
-
     /**
      * Whether [call] is a macro call in the pattern of a match, so its arguments are declarations.
-     *
-     * [maybeMacro] cannot answer this. A match hands its left operand straight to the processor
-     * rather than passing itself, so the `DECLARING_SCOPE` that [execute] sets for a [Match] is never
-     * put in the state, and [isInDeclaringScope] recognises only a stab signature or an [InMatch].
      *
      * Resolving is what separates the two cases: a macro's arguments are quoted and may be bound,
      * while a function's are values and bind nothing. An unresolved call answers `false`, leaving a
@@ -462,7 +480,6 @@ abstract class Variable : PsiScopeProcessor {
      */
     private fun macroInMatchPattern(call: Call): Boolean =
             call is UnqualifiedParenthesesCall<*> &&
-                    !ElixirPsiImplUtil.hasDoBlockOrKeyword(call) &&
                     PsiTreeUtil
                             .getContextOfType(call, Match::class.java)
                             ?.let { match -> PsiTreeUtil.isAncestor(match.leftOperand(), call, false) } == true &&

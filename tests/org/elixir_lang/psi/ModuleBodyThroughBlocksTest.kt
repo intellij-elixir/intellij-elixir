@@ -36,6 +36,9 @@ class ModuleBodyThroughBlocksTest : PlatformTestCase() {
     fun testSpecFindsDefInKeywordElse() =
         assertSpecFindsDefs(1, "@spec <caret>f() :: :ok\n  if true, do: nil, else: def(f, do: :ok)")
 
+    fun testSpecFindsDefInBracketedKeywordElse() =
+        assertSpecFindsDefs(1, "@spec <caret>f() :: :ok\n  if(true, [do: nil, else: def(f, do: :ok)])")
+
     fun testSpecFindsDefInKeywordAfter() =
         assertSpecFindsDefs(1, "@spec <caret>f() :: :ok\n  try do: :ok, after: def(f, do: :ok)")
 

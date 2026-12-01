@@ -63,7 +63,12 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
     /** The modules [module] names as seen from [element]: the aliases in scope apply to it unless it is absolute. */
     @RequiresReadLock
     fun resolve(element: PsiElement, module: ModuleName, incompleteCode: Boolean): Array<ResolveResult> =
-        resolve(element, module.name, incompleteCode, inScope = !module.absolute)
+        expand(resolvePreferred(element, module, incompleteCode)).toTypedArray()
+
+    /** [resolvePreferred] for [module], through the aliases in scope unless it is absolute. */
+    @RequiresReadLock
+    fun resolvePreferred(element: PsiElement, module: ModuleName, incompleteCode: Boolean): List<VisitedElementSetResolveResult> =
+        resolvePreferred(element, module.name, incompleteCode, inScope = !module.absolute)
 
     @RequiresReadLock
     fun resolve(
@@ -71,12 +76,7 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
         name: String,
         incompleteCode: Boolean,
         inScope: Boolean = true
-    ): Array<ResolveResult> {
-        val preferred = resolvePreferred(element, name, incompleteCode, inScope)
-        val expanded = expand(preferred)
-
-        return expanded.toTypedArray()
-    }
+    ): Array<ResolveResult> = expand(resolvePreferred(element, name, incompleteCode, inScope)).toTypedArray()
 
     private fun expand(visitedElementSetResolveResultList: List<VisitedElementSetResolveResult>): List<PsiElementResolveResult> =
         visitedElementSetResolveResultList
@@ -109,7 +109,7 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
      * module. The one place a name becomes modulars, whichever way the module was written.
      *
      * @param name an index name verbatim: `Mod` for `Mod` and `:"Elixir.Mod"`, `:lists` for `:lists`.
-     * @param inScope whether to look at the `alias`es in scope first, which a module written as an atom never is.
+     * @param inScope whether to look at the `alias`es in scope first.
      */
     @RequiresReadLock
     fun resolvePreferred(

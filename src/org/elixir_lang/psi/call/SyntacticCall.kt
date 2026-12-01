@@ -5,16 +5,18 @@ import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.__module__.enclosingQuote as enclosingQuoteOf
 import org.elixir_lang.psi.__module__.enclosingQuoteOrModular as enclosingQuoteOrModularOf
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
+import org.elixir_lang.psi.impl.call.blockCall
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.finalArity
+import org.elixir_lang.psi.impl.call.oneLinerDoValue
 import org.elixir_lang.psi.impl.enclosingMacroCall
-import org.elixir_lang.psi.impl.hasKeywordKey
 import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.impl.stripAccessExpression
@@ -57,6 +59,9 @@ interface SyntacticCall {
      */
     fun enclosingQuoteOrModular(): SyntacticCall?
 
+    /** The `quote` whose body this call runs in, past any modular written in that body; `null` when none does. */
+    fun enclosingQuote(): SyntacticCall?
+
     /** The call whose arguments hold this call directly. */
     fun argumentOf(): SyntacticCall?
 
@@ -66,8 +71,8 @@ interface SyntacticCall {
     fun guardOf(): SyntacticCall?
 
     /**
-     * The call reached through parenthesised argument lists, a `do:` keyword and no-arguments calls, as `quote` reaches
-     * `quote(do: x)`'s `x`.
+     * The call reached through parenthesised argument lists and no-arguments calls, or whose `do:` holds this call, as
+     * `quote` reaches the `x` of `quote(do: x)`, `quote do: x` and `quote([do: x])`.
      */
     fun bareArgumentOf(): SyntacticCall?
 
@@ -148,6 +153,8 @@ private class PsiBacked(val call: Call) : SyntacticCall {
 
     override fun enclosingQuoteOrModular(): SyntacticCall? = enclosingQuoteOrModularOf(call)?.let(::PsiBacked)
 
+    override fun enclosingQuote(): SyntacticCall? = enclosingQuoteOf(call)?.let(::PsiBacked)
+
     override fun argumentOf(): SyntacticCall? =
         (call.parent as? Arguments)?.parent
             ?.let { if (it is ElixirMatchedParenthesesArguments) it.parent else it }
@@ -165,10 +172,12 @@ private class PsiBacked(val call: Call) : SyntacticCall {
         while (true) {
             element = when (element) {
                 is UnqualifiedNoArgumentsCall<*>,
-                is QuotableKeywordList,
                 is ElixirParenthesesArguments,
                 is ElixirMatchedParenthesesArguments -> element.parent
-                is QuotableKeywordPair -> if (element.hasKeywordKey("do")) element.parent else return null
+                is QuotableKeywordPair ->
+                    return element.blockCall()
+                        ?.takeIf { it.oneLinerDoValue() === element.keywordValue }
+                        ?.let(::PsiBacked)
                 is Call -> return PsiBacked(element)
                 else -> return null
             }

@@ -311,6 +311,7 @@ public class ElixirPsiImplUtil {
         return MaybeModuleNameImpl.isModuleName(qualifiableAlias);
     }
 
+    @RequiresReadLock
     public static boolean isModuleName(@NotNull final ElixirNoParenthesesOneArgument noParenthesesOneArgument) {
         return MaybeModuleNameImpl.isModuleName(noParenthesesOneArgument);
     }
@@ -671,15 +672,6 @@ public class ElixirPsiImplUtil {
                                               PsiElement lastParent,
                                               @NotNull PsiElement place) {
         return ProcessDeclarationsImpl.processDeclarations(atUnqualifiedNoParenthesesCall, processor, state, lastParent, place);
-    }
-
-    @RequiresReadLock
-    public static boolean processDeclarations(@NotNull final And and,
-                                              @NotNull PsiScopeProcessor processor,
-                                              @NotNull ResolveState state,
-                                              PsiElement lastParent,
-                                              @NotNull PsiElement place) {
-        return ProcessDeclarationsImpl.processDeclarations(and, processor, state, lastParent, place);
     }
 
     @RequiresReadLock

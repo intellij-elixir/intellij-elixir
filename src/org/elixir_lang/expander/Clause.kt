@@ -790,6 +790,12 @@ internal fun isMultiAlias(node: ElixirAst?): Boolean =
         isCall(dot, ".", 2) && (dot.arguments!![1] as? ElixirAst.Literal.Atom)?.name == "{}"
     } == true
 
+/** [node] as a call where it [isMultiAlias]; `null` otherwise. */
+internal fun multiAliasCall(node: ElixirAst?): ElixirAst.Call? = (node as? ElixirAst.Call)?.takeIf(::isMultiAlias)
+
+/** The `Base` of `{{'.', _, [Base, '{}']}, _, Refs}`, a [multi] that [isMultiAlias]. */
+internal fun multiAliasBase(multi: ElixirAst.Call): ElixirAst = dotArguments(multi.callee)!!.first()
+
 /** `{name, meta, context}` with an atom context. */
 internal fun isVariableNamed(node: ElixirAst, name: String): Boolean =
     isVariable(node) && ((node as ElixirAst.Call).callee as ElixirAst.Literal.Atom).name == name

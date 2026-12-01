@@ -45,11 +45,17 @@ object Unquote {
 
     /** The one argument [call] unquotes: `x` of `unquote(x)`, `unquote_splicing(x)` or `Left.unquote(x)(rest)`, but not `rest`. */
     @RequiresReadLock
-    fun unquotedArgument(call: Call): PsiElement? =
+    fun unquotedArgument(call: Call): PsiElement? = unquotedArgument(call, quoted = false)
+
+    /**
+     * [unquotedArgument], where [quoted] says a `quote`'s body is known to hold [call], so `Left.unquote(x)` doesn't ask
+     * [QuoteMacro.encloses], whose walk asks [isUnquotedIn] in turn.
+     */
+    private fun unquotedArgument(call: Call, quoted: Boolean): PsiElement? =
             call.takeIf {
                 // The name first, read once: most calls are neither.
                 when (val name = it.functionName()) {
-                    UNQUOTE -> `is`(it) || (it is Qualified && isQualified(it, name))
+                    UNQUOTE -> `is`(it) || (it is Qualified && callsUnquote(it, name) && (quoted || QuoteMacro.encloses(it)))
                     UNQUOTE_SPLICING -> it.isCalling(KERNEL, UNQUOTE_SPLICING)
                     else -> false
                 }
@@ -57,8 +63,10 @@ object Unquote {
 
     /** Whether [entrance] is in the [unquotedArgument] of [call]. */
     @RequiresReadLock
-    fun isInUnquotedArgument(call: Call, entrance: PsiElement): Boolean =
-            unquotedArgument(call)?.let { PsiTreeUtil.isAncestor(it, entrance, false) } == true
+    fun isInUnquotedArgument(call: Call, entrance: PsiElement): Boolean = isInUnquotedArgument(call, entrance, quoted = false)
+
+    private fun isInUnquotedArgument(call: Call, entrance: PsiElement, quoted: Boolean): Boolean =
+            unquotedArgument(call, quoted)?.let { PsiTreeUtil.isAncestor(it, entrance, false) } == true
 
     /**
      * Whether [entrance], written under [quote], is in the expression an `unquote` of [quote] unquotes, which runs where
@@ -74,16 +82,12 @@ object Unquote {
 
         return enclosing
                 .drop(enclosing.indexOfLast { it is Call && QuoteMacro.`is`(it) && isInBody(it, entrance) } + 1)
-                .any { call -> call is Call && isInUnquotedArgument(call, entrance) }
+                .any { call -> call is Call && isInUnquotedArgument(call, entrance, quoted = true) }
     }
 
     /** Whether [entrance] is code [quote] returns: in its body, and not in what it unquotes. */
     @RequiresReadLock
     fun isQuotedBy(quote: Call, entrance: PsiElement): Boolean = isInBody(quote, entrance) && !isUnquotedIn(quote, entrance)
-
-    /** The `quote` that returns [entrance] as code: the innermost enclosing one that [isQuotedBy] it. */
-    @RequiresReadLock
-    fun quoting(entrance: PsiElement): Call? = bodyQuotes(entrance).firstOrNull { !isUnquotedIn(it, entrance) }
 
     /**
      * The `quote` where [entrance] runs, as code in an `unquote` that escapes it ([isUnquotedIn]), past any module
@@ -123,10 +127,10 @@ object Unquote {
      * a `do` block that follows them but not a piped value, which only joins the call `unquote` makes.
      */
     @RequiresReadLock
-    fun isQualified(qualified: Qualified, name: String?): Boolean =
-            name == UNQUOTE &&
-                    (qualified.primaryArity() ?: 0) + (if (CallImpl.hasPrimaryDoBlock(qualified)) 1 else 0) == 1 &&
-                    CallDefinitionClause.enclosingModularMacroCall(qualified)?.let { QuoteMacro.`is`(it) } == true
+    fun isQualified(qualified: Qualified, name: String?): Boolean = callsUnquote(qualified, name) && QuoteMacro.encloses(qualified)
+
+    private fun callsUnquote(qualified: Qualified, name: String?): Boolean =
+            name == UNQUOTE && (qualified.primaryArity() ?: 0) + (if (CallImpl.hasPrimaryDoBlock(qualified)) 1 else 0) == 1
 
     /**
      * The arity of the call [call] makes: `Left.unquote(x)(args)` calls with `args`, and `Left.unquote(x)` with none,

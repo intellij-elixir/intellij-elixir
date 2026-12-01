@@ -7,7 +7,6 @@ import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.psi.ElixirKeywordPair
 import org.elixir_lang.psi.ElixirNoParenthesesKeywordPair
 import org.elixir_lang.psi.Quotable
-import org.elixir_lang.psi.QuotableKeywordList
 import org.elixir_lang.psi.QuotableKeywordPair
 
 @RequiresReadLock
@@ -16,18 +15,6 @@ fun QuotableKeywordPair.hasKeywordKey(keywordKeyText: String): Boolean {
 
     return keywordKey.let { it.text == keywordKeyText || AtomName.of(it) == keywordKeyText }
 }
-
-/**
- * This pair's key when it is a key of [KEYWORD_BLOCK_KEYWORDS] in a keyword list that also has `do`, as `else` in
- * `if c, do: a, else: b`, but not in `Keyword.keys(else: b)`.
- */
-@RequiresReadLock
-fun QuotableKeywordPair.blockKeyword(): String? =
-    keywordAtom()?.takeIf { keyword ->
-        keyword in KEYWORD_BLOCK_KEYWORDS &&
-            (keyword == "do" ||
-                (parent as? QuotableKeywordList)?.quotableKeywordPairList().orEmpty().any { it.keywordAtom() == "do" })
-    }
 
 /** The atom this pair's key quotes to, or `null` when it quotes to none, as `"#{x}":` does. */
 @RequiresReadLock

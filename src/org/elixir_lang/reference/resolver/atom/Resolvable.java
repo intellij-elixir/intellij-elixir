@@ -3,7 +3,8 @@ package org.elixir_lang.reference.resolver.atom;
 import com.intellij.psi.ResolveResult;
 import com.intellij.util.concurrency.annotations.RequiresReadLock;
 import org.elixir_lang.psi.*;
-import org.elixir_lang.psi.impl.ElixirAtomImplKt;
+import org.elixir_lang.psi.impl.ModuleName;
+import org.elixir_lang.psi.impl.QuotedAtomKt;
 import org.elixir_lang.reference.resolver.atom.resolvable.Exact;
 import org.elixir_lang.reference.resolver.atom.resolvable.InterpolatedAtomPatternKt;
 import org.elixir_lang.reference.resolver.atom.resolvable.Pattern;
@@ -27,12 +28,13 @@ public abstract class Resolvable {
     @NotNull
     @RequiresReadLock
     public static Resolvable resolvable(@NotNull ElixirAtom atom) {
-        String indexName = ElixirAtomImplKt.indexName(atom);
+        ModuleName moduleName = QuotedAtomKt.moduleName(atom);
         ElixirLine line = atom.getLine();
         Resolvable resolvable;
 
-        if (indexName != null) {
-            resolvable = new Exact(indexName);
+        if (moduleName != null) {
+            // a member of `Foo.{:"Elixir.A"}` names `Foo.A`, whose `Foo` the aliases in scope may stand for
+            resolvable = new Exact(moduleName);
         } else if (line != null) {
             Pattern pattern = InterpolatedAtomPatternKt.interpolatedAtomPattern(atom);
 
