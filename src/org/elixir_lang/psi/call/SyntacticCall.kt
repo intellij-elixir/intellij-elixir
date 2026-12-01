@@ -13,7 +13,6 @@ import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.blockCall
-import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.finalArity
 import org.elixir_lang.psi.impl.call.oneLinerDoValue
 import org.elixir_lang.psi.impl.enclosingMacroCall
@@ -214,7 +213,7 @@ private class PsiBacked(val call: Call) : SyntacticCall {
         return SyntacticCall.Unquoted(PsiBacked(quote).enclosingQuoteOrModular(), moduleName(unquoted)?.name)
     }
 
-    override fun protocolModuleName(): ModuleName? = call.finalArguments()?.firstOrNull()?.let { moduleName(it) }
+    override fun protocolModuleName(): ModuleName? = Implementation.protocolNameElement(call)?.let { moduleName(it) }
 
     override fun forModuleNames(): Collection<ModuleName>? =
         Implementation.forNameElement(call)?.let { Implementation.forModuleNameCollection(it) }
