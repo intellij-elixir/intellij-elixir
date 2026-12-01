@@ -49,20 +49,22 @@ class ModuleReference(
             return symbols(ModuleResolver.resolve(entrance, module, false))
         }
 
+        /** The module [element], a module's declaration in source or its `.beam`, declares; `null` for any other element. */
+        @RequiresReadLock
+        fun symbol(element: PsiElement?): ModuleSymbol? =
+            when (element) {
+                is Call -> element
+                // A module that exists only as compiled `.beam` resolves to the coarse stub element;
+                // its navigationElement is the `defmodule` Call in the decompiled mirror, which the
+                // source pipeline below accepts (same pattern as TypeReference/FunctionCallReference).
+                is org.elixir_lang.beam.psi.Module -> element.navigationElement as? Call
+                else -> null
+            }?.let(ModuleSymbol::fromModular)
+
         private fun symbols(results: Array<ResolveResult>): List<ModuleSymbol> =
             results
                 .filter(ResolveResult::isValidResult)
-                .mapNotNull { result ->
-                    when (val element = result.element) {
-                        is Call -> element
-                        // A module that exists only as compiled `.beam` resolves to the coarse stub element;
-                        // its navigationElement is the `defmodule` Call in the decompiled mirror, which the
-                        // source pipeline below accepts (same pattern as TypeReference/FunctionCallReference).
-                        is org.elixir_lang.beam.psi.Module -> element.navigationElement as? Call
-                        else -> null
-                    }
-                }
-                .mapNotNull(ModuleSymbol::fromModular)
+                .mapNotNull { symbol(it.element) }
                 .distinct()
     }
 }
