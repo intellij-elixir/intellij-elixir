@@ -48,15 +48,11 @@ public class EnvironmentTest extends JpsBuildTestCase {
     }
 
     public void testTheBuildReadsTheSettingsTheIdeSaves() throws Exception {
-        Element component = JDOMUtil.load("""
+        assertTrue(loaded("""
                 <component name="ElixirToolManagerSettings">
                   <option name="enabledManagers"><set><option value="mise" /></set></option>
                   <option name="environmentManagers"><set><option value="mise" /></set></option>
-                </component>""");
-
-        new SettingsSerializer().loadExtension(myProject, component);
-
-        assertTrue(SettingsExtension.getState(myProject).appliesEnvironment("mise"));
+                </component>""").appliesEnvironment("mise"));
     }
 
     public void testTheChosenToolManagersEnvironmentApplies() throws Exception {
@@ -81,14 +77,10 @@ public class EnvironmentTest extends JpsBuildTestCase {
     }
 
     public void testSettingsSavedBeforeTheEnvironmentOptionApplyNoEnvironment() throws Exception {
-        Element component = JDOMUtil.load("""
+        assertFalse(loaded("""
                 <component name="ElixirToolManagerSettings">
                   <option name="enabledManagers"><set><option value="mise" /></set></option>
-                </component>""");
-
-        new SettingsSerializer().loadExtension(myProject, component);
-
-        assertFalse(SettingsExtension.getState(myProject).appliesEnvironment("mise"));
+                </component>""").appliesEnvironment("mise"));
     }
 
     public void testAProjectWithoutSettingsAppliesNoEnvironment() {
