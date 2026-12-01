@@ -22,6 +22,11 @@
 
 ### Enhancements
 
+- [#4931](https://github.com/intellij-elixir/intellij-elixir/pull/4931) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, a `defimpl` pairs with the protocol Elixir expands its name to, such as `Outer.P` for `defimpl P` beside `Outer`'s own `defprotocol P`, or `Str.Chars` for `alias Str.Chars, as: SC; defimpl SC`, in Go To Implementation, Go To Super, rename and the protocol's gutter icons.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
+  - **With "Run the expander" off, a `defimpl`'s functions pair with the protocol the aliases in scope give its name, as `@protocol` does, such as `X.P` for `alias X.P; defimpl P`, in Go To Super, Go To Declaration, rename, Find Usages and the `defimpl`'s gutter icons, where they paired with none.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
+  - **Go To Implementation from a compiled protocol finds its implementations, which it never did.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
+
 - [#4926](https://github.com/intellij-elixir/intellij-elixir/pull/4926) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, code Elixir runs while it compiles can call an Erlang-compiled module, such as `:queue`, `:orddict` or a dependency's `yecc` parser, and the plugin now runs that module's functions from the abstract code its `.beam` keeps instead of stopping at the call, so the definitions the code goes on to generate are found.** Refs [#4865](https://github.com/intellij-elixir/intellij-elixir/issues/4865).
 
@@ -340,6 +345,8 @@
 
 ### Bug Fixes
 
+- [#4931](https://github.com/intellij-elixir/intellij-elixir/pull/4931) [@sh41](https://github.com/sh41)
+  - **Go To Declaration on the name a `require Count, as: C` gives, as on `C` in `C.count(x)` or on `@for` in `defimpl Shape, for: C`, lands on a compiled `Count`, where it went nowhere.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#4942](https://github.com/intellij-elixir/intellij-elixir/pull/4942) [@sh41](https://github.com/sh41)
   - **Which characters a name may hold follows the Unicode version the module's Elixir release was built with, so completion quotes a name using a character Elixir 1.11 or 1.12 does not accept, and Elixir 1.19.0-rc.0's names are checked by Unicode 16.0.** Refs [#4901](https://github.com/intellij-elixir/intellij-elixir/issues/4901).
 - [#4936](https://github.com/intellij-elixir/intellij-elixir/pull/4936) [@sh41](https://github.com/sh41)
