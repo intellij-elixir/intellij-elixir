@@ -903,8 +903,8 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         return declined(
             call,
             legLevel(),
-            exports = Exports { copies[it]?.exports ?: appExports.of(it) },
-            clauses = ModuleClauses.Lookup { copies[it]?.clauses ?: sdk.of(it) },
+            exports = exportsOver(copies),
+            clauses = clausesOver(copies),
         )
     }
 
@@ -3249,8 +3249,8 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             "top expanded\nmodule Elixir.M compiled [o/0 def, w/0 def]",
             tables = true,
             run = RunInputs(
-                exports = Exports { module -> copies[module]?.exports ?: appExports.of(module) },
-                clauses = ModuleClauses.Lookup { module -> copies[module]?.clauses ?: sdk.of(module) },
+                exports = exportsOver(copies),
+                clauses = clausesOver(copies),
             ),
         )
     }
@@ -3563,9 +3563,9 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         val oracle = oracle(rows, token)
         val copies = if (source == Source.DBGI) copies(oracle.binaries) else emptyMap()
         val outputs = outputs(rows, token, source, copies)
-        val exports = Exports { module -> copies[module]?.exports ?: appExports.of(module) }
+        val exports = exportsOver(copies)
         val hook = ProbeHarness.Hook()
-        val clauses = ModuleClauses.Lookup { module -> copies[module]?.clauses ?: sdk.of(module) }
+        val clauses = clausesOver(copies)
         val files = parsing(level)
         val tokens = mutableListOf(token)
         val ownEnds = mutableMapOf<Int, String>()
@@ -3887,6 +3887,12 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
         return Oracle(answers, binaries)
     }
+
+    /** The exports of [copies], and of the leg's SDK for any other module. */
+    private fun exportsOver(copies: Map<String, Copy>) = Exports { copies[it]?.exports ?: appExports.of(it) }
+
+    /** The clauses of [copies], and of the leg's SDK for any other module. */
+    private fun clausesOver(copies: Map<String, Copy>) = ModuleClauses.Lookup { copies[it]?.clauses ?: sdk.of(it) }
 
     /** Each of [binaries] written as a `.beam`, and read as its clauses and its exports. */
     private fun copies(binaries: Map<String, ByteArray>): Map<String, Copy> {
