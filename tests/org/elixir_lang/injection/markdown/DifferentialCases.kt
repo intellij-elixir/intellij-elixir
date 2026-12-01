@@ -3,6 +3,11 @@ package org.elixir_lang.injection.markdown
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.testFramework.EditorTestUtil.CARET_TAG
 import com.intellij.util.text.CharArrayUtil
+import org.elixir_lang.expander.EscapeMap
+import org.elixir_lang.expander.Unescaped
+import org.elixir_lang.expander.unescapeString
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.lowering.AtomName
 
 internal const val INTERPOLATION = "#{x}"
 
@@ -103,7 +108,7 @@ internal enum class Interpolation(val key: String) {
     }
 }
 
-private fun List<String>.editedAt(index: Int, edit: (String) -> String) =
+internal fun List<String>.editedAt(index: Int, edit: (String) -> String) =
     mapIndexed { i, line -> if (i == index) edit(line) else line }
 
 /** [line] with [INTERPOLATION] at the end of its text, before a caret there. */
@@ -131,6 +136,29 @@ internal sealed class Host(val key: String, val indentKey: String, val interpola
 
     /** The module holding documentation whose lines are written as [body]. */
     abstract fun source(body: List<String>): String
+
+    /**
+     * The documentation's lines, as written, in [text], which [source] wrote from [body] and an edit may have changed, or
+     * null when the edit changed Elixir's text: [text] outside them, or an interpolation.
+     */
+    fun edited(body: List<String>, text: String): List<String>? =
+        text.removeSurrounding(around.first, around.second).split("\n")
+            .takeIf { source(it) == text && interpolations(it) == interpolations(body) }
+
+    private fun interpolations(body: List<String>): Int =
+        body.sumOf { StringUtil.getOccurrenceCount(it.replace(CARET_TAG, ""), INTERPOLATION) }
+
+    /**
+     * How many of [body]'s lines Elixir reads as outdented, and warns on the first of: text before [closingIndent]'s
+     * column that is not an interpolation.
+     */
+    fun outdented(body: List<String>): Int = body.count { line ->
+        val text = line.replace(CARET_TAG, "")
+        val indent = textStart(text, 0)
+        val rest = text.substring(indent)
+
+        rest.isNotEmpty() && indent < closingIndent && !(interpolates && rest.startsWith(INTERPOLATION))
+    }
 
     /** A heredoc of [attribute] opened by [open], closed at [closingIndent]. */
     class Heredoc(private val attribute: String, private val open: String, override val closingIndent: Int) :
@@ -179,14 +207,23 @@ private fun stripped(line: String, indent: Int): String {
     }
 }
 
-private val ESCAPES = mapOf('a' to "\u0007", 'b' to "\b", 'd' to "\u007f", 'e' to "\u001b", 'f' to "\u000c", 'n' to "\n",
-    'r' to "\r", 's' to " ", 't' to "\t", 'v' to "\u000b", '0' to "\u0000")
+/** [text] with Elixir's escapes decoded, any [CARET_TAG] kept in place. */
+private fun decodedEscapes(text: String): String {
+    val caret = text.indexOf(CARET_TAG)
+    if (caret < 0) return decoded(text)
 
-private val ESCAPE = Regex("""\\(.)""", RegexOption.DOT_MATCHES_ALL)
+    val before = text.substring(0, caret)
+    val split = if ((before.length - before.trimEnd('\\').length) % 2 == 1) caret - 1 else caret
 
-/** [text] with Elixir's escapes decoded; the constructs use none of `\x` or `\u`. */
-private fun decodedEscapes(text: String): String =
-    ESCAPE.replace(text) { ESCAPES[it.groupValues[1][0]] ?: it.groupValues[1] }
+    return decoded(text.substring(0, split)) + CARET_TAG + decoded(text.substring(split).replaceFirst(CARET_TAG, ""))
+}
+
+/** [text] as the newest Elixir's `elixir_interpolation:unescape_string/2` decodes it. */
+private fun decoded(text: String): String =
+    when (val unescaped = unescapeString(text.toByteArray(), EscapeMap.DEFAULT, ElixirLanguageLevel.FALLBACK)) {
+        is Unescaped.Text -> AtomName.text(unescaped.bytes) ?: error("Elixir reads $text as bytes that are not UTF-8")
+        is Unescaped.Failed -> error("Elixir raises ${unescaped.kind} decoding $text")
+    }
 
 /**
  * [text] less as much leading whitespace as reaches [indent] after each newline, and at its start when it
