@@ -30,21 +30,8 @@ class ToolManagerSettingsStorageTest : PlatformTestCase() {
     }
 
     fun testTheOptInSavedForTheWholeProjectMovesToTheUsersWorkspace() {
-        val idea = projectDir.resolve(".idea").createDirectories()
-        idea.resolve("elixir.xml").writeText(
-            """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <project version="4">
-              <component name="ElixirToolManagerSettings">
-                <option name="enabledManagers">
-                  <set>
-                    <option value="mise" />
-                  </set>
-                </option>
-              </component>
-            </project>
-            """.trimIndent()
-        )
+        settingsFile("""<option name="enabledManagers"><set><option value="mise" /></set></option>""", "elixir.xml")
+        val idea = projectDir.resolve(".idea")
 
         val project = PlatformTestUtil.loadAndOpenProject(projectDir, testRootDisposable)
 
