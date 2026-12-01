@@ -14,8 +14,8 @@ import java.util.concurrent.Callable
  * [com.intellij.model.psi.PsiSymbolReference]), and for an edit only a rename makes.
  *
  * [processResults] runs in a blocking (non-suspend) context, so the read action uses the
- * cancellable non-suspend API per AGENTS.md § "Read action APIs" - the `Callable { }` wrapper is
- * required (a bare lambda binds to the deprecated `Runnable` overload).
+ * cancellable non-suspend API - the `Callable { }` wrapper is required (a bare lambda binds to the
+ * deprecated `Runnable` overload).
  */
 class ElixirDirectUsageQuery<T : Any>(private val usage: T) : AbstractQuery<T>() {
     override fun processResults(consumer: Processor<in T>): Boolean =
