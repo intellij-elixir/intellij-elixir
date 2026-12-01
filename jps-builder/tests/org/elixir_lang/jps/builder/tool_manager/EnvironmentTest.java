@@ -59,14 +59,25 @@ public class EnvironmentTest extends JpsBuildTestCase {
         assertTrue(SettingsExtension.getState(myProject).appliesEnvironment("mise"));
     }
 
+    public void testTheChosenToolManagersEnvironmentApplies() throws Exception {
+        assertTrue(loaded("""
+                <component name="ElixirToolManagerSettings">
+                  <option name="decided" value="true" />
+                  <option name="environment" value="true" />
+                  <option name="toolManager" value="mise" />
+                </component>""").appliesEnvironment("mise"));
+    }
+
+    public void testANameSavedWithoutAChoiceAppliesNoEnvironment() throws Exception {
+        assertFalse(loaded("""
+                <component name="ElixirToolManagerSettings">
+                  <option name="environment" value="true" />
+                  <option name="toolManager" value="mise" />
+                </component>""").appliesEnvironment("mise"));
+    }
+
     public void testTheBuildReadsWhatTheSettingsSerialiseTo() {
-        ToolManagerSettingsState saved = new ToolManagerSettingsState();
-        saved.getEnabledManagers().add("mise");
-        saved.getEnvironmentManagers().add("mise");
-
-        new SettingsSerializer().loadExtension(myProject, XmlSerializer.serialize(saved));
-
-        assertTrue(SettingsExtension.getState(myProject).appliesEnvironment("mise"));
+        assertTrue(loaded(XmlSerializer.serialize(miseEnvironment())).appliesEnvironment("mise"));
     }
 
     public void testSettingsSavedBeforeTheEnvironmentOptionApplyNoEnvironment() throws Exception {
@@ -156,10 +167,21 @@ public class EnvironmentTest extends JpsBuildTestCase {
         }
     }
 
+    /** The settings the build has once it loads {@code xml}, a component as the IDE saves it. */
+    private ToolManagerSettingsState loaded(String xml) throws Exception {
+        return loaded(JDOMUtil.load(xml));
+    }
+
+    /** The settings the build has once it loads {@code component}. */
+    private ToolManagerSettingsState loaded(Element component) {
+        new SettingsSerializer().loadExtension(myProject, component);
+
+        return SettingsExtension.getState(myProject);
+    }
+
     private static ToolManagerSettingsState miseEnvironment() {
         ToolManagerSettingsState settings = new ToolManagerSettingsState();
-        settings.getEnabledManagers().add("mise");
-        settings.getEnvironmentManagers().add("mise");
+        settings.choose("mise", true);
 
         return settings;
     }

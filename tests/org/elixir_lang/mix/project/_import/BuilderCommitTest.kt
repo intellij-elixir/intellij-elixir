@@ -98,7 +98,7 @@ class BuilderCommitTest : HeavyTestCase() {
         commit()
 
         assertEquals(listOf(sdk), heard)
-        assertTrue(ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     fun testInANewProjectTickingTheStepsFirstBoxTurnsTheToolManagerOn() {
@@ -114,7 +114,7 @@ class BuilderCommitTest : HeavyTestCase() {
         commit()
 
         assertEquals(elixirSdksAt(elixirHome), listOfNotNull(moduleSdk("alpha")))
-        assertTrue(ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     fun testWithNoOptInsTheToolManagerSettingsAreLeftAlone() {
@@ -125,7 +125,7 @@ class BuilderCommitTest : HeavyTestCase() {
         commit()
 
         assertEquals(0, heard.size)
-        assertFalse(ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     fun testWithOptInsAndNoPickNoOptInIsWritten() {
@@ -136,7 +136,7 @@ class BuilderCommitTest : HeavyTestCase() {
         commit()
 
         assertEquals(0, heard.size)
-        assertFalse(ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     fun testAModuleOfAnAppsNameElsewhereGivesTheAppItsPathName() {

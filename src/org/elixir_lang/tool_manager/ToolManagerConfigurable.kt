@@ -44,8 +44,11 @@ internal class ToolManagerConfigurable(private val project: Project) : Configura
                                     "against the configured SDK."
                             )
                             .bindSelected(
-                                getter = { settings.isEnabled(manager) },
-                                setter = { settings.setEnabled(manager, it) }
+                                getter = { settings.isChosen(manager) },
+                                setter = {
+                                    ToolManagerOptIns(manager.name, settings.isEnvironmentEnabled(manager), it)
+                                        .adoptInto(settings.state)
+                                }
                             )
                     }
                     if (providesEnvironment(manager)) {
@@ -60,7 +63,7 @@ internal class ToolManagerConfigurable(private val project: Project) : Configura
                                     .enabledIf(enabled.selected)
                                     .bindSelected(
                                         getter = { settings.isEnvironmentEnabled(manager) },
-                                        setter = { settings.setEnvironmentEnabled(manager, it) }
+                                        setter = { if (settings.isChosen(manager)) settings.state.choose(manager.name, it) }
                                     )
                             }
                         }

@@ -285,7 +285,6 @@ class SdkRowsDialog(
     }
 
     private val scope = service<ElixirAppCoroutineService>().supervisedChildScope(javaClass.simpleName)
-    private val toolManagers = BuiltInToolManagers.getInstance().all
 
     /** True while the chooser itself selects in a row, so the selection isn't taken for the user's. */
     private var selecting = false
@@ -441,7 +440,7 @@ class SdkRowsDialog(
         row.check?.cancel()
         row.check = scope.launch {
             val (answer, pins, plan) = withContext(Dispatchers.IO) {
-                val answer = resolveFirst(toolManagers, listOf(folder))[folder]
+                val answer = resolveFirst(BuiltInToolManagers.getInstance().all, listOf(folder))[folder]
                 val pins = (answer as? ToolManagerResult.Success)?.versions
                 Triple(answer, pins, pins?.elixir?.takeIf { it.installed }?.let { ToolManagerPins.plan(it.installPath, listOf(pins)) })
             }
@@ -478,7 +477,7 @@ class SdkRowsDialog(
         "${row.name}: ${managerName(pins)} pins " +
             (pins.erlang?.let { "Erlang ${it.version}, which isn't installed" } ?: "Elixir ${pins.elixir?.version} but no Erlang")
 
-    /** The boxes show while a row holds an entry, ticked as the project's settings have its tool manager. */
+    /** The boxes show while a row holds an entry, ticked as the project's choice has its tool manager. */
     private fun boxesFollow() {
         val manager = rows.firstNotNullOfOrNull { it.heldPins }?.let(::managerOf)
         boxes.isVisible = manager != null
@@ -486,26 +485,32 @@ class SdkRowsDialog(
         boxesManager = manager
         val settings = ToolManagerSettings.getInstance(project)
         inStepBox.text = inStepText(manager.displayName)
-        inStepBox.isSelected = settings.isEnabled(manager)
+        inStepBox.isSelected = settings.isChosen(manager)
         environmentBox.text = environmentText(manager.displayName)
         environmentBox.isSelected = settings.isEnvironmentEnabled(manager)
         environmentBox.isVisible = providesEnvironment(manager)
         environmentBox.isEnabled = inStepBox.isSelected
     }
 
-    /** The boxes as shown, when they are and differ from the project's settings: OK writes them, unticked turning the tool manager off. */
+    /**
+     * The boxes as shown, when they are and differ from the project's choice, the environment's only under a ticked first
+     * box: OK writes them, unticked choosing none.
+     */
     private fun optIns(): ToolManagerOptIns? {
         val manager = boxesManager?.takeIf { boxes.isVisible } ?: return null
         val settings = ToolManagerSettings.getInstance(project)
         return ToolManagerOptIns(manager.name, environment = environmentBox.isSelected, enabled = inStepBox.isSelected)
-            .takeIf { it.enabled != settings.isEnabled(manager) || it.environment != settings.isEnvironmentEnabled(manager) }
+            .takeIf {
+                it.enabled != settings.isChosen(manager) ||
+                    it.enabled && it.environment != settings.isEnvironmentEnabled(manager)
+            }
     }
 
     /** "mise: Elixir 1.20.4, Erlang 29.0.6": the tool manager and the versions [pins] names. */
     private fun entryName(pins: ToolManagerVersions): String =
         "${managerName(pins)}: Elixir ${pins.elixir?.version}" + (pins.erlang?.let { ", Erlang ${it.version}" } ?: "")
 
-    private fun managerOf(pins: ToolManagerVersions): ElixirToolManager? = toolManagers.firstOrNull { it.name == pins.toolManagerName }
+    private fun managerOf(pins: ToolManagerVersions): ElixirToolManager? = BuiltInToolManagers.getInstance().named(pins.toolManagerName)
 
     private fun managerName(pins: ToolManagerVersions): String = managerOf(pins)?.displayName ?: pins.toolManagerName
 

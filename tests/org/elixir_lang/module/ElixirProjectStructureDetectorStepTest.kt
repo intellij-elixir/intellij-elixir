@@ -88,7 +88,7 @@ class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
         builder.commit(project, null, null)
 
         assertEquals(listOf(elixirSdksAt(elixirHome)), heard)
-        assertTrue(ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     fun testTheMixAppsDependenciesBecomeItsLibraries() {

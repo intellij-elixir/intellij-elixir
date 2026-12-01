@@ -1,31 +1,42 @@
 package org.elixir_lang.tool_manager
 
-import com.intellij.openapi.project.Project
 import org.elixir_lang.PlatformTestCase
-import org.mockito.Mockito.mock
+import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
+import org.elixir_lang.sdk.choice.FakeToolManager
+import org.elixir_lang.sdk.choice.keepToolManagerSettings
 import java.nio.file.Path
 import java.nio.file.Paths
 
-/**
- * Unit tests for the pure (Phase 2/3) methods of [ToolManagerSdkChecker]:
- * [ToolManagerSdkChecker.detectMismatchIssues], [ToolManagerSdkChecker.buildAssignments],
- * and [ToolManagerSdkChecker.collectErrors].
- *
- * These methods perform no platform I/O and require no read lock; all inputs are
- * plain Kotlin data objects.  A [Project] mock is passed for construction only -
- * none of the methods under test call through to it.
- */
+/** Unit tests for [ToolManagerSdkChecker]. */
 class ToolManagerSdkCheckerTest : PlatformTestCase() {
 
     private lateinit var checker: ToolManagerSdkChecker
 
     override fun setUp() {
         super.setUp()
-        checker = ToolManagerSdkChecker(
-            project = mock(Project::class.java),
-            toolManagers = emptyList(),
-            settings = ToolManagerSettings(),
+        keepToolManagerSettings(project, testRootDisposable)
+        checker = ToolManagerSdkChecker(project)
+    }
+
+    fun testDriftIsCheckedOnlyAgainstTheChosenToolManager() {
+        val b = FakeToolManager("b")
+        val a = FakeToolManager("a")
+        FakeToolManager.install(testRootDisposable, b, a)
+        val contentRoot = Paths.get("/project")
+        a.answer = { a.success(elixirEntry("1.18.4", "/a/installs/elixir/1.18.4"), null) }
+        b.answer = { b.success(elixirEntry("1.17.3", "/b/installs/elixir/1.17.3"), null) }
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(b.name, environment = false))
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(a.name, environment = false))
+
+        val results = checker.resolveVersions(listOf(contentRoot))
+        val (issues, _) = detect(
+            moduleData("app", elixirHome = "/a/installs/elixir/1.18.4", elixirVersion = "1.18.4", contentRoot = contentRoot),
+            results = results,
         )
+
+        assertEquals(emptyList<Path>(), b.asked)
+        assertTrue(contentRoot in a.asked)
+        assertEquals(emptyList<ModuleSdkIssue>(), issues)
     }
 
     // -------------------------------------------------------------------------

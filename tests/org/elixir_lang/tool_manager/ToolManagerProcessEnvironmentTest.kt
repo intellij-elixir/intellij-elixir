@@ -5,7 +5,10 @@ import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironment
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerSettingsState
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE
+import org.elixir_lang.sdk.choice.choice
+import org.elixir_lang.sdk.choice.keepToolManagerSettings
 import org.elixir_lang.sdk.choice.replaceToolManagerEnvironments
+import org.elixir_lang.sdk.choice.toolManagerState
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -20,7 +23,7 @@ class ToolManagerProcessEnvironmentTest : PlatformTestCase() {
 
     override fun setUp() {
         super.setUp()
-        saved = settings().state.copy()
+        saved = keepToolManagerSettings(project, testRootDisposable)
         workDir = Files.createTempDirectory("tool-manager-work-dir").toRealPath()
         replaceToolManagerEnvironments(
             testRootDisposable,
@@ -33,7 +36,6 @@ class ToolManagerProcessEnvironmentTest : PlatformTestCase() {
 
     override fun tearDown() {
         try {
-            settings().loadState(saved)
             workDir.toFile().deleteRecursively()
         } finally {
             super.tearDown()
@@ -49,8 +51,7 @@ class ToolManagerProcessEnvironmentTest : PlatformTestCase() {
     }
 
     fun testWithNothingPendingTheProjectsOwnSettingsApply() {
-        settings().state.enabledManagers.add(MANAGER)
-        settings().state.environmentManagers.add(MANAGER)
+        toolManagerState(project).choose(MANAGER, environment = true)
 
         assertEquals(TOOL_MANAGER_PROBE, variables(toolManagerEnvironment(project)))
     }
@@ -62,8 +63,7 @@ class ToolManagerProcessEnvironmentTest : PlatformTestCase() {
     fun testAPendingOptInIsNotSaved() {
         variables(toolManagerEnvironment(project, ToolManagerOptIns(MANAGER, environment = true)))
 
-        assertEquals(saved.enabledManagers, settings().state.enabledManagers)
-        assertEquals(saved.environmentManagers, settings().state.environmentManagers)
+        assertEquals(saved.choice(), toolManagerState(project).choice())
     }
 
     fun testTheToolManagerIsAskedAboutTheFolderGivenInsteadOfTheWorkingDirectory() {

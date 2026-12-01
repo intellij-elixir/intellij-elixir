@@ -44,11 +44,7 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
 
     private val scope = project.service<ElixirCoroutineService>().supervisedChildScope(javaClass.simpleName)
 
-    private val checker = ToolManagerSdkChecker(
-        project = project,
-        toolManagers = BuiltInToolManagers.getInstance().all,
-        settings = ToolManagerSettings.getInstance(project),
-    )
+    private val checker = ToolManagerSdkChecker(project)
 
     @Volatile
     private var latestScanResults: Map<Path, ToolManagerResult?> = emptyMap()

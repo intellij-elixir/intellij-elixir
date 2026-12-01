@@ -26,7 +26,7 @@ import org.elixir_lang.sdk.wsl.wslCompat
 class ToolManagerErlangAskTest : HeavyTestCase() {
     private val asked = Asked()
     private lateinit var table: SdkFixtures.TableSnapshot
-    private val checker get() = ToolManagerSdkChecker(project, emptyList(), ToolManagerSettings())
+    private val checker get() = ToolManagerSdkChecker(project)
     private lateinit var elixirHome: String
 
     override fun setUp() {

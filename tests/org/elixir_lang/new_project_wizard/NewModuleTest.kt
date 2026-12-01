@@ -106,7 +106,7 @@ class NewModuleTest : HeavyTestCase() {
         val made = wizard.commit()
 
         assertEquals(elixirSdksAt(elixirHome), listOfNotNull(ModuleRootManager.getInstance(made).sdk))
-        assertFalse(ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     fun testInProjectStructuresModelCancelLeavesNoModule() {
@@ -152,7 +152,7 @@ class NewModuleTest : HeavyTestCase() {
         val made = wizard.commit()
 
         assertEquals(elixirSdksAt(elixirHome), listOfNotNull(ModuleRootManager.getInstance(made).sdk))
-        assertTrue(ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     /**
@@ -193,7 +193,7 @@ class NewModuleTest : HeavyTestCase() {
 
         assertTrue(lines.joinToString("\n"), TOOL_MANAGER_PROBE_LINE in lines)
         assertEquals(listOf(Path.of(wizard.location)), askedAbout)
-        assertFalse("adopted before the module is made", ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertFalse("adopted before the module is made", ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     /** The wizard's name and location step, then this plugin's, on one panel, for File > New > Module unless [context] is given. */

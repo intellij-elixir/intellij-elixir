@@ -41,11 +41,7 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
 
     private val scope = project.service<ElixirCoroutineService>().supervisedChildScope(javaClass.simpleName)
 
-    internal val checker = ToolManagerSdkChecker(
-        project = project,
-        toolManagers = BuiltInToolManagers.getInstance().all,
-        settings = ToolManagerSettings.getInstance(project),
-    )
+    internal val checker = ToolManagerSdkChecker(project)
 
     // replay = 1 so a request emitted before the collector below subscribes is still delivered:
     // MutableSharedFlow discards tryEmit when it has no subscribers.
@@ -77,8 +73,8 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
 
         val connection = project.messageBus.connect(this)
 
-        // Re-scan when tool manager settings are toggled.  Also immediately dispose any active
-        // refresh triggers so we stop watching files for managers that were just disabled.
+        // Re-scan when the tool manager choice changes.  Also immediately dispose any active
+        // refresh triggers so we stop watching files for a manager no longer chosen.
         connection.subscribe(
             ToolManagerSettings.SETTINGS_CHANGED_TOPIC,
             ToolManagerSettingsListener {
@@ -132,7 +128,7 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
     }
 
     /**
-     * Installs [ToolManagerRefreshTrigger]s for all currently enabled tool managers.
+     * Installs the [ToolManagerRefreshTrigger] of the project's tool manager.
      *
      * Disposes any previously installed triggers first.  Must be called on a background IO thread
      * (trigger implementations may run CLI commands to discover watched files).
@@ -142,21 +138,19 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         // field) so a concurrent settings-change reset cannot redirect our registrations.
         val newLifetime = swapTriggerLifetime()
 
-        checker.enabledToolManagers
-            .forEach { manager ->
-                val trigger = manager.createRefreshTrigger() ?: return@forEach
-                LOG.debug("Installing refresh trigger for '${manager.name}' in '${project.name}'")
-                val triggerDisposable = trigger.install(project, contentRoots, results) {
-                    LOG.debug("Refresh trigger fired for '${manager.name}', requesting scan of '${project.name}'")
-                    requestScan()
-                }
-                // tryRegister returns false (instead of throwing) if the lifetime was disposed by a
-                // concurrent settings change; in that case drop the just-installed trigger.
-                if (!Disposer.tryRegister(newLifetime, triggerDisposable)) {
-                    LOG.debug("Trigger lifetime disposed during install for '${manager.name}', disposing trigger")
-                    Disposer.dispose(triggerDisposable)
-                }
-            }
+        val manager = checker.chosenToolManager ?: return
+        val trigger = manager.createRefreshTrigger() ?: return
+        LOG.debug("Installing refresh trigger for '${manager.name}' in '${project.name}'")
+        val triggerDisposable = trigger.install(project, contentRoots, results) {
+            LOG.debug("Refresh trigger fired for '${manager.name}', requesting scan of '${project.name}'")
+            requestScan()
+        }
+        // tryRegister returns false (instead of throwing) if the lifetime was disposed by a
+        // concurrent settings change; in that case drop the just-installed trigger.
+        if (!Disposer.tryRegister(newLifetime, triggerDisposable)) {
+            LOG.debug("Trigger lifetime disposed during install for '${manager.name}', disposing trigger")
+            Disposer.dispose(triggerDisposable)
+        }
     }
 
     /** Disposes the current trigger lifetime and installs a fresh empty one, used by callers that

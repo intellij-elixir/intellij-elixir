@@ -209,9 +209,9 @@ class SdkChoiceState @RequiresEdt constructor(
 
     private val settings get() = ToolManagerSettings.getInstance(project)
 
-    /** Whether the boxes hand over opt-ins: there is an offer, its manager is off, and the host writes the pick at OK. */
+    /** Whether the boxes hand over opt-ins: there is an offer, its manager isn't the choice, and the host writes the pick at OK. */
     private val handsOverOptIns: Boolean
-        get() = hostCommits && offer?.let { !settings.isEnabled(it.manager) } == true
+        get() = hostCommits && offer?.let { !settings.isChosen(it.manager) } == true
 
     /** Whether the boxes can be ticked: they hand over opt-ins, and the first radio is chosen. */
     val optInsOpen: Boolean get() = handsOverOptIns && offerChosen
@@ -220,7 +220,7 @@ class SdkChoiceState @RequiresEdt constructor(
     val environmentOpen: Boolean get() = optInsOpen && toolManagerBox
 
     /** Whether the tool manager's box shows ticked. */
-    val toolManagerBox: Boolean get() = shown(optInsOpen, toolManagerTicked) { isEnabled(it) }
+    val toolManagerBox: Boolean get() = shown(optInsOpen, toolManagerTicked) { isChosen(it) }
 
     /** Whether the environment's box shows ticked. */
     val environmentBox: Boolean get() = shown(environmentOpen, environmentTicked) { isEnvironmentEnabled(it) }

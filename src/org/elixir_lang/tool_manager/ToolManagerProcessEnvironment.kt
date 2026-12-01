@@ -57,7 +57,7 @@ class ToolManagerEnvironments(val resolvers: Map<String, ToolManagerEnvironmentR
 fun providesEnvironment(manager: ElixirToolManager): Boolean = manager.name in ToolManagerEnvironments.getInstance().resolvers
 
 /**
- * The environment of the tool managers [project] opted into, as its settings stand now, with the opt-ins in [pending]
+ * The environment of the tool manager [project] chose, as its settings stand now, with the opt-ins in [pending]
  * on top. A wizard starts `mix` before it adopts what its chooser ticked, and nothing pending is saved here.
  *
  * The tool manager is asked about [folder] when it is given, and otherwise about each process's working directory.

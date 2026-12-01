@@ -919,10 +919,7 @@ class SdkChoiceTest : HeavyTestCase() {
     }
 
     fun testWithTheToolManagerOnTheBoxesShowItAndAreDisabled() {
-        ToolManagerSettings.getInstance(project).run {
-            setEnabled(toolManager, true)
-            setEnvironmentEnabled(toolManager, true)
-        }
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = true))
         toolManager.pinsTheOffer()
         val panel = offerPanel()
 
@@ -1093,8 +1090,7 @@ class SdkChoiceTest : HeavyTestCase() {
         assertFalse("the environment shown ticked", environment.isSelected)
     }
 
-    fun testAStoredEnvironmentFlagFollowsTheUntickedBox() {
-        ToolManagerSettings.getInstance(project).setEnvironmentEnabled(toolManager, true)
+    fun testTickingTheFirstBoxChoosesItsToolManager() {
         toolManager.pinsTheOffer()
 
         pickWithTheOffer { panel ->
@@ -1136,7 +1132,7 @@ class SdkChoiceTest : HeavyTestCase() {
 
     /** The tool manager's settings in this project: whether it is on, and whether its environment is. */
     private fun toolManagerSettings(): List<Boolean> =
-        ToolManagerSettings.getInstance(project).run { listOf(isEnabled(toolManager), isEnvironmentEnabled(toolManager)) }
+        ToolManagerSettings.getInstance(project).run { listOf(isChosen(toolManager), isEnvironmentEnabled(toolManager)) }
 
     /**
      * Does [answer] in the chooser's panel with the tool managers asked about the offer folder, then writes its last

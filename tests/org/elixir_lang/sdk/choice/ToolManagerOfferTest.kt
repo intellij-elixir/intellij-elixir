@@ -26,7 +26,7 @@ class ToolManagerOfferTest : HeavyTestCase() {
     }
 
     fun testWithTheToolManagerOffThePinsAreFound() {
-        assertFalse(ToolManagerSettings.getInstance(project).isEnabled(fake))
+        assertFalse(ToolManagerSettings.getInstance(project).isChosen(fake))
         fake.answer = { fake.success(elixir, erlang) }
 
         val offer = check(folder("a")) as? ToolManagerCheck.Offer ?: throw AssertionError("an offer")
