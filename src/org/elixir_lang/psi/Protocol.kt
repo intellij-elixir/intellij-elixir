@@ -27,7 +27,7 @@ object Protocol {
 
     fun `is`(moduleImpl: BeamModule): Boolean =
         moduleImpl.callDefinitions().any { callDefinitionImpl ->
-            callDefinitionImpl.name == "__protocol__" && callDefinitionImpl.exportedArity(ResolveState.initial()) == 1
+            callDefinitionImpl.exportedName() == "__protocol__" && callDefinitionImpl.exportedArity(ResolveState.initial()) == 1
         }
 
     /**

@@ -7,6 +7,7 @@ import com.intellij.psi.PsiCompiledFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveState
+import com.intellij.psi.search.searches.DefinitionsScopedSearch
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
@@ -15,6 +16,7 @@ import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import org.elixir_lang.psi.DefinitionDeclaration
+import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import java.io.File
 
@@ -106,6 +108,26 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
         assertFalse(ProtocolImplementation.implementedBy(member, source("def describe(shape), do: shape")))
     }
 
+    /** With the setting off, Go To Implementation from the compiled `Count` finds `defimpl Count`. */
+    fun testGotoImplementationFromACompiledProtocolFindsAnImplementationOfItsNameWithTheSettingOff() {
+        myFixture.addFileToProject("count_map.ex", "defimpl Count, for: Map do\n  def count(map), do: map_size(map)\nend\n")
+
+        assertEquals(listOf("count_map.ex:1"), implementationsOfCount())
+    }
+
+    /** With the setting off, the written `C` names no protocol. */
+    fun testGotoImplementationFromACompiledProtocolMissesAnImplementationOfItsAsAliasWithTheSettingOff() =
+        assertEquals(emptyList<String>(), implementationsOfCount())
+
+    /** What Go To Implementation from `Count` in source, the compiled one, finds with [COUNT_ALIAS] in the project, as `file:line`. */
+    private fun implementationsOfCount(): List<String> {
+        myFixture.addFileToProject("count_alias.ex", COUNT_ALIAS)
+        val use = myFixture.addFileToProject("use.ex", USE_COUNT)
+        val count = PsiTreeUtil.findChildrenOfType(use, QualifiableAlias::class.java).single { it.text == "Count" }
+
+        return DefinitionsScopedSearch.search(count).findAll().map { it.location() }
+    }
+
     private fun markerTargets(info: com.intellij.codeInsight.daemon.LineMarkerInfo<*>?): List<PsiElement> =
         (info as? RelatedItemLineMarkerInfo<*>)?.createGotoRelatedItems()?.mapNotNull { it.element }.orEmpty()
 
@@ -142,6 +164,11 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
                 "  def twice(list), do: <caret>count(list) * 2\nend\n\n" +
                 "defimpl Count, for: Map do\n  def count(map), do: map_size(map)\n" +
                 "  def twice(map), do: count(map) * 2\nend\n"
+        const val COUNT_ALIAS =
+            "defmodule CountAlias do\n  alias Count, as: C\n\n  defimpl C, for: Map do\n" +
+                "    def count(map), do: map_size(map)\n  end\nend\n"
+        const val COUNT_PROTOCOL = "defprotocol Count do\n  def count(x)\nend\n"
+        const val USE_COUNT = "defmodule Use do\n  def f(x), do: Count.count(x)\nend\n"
         const val COUNT_IMPLS =
             "defimpl Count, for: List do\n  def count(list), do: length(list)\nend\n\n" +
                 "defimpl Count, for: Tuple do\n  defmacro count(tuple), do: tuple\nend\n"
