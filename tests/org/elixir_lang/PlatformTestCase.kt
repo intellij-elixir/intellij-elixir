@@ -90,7 +90,7 @@ abstract class PlatformTestCase : LightTestCase() {
     protected fun <T> captureLoggedErrors(
         suppress: Boolean = true,
         block: () -> T
-    ): Pair<T, kotlin.collections.List<LoggedError>> {
+    ): Pair<T, List<LoggedError>> {
         val captured = mutableListOf<LoggedError>()
 
         val processor = object : GuardedLoggedErrorProcessor() {
@@ -119,7 +119,7 @@ abstract class PlatformTestCase : LightTestCase() {
     protected fun enumeratedInjections(
         file: PsiFile = topLevelFile(),
         subject: String = "the file"
-    ): kotlin.collections.List<PsiFile> {
+    ): List<PsiFile> {
         val (injected, loggedErrors) = captureLoggedErrors {
             injectedByEnumeration(file).also { myFixture.doHighlighting() }
         }
@@ -133,7 +133,7 @@ abstract class PlatformTestCase : LightTestCase() {
     protected fun topLevelFile(): PsiFile = InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file)
 
     /** Every file injected into [file], driven through `enumerateEx` on every element alone, with no highlighting. */
-    protected fun injectedByEnumeration(file: PsiFile): kotlin.collections.List<PsiFile> {
+    protected fun injectedByEnumeration(file: PsiFile): List<PsiFile> {
         val manager = InjectedLanguageManager.getInstance(project)
         val injected = LinkedHashSet<PsiFile>()
 
@@ -149,7 +149,7 @@ abstract class PlatformTestCase : LightTestCase() {
      * [injected] files' documents equal to its parsed text: the platform widens a place over a character typed at its
      * start, which Elixir may trim as indentation.
      */
-    protected fun assertTypingWhitespaceKeepsInjectedDocumentsWhole(source: String, injected: () -> kotlin.collections.List<PsiFile>) {
+    protected fun assertTypingWhitespaceKeepsInjectedDocumentsWhole(source: String, injected: () -> List<PsiFile>) {
         val documents = PsiDocumentManager.getInstance(project)
         val problems = listOf(" ", "  ").flatMap { typed ->
             myFixture.configureByText("typed${typed.length}.ex", source)
