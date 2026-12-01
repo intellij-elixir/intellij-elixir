@@ -5,6 +5,7 @@ import com.intellij.util.indexing.FileContentImpl
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
+import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /** The atoms a file spells where the platform's literal word search for them finds nothing. */
 class SpellingsIndexTest : PlatformTestCase() {
@@ -51,25 +52,31 @@ class SpellingsIndexTest : PlatformTestCase() {
         assertKey("@cafe\u0301[:caf\u00e9]", "caf\u00e9")
     }
 
-    fun testEscapedSigilIsMarked() {
-        val keys = keys(sigil("{M.\"fo\\x6f\"(1)}"))
+    /** The marker is a key whatever the setting, as the reads inside templates look files up by it. */
+    fun testSigilIsMarked() {
+        val original = ElixirExperimentalSettings.instance.state.enableHtmlInjection
 
-        assertTrue("`~H\\` is not a key: $keys", SpellingsIndex.ESCAPED_SIGIL_MARKER in keys)
-        assertTrue("`~H` is not a key: $keys", SpellingsIndex.SIGIL_MARKER in keys)
+        try {
+            for (on in listOf(true, false)) {
+                ElixirExperimentalSettings.instance.state.enableHtmlInjection = on
+
+                assertTrue("`~H` is not a key with the setting $on", SpellingsIndex.SIGIL_MARKER in keys(sigil("{M.\"fo\\x6f\"(1)}")))
+            }
+        } finally {
+            ElixirExperimentalSettings.instance.state.enableHtmlInjection = original
+        }
     }
 
     fun testPlainSigilIsMarked() {
         val keys = keys(sigil("<p>Caf\u00e9 \\ </p>{M.foo(1)}"))
 
         assertTrue("`~H` is not a key: $keys", SpellingsIndex.SIGIL_MARKER in keys)
-        assertFalse("`~H\\` is a key: $keys", SpellingsIndex.ESCAPED_SIGIL_MARKER in keys)
     }
 
     fun testFileWithoutSigilIsNotMarked() {
         val keys = keys("M.\"fo\\x6f\"(1)")
 
         assertFalse("`~H` is a key: $keys", SpellingsIndex.SIGIL_MARKER in keys)
-        assertFalse("`~H\\` is a key: $keys", SpellingsIndex.ESCAPED_SIGIL_MARKER in keys)
     }
 
     /** `~E` and `~L` are injected with EEx, which holds Elixir, as `~H` is with HEEx. */
@@ -77,17 +84,8 @@ class SpellingsIndexTest : PlatformTestCase() {
         for (name in listOf("E", "L")) {
             val keys = keys(sigil("<p><%= M.\"fo\\x6f\"(1) %></p>", name))
 
-            assertTrue("`~H\\` is not a key of ~$name: $keys", SpellingsIndex.ESCAPED_SIGIL_MARKER in keys)
             assertTrue("`~H` is not a key of ~$name: $keys", SpellingsIndex.SIGIL_MARKER in keys)
         }
-    }
-
-    /** Braces are Elixir in HEEx but markup in EEx, whose Elixir is only `<%= ... %>`. */
-    fun testEexBracesAreNotElixir() {
-        val keys = keys(sigil("<p>{Caf\u00e9}</p>", "E"))
-
-        assertTrue("`~H` is not a key: $keys", SpellingsIndex.SIGIL_MARKER in keys)
-        assertFalse("`~H\\` is a key: $keys", SpellingsIndex.ESCAPED_SIGIL_MARKER in keys)
     }
 
     /** `~r` is injected with a regex and `~S` with nothing: neither holds Elixir. */

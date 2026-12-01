@@ -2,10 +2,14 @@ package org.elixir_lang.model.psi.words
 
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.testFramework.DumbModeTestUtils
+import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.util.indexing.FileBasedIndex
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.junit.onPooledThread
@@ -39,11 +43,46 @@ class DecodedWordQueryTest : PlatformTestCase() {
         assertEquals(listOf(escaped), sigilHosts("foo", injections = true).among(plain, escaped))
     }
 
-    fun testOperatorWalksEverySigilHost() {
-        val plain = myFixture.addFileToProject("plain.ex", sigil("{1 <~> 2}")).virtualFile
+    fun testOperatorWalksOnlyHostsSpellingIt() {
+        val spelling = myFixture.addFileToProject("spelling.ex", sigil("{1 <~> 2}")).virtualFile
+        val other = myFixture.addFileToProject("other.ex", sigil("{1 <> 2}")).virtualFile
         val none = myFixture.addFileToProject("none.ex", "defmodule N do\nend\n").virtualFile
 
-        assertEquals(listOf(plain), sigilHosts("<~>", injections = true).among(plain, none))
+        assertEquals(listOf(spelling), sigilHosts("<~>", injections = true).among(spelling, other, none))
+    }
+
+    /** A name the literal search cannot find walks the sigils that spell it other than literally, not each with an escape. */
+    fun testEscapedNameWalksOnlyHostsSpellingIt() {
+        val foo = myFixture.addFileToProject("foo.ex", sigil("{M.\"fo\\x6f\"(1)}")).virtualFile
+        val bar = myFixture.addFileToProject("bar.ex", sigil("{M.\"b\\x61r\"(1)}")).virtualFile
+
+        assertEquals(listOf(foo), sigilHosts("foo", injections = true).among(foo, bar))
+    }
+
+    /** Turning the setting on indexes the templates already in the project, as the Settings page does when it applies. */
+    fun testTurningInjectionOnIndexesTemplates() {
+        val settings = ElixirExperimentalSettings.instance
+
+        settings.state.enableHtmlInjection = false
+
+        val host = myFixture.addFileToProject("host.ex", sigil("{1 <~> 2}")).virtualFile
+
+        assertEquals(
+            "indexed with the setting off",
+            emptyMap<String, Void?>(),
+            runReadActionBlocking { FileBasedIndex.getInstance().getFileData(TemplateSpellingsIndex.NAME, host, project) }
+        )
+
+        val old = settings.state.copy()
+
+        settings.state.enableHtmlInjection = true
+        ApplicationManager.getApplication().messageBus
+            .syncPublisher(ElixirExperimentalSettings.SETTINGS_CHANGED_TOPIC)
+            .settingsChanged(old, settings.state.copy())
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertEquals(listOf(host), sigilHosts("<~>", injections = true))
     }
 
     /** A sigil the injector fills with EEx holds Elixir as `~H` does; one it fills with a regex does not. */

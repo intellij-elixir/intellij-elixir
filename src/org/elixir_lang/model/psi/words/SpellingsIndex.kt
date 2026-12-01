@@ -14,9 +14,8 @@ import org.elixir_lang.sdk.PARSED_AS_ELIXIR
  * `M."fo\x6f"(1)` is under `foo`, and the file of `1 <~> 2` under `<~>`. Every other name is left to the platform's
  * words index.
  *
- * Two more keys mark a file's template sigils (`~H`, `~E`, `~L`), which the index cannot read the Elixir of without
- * injecting: [SIGIL_MARKER] a file with one, and [ESCAPED_SIGIL_MARKER] one whose Elixir parts hold a `\` or a
- * character beyond ASCII.
+ * [SIGIL_MARKER] marks a file with a template sigil (`~H`, `~E`, `~L`), whatever the setting, for the reads in templates.
+ * What the templates spell is [TemplateSpellingsIndex]'s.
  */
 internal class SpellingsIndex : ScalarIndexExtension<String>() {
     override fun dependsOnFileContent() = true
@@ -27,10 +26,9 @@ internal class SpellingsIndex : ScalarIndexExtension<String>() {
     override fun getVersion() = VERSION * 1000 + AtomName.VERSION
 
     companion object {
-        /** Bumped when [Spellings.isFoundLiterally]'s global case or the markers change. */
-        const val VERSION = 2
+        /** Bumped when [Spellings.isFoundLiterally]'s global case or the marker changes. */
+        const val VERSION = 3
 
         const val SIGIL_MARKER = "~H"
-        const val ESCAPED_SIGIL_MARKER = "~H\\"
     }
 }
