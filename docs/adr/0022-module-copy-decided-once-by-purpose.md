@@ -40,7 +40,7 @@ Chosen option: "One entry chooses the copy for each purpose, and a compiled modu
   * source over decompiled;
   * the caller's IDE module.
 * Expansion (`resolveLoadable`) keeps what Elixir would load:
-  * project content from source;
+  * project content from source, and a `.beam` built from a source in project content is that source's copy, not a second one;
   * a library or SDK Source module from its `.beam`, falling back to source while it has none;
   * a module's own `.beam` over its consolidated copy;
   * the SDK Source's copy over a stale library's;
