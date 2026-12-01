@@ -17,6 +17,7 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.Processor
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -51,6 +52,7 @@ import org.elixir_lang.declaration.admits
 import org.elixir_lang.declaration.declaresEntry
 import org.elixir_lang.declaration.writesExport
 import org.elixir_lang.declaration.atHeadsWriting
+import org.elixir_lang.declaration.implementationsNamed
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
 import org.elixir_lang.lowering.ElixirAst
@@ -60,6 +62,7 @@ import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
@@ -81,6 +84,7 @@ import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.stub.index.AllName
+import org.elixir_lang.psi.stub.index.ImplementedProtocolName
 import org.elixir_lang.psi.stub.type.Named
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Delegation
@@ -1536,6 +1540,30 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     @RequiresReadLock
     override fun located(use: Use, found: Found): List<Found> = atAttachedSource(use, found) ?: super.located(use, found)
+
+    /**
+     * Each `defimpl` [Implementation.processProtocols] pairs with [protocol]. A `defimpl` may name its protocol through
+     * a nesting or an alias, so every indexed one is read.
+     */
+    @RequiresReadLock
+    override fun implementations(protocol: PsiElement, consumer: Processor<in PsiElement>) {
+        val project = protocol.project
+
+        StubIndex.getInstance().getAllKeys(ImplementedProtocolName.KEY, project).all { key ->
+            ProgressManager.checkCanceled()
+
+            implementationsNamed(project, key) { defimpl ->
+                ProgressManager.checkCanceled()
+
+                defimpl !is Call || !implements(defimpl, protocol) || consumer.process(defimpl)
+            }
+        }
+    }
+
+    /** Whether [Implementation.processProtocols] gives [protocol] for [defimpl]. */
+    @RequiresReadLock
+    private fun implements(defimpl: Call, protocol: PsiElement): Boolean =
+        !Implementation.processProtocols(defimpl) { resolved -> resolved != protocol }
 
     /**
      * [found], an index find of a `.beam`'s definition, at each head the one source its library or SDK attaches writes

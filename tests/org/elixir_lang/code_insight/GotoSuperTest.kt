@@ -5,6 +5,7 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.model.psi.protocol.NESTED_PROTOCOL_AND_IMPLEMENTATION
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
@@ -63,10 +64,7 @@ class GotoSuperTest : BeamLibraryTestCase() {
     /** With "Run the expander" on, `defimpl P` beside a nested `defprotocol P` implements `Outer.P`. */
     fun testANestedDefimplFunctionNavigatesToItsNestedProtocolFunction() {
         enableExpander(module, testRootDisposable)
-        myFixture.configureByText(
-            "outer.ex",
-            "defmodule Outer do\n  defprotocol P do\n    def p(x)\n  end\n\n  defimpl P, for: Map do\n    def <caret>p(_), do: 1\n  end\nend\n"
-        )
+        myFixture.configureByText("outer.ex", NESTED_PROTOCOL_AND_IMPLEMENTATION.replace("def p(_)", "def <caret>p(_)"))
 
         myFixture.performEditorAction(IdeActions.ACTION_GOTO_SUPER)
 

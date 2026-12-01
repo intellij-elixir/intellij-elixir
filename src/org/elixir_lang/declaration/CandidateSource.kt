@@ -1,14 +1,19 @@
 package org.elixir_lang.declaration
 
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
+import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.xml.XmlTag
+import com.intellij.util.Processor
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.FileType as BeamFileType
+import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.expander.WrittenHead
@@ -17,6 +22,8 @@ import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.Module as DefModule
+import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
@@ -27,6 +34,7 @@ import org.elixir_lang.psi.impl.functionNameAtomValue
 import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.qualifier
+import org.elixir_lang.psi.stub.index.ImplementedProtocolName
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
@@ -101,7 +109,37 @@ interface CandidateSource {
      */
     @RequiresReadLock
     fun located(use: Use, found: Found): List<Found> = decompiledClauses(found) ?: listOf(found)
+
+    /**
+     * Each `defimpl` that implements [protocol], a `defprotocol` or a protocol's `.beam` module, given to [consumer]
+     * until it returns `false`: by default, each whose written protocol is [protocol]'s name.
+     */
+    @RequiresReadLock
+    fun implementations(protocol: PsiElement, consumer: Processor<in PsiElement>) {
+        val name = when (protocol) {
+            is BeamModule -> protocol.name
+            is Call -> DefModule.name(protocol)
+            else -> null
+        } ?: return
+
+        implementationsNamed(protocol.project, name, consumer)
+    }
 }
+
+/**
+ * Each `defimpl` whose written protocol is [name], given to [consumer] until it returns `false`; `false` where
+ * [consumer] stopped.
+ */
+@RequiresReadLock
+internal fun implementationsNamed(project: Project, name: String, consumer: Processor<in PsiElement>): Boolean =
+    StubIndex.getInstance().processElements(
+        ImplementedProtocolName.KEY,
+        name,
+        project,
+        GlobalSearchScope.everythingScope(project),
+        NamedElement::class.java,
+        consumer
+    )
 
 /** Whether [this], a head, declares the `.beam` entry [entry], a macro where [macro], by kind, name and arity. */
 internal fun Declaration.declaresEntry(entry: NameArity, macro: Boolean): Boolean =

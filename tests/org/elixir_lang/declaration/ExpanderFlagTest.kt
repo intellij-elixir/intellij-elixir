@@ -2,6 +2,7 @@ package org.elixir_lang.declaration
 
 import com.intellij.openapi.util.Disposer
 import com.intellij.util.SystemProperties
+import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import org.elixir_lang.settings.ElixirExperimentalSettings
@@ -32,7 +33,7 @@ class ExpanderFlagTest : LightTestCase() {
         assertTrue(defaultWithRunExpander("true"))
     }
 
-    fun testTheSettingOnMovesNavigationHighlightingDocumentationParameterInfoAndTheReferencesInspection() {
+    fun testTheSettingOnMovesTheExpanderFeatures() {
         assertFalse(expanderFlagOn())
         assertEquals(Feature.entries.associateWith { LegacyWalkSource }, Feature.entries.associateWith(::sourceFor))
 
@@ -43,6 +44,13 @@ class ExpanderFlagTest : LightTestCase() {
             Feature.entries.associateWith { if (it in EXPANDER_FEATURES) expanderValueFor(it) else LegacyWalkSource },
             Feature.entries.associateWith(::sourceFor),
         )
+    }
+
+    /** A protocol's implementations expand every `defimpl`'s file, so they read the computing value, not navigation's. */
+    fun testTheSettingOnPutsTheComputingExpanderBehindImplementations() {
+        enableExpander(testRootDisposable)
+
+        assertSame(ExpanderSource, sourceFor(Feature.IMPLEMENTATIONS))
     }
 
     fun testThePropertyIsTheWholeTableWithTheSettingOff() {

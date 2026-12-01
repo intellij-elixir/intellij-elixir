@@ -15,6 +15,7 @@ import org.elixir_lang.code_insight.line_marker_provider.Implementation as Imple
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
+import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
@@ -108,11 +109,26 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
         assertFalse(ProtocolImplementation.implementedBy(member, source("def describe(shape), do: shape")))
     }
 
+    /** With "Run the expander" on, `alias Count, as: C; defimpl C` implements the compiled `Count`. */
+    fun testGotoImplementationFromACompiledProtocolFindsAnImplementationOfItsAsAlias() {
+        enableExpander(module, testRootDisposable)
+
+        assertEquals(listOf("count_alias.ex:4"), implementationsOfCount())
+    }
+
     /** With the setting off, Go To Implementation from the compiled `Count` finds `defimpl Count`. */
     fun testGotoImplementationFromACompiledProtocolFindsAnImplementationOfItsNameWithTheSettingOff() {
         myFixture.addFileToProject("count_map.ex", "defimpl Count, for: Map do\n  def count(map), do: map_size(map)\nend\n")
 
         assertEquals(listOf("count_map.ex:1"), implementationsOfCount())
+    }
+
+    /** With `Count` in source as well as compiled, Go To Implementation from it still finds the `defimpl` of its as-alias. */
+    fun testGotoImplementationFromAProtocolCompiledAndInSourceFindsAnImplementationOfItsAsAlias() {
+        enableExpander(module, testRootDisposable)
+        myFixture.addFileToProject("count.ex", "defprotocol Count do\n  def count(x)\nend\n")
+
+        assertEquals(listOf("count_alias.ex:4"), implementationsOfCount())
     }
 
     /** With the setting off, the written `C` names no protocol. */

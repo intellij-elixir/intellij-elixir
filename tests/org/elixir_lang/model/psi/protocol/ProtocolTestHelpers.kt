@@ -9,3 +9,23 @@ internal val FileLine.location: String get() = "$file:$number"
 
 /** The line [this] starts on, as `file:line`. */
 internal fun PsiElement.location(): String = lineAt(containingFile, textOffset).location
+
+/** `X.P`, a protocol nested in `X`. */
+internal const val ALIASED_PROTOCOL = "defmodule X do\n  defprotocol P do\n    def p(x)\n  end\nend\n"
+
+/** `Y`'s `defimpl P` under `alias X.P`. */
+internal const val ALIASED_IMPLEMENTATION = "defmodule Y do\n  alias X.P\n\n  defimpl P, for: Map do\n    def p(_), do: 1\n  end\nend\n"
+
+/** A top-level protocol `P`. */
+internal const val TOP_LEVEL_PROTOCOL = "defprotocol P do\n  def p(x)\nend\n"
+
+/** `Outer.P` and, beside it, `defimpl P`. */
+internal const val NESTED_PROTOCOL_AND_IMPLEMENTATION =
+    "defmodule Outer do\n  defprotocol P do\n    def p(x)\n  end\n\n  defimpl P, for: Map do\n    def p(_), do: 1\n  end\nend\n"
+
+/** A protocol `Str.Chars`. */
+internal const val STR_CHARS_PROTOCOL = "defprotocol Str.Chars do\n  def to_s(x)\nend\n"
+
+/** `Z`'s `defimpl SC` under `alias Str.Chars, as: SC`. */
+internal const val SC_IMPLEMENTATION =
+    "defmodule Z do\n  alias Str.Chars, as: SC\n\n  defimpl SC, for: Atom do\n    def to_s(_), do: \"\"\n  end\nend\n"
