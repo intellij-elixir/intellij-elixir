@@ -4809,9 +4809,10 @@ internal class Natives(private val evaluation: Evaluation) {
                 }
                 is OtpErlangLong -> {
                     val n = known.bigIntegerValue()
+                    val byte = byteOf(known)
 
                     when {
-                        n.signum() >= 0 && n.bitLength() <= 8 -> tagged(OtpExternal.smallIntTag, n.toInt(), 1)
+                        byte != null -> tagged(OtpExternal.smallIntTag, byte, 1)
                         n.bitLength() <= 31 -> tagged(OtpExternal.intTag, n.toInt(), 4)
                         else -> {
                             // Little-endian, with no zero byte past the most significant.
@@ -4851,7 +4852,7 @@ internal class Natives(private val evaluation: Evaluation) {
                 else -> {
                     val (elements, tail) = cells(known) ?: decline("term_to_binary/1 of %s, whose bytes name the node", known)
                     val string = elements.takeIf { tail == null && it.size <= MAX_STRING_EXT }?.let { list ->
-                        ByteArray(list.size) { smallInt(seen(list[it]))?.takeIf { n -> n in 0..255 }?.toByte() ?: return@let null }
+                        ByteArray(list.size) { byteOf(seen(list[it]))?.toByte() ?: return@let null }
                     }
 
                     when {
