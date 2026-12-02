@@ -188,6 +188,10 @@ class CommittedGoldenTest : UnitTestCase() {
         keysMismatch(AssertionError::class.java)
     }
 
+    fun testEscapedTextIsOneCell() {
+        assertEquals("a\\\\n\\tb\\nc", CommittedGolden.escaped("a\\n\tb\nc"))
+    }
+
     /** As in the other checks, the committed file is the expected side of the diff. */
     fun testKeysOfTheCommittedFileAreExpected() {
         golden.writeText("a\t1\nc\t2\n")

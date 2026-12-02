@@ -15,6 +15,7 @@ import org.elixir_lang.annotator.InvalidConstruct
 import org.elixir_lang.annotator.InvalidToken
 import org.elixir_lang.annotator.VersionedSyntax
 import org.elixir_lang.annotator.recordingAnnotationHolder
+import org.elixir_lang.golden.CommittedGolden.escaped
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.junit.SharedFixture
@@ -81,9 +82,9 @@ class AnnotatorQuoterAgreementTestCase private constructor(
         val elixir = "Elixir ${System.getenv("ELIXIR_VERSION")}"
 
         if (answer == null) {
-            assertEquals("$elixir accepts ${escape(source)}", emptyList<String>(), reported)
+            assertEquals("$elixir accepts ${escaped(source)}", emptyList<String>(), reported)
         } else if (reported.isNotEmpty() && !agrees(answer, reported.first())) {
-            fail("$elixir rejects ${escape(source)} with ${escape(answer)}, but the annotators report ${reported.map(::escape)}")
+            fail("$elixir rejects ${escaped(source)} with ${escaped(answer)}, but the annotators report ${reported.map(::escaped)}")
         }
     }
 
@@ -164,7 +165,5 @@ class AnnotatorQuoterAgreementTestCase private constructor(
             reported == elixir || reported == joinLines(elixir) || reported == elixir.substringBefore("\n")
 
         private fun joinLines(message: String): String = message.trim().split(Regex("\\s+")).joinToString(" ")
-
-        private fun escape(text: String): String = text.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t")
     }
 }

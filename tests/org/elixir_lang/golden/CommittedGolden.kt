@@ -17,6 +17,9 @@ object CommittedGolden {
 
     private const val MAX_DIFF_LINES = 200
 
+    /** [text] as one cell of a row: backslashes, newlines and tabs escaped. */
+    fun escaped(text: String): String = text.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t")
+
     fun assertMatches(path: String, actual: String, regenerate: String) {
         try {
             UsefulTestCase.assertSameLinesWithFile(path, actual, false) {
