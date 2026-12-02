@@ -45,7 +45,7 @@ abstract class HeexParsingTestCase : ParsingTestCase(
     ElixirParserDefinition()
 ) {
     // ParsingTestCase only offers MockApplication, and these platform registrations have no public form.
-    @Suppress("UnstableApiUsage")
+    @Suppress("JetBrainsInternalApiUsage")
     override fun setUp() {
         super.setUp()
         // A bare MockProjectEx has no module model for the resolver to read the Elixir root's level from.
