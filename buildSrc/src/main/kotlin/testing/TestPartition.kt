@@ -31,6 +31,7 @@ object TestPartition {
         "org.elixir_lang.expander.CompiledModuleTest",
         "org.elixir_lang.expander.InterpreterTest",
         "org.elixir_lang.expander.VariableClassProbeTest",
+        "org.elixir_lang.injection.markdown.DocumentationMarkdownDifferentialShard*Test",
         "org.elixir_lang.parser_definition.Issue4114TestCase",
         "org.elixir_lang.snapshot.CompilerCorpusJoinShard*Test",
     )
@@ -47,6 +48,7 @@ object TestPartition {
         "org.elixir_lang.annotator.InvalidConstructTest",
         "org.elixir_lang.annotator.InvalidTokenTest",
         "org.elixir_lang.annotator.VersionedSyntaxTest",
+        "org.elixir_lang.injection.markdown.DocumentationMarkdownDifferentialShard*Test",
         "org.elixir_lang.injection.markdown.ExpressionDocInjectorTest",
         "org.elixir_lang.mix.sync.MixDepsSyncServiceTest",
         "org.elixir_lang.model.psi.function.DelegationRenameTest",
