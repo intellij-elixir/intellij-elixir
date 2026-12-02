@@ -1,10 +1,12 @@
 package org.elixir_lang.language_level
 
+import com.intellij.injected.editor.VirtualFileWindow
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectRootModificationTracker
 import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.psi.stubs.StubBuildCachedValuesManager
 import com.intellij.psi.stubs.StubBuildCachedValuesManager.StubBuildCachedValue
 import com.intellij.psi.util.CachedValue
@@ -39,18 +41,20 @@ object ElixirLanguageLevelResolver {
     private val STUB_BUILD_KEY = Key.create<StubBuildCachedValue<ElixirLanguageLevel>>("ELIXIR_LANGUAGE_LEVEL.stub.building")
 
     /**
-     * The language level for [element], or [ElixirLanguageLevel.FALLBACK] when its Elixir version cannot be
-     * determined.
+     * The language level for [element], or [ElixirLanguageLevel.FALLBACK] when there is no element or its Elixir version
+     * cannot be determined.
      */
     @RequiresReadLock
     @JvmStatic
-    fun languageLevelFor(element: PsiElement): ElixirLanguageLevel {
+    fun languageLevelFor(element: PsiElement?): ElixirLanguageLevel {
+        if (element == null) return ElixirLanguageLevel.FALLBACK
+
         // Before the read-access assertion below, and before touching the module model: an override
         // needs neither, which is what lets the parser tests - light fixtures with a mock project
         // that has no module, no SDK and no ProjectFileIndex - resolve a language level at all.
         element.project.getUserData(OVERRIDE_KEY)?.let { return it }
 
-        val file = element.containingFile ?: return ElixirLanguageLevel.FALLBACK
+        val file = hostOf(element.containingFile ?: return ElixirLanguageLevel.FALLBACK)
 
         // Parsing for a stub build reads this, where the platform flags a plain cached value. The stub-build value is held
         // on the file itself: the platform's other overloads hold it on the file's node, which loads a stub-backed tree.
@@ -83,6 +87,17 @@ object ElixirLanguageLevelResolver {
         val sdk = ElixirSdkLookup.resolve(file).sdk ?: return ElixirLanguageLevel.FALLBACK
 
         return PushedVersions.languageLevel(sdk) ?: ElixirLanguageLevel.FALLBACK
+    }
+
+    /**
+     * An injected file is read as its host: it is parsed before the platform links it to the host, while it is invalid
+     * and so in no module. Its level is held on the host too, which outlives the new file each injection is parsed
+     * into.
+     */
+    private fun hostOf(file: PsiFile): PsiFile {
+        val window = file.originalFile.viewProvider.virtualFile as? VirtualFileWindow ?: return file
+
+        return PsiManager.getInstance(file.project).findFile(window.delegate) ?: file
     }
 
     /** Indexing parses a copy in a `LightVirtualFile`, which is in no directory, so its original's is read. */

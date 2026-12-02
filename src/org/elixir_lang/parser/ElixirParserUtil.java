@@ -29,7 +29,7 @@ import java.util.Set;
 // GrammarKit calls every external rule with the recursion level.
 @SuppressWarnings("unused")
 public class ElixirParserUtil extends GeneratedParserUtilBase {
-    /** Set by {@code File.doParseContents}; absent for builders created by any other route. */
+    /** Filled by {@link TwoPassParser} from the builder's file when the builder carries none. */
     public static final Key<ElixirLanguageLevel> LANGUAGE_LEVEL = Key.create("ELIXIR_PARSE_LANGUAGE_LEVEL");
 
     /*
