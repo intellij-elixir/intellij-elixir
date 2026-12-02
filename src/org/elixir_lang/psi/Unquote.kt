@@ -70,20 +70,21 @@ object Unquote {
 
     /**
      * Whether [entrance], written under [quote], is in the expression an `unquote` of [quote] unquotes, which runs where
-     * the `quote` is: the receiver and the arguments of `Left.unquote(x)(y)` stay quoted. One in a nested `quote`'s body
-     * belongs to that. A `quote` unquotes as a literal `unquote:` option says, else unless it has `bind_quoted:`
-     * (`elixir_expand.erl:255-266`).
+     * the `quote` is: the receiver and the arguments of `Left.unquote(x)(y)` stay quoted. One in a nested `quote`'s last
+     * argument, its body or, when it has only one, its options too, belongs to that (`elixir_quote.erl:328-346`). A
+     * `quote` unquotes as a literal `unquote:` option says, else unless it has `bind_quoted:` (`elixir_expand.erl:255-266`).
      */
     @RequiresReadLock
     fun isUnquotedIn(quote: Call, entrance: PsiElement): Boolean {
         if (!unquotes(quote)) return false
 
-        val enclosing = generateSequence(entrance) { it.parent }.takeWhile { it != quote }.toList()
-
-        return enclosing
-                .drop(enclosing.indexOfLast { it is Call && QuoteMacro.`is`(it) && isInBody(it, entrance) } + 1)
+        return generateSequence(entrance) { it.parent }.takeWhile { it != quote }.toList()
+                .takeLastWhile { !(it is Call && QuoteMacro.`is`(it) && isInLastArgument(it, entrance)) }
                 .any { call -> call is Call && isInUnquotedArgument(call, entrance, quoted = true) }
     }
+
+    private fun isInLastArgument(call: Call, entrance: PsiElement): Boolean =
+            PsiTreeUtil.isAncestor(call.doBlock ?: call.finalArguments()?.lastOrNull(), entrance, false)
 
     /** Whether [entrance] is code [quote] returns: in its body, and not in what it unquotes. */
     @RequiresReadLock
