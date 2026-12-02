@@ -9,6 +9,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import org.elixir_lang.Icons
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
 import org.elixir_lang.navigation.ElixirImplementationCellRenderer
 import org.elixir_lang.psi.CallDefinitionClause
@@ -42,13 +43,7 @@ internal class Protocol : LineMarkerProvider {
         if (Protocol.`is`(call)) {
             val anchor = markerAnchor(call) ?: return null
             val targets: NotNullLazyValue<Collection<PsiElement>> = NotNullLazyValue.createValue {
-                val implementations = mutableListOf<PsiElement>()
-
-                Protocol.processImplementations(call) { implementation ->
-                    implementations.add(implementation)
-                }
-
-                implementations
+                buildList { Protocol.processImplementations(call) { add(it) } }
             }
 
             implsGutterIconBuilder()
@@ -60,33 +55,7 @@ internal class Protocol : LineMarkerProvider {
                     if (Protocol.`is`(modularCall)) {
                         val anchor = markerAnchor(call) ?: return null
                         val targets: NotNullLazyValue<Collection<PsiElement>> = NotNullLazyValue.createValue {
-                            val implementations = mutableListOf<PsiElement>()
-
-                            Protocol.processImplementations(modularCall) { defimpl ->
-                                when (defimpl) {
-                                    is Call ->
-                                        for (defimplChild in CallDefinitionClause.modularChildCalls(defimpl)) {
-                                            DefinitionDeclaration
-                                                .of(defimplChild, ResolveState.initial())
-                                                ?.let { implementer ->
-                                                    if (ProtocolImplementation.implementedBy(member, implementer)) {
-                                                        implementations.add(defimplChild)
-                                                    }
-                                                }
-                                        }
-
-                                    is BeamModule ->
-                                        for (callDefinition in defimpl.callDefinitions()) {
-                                            if (ProtocolImplementation.implementedBy(member, callDefinition.declaration())) {
-                                                implementations.add(callDefinition)
-                                            }
-                                        }
-                                }
-
-                                true
-                            }
-
-                            implementations
+                            implementingClauses(modularCall, member)
                         }
 
                         implsGutterIconBuilder()
@@ -100,6 +69,23 @@ internal class Protocol : LineMarkerProvider {
         } else {
             null
         }
+
+    /** The clauses of each `defimpl` of [protocol] that implement [member], one of [protocol]'s functions. */
+    private fun implementingClauses(protocol: Call, member: Declaration): List<PsiElement> = buildList {
+        Protocol.processImplementations(protocol) { defimpl ->
+            when (defimpl) {
+                is Call -> CallDefinitionClause.modularChildCalls(defimpl).filterTo(this) { child ->
+                    DefinitionDeclaration.of(child, ResolveState.initial())
+                        ?.let { ProtocolImplementation.implementedBy(member, it) } == true
+                }
+                is BeamModule -> defimpl.callDefinitions().filterTo(this) {
+                    ProtocolImplementation.implementedBy(member, it.declaration())
+                }
+            }
+
+            true
+        }
+    }
 
     // Render each implementing clause the same way as the Go To Implementation (Ctrl+Alt+B) popup
     // instead of the default location-string rows, which are too wide to be usable.
