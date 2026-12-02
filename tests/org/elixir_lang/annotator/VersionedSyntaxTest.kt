@@ -5,7 +5,6 @@ import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.util.ThrowableRunnable
 import junit.framework.Test
 import junit.framework.TestSuite
-import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.junit.LightTestCase
@@ -205,15 +204,12 @@ class VersionedSyntaxTest private constructor(
     fun testElixirInDocumentationIsNotChecked() {
         val source = "defmodule Sample do\n  @moduledoc \"\"\"\n      x = ..\n  \"\"\"\nend\n"
 
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.13.0"))
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
+        assertNoErrors(elixir("1.13.0"), source)
         assertEquals(
             "no Elixir is injected into $source, so this test checks nothing",
             ElixirLanguage,
             InjectedLanguageManager.getInstance(project).findInjectedElementAt(myFixture.file, source.indexOf(".."))?.language
         )
-        assertEquals(emptyList<String?>(), myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description })
     }
 
     fun testWithoutAnElixirSdkTheNewestReleaseApplies() {

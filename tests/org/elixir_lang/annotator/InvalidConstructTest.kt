@@ -1,8 +1,6 @@
 package org.elixir_lang.annotator
 
-import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
-import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -259,9 +257,7 @@ class InvalidConstructTest : LightTestCase() {
     fun testElixirInDocumentationIsNotChecked() {
         val source = "defmodule Sample do\n  @moduledoc \"\"\"\n      x = :foo.Bar\n  \"\"\"\nend\n"
 
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.20.0"))
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
+        assertNoErrors(elixir("1.20.0"), source)
         assertEquals(
             "no Elixir is injected into $source, so this test checks nothing",
             ElixirLanguage,
@@ -270,7 +266,6 @@ class InvalidConstructTest : LightTestCase() {
                 .findInjectedElementAt(myFixture.file, source.indexOf(":foo"))
                 ?.language
         )
-        assertEquals(emptyList<String?>(), myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description })
     }
 
     private fun unicodeCodePoint(digits: String): String =
