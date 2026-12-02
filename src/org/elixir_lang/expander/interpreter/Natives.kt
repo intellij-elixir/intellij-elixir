@@ -1596,7 +1596,7 @@ internal class Natives(private val evaluation: Evaluation) {
      * `N`, or a `counters` size.
      */
     private fun positiveInteger(term: OtpErlangObject): BigInteger? =
-        (seen(term) as? OtpErlangLong)?.bigIntegerValue()?.takeIf { it.signum() > 0 }
+        (seen(term) as? OtpErlangLong)?.takeIf { it.signum() > 0 }?.bigIntegerValue()
 
     /** [keyIndex] of a tuple whose element [n] is `==` [key]; an [n] past a `Long` is no tuple's. */
     private fun keyIndexOf(elements: List<OtpErlangObject>, n: BigInteger, key: OtpErlangObject): Int =
@@ -2886,7 +2886,7 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /** Whether [term] is a timeout `gen:call/4` takes: `infinity` or a non-negative integer. */
     private fun isTimeout(term: OtpErlangObject): Boolean =
-        term == INFINITY || term is OtpErlangLong && term.bigIntegerValue().signum() >= 0
+        term == INFINITY || term is OtpErlangLong && term.signum() >= 0
 
     /**
      * Whether `gen:call/4` given [timeout] gets the controller's reply: its `receive` waits for it ([receiveTimeout]),
@@ -4808,13 +4808,14 @@ internal class Natives(private val evaluation: Evaluation) {
                     }
                 }
                 is OtpErlangLong -> {
-                    val n = known.bigIntegerValue()
                     val byte = byteOf(known)
 
                     when {
                         byte != null -> tagged(OtpExternal.smallIntTag, byte, 1)
-                        n.bitLength() <= 31 -> tagged(OtpExternal.intTag, n.toInt(), 4)
+                        known.bitLength() <= 31 -> tagged(OtpExternal.intTag, known.intValue(), 4)
                         else -> {
+                            val n = known.bigIntegerValue()
+
                             // Little-endian, with no zero byte past the most significant.
                             val magnitude = n.abs().toByteArray().dropWhile { it == 0.toByte() }.reversed().toByteArray()
 
@@ -5085,7 +5086,7 @@ private val NODE_TYPES = setOf("visible", "hidden", "connected", "this", "known"
 
 /** A unit the VM's clocks take: one of [TIME_UNITS], or a positive integer of parts per second. */
 private fun isTimeUnit(term: OtpErlangObject): Boolean =
-    isOneOf(term, TIME_UNITS) || (seen(term) as? OtpErlangLong)?.bigIntegerValue()?.signum() == 1
+    isOneOf(term, TIME_UNITS) || (seen(term) as? OtpErlangLong)?.signum() == 1
 
 /** Whether [term] is an atom, one of [names]. */
 private fun isOneOf(term: OtpErlangObject, names: Set<String>): Boolean = (seen(term) as? OtpErlangAtom)?.atomValue() in names
