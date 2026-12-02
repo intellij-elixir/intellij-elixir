@@ -1,8 +1,6 @@
 package org.elixir_lang.annotator
 
-import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
-import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -108,7 +106,7 @@ class InvalidConstructTest : LightTestCase() {
             assertEquals(
                 "errors in $source",
                 emptyList<String>(),
-                errors(elixir("1.20.0"), source)
+                myFixture.highlightedErrors(elixir("1.20.0"), source)
                     .mapNotNull { (_, description) -> description?.takeIf { "code point" in it } }
             )
         }
@@ -203,13 +201,13 @@ class InvalidConstructTest : LightTestCase() {
         }
 
         for (source in listOf("://\\", ":// \\")) {
-            assertTrue(source, ("//" to "invalid escape \\ at end of file") in errors(elixir("1.20.0"), source))
+            assertTrue(source, ("//" to "invalid escape \\ at end of file") in myFixture.highlightedErrors(elixir("1.20.0"), source))
         }
 
         assertNoErrors(elixir("1.20.0"), ":/")
         assertEquals(
             emptyList<Pair<String, String?>>(),
-            errors(elixir("1.20.0"), ":// 1").filter { (text, _) -> text == "//" }
+            myFixture.highlightedErrors(elixir("1.20.0"), ":// 1").filter { (text, _) -> text == "//" }
         )
     }
 
@@ -218,7 +216,7 @@ class InvalidConstructTest : LightTestCase() {
             for (source in listOf(
                 "&=>\\\n/2", "&=>/2", "&=> /2", "=>/2", "&(=>/2)", "[&=>\\\n/2]", "x = =>/2", "%{a => &=>/2}",
             )) {
-                val errors = errors(languageLevel, source)
+                val errors = myFixture.highlightedErrors(languageLevel, source)
                 assertEquals(
                     "$source on $languageLevel: $errors",
                     1,
@@ -230,7 +228,7 @@ class InvalidConstructTest : LightTestCase() {
                 "&//\\\n/2", "&//\\\n /2", "&// \\\n/2", "//\\\n/2", "[&//\\\n/2]", "&//\\\n/1", "f(&//\\\n/2)",
                 "&//\\\n/2 |> f",
             )) {
-                val errors = errors(languageLevel, source)
+                val errors = myFixture.highlightedErrors(languageLevel, source)
                 assertEquals(
                     "$source on $languageLevel: $errors",
                     1,
@@ -241,13 +239,13 @@ class InvalidConstructTest : LightTestCase() {
 
         // Elixir reads `=>` in a map as the association, and `//` after `(` or without a newline differs by release.
         assertFalse(
-            errors(elixir("1.11.0"), "%{a => /2}")
+            myFixture.highlightedErrors(elixir("1.11.0"), "%{a => /2}")
                 .any { (_, description) -> description == "syntax error before: '=>'" }
         )
         for (source in listOf("&(//\\\n/2)", "&///2", "&// /2")) {
             assertFalse(
                 source,
-                errors(elixir("1.11.0"), source).any { (_, description) -> description == "syntax error before: '/'" }
+                myFixture.highlightedErrors(elixir("1.11.0"), source).any { (_, description) -> description == "syntax error before: '/'" }
             )
         }
     }
@@ -259,9 +257,7 @@ class InvalidConstructTest : LightTestCase() {
     fun testElixirInDocumentationIsNotChecked() {
         val source = "defmodule Sample do\n  @moduledoc \"\"\"\n      x = :foo.Bar\n  \"\"\"\nend\n"
 
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.20.0"))
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
+        assertNoErrors(elixir("1.20.0"), source)
         assertEquals(
             "no Elixir is injected into $source, so this test checks nothing",
             ElixirLanguage,
@@ -270,32 +266,22 @@ class InvalidConstructTest : LightTestCase() {
                 .findInjectedElementAt(myFixture.file, source.indexOf(":foo"))
                 ?.language
         )
-        assertEquals(emptyList<String?>(), myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description })
     }
 
     private fun unicodeCodePoint(digits: String): String =
         "invalid or reserved Unicode code point \\u{$digits}. Syntax error after: \\u"
 
-    private fun errors(languageLevel: ElixirLanguageLevel, source: String): List<Pair<String, String?>> {
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
-        return myFixture
-            .doHighlighting(HighlightSeverity.ERROR)
-            .map { source.substring(it.startOffset, it.endOffset) to it.description }
-    }
-
     private fun assertNoErrors(languageLevel: ElixirLanguageLevel, source: String) {
         assertEquals(
             "errors in $source on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source)
         )
     }
 
     /** For source the parser already reports an error in. */
     private fun assertHasError(source: String, expected: Pair<String, String>) {
-        val errors = errors(elixir("1.20.0"), source)
+        val errors = myFixture.highlightedErrors(elixir("1.20.0"), source)
 
         assertEquals("$expected among the errors in $source: $errors", 1, errors.count { it == expected })
     }
@@ -305,7 +291,7 @@ class InvalidConstructTest : LightTestCase() {
         source: String,
         vararg expected: Pair<String, String>
     ) {
-        assertEquals("errors in $source on $languageLevel", expected.toList(), errors(languageLevel, source))
+        assertEquals("errors in $source on $languageLevel", expected.toList(), myFixture.highlightedErrors(languageLevel, source))
     }
 
     private companion object {

@@ -28,8 +28,8 @@ internal class TemplateSpellingsIndex : ScalarIndexExtension<String>() {
     override fun getVersion() = (VERSION * 1000 + AtomName.VERSION) * 2 + if (PsiLanguageInjectionHost.sigilsAreHosts()) 1 else 0
 
     companion object {
-        /** Bumped when the rule for which atoms are keys changes. */
-        const val VERSION = 1
+        /** Bumped when the rule for which atoms are keys, or the level a template is parsed at, changes. */
+        const val VERSION = 2
 
         val NAME = ID.create<String, Void>("elixir.template.spellings")
 

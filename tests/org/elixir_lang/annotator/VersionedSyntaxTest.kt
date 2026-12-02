@@ -5,7 +5,6 @@ import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.util.ThrowableRunnable
 import junit.framework.Test
 import junit.framework.TestSuite
-import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.junit.LightTestCase
@@ -28,8 +27,6 @@ class VersionedSyntaxTest private constructor(
 ) : LightTestCase(), SharedFixtureHost<VersionedSyntaxTest> {
     /** A test method's instance, which runs on its own. */
     constructor() : this(null, null)
-
-    private var files = 0
 
     init {
         name = case?.name ?: "shared fixture"
@@ -63,23 +60,23 @@ class VersionedSyntaxTest private constructor(
         assertErrors(elixir("1.12.0"), "x.** ** y", "**" to before("'*'"))
         // Both `**` have the same text, so compare where the error starts.
         ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.12.0"))
-        myFixture.configureByText("versioned_syntax_${files++}.ex", "x.** **: 1")
+        myFixture.configureByText("power_operator.ex", "x.** **: 1")
         assertEquals(listOf(5 to before("'*'")), myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.startOffset to it.description })
 
         assertEquals(
             listOf("**" to before("'..//'")),
-            errors(elixir("1.12.0"), "x.** ..//: 1").filter { it.first == "**" }
+            myFixture.highlightedErrors(elixir("1.12.0"), "x.** ..//: 1").filter { it.first == "**" }
         )
         assertEquals(
             emptyList<Pair<String, String?>>(),
-            errors(elixir("1.11.0"), "x.** ..//: 1").filter { it.first == "**" }
+            myFixture.highlightedErrors(elixir("1.11.0"), "x.** ..//: 1").filter { it.first == "**" }
         )
         assertErrors(elixir("1.12.0"), "x.** !/2", "/" to before("'/'"))
         assertErrors(elixir("1.12.0"), "x.** ==\\\n/2", "==" to before("'=='"))
         assertErrors(elixir("1.12.0"), "[x.**]\\\n", "**" to "invalid escape \\ at end of file")
         assertEquals(
             emptyList<Pair<String, String?>>(),
-            errors(elixir("1.11.0"), "Kernel.**]").filter { it.first == "**" }
+            myFixture.highlightedErrors(elixir("1.11.0"), "Kernel.**]").filter { it.first == "**" }
         )
         assertNoErrors(elixir("1.12.0"), "\"**\"")
     }
@@ -133,14 +130,14 @@ class VersionedSyntaxTest private constructor(
             assertEquals(
                 "x.** on $languageLevel",
                 listOf("==" to before("'=='")),
-                errors(languageLevel, "x.** ==\\\n/2").filter { it.second in ARITY_ERRORS }
+                myFixture.highlightedErrors(languageLevel, "x.** ==\\\n/2").filter { it.second in ARITY_ERRORS }
             )
         }
         for (languageLevel in listOf(elixir("1.13.0"), elixir("1.19.0"))) {
             assertEquals(
                 "x.** on $languageLevel",
                 listOf("/" to before("'/'")),
-                errors(languageLevel, "x.** ==\\\n/2").filter { it.second in ARITY_ERRORS }
+                myFixture.highlightedErrors(languageLevel, "x.** ==\\\n/2").filter { it.second in ARITY_ERRORS }
             )
         }
 
@@ -148,7 +145,7 @@ class VersionedSyntaxTest private constructor(
             assertEquals(
                 "x.** in on $languageLevel",
                 listOf("in" to before("in")),
-                errors(languageLevel, "x.** in\\\n/2").filter { it.second in ARITY_ERRORS }
+                myFixture.highlightedErrors(languageLevel, "x.** in\\\n/2").filter { it.second in ARITY_ERRORS }
             )
         }
     }
@@ -165,19 +162,19 @@ class VersionedSyntaxTest private constructor(
     fun testSignKeywordKeyAfterACallBefore1_12() {
         assertEquals(
             emptyList<String?>(),
-            errors(elixir("1.11.0"), "f\\\n +: 1")
+            myFixture.highlightedErrors(elixir("1.11.0"), "f\\\n +: 1")
                 .map { it.second }
                 .filter { it?.startsWith("unexpected token") == true }
         )
         assertEquals(
             emptyList<String?>(),
-            errors(elixir("1.11.0"), "x.\"f#{a}\" +: 1")
+            myFixture.highlightedErrors(elixir("1.11.0"), "x.\"f#{a}\" +: 1")
                 .map { it.second }
                 .filter { it?.startsWith("unexpected token: \":\"") == true }
         )
         assertEquals(
             emptyList<String?>(),
-            errors(elixir("1.11.0"), "x.% +: 1")
+            myFixture.highlightedErrors(elixir("1.11.0"), "x.% +: 1")
                 .map { it.second }
                 .filter { it?.startsWith("unexpected token: \":\"") == true }
         )
@@ -207,15 +204,12 @@ class VersionedSyntaxTest private constructor(
     fun testElixirInDocumentationIsNotChecked() {
         val source = "defmodule Sample do\n  @moduledoc \"\"\"\n      x = ..\n  \"\"\"\nend\n"
 
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.13.0"))
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
+        assertNoErrors(elixir("1.13.0"), source)
         assertEquals(
             "no Elixir is injected into $source, so this test checks nothing",
             ElixirLanguage,
             InjectedLanguageManager.getInstance(project).findInjectedElementAt(myFixture.file, source.indexOf(".."))?.language
         )
-        assertEquals(emptyList<String?>(), myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description })
     }
 
     fun testWithoutAnElixirSdkTheNewestReleaseApplies() {
@@ -225,26 +219,15 @@ class VersionedSyntaxTest private constructor(
 
         assertEquals(
             listOf("//" to STEP),
-            myFixture.doHighlighting(HighlightSeverity.ERROR).map { source.substring(it.startOffset, it.endOffset) to it.description }
+            myFixture.highlightedErrors()
         )
-    }
-
-    private fun errors(languageLevel: ElixirLanguageLevel, source: String): List<Pair<String, String?>> {
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
-        // A new file name each time, or a file with the same text keeps the tree parsed under the previous language
-        // level.
-        myFixture.configureByText("versioned_syntax_${files++}.ex", source)
-
-        return myFixture
-            .doHighlighting(HighlightSeverity.ERROR)
-            .map { source.substring(it.startOffset, it.endOffset) to it.description }
     }
 
     private fun assertNoErrors(languageLevel: ElixirLanguageLevel, source: String) {
         assertEquals(
             "errors in $source on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source)
         )
     }
 
@@ -253,7 +236,7 @@ class VersionedSyntaxTest private constructor(
         source: String,
         vararg expected: Pair<String, String>
     ) {
-        assertEquals("errors in $source on $languageLevel", expected.toList(), errors(languageLevel, source))
+        assertEquals("errors in $source on $languageLevel", expected.toList(), myFixture.highlightedErrors(languageLevel, source))
     }
 
     private class Case(val name: String, val check: VersionedSyntaxTest.() -> Unit)
@@ -476,7 +459,7 @@ class VersionedSyntaxTest private constructor(
                     assertEquals(
                         "$source on $languageLevel",
                         emptyList<String?>(),
-                        errors(languageLevel, source).filter { it.first == "**" }.map { it.second }
+                        myFixture.highlightedErrors(languageLevel, source).filter { it.first == "**" }.map { it.second }
                     )
                 }
             }
@@ -490,7 +473,7 @@ class VersionedSyntaxTest private constructor(
                     assertEquals(
                         "$source on $languageLevel",
                         listOf("**" to before(token)),
-                        errors(languageLevel, source).filter { it.first == "**" }
+                        myFixture.highlightedErrors(languageLevel, source).filter { it.first == "**" }
                     )
                 }
             }
@@ -498,13 +481,13 @@ class VersionedSyntaxTest private constructor(
                 assertErrors(elixir("1.12.0"), source, "**" to "invalid escape \\ at end of file")
             }
             sources("testPowerOperatorBefore1_13", listOf("x.**\\", "x.** \\")) { source ->
-                assertTrue(source, ("**" to "invalid escape \\ at end of file") in errors(elixir("1.12.0"), source))
+                assertTrue(source, ("**" to "invalid escape \\ at end of file") in myFixture.highlightedErrors(elixir("1.12.0"), source))
             }
             sources("testPowerOperatorBefore1_13", listOf("x.** do/2", "x.** do /2", "x.** end/2", "x.** end /2")) { source ->
                 assertEquals(
                     source,
                     emptyList<Pair<String, String?>>(),
-                    errors(elixir("1.11.0"), source).filter { it.first == "**" }
+                    myFixture.highlightedErrors(elixir("1.11.0"), source).filter { it.first == "**" }
                 )
             }
             sources("testPowerOperatorBefore1_13", listOf(
@@ -526,7 +509,7 @@ class VersionedSyntaxTest private constructor(
                     assertEquals(
                         "$source on $languageLevel",
                         emptyList<Pair<String, String?>>(),
-                        errors(languageLevel, source).filter { it.first == "**" }
+                        myFixture.highlightedErrors(languageLevel, source).filter { it.first == "**" }
                     )
                 }
             }
@@ -612,7 +595,7 @@ class VersionedSyntaxTest private constructor(
                 InspectAtom.TEXTUAL_OPERATORS.sorted().map { "&$it\\\n/2" }
             ) { source ->
                 for (languageLevel in listOf(elixir("1.11.0"), elixir("1.19.0"))) {
-                    assertTrue("$source on $languageLevel", errors(languageLevel, source).isNotEmpty())
+                    assertTrue("$source on $languageLevel", myFixture.highlightedErrors(languageLevel, source).isNotEmpty())
                 }
                 assertNoErrors(elixir("1.20.0"), source)
             }
@@ -630,7 +613,7 @@ class VersionedSyntaxTest private constructor(
                     assertEquals(
                         "$source on $languageLevel",
                         listOf("/" to before("'/'")),
-                        errors(languageLevel, source).filter { it.second in ARITY_ERRORS }
+                        myFixture.highlightedErrors(languageLevel, source).filter { it.second in ARITY_ERRORS }
                     )
                 }
             }
@@ -638,7 +621,7 @@ class VersionedSyntaxTest private constructor(
                 assertEquals(
                     source,
                     listOf("==" to before("'=='")),
-                    errors(elixir("1.19.0"), source).filter { it.second in ARITY_ERRORS }
+                    myFixture.highlightedErrors(elixir("1.19.0"), source).filter { it.second in ARITY_ERRORS }
                 )
             }
 

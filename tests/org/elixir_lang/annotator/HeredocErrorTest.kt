@@ -1,18 +1,15 @@
 package org.elixir_lang.annotator
 
-import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.junit.LightTestCase
-import org.elixir_lang.psi.HeredocLiteral
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
+import org.elixir_lang.psi.HeredocLiteral
 
 /** Expected messages were taken from `Code.string_to_quoted/1` on 1.11.4, 1.12.3, 1.15.8, 1.16.3 and 1.20.4. */
 class HeredocErrorTest : LightTestCase() {
-    private var files = 0
-
     override fun tearDown() {
         try {
             ElixirLanguageLevelResolver.overrideLanguageLevel(project, null)
@@ -253,7 +250,7 @@ class HeredocErrorTest : LightTestCase() {
             "~s\"\"\"\nbar\n",
             "~S\"\"\"\nbar\n",
         )) {
-            errors(elixir("1.20.0"), source)
+            myFixture.highlightedErrors(elixir("1.20.0"), source)
 
             assertEquals(source, 1, PsiTreeUtil.findChildOfType(myFixture.file, HeredocLiteral::class.java)!!.heredocLineList.size)
         }
@@ -277,32 +274,23 @@ class HeredocErrorTest : LightTestCase() {
     fun testDocumentationRunsToTheEndOfTheFile() {
         val source = "defmodule A do\n  @doc \"\"\"\n  a\"\"\"\n  def f, do: 1\n  def g, do: 2\nend"
 
-        assertEquals(DOUBLE to INVALID_LOCATION + DOUBLE, errors(elixir("1.11.0"), source).first())
+        assertEquals(DOUBLE to INVALID_LOCATION + DOUBLE, myFixture.highlightedErrors(elixir("1.11.0"), source).first())
         assertEquals(
             fromOpening(source, DOUBLE) to missingTerminator(DOUBLE, 2),
-            errors(elixir("1.12.0"), source).first()
+            myFixture.highlightedErrors(elixir("1.12.0"), source).first()
         )
     }
 
     private fun fromOpening(source: String, terminator: String): String = source.substring(source.indexOf(terminator))
 
-    private fun errors(languageLevel: ElixirLanguageLevel, source: String): List<Pair<String, String?>> {
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
-        myFixture.configureByText("heredoc_${files++}.ex", source)
-
-        return myFixture
-            .doHighlighting(HighlightSeverity.ERROR)
-            .map { source.substring(it.startOffset, it.endOffset) to it.description }
-    }
-
     private fun assertOnlyError(languageLevel: ElixirLanguageLevel, source: String, expected: Pair<String, String>) {
-        assertEquals("errors in $source on $languageLevel", listOf(expected), errors(languageLevel, source))
+        assertEquals("errors in $source on $languageLevel", listOf(expected), myFixture.highlightedErrors(languageLevel, source))
         assertNull("parser error in $source", PsiTreeUtil.findChildOfType(myFixture.file, PsiErrorElement::class.java))
     }
 
     /** The errors about the heredoc's own shape, leaving out grammar errors. */
     private fun heredocMessages(languageLevel: ElixirLanguageLevel, source: String): List<String> =
-        errors(languageLevel, source).mapNotNull { it.second }.filter { message ->
+        myFixture.highlightedErrors(languageLevel, source).mapNotNull { it.second }.filter { message ->
             message.startsWith("missing terminator") ||
                 message.startsWith("heredoc allows only") ||
                 message.startsWith("invalid location for heredoc terminator")
@@ -312,7 +300,7 @@ class HeredocErrorTest : LightTestCase() {
         assertEquals(
             "errors in $source on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source)
         )
     }
 

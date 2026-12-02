@@ -1,13 +1,12 @@
 package org.elixir_lang.annotator
 
-import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
-import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
+import org.elixir_lang.model.psi.config.withSigilInjection
 
 /**
  * Expected messages were taken from `Code.string_to_quoted/1` on 1.11.4, 1.12.3, 1.13.4, 1.14.5 and 1.20.4. An error's
@@ -457,8 +456,8 @@ class InvalidTokenTest : LightTestCase() {
 
     fun testKeywordAfterANumberFrom1_12() {
         assertNoErrors(elixir("1.11.0"), "1and 2")
-        assertErrors(elixir("1.12.0"), "1and 2", "1and" to afterNumber1_12("a", "1"))
-        assertErrors(elixir("1.20.0"), "1and 2", "1and" to afterNumber("a", "1"))
+        assertHasError(elixir("1.12.0"), "1and 2", "1and" to afterNumber1_12("a", "1"))
+        assertHasError(elixir("1.20.0"), "1and 2", "1and" to afterNumber("a", "1"))
     }
 
     fun testValidNumbers() {
@@ -570,21 +569,16 @@ class InvalidTokenTest : LightTestCase() {
     fun testElixirInDocumentationIsNotChecked() {
         val source = "defmodule Sample do\n  @moduledoc \"\"\"\n      foo@bar = 1var\n  \"\"\"\nend\n"
 
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.20.0"))
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
+        assertNoErrors(elixir("1.20.0"), source)
         assertEquals(
             "no Elixir is injected into ${source}, so this test checks nothing",
             ElixirLanguage,
             InjectedLanguageManager.getInstance(project).findInjectedElementAt(myFixture.file, source.indexOf("foo@bar"))?.language
         )
-        assertEquals(emptyList<String?>(), myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description })
     }
 
-    fun testElixirInATemplateSigilIsChecked() {
-        assertTemplateErrors(
-            myFixture,
-            testRootDisposable,
+    fun testElixirInATemplateSigilIsChecked() = myFixture.withSigilInjection {
+        assertErrors(
             elixir("1.20.0"),
             "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= foo@bar %></div>\n    '''\n  end\nend\n",
             "foo@bar" to invalidCharacter("@", "0040", "identifier", "foo@bar")
@@ -607,20 +601,11 @@ class InvalidTokenTest : LightTestCase() {
     private fun unexpectedToken(character: String, column: Int, codePoint: String): String =
         "unexpected token: \"$character\" (column $column, code point U+$codePoint)"
 
-    private fun errors(languageLevel: ElixirLanguageLevel, source: String): List<Pair<String, String?>> {
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
-        return myFixture
-            .doHighlighting(HighlightSeverity.ERROR)
-            .map { source.substring(it.startOffset, it.endOffset) to it.description }
-    }
-
     private fun assertNoErrors(languageLevel: ElixirLanguageLevel, source: String) {
         assertEquals(
             "errors in ${escaped(source)} on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source)
         )
     }
 
@@ -629,7 +614,7 @@ class InvalidTokenTest : LightTestCase() {
         assertEquals(
             "errors in ${escaped(source)} on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source)
                 .filter { (_, description) -> INVALID_TOKEN_MESSAGE.containsMatchIn(description.orEmpty()) }
         )
     }
@@ -639,12 +624,12 @@ class InvalidTokenTest : LightTestCase() {
         source: String,
         vararg expected: Pair<String, String>
     ) {
-        assertEquals("errors in ${escaped(source)} on $languageLevel", expected.toList(), errors(languageLevel, source))
+        assertEquals("errors in ${escaped(source)} on $languageLevel", expected.toList(), myFixture.highlightedErrors(languageLevel, source))
     }
 
     /** For source the parser already reports an error in, at a place Elixir does not name. */
     private fun assertHasError(languageLevel: ElixirLanguageLevel, source: String, expected: Pair<String, String>) {
-        val errors = errors(languageLevel, source)
+        val errors = myFixture.highlightedErrors(languageLevel, source)
 
         assertEquals(
             "$expected among the errors in ${escaped(source)} on $languageLevel: $errors",

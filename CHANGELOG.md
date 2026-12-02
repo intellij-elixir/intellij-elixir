@@ -334,6 +334,8 @@
 
 ### Bug Fixes
 
+- [#4930](https://github.com/intellij-elixir/intellij-elixir/pull/4930) [@sh41](https://github.com/sh41)
+  - **Elixir in `.eex`, `.leex` and `.heex` templates, and in `~H`, `~E` and `~L` sigils when HEEx injection is on, is parsed by the rules of the module's Elixir release rather than the newest release's.** Refs [#4901](https://github.com/intellij-elixir/intellij-elixir/issues/4901).
 - [#4923](https://github.com/intellij-elixir/intellij-elixir/pull/4923) [@sh41](https://github.com/sh41)
   - **What a `quote` runs where it is written is read there, as Elixir runs it: a `require` it unquotes, as in `quote do unquote(require Macros) end`, makes a later `Macros.ignore do x = 1 end` a macro whose `do` block is a scope of its own, and a match inside an `unquote` or in the `quote`'s options, as in `quote bind_quoted: [a: x = 1], do: a`, is the binding a later read of `x` resolves to.** Refs [#4716](https://github.com/intellij-elixir/intellij-elixir/issues/4716).
   - **A nested `quote` is read as Elixir reads it: a `@behaviour` unquoted in the options of `quote(opts, do: a)` is one that `use` injects, and in `quote(bind_quoted: [a: unquote(b)], do: a)`, given one argument, the `unquote` stays the nested `quote`'s, so `a` resolves to its key.**

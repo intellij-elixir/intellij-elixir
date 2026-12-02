@@ -11,6 +11,7 @@ import com.intellij.psi.impl.source.resolve.FileContextUtil
 import org.elixir_lang.ElixirLexer
 import org.elixir_lang.ElixirParserDefinition
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.parser_definition.ElixirLangElixirParsingTestCase
 import org.elixir_lang.parser_definition.ParsingTestCase
 import java.nio.file.Path
@@ -39,10 +40,26 @@ class TwoPassParserTest : ParsingTestCase() {
         assertSameTree("  # a comment, then an error\n1 +")
     }
 
-    /** Without a language level no token is remapped, and the rollback before the second pass skips no whitespace. */
-    fun testLeadingWhitespaceStaysInTheFileWithoutALanguageLevel() {
+    /**
+     * A builder with neither a language level nor a file parses at the fallback level, and the rollback before the
+     * second pass skips no whitespace.
+     */
+    fun testLeadingWhitespaceStaysInTheFileAtTheFallbackLevel() {
         assertSameTree("  # a comment, then an error\n1 +", languageLevel = null)
         assertSameTree("\n  1\n", languageLevel = null)
+        assertFalse(hasErrors(KEYWORD_AFTER_NUMBER, languageLevel = null, file = null))
+    }
+
+    fun testABuilderWithoutALanguageLevelParsesAtItsFilesLevel() {
+        ElixirLanguageLevelResolver.overrideLanguageLevel(project, BEFORE_STEP)
+
+        assertTrue(hasErrors(STEP, languageLevel = null))
+    }
+
+    fun testABuilderKeepsTheLanguageLevelItCarries() {
+        ElixirLanguageLevelResolver.overrideLanguageLevel(project, BEFORE_STEP)
+
+        assertFalse(hasErrors(STEP, languageLevel = NEWEST))
     }
 
     /** The file's root takes the leading `.` as an error: an error element the fast pass itself reports. */
@@ -135,8 +152,7 @@ class TwoPassParserTest : ParsingTestCase() {
      */
     private fun passes(file: PsiFile, text: String): List<String> {
         val definition = ElixirParserDefinition()
-        val builder = builder(definition, text, buildLanguageLevel())
-        builder.putUserData(FileContextUtil.CONTAINING_FILE_KEY, file)
+        val builder = builder(definition, text, buildLanguageLevel(), file)
         TwoPassParser().parse(definition.fileNodeType, builder)
 
         return when (builder.getUserData(ElixirParserUtil.FAST_PASS)) {
@@ -145,6 +161,13 @@ class TwoPassParserTest : ParsingTestCase() {
             null -> listOf(RECORDING)
         }
     }
+
+    /** Whether [TwoPassParser] leaves an error in [text] at [languageLevel], parsing for [file]. */
+    private fun hasErrors(
+        text: String,
+        languageLevel: ElixirLanguageLevel?,
+        file: PsiFile? = createPsiFile("file", text)
+    ): Boolean = tree(text, TwoPassParser(), languageLevel, file).contains(ERROR_ELEMENT)
 
     private fun assertSameTree(text: String, languageLevel: ElixirLanguageLevel? = buildLanguageLevel()) {
         val recording = tree(text, ElixirParser(), languageLevel)
@@ -155,9 +178,14 @@ class TwoPassParserTest : ParsingTestCase() {
         }
     }
 
-    private fun tree(text: String, parser: PsiParser, languageLevel: ElixirLanguageLevel?): String {
+    private fun tree(
+        text: String,
+        parser: PsiParser,
+        languageLevel: ElixirLanguageLevel?,
+        file: PsiFile? = null
+    ): String {
         val definition = ElixirParserDefinition()
-        val builder = builder(definition, text, languageLevel)
+        val builder = builder(definition, text, languageLevel, file)
 
         // the recording parser is run bare; the two-pass parser installs the remapper itself
         if (parser is ElixirParser) {
@@ -180,9 +208,15 @@ class TwoPassParserTest : ParsingTestCase() {
         return DebugUtil.nodeTreeToString(builder.treeBuilt, false)
     }
 
-    private fun builder(definition: ElixirParserDefinition, text: String, languageLevel: ElixirLanguageLevel?): PsiBuilder {
+    private fun builder(
+        definition: ElixirParserDefinition,
+        text: String,
+        languageLevel: ElixirLanguageLevel?,
+        file: PsiFile? = null
+    ): PsiBuilder {
         val builder = PsiBuilderFactory.getInstance().createBuilder(definition, ElixirLexer(), text)
         builder.putUserData(ElixirParserUtil.LANGUAGE_LEVEL, languageLevel)
+        builder.putUserData(FileContextUtil.CONTAINING_FILE_KEY, file)
 
         return builder
     }

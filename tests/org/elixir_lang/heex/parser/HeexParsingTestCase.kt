@@ -22,6 +22,8 @@ import org.elixir_lang.heex.ParserDefinition
 import org.elixir_lang.heex.file.view_provider.Factory
 import org.elixir_lang.heex.html.HeexHTMLOuterLanguageRangePatcher
 import org.elixir_lang.junit.logs.UnexpectedLogs
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.parser_definition.clearElixirAstFactory
 import org.elixir_lang.psi.EexDataAstFactory
 
@@ -43,9 +45,11 @@ abstract class HeexParsingTestCase : ParsingTestCase(
     ElixirParserDefinition()
 ) {
     // ParsingTestCase only offers MockApplication, and these platform registrations have no public form.
-    @Suppress("UnstableApiUsage")
+    @Suppress("JetBrainsInternalApiUsage")
     override fun setUp() {
         super.setUp()
+        // A bare MockProjectEx has no module model for the resolver to read the Elixir root's level from.
+        ElixirLanguageLevelResolver.overrideLanguageLevel(project, ElixirLanguageLevel.FALLBACK)
         registerXmlElementTypeServices(application, testRootDisposable)
         // Not part of the Markdown recipe: Markdown's own view provider hard-codes HTML as its data
         // language, so it never calls this. HEEx's view provider (org.elixir_lang.heex.file.ViewProvider)

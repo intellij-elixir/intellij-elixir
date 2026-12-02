@@ -1,20 +1,18 @@
 package org.elixir_lang.annotator
 
-import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.lang.injection.MultiHostInjector
 import com.intellij.lang.injection.MultiHostRegistrar
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiLanguageInjectionHost
-import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.junit.LightTestCase
-import org.elixir_lang.psi.SigilLine
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
+import org.elixir_lang.model.psi.config.withSigilInjection
+import org.elixir_lang.psi.SigilLine
 import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /**
@@ -172,11 +170,8 @@ class UnicodeSecurityTest : LightTestCase() {
     fun testCodeInjectedIntoSigilDocumentationIsNotCompiled() {
         val source = "defmodule Sample do\n  @moduledoc ~S\"\"\"\n      \u0430dmin = 1\n  \"\"\"\nend\n"
 
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.20.0"))
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
+        assertNoErrors(elixir("1.20.0"), source)
         assertInjectedElixirAt(source.indexOf("dmin"))
-        assertEquals(emptyList<String?>(), myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description })
     }
 
     /** As when a user injects Elixir into a non-template sigil, which a sigil host accepts once HTML injection is on. */
@@ -202,52 +197,34 @@ class UnicodeSecurityTest : LightTestCase() {
             )
             val source = "~S(\u0430dmin = 1)"
 
-            ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.20.0"))
-            myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
+            assertNoErrors(elixir("1.20.0"), source)
             assertInjectedElixirAt(source.indexOf("dmin"))
-            assertEquals(emptyList<String?>(), myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description })
         } finally {
             settings.state.enableHtmlInjection = originalEnableHtmlInjection
         }
     }
 
-    fun testCodeInjectedIntoATemplateSigilIsChecked() {
-        assertTemplateErrors(
-            myFixture,
-            testRootDisposable,
+    fun testCodeInjectedIntoATemplateSigilIsChecked() = myFixture.withSigilInjection {
+        assertErrors(
             elixir("1.14.0"),
             "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= \u0430dmin %></div>\n    '''\n  end\nend\n",
             "\u0430dmin" to "invalid mixed-script identifier found: \u0430dmin (U+0430 \u0430 is Cyrillic; the rest is Latin)"
         )
     }
 
-    fun testBidiInATemplateSigilIsReportedOnceForTheSigil() {
-        val settings = ElixirExperimentalSettings.instance
-        val originalEnableHtmlInjection = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
-
-        try {
-            InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
-
-            assertErrors(
-                elixir("1.20.0"),
-                "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= x # a\u202A %></div>\n    '''\n  end\nend\n",
-                "\u202A" to inString("invalid bidirectional formatting character", "202A")
-            )
-        } finally {
-            settings.state.enableHtmlInjection = originalEnableHtmlInjection
-        }
+    fun testBidiInATemplateSigilIsReportedOnceForTheSigil() = myFixture.withSigilInjection {
+        assertErrors(
+            elixir("1.20.0"),
+            "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= x # a\u202A %></div>\n    '''\n  end\nend\n",
+            "\u202A" to inString("invalid bidirectional formatting character", "202A")
+        )
     }
 
     fun testElixirInAMarkdownCodeBlockIsNotChecked() {
         val source = "```elixir\n\u0430dmin = 1\n```\n"
 
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.20.0"))
-        myFixture.configureByText("README.md", source)
-
+        assertNoErrors(elixir("1.20.0"), source, "md")
         assertInjectedElixirAt(source.indexOf("dmin"))
-        assertEquals(emptyList<String?>(), myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description })
     }
 
     fun testTemplateInjectedIntoDocumentationIsNotCompiled() {
@@ -255,20 +232,13 @@ class UnicodeSecurityTest : LightTestCase() {
             val source =
                 "defmodule Sample do\n  # language=$language\n  @doc $documentation\n  <div><%= \u0430dmin %></div>\n  \"\"\"\n  def sample, do: 1\nend\n"
 
-            ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.20.0"))
-            myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
+            assertNoErrors(elixir("1.20.0"), source)
             assertEquals(
                 "no template is injected into ${escaped(source)}, so this test checks nothing",
                 language,
                 InjectedLanguageManager.getInstance(project)
                     .findInjectedElementAt(myFixture.file, source.indexOf("dmin"))
                     ?.containingFile?.viewProvider?.baseLanguage?.id?.lowercase()
-            )
-            assertEquals(
-                "errors in ${escaped(source)}",
-                emptyList<String?>(),
-                myFixture.doHighlighting(HighlightSeverity.ERROR).map { it.description }
             )
         }
     }
@@ -483,20 +453,11 @@ class UnicodeSecurityTest : LightTestCase() {
     private fun inString(prefix: String, hex: String): String =
         "$prefix in string: \\u$hex. If you want to use such character, use it in its escaped \\u$hex form instead"
 
-    private fun errors(languageLevel: ElixirLanguageLevel, source: String): List<Pair<String, String?>> {
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
-        return myFixture
-            .doHighlighting(HighlightSeverity.ERROR)
-            .map { source.substring(it.startOffset, it.endOffset) to it.description }
-    }
-
-    private fun assertNoErrors(languageLevel: ElixirLanguageLevel, source: String) {
+    private fun assertNoErrors(languageLevel: ElixirLanguageLevel, source: String, extension: String = "ex") {
         assertEquals(
             "errors in ${escaped(source)} on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source, extension)
         )
     }
 
@@ -505,6 +466,6 @@ class UnicodeSecurityTest : LightTestCase() {
         source: String,
         vararg expected: Pair<String, String>
     ) {
-        assertEquals("errors in ${escaped(source)} on $languageLevel", expected.toList(), errors(languageLevel, source))
+        assertEquals("errors in ${escaped(source)} on $languageLevel", expected.toList(), myFixture.highlightedErrors(languageLevel, source))
     }
 }

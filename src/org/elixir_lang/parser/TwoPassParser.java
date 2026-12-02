@@ -11,6 +11,7 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.impl.source.resolve.FileContextUtil;
 import com.intellij.psi.tree.IElementType;
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -41,6 +42,14 @@ public final class TwoPassParser implements PsiParser, LightPsiParser {
 
     @Override
     public void parseLight(@NotNull IElementType root, @NotNull PsiBuilder builder) {
+        PsiFile psiFile = builder.getUserData(FileContextUtil.CONTAINING_FILE_KEY);
+
+        // Resolved per parse, not in createParser, which is handed only the project: one project can hold modules on
+        // different Elixir SDKs.
+        if (builder.getUserData(ElixirParserUtil.LANGUAGE_LEVEL) == null) {
+            builder.putUserData(ElixirParserUtil.LANGUAGE_LEVEL, ElixirLanguageLevelResolver.languageLevelFor(psiFile));
+        }
+
         ITokenTypeRemapper remapper = ElixirParserUtil.remapper(builder);
         builder.setTokenTypeRemapper(remapper);
 
@@ -51,7 +60,7 @@ public final class TwoPassParser implements PsiParser, LightPsiParser {
             return;
         }
 
-        VirtualFile file = fileOf(builder);
+        VirtualFile file = fileOf(psiFile);
         boolean hadErrors = file != null && lastParseHadErrors(file);
 
         if (!hadErrors) {
@@ -86,9 +95,7 @@ public final class TwoPassParser implements PsiParser, LightPsiParser {
     }
 
     /** The file being parsed; a reparse parses a copy, whose original is the file. */
-    private static @Nullable VirtualFile fileOf(@NotNull PsiBuilder builder) {
-        PsiFile file = builder.getUserData(FileContextUtil.CONTAINING_FILE_KEY);
-
+    private static @Nullable VirtualFile fileOf(@Nullable PsiFile file) {
         return file == null ? null : file.getOriginalFile().getViewProvider().getVirtualFile();
     }
 }
