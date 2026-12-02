@@ -1591,13 +1591,6 @@ internal class Natives(private val evaluation: Evaluation) {
         }
     }
 
-    /**
-     * [term] where it is an integer above 0: `lists:keydelete/3`'s, `keytake/3`'s and `keysort/2`'s `N`, `rand:uniform/1`'s
-     * `N`, or a `counters` size.
-     */
-    private fun positiveInteger(term: OtpErlangObject): BigInteger? =
-        (seen(term) as? OtpErlangLong)?.takeIf { it.signum() > 0 }?.bigIntegerValue()
-
     /** [keyIndex] of a tuple whose element [n] is `==` [key]; an [n] past a `Long` is no tuple's. */
     private fun keyIndexOf(elements: List<OtpErlangObject>, n: BigInteger, key: OtpErlangObject): Int =
         if (n.bitLength() >= Long.SIZE_BITS) -1 else keyIndex(elements, n.toLong(), ::seen) { equal(it, key, false, level) }
@@ -5085,8 +5078,14 @@ private val SYSTEM_INFO_ITEMS = setOf("otp_release", "endian")
 private val NODE_TYPES = setOf("visible", "hidden", "connected", "this", "known")
 
 /** A unit the VM's clocks take: one of [TIME_UNITS], or a positive integer of parts per second. */
-private fun isTimeUnit(term: OtpErlangObject): Boolean =
-    isOneOf(term, TIME_UNITS) || (seen(term) as? OtpErlangLong)?.signum() == 1
+private fun isTimeUnit(term: OtpErlangObject): Boolean = isOneOf(term, TIME_UNITS) || positiveInteger(term) != null
+
+/**
+ * [term] where it is an integer above 0: `lists:keydelete/3`'s, `keytake/3`'s and `keysort/2`'s `N`, `rand:uniform/1`'s
+ * `N`, a `counters` size, or a clock's parts per second ([isTimeUnit]).
+ */
+private fun positiveInteger(term: OtpErlangObject): BigInteger? =
+    (seen(term) as? OtpErlangLong)?.takeIf { it.signum() > 0 }?.bigIntegerValue()
 
 /** Whether [term] is an atom, one of [names]. */
 private fun isOneOf(term: OtpErlangObject, names: Set<String>): Boolean = (seen(term) as? OtpErlangAtom)?.atomValue() in names
