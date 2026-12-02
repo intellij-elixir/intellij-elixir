@@ -78,6 +78,14 @@ class BindQuotedVariableTest : PlatformTestCase() {
     fun testReadInAnUnquoteOfANestedQuoteResolvesToTheKey() =
         assertDeclaration("quote bind_quoted: [a: 1], unquote: true do\n      quote do\n        unquote(<caret>a)\n      end\n    end", "a")
 
+    /** A nested `quote` given one argument leaves all of it as code, options included. */
+    fun testReadInAnUnquoteInTheSoleArgumentOfANestedQuoteResolvesToTheKey() =
+        assertDeclaration("quote bind_quoted: [a: 1], unquote: true do\n      quote(bind_quoted: [b: unquote(<caret>a)], do: b)\n    end", "a")
+
+    /** A nested `quote`'s options apart from its body are unquoted by the outer `quote`, so they run outside the bindings. */
+    fun testReadInAnUnquoteInTheOptionsListOfANestedQuoteResolvesToTheEarlierAssignment() =
+        assertEarlierAssignment("a = 1\n    quote bind_quoted: [a: 2], unquote: true do\n      quote([bind_quoted: [b: unquote(<caret>a)]], do: b)\n    end")
+
     /** In `Left.unquote(name)(arguments)` only `name` runs outside the bindings. */
     fun testArgumentOfACallWithAnUnquotedNameResolvesToTheKey() =
         assertDeclaration("quote bind_quoted: [mod: 1], unquote: true do\n      mod.unquote(:f)(<caret>mod)\n    end", "mod")

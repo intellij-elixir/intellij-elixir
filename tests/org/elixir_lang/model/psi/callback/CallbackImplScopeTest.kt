@@ -284,6 +284,17 @@ class CallbackImplScopeTest : PlatformTestCase() {
     fun testFindUsagesOnACallbackListsAFunctionOfAModuleThatUsesAQuoteSplicedTwice() =
         assertImplementationListed("@callback twice_fn", "twice_fn", "def twice_fn,", listed = true)
 
+    /** An `unquote` in the options of a nested `quote(opts, do: ...)` is the outer quote's, so the quote it unquotes is spliced in. */
+    fun testFunctionOfAModuleThatUsesAQuoteUnquotedInTheOptionsOfANestedQuoteGoesToItsCallback() {
+        configure()
+        caretOn("def nested_options_fn,", "nested_options_fn")
+        myFixture.assertGotoDeclarationChosenAtCaret()
+        assertEquals(listOf("nested_options_fn"), callbacksAtCaret().map { it.name })
+    }
+
+    fun testFindUsagesOnACallbackListsAFunctionOfAModuleThatUsesAQuoteUnquotedInTheOptionsOfANestedQuote() =
+        assertImplementationListed("@callback nested_options_fn", "nested_options_fn", "def nested_options_fn,", listed = true)
+
     /** Only the one argument of `Left.unquote(x)(rest)` is unquoted, so a quote written in `rest` stays data. */
     fun testFunctionOfAModuleThatUsesAQuoteInTheArgumentsOfAQualifiedUnquoteShowsUsagesAndListsItsCall() {
         configure()
@@ -690,6 +701,22 @@ class CallbackImplScopeTest : PlatformTestCase() {
               use Twice
 
               def twice_fn, do: :ok
+            end
+
+            defmodule NestedOptions do
+              @callback nested_options_fn() :: any
+
+              defmacro __using__(_) do
+                quote do
+                  quote([bind_quoted: [a: unquote(quote do: @behaviour NestedOptions)]], do: a)
+                end
+              end
+            end
+
+            defmodule NestedOptionsUser do
+              use NestedOptions
+
+              def nested_options_fn, do: :ok
             end
 
             defmodule UserHost do

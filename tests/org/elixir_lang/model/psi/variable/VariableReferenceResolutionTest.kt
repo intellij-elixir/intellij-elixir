@@ -79,7 +79,7 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         assertEquals(listOf(VariableSymbol.Kind.PARAMETER to text.indexOf("block")), symbols.map { it.kind to it.range.startOffset })
     }
 
-    /** A `quote` binds nothing where it is written, so a read after it is the earlier assignment's. */
+    /** The code a `quote` returns binds nothing where it is written, so a read after it is the earlier assignment's. */
     fun testAReadAfterAQuoteResolvesToTheEarlierAssignment() =
         assertResolvesToTheEarlierAssignment("a = 1\n    quote(do: a)\n    <caret>a")
 
@@ -239,6 +239,87 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         assertEquals(listOf("deps = [ghost: \"1.0\"]"), resolvedParentTexts())
     }
 
+    /** What a `quote` unquotes runs where the `quote` is written, so a match there binds after the `quote`. */
+    fun testAReadAfterAMatchAQuoteUnquotesResolvesToIt() =
+        assertAReadAfterAQuoteResolvesTo("x = 1", "quote do\n        unquote(x = 1)\n      end")
+
+    /** A `quote`'s `unquote`s run in turn, so the last match in them is the one in scope after it. */
+    fun testAReadAfterTwoMatchesAQuoteUnquotesResolvesToTheLast() =
+        assertAReadAfterAQuoteResolvesTo("x = 2", "quote do\n        unquote(x = 1)\n        unquote(x = 2)\n      end")
+
+    /** The receiver of `unquote(receiver).unquote(name)()` runs before its name, so the name's match is the last. */
+    fun testAReadAfterMatchesInAnUnquotedReceiverAndNameResolvesToTheName() =
+        assertAReadAfterAQuoteResolvesTo("x = :bar", "quote do\n        unquote(x = Foo).unquote(x = :bar)()\n      end")
+
+    /** A list ending in `unquote_splicing(l) | r` runs `l`, then `r`, then the elements before them. */
+    fun testAReadAfterMatchesInAListEndingInASplicedTailResolvesToTheFirstElement() =
+        assertAReadAfterAQuoteResolvesTo(
+            "x = 1",
+            "quote do\n        [unquote(x = 1), unquote_splicing(x = [2]) | unquote(x = [3])]\n      end"
+        )
+
+    /** A list whose tail follows an element other than a splice runs in the order it is written. */
+    fun testAReadAfterMatchesInAListEndingInATailAfterAnElementResolvesToTheTail() =
+        assertAReadAfterAQuoteResolvesTo(
+            "x = [3]",
+            "quote do\n        [unquote(x = 1), unquote_splicing(x = [2]), unquote(x = 4) | unquote(x = [3])]\n      end"
+        )
+
+    /** A list ending in `unquote_splicing(l)` runs in the order it is written. */
+    fun testAReadAfterMatchesInAListEndingInASpliceResolvesToTheSplice() =
+        assertAReadAfterAQuoteResolvesTo("x = [2]", "quote do\n        [unquote(x = 1), unquote_splicing(x = [2])]\n      end")
+
+    /**
+     * Known limit: Elixir runs a call's arguments ending in `unquote_splicing(l) | r` as it runs such a list, so it
+     * leaves `x = 1`, but only a list literal's spliced tail runs first here (#4884).
+     */
+    fun testAReadAfterMatchesInACallsArgumentsEndingInASplicedTailResolvesToTheTail() =
+        assertAReadAfterAQuoteResolvesTo(
+            "x = [3]",
+            "quote do\n        g(unquote(x = 1), unquote_splicing(x = [2]) | unquote(x = [3]))\n      end"
+        )
+
+    /** An `unquote` in a definition the `quote` holds still runs where the `quote` is written. */
+    fun testAReadAfterAMatchAnUnquoteInAQuotedDefinitionHoldsResolvesToIt() =
+        assertAReadAfterAQuoteResolvesTo("x = 1", "quote do\n        def g, do: unquote(x = 1)\n      end")
+
+    /** A `quote` with `bind_quoted:` unquotes nothing, so the match is code it returns. */
+    fun testAReadAfterAMatchABindQuotedQuoteHoldsInAnUnquoteResolvesToTheMatchBeforeIt() =
+        assertAReadAfterAQuoteResolvesTo("x = 0", "quote bind_quoted: [a: 1] do\n        unquote(x = 1)\n      end")
+
+    /** An `unquote` in a nested `quote` belongs to that `quote`, so the match is code the outer one returns. */
+    fun testAReadAfterAMatchAnUnquoteInANestedQuoteHoldsResolvesToTheMatchBeforeIt() =
+        assertAReadAfterAQuoteResolvesTo("x = 0", "quote do\n        quote do\n          unquote(x = 1)\n        end\n      end")
+
+    /** A nested `quote` given one argument quotes all of it, options included, so the match is code the outer one returns. */
+    fun testAReadAfterAMatchAnUnquoteInTheSoleArgumentOfANestedQuoteHoldsResolvesToTheMatchBeforeIt() =
+        assertAReadAfterAQuoteResolvesTo("x = 0", "quote do\n        quote(bind_quoted: [a: unquote(x = 1)], do: a)\n      end")
+
+    /** A nested `quote`'s options apart from its body are unquoted by the outer `quote`, so the match binds after it. */
+    fun testAReadAfterAMatchAnUnquoteInTheOptionsListOfANestedQuoteHoldsResolvesToIt() =
+        assertAReadAfterAQuoteResolvesTo("x = 1", "quote do\n        quote([bind_quoted: [a: unquote(x = 1)]], do: a)\n      end")
+
+    /** The options before a nested `quote`'s `do` block are unquoted by the outer `quote`, so the match binds after it. */
+    fun testAReadAfterAMatchAnUnquoteInTheOptionsBeforeANestedQuotesDoBlockHoldsResolvesToIt() =
+        assertAReadAfterAQuoteResolvesTo("x = 1", "quote do\n        quote location: unquote(x = 1) do\n          :a\n        end\n      end")
+
+    /** A `quote`'s options run where it is written, so a match in a `bind_quoted:` value binds after it. */
+    fun testAReadAfterAMatchInABindQuotedValueResolvesToIt() =
+        assertAReadAfterAQuoteResolvesTo("x = 1", "quote bind_quoted: [a: x = 1], do: a")
+
+    /**
+     * What a `quote` unquotes runs where the `quote` is, so a `require` there makes `Macros.ignore` a macro, whose `do`
+     * block is a scope of its own.
+     */
+    fun testAReadAfterAMatchInTheDoBlockOfARemoteCallRequiredByAnUnquoteResolvesToTheMatchBeforeIt() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def f do\n    x = 0\n\n    _ =\n      quote do\n        unquote(require Macros)\n      end\n\n    Macros.ignore do\n      x = 1\n    end\n\n    <caret>x\n  end\nend\n"
+        )
+
+        assertEquals(listOf("x = 0"), resolvedParentTexts())
+    }
+
     /**
      * A known limit (#4884): a `use` may inject a `require` of the call's module, as a `Setup.__using__` that gives
      * `require Macros` does, which makes `Macros.ignore` a macro whose `do` block is a scope of its own. Elixir then reads
@@ -308,6 +389,16 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         myFixture.configureByText("m.ex", "defmodule M do\n  defmacro m do\n    $body\n  end\nend\n")
 
         assertEquals(listOf(assignment), resolvedParentTexts())
+    }
+
+    /** A read of `x` right after a [quote] resolves to [match]; `x = 0` is bound before it. */
+    private fun assertAReadAfterAQuoteResolvesTo(match: String, quote: String) {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def f do\n    x = 0\n\n    _ =\n      $quote\n\n    <caret>x\n  end\nend\n"
+        )
+
+        assertEquals(listOf(match), resolvedParentTexts())
     }
 
     /** The text of the parent of each valid target of the reference at the caret. */

@@ -195,11 +195,16 @@ abstract class Variable : PsiScopeProcessor {
                     executeMatchQuestionPattern(pipe.leftOperand(), state) &&
                             (pipe.rightOperand()?.let { execute(it, state) } ?: true)
                 }
-                // Its options, and an `unquote` that is on, run where the `quote` is: what it binds is bound in the code
-                // it quotes only.
+                // What it runs where it is written binds after it; its `bind_quoted:` keys bind in the code it quotes only.
                 QuoteMacro.`is`(match) ->
-                    state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !Unquote.isQuotedBy(match, it) } == true ||
-                            (executeOnBindQuoted(match, state) && executeOnOnlyChild(match, state))
+                    if (isEnteredFromOutside(match, state)) {
+                        val reading = state.put(DECLARING_SCOPE, false)
+
+                        whileIn(readingOrder(Unquote.runWhereWritten(match).toList(), match)) { execute(it, reading) }
+                    } else {
+                        state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !Unquote.isQuotedBy(match, it) } == true ||
+                                (executeOnBindQuoted(match, state) && executeOnOnlyChild(match, state))
+                    }
                 UseScopeImpl.bodyIsOwnScope(match) -> {
                     match.finalArguments()?.let { finalArguments ->
                         val macroArgumentsState = state.put(DECLARING_SCOPE, true)

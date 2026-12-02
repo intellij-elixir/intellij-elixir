@@ -316,6 +316,19 @@ class LexicalAliasesTest : PlatformTestCase() {
         assertNull(LexicalAliases.moduleNamedBy(name))
     }
 
+    /** What a `quote` unquotes runs where the `quote` is, so an `alias` there may change what a name after it names. */
+    fun testANameAfterAQuoteThatUnquotesAnAliasNamesNoModule() {
+        val file = myFixture.configureByText("m.ex", "_ = quote do\n  unquote(alias MyApp.Repo)\nend\n\nRe<caret>po\n")
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** An `import` a `quote` unquotes runs where the `quote` is, so a local call after it may be a macro it brings. */
+    fun testALocalCallAfterAQuoteThatUnquotesAnImportBeforeTheUseMakesItUnknown() {
+        assertModule(UsesMixProject.UNKNOWN, module("_ = quote do\n  unquote(import Foo)\nend\nbar()\nuse Mix.Project"))
+    }
+
     private fun assertProject(text: String) {
         assertEquals(ProjectKeywords.Reading.Written("my_app"), ProjectKeywords.app(mixExs(text)))
     }

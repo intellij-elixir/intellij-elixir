@@ -16,11 +16,13 @@ import org.elixir_lang.psi.call.name.Function.UNQUOTE_SPLICING
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.CallImpl
+import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Match
+import org.elixir_lang.psi.operation.Pipe
 import org.elixir_lang.psi.scope.Recording
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.stub.type.call.Stub
@@ -70,24 +72,90 @@ object Unquote {
 
     /**
      * Whether [entrance], written under [quote], is in the expression an `unquote` of [quote] unquotes, which runs where
-     * the `quote` is: the receiver and the arguments of `Left.unquote(x)(y)` stay quoted. One in a nested `quote`'s body
-     * belongs to that. A `quote` unquotes as a literal `unquote:` option says, else unless it has `bind_quoted:`
-     * (`elixir_expand.erl:255-266`).
+     * the `quote` is: the receiver and the arguments of `Left.unquote(x)(y)` stay quoted. One in a nested `quote`'s last
+     * argument, its body or, when it has only one, its options too, belongs to that (`elixir_quote.erl:328-346`). A
+     * `quote` unquotes as a literal `unquote:` option says, else unless it has `bind_quoted:` (`elixir_expand.erl:255-266`).
      */
     @RequiresReadLock
     fun isUnquotedIn(quote: Call, entrance: PsiElement): Boolean {
         if (!unquotes(quote)) return false
 
-        val enclosing = generateSequence(entrance) { it.parent }.takeWhile { it != quote }.toList()
-
-        return enclosing
-                .drop(enclosing.indexOfLast { it is Call && QuoteMacro.`is`(it) && isInBody(it, entrance) } + 1)
+        return generateSequence(entrance) { it.parent }.takeWhile { it != quote }.toList()
+                .takeLastWhile { !(it is Call && QuoteMacro.`is`(it) && isInLastArgument(it, entrance)) }
                 .any { call -> call is Call && isInUnquotedArgument(call, entrance, quoted = true) }
     }
+
+    private fun isInLastArgument(call: Call, entrance: PsiElement): Boolean =
+            PsiTreeUtil.isAncestor(call.doBlock ?: call.finalArguments()?.lastOrNull(), entrance, false)
 
     /** Whether [entrance] is code [quote] returns: in its body, and not in what it unquotes. */
     @RequiresReadLock
     fun isQuotedBy(quote: Call, entrance: PsiElement): Boolean = isInBody(quote, entrance) && !isUnquotedIn(quote, entrance)
+
+    /**
+     * The argument of each `unquote` in [quote]'s body that [isUnquotedIn] says [quote] unquotes, each once, in the order
+     * Elixir runs them, which is the order they are written but for a list's spliced tail ([runOrder]). One inside
+     * another's argument is that argument's, and none is looked for in a call other than a nested `quote` that [into]
+     * declines: [isUnquotedIn] says which `unquote`s in a nested `quote` are [quote]'s.
+     */
+    @RequiresReadLock
+    fun unquotedArguments(quote: Call, into: (Call) -> Boolean = { true }): Sequence<PsiElement> =
+            if (unquotes(quote)) quote.body()?.let { unquotedArguments(quote, it, into) }.orEmpty() else emptySequence()
+
+    private fun unquotedArguments(quote: Call, element: PsiElement, into: (Call) -> Boolean): Sequence<PsiElement> {
+        val call = element as? Call
+        val argument = call?.let { argumentUnquotedBy(quote, it) }
+
+        return when {
+            // `Left` and `rest` of `Left.unquote(x)(rest)` are still quoted code, so their own `unquote`s count
+            argument != null ->
+                around(element, argument).flatMap {
+                    if (it === argument) sequenceOf(it) else unquotedArguments(quote, it, into)
+                }
+            call != null && !QuoteMacro.`is`(call) && !into(call) -> emptySequence()
+            else -> runOrder(quote, element).flatMap { unquotedArguments(quote, it, into) }
+        }
+    }
+
+    /**
+     * The children of [element] in the order Elixir runs what [quote] unquotes in them: as written, except that a list
+     * ending in `unquote_splicing(l) | r` runs that tail, `l` then `r`, before the elements ahead of it
+     * (`elixir_quote.erl:493-499`).
+     */
+    private fun runOrder(quote: Call, element: PsiElement): Sequence<PsiElement> {
+        val children = element.children
+        val tail = children.lastOrNull()?.takeIf { element is ElixirList && isSplicedTail(quote, it) }
+
+        return if (tail != null) sequenceOf(tail) + children.dropLast(1) else children.asSequence()
+    }
+
+    private fun isSplicedTail(quote: Call, element: PsiElement): Boolean =
+            ((element.stripAccessExpression() as? Pipe)?.leftOperand()?.stripAccessExpression() as? Call)
+                    ?.takeIf { it.functionName() == UNQUOTE_SPLICING }
+                    ?.let { argumentUnquotedBy(quote, it) } != null
+
+    /** The [unquotedArgument] of [call], written in [quote], where [isUnquotedIn] says [quote] unquotes it. */
+    private fun argumentUnquotedBy(quote: Call, call: Call): PsiElement? =
+            unquotedArgument(call, quoted = true)?.takeIf { isUnquotedIn(quote, it) }
+
+    /**
+     * What [quote] runs where it is written, in the order it runs it: the value of each of its options, then each of its
+     * [unquotedArguments].
+     */
+    @RequiresReadLock
+    fun runWhereWritten(quote: Call): Sequence<PsiElement> {
+        val body = quote.body()
+
+        return QuoteMacro.options(quote)?.quotableKeywordPairList().orEmpty().asSequence()
+                .map { it.keywordValue }
+                .filterNot { it === body } + unquotedArguments(quote)
+    }
+
+    /** [part] and the children of [element], and theirs, that don't hold it, in the order they are written. */
+    private fun around(element: PsiElement, part: PsiElement): Sequence<PsiElement> =
+            element.children.asSequence().flatMap { child ->
+                if (PsiTreeUtil.isAncestor(child, part, true)) around(child, part) else sequenceOf(child)
+            }
 
     /**
      * The `quote` where [entrance] runs, as code in an `unquote` that escapes it ([isUnquotedIn]), past any module

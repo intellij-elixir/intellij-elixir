@@ -334,6 +334,10 @@
 
 ### Bug Fixes
 
+- [#4923](https://github.com/intellij-elixir/intellij-elixir/pull/4923) [@sh41](https://github.com/sh41)
+  - **What a `quote` runs where it is written is read there, as Elixir runs it: a `require` it unquotes, as in `quote do unquote(require Macros) end`, makes a later `Macros.ignore do x = 1 end` a macro whose `do` block is a scope of its own, and a match inside an `unquote` or in the `quote`'s options, as in `quote bind_quoted: [a: x = 1], do: a`, is the binding a later read of `x` resolves to.** Refs [#4716](https://github.com/intellij-elixir/intellij-elixir/issues/4716).
+  - **A nested `quote` is read as Elixir reads it: a `@behaviour` unquoted in the options of `quote(opts, do: a)` is one that `use` injects, and in `quote(bind_quoted: [a: unquote(b)], do: a)`, given one argument, the `unquote` stays the nested `quote`'s, so `a` resolves to its key.**
+
 - [#4879](https://github.com/intellij-elixir/intellij-elixir/pull/4879) [@sh41](https://github.com/sh41)
   - **`mix.exs` is read from the module Mix reads it from: a `use Mix.Project` is read through the aliases in scope where it is written, a project nested in another module has its own dependencies, and a second module that uses `Mix.Project`, which Mix fails to compile, is reported.** Refs [#4716](https://github.com/intellij-elixir/intellij-elixir/issues/4716).
   - **Find Usages and Rename of a module count a bare name, such as `Repo` after `alias MyApp.Repo`, only where the aliases in scope where it is written name the module, so a `Repo` after `use MyApp.Repo` or `import MyApp.Repo`, before the `alias`, after `alias MyApp.Repo, as: R`, or in another function than the `alias` is no longer counted.**
