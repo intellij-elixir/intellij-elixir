@@ -240,6 +240,19 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
     }
 
     /**
+     * What a `quote` unquotes runs where the `quote` is, so a `require` there makes `Macros.ignore` a macro, whose `do`
+     * block is a scope of its own.
+     */
+    fun testAReadAfterAMatchInTheDoBlockOfARemoteCallRequiredByAnUnquoteResolvesToTheMatchBeforeIt() {
+        myFixture.configureByText(
+            "m.ex",
+            "defmodule M do\n  def f do\n    x = 0\n\n    _ =\n      quote do\n        unquote(require Macros)\n      end\n\n    Macros.ignore do\n      x = 1\n    end\n\n    <caret>x\n  end\nend\n"
+        )
+
+        assertEquals(listOf("x = 0"), resolvedParentTexts())
+    }
+
+    /**
      * A known limit (#4884): a `use` may inject a `require` of the call's module, as a `Setup.__using__` that gives
      * `require Macros` does, which makes `Macros.ignore` a macro whose `do` block is a scope of its own. Elixir then reads
      * `deps` as a call of `defp deps`, as the plugin did when every `do` block was a scope of its own. Telling the two

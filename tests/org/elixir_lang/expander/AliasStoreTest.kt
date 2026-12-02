@@ -454,7 +454,7 @@ class AliasStoreTest : PlatformTestCase() {
         assertStore(AliasStore.NONE, "f = &{&1, alias(A.B4)}", "=")
     }
 
-    /** A `quote` builds code from its `do:` and expands none of it. */
+    /** A `quote` builds code from its `do:`. */
     fun testAQuoteOfAnAliasStoresNone() {
         assertStore(AliasStore.NONE, "quote(do: alias(A.B6))", "quote")
     }
@@ -462,6 +462,45 @@ class AliasStoreTest : PlatformTestCase() {
     /** A `quote` expands its options where it is written, `bind_quoted:` included. */
     fun testAQuoteWhoseBindQuotedAliasesMayStore() {
         assertStore(AliasStore.MAY_STORE, "quote bind_quoted: [m: alias(A.B4)], do: m", "quote")
+    }
+
+    /** What a `quote` unquotes is expanded where the `quote` is written. */
+    fun testAQuoteThatUnquotesAnAliasMayStore() {
+        assertStore(AliasStore.MAY_STORE, "quote do\n  unquote(alias A.B7)\nend", "quote")
+    }
+
+    fun testAQuoteWhoseDoKeywordUnquotesAnAliasMayStore() {
+        assertStore(AliasStore.MAY_STORE, "quote(do: unquote(alias(A.B8)))", "quote")
+    }
+
+    /** `rest` of `Left.unquote(x)(rest)` is still quoted code, so an `unquote` in it runs where the `quote` is. */
+    fun testAQuoteThatUnquotesAnAliasInTheArgumentsOfAnUnquotedNameMayStore() {
+        assertStore(AliasStore.MAY_STORE, "quote do\n  Foo.unquote(:f)(unquote(alias A.B10))\nend", "quote")
+    }
+
+    /** `Left` of `Left.unquote(x)(rest)` is still quoted code, so an `unquote` in it runs where the `quote` is. */
+    fun testAQuoteThatUnquotesAnAliasInTheQualifierOfAnUnquotedNameMayStore() {
+        assertStore(AliasStore.MAY_STORE, "quote do\n  unquote(alias A.B11).unquote(:f)()\nend", "quote")
+    }
+
+    /** A `quote` with `bind_quoted:` unquotes nothing, so the `alias` is code it returns. */
+    fun testABindQuotedQuoteOfAnUnquotedAliasStoresNone() {
+        assertStore(AliasStore.NONE, "quote bind_quoted: [m: 1] do\n  unquote(alias A.B9)\nend", "quote")
+    }
+
+    /** A `require` a `quote` unquotes runs where the `quote` is, so `Foo.bar` after it may be a macro. */
+    fun testARemoteCallAfterAQuoteThatUnquotesARequireMayStore() {
+        assertStore(AliasStore.MAY_STORE, "_ = quote do\n  unquote(require Foo)\nend\nFoo.bar()", "bar")
+    }
+
+    /** A nested `quote` given one argument quotes all of it, options included, so a `require` there is code it returns. */
+    fun testARemoteCallAfterAQuoteOfANestedQuoteThatUnquotesARequireInItsSoleArgumentStoresNone() {
+        assertStore(AliasStore.NONE, "_ = quote do\n  quote(bind_quoted: [m: unquote(require Foo)], do: m)\nend\nFoo.bar()", "bar")
+    }
+
+    /** An `import` a `quote` unquotes runs where the `quote` is, so a local call after it may be a macro it brings. */
+    fun testALocalCallAfterAQuoteThatUnquotesAnImportMayStore() {
+        assertStore(AliasStore.MAY_STORE, "_ = quote do\n  unquote(import Foo)\nend\nbar()", "bar")
     }
 
     /** A function's `do:` is a keyword argument, which Elixir expands where the call is written. */

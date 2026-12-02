@@ -24,6 +24,8 @@ import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.ElixirStabOperation
 import org.elixir_lang.psi.Module as DefModule
+import org.elixir_lang.psi.QuoteMacro
+import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.isInBody
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -159,11 +161,27 @@ private fun argumentsStore(call: Call, level: ElixirLanguageLevel): Boolean =
 
 /**
  * Each call in [call]'s arguments, and in theirs, that Elixir expands where [call] is written: none in what
- * [exposedCalls] leaves out of [call], nor in its [macroCode].
+ * [exposedCalls] leaves out of [call], nor in its [macroCode] but what a `quote` unquotes there ([unquotedCalls]).
  */
 @RequiresReadLock
-private fun expandedArguments(call: Call, level: ElixirLanguageLevel): Sequence<Call> =
-    exposedCalls(call, macroCode(call, level)).flatMap { sequenceOf(it) + expandedArguments(it, level) }
+private fun expandedArguments(call: Call, level: ElixirLanguageLevel): Sequence<Call> {
+    val code = macroCode(call, level)
+
+    return (exposedCalls(call, code) + unquotedCalls(call, code))
+        .flatMap { sequenceOf(it) + expandedArguments(it, level) }
+}
+
+/**
+ * The calls of what [call], where it is a `quote` whose [code] is known, unquotes ([Unquote.unquotedArguments]), which
+ * Elixir expands where the `quote` is written.
+ */
+@RequiresReadLock
+private fun unquotedCalls(call: Call, code: List<PsiElement>): Sequence<Call> =
+    if (code.isNotEmpty() && QuoteMacro.`is`(call)) {
+        Unquote.unquotedArguments(call).flatMap { exposed(it, emptyList()) }
+    } else {
+        emptySequence()
+    }
 
 /**
  * What [call] is given as code where it is written at [level]: its [code] where it reaches a macro of a module it knows,
@@ -203,13 +221,14 @@ private fun exposedCalls(element: PsiElement, code: List<PsiElement>): Sequence<
     if (element is NonNumeric) {
         emptySequence()
     } else {
-        element.children.asSequence().flatMap { child ->
-            when (child) {
-                in code, is ElixirAnonymousFunction, is ElixirStabOperation -> emptySequence()
-                is Call -> sequenceOf(child)
-                else -> exposedCalls(child, code)
-            }
-        }
+        element.children.asSequence().flatMap { exposed(it, code) }
+    }
+
+private fun exposed(element: PsiElement, code: List<PsiElement>): Sequence<Call> =
+    when (element) {
+        in code, is ElixirAnonymousFunction, is ElixirStabOperation -> emptySequence()
+        is Call -> sequenceOf(element)
+        else -> exposedCalls(element, code)
     }
 
 /**

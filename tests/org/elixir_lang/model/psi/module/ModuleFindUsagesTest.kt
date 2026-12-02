@@ -342,6 +342,22 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         assertEquals(2, usagesIn("alias MyApp.Repo\n\ndef f do\n  quote do\n    alias Other.Repo\n    Repo\n  end\nend"))
     }
 
+    /** A `quote` with `bind_quoted:` unquotes nothing, so the `alias` it holds is code it returns. */
+    fun testFindUsagesOnAModuleDoesNotCountABareNameAfterABindQuotedQuoteOfItsAlias() {
+        assertEquals(
+            1,
+            usagesIn("def f do\n  _ = quote bind_quoted: [a: 1] do\n    unquote(alias MyApp.Repo)\n  end\n\n  Repo\nend")
+        )
+    }
+
+    /** An `unquote` in a nested `quote` belongs to that `quote`, so the `alias` it holds is code the outer one returns. */
+    fun testFindUsagesOnAModuleDoesNotCountABareNameAfterAQuoteOfAQuoteThatUnquotesItsAlias() {
+        assertEquals(
+            1,
+            usagesIn("def f do\n  _ = quote do\n    quote do\n      unquote(alias MyApp.Repo)\n    end\n  end\n\n  Repo\nend")
+        )
+    }
+
     /** The module an `alias` inside the `quote` names isn't what a name the aliases at the `quote` bind names. */
     fun testFindUsagesOnAModuleDoesNotCountAQuotedNameTheAliasesAtTheQuoteBind() {
         assertEquals(
