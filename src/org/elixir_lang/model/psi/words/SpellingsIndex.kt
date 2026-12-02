@@ -26,8 +26,11 @@ internal class SpellingsIndex : ScalarIndexExtension<String>() {
     override fun getVersion() = VERSION * 1000 + AtomName.VERSION
 
     companion object {
-        /** Bumped when [Spellings.isFoundLiterally]'s global case or the marker changes. */
-        const val VERSION = 3
+        /**
+         * Bumped when [Spellings.isFoundLiterally]'s global case or the marker changes, or the level a template's Elixir
+         * is parsed at.
+         */
+        const val VERSION = 4
 
         const val SIGIL_MARKER = "~H"
     }
