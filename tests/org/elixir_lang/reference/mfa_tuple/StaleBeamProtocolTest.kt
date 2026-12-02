@@ -1,10 +1,10 @@
 package org.elixir_lang.reference.mfa_tuple
 
-import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.psi.PsiElement
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.code_insight.line_marker_provider.Implementation
+import org.elixir_lang.model.psi.protocol.markerTargets
 import java.io.File
 
 /**
@@ -56,9 +56,6 @@ class StaleBeamProtocolTest : BeamLibraryTestCase() {
     private fun defimplGutterTargets(): List<PsiElement> {
         val defimpl = myFixture.file.findElementAt(myFixture.file.text.indexOf("defimpl"))!!
 
-        return (Implementation().getLineMarkerInfo(defimpl) as? RelatedItemLineMarkerInfo<*>)
-            ?.createGotoRelatedItems()
-            ?.mapNotNull { it.element }
-            .orEmpty()
+        return markerTargets(Implementation().getLineMarkerInfo(defimpl))
     }
 }

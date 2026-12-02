@@ -1,8 +1,6 @@
 package org.elixir_lang.model.psi.protocol
 
-import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo
 import com.intellij.openapi.actionSystem.IdeActions
-import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.code_insight.lineAt
@@ -191,9 +189,7 @@ class DefimplProtocolPairingTest : ExpanderSettingTestCase() {
         myFixture.configureByText(name, text)
 
         val protocolAttribute = gotoDeclarationLocations()
-        val gutter = PsiTreeUtil.collectElements(myFixture.file) { it.firstChild == null && it.text == "defimpl" }
-            .mapNotNull { ImplementationMarker().getLineMarkerInfo(it) as? RelatedItemLineMarkerInfo<*> }
-            .flatMap { info -> info.createGotoRelatedItems().mapNotNull { it.element } }
+        val gutter = gutterTargets(myFixture.file, ImplementationMarker()) { it.text == "defimpl" }
             .map { it.location() }
             .sorted()
 

@@ -1,9 +1,14 @@
 package org.elixir_lang.model.psi.protocol
 
+import com.intellij.codeInsight.daemon.LineMarkerInfo
+import com.intellij.codeInsight.daemon.LineMarkerProvider
+import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.code_insight.FileLine
 import org.elixir_lang.code_insight.lineAt
 
@@ -18,6 +23,14 @@ internal fun Project.caretLocation(): String =
     FileEditorManager.getInstance(this).selectedTextEditor!!.let { editor ->
         lineAt(PsiDocumentManager.getInstance(this).getPsiFile(editor.document)!!, editor.caretModel.offset).location
     }
+
+/** The elements [info], a gutter icon's, leads to. */
+internal fun markerTargets(info: LineMarkerInfo<*>?): List<PsiElement> =
+    (info as? RelatedItemLineMarkerInfo<*>)?.createGotoRelatedItems()?.mapNotNull { it.element }.orEmpty()
+
+/** The elements [provider]'s gutter icons on [file]'s leaves, those [leaf] accepts, lead to. */
+internal fun gutterTargets(file: PsiFile, provider: LineMarkerProvider, leaf: (PsiElement) -> Boolean = { true }): List<PsiElement> =
+    PsiTreeUtil.collectElements(file) { it.firstChild == null && leaf(it) }.flatMap { markerTargets(provider.getLineMarkerInfo(it)) }
 
 /** `X.P`, a protocol nested in `X`. */
 internal const val ALIASED_PROTOCOL = "defmodule X do\n  defprotocol P do\n    def p(x)\n  end\nend\n"

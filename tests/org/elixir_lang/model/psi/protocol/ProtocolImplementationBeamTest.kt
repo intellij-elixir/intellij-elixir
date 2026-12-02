@@ -1,6 +1,5 @@
 package org.elixir_lang.model.psi.protocol
 
-import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -43,8 +42,7 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     fun testImplementationGutterSkipsACompiledMacroMember() {
         myFixture.configureByText("shape.ex", SHAPE_IMPLS)
 
-        val targets = PsiTreeUtil.collectElements(myFixture.file) { it.firstChild == null }
-            .flatMap { markerTargets(ImplementationMarker().getLineMarkerInfo(it)) }
+        val targets = gutterTargets(myFixture.file, ImplementationMarker())
 
         assertEquals(emptyList<PsiElement>(), targets.filter { it is CallDefinition })
     }
@@ -52,8 +50,7 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     fun testImplementationGutterLinksACompiledFunctionMember() {
         myFixture.configureByText("count_impls.ex", COUNT_IMPLS)
 
-        val targets = PsiTreeUtil.collectElements(myFixture.file) { it.firstChild == null }
-            .flatMap { markerTargets(ImplementationMarker().getLineMarkerInfo(it)) }
+        val targets = gutterTargets(myFixture.file, ImplementationMarker())
 
         assertEquals(listOf("Count"), targets.filterIsInstance<CallDefinition>().map { it.parent.name }.distinct())
     }
@@ -235,13 +232,9 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     private fun protocolsOfARequireAsAlias(): List<String> {
         myFixture.configureByText("count_require.ex", COUNT_ALIAS.replace("alias Count", "require Count"))
 
-        return PsiTreeUtil.collectElements(myFixture.file) { it.firstChild == null && it.text == "defimpl" }
-            .flatMap { markerTargets(ImplementationMarker().getLineMarkerInfo(it)) }
+        return gutterTargets(myFixture.file, ImplementationMarker()) { it.text == "defimpl" }
             .map { (it as? BeamModule)?.name ?: it.text }
     }
-
-    private fun markerTargets(info: com.intellij.codeInsight.daemon.LineMarkerInfo<*>?): List<PsiElement> =
-        (info as? RelatedItemLineMarkerInfo<*>)?.createGotoRelatedItems()?.mapNotNull { it.element }.orEmpty()
 
     /** What the compiled [module] defines under [name], which each fixture module defines once. */
     private fun compiled(module: String, name: String): Declaration {

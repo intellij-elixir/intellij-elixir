@@ -1,7 +1,6 @@
 package org.elixir_lang.model.psi.protocol
 
 import com.intellij.codeInsight.TargetElementUtil
-import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo
 import com.intellij.codeInsight.navigation.ImplementationSearcher
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.model.psi.PsiSymbolReferenceService
@@ -173,9 +172,7 @@ class ProtocolImplementationReadersTest : PlatformTestCase() {
         myFixture.configureByFile(fixture.file)
         val member = memberRange(fixture)
 
-        return leaves()
-            .filter { it.textOffset in member.startOffset..member.endOffset }
-            .flatMap { markerTargets(ProtocolMarker().getLineMarkerInfo(it)) }
+        return gutterTargets(myFixture.file, ProtocolMarker()) { it.textOffset in member.startOffset..member.endOffset }
             .mapNotNullTo(mutableSetOf(), ::implementingModule)
     }
 
@@ -209,14 +206,9 @@ class ProtocolImplementationReadersTest : PlatformTestCase() {
         myFixture.configureByFile(fixture.file)
         val member = memberRange(fixture)
 
-        return leaves()
-            .filter { it.textOffset in member.startOffset..member.endOffset }
-            .flatMap { markerTargets(ProtocolMarker().getLineMarkerInfo(it)) }
+        return gutterTargets(myFixture.file, ProtocolMarker()) { it.textOffset in member.startOffset..member.endOffset }
             .associate { implementingModule(it)!! to ElixirImplementationCellRenderer().getElementText(it) }
     }
-
-    private fun markerTargets(info: com.intellij.codeInsight.daemon.LineMarkerInfo<*>?): List<PsiElement> =
-        (info as? RelatedItemLineMarkerInfo<*>)?.createGotoRelatedItems()?.mapNotNull { it.element }.orEmpty()
 
     private fun leaves(): List<PsiElement> = PsiTreeUtil.collectElements(myFixture.file) { it.firstChild == null }.toList()
 
