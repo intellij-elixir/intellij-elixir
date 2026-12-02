@@ -2,6 +2,7 @@ package org.elixir_lang.code_insight
 
 import com.intellij.codeInsight.CodeInsightActionHandler
 import com.intellij.codeInsight.navigation.PsiTargetNavigator
+import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiFile
@@ -40,7 +41,10 @@ internal class GotoSuper : CodeInsightActionHandler {
         val defimpl = CallDefinitionClause.enclosingModularMacroCall(definition) ?: return
         if (!Implementation.`is`(defimpl)) return
 
-        val targets = ProtocolImplementation.memberElementsImplementedBy(definition).toTypedArray()
+        // Off the EDT, where the expander may run.
+        val targets = ActionUtil.underModalProgress(project, "Finding protocol functions") {
+            ProtocolImplementation.memberElementsImplementedBy(definition).toTypedArray()
+        }
 
         if (targets.isNotEmpty()) {
             PsiTargetNavigator(targets)
