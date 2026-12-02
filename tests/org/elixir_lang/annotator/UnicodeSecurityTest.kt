@@ -204,8 +204,8 @@ class UnicodeSecurityTest : LightTestCase() {
         }
     }
 
-    fun testCodeInjectedIntoATemplateSigilIsChecked() {
-        myFixture.assertTemplateErrors(
+    fun testCodeInjectedIntoATemplateSigilIsChecked() = myFixture.withSigilInjection {
+        assertErrors(
             elixir("1.14.0"),
             "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= \u0430dmin %></div>\n    '''\n  end\nend\n",
             "\u0430dmin" to "invalid mixed-script identifier found: \u0430dmin (U+0430 \u0430 is Cyrillic; the rest is Latin)"

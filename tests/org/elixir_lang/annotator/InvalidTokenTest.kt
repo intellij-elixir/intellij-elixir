@@ -6,6 +6,7 @@ import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
+import org.elixir_lang.model.psi.config.withSigilInjection
 
 /**
  * Expected messages were taken from `Code.string_to_quoted/1` on 1.11.4, 1.12.3, 1.13.4, 1.14.5 and 1.20.4. An error's
@@ -576,8 +577,8 @@ class InvalidTokenTest : LightTestCase() {
         )
     }
 
-    fun testElixirInATemplateSigilIsChecked() {
-        myFixture.assertTemplateErrors(
+    fun testElixirInATemplateSigilIsChecked() = myFixture.withSigilInjection {
+        assertErrors(
             elixir("1.20.0"),
             "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= foo@bar %></div>\n    '''\n  end\nend\n",
             "foo@bar" to invalidCharacter("@", "0040", "identifier", "foo@bar")
