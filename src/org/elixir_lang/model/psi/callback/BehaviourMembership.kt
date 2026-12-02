@@ -1,7 +1,6 @@
 package org.elixir_lang.model.psi.callback
 
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
@@ -94,51 +93,26 @@ object BehaviourMembership {
      * descended into.
      */
     @RequiresReadLock
-    private fun quotesOf(definer: Call): Set<Call> {
-        val quotes = linkedSetOf<Call>()
-
-        definer.accept(object : PsiRecursiveElementWalkingVisitor() {
-            override fun visitElement(element: PsiElement) {
-                if (element is Call && element !== definer) {
-                    if (QuoteMacro.`is`(element)) {
-                        quotes += element
-                        quotes += splicedQuotes(element)
-                        return
-                    }
-                    if (CallDefinitionClause.startsNewScope(element)) return
-                }
-                super.visitElement(element)
-            }
-        })
-
-        return quotes
-    }
+    private fun quotesOf(definer: Call): Sequence<Call> = definer.children.asSequence().flatMap(::quotesIn)
 
     /**
      * The quotes an `unquote` in [quote] splices in, and those spliced into them. A bare nested quote is data, and one
      * written in a spliced quote is that quote's own, so neither is descended into.
      */
     @RequiresReadLock
-    private fun splicedQuotes(quote: Call): List<Call> {
-        val spliced = mutableListOf<Call>()
+    private fun splicedQuotes(quote: Call): Sequence<Call> =
+        Unquote.unquotedArguments(quote) { !QuoteMacro.`is`(it) && !CallDefinitionClause.startsNewScope(it) }
+            .flatMap(::quotesIn)
 
-        quote.accept(object : PsiRecursiveElementWalkingVisitor() {
-            override fun visitElement(element: PsiElement) {
-                if (element is Call && element !== quote) {
-                    if (QuoteMacro.`is`(element)) {
-                        if (Unquote.isUnquotedIn(quote, element)) {
-                            spliced += element
-                            spliced += splicedQuotes(element)
-                        }
-                        return
-                    }
-                    if (CallDefinitionClause.startsNewScope(element)) return
-                }
-                super.visitElement(element)
-            }
-        })
+    @RequiresReadLock
+    private fun quotesIn(element: PsiElement): Sequence<Call> {
+        val call = element as? Call
 
-        return spliced
+        return when {
+            call != null && QuoteMacro.`is`(call) -> sequenceOf(call) + splicedQuotes(call)
+            call != null && CallDefinitionClause.startsNewScope(call) -> emptySequence()
+            else -> element.children.asSequence().flatMap(::quotesIn)
+        }
     }
 
     /**
