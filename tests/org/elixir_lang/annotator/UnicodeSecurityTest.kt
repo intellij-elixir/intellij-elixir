@@ -9,11 +9,11 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiLanguageInjectionHost
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
+import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.psi.SigilLine
 import org.elixir_lang.settings.ElixirExperimentalSettings
 
@@ -213,31 +213,19 @@ class UnicodeSecurityTest : LightTestCase() {
     }
 
     fun testCodeInjectedIntoATemplateSigilIsChecked() {
-        assertTemplateErrors(
-            myFixture,
-            testRootDisposable,
+        myFixture.assertTemplateErrors(
             elixir("1.14.0"),
             "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= \u0430dmin %></div>\n    '''\n  end\nend\n",
             "\u0430dmin" to "invalid mixed-script identifier found: \u0430dmin (U+0430 \u0430 is Cyrillic; the rest is Latin)"
         )
     }
 
-    fun testBidiInATemplateSigilIsReportedOnceForTheSigil() {
-        val settings = ElixirExperimentalSettings.instance
-        val originalEnableHtmlInjection = settings.state.enableHtmlInjection
-        settings.state.enableHtmlInjection = true
-
-        try {
-            InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
-
-            assertErrors(
-                elixir("1.20.0"),
-                "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= x # a\u202A %></div>\n    '''\n  end\nend\n",
-                "\u202A" to inString("invalid bidirectional formatting character", "202A")
-            )
-        } finally {
-            settings.state.enableHtmlInjection = originalEnableHtmlInjection
-        }
+    fun testBidiInATemplateSigilIsReportedOnceForTheSigil() = myFixture.withSigilInjection {
+        assertErrors(
+            elixir("1.20.0"),
+            "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= x # a\u202A %></div>\n    '''\n  end\nend\n",
+            "\u202A" to inString("invalid bidirectional formatting character", "202A")
+        )
     }
 
     fun testElixirInAMarkdownCodeBlockIsNotChecked() {

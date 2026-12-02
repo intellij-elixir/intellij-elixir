@@ -2,7 +2,6 @@ package org.elixir_lang.annotator
 
 import com.intellij.injected.editor.DocumentWindow
 import com.intellij.lang.injection.InjectedLanguageManager
-import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.diagnostic.ControlFlowException
 import com.intellij.openapi.diagnostic.LogLevel
@@ -14,48 +13,38 @@ import com.intellij.psi.PsiFile
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import junit.framework.TestCase.fail
 import org.elixir_lang.ElixirLanguage
-import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
-import org.elixir_lang.settings.ElixirExperimentalSettings
+import org.elixir_lang.model.psi.config.withSigilInjection
 
 /**
  * Asserts that the errors in [source] are [expected], which come from Elixir inside a template sigil. A failure also
  * says what is injected at the first expected error and what highlighting again reports, and the test's log traces
  * the platform's highlight updates.
  */
-internal fun assertTemplateErrors(
-    fixture: CodeInsightTestFixture,
-    disposable: Disposable,
+internal fun CodeInsightTestFixture.assertTemplateErrors(
     languageLevel: ElixirLanguageLevel,
     source: String,
     vararg expected: Pair<String, String>
 ) {
     require(expected.isNotEmpty()) { "expected errors from inside the template" }
 
-    val settings = ElixirExperimentalSettings.instance
-    val originalEnableHtmlInjection = settings.state.enableHtmlInjection
-    settings.state.enableHtmlInjection = true
-
-    try {
-        val project = fixture.project
-        InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), disposable)
-
+    withSigilInjection {
         for (category in HIGHLIGHT_UPDATE_CATEGORIES) {
             val logger = Logger.getInstance(category)
 
             if (!logger.isTraceEnabled) {
                 logger.setLevel(LogLevel.TRACE)
-                Disposer.register(disposable) { logger.setLevel(LogLevel.INFO) }
+                Disposer.register(testRootDisposable) { logger.setLevel(LogLevel.INFO) }
             }
         }
 
-        val errors = fixture.highlightedErrors(languageLevel, source)
+        val errors = highlightedErrors(languageLevel, source)
 
         if (errors != expected.toList()) {
             val word = expected.first().first
             val hostOffset = source.indexOf(word)
-            val injected = InjectedLanguageManager.getInstance(project).findInjectedElementAt(fixture.file, hostOffset)
+            val injected = InjectedLanguageManager.getInstance(project).findInjectedElementAt(file, hostOffset)
             val root = injected?.let {
                 try {
                     elixirRoot(it, hostOffset)
@@ -69,11 +58,9 @@ internal fun assertTemplateErrors(
                 "errors in ${escaped(source)} on $languageLevel: expected ${expected.toList()} but was $errors; " +
                     "injected at ${escaped(word)}: ${injected?.node?.elementType} " +
                     "in ${injected?.containingFile?.viewProvider?.baseLanguage?.id}; $root; " +
-                    "highlighting again: ${fixture.highlightedErrors()}"
+                    "highlighting again: ${highlightedErrors()}"
             )
         }
-    } finally {
-        settings.state.enableHtmlInjection = originalEnableHtmlInjection
     }
 }
 

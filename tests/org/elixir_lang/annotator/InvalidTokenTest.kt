@@ -582,9 +582,7 @@ class InvalidTokenTest : LightTestCase() {
     }
 
     fun testElixirInATemplateSigilIsChecked() {
-        assertTemplateErrors(
-            myFixture,
-            testRootDisposable,
+        myFixture.assertTemplateErrors(
             elixir("1.20.0"),
             "defmodule Test do\n  def render(assigns) do\n    ~H'''\n    <div><%= foo@bar %></div>\n    '''\n  end\nend\n",
             "foo@bar" to invalidCharacter("@", "0040", "identifier", "foo@bar")
