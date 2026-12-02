@@ -95,7 +95,8 @@ object Unquote {
     /**
      * The argument of each `unquote` in [quote]'s body that [isUnquotedIn] says [quote] unquotes, each once, in the order
      * Elixir runs them, which is the order they are written but for a list's spliced tail ([runOrder]). One inside
-     * another's argument is that argument's, and none is looked for in a call [into] declines.
+     * another's argument is that argument's, and none is looked for in a call other than a nested `quote` that [into]
+     * declines: [isUnquotedIn] says which `unquote`s in a nested `quote` are [quote]'s.
      */
     @RequiresReadLock
     fun unquotedArguments(quote: Call, into: (Call) -> Boolean = { true }): Sequence<PsiElement> =
@@ -111,7 +112,7 @@ object Unquote {
                 around(element, argument).flatMap {
                     if (it === argument) sequenceOf(it) else unquotedArguments(quote, it, into)
                 }
-            call != null && !into(call) -> emptySequence()
+            call != null && !QuoteMacro.`is`(call) && !into(call) -> emptySequence()
             else -> runOrder(quote, element).flatMap { unquotedArguments(quote, it, into) }
         }
     }

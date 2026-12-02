@@ -95,14 +95,10 @@ object BehaviourMembership {
     @RequiresReadLock
     private fun quotesOf(definer: Call): Sequence<Call> = definer.children.asSequence().flatMap(::quotesIn)
 
-    /**
-     * The quotes an `unquote` in [quote] splices in, and those spliced into them. A bare nested quote is data, and one
-     * written in a spliced quote is that quote's own, so neither is descended into.
-     */
+    /** The quotes an `unquote` in [quote] splices in, and those spliced into them. */
     @RequiresReadLock
     private fun splicedQuotes(quote: Call): Sequence<Call> =
-        Unquote.unquotedArguments(quote) { !QuoteMacro.`is`(it) && !CallDefinitionClause.startsNewScope(it) }
-            .flatMap(::quotesIn)
+        Unquote.unquotedArguments(quote) { !CallDefinitionClause.startsNewScope(it) }.flatMap(::quotesIn)
 
     @RequiresReadLock
     private fun quotesIn(element: PsiElement): Sequence<Call> {
