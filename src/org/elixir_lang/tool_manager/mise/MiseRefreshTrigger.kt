@@ -96,7 +96,7 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
             .flatMap { root ->
                 Mise.configFiles(root)
                     ?.map { FileUtil.toSystemIndependentName(it.toString()) }
-                    ?.also { LOG.trace("install: $root → ${it.size} config file(s)") }
+                    ?.also { LOG.trace("install: $root -> ${it.size} config file(s)") }
                     ?: emptyList()
             }
             .toSet()
