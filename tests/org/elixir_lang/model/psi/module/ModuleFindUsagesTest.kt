@@ -342,6 +342,21 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         assertEquals(2, usagesIn("alias MyApp.Repo\n\ndef f do\n  quote do\n    alias Other.Repo\n    Repo\n  end\nend"))
     }
 
+    /**
+     * A known limit (#4884): what a `quote` unquotes runs where the `quote` is, so `Repo` after it names `MyApp.Repo`,
+     * and Elixir's count is 2. The aliases in scope at `Repo` aren't known after the `alias`, and the resolver reads no
+     * `alias` in a call's arguments, so only the `alias` is counted. Counting `Repo` needs the resolver to read the
+     * aliases that a call's arguments and a `quote`'s `unquote`s store where the call is written.
+     */
+    fun testFindUsagesOnAModuleCountsOnlyTheAliasAQuoteUnquotesNotABareNameAfterIt() {
+        assertEquals(1, usagesIn("def f do\n  _ = quote do\n    unquote(alias MyApp.Repo)\n  end\n\n  Repo\nend"))
+    }
+
+    /** A known limit (#4884), as for an `alias` a `quote` unquotes: Elixir's count is 2. */
+    fun testFindUsagesOnAModuleCountsOnlyTheAliasInACallsArgumentNotABareNameAfterIt() {
+        assertEquals(1, usagesIn("def f do\n  IO.inspect(alias MyApp.Repo)\n\n  Repo\nend"))
+    }
+
     /** A `quote` with `bind_quoted:` unquotes nothing, so the `alias` it holds is code it returns. */
     fun testFindUsagesOnAModuleDoesNotCountABareNameAfterABindQuotedQuoteOfItsAlias() {
         assertEquals(
