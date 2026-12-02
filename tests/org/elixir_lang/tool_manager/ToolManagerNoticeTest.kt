@@ -68,7 +68,7 @@ class ToolManagerNoticeTest : HeavyTestCase() {
         // A scan that finds nothing publishes no analysis, so the widget looks again only on a later change, such as a module.
         val another = tempDir.createVirtualDir()
         PsiTestUtil.addContentRoot(elixirModule("other"), another)
-        SdkFixtures.waitUntil("mise is asked about the new module") { synchronized(mise.asked) { another.toNioPath() in mise.asked } }
+        SdkFixtures.waitUntil("mise is asked about the new module") { another.toNioPath() in mise.asked }
         // Past the widget's notice debounce, so a second notice would have been shown.
         dispatchForAWhile(millis = 2_000)
 

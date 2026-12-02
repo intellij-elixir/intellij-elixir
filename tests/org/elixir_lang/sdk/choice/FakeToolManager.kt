@@ -45,14 +45,14 @@ internal class FakeToolManager(
     var installed: Boolean = true
 
     override val executable: String get() = if (installed) FOUND else MISSING
-    val asked: MutableList<Path> = mutableListOf()
+    val asked: MutableList<Path> = Collections.synchronizedList(mutableListOf())
     private val badThreads = mutableListOf<String>()
 
     override fun resolveVersions(contentRoot: Path): ToolManagerResult? {
         if (EDT.isCurrentThreadEdt() || ApplicationManager.getApplication().holdsReadLock()) {
             synchronized(badThreads) { badThreads.add(Thread.currentThread().name) }
         }
-        synchronized(asked) { asked.add(contentRoot) }
+        asked.add(contentRoot)
         return answer(contentRoot)
     }
 

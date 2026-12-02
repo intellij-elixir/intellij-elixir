@@ -157,14 +157,14 @@ class ToolManagerConfigurableTest : HeavyTestCase() {
             chooseAAndApply()
 
             assertEquals(listOf(true, a.name, false), toolManagerState(project).choice())
-            assertEquals(emptyList<Path>(), synchronized(a.asked) { a.asked.toList() })
+            assertEquals(emptyList<Path>(), a.asked.toList())
         }
     }
 
     fun testTrustingAfterAnUntrustedApplyRunsTheChosenToolManager() {
         untrusted(project) { chooseAAndApply() }
 
-        SdkFixtures.waitUntil("A is asked once the project is trusted") { synchronized(a.asked) { a.asked.isNotEmpty() } }
+        SdkFixtures.waitUntil("A is asked once the project is trusted") { a.asked.isNotEmpty() }
     }
 
     /** Chooses A on the page and applies it, then waits for the scan that the choice starts. */
