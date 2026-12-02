@@ -99,17 +99,16 @@ object QuoteMacro {
         return accumulatorKeepProcessing
     }
 
-    /**
-     * The value of [quote]'s option [key], in its first final argument: `opts` of `quote(opts, do: x)`, otherwise the
-     * list beside its `do`.
-     */
+    /** The value of [quote]'s option [key] in its [options]. */
     @JvmStatic
     @RequiresReadLock
-    fun option(quote: Call, key: String): PsiElement? =
-        quote.finalArguments()
-            ?.firstOrNull()
-            ?.keywordList()
-            ?.keywordValue(key)
+    fun option(quote: Call, key: String): PsiElement? = options(quote)?.keywordValue(key)
+
+    /**
+     * [quote]'s options, in its first final argument: `opts` of `quote(opts, do: x)`, otherwise the list beside its `do`.
+     */
+    @RequiresReadLock
+    fun options(quote: Call): QuotableKeywordList? = quote.finalArguments()?.firstOrNull()?.keywordList()
 
     @JvmStatic
     fun `is`(call: Call): Boolean = `is`(SyntacticCall.of(call))

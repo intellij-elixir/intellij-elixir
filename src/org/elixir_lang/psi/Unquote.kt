@@ -138,6 +138,19 @@ object Unquote {
     private fun argumentUnquotedBy(quote: Call, call: Call): PsiElement? =
             unquotedArgument(call, quoted = true)?.takeIf { isUnquotedIn(quote, it) }
 
+    /**
+     * What [quote] runs where it is written, in the order it runs it: the value of each of its options, then each of its
+     * [unquotedArguments].
+     */
+    @RequiresReadLock
+    fun runWhereWritten(quote: Call): Sequence<PsiElement> {
+        val body = quote.body()
+
+        return QuoteMacro.options(quote)?.quotableKeywordPairList().orEmpty().asSequence()
+                .map { it.keywordValue }
+                .filterNot { it === body } + unquotedArguments(quote)
+    }
+
     /** [part] and the children of [element], and theirs, that don't hold it, in the order they are written. */
     private fun around(element: PsiElement, part: PsiElement): Sequence<PsiElement> =
             element.children.asSequence().flatMap { child ->
