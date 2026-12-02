@@ -150,12 +150,15 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
         // which LocalFileSystem normalises internally.
         // The trusted-configs and tool directories may not exist until mise first writes to them, so the directory
         // holding each is watched too, and each is loaded when it appears.
+        val contentRootStrings = contentRoots.mapTo(linkedSetOf()) { FileUtil.toSystemIndependentName(it.toString()) }
         val loadedWhenCreated: Set<String> = installWatches.mapTo(linkedSetOf()) { it.toolDir } +
             listOfNotNull(trustedConfigsDirString.takeIf { it.isNotEmpty() })
-        val watchPaths: Set<String> = exactPaths +
-                contentRoots.map { FileUtil.toSystemIndependentName(it.toString()) } +
-                loadedWhenCreated.map { it.substringBeforeLast('/') } +
-                loadedWhenCreated
+        val watchPaths: Set<String> = buildSet {
+            addAll(exactPaths)
+            addAll(contentRootStrings)
+            loadedWhenCreated.mapTo(this) { it.substringBeforeLast('/') }
+            addAll(loadedWhenCreated)
+        }
         val watchRequests: MutableSet<LocalFileSystem.WatchRequest> = ConcurrentHashMap.newKeySet()
         val lfs = LocalFileSystem.getInstance()
         watchPaths(lfs, watchPaths, watchRequests)
@@ -170,9 +173,6 @@ object MiseRefreshTrigger : ToolManagerRefreshTrigger {
 
         // An install already running, or one interrupted, has created its directory before this trigger could see it.
         for (path in pendingPaths) if (Files.isDirectory(Path.of(path))) poll.startOnce(path)
-
-        // Normalise content root strings to forward slashes to match the paths VFS events report.
-        val contentRootStrings: Set<String> = contentRoots.map { FileUtil.toSystemIndependentName(it.toString()) }.toSet()
 
         // --- 5. Subscribe BulkFileListener for VFS change events ---
         ApplicationManager.getApplication().messageBus
