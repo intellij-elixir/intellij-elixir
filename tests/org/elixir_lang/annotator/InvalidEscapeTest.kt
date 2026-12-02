@@ -1,6 +1,5 @@
 package org.elixir_lang.annotator
 
-import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.TokenType
@@ -15,8 +14,6 @@ import org.elixir_lang.language_level.elixir
  * `Code.eval_string/1`, since the sigil macros unescape.
  */
 class InvalidEscapeTest : LightTestCase() {
-    private var files = 0
-
     override fun tearDown() {
         try {
             ElixirLanguageLevelResolver.overrideLanguageLevel(project, null)
@@ -133,7 +130,7 @@ class InvalidEscapeTest : LightTestCase() {
 
     fun testCharacterLiteral() {
         for (languageLevel in listOf(elixir("1.11.0"), elixir("1.20.0"))) {
-            assertFalse("?\\x{33h} on $languageLevel", errors(languageLevel, "?\\x{33h}").isEmpty())
+            assertFalse("?\\x{33h} on $languageLevel", myFixture.highlightedErrors(languageLevel, "?\\x{33h}").isEmpty())
         }
     }
 
@@ -156,17 +153,8 @@ class InvalidEscapeTest : LightTestCase() {
         )
     }
 
-    private fun errors(languageLevel: ElixirLanguageLevel, source: String): List<Pair<String, String?>> {
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
-        myFixture.configureByText("escape_${files++}.ex", source)
-
-        return myFixture
-            .doHighlighting(HighlightSeverity.ERROR)
-            .map { source.substring(it.startOffset, it.endOffset) to it.description }
-    }
-
     private fun assertEscapeError(languageLevel: ElixirLanguageLevel, source: String, text: String, message: String) {
-        assertEquals("errors in $source on $languageLevel", listOf(text to message), errors(languageLevel, source))
+        assertEquals("errors in $source on $languageLevel", listOf(text to message), myFixture.highlightedErrors(languageLevel, source))
         assertNull("parser error in $source", PsiTreeUtil.findChildOfType(myFixture.file, PsiErrorElement::class.java))
         assertEquals(
             "bad characters in $source",
@@ -179,7 +167,7 @@ class InvalidEscapeTest : LightTestCase() {
         assertEquals(
             "errors in $source on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source)
         )
     }
 

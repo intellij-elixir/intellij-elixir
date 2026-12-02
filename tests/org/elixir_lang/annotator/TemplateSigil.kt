@@ -1,7 +1,6 @@
 package org.elixir_lang.annotator
 
 import com.intellij.injected.editor.DocumentWindow
-import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ReadAction
@@ -14,7 +13,6 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import junit.framework.TestCase.fail
-import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -52,9 +50,7 @@ internal fun assertTemplateErrors(
             }
         }
 
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
-        fixture.configureByText(ElixirFileType.INSTANCE, source)
-        val errors = errors(fixture, source)
+        val errors = fixture.highlightedErrors(languageLevel, source)
 
         if (errors != expected.toList()) {
             val word = expected.first().first
@@ -73,7 +69,7 @@ internal fun assertTemplateErrors(
                 "errors in ${escaped(source)} on $languageLevel: expected ${expected.toList()} but was $errors; " +
                     "injected at ${escaped(word)}: ${injected?.node?.elementType} " +
                     "in ${injected?.containingFile?.viewProvider?.baseLanguage?.id}; $root; " +
-                    "highlighting again: ${errors(fixture, source)}"
+                    "highlighting again: ${fixture.highlightedErrors()}"
             )
         }
     } finally {
@@ -115,11 +111,6 @@ internal fun escaped(source: String): String =
     source.codePoints().toArray().joinToString("") {
         if (it in 0x20..0x7E) it.toChar().toString() else "\\u{%X}".format(it)
     }
-
-private fun errors(fixture: CodeInsightTestFixture, source: String): List<Pair<String, String?>> =
-    fixture
-        .doHighlighting(HighlightSeverity.ERROR)
-        .map { source.substring(it.startOffset, it.endOffset) to it.description }
 
 private val HIGHLIGHT_UPDATE_CATEGORIES = listOf(
     "#com.intellij.codeInsight.daemon.impl.HighlightInfoUpdaterImpl",

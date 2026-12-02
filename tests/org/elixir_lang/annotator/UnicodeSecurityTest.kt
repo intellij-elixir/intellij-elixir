@@ -11,10 +11,10 @@ import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.junit.LightTestCase
-import org.elixir_lang.psi.SigilLine
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
+import org.elixir_lang.psi.SigilLine
 import org.elixir_lang.settings.ElixirExperimentalSettings
 
 /**
@@ -483,20 +483,11 @@ class UnicodeSecurityTest : LightTestCase() {
     private fun inString(prefix: String, hex: String): String =
         "$prefix in string: \\u$hex. If you want to use such character, use it in its escaped \\u$hex form instead"
 
-    private fun errors(languageLevel: ElixirLanguageLevel, source: String): List<Pair<String, String?>> {
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
-        return myFixture
-            .doHighlighting(HighlightSeverity.ERROR)
-            .map { source.substring(it.startOffset, it.endOffset) to it.description }
-    }
-
     private fun assertNoErrors(languageLevel: ElixirLanguageLevel, source: String) {
         assertEquals(
             "errors in ${escaped(source)} on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source)
         )
     }
 
@@ -505,6 +496,6 @@ class UnicodeSecurityTest : LightTestCase() {
         source: String,
         vararg expected: Pair<String, String>
     ) {
-        assertEquals("errors in ${escaped(source)} on $languageLevel", expected.toList(), errors(languageLevel, source))
+        assertEquals("errors in ${escaped(source)} on $languageLevel", expected.toList(), myFixture.highlightedErrors(languageLevel, source))
     }
 }

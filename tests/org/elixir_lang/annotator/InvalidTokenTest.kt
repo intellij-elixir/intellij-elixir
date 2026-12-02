@@ -457,8 +457,8 @@ class InvalidTokenTest : LightTestCase() {
 
     fun testKeywordAfterANumberFrom1_12() {
         assertNoErrors(elixir("1.11.0"), "1and 2")
-        assertErrors(elixir("1.12.0"), "1and 2", "1and" to afterNumber1_12("a", "1"))
-        assertErrors(elixir("1.20.0"), "1and 2", "1and" to afterNumber("a", "1"))
+        assertHasError(elixir("1.12.0"), "1and 2", "1and" to afterNumber1_12("a", "1"))
+        assertHasError(elixir("1.20.0"), "1and 2", "1and" to afterNumber("a", "1"))
     }
 
     fun testValidNumbers() {
@@ -607,20 +607,11 @@ class InvalidTokenTest : LightTestCase() {
     private fun unexpectedToken(character: String, column: Int, codePoint: String): String =
         "unexpected token: \"$character\" (column $column, code point U+$codePoint)"
 
-    private fun errors(languageLevel: ElixirLanguageLevel, source: String): List<Pair<String, String?>> {
-        ElixirLanguageLevelResolver.overrideLanguageLevel(project, languageLevel)
-        myFixture.configureByText(ElixirFileType.INSTANCE, source)
-
-        return myFixture
-            .doHighlighting(HighlightSeverity.ERROR)
-            .map { source.substring(it.startOffset, it.endOffset) to it.description }
-    }
-
     private fun assertNoErrors(languageLevel: ElixirLanguageLevel, source: String) {
         assertEquals(
             "errors in ${escaped(source)} on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source)
         )
     }
 
@@ -629,7 +620,7 @@ class InvalidTokenTest : LightTestCase() {
         assertEquals(
             "errors in ${escaped(source)} on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            errors(languageLevel, source)
+            myFixture.highlightedErrors(languageLevel, source)
                 .filter { (_, description) -> INVALID_TOKEN_MESSAGE.containsMatchIn(description.orEmpty()) }
         )
     }
@@ -639,12 +630,12 @@ class InvalidTokenTest : LightTestCase() {
         source: String,
         vararg expected: Pair<String, String>
     ) {
-        assertEquals("errors in ${escaped(source)} on $languageLevel", expected.toList(), errors(languageLevel, source))
+        assertEquals("errors in ${escaped(source)} on $languageLevel", expected.toList(), myFixture.highlightedErrors(languageLevel, source))
     }
 
     /** For source the parser already reports an error in, at a place Elixir does not name. */
     private fun assertHasError(languageLevel: ElixirLanguageLevel, source: String, expected: Pair<String, String>) {
-        val errors = errors(languageLevel, source)
+        val errors = myFixture.highlightedErrors(languageLevel, source)
 
         assertEquals(
             "$expected among the errors in ${escaped(source)} on $languageLevel: $errors",
