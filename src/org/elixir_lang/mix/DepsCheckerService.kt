@@ -45,6 +45,8 @@ internal sealed interface DepsCheckResult {
     data class Error(val rootName: String, val message: String) : DepsCheckResult
 }
 
+internal fun mixDepsCheckOn(): Boolean = ElixirExperimentalSettings.instance.state.enableMixDepsCheck
+
 @Service(Service.Level.PROJECT)
 class DepsCheckerService(private val project: Project, private val cs: CoroutineScope) {
     private val checkMutex = Mutex()
@@ -121,7 +123,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
             VirtualFileManager.VFS_CHANGES,
             object : BulkFileListener {
                 override fun after(events: List<VFileEvent>) {
-                    if (!depsCheckEnabled()) return
+                    if (!mixDepsCheckOn()) return
                     val affectedRoots = MixEventClassifier.findAffectedMixRoots(project, events)
                     if (affectedRoots.isNotEmpty()) {
                         pendingRoots.getAndUpdate { it + affectedRoots }
@@ -133,21 +135,21 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
 
         connection.subscribe(ProjectJdkTable.JDK_TABLE_TOPIC, object : ProjectJdkTable.Listener {
             override fun jdkAdded(jdk: Sdk) {
-                if (!depsCheckEnabled()) return
+                if (!mixDepsCheckOn()) return
                 if (jdk.isElixirOrErlangSdk()) {
                     scheduleTopologyAwareCheck("sdk added")
                 }
             }
 
             override fun jdkRemoved(jdk: Sdk) {
-                if (!depsCheckEnabled()) return
+                if (!mixDepsCheckOn()) return
                 if (jdk.isElixirOrErlangSdk()) {
                     scheduleTopologyAwareCheck("sdk removed")
                 }
             }
 
             override fun jdkNameChanged(jdk: Sdk, previousName: String) {
-                if (!depsCheckEnabled()) return
+                if (!mixDepsCheckOn()) return
                 if (jdk.isElixirOrErlangSdk()) {
                     scheduleTopologyAwareCheck("sdk renamed")
                 }
@@ -201,10 +203,6 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
         checkFlow.tryEmit(DebouncedCheck(reason, checkGeneration.get()))
     }
 
-    /** Whether the experimental Mix deps check feature is enabled in settings. */
-    private fun depsCheckEnabled(): Boolean =
-        ElixirExperimentalSettings.instance.state.enableMixDepsCheck
-
     /**
      * Finds roots affected by SDK/root topology changes and schedules a targeted re-check.
      *
@@ -212,7 +210,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
      * last-known snapshot, adding only the changed roots to [pendingRoots].
      */
     private fun scheduleTopologyAwareCheck(reason: String) {
-        if (!depsCheckEnabled()) return
+        if (!mixDepsCheckOn()) return
         cs.launch(Dispatchers.Default) {
             if (project.isDisposed) return@launch
 
@@ -249,7 +247,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
      * going through the debounced flow.
      */
     internal suspend fun runCheck(reason: String) {
-        if (!depsCheckEnabled()) {
+        if (!mixDepsCheckOn()) {
             LOG.debug("DepsCheckerService: Mix deps check disabled in settings")
             return
         }
