@@ -32,6 +32,7 @@ import org.elixir_lang.model.psi.ElixirUsageQueries
 import org.elixir_lang.model.psi.RenameClosure
 import org.elixir_lang.model.psi.callback.CallbackImplementation
 import org.elixir_lang.model.psi.declarationRefusal
+import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
 import org.elixir_lang.navigation.DeclarationHead
 import org.elixir_lang.psi.CallDefinitionClause
@@ -340,7 +341,7 @@ class FunctionSymbol(
                 ?: return null
             val moduleName =
                 if (Implementation.`is`(keyed)) {
-                    Implementation.protocolName(keyed)
+                    protocolKey(keyed)
                 } else {
                     val syntactic = SyntacticCall.of(keyed)
 
@@ -353,6 +354,17 @@ class FunctionSymbol(
 
             return moduleName?.let { Owner(it, injected = keyed != modular) }
         }
+
+        /**
+         * The protocol [defimpl]'s functions key to: the one [Implementation.protocols] gives, as its own functions key,
+         * else the protocol as written, where nothing [defimpl] defines implements a protocol function, so
+         * [helperImplementation] keeps each to [defimpl].
+         */
+        @RequiresReadLock
+        private fun protocolKey(defimpl: Call): String? =
+            Implementation.protocols(defimpl).firstNotNullOfOrNull { protocol ->
+                ModuleReference.declaration(protocol)?.let { owner(it)?.moduleName }
+            } ?: Implementation.protocolName(defimpl)
 
         /**
          * Build the [FunctionSymbol] symbol(s) for a `def`/`defp`/`defmacro`/`defmacrop` clause in a regular

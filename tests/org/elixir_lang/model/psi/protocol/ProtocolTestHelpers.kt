@@ -1,5 +1,8 @@
 package org.elixir_lang.model.psi.protocol
 
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.project.Project
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import org.elixir_lang.code_insight.FileLine
 import org.elixir_lang.code_insight.lineAt
@@ -9,6 +12,12 @@ internal val FileLine.location: String get() = "$file:$number"
 
 /** The line [this] starts on, as `file:line`. */
 internal fun PsiElement.location(): String = lineAt(containingFile, textOffset).location
+
+/** The line the caret is on in [this]'s selected editor, as `file:line`. */
+internal fun Project.caretLocation(): String =
+    FileEditorManager.getInstance(this).selectedTextEditor!!.let { editor ->
+        lineAt(PsiDocumentManager.getInstance(this).getPsiFile(editor.document)!!, editor.caretModel.offset).location
+    }
 
 /** `X.P`, a protocol nested in `X`. */
 internal const val ALIASED_PROTOCOL = "defmodule X do\n  defprotocol P do\n    def p(x)\n  end\nend\n"

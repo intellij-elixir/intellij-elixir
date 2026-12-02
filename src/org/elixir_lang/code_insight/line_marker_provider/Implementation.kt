@@ -47,13 +47,7 @@ class Implementation : LineMarkerProvider {
         if (Implementation.`is`(call)) {
             val anchor = markerAnchor(call) ?: return null
             val targets: NotNullLazyValue<Collection<PsiElement>> = NotNullLazyValue.createValue {
-                val protocols = mutableListOf<PsiElement>()
-
-                Implementation.processProtocols(call) { protocol ->
-                    protocols.add(protocol)
-                }
-
-                protocols
+                Implementation.protocols(call)
             }
 
             ProtocolsGutterIconBuilder()

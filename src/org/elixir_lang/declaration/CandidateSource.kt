@@ -18,6 +18,7 @@ import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.expander.WrittenHead
 import org.elixir_lang.model.psi.atom.mfaReferenceDecision
+import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
@@ -36,7 +37,6 @@ import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.qualifier
 import org.elixir_lang.psi.stub.index.ImplementedProtocolName
-import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 
@@ -136,8 +136,7 @@ interface CandidateSource {
     fun protocols(defimpl: Call, consumer: Processor<in PsiElement>): Boolean {
         val written = Implementation.protocolModuleName(defimpl) ?: return true
 
-        return ModuleResolver.resolvePreferred(defimpl, written, false)
-            .all { !it.isValidResult || consumer.process(it.element) }
+        return ModuleReference.declarations(defimpl, written).all { !it.isValidResult || consumer.process(it.element) }
     }
 }
 

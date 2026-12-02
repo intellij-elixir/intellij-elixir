@@ -24,6 +24,7 @@ import org.elixir_lang.mix.defaultBuildEnv
 import org.elixir_lang.mix.sync.isConsolidatedLibraryName
 import org.elixir_lang.navigation.isDecompiled
 import org.elixir_lang.psi.Alias
+import org.elixir_lang.psi.Modular
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Require
@@ -34,6 +35,7 @@ import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
 import org.elixir_lang.psi.scope.module.MultiResolve
 import org.elixir_lang.psi.stub.index.ModularName
+import org.elixir_lang.reference.Resolver
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 
 
@@ -45,13 +47,8 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
     ): Array<ResolveResult> {
         ApplicationManager.getApplication().assertReadAccessAllowed()
 
-        return resolveWritten(module.element, incompleteCode)
+        return expand(resolvePreferred(module.element, writtenName(module.element), incompleteCode)).toTypedArray()
     }
-
-    /** The modules [alias] names as written, through [writtenName]. */
-    @RequiresReadLock
-    fun resolveWritten(alias: QualifiableAlias, incompleteCode: Boolean): Array<ResolveResult> =
-        resolve(alias, writtenName(alias), incompleteCode)
 
     /**
      * The module [alias] names as written: a name rooted at `Elixir` is the module it says ([moduleName]'s `absolute`), which
@@ -60,11 +57,6 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
     @RequiresReadLock
     fun writtenName(alias: QualifiableAlias): ModuleName =
         moduleName(alias)?.takeIf { it.absolute } ?: ModuleName(alias.fullyQualifiedName(), absolute = false)
-
-    /** The modules [module] names as seen from [element]: the aliases in scope apply to it unless it is absolute. */
-    @RequiresReadLock
-    fun resolve(element: PsiElement, module: ModuleName, incompleteCode: Boolean): Array<ResolveResult> =
-        expand(resolvePreferred(element, module, incompleteCode)).toTypedArray()
 
     /** [resolvePreferred] for [module], through the aliases in scope unless it is absolute. */
     @RequiresReadLock
@@ -106,8 +98,10 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
             .map { (_, resolveResults) -> resolveResults.first() }
 
     /**
-     * The modulars named [name], preferring valid ones, source over a compiled copy, then those under the caller's IDE
-     * module. The one place a name becomes modulars, whichever way the module was written.
+     * The modulars named [name], preferring valid ones, then, among the modules' declarations, source over a compiled
+     * copy, then those under the caller's IDE module. A result that is no module's declaration ([Modular.is]), as
+     * `require Count, as: C` gives `C` itself for `C`, is kept beside the declarations and displaces none of them. The
+     * one place a name becomes modulars, whichever way the module was written.
      *
      * @param name an index name verbatim: `Mod` for `Mod` and `:"Elixir.Mod"`, `:lists` for `:lists`.
      * @param inScope whether to look at the `alias`es in scope first.
@@ -118,8 +112,13 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
         name: String,
         incompleteCode: Boolean,
         inScope: Boolean,
-    ): List<VisitedElementSetResolveResult> =
-        org.elixir_lang.reference.Resolver.preferred(element, incompleteCode, resolveAll(element, name, incompleteCode, inScope))
+    ): List<VisitedElementSetResolveResult> {
+        val all = resolveAll(element, name, incompleteCode, inScope)
+        val candidates = if (incompleteCode) all else Resolver.preferIsValidResult(all)
+        val declarations = Resolver.preferred(element, incompleteCode, candidates.filter { Modular.`is`(it.element) }).toSet()
+
+        return candidates.filter { !Modular.`is`(it.element) || it in declarations }
+    }
 
     /**
      * The modulars named [name], an index name as [resolvePreferred] takes it, in [element]'s view, and those of them

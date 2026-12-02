@@ -3,12 +3,18 @@ package org.elixir_lang.model.psi.protocol
 import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ResolveState
 import com.intellij.psi.search.searches.DefinitionsScopedSearch
+import com.intellij.psi.search.searches.ReferencesSearch
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.code_insight.line_marker_provider.Implementation as ImplementationMarker
+import org.elixir_lang.code_insight.FileLine
+import org.elixir_lang.code_insight.destinationLine
+import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
@@ -105,6 +111,67 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
         assertFalse(ProtocolImplementation.implementedBy(member, source("def describe(shape), do: shape")))
     }
 
+    /** With the setting off, the gutter icon of `require Count, as: C; defimpl C` leads to the compiled `Count`. */
+    fun testImplementationGutterOfARequireAsAliasLeadsToTheCompiledProtocolWithTheSettingOff() =
+        assertEquals(listOf("Count"), protocolsOfARequireAsAlias())
+
+    fun testImplementationGutterOfARequireAsAliasLeadsToTheCompiledProtocolWithTheSettingOn() {
+        enableExpander(module, testRootDisposable)
+
+        assertEquals(listOf("Count"), protocolsOfARequireAsAlias())
+    }
+
+    /** Go To on `C` in `C.count`, with `require Count, as: C`, lands on the compiled `Count`. */
+    fun testGotoDeclarationOnARequireAsNameOfACompiledModuleWithTheSettingOff() =
+        assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(CALL_THROUGH_C))
+
+    fun testGotoDeclarationOnARequireAsNameOfACompiledModuleWithTheSettingOn() {
+        enableExpander(module, testRootDisposable)
+
+        assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(CALL_THROUGH_C))
+    }
+
+    /** The reference on `C` in `C.count`, with `require Count, as: C`, gives the compiled `Count` as well as the `as:` name. */
+    fun testTheReferenceOfARequireAsNameOfACompiledModuleGivesTheModule() {
+        configureThroughC(CALL_THROUGH_C)
+        val alias = PsiTreeUtil.getParentOfType(myFixture.file.findElementAt(myFixture.caretOffset), QualifiableAlias::class.java)!!
+        val resolved = (alias.reference as PsiPolyVariantReference).multiResolve(false)
+            .filter { it.isValidResult }
+            .map { (it.element as? BeamModule)?.name ?: it.element!!.text }
+
+        assertTrue("$resolved", resolved.containsAll(listOf("C", "Count")))
+    }
+
+    /** A search for references to the `as:` name `C` of a compiled `Count` finds the `C` in `C.count`. */
+    fun testTheReferencesOfARequireAsNameOfACompiledModuleIncludeItsUses() {
+        val file = configureThroughC(CALL_THROUGH_C)
+        val asName = PsiTreeUtil.findChildrenOfType(file, QualifiableAlias::class.java).first { it.text == "C" }
+
+        val found = ReferencesSearch.search(asName).findAll().map { it.element.textRange.startOffset }
+
+        assertTrue("$found", myFixture.caretOffset in found)
+    }
+
+    /** Go To on `@for` in `defimpl Shape, for: C`, with `require Count, as: C`, lands on the compiled `Count`. */
+    fun testGotoDeclarationOnForNamingARequireAsNameOfACompiledModuleWithTheSettingOff() =
+        assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(FOR_C))
+
+    fun testGotoDeclarationOnForNamingARequireAsNameOfACompiledModuleWithTheSettingOn() {
+        enableExpander(module, testRootDisposable)
+
+        assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(FOR_C))
+    }
+
+    /** Go To on `Count`, in source as well as compiled, lands on the source and leaves the `.beam` it passes over undecompiled. */
+    fun testGotoDeclarationOnAModuleInSourceAndCompiledLeavesTheBeamUndecompiledWithTheSettingOff() =
+        assertGotoDeclarationLeavesTheBeamUndecompiled()
+
+    fun testGotoDeclarationOnAModuleInSourceAndCompiledLeavesTheBeamUndecompiledWithTheSettingOn() {
+        enableExpander(module, testRootDisposable)
+
+        assertGotoDeclarationLeavesTheBeamUndecompiled()
+    }
+
     /** With "Run the expander" on, `alias Count, as: C; defimpl C` implements the compiled `Count`. */
     fun testGotoImplementationFromACompiledProtocolFindsAnImplementationOfItsAsAlias() {
         enableExpander(module, testRootDisposable)
@@ -140,6 +207,39 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
         return DefinitionsScopedSearch.search(count).findAll().map { it.location() }
     }
 
+    private fun assertGotoDeclarationLeavesTheBeamUndecompiled() {
+        myFixture.addFileToProject("count.ex", COUNT_PROTOCOL)
+        val beam = beamFile("Elixir.Count.beam")
+        assertNull("the `.beam` is decompiled before Go To", beam.cachedMirror)
+        myFixture.configureByText("use.ex", USE_COUNT.replace("Count.count", "<caret>Count.count"))
+
+        assertEquals(
+            listOf(FileLine("count.ex", 1, "defprotocol Count do")),
+            myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine() }
+        )
+        assertNull("Go To decompiled the `.beam`", beam.cachedMirror)
+    }
+
+    /** The lines Go To Declaration at the caret in [code], under `require Count, as: C`, lands on. */
+    private fun gotoDeclarationLines(code: String): List<FileLine> {
+        configureThroughC(code)
+
+        return myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine() }
+    }
+
+    /** [code], written in `defmodule M` under `require Count, as: C`, as the file in the editor. */
+    private fun configureThroughC(code: String): PsiFile =
+        myFixture.configureByText("through_c.ex", "defmodule M do\n  require Count, as: C\n\n$code\nend\n")
+
+    /** Where the `defimpl`'s gutter icon leads in `require Count, as: C; defimpl C`, by module name or text. */
+    private fun protocolsOfARequireAsAlias(): List<String> {
+        myFixture.configureByText("count_require.ex", COUNT_ALIAS.replace("alias Count", "require Count"))
+
+        return PsiTreeUtil.collectElements(myFixture.file) { it.firstChild == null && it.text == "defimpl" }
+            .flatMap { markerTargets(ImplementationMarker().getLineMarkerInfo(it)) }
+            .map { (it as? BeamModule)?.name ?: it.text }
+    }
+
     private fun markerTargets(info: com.intellij.codeInsight.daemon.LineMarkerInfo<*>?): List<PsiElement> =
         (info as? RelatedItemLineMarkerInfo<*>)?.createGotoRelatedItems()?.mapNotNull { it.element }.orEmpty()
 
@@ -164,6 +264,9 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     }
 
     private companion object {
+        val COUNT_LINE = FileLine("Elixir.Count.beam.decompiled.ex", 2, "defmodule Count do")
+        const val CALL_THROUGH_C = "  def f(x), do: <caret>C.count(x)"
+        const val FOR_C = "  defimpl Shape, for: C do\n    def describe(s), do: @f<caret>or\n  end"
         val IMPLEMENTERS = listOf("Size.List", "Size.Map", "Size.Tuple", "Size.BitString", "Size.Atom")
 
         const val SHAPE_IMPLS =
