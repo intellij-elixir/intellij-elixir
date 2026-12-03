@@ -370,9 +370,7 @@ internal fun content(parent: PsiElement, pieces: List<Piece>, languageLevel: Eli
  */
 private fun escapedByte(sequence: ElixirQuoteHexadecimalEscapeSequence): Int? {
     if (sequence.hexadecimalEscapePrefix.text != "\\x" || sequence.withoutTwoDigits) return null
-    val digits = sequence.openHexadecimalEscapeSequence?.text ?: return null
-
-    return digits.toInt(16).takeIf { it >= 0x80 }
+    return sequence.codePoint().takeIf { it >= 0x80 }
 }
 
 /** A `\x` or `\u` the lexer found no hex digits after, which Elixir's tokenizer rejects. */

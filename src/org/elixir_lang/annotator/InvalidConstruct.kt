@@ -319,26 +319,26 @@ internal class InvalidConstruct : Annotator, DumbAware {
             else -> return null
         }
 
-        val digits = PsiTreeUtil.collectElements(escape) { it.node.elementType == ElixirTypes.VALID_HEXADECIMAL_DIGITS }
-            .singleOrNull()
-            ?.text
-            ?: return null
-        val codePoint = digits.toLongOrNull(16) ?: return null
+        val codePoint = escape.codePoint().takeIf { it >= 0 } ?: return null
 
-        if (!isScalarValue(codePoint)) {
+        if (!isScalarValue(codePoint.toLong())) {
             val languageLevel = ElixirLanguageLevelResolver.languageLevelFor(escape)
 
             return escape.textRange to when {
                 !ESCAPE_ERRORS_NAME_THE_INVALID_CHARACTER.isSufficient(languageLevel) ->
                     "invalid or reserved Unicode code point $codePoint"
                 escape.withoutTwoDigits && HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS.isSufficient(languageLevel) -> INVALID_HEX_ESCAPE
-                else -> "invalid or reserved Unicode code point \\u{$digits}. Syntax error after: \\u"
+                else -> "invalid or reserved Unicode code point \\u{${escape.digits}}. Syntax error after: \\u"
             }
         }
 
         return null
     }
 }
+
+/** The escape's hex digits as written, which Elixir's message repeats. */
+private val ElixirQuoteHexadecimalEscapeSequence.digits: String?
+    get() = PsiTreeUtil.collectElements(this) { it.node.elementType == ElixirTypes.VALID_HEXADECIMAL_DIGITS }.singleOrNull()?.text
 
 private val UNESCAPING_SIGILS = setOf("s", "c", "w")
 

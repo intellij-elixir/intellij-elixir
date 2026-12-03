@@ -561,13 +561,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
         if (!escape.withoutTwoDigits) return null
         if (PsiTreeUtil.getParentOfType(escape, ElixirCharToken::class.java) != null) return null
 
-        val digits = PsiTreeUtil.collectElements(escape) { it.node.elementType == ElixirTypes.VALID_HEXADECIMAL_DIGITS }
-            .singleOrNull()
-            ?.text
-            ?: return null
-
-        val codePoint = digits.toLongOrNull(16) ?: return null
-        if (!isScalarValue(codePoint)) return null
+        if (!isScalarValue(escape.codePoint().toLong())) return null
 
         return if (HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS.isSufficient(languageLevel())) {
             Problem(escape.textRange, INVALID_HEX_ESCAPE)
