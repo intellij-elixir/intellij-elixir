@@ -89,7 +89,8 @@ async function main() {
   const minimumSupported = declaration.idea.minimumSupported;
   const base = baseline(declaration);
   const event = process.env.GITHUB_EVENT_NAME || '';
-  const pairs = isFullRun(event) ? beamAdditional(declaration) : pullRequestPairs(declaration);
+  const fullRun = isFullRun(event);
+  const pairs = fullRun ? beamAdditional(declaration) : pullRequestPairs(declaration);
   const reusable = reusableJobs();
 
   // Keyed by product code as well as version: a pointer names a different build per product.
@@ -122,12 +123,14 @@ async function main() {
   // names at roughly 24 characters, and `/` is illegal in an artifact name (hence `+` between Elixir and
   // OTP) though legal in a job name. It carries the declared version, not the build, so a pointer's
   // check keeps its name from one build to the next. The job name, which reuse matches on, adds the build
-  // for a pointer, so a pass on an older build does not stand for the one it names now.
+  // for a pointer, so a pass on an older build does not stand for the one it names now, and ` exhaustive`
+  // for a full run's leg, so a pull request's pass without the exhaustive classes does not stand for it.
   // `continue-on-error` on either axis makes the leg informational; shared-test.yml reads only the leg's.
   //
   // Each leg runs as two jobs, one per `-PtestPart` (buildSrc/src/main/kotlin/testing/TestPartition.kt): the heavy
   // part's label leads with `heavy ` for the same truncation reason. `baseline` says whether the leg runs the
-  // version-independent classes, which only the baseline pair's legs do.
+  // version-independent classes, which only the baseline pair's legs do. `exhaustive` says whether it runs the
+  // classes whose value is exhaustiveness over a case table, which only a full run's legs do.
   const buildSuffix = (version, build) => (isPointer(version) ? ` ${build}` : '');
   const PARTS = [
     { part: 'rest', prefix: '' },
@@ -147,10 +150,11 @@ async function main() {
           'java-version': idea.java,
           beam,
           baseline: beam === base,
+          exhaustive: fullRun,
           part,
           'run-expander': runExpander,
           label,
-          job: `test (${label}${buildSuffix(idea.version, build)})`,
+          job: `test (${label}${buildSuffix(idea.version, build)}${fullRun ? ' exhaustive' : ''})`,
           'continue-on-error': continueOnError,
         };
       })

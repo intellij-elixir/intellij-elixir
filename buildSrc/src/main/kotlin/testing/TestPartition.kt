@@ -1,7 +1,7 @@
 package testing
 
 import org.gradle.api.GradleException
-import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.testing.Test
 
 /**
@@ -37,6 +37,15 @@ object TestPartition {
     )
 
     /**
+     * Classes whose value is exhaustiveness over a case table, not a behaviour they pin: CI runs them only in a full
+     * run, never on a pull request or a push.
+     */
+    val EXHAUSTIVE: List<String> = listOf(
+        "org.elixir_lang.code_insight.completion.code_fragment.CodeFragmentOracleShard*Test",
+        "org.elixir_lang.injection.markdown.DocumentationMarkdownDifferentialShard*Test",
+    )
+
+    /**
      * Classes whose result cannot differ by the Elixir/OTP the leg runs: no quoter, no SDK in the project, no
      * environment read, and a language level that is a literal or the SDK-less fallback. CI runs them only on the
      * legs of the baseline pair. A class reading anything the leg provides does not belong here.
@@ -59,19 +68,24 @@ object TestPartition {
 }
 
 /**
- * Narrows the run to [part] (`-PtestPart=heavy|rest`), and leaves out [TestPartition.VERSION_INDEPENDENT] when
- * [versionIndependent] (`-PtestVersionIndependent`) is false. With neither set every class runs.
+ * Narrows the run to `-PtestPart=heavy|rest`, and leaves out [TestPartition.VERSION_INDEPENDENT] when
+ * `-PtestVersionIndependent` is false and [TestPartition.EXHAUSTIVE] when `-PtestExhaustive` is false. With none set
+ * every class runs.
  */
-fun Test.partition(part: Provider<String>, versionIndependent: Provider<String>) {
-    when (part.orNull?.let(TestPart::parse)) {
+fun Test.partition(properties: ProviderFactory) {
+    when (properties.gradleProperty("testPart").orNull?.let(TestPart::parse)) {
         TestPart.HEAVY -> TestPartition.HEAVY.forEach(filter::includeTestsMatching)
         TestPart.REST -> TestPartition.HEAVY.forEach(filter::excludeTestsMatching)
         null -> Unit
     }
 
-    val runVersionIndependent = versionIndependent.orNull?.let { value ->
-        value.toBooleanStrictOrNull() ?: throw GradleException("testVersionIndependent must be true or false, not '$value'")
-    } ?: true
-
-    if (!runVersionIndependent) TestPartition.VERSION_INDEPENDENT.forEach(filter::excludeTestsMatching)
+    if (!properties.flag("testVersionIndependent")) {
+        TestPartition.VERSION_INDEPENDENT.forEach(filter::excludeTestsMatching)
+    }
+    if (!properties.flag("testExhaustive")) TestPartition.EXHAUSTIVE.forEach(filter::excludeTestsMatching)
 }
+
+/** The Gradle property [name] as a boolean, true when it is not set. */
+private fun ProviderFactory.flag(name: String): Boolean = gradleProperty(name).orNull?.let {
+    it.toBooleanStrictOrNull() ?: throw GradleException("$name must be true or false, not '$it'")
+} ?: true
