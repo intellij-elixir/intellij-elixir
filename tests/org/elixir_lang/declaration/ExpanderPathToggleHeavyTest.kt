@@ -27,6 +27,7 @@ import org.elixir_lang.expander.edit
 import org.elixir_lang.junit.pendingBackgroundWrite
 import org.elixir_lang.model.psi.config.ConfigReads
 import org.elixir_lang.model.psi.config.ConfigSettings
+import org.elixir_lang.sdk.SdkFixtures.inADialog
 import org.elixir_lang.settings.ElixirExperimentalSettings
 import java.io.File
 import java.util.concurrent.Callable
@@ -143,6 +144,17 @@ class ExpanderPathToggleHeavyTest : ConfigHeavyTestCase() {
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
         assertEquals(count, PsiModificationTracker.getInstance(project).modificationCount)
+    }
+
+    fun testApplyingUnderADialogDropsPsiCaches() {
+        aliasKeyProject()
+        val count = PsiModificationTracker.getInstance(project).modificationCount
+
+        inADialog {
+            toggle(true, Through.PAGE)
+
+            assertTrue("dropped", PsiModificationTracker.getInstance(project).modificationCount != count)
+        }
     }
 
     fun testAToggleDropsPastABackgroundWriteAction() {
