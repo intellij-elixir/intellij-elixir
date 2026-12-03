@@ -3041,7 +3041,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     /** A raise's argument runs before it, and a `try` can catch the raise. */
     fun testADeclinedForWritingInTheArgumentOfACaughtRaiseMarksWhatItWrites() =
         assertFile(
-            "defmodule Callee do\n  def f(m) do\n    try do\n      :erlang.error(Module.put_attribute(m, :written, :p))\n    rescue\n      _ -> :ok\n    end\n  end\nend\ndefmodule M do\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "defmodule Callee do\n  def f(m) do\n    try do\n      :erlang.error(Module.put_attribute(m, :written, :p))\n    rescue\n      _ -> :ok\n    end\n  end\nend\n$GIVEN_TO_CALLEE_F",
             "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
             tables = true,
         )
@@ -3081,7 +3081,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     /** A raise's argument writing through a name it computes marks the whole module. */
     fun testADeclinedForWritingAComputedNameInTheArgumentOfACaughtRaiseMarksTheWholeModule() =
         assertFile(
-            "defmodule Callee do\n  def f(m) do\n    try do\n      :erlang.error(Module.put_attribute(m, String.to_atom(\"written\"), :p))\n    rescue\n      _ -> :ok\n    end\n  end\nend\ndefmodule M do\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "defmodule Callee do\n  def f(m) do\n    try do\n      :erlang.error(Module.put_attribute(m, String.to_atom(\"written\"), :p))\n    rescue\n      _ -> :ok\n    end\n  end\nend\n$GIVEN_TO_CALLEE_F",
             "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@other)` []",
             tables = true,
         )
@@ -3168,7 +3168,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     /** A read's default runs. */
     fun testADeclinedForWritingInTheDefaultOfAReadMarksWhatItWrites() =
         assertFile(
-            "defmodule Callee do\n  def f(m), do: Module.get_attribute(m, :other, Module.put_attribute(m, :written, :p))\nend\ndefmodule M do\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "defmodule Callee do\n  def f(m), do: Module.get_attribute(m, :other, Module.put_attribute(m, :written, :p))\nend\n$GIVEN_TO_CALLEE_F",
             "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
             tables = true,
         )
@@ -3176,7 +3176,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     /** A `super` given the module writes what the definition it calls writes. */
     fun testADeclinedForReachingASuperGivenTheModuleMarksWhatItCallsWrites() =
         assertFile(
-            "defmodule Callee do\n  def f(module), do: Module.put_attribute(module, :written, :p)\n  defoverridable f: 1\n  def f(module), do: super(module)\nend\ndefmodule M do\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "defmodule Callee do\n  def f(module), do: Module.put_attribute(module, :written, :p)\n  defoverridable f: 1\n  def f(module), do: super(module)\nend\n$GIVEN_TO_CALLEE_F",
             "top expanded\nmodule Elixir.Callee compiled [f (overridable 1)/1 defp, f/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
             tables = true,
         )
@@ -3184,7 +3184,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     /** A known divergence: a followed call's arguments aren't read, so Elixir's `:p` is read as `:w`. */
     fun testADeclinedForMissesAWriteInAnArgumentOfAFollowedCall() =
         assertFile(
-            "defmodule Callee do\n  def id(x, _m), do: x\n  def f(m), do: id(Module.put_attribute(m, :written, :p), m)\nend\ndefmodule M do\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "defmodule Callee do\n  def id(x, _m), do: x\n  def f(m), do: id(Module.put_attribute(m, :written, :p), m)\nend\n$GIVEN_TO_CALLEE_F",
             "top expanded\nmodule Elixir.Callee compiled [f/1 def, id/2 def]\nmodule Elixir.M compiled [o/0 def, w/0 def]",
             tables = true,
         )
@@ -3209,7 +3209,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         )
 
         assertFile(
-            "defmodule M do\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            GIVEN_TO_CALLEE_F,
             "top expanded\nmodule Elixir.M compiled [o/0 def, w/0 def]",
             tables = true,
             run = RunInputs(
@@ -4461,6 +4461,12 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
         /** A `def` named by whether the table holds `g/0`: unnamed where that isn't known. */
         const val NAMED_BY_DEFINES_OF_G = "def unquote(if Module.defines?(__MODULE__, {:g, 0}), do: :y, else: :n)(), do: 1"
+
+        /**
+         * A module that gives itself to `Callee.f/1` in code the evaluator declines, then defines functions named by
+         * `@other` and `@written`.
+         */
+        const val GIVEN_TO_CALLEE_F = "defmodule M do\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend"
 
         /** Functions that decline after writing what their names say of the module they are given. */
         val CALLEE = """
