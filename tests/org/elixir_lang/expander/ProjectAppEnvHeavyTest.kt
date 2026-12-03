@@ -938,7 +938,7 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
         val root = project(
             "lib/g.ex" to """
                 |defmodule E do
-                |  _ = :gen.call(self(), :x, :y)
+                |  _ = :persistent_term.get(:x, nil)
                 |end
                 |
                 |defmodule G do

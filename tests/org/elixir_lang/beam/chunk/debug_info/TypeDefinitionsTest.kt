@@ -5,8 +5,10 @@ import com.ericsson.otp.erlang.OtpErlangBinary
 import com.intellij.psi.stubs.Stub
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.decompiler.ReservedTypeName
+import org.elixir_lang.expander.elixirString
 import org.elixir_lang.expander.failure
 import org.elixir_lang.expander.legBeam
+import org.elixir_lang.expander.quoterDirectory
 import org.elixir_lang.model.psi.type.TypeBuiltins
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.beam.psi.BeamFileImpl
@@ -46,7 +48,7 @@ class TypeDefinitionsTest : PlatformTestCase() {
      * debug info, so a protocol compiled here is consolidated instead.
      */
     fun testAConsolidatedProtocolsTypesAreRead() {
-        val compiled = Quoter.compile(CONSOLIDATED_PROBE, 120.seconds)
+        val compiled = Quoter.compile(consolidatedProbe(), 120.seconds)
         assertEquals("compile: ${compiled.failure}", OtpErlangAtom("ok"), compiled.status)
 
         val bytes = (compiled.messages.single() as OtpErlangBinary).binaryValue()
@@ -136,9 +138,8 @@ class TypeDefinitionsTest : PlatformTestCase() {
 
     private companion object {
         /** A protocol with a type of its own beside the default `t`, compiled to disk, consolidated, as its binary. */
-        val CONSOLIDATED_PROBE = """
-            dir = Path.join(System.tmp_dir!(), "consolidate_probe_" <> Integer.to_string(System.unique_integer([:positive])))
-            File.mkdir_p!(dir)
+        fun consolidatedProbe(): String = """
+            dir = ${elixirString(quoterDirectory("consolidate_probe"))}
             source = Path.join(dir, "probe.ex")
             File.write!(source, "defprotocol ConsolidateProbe do\n  @type extra :: integer()\n  def f(value)\nend\n")
             {:ok, _, _} = Kernel.ParallelCompiler.compile_to_path([source], dir)

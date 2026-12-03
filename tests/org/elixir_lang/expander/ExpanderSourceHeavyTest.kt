@@ -2873,7 +2873,10 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         val use = use(file, "hello()", "hello()")
 
         val found = WalkTestSupport.withLibrary(project, module, testRootDisposable, "elixir_prefixed_atom_module", library) {
-            read { ExpanderSource.candidates(use, false).map { "${name(it)} ${it.candidate.reach} ${it.uncertain}" } }
+            read {
+                ExpanderSource.candidates(use, false).filter { isUnder(it, library) }
+                    .map { "${name(it)} ${it.candidate.reach} ${it.uncertain}" }
+            }
         }
 
         assertEquals(listOf(":Elixir.foo.hello/0 INDEXED INDEX"), found)
@@ -2886,7 +2889,10 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         val use = use(file, "hello()", "hello()")
 
         val found = WalkTestSupport.withLibrary(project, module, testRootDisposable, "elixir_prefixed_atom_module", ebin) {
-            read { ExpanderSource.candidates(use, false).map { "${name(it)} ${it.candidate.reach} ${it.uncertain}" } }
+            read {
+                ExpanderSource.candidates(use, false).filter { isUnder(it, ebin) }
+                    .map { "${name(it)} ${it.candidate.reach} ${it.uncertain}" }
+            }
         }
 
         assertEquals(listOf(":Elixir.foo.hello/0 IMPORT STOP"), found)
@@ -3155,17 +3161,17 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         val file = file(
             """
             defmodule Callee do
-              defdelegate d(a), to: Target, as: :g
+              defdelegate delegated(a), to: Target, as: :g
             end
 
             defmodule User do
               1.f()
-              def go, do: d(1)
+              def go, do: delegated(1)
             end
             """
         )
 
-        assertEquals("Callee.d/1 INDEXED VALID via [] line 2 INDEX", candidates(file, "d(1)", "d(1)"))
+        assertEquals("Callee.delegated/1 INDEXED VALID via [] line 2 INDEX", candidates(file, "delegated(1)", "delegated(1)"))
     }
 
     /**
@@ -3661,6 +3667,16 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
     /** [found] as `<declaring module>.<name>/<arity>`. */
     private fun name(found: Found): String =
         "${found.declaringModuleName()}.${found.candidate.declaration.name}/${arity(found.candidate.declaration.arity)}"
+
+    /** Whether [found] is declared in a file under [root]. */
+    private fun isUnder(found: Found, root: File): Boolean {
+        val file = when (val declared = found.candidate.declaration.declared) {
+            is Declared.Source -> declared.origin.file
+            is Declared.Compiled -> declared.origin.file
+        }
+
+        return FileUtil.isAncestor(FileUtil.toSystemIndependentName(root.path), file.path, false)
+    }
 
     /** What [source] says each of [calls], each written once in [file], writes, as `name presentation mark` per name. */
     private fun writtenNames(file: PsiFile, calls: List<String>, source: CandidateSource = ExpanderSource): Map<String, List<String>> =

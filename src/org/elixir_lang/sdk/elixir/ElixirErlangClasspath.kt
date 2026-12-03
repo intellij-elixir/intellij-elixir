@@ -5,9 +5,7 @@ import com.intellij.openapi.projectRoots.SdkModificator
 import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.vfs.VirtualFile
-import org.elixir_lang.sdk.SdkEbinPaths
-import org.elixir_lang.sdk.Type.ebinPathChainVirtualFile
-import java.nio.file.Path
+import org.elixir_lang.sdk.Type.eachEbinRoot
 import java.nio.file.Paths
 
 object ElixirErlangClasspath {
@@ -80,15 +78,11 @@ object ElixirErlangClasspath {
                `erl.exe`
 
                For ASDF the path ends in erlang/VERSION/lib, in both cases, going to the parent directory will get the
-               right ebin paths from `eachEbinPath` */
+               right ebin paths from `eachEbinRoot` */
             if (path.endsWith("lib")) {
                 expandedInternalRootList = ArrayList()
                 val parentPath = Paths.get(path).parent.toString()
-                SdkEbinPaths.eachEbinPath(parentPath) { ebinPath: Path ->
-                    ebinPathChainVirtualFile(ebinPath) { virtualFile: VirtualFile? ->
-                        virtualFile?.let { expandedInternalRootList.add(it) }
-                    }
-                }
+                eachEbinRoot(parentPath) { expandedInternalRootList.add(it) }
             } else {
                 expandedInternalRootList = listOf(internalRoot)
             }

@@ -97,7 +97,7 @@ class WhereisHeavyTest : MixProjectHeavyTestCase() {
 
     /** Code the expander couldn't follow may have started the process. */
     fun testANameAfterADeclineTheWalkWentOnPastIsUnknown() {
-        val root = project("lib/a.ex" to reader(DEP, before = "  _ = :gen.call(self(), :x, :y)\n"))
+        val root = project("lib/a.ex" to reader(DEP, before = "  _ = :persistent_term.get(:x, nil)\n"))
         dependencyBuilt(root)
 
         assertEquals(UNKNOWN, defines(root, "lib/a.ex"))

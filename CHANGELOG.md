@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4926](https://github.com/intellij-elixir/intellij-elixir/pull/4926) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, code Elixir runs while it compiles can call an Erlang-compiled module, such as `:queue`, `:orddict` or a dependency's `yecc` parser, and the plugin now runs that module's functions from the abstract code its `.beam` keeps instead of stopping at the call, so the definitions the code goes on to generate are found.** Refs [#4865](https://github.com/intellij-elixir/intellij-elixir/issues/4865).
+
 - [#4924](https://github.com/intellij-elixir/intellij-elixir/pull/4924) [@sh41](https://github.com/sh41)
   - **A project uses one tool manager, chosen under Settings > Languages & Frameworks > Elixir > Tool Managers, or none, which is the default, and no tool manager runs in a project you have not trusted.** Refs [#4911](https://github.com/intellij-elixir/intellij-elixir/issues/4911).
 

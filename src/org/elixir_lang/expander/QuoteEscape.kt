@@ -253,6 +253,13 @@ internal inline fun <T, K> keystore(list: List<T>, element: T, keyOf: (T) -> K?)
     return if (index < 0) list + element else list.toMutableList().apply { set(index, element) }
 }
 
+/** `&Module.Function/Arity`, as `fun_to_quoted/1` gives it. */
+internal fun <O> EscapeBuilder<O>.funToQuoted(module: String, function: String, arity: Long): O {
+    val name = call(atom("."), listOf(atom(module), atom(function)))
+
+    return call(atom("&"), listOf(call(atom("/"), listOf(call(name, emptyList(), listOf("no_parens" to "true")), integer(arity.toBigInteger())))))
+}
+
 /** `lists:keystore/4`, as `elixir_quote`'s `keystore/3` calls it with a value that isn't `nil`. */
 internal fun <O> keystore(meta: Keywords<O>, key: String, value: O): Keywords<O> =
     keystore(meta, key to value) { it.first }
@@ -821,7 +828,7 @@ internal class QuoteEscape<I, O> private constructor(
             is Shape.Integer -> build.integer(shape.value)
             is Shape.Float -> build.float(shape.value)
             is Shape.Pid -> build.pid(shape.pid) ?: unread(null)
-            is Shape.ExternalFun -> funToQuoted(shape)
+            is Shape.ExternalFun -> build.funToQuoted(shape.module, shape.function, shape.arity)
             Shape.Unescapable -> throw Raise(ARGUMENT_ERROR)
             Shape.Verbatim -> inserted(input)
             is Shape.Unknown -> unread(shape.at)
@@ -988,14 +995,6 @@ internal class QuoteEscape<I, O> private constructor(
 
         // `lists:keydelete/3` of what isn't a proper list.
         return keydelete(meta ?: throw Raise(FUNCTION_CLAUSE_ERROR), "column", keyOf)
-    }
-
-    /** `fun_to_quoted/1`. */
-    private fun funToQuoted(shape: Shape.ExternalFun): O {
-        val name = build.call(build.atom("."), listOf(build.atom(shape.module), build.atom(shape.function)))
-        val call = build.call(name, emptyList(), listOf("no_parens" to "true"))
-
-        return build.call(build.atom("&"), listOf(build.call(build.atom("/"), listOf(call, build.integer(shape.arity.toBigInteger())))))
     }
 
     /** Whether [meta] meets a head's `is_list(Meta)` guard, which [ESCAPE_HEADS_NEED_LIST_META] adds. */

@@ -75,7 +75,7 @@ private fun guardClause(module: String, name: String, arity: Int, level: ElixirL
     REWRITTEN[Triple(module, name, arity)]?.takeIf { it.guardClause && it.removedBy?.isSufficient(level) == true }
 
 /** `elixir_rewrite:allowed_guard/2` on the Erlang/OTP [level] runs on, which an unknown OTP takes as the newest. */
-private fun isGuardFunction(nameArity: NameArity, level: ElixirLanguageLevel): Boolean =
+internal fun isGuardFunction(nameArity: NameArity, level: ElixirLanguageLevel): Boolean =
     nameArity in OTP_24_GUARD_BIFS || GUARD_BIFS_SINCE[nameArity]?.isSufficient(level) == true
 
 /** The guard functions Erlang/OTP added after 24. */

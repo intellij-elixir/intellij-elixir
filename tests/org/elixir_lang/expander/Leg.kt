@@ -14,9 +14,12 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
-/** The leg's Elixir, and its Erlang/OTP when the test JVM is told it: an empty or missing version leaves it unknown. */
-internal fun legLevel(): ElixirLanguageLevel =
-    ElixirLanguageLevel.of(LegManifest.environment("ELIXIR_VERSION"), System.getenv("ERLANG_VERSION"))
+/**
+ * The leg's Elixir, and its Erlang/OTP when the test JVM is told it: an empty or missing version leaves it unknown.
+ * [elixir] or [otp] stands in place of the leg's.
+ */
+internal fun legLevel(elixir: String? = null, otp: String? = null): ElixirLanguageLevel =
+    ElixirLanguageLevel.of(elixir ?: LegManifest.environment("ELIXIR_VERSION"), otp ?: System.getenv("ERLANG_VERSION"))
 
 /** `compile_env/4`'s read of [path] in [app] under [env], else [default], in the leg's argument order. */
 internal fun legCompileEnv(app: String, path: String, default: String, env: String = "__ENV__"): String =
@@ -90,7 +93,10 @@ internal fun appEbins(variable: String): List<File> = appEbins(File(LegManifest.
 internal fun appEbins(lib: File): List<File> = lib.listFiles { app -> app.isDirectory }.orEmpty().map { File(it, "ebin") }
 
 /** The `ebin` of the leg's OTP `stdlib`. */
-internal fun stdlibEbin(): File = appEbins("ERLANG_SDK_HOME").single { it.parentFile.name.startsWith("stdlib-") }
+internal fun stdlibEbin(): File = otpAppEbin("stdlib")
+
+/** The `ebin` of the leg's OTP [app]. */
+internal fun otpAppEbin(app: String): File = appEbins("ERLANG_SDK_HOME").single { it.parentFile.name.startsWith("$app-") }
 
 internal fun legBeam(module: String): File? = legEbins.map { File(it, "$module.beam") }.firstOrNull(File::isFile)
 

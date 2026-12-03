@@ -27,15 +27,13 @@ object Type {
         // Clear existing CLASSES roots to prevent duplicates when refreshing SDK
         sdkModificator.removeRoots(OrderRootType.CLASSES)
 
-        SdkEbinPaths.eachEbinPath(
-            homePath
-        ) { ebin: Path ->
-            ebinPathChainVirtualFile(ebin) { virtualFile: VirtualFile? ->
-                if (virtualFile != null) {
-                    sdkModificator.addRoot(virtualFile, OrderRootType.CLASSES)
-                }
-            }
-        }
+        eachEbinRoot(homePath) { root -> sdkModificator.addRoot(root, OrderRootType.CLASSES) }
+    }
+
+    /** Each `ebin` under [homePath], as [SdkEbinPaths.eachEbinPath] finds them, that the file system has. */
+    @JvmStatic
+    fun eachEbinRoot(homePath: String, root: (VirtualFile) -> Unit) {
+        SdkEbinPaths.eachEbinPath(homePath) { ebin -> ebinPathChainVirtualFile(ebin) { it?.let(root) } }
     }
 
     @JvmStatic

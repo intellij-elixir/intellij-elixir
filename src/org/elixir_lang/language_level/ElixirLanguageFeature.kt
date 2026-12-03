@@ -2975,6 +2975,14 @@ enum class ElixirLanguageFeature(
     FN_CLAUSE_ERROR_IS_FUNCTION_CLAUSE(sinceOtp = "25.0-rc1"),
 
     /**
+     * An Erlang record field read or update of a term not of its record raises `{badrecord, Term}`. Before it, it raises
+     * `{badrecord, Name}`, the record's name.
+     *
+     * `erlang/otp@1ee6eda07d` ("Provide more information for failed record operations"), first released in OTP 25.0-rc1.
+     */
+    BADRECORD_HOLDS_THE_TERM(sinceOtp = "25.0-rc1"),
+
+    /**
      * `lists:map/2`, `foldl/3`, `mapfoldl/3` and `all/2` check their fun before the list, and walk the list in a helper,
      * `map_1/2`, `foldl_1/3`, `mapfoldl_1/3` or `all_1/2`, so a bad list raises `function_clause` in the helper. Before
      * it, the fun was checked only at the list's end, and a bad fun or list raised wherever the walk met it.
@@ -3023,7 +3031,9 @@ enum class ElixirLanguageFeature(
      * `system_limit`.
      *
      * `erlang/otp@08334117c9` ("Lower size limit for integers to 4 Mbit"), first released in OTP 26.0.2. It was also
-     * released in OTP 24.3.4.13 and 25.3.2.3, which no single release bound admits.
+     * released in OTP 24.3.4.13 and 25.3.2.3, which no single release bound admits. The same releases read
+     * `list_to_integer/1,2` and `binary_to_integer/1,2` past a small integer's digits in Erlang, segment by segment:
+     * `erlang/otp@be186ec07d` and `166c920c63` (OTP-18659).
      */
     INTEGERS_UP_TO_4_MBIT(sinceOtp = "26.0.2"),
 
@@ -3073,6 +3083,29 @@ enum class ElixirLanguageFeature(
      * `erlang/otp@b4230bea4d` ("kernel/file: Add read_file/2"), first released in OTP 27.0-rc1.
      */
     READ_FILE_TAKES_OPTIONS(sinceOtp = "27.0-rc1"),
+
+    /**
+     * `re:compile/2` and `re:run/3` take the option `{newline, nul}`. Before it, they raise `badarg` on it.
+     *
+     * `erlang/otp@f326983e5b` ("Add support for option {newline, nul}"), first released in OTP 28.0-rc1.
+     */
+    RE_NEWLINE_NUL(sinceOtp = "28.0-rc1"),
+
+    /**
+     * `re:import/1` makes a compiled pattern of a `re_exported_pattern`, which `re:compile/2`'s `export` option gives.
+     * Before it, there is no `re:import/1`.
+     *
+     * `erlang/otp@efd5ef0c6c` ("erts: Add re:import/1 and export option to re:compile"), first released in OTP 28.1.
+     */
+    RE_IMPORTS_EXPORTED_PATTERNS(sinceOtp = "28.1"),
+
+    /**
+     * A map comprehension's template `Key => Value` runs its value before its key. Before it, it runs the key first.
+     *
+     * `erlang/otp@7a16eba992` ("compiler: Optimize map comprehensions to use maps:from_keys/2"), first released in OTP
+     * 29.0-rc1.
+     */
+    MC_TEMPLATE_VALUE_FIRST(sinceOtp = "29.0-rc1"),
 
     /**
      * `Path.Wildcard` reads a file's info, which `filelib:wildcard/2` reads at a `..` after a part with a wildcard.

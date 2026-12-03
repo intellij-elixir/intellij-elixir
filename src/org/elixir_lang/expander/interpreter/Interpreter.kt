@@ -865,7 +865,7 @@ internal class Evaluation(
         ProgressManager.checkCanceled()
         entered++
 
-        val clauses = definition.clauses ?: decline("${module.module}.$function/${args.size}'s clauses aren't known")
+        val clauses = definition.clauses ?: noClauses(module.module, function, args.size)
         // In an arm that may not run, a call over a value not known that repeats one running, from the same state, gives
         // what that one does, which isn't known and may be anything its body builds, or raises as it may.
         if (!run.mayNotRun || !anyHeld(args, visit = ::isUnknown)) {
@@ -2148,16 +2148,31 @@ internal class Evaluation(
         private val visited = HashSet<Pair<Triple<String, String, Int>, Set<Int>>>()
         private var writerUnread = false
 
-        /** Adds what [module]'s [function] of [arity], given the module at [positions], writes to [names]; `false` where it can't. */
-        fun of(module: String, function: String, arity: Int, positions: Set<Int>): Boolean {
+        /**
+         * Adds what [module]'s [function] of [arity], given the module at [positions], writes to [names]; `false` where it
+         * can't. [moduleClauses] gives the module's clauses, where the caller has them.
+         */
+        fun of(
+            module: String,
+            function: String,
+            arity: Int,
+            positions: Set<Int>,
+            moduleClauses: () -> ModuleClauses? = { run.clausesOf(module) },
+        ): Boolean {
             if (!visited.add(Triple(module, function, arity) to positions)) return true
-            if (module in Natives.CLAUSES_UNREAD) return false
 
-            val clauses = run.clausesOf(module) ?: return false
-            val definition = clauses.definitions[NameArity(function, arity)]?.clauses ?: return false
+            val clauses = moduleClauses()
+            val definition = clauses?.definitions[NameArity(function, arity)]
+
+            if (nativeWritesNothing(module, function, arity) { definition }) return true
+
+            val bodies = definition?.clauses
+
+            if (clauses == null || bodies == null) return false
+
             val frame = Frame(clauses)
 
-            return definition.all { clause ->
+            return bodies.all { clause ->
                 val held = HashSet<String>()
 
                 for (position in positions) clause.args.getOrNull(position)?.let { variables(it, held) }
@@ -2198,11 +2213,18 @@ internal class Evaluation(
             val local = !frame.source || frame.module.dispatches.of(expanded) is Dispatched.Local
 
             // From debug info `super` is also a default-argument clause's call of its full arity, and isn't followed.
-            if (name == "super" && frame.source || local && frame.module.definitions[NameArity(name, args.size)] != null) {
+            val callee = if (local) frame.module.definitions[NameArity(name, args.size)] else null
+            val follows = callee != null && !nativeWritesNothing(frame.module.module, name, args.size) { callee }
+
+            if (name == "super" && frame.source || follows) {
                 val positions = args.indices.filter { holds(args[it], frame, held) }.toSet()
                 val definition = if (name == "super") superOf(expanded, frame)?.name else name
 
-                return if (positions.isEmpty()) walkAll(args) else definition != null && of(frame.module.module, definition, args.size, positions)
+                return when {
+                    positions.isEmpty() -> walkAll(args)
+                    definition == null -> false
+                    else -> (!readsArguments(frame.module) || walkAll(args)) && of(frame.module.module, definition, args.size, positions)
+                }
             }
 
             return walkAll(args)
@@ -2234,6 +2256,17 @@ internal class Evaluation(
             return (frame.expanded(args[1]) as? ElixirAst.Literal.Atom)?.name
         }
 
+        /**
+         * Whether only a native answers [module]'s [function] of [arity], whose [definition] its clauses give, so it
+         * writes nothing it is given, unless it runs a function it is given.
+         */
+        private inline fun nativeWritesNothing(
+            module: String,
+            function: String,
+            arity: Int,
+            definition: () -> ModuleClauses.Definition? = { run.clausesOf(module)?.definitions[NameArity(function, arity)] },
+        ): Boolean = nativeOnly(module, definition) && !natives.runsAFunction(module, function, arity)
+
         private fun remote(module: String, function: String, args: List<ElixirAst>, frame: Frame, held: MutableSet<String>, listed: MutableMap<String, List<String>>): Boolean {
             // A raise's arguments run before it and a `try` can catch it, so what they write is written. A message that
             // can't be read, as one interpolating the module, doesn't end the reading.
@@ -2242,29 +2275,38 @@ internal class Evaluation(
                 return !writerUnread
             }
 
+            val walkArgs = { args.all { walk(it, frame, held, listed) } }
             val target = ModuleEffects.target(module, function, args.size, run.level)
 
             if (target != null) {
                 val written = frame.expanded(args[target])
 
-                if (written is ElixirAst.Literal.Atom && written.name != given) return args.all { walk(it, frame, held, listed) }
+                if (written is ElixirAst.Literal.Atom && written.name != given) return walkArgs()
 
                 if (!heldModule(written, frame, held) || !wrote(module, function, args, frame, listed)) {
                     writerUnread = true
                     return false
                 }
 
-                return args.all { walk(it, frame, held, listed) }
+                return walkArgs()
             }
 
-            if (natives.onlyReads(module, function, args.size)) return args.all { walk(it, frame, held, listed) }
-            // A native writes nothing of what it is given, unless it runs a function it is given.
-            if (module in Natives.CLAUSES_UNREAD && !natives.runsAFunction(module, function, args.size)) return args.all { walk(it, frame, held, listed) }
+            if (natives.onlyReads(module, function, args.size) || nativeWritesNothing(module, function, args.size)) return walkArgs()
 
             val positions = args.indices.filter { holds(args[it], frame, held) }.toSet()
 
-            return if (positions.isEmpty()) args.all { walk(it, frame, held, listed) } else of(module, function, args.size, positions)
+            if (positions.isEmpty()) return walkArgs()
+
+            val callee = run.clausesOf(module)
+
+            return (!readsArguments(callee) || walkArgs()) && of(module, function, args.size, positions) { callee }
         }
+
+        /**
+         * Whether a call followed into [callee]'s clauses also reads its own arguments: where the clauses are an Erlang
+         * module's. An Elixir callee's stay unread (#4509).
+         */
+        private fun readsArguments(callee: ModuleClauses?): Boolean = callee?.source == ModuleClauses.Source.ERL
 
         /**
          * Adds what `Module`'s writer [function] writes, its attribute named by a literal or by a variable [listed], as
@@ -2643,6 +2685,20 @@ internal class Evaluation(
     }
 
     /**
+     * Whether only a native answers [module]'s function whose [definition] its clauses give, or nothing does: a function
+     * of a [Natives.ROW_MODULES] module with no clauses, such as a BIF. [definition] is read only for those modules.
+     */
+    private inline fun nativeOnly(module: String, definition: () -> ModuleClauses.Definition?): Boolean =
+        module in Natives.ROW_MODULES && definition()?.clauses == null
+
+    /**
+     * Declines a call of [module]'s [function] of [arity], which has no clauses to run: in a [Natives.ROW_MODULES]
+     * module, as no native answers it.
+     */
+    private fun noClauses(module: String, function: String, arity: Int): Nothing =
+        decline(if (module in Natives.ROW_MODULES) "$module:$function/$arity isn't a native" else "$module.$function/$arity's clauses aren't known")
+
+    /**
      * [module]`.`[function]`(`[args]`)`, from its clauses: what Elixir runs where it isn't a native; from a [guard], as
      * one ([invoke]).
      */
@@ -2653,21 +2709,22 @@ internal class Evaluation(
         tail: Boolean,
         guard: Boolean,
     ): OtpErlangObject {
-        if (module in Natives.CLAUSES_UNREAD) decline("$module:$function/${args.size} isn't a native")
-
-        val clauses = run.clausesOf(module) ?: decline("no clauses of $module")
         val nameArity = NameArity(function, args.size)
-        val definition = clauses.definitions[nameArity]
+        val clauses = run.clausesOf(module)
+        val definition = clauses?.definitions[nameArity]
+
+        if (nativeOnly(module) { definition }) noClauses(module, function, args.size)
+        if (clauses == null) decline("no clauses of $module")
 
         when (definition?.kind) {
             DefinitionTable.Kind.DEF -> return invoke(clauses, definition, function, args, tail = tail, guard = guard)
-            DefinitionTable.Kind.DEFMACRO, DefinitionTable.Kind.DEFMACROP -> decline("calls the macro $module.$nameArity")
+            DefinitionTable.Kind.DEFMACRO, DefinitionTable.Kind.DEFMACROP -> decline("calls the macro $module.$function/${args.size}")
             DefinitionTable.Kind.DEFP, null -> {}
         }
 
         when (val exports = run.exports.of(module)) {
             is ModuleExports.Present ->
-                if (nameArity in exports.exported) decline("$module exports $nameArity, whose clauses aren't read")
+                if (nameArity in exports.exported) decline("$module exports $function/${args.size}, whose clauses aren't read")
             ModuleExports.Absent, ModuleExports.Unreadable -> decline("$module's exports aren't known")
         }
 
@@ -4283,7 +4340,7 @@ private val nesting = ThreadLocal.withInitial(::Nesting)
 private const val CALLERS = 0
 
 /** The arms that may not be taken, past which the next declines, as arms calling functions with arms double. */
-internal const val ARM_BUDGET = 4096
+internal const val ARM_BUDGET = 256
 
 /**
  * The combinations of what a call's or a clause's values may be that are tried ([Evaluation.overPossible],

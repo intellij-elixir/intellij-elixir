@@ -10,6 +10,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
+import org.elixir_lang.NameArity
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.ElixirLanguage
@@ -185,6 +186,21 @@ class ClauseCacheTest : PlatformTestCase() {
         assertEquals(ModuleClauses.BYTES_PER_NODE * (4 + 8), clauses(holder, a, "Elixir.B")!!.weight())
     }
 
+    /** A function whose clauses aren't known weighs its entry. */
+    fun testAnUnreadFunctionWeighsItsEntry() {
+        val clauses = ModuleClauses(
+            "m",
+            mapOf(NameArity("f", 0) to ModuleClauses.Definition(DefinitionTable.Kind.DEF, null)),
+            ModuleClauses.Source.DBGI,
+            ModuleClauses.Quotes(),
+            ModuleClauses.Dispatches(),
+            ModuleClauses.Places(),
+            null,
+        )
+
+        assertEquals(ModuleClauses.BYTES_PER_NODE, clauses.weight())
+    }
+
     /** A binary's bytes weigh too, once for each array, as a clause retains them. */
     fun testABinaryWeighsItsBytes() {
         val a = add("a.ex", "defmodule A do\nend\n")
@@ -255,8 +271,11 @@ class ClauseCacheTest : PlatformTestCase() {
     fun testWeighingARecordedValueIsCancelled() =
         assertWeighingCancelled("@codes G.big()\n  def codes, do: @codes")
 
-    /** A function of `erlang`, `lists` or `maps` that isn't one of the natives declines without their clauses read. */
-    fun testTheNativesErlangModulesAreNeverRead() {
+    /**
+     * A native of `erlang` answers without the module's clauses read, and a function of `lists` or `maps` no native
+     * answers asks for its module's clauses.
+     */
+    fun testOnlyAFunctionNoNativeAnswersAsksForItsModulesClauses() {
         val level = legLevel()
         val text = """
             defmodule B do
@@ -297,7 +316,7 @@ class ClauseCacheTest : PlatformTestCase() {
             clauses = ModuleClauses.Lookup { module -> null.also { asked += module } },
         )
 
-        assertEquals(emptyList<String>(), asked.filter { it in setOf("erlang", "lists", "maps") })
+        assertEquals(listOf("lists", "maps"), asked.filter { it in setOf("erlang", "lists", "maps") }.distinct())
     }
 
     /** Weighing `B`'s clauses, whose [body] calls `G.big`, a list that holds itself twice at every depth, is cancelled. */

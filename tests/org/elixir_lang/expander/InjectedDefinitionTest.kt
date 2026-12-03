@@ -339,6 +339,20 @@ class InjectedDefinitionTest : ExpanderSettingTestCase() {
         }
     }
 
+    /** A `def` an Erlang function builds as a tuple is placed in its `.beam`'s mirror, at that function. */
+    fun testADefinitionAnErlangFunctionBuildsIsPlacedInTheBeam() {
+        val beam = erlangBeam("placed_def", "-module(placed_def).\n-export([ast/0]).\n\nast() ->\n    {def, [], [{h, [], nil}, [{do, 1}]]}.\n")
+
+        withBeam("placed_def.beam", beam) {
+            add("b.ex", "defmodule A do\n  defmacro g, do: :placed_def.ast()\nend\n")
+
+            assertEquals(
+                "def h/0 placed_def.beam line 6 `def ast(), do: {:def, [], [{:h, [], nil}, [{:do, 1}]]}`",
+                injected(moduleOf("defmodule B do\n  require A\n  A.g()\nend\n", "Elixir.B").table),
+            )
+        }
+    }
+
     /**
      * A place record weighs a node for each entry, the nodes it holds counted once with the clauses that hold them: here
      * one entry, `def h`'s, which `g`'s `quote` escaped from `use U`'s output.
