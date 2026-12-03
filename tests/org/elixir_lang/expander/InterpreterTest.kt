@@ -18,6 +18,7 @@ import org.elixir_lang.SMALL_STACK
 import org.elixir_lang.expander.ExpansionResult.Ended
 import org.elixir_lang.expander.interpreter.UnknownBinary
 import org.elixir_lang.intellij_elixir.Quoter
+import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageFeature.BITSTRING_SIZE_EXPANDED_AS_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.CODE_COLUMN_STARTS_EVERY_LINE
 import org.elixir_lang.language_level.ElixirLanguageFeature.CODE_INDENTATION_STARTS_LATER_LINES
@@ -3724,13 +3725,19 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         val DECLINED_ON_WINDOWS: (Source, ElixirLanguageLevel) -> String? = { _, _ -> OPAQUE.takeIf { OS.CURRENT == OS.Windows } }
         val DECLINED: (Source, ElixirLanguageLevel) -> String? = { _, _ -> OPAQUE }
 
+        /** [DECLINED] on a leg before [feature]. */
+        fun declinedBefore(feature: ElixirLanguageFeature): (Source, ElixirLanguageLevel) -> String? =
+            { _, level -> OPAQUE.takeUnless { feature.isSufficient(level) } }
+
+        /** [DECLINED] on a leg from [feature]. */
+        fun declinedFrom(feature: ElixirLanguageFeature): (Source, ElixirLanguageLevel) -> String? =
+            { _, level -> OPAQUE.takeIf { feature.isSufficient(level) } }
+
         /** How an output renders a binary whose bytes the expander doesn't know. */
         val UNKNOWN_BINARY = OtpErlangAtom("#UnknownBinary")
 
         /** [DECLINED] where `IO.warn/2` takes an env or options naming a file, which say where the warning is; before, either raises. */
-        val DECLINED_ONCE_IO_WARN_IS_LOCATED: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeIf { IO_WARN_TAKES_AN_ENV_OR_OPTIONS.isSufficient(level) }
-        }
+        val DECLINED_ONCE_IO_WARN_IS_LOCATED = declinedFrom(IO_WARN_TAKES_AN_ENV_OR_OPTIONS)
 
         /**
          * [DECLINED] where `IO.warn/2` takes any `Macro.Env` map and makes its stacktrace before the message, which reads
@@ -3746,14 +3753,10 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         }
 
         /** [DECLINED] where `indentation:` starts the lines after the first. */
-        val DECLINED_WHERE_INDENTATION_STARTS_LATER_LINES: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeIf { CODE_INDENTATION_STARTS_LATER_LINES.isSufficient(level) }
-        }
+        val DECLINED_WHERE_INDENTATION_STARTS_LATER_LINES = declinedFrom(CODE_INDENTATION_STARTS_LATER_LINES)
 
         /** [DECLINED] where `...` before `-` is a unary operator, which the lowering doesn't lower, not a variable. */
-        val DECLINED_WHERE_ELLIPSIS_IS_UNARY: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeIf { ELLIPSIS_NULLARY_CALL.isSufficient(level) }
-        }
+        val DECLINED_WHERE_ELLIPSIS_IS_UNARY = declinedFrom(ELLIPSIS_NULLARY_CALL)
 
         /** From source the expander declines where [OPAQUE] says; `Dbgi` holds what Elixir compiled. */
         val DECLINED_FROM_SOURCE: (Source, ElixirLanguageLevel) -> String? = { source, _ ->
@@ -3791,30 +3794,22 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         """.trimIndent()
 
         /** The OTP 25 `lists` functions check their fun first, so below it an error is the VM's to say. */
-        val LISTS_ERROR_BELOW_OTP_25: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeUnless { LISTS_CHECK_THE_FUN_FIRST.isSufficient(level) }
-        }
+        val LISTS_ERROR_BELOW_OTP_25 = declinedBefore(LISTS_CHECK_THE_FUN_FIRST)
 
         /**
          * Before `lists:sort/1`'s stability fix, the order it gives elements that compare equal, and the clause it raises
          * in for an improper list, are its old split's.
          */
-        val SORT_BEFORE_ITS_STABILITY_FIX: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeUnless { LISTS_SORT_KEEPS_EQUAL_ORDER.isSufficient(level) }
-        }
+        val SORT_BEFORE_ITS_STABILITY_FIX = declinedBefore(LISTS_SORT_KEEPS_EQUAL_ORDER)
 
         /**
          * Below OTP 27, which of two keys `=:=` can't tell apart a map keeps depends on how the VM holds the map and on
          * what the compiler folded.
          */
-        val KEY_KEPT_BELOW_OTP_27: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeUnless { NEGATIVE_ZERO_IS_DISTINCT.isSufficient(level) }
-        }
+        val KEY_KEPT_BELOW_OTP_27 = declinedBefore(NEGATIVE_ZERO_IS_DISTINCT)
 
         /** Below OTP 25, a fun with no clause matching raises as the compiler inlined it. */
-        val FN_CLAUSE_BELOW_OTP_25: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeUnless { FN_CLAUSE_ERROR_IS_FUNCTION_CLAUSE.isSufficient(level) }
-        }
+        val FN_CLAUSE_BELOW_OTP_25 = declinedBefore(FN_CLAUSE_ERROR_IS_FUNCTION_CLAUSE)
 
         /** The test's `.beam`s are compiled in the quoter VM by the leg's Elixir, which holds no `Elixir.` prefix. */
         fun module(index: Int, token: String) = "$token.R$index"
@@ -4153,7 +4148,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   Macro.escape(y)
                 end
                 """,
-                pins = { _, level -> OPAQUE.takeUnless { MAP_UPDATE_RAISES_WHERE_DISCARDED.isSufficient(level) } },
+                pins = declinedBefore(MAP_UPDATE_RAISES_WHERE_DISCARDED),
             ),
             macro(
                 "form:struct",
@@ -5470,7 +5465,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro(
                 "form:field-keyerror",
                 FIELD_ON_NON_MAPS,
-                pins = { _, level -> OPAQUE.takeIf { KEY_ERROR_MESSAGE_INSPECTED_WITH_OPTIONS.isSufficient(level) } },
+                pins = declinedFrom(KEY_ERROR_MESSAGE_INSPECTED_WITH_OPTIONS),
                 legs = { FIELD_OF_NON_MAP_RAISES_BADKEY.isSufficient(it) && !FIELD_OF_NON_MAP_RAISES_BADMAP.isSufficient(it) },
             ),
             macro("form:field-badmap", FIELD_ON_NON_MAPS, legs = FIELD_OF_NON_MAP_RAISES_BADMAP::isSufficient),
@@ -5828,7 +5823,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
                 defmacro m, do: Macro.escape(%{__struct__: __MODULE__, ast: :escaped})
                 """,
-                pins = { _, level -> OPAQUE.takeIf { REGEX_ESCAPED_IN_FIXED_FIELD_ORDER.isSufficient(level) } },
+                pins = declinedFrom(REGEX_ESCAPED_IN_FIXED_FIELD_ORDER),
                 unordered = true,
             ),
             macro("escape:struct", "defmacro m, do: Macro.escape(%URI{})", pins = buildsPartOf("Elixir.URI"), unordered = true),
@@ -6789,7 +6784,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro(
                 "native:counters-badarg-message",
                 "defmacro m, do: (try do :counters.get(:counters.new(1, []), 0) rescue e -> Exception.message(e) end)",
-                pins = { _, level -> OPAQUE.takeIf { RESCUED_ERROR_MESSAGE_FROM_ERROR_INFO.isSufficient(level) } },
+                pins = declinedFrom(RESCUED_ERROR_MESSAGE_FROM_ERROR_INFO),
             ),
             macro("native:counters-sub", "defmacro m, do: (c = :counters.new(1, []); :counters.sub(c, 1, 1); :counters.get(c, 1))", pins = DECLINED),
             // Code that may not run neither reads a cell nor keeps what it writes.
@@ -7022,13 +7017,13 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro(
                 "native:inspect-atom-deprecated-operators",
                 "defmacro m, do: [inspect(:\"^^^\"), inspect(:\"~~~\"), inspect(:\"<|>\")]",
-                pins = { _, level -> OPAQUE.takeUnless { DEPRECATED_OPERATORS_INSPECTED_QUOTED.isSufficient(level) } },
+                pins = declinedBefore(DEPRECATED_OPERATORS_INSPECTED_QUOTED),
             ),
             // Unicode's tables and the identifier checks changed on many releases before 1.19.
             macro(
                 "native:inspect-atom-unicode",
                 "defmacro m, do: [inspect(:\"é\"), inspect(:\"日本\"), inspect(:\"Ꟁ\"), inspect(:\"é b\")]",
-                pins = { _, level -> OPAQUE.takeUnless { UNICODE_17_ATOMS_INSPECTED.isSufficient(level) } },
+                pins = declinedBefore(UNICODE_17_ATOMS_INSPECTED),
             ),
             // A value not known, a pid in Elixir, is a binary of unknown bytes, as any other term's is.
             macro(
@@ -9451,7 +9446,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 @mod Application.compile_env(:app, :mod, {row}.W)
                 defmacro m, do: Macro.escape(%{A: fn -> :ok end, __struct__: @mod})
                 """,
-                pins = { _, level -> OPAQUE.takeIf { REGEX_ESCAPED_IN_FIXED_FIELD_ORDER.isSufficient(level) } },
+                pins = declinedFrom(REGEX_ESCAPED_IN_FIXED_FIELD_ORDER),
                 helper = """
                 defmodule {row}.W do
                   defstruct [:f]
@@ -10694,7 +10689,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   end
                 end
                 """,
-                pins = { _, level -> OPAQUE.takeUnless { OVERRIDABLE_GUARDS_MODULE.isSufficient(level) } },
+                pins = declinedBefore(OVERRIDABLE_GUARDS_MODULE),
             ),
             // A macro's body writes the module it expands in.
             macro(
