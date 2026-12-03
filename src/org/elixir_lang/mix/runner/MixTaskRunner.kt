@@ -33,7 +33,6 @@ object MixTaskRunner {
      * @param sdk The Elixir SDK to use
      * @param start Whose trust decides whether the tasks may start
      */
-    @JvmStatic
     fun runImportTasks(
         toolManagerEnvironment: ToolManagerEnvironmentResolver?,
         workingDirectory: String,
@@ -102,4 +101,10 @@ object MixTaskRunner {
 
         indicator.text2 = "Refreshing"
     }
+}
+
+/** Runs the Mix import's tasks for its Root step. Tests replace it, so that a wizard under test fetches nothing. */
+internal open class ImportTasks {
+    open fun run(toolManagerEnvironment: ToolManagerEnvironmentResolver?, workingDirectory: String, sdk: Sdk, start: ProcessStart) =
+        MixTaskRunner.runImportTasks(toolManagerEnvironment, workingDirectory, sdk, start)
 }

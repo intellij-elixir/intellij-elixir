@@ -13,7 +13,7 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.projectImport.ProjectImportWizardStep;
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver;
 import org.elixir_lang.mix.project._import.Builder;
-import org.elixir_lang.mix.runner.MixTaskRunner;
+import org.elixir_lang.mix.runner.ImportTasks;
 import org.elixir_lang.sdk.choice.SdkChoiceStepKt;
 import org.elixir_lang.tool_manager.ToolManagerProcessEnvironmentKt;
 import org.elixir_lang.trust.ProcessStart;
@@ -90,7 +90,7 @@ public class Root extends ProjectImportWizardStep {
             return false;
         }
 
-        if (myGetDepsCheckbox.isSelected() && !ApplicationManager.getApplication().isUnitTestMode()) {
+        if (myGetDepsCheckbox.isSelected()) {
             String workingDirectory = projectRoot.getCanonicalPath();
 
             assert workingDirectory != null;
@@ -108,7 +108,8 @@ public class Root extends ProjectImportWizardStep {
                 );
 
                 // Errors are logged by MixTaskRunner
-                MixTaskRunner.runImportTasks(environment, workingDirectory, sdk, start);
+                ApplicationManager.getApplication().getService(ImportTasks.class)
+                        .run(environment, workingDirectory, sdk, start);
             }
         }
 
