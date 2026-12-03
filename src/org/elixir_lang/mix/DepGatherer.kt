@@ -26,6 +26,7 @@ import org.elixir_lang.psi.CallDefinitionClause.capabilities
 import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.name.Function.FOR
 import org.elixir_lang.psi.call.name.Function.WITH
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.body
@@ -304,7 +305,7 @@ private fun isClauseOrScope(element: PsiElement, level: ElixirLanguageLevel): Bo
 private fun opensClauses(element: PsiElement, level: ElixirLanguageLevel): Boolean =
     element.selfOrEnclosingMacroCall()?.let { call -> bodyIsOwnScope(call, level) } == true
 
-private val CLAUSE_SCOPES = setOf("with", "for")
+private val CLAUSE_SCOPES = setOf(WITH, FOR)
 
 /** The name and arity this call calls. */
 private fun Call.nameArity(): NameArity? = functionName()?.let { NameArity(it, resolvedFinalArity()) }
