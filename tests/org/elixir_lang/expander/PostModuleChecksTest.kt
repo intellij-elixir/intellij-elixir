@@ -625,9 +625,6 @@ class PostModuleChecksTest {
         return if (name != null && arity != null) "$name/$arity" else term.toString()
     }
 
-    private fun isBefore(version: String, boundary: String) =
-        ElixirLanguageLevel.of(version).elixir < ElixirLanguageLevel.of(boundary).elixir
-
     private companion object {
         const val STOP = "stop"
 
