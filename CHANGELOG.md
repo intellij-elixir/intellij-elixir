@@ -1164,6 +1164,8 @@
 
 ### Build / CI
 
+- [#4961](https://github.com/intellij-elixir/intellij-elixir/pull/4961) [@sh41](https://github.com/sh41)
+  - **The compiler now refuses a read of a language level's Elixir or Erlang/OTP release outside the `language_level` package.** Fixes [#4898](https://github.com/intellij-elixir/intellij-elixir/issues/4898).
 - [#4960](https://github.com/intellij-elixir/intellij-elixir/pull/4960) [@sh41](https://github.com/sh41)
   - **`CompiledIdentityTest` no longer fails at random by finding the folder of `.beam` files it wrote empty.** Fixes [#4946](https://github.com/intellij-elixir/intellij-elixir/issues/4946).
 - [#4954](https://github.com/intellij-elixir/intellij-elixir/pull/4954) [@sh41](https://github.com/sh41)
