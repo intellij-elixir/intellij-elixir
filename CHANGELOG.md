@@ -358,6 +358,9 @@
   - **Turning "Enable automatic Mix deps checking" or "Enable ~H Sigil HEEx language injection" on or off on the Experimental Settings page now applies to open projects at once, and the "Enable literal sigil injection (~S, ~W, etc.)" checkbox, which did nothing, is gone.** Refs [#4899](https://github.com/intellij-elixir/intellij-elixir/issues/4899).
 - [#4930](https://github.com/intellij-elixir/intellij-elixir/pull/4930) [@sh41](https://github.com/sh41)
   - **Elixir in `.eex`, `.leex` and `.heex` templates, and in `~H`, `~E` and `~L` sigils when HEEx injection is on, is parsed by the rules of the module's Elixir release rather than the newest release's.** Refs [#4901](https://github.com/intellij-elixir/intellij-elixir/issues/4901).
+- [#4927](https://github.com/intellij-elixir/intellij-elixir/pull/4927) [@sh41](https://github.com/sh41)
+  - **On Elixir before 1.13, the error for a quoted keyword key after `x.**` shows the key as Elixir reads it: a `\` ending a line joins it to the next, and a `\xHH` escape is one byte.** Refs [#4913](https://github.com/intellij-elixir/intellij-elixir/issues/4913).
+  - **A string, charlist, quoted atom or keyword key holding a `\x` or `\u` with no hex digits after it, or from Elixir 1.20 a `\x` without two hex digits, is read as code Elixir rejects, not as a value.** Refs [#4913](https://github.com/intellij-elixir/intellij-elixir/issues/4913).
 - [#4923](https://github.com/intellij-elixir/intellij-elixir/pull/4923) [@sh41](https://github.com/sh41)
   - **What a `quote` runs where it is written is read there, as Elixir runs it: a `require` it unquotes, as in `quote do unquote(require Macros) end`, makes a later `Macros.ignore do x = 1 end` a macro whose `do` block is a scope of its own, and a match inside an `unquote` or in the `quote`'s options, as in `quote bind_quoted: [a: x = 1], do: a`, is the binding a later read of `x` resolves to.** Refs [#4716](https://github.com/intellij-elixir/intellij-elixir/issues/4716).
   - **A nested `quote` is read as Elixir reads it: a `@behaviour` unquoted in the options of `quote(opts, do: a)` is one that `use` injects, and in `quote(bind_quoted: [a: unquote(b)], do: a)`, given one argument, the `unquote` stays the nested `quote`'s, so `a` resolves to its key.**
@@ -1148,6 +1151,8 @@
 
 ### Build / CI
 
+- [#4927](https://github.com/intellij-elixir/intellij-elixir/pull/4927) [@sh41](https://github.com/sh41)
+  - **A committed file records, for each Markdown construct in `@doc`, `@moduledoc`, `@typedoc` and `deprecated:` documentation, whether its tree, code lines, folds and editing keys agree with the same Markdown in a `.md` file.** Refs [#4913](https://github.com/intellij-elixir/intellij-elixir/issues/4913).
 - [#4902](https://github.com/intellij-elixir/intellij-elixir/pull/4902) [@sh41](https://github.com/sh41)
   - **Architecture Decision Records for the plugin's design are kept in `docs/adr/`, linked from `CONTRIBUTING.md` and a new `AGENTS.md`.** Fixes [#4897](https://github.com/intellij-elixir/intellij-elixir/issues/4897).
 - [#4891](https://github.com/intellij-elixir/intellij-elixir/pull/4891) [@sh41](https://github.com/sh41)
