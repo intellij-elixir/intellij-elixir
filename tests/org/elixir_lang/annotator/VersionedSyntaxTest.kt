@@ -418,6 +418,9 @@ class VersionedSyntaxTest private constructor(
                 "x.** \"a\\x41\": 1" to "[<<\"aA\">>]",
                 "x.** \"a\\u0041\": 1" to "[<<\"aA\">>]",
                 "x.** \"a\\u{41}\": 1" to "[<<\"aA\">>]",
+                "x.** \"\\xFF\": 1" to "[<<\"ÿ\">>]",
+                "x.** \"a\\xFFb\": 1" to "[<<\"aÿb\">>]",
+                "x.** \"a\\\nb\": 1" to "[<<\"ab\">>]",
                 "x.** aé: 1" to "aé",
                 // Erlang quotes an atom beyond Latin-1.
                 "x.** \u0141x: 1" to "'\u0141x'",
@@ -445,6 +448,15 @@ class VersionedSyntaxTest private constructor(
                 assertErrors(elixir("1.11.0", "24.3.4.6"), source, "**" to before(token))
                 assertErrors(elixir("1.12.0", "24.3.4.6"), source, "**" to before(token))
                 assertNoErrors(elixir("1.13.0"), source)
+            }
+            // Elixir stops at an escape without hex digits before it reads the key.
+            pairs("testPowerOperatorBefore1_13", listOf(
+                "x.** \"\\xg\": 1" to listOf("\\x" to "missing hex sequence after \\x, expected \\xHH\"", "\\x" to HEX),
+                "x.** \"\\ug\": 1" to listOf("\\u" to "invalid Unicode sequence after \\u, expected \\uHHHH or \\u{H*}", "\\u" to UNICODE),
+            )) { source, (before1_12, from1_12) ->
+                assertErrors(elixir("1.11.0"), source, before1_12)
+                assertErrors(elixir("1.12.0"), source, from1_12)
+                assertErrors(elixir("1.13.0"), source, from1_12)
             }
             pairs("testPowerOperatorBefore1_13", listOf("x.** true: 1" to "true", "x.** false: 1" to "false", "x.** Foo: 1" to "'Foo'")) { source, token ->
                 assertErrors(elixir("1.11.0"), source, "**" to before(token))

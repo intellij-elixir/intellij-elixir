@@ -51,7 +51,7 @@ object LegManifest {
                 CommittedGolden.appendToStepSummary(
                     "`$path` is not committed; compared with `$earlierPath`",
                     earlierPath,
-                    File(earlierPath).readText(),
+                    CommittedGolden.committed(earlierPath),
                     path,
                     actual,
                     regenerate

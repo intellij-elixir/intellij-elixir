@@ -4,6 +4,8 @@ import com.intellij.platform.testFramework.core.FileComparisonFailedError
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.util.SystemProperties
 import org.elixir_lang.junit.UnitTestCase
+import org.junit.Assert
+import org.junit.ComparisonFailure
 import java.io.File
 import kotlin.io.path.createTempDirectory
 
@@ -111,12 +113,108 @@ class CommittedGoldenTest : UnitTestCase() {
         assertEquals(1, error.suppressed.size)
     }
 
+    fun testRowsMatchPassesAndWritesNothing() {
+        golden.writeText("a\nb\nc\n")
+
+        CommittedGolden.assertRowsMatch(golden.path, 1, "b\n", REGENERATE)
+
+        assertFalse(summary.exists())
+    }
+
+    fun testRowsMismatchFailsAgainstTheWholeFile() {
+        golden.writeText("a\nb\nc\n")
+
+        val error = rowsMismatch("B\n")
+
+        assertEquals("a\nb\nc\n", error.expectedStringPresentation)
+        assertEquals("a\nB\nc\n", error.actualStringPresentation)
+        assertEquals(golden.path, error.filePath)
+        assertTrue(error.message, error.message!!.contains(REGENERATE))
+    }
+
+    fun testRowsWithoutTheFileFinalNewlineDiffer() {
+        golden.writeText("a\nb")
+
+        val error = rowsMismatch("b\n")
+
+        assertEquals("a\nb", error.expectedStringPresentation)
+        assertEquals("a\nb\n", error.actualStringPresentation)
+    }
+
+    fun testRowsPastTheFileEndDiffer() {
+        golden.writeText("a\n")
+
+        val error = rowsMismatch("b\n")
+
+        assertEquals("a\nb\n", error.actualStringPresentation)
+    }
+
+    fun testRowsMismatchAppendsTheMovedRowsToTheStepSummary() {
+        golden.writeText("a\nb\nc\n")
+
+        rowsMismatch("B\n")
+
+        val text = summary.readText()
+        assertTrue(text, text.startsWith("### `${golden.path}` differs from row 2\n"))
+        assertTrue(text, text.contains("@@ -2,1 +2,1 @@\n-b\n+B\n```"))
+    }
+
+    fun testRowsMismatchLeavesTheStepSummaryToACallerThatSummarizesItself() {
+        golden.writeText("a\nb\n")
+
+        rowsMismatch("A\n", start = 0, summarize = false)
+
+        assertFalse(summary.exists())
+    }
+
+    fun testEachRowIsAtTheIndexItsRowsAreComparedAt() {
+        golden.writeText("a\t1\n\nb\t2\n")
+
+        val rows = CommittedGolden.rows(golden.path)
+
+        assertEquals(listOf("a\t1", "", "b\t2"), rows)
+        rows.forEachIndexed { index, row -> CommittedGolden.assertRowsMatch(golden.path, index, "$row\n", REGENERATE) }
+    }
+
+    fun testKeysMatchPasses() {
+        golden.writeText("a\t1\nb\t2\n")
+
+        CommittedGolden.assertKeysMatch(golden.path, listOf("a", "b"), REGENERATE)
+    }
+
+    fun testKeysWithoutTheFileFinalNewlineDiffer() {
+        golden.writeText("a\t1\nb\t2")
+
+        keysMismatch(AssertionError::class.java)
+    }
+
+    fun testEscapedTextIsOneCell() {
+        assertEquals("a\\\\n\\tb\\nc", CommittedGolden.escaped("a\\n\tb\nc"))
+    }
+
+    /** As in the other checks, the committed file is the expected side of the diff. */
+    fun testKeysOfTheCommittedFileAreExpected() {
+        golden.writeText("a\t1\nc\t2\n")
+
+        val error = keysMismatch(ComparisonFailure::class.java)
+
+        assertEquals("a\nc\n", error.expected)
+        assertEquals("a\nb\n", error.actual)
+    }
+
+    /** The [type] of failure checking the golden's keys against `a` and `b` throws. */
+    private fun <T : Throwable> keysMismatch(type: Class<T>): T =
+        Assert.assertThrows(type) { CommittedGolden.assertKeysMatch(golden.path, listOf("a", "b"), REGENERATE) }
+
+    /** The failure comparing [actual] with the golden from its row [start]. */
+    private fun rowsMismatch(actual: String, start: Int = 1, summarize: Boolean = true): FileComparisonFailedError =
+        Assert.assertThrows(FileComparisonFailedError::class.java) {
+            CommittedGolden.assertRowsMatch(golden.path, start, actual, REGENERATE, summarize)
+        }
+
     private fun mismatch(actual: String): FileComparisonFailedError =
-        try {
+        Assert.assertThrows(FileComparisonFailedError::class.java) {
             CommittedGolden.assertMatches(golden.path, actual, REGENERATE)
-            throw AssertionError("expected a FileComparisonFailedError")
-        } catch (error: FileComparisonFailedError) {
-            error
         }
 
     companion object {

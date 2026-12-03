@@ -2,7 +2,6 @@ package org.elixir_lang.snapshot
 
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.util.RecursionManager
-import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileFilter
 import com.intellij.testFramework.IndexingTestUtil
@@ -170,13 +169,13 @@ abstract class CompilerCorpusJoinTestCase internal constructor(
         private val key: (String) -> String?,
     ) {
         /** Whether a test per row checks this golden, rather than one test for the whole, which also writes it. */
-        fun split(elixirVersion: String): Boolean = !OVERWRITE_TESTDATA && File(path(elixirVersion)).isFile
+        fun split(elixirVersion: String): Boolean = CommittedGolden.checkedByRow(path(elixirVersion))
 
         /** The committed rows, each by its key. */
         fun committedRows(elixirVersion: String): Map<String, String> = rows(committed(elixirVersion))
 
         fun rows(text: String): Map<String, String> {
-            val rows = lines(text).mapNotNull { line -> key(line)?.let { it to line } }
+            val rows = CommittedGolden.rowsOf(text).mapNotNull { line -> key(line)?.let { it to line } }
             val shared = rows.groupBy({ it.first }, { it.second }).filterValues { it.size > 1 }
 
             check(shared.isEmpty()) { "$name has rows that share a key: ${shared.values.flatten()}" }
@@ -201,7 +200,7 @@ abstract class CompilerCorpusJoinTestCase internal constructor(
         /** Each header line, and the key of each row [keys] holds, in order, then whether a newline ends [text]. */
         private fun layout(text: String, keys: Set<String>): String =
             (
-                lines(text).mapNotNull { line ->
+                CommittedGolden.rowsOf(text).mapNotNull { line ->
                     when (val key = key(line)) {
                         null -> line
                         in keys -> key
@@ -224,10 +223,7 @@ abstract class CompilerCorpusJoinTestCase internal constructor(
 
         fun path(elixirVersion: String): String = LegManifest.path(root, elixirVersion, name)
 
-        private fun committed(elixirVersion: String): String =
-            StringUtil.convertLineSeparators(File(path(elixirVersion)).readText())
-
-        private fun lines(text: String): List<String> = text.removeSuffix("\n").split('\n')
+        private fun committed(elixirVersion: String): String = CommittedGolden.committed(path(elixirVersion))
     }
 
     /** One test's slice of the shard's checks. */

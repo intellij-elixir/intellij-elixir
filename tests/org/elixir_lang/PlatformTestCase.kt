@@ -70,9 +70,15 @@ abstract class PlatformTestCase : LightTestCase() {
      *
      * [org.elixir_lang.errorreport.Logger] puts its own title in the [Throwable] and a PSI excerpt in
      * the log message, so a test asserting on what *the plugin* reported wants [title], while one
-     * asserting on what a platform logger reported wants [message].
+     * asserting on what a platform logger reported wants [message]. [throwableClass] is the logged
+     * [Throwable]'s class name, if one was logged.
      */
-    protected data class LoggedError(val category: String, val message: String, val title: String?)
+    protected data class LoggedError(
+        val category: String,
+        val message: String,
+        val title: String?,
+        val throwableClass: String? = null,
+    )
 
     /**
      * Executes code that may log errors, capturing every one of them.
@@ -90,7 +96,7 @@ abstract class PlatformTestCase : LightTestCase() {
     protected fun <T> captureLoggedErrors(
         suppress: Boolean = true,
         block: () -> T
-    ): Pair<T, kotlin.collections.List<LoggedError>> {
+    ): Pair<T, List<LoggedError>> {
         val captured = mutableListOf<LoggedError>()
 
         val processor = object : GuardedLoggedErrorProcessor() {
@@ -100,7 +106,7 @@ abstract class PlatformTestCase : LightTestCase() {
                 details: Array<out String>,
                 t: Throwable?
             ): Set<Action> {
-                captured.add(LoggedError(category.removePrefix("#"), message, t?.message))
+                captured.add(LoggedError(category.removePrefix("#"), message, t?.message, t?.javaClass?.name))
 
                 return if (suppress) Action.NONE else super.processError(category, message, details, t)
             }
@@ -119,7 +125,7 @@ abstract class PlatformTestCase : LightTestCase() {
     protected fun enumeratedInjections(
         file: PsiFile = topLevelFile(),
         subject: String = "the file"
-    ): kotlin.collections.List<PsiFile> {
+    ): List<PsiFile> {
         val (injected, loggedErrors) = captureLoggedErrors {
             injectedByEnumeration(file).also { myFixture.doHighlighting() }
         }
@@ -133,7 +139,7 @@ abstract class PlatformTestCase : LightTestCase() {
     protected fun topLevelFile(): PsiFile = InjectedLanguageManager.getInstance(project).getTopLevelFile(myFixture.file)
 
     /** Every file injected into [file], driven through `enumerateEx` on every element alone, with no highlighting. */
-    protected fun injectedByEnumeration(file: PsiFile): kotlin.collections.List<PsiFile> {
+    protected fun injectedByEnumeration(file: PsiFile): List<PsiFile> {
         val manager = InjectedLanguageManager.getInstance(project)
         val injected = LinkedHashSet<PsiFile>()
 
@@ -149,7 +155,7 @@ abstract class PlatformTestCase : LightTestCase() {
      * [injected] files' documents equal to its parsed text: the platform widens a place over a character typed at its
      * start, which Elixir may trim as indentation.
      */
-    protected fun assertTypingWhitespaceKeepsInjectedDocumentsWhole(source: String, injected: () -> kotlin.collections.List<PsiFile>) {
+    protected fun assertTypingWhitespaceKeepsInjectedDocumentsWhole(source: String, injected: () -> List<PsiFile>) {
         val documents = PsiDocumentManager.getInstance(project)
         val problems = listOf(" ", "  ").flatMap { typed ->
             myFixture.configureByText("typed${typed.length}.ex", source)

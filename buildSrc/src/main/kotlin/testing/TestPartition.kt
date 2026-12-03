@@ -1,7 +1,7 @@
 package testing
 
 import org.gradle.api.GradleException
-import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.testing.Test
 
 /**
@@ -31,8 +31,18 @@ object TestPartition {
         "org.elixir_lang.expander.CompiledModuleTest",
         "org.elixir_lang.expander.InterpreterTest",
         "org.elixir_lang.expander.VariableClassProbeTest",
+        "org.elixir_lang.injection.markdown.DocumentationMarkdownDifferentialShard*Test",
         "org.elixir_lang.parser_definition.Issue4114TestCase",
         "org.elixir_lang.snapshot.CompilerCorpusJoinShard*Test",
+    )
+
+    /**
+     * Classes whose value is exhaustiveness over a case table, not a behaviour they pin: CI runs them only in a full
+     * run, never on a pull request or a push.
+     */
+    val EXHAUSTIVE: List<String> = listOf(
+        "org.elixir_lang.code_insight.completion.code_fragment.CodeFragmentOracleShard*Test",
+        "org.elixir_lang.injection.markdown.DocumentationMarkdownDifferentialShard*Test",
     )
 
     /**
@@ -47,6 +57,7 @@ object TestPartition {
         "org.elixir_lang.annotator.InvalidConstructTest",
         "org.elixir_lang.annotator.InvalidTokenTest",
         "org.elixir_lang.annotator.VersionedSyntaxTest",
+        "org.elixir_lang.injection.markdown.DocumentationMarkdownDifferentialShard*Test",
         "org.elixir_lang.injection.markdown.ExpressionDocInjectorTest",
         "org.elixir_lang.mix.sync.MixDepsSyncServiceTest",
         "org.elixir_lang.model.psi.function.DelegationRenameTest",
@@ -57,19 +68,24 @@ object TestPartition {
 }
 
 /**
- * Narrows the run to [part] (`-PtestPart=heavy|rest`), and leaves out [TestPartition.VERSION_INDEPENDENT] when
- * [versionIndependent] (`-PtestVersionIndependent`) is false. With neither set every class runs.
+ * Narrows the run to `-PtestPart=heavy|rest`, and leaves out [TestPartition.VERSION_INDEPENDENT] when
+ * `-PtestVersionIndependent` is false and [TestPartition.EXHAUSTIVE] when `-PtestExhaustive` is false. With none set
+ * every class runs.
  */
-fun Test.partition(part: Provider<String>, versionIndependent: Provider<String>) {
-    when (part.orNull?.let(TestPart::parse)) {
+fun Test.partition(properties: ProviderFactory) {
+    when (properties.gradleProperty("testPart").orNull?.let(TestPart::parse)) {
         TestPart.HEAVY -> TestPartition.HEAVY.forEach(filter::includeTestsMatching)
         TestPart.REST -> TestPartition.HEAVY.forEach(filter::excludeTestsMatching)
         null -> Unit
     }
 
-    val runVersionIndependent = versionIndependent.orNull?.let { value ->
-        value.toBooleanStrictOrNull() ?: throw GradleException("testVersionIndependent must be true or false, not '$value'")
-    } ?: true
-
-    if (!runVersionIndependent) TestPartition.VERSION_INDEPENDENT.forEach(filter::excludeTestsMatching)
+    if (!properties.flag("testVersionIndependent")) {
+        TestPartition.VERSION_INDEPENDENT.forEach(filter::excludeTestsMatching)
+    }
+    if (!properties.flag("testExhaustive")) TestPartition.EXHAUSTIVE.forEach(filter::excludeTestsMatching)
 }
+
+/** The Gradle property [name] as a boolean, true when it is not set. */
+private fun ProviderFactory.flag(name: String): Boolean = gradleProperty(name).orNull?.let {
+    it.toBooleanStrictOrNull() ?: throw GradleException("$name must be true or false, not '$it'")
+} ?: true

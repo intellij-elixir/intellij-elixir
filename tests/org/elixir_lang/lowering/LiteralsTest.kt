@@ -208,6 +208,51 @@ class LiteralsTest : LoweringTestCase() {
         "1__0", "1_", "0b_1", "0b", "0x", "1.0e",
     )
 
+    /** Elixir's tokenizer rejects a `\x` or `\u` without hex digits in each quoted form outside a sigil. */
+    fun testAnEscapeWithoutHexDigitsIsBrokenCode() =
+        assertEachBroken("\"\\xg\"", "\"\\ug\"", "'\\xg'", ":\"\\xg\"", "[\"\\xg\": 1]", "\"\"\"\n\\xg\n\"\"\"")
+
+    /**
+     * From 1.18 Elixir unescapes a quoted remote call name before it makes the atom, so a name it rejects (an escape it
+     * rejects, bytes that are not UTF-8, or too long a name) breaks the name, not the call.
+     */
+    fun testARemoteNameElixirRejectsKeepsItsQualifierFrom118() {
+        val cases = listOf(
+            "Foo.\"\\xg\"()" to "1.18.4",
+            "Foo.\"\\xg\"()" to "1.20.4",
+            "Foo.\"\\u{110000}\"()" to "1.18.4",
+            "Foo.\"\\u{110000}\"()" to "1.20.4",
+            "Foo.\"\\xFF\"()" to "1.18.4",
+            "Foo.\"${"a".repeat(256)}\"()" to "1.18.4",
+            // From 1.20 a `\x` takes two digits.
+            "Foo.\"\\xA\"()" to "1.20.4",
+        )
+
+        assertEquals(
+            cases.joinToString("\n") { (code, version) ->
+                "$code $version: {{:., [line: 1, column: 4], [{:__aliases__, [last: [line: 1, column: 1], line: 1, column: 1], [:Foo]}, " +
+                    "{:__cursor__, [line: 1, column: 5], []}]}, " +
+                    "[closing: [line: 1, column: ${code.length}], delimiter: \"\\\"\", line: 1, column: 5], []}"
+            },
+            cases.joinToString("\n") { (code, version) ->
+                "$code $version: " + inspect(lower(code, version).toOtp(COLUMNS_AND_TOKEN_METADATA))
+            },
+        )
+    }
+
+    fun testAMalformedHexOrUnicodeEscapeIsBrokenCode() = assertEachBroken(
+        "\"\\x\"", "\"\"\"\na\\x\n\"\"\"", "\"\\x{}\"", "\"\\x{33\"", "\"\\x{zz}\"", "\"\\x{33h}\"", "\"\\x{1234567}\"", "\"\\xg#{1}\"",
+        "\"\\u\"", "\"\\u1\"", "\"\\u12\"", "\"\\u123\"", "\"\\uZ\"", "\"\\u{}\"", "\"\\u{zz}\"", "\"\\u{33h}\"", "\"\\u{33\"",
+        "\"\\u{1234567}\"",
+    )
+
+    fun testAHexEscapeWithoutTwoDigitsIsBrokenCodeFrom120() {
+        for ((code, value) in listOf("\"\\xA\"" to "\"\\n\"", "\"\\x{41}\"" to "\"A\"")) {
+            assertLowers(code, OLDEST to value)
+            assertBroken(code, NEWEST)
+        }
+    }
+
     fun testDigitGroupsApartByWhitespaceAreBrokenCode() =
         assertEachBroken("1 2", "1_0 2", "1.0 2", "1.0e1 2", "1 2.0", "1.0 2 3", "1.0 2.0", "[1.0 2]", "1 + 2 3")
 
@@ -231,7 +276,7 @@ class LiteralsTest : LoweringTestCase() {
 
     /**
      * The lexer reads `0or` as an octal number with the digits `r`. Before 1.12 Elixir reads `0` and then `or`, so
-     * [rejectedNumber] accepts it, but those digits have no value to lower.
+     * [org.elixir_lang.psi.rejectedNumber] accepts it, but those digits have no value to lower.
      */
     fun testDigitsThatAreNoValueAreBrokenCode() = assertEachBroken("0or", "0or 1", "0or:")
 

@@ -403,9 +403,6 @@ class DocumentationEnterTest : PlatformTestCase() {
         assertEmpty(problems.joinToString("\n"), problems)
     }
 
-    private fun stringDocumentationSource(content: String): String =
-        "defmodule Doc do\n  @moduledoc \"$content\"\n\n  def f(x), do: 1\nend\n"
-
     private fun assertDocumentationEnter(before: List<String>, after: List<String>) {
         assertNoProblemsInEveryDocumentationHost { indent, open, run ->
             val (actual, errors) = hostAfterEnter(documentationSource(indented(before, indent), indent, open), run)

@@ -196,6 +196,7 @@ jobs:
         -PtestForks=3
         -PtestPart=${{ matrix.part }}
         -PtestVersionIndependent=${{ matrix.baseline }}
+        -PtestExhaustive=${{ matrix.exhaustive }}
         -PrunExpander=${{ matrix.run-expander }}
 
     steps:
