@@ -276,7 +276,7 @@ class LiteralsTest : LoweringTestCase() {
 
     /**
      * The lexer reads `0or` as an octal number with the digits `r`. Before 1.12 Elixir reads `0` and then `or`, so
-     * [rejectedNumber] accepts it, but those digits have no value to lower.
+     * [org.elixir_lang.psi.rejectedNumber] accepts it, but those digits have no value to lower.
      */
     fun testDigitsThatAreNoValueAreBrokenCode() = assertEachBroken("0or", "0or 1", "0or:")
 
