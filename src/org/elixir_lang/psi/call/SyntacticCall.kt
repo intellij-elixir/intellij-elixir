@@ -7,6 +7,7 @@ import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.__module__.enclosingQuote as enclosingQuoteOf
 import org.elixir_lang.psi.__module__.enclosingQuoteOrModular as enclosingQuoteOrModularOf
+import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
@@ -15,6 +16,7 @@ import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.blockCall
 import org.elixir_lang.psi.impl.call.finalArity
 import org.elixir_lang.psi.impl.call.oneLinerDoValue
+import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.enclosingMacroCall
 import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.moduleName
@@ -82,6 +84,18 @@ interface SyntacticCall {
 
     /** The module the first argument names, read without expansion, and [NO_VALUE] for an atom with no value. */
     fun firstPrimaryArgumentModuleName(): ModuleName?
+
+    /**
+     * The modules the first argument names, read without expansion: an alias's or atom's and each member's of
+     * `Foo.{A, B}`, a bare `__MODULE__` kept as one; none for anything else, members of `__MODULE__.{A, B}` included.
+     */
+    fun firstPrimaryArgumentModuleNames(): List<ModuleName>
+
+    /**
+     * The module an attribute's first argument names: a `{module, function}` tuple's module, else the argument's own,
+     * each read as [firstPrimaryArgumentModuleNames] reads one.
+     */
+    fun firstPrimaryArgumentAttributeModuleName(): ModuleName?
 
     /** The first argument when it is an `unquote` its `quote` runs; `null` for any other argument. */
     fun firstPrimaryArgumentUnquote(): Unquoted?
@@ -205,6 +219,19 @@ private class PsiBacked(val call: Call) : SyntacticCall {
             moduleName(argument) ?: ModuleName(NO_VALUE, absolute = true).takeIf { argument.stripAccessExpression() is ElixirAtom }
         }
 
+    override fun firstPrimaryArgumentModuleNames(): List<ModuleName> =
+        Alias.moduleNamesIn(call).orEmpty().mapNotNull(::moduleNameOrModuleVariable)
+
+    override fun firstPrimaryArgumentAttributeModuleName(): ModuleName? =
+        when (val argument = Alias.firstArgument(call)) {
+            is ElixirTuple -> argument.elements().firstOrNull()
+            else -> argument
+        }?.let(::moduleNameOrModuleVariable)
+
+    private fun moduleNameOrModuleVariable(element: PsiElement): ModuleName? =
+        moduleName(element)
+            ?: MODULE_VARIABLE.takeIf { (element.stripAccessExpression() as? Call)?.let(__MODULE__::`is`) == true }
+
     override fun firstPrimaryArgumentUnquote(): SyntacticCall.Unquoted? {
         val unquote = firstPrimaryArgument()?.stripAccessExpression() as? Call ?: return null
         val unquoted = unquote.takeIf { Unquote.`is`(it) }?.let { Unquote.unquotedArgument(it) } ?: return null
@@ -252,3 +279,5 @@ private class PsiBacked(val call: Call) : SyntacticCall {
     override fun canonicalNameSet(): Set<String> = CanonicallyNamedImpl.canonicalNameSet(this)
     override fun implementedProtocolName(): String? = Implementation.implementedProtocolName(this)
 }
+
+private val MODULE_VARIABLE = ModuleName(Function.__MODULE__, absolute = false)
