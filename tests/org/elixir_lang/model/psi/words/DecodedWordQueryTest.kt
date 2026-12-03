@@ -70,7 +70,7 @@ class DecodedWordQueryTest : PlatformTestCase() {
         assertEquals(
             "indexed with the setting off",
             emptyMap<String, Void?>(),
-            runReadActionBlocking { FileBasedIndex.getInstance().getFileData(TemplateSpellingsIndex.NAME, host, project) }
+            runReadActionBlocking { FileBasedIndex.getInstance().getFileData(TemplateSpellings.NAME, host, project) }
         )
 
         val old = settings.state.copy()

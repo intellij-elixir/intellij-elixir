@@ -80,5 +80,5 @@ class TemplateSpellingsIndexTest : PlatformTestCase() {
         assertFalse("`$key` is a key of `$text`: $keys", key in keys)
     }
 
-    private fun keys(text: String): Set<String> = myFixture.indexKeys(TemplateSpellingsIndex.INDEXER, text)
+    private fun keys(text: String): Set<String> = myFixture.indexKeys(TemplateSpellings.INDEXER, text)
 }

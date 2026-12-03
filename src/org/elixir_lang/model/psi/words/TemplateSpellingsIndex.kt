@@ -22,29 +22,32 @@ import org.elixir_lang.sdk.PARSED_AS_ELIXIR
  */
 internal class TemplateSpellingsIndex : ScalarIndexExtension<String>() {
     override fun dependsOnFileContent() = true
-    override fun getIndexer(): DataIndexer<String, Void, FileContent> = INDEXER
+    override fun getIndexer(): DataIndexer<String, Void, FileContent> = TemplateSpellings.INDEXER
     override fun getInputFilter() = DefaultFileTypeSpecificInputFilter(*PARSED_AS_ELIXIR)
     override fun getKeyDescriptor(): KeyDescriptor<String> = EnumeratorStringDescriptor.INSTANCE
-    override fun getName() = NAME
+    override fun getName() = TemplateSpellings.NAME
     override fun getVersion() = (VERSION * 1000 + AtomName.VERSION) * 2 + if (PsiLanguageInjectionHost.sigilsAreHosts()) 1 else 0
 
     companion object {
         /** Bumped when the rule for which atoms are keys, or the level a template is parsed at, changes. */
-        const val VERSION = 2
+        private const val VERSION = 2
+    }
+}
 
-        val NAME = ID.create<String, Void>("elixir.template.spellings")
+/** [TemplateSpellingsIndex]'s name and how it reads a file. */
+internal object TemplateSpellings {
+    val NAME = ID.create<String, Void>("elixir.template.spellings")
 
-        val INDEXER = DataIndexer<String, Void, FileContent> { inputData ->
-            if (inputData.project == null || !PsiLanguageInjectionHost.sigilsAreHosts()) return@DataIndexer emptyMap()
+    val INDEXER = DataIndexer<String, Void, FileContent> { inputData ->
+        if (inputData.project == null || !PsiLanguageInjectionHost.sigilsAreHosts()) return@DataIndexer emptyMap()
 
-            val root = inputData.psiFile.viewProvider.getPsi(ElixirLanguage) ?: return@DataIndexer emptyMap()
-            val keys = mutableMapOf<String, Void?>()
+        val root = inputData.psiFile.viewProvider.getPsi(ElixirLanguage) ?: return@DataIndexer emptyMap()
+        val keys = mutableMapOf<String, Void?>()
 
-            for (sigil in templateSigils(root)) {
-                templateFile(sigil, PsiLanguageInjectionHost.createLiteralTextEscaper(sigil))?.let { Spellings.keyUnfoundAtoms(it.elixir, keys) }
-            }
-
-            keys
+        for (sigil in templateSigils(root)) {
+            templateFile(sigil, PsiLanguageInjectionHost.createLiteralTextEscaper(sigil))?.let { Spellings.keyUnfoundAtoms(it.elixir, keys) }
         }
+
+        keys
     }
 }

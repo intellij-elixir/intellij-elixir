@@ -4,6 +4,7 @@ import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.psi.PsiManager
 import com.intellij.util.indexing.FileBasedIndex
+import org.elixir_lang.model.psi.words.TemplateSpellings
 import org.elixir_lang.model.psi.words.TemplateSpellingsIndex
 import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.elixir_lang.settings.ElixirExperimentalSettingsListener
@@ -17,7 +18,7 @@ internal class HtmlInjectionListener : ElixirExperimentalSettingsListener {
     override fun settingsChanged(oldState: ElixirExperimentalSettings.State, newState: ElixirExperimentalSettings.State) {
         if (oldState.enableHtmlInjection == newState.enableHtmlInjection) return
 
-        FileBasedIndex.getInstance().requestRebuild(TemplateSpellingsIndex.NAME)
+        FileBasedIndex.getInstance().requestRebuild(TemplateSpellings.NAME)
 
         for (project in ProjectManager.getInstance().openProjects) {
             // `dropPsiCaches` needs the EDT or a write action.
