@@ -34,6 +34,7 @@ class CliArgumentsTest(private val targetOS: OS) : PlatformTestCase() {
     private val createdPaths: MutableList<Path> = mutableListOf()
     private lateinit var erlangHome: Path
     private lateinit var erlangExec: String
+    private val elixirLibs = listOf("eex", "elixir", "mix")
 
     override fun setUp() {
         super.setUp()
@@ -100,52 +101,96 @@ class CliArgumentsTest(private val targetOS: OS) : PlatformTestCase() {
     }
 
     @Test
-    fun testIexArgumentsAcrossVersions() {
-        val elixirHome = createElixirHome("elixir")
-        val args150 = CliArguments.argsOrThrow(
-            snapshot = snapshot("1.15.0", elixirHome),
-            tool = CliTool.IEX,
-            os = targetOS
-        )
-        val tokens150 = normalize(args150.arguments)
-        assertEquals(args150.exePath, erlangExec)
-        assertContainsSequence(tokens150, listOf("-s", "elixir", "start_cli"))
-        assertTrue(tokens150.contains(":elixir.start_iex()"))
+    fun testArgumentsFollowTheReleasesOwnScripts() {
+        val elixirHome = createElixirHome(*elixirLibs.toTypedArray())
+        val mismatches = listOf(true, false).flatMap { ansiEnabled ->
+            releaseArguments(elixirHome, ansiEnabled).flatMap { (version, byTool) ->
+                byTool.mapNotNull { (tool, expected) ->
+                    val actual = arguments(version, tool, elixirHome, ansiEnabled)
+                    "$version $tool ansiEnabled=$ansiEnabled:\n  expected ${expected.joinToString(" ")}\n  actual   ${actual.joinToString(" ")}"
+                        .takeIf { actual != expected }
+                }
+            }
+        }
 
-        val args161 = CliArguments.argsOrThrow(
-            snapshot = snapshot("1.16.1", elixirHome),
-            tool = CliTool.IEX,
-            os = targetOS
-        )
-        val tokens161 = normalize(args161.arguments)
-        assertContainsSequence(tokens161, listOf("-s", "elixir", "start_iex"))
-        assertContainsSequence(tokens161, listOf("-user", "elixir"))
-        assertFalse(tokens161.contains(":elixir.start_iex()"))
-
-        val args170 = CliArguments.argsOrThrow(
-            snapshot = snapshot("1.17.0", elixirHome),
-            tool = CliTool.IEX,
-            os = targetOS
-        )
-        val tokens170 = normalize(args170.arguments)
-        assertContainsSequence(tokens170, listOf("-user", "elixir"))
-        assertTrue(tokens170.contains("+iex"))
-        assertFalse(tokens170.contains("start_iex"))
-        assertFalse(tokens170.contains("start_cli"))
+        assertEquals("", mismatches.joinToString("\n"))
     }
 
     @Test
-    fun testUnparseableVersionFallsBackToLegacy() {
-        val elixirHome = createElixirHome("eex", "elixir")
+    fun testAnUnreadableVersionGetsTheNewestReleasesArguments() {
+        val elixirHome = createElixirHome(*elixirLibs.toTypedArray())
+        val newest = releaseArguments(elixirHome, ansiEnabled = true).values.last()
+
+        for ((tool, expected) in newest) {
+            assertEquals("$tool", expected, arguments("Unknown", tool, elixirHome))
+        }
+    }
+
+    private fun arguments(
+        version: String,
+        tool: CliTool,
+        elixirHome: Path,
+        ansiEnabled: Boolean = true,
+    ): List<String> {
         val args = CliArguments.argsOrThrow(
-            snapshot = snapshot("Unknown", elixirHome),
-            tool = CliTool.ELIXIR,
-            os = targetOS
+            snapshot = snapshot(version, elixirHome),
+            tool = tool,
+            os = targetOS,
+            ansiEnabled = ansiEnabled,
         )
-        val tokens = normalize(args.arguments)
-        assertEquals(args.exePath, erlangExec)
-        assertTrue(tokens.contains("-pa"))
-        assertFalse(tokens.contains("-elixir_root"))
+        assertEquals(erlangExec, args.exePath)
+
+        return normalize(args.arguments)
+    }
+
+    /**
+     * What `bin/iex`, `bin/mix` and `bin/elixir` pass `erl` at each tag when stdout and stderr are a TTY, oldest first,
+     * with `-extra`, `+iex` and the `mix` script where the plugin puts them, and the plugin's [ansiEnabled] in place of
+     * the TTY's `true`.
+     */
+    private fun releaseArguments(elixirHome: Path, ansiEnabled: Boolean): Map<String, Map<CliTool, List<String>>> {
+        val lib = normalize(elixirHome.resolve("bin/../lib").toString())
+        val mix = normalize(elixirHome.resolve("bin").resolve("mix").toString())
+        val ansi = listOf("-elixir", "ansi_enabled", "$ansiEnabled")
+        val startCli = listOf("-s", "elixir", "start_cli")
+        val elixirUser = listOf("-user", "elixir", "-extra", "--no-halt")
+        val startIexEval = listOf("-e", ":elixir.start_iex()")
+
+        val legacyPath = buildList {
+            add("-pa")
+            elixirLibs.mapTo(this) { "$lib/$it/ebin" }
+            addAll(ansi)
+            add("-noshell")
+        }
+        val legacy = mapOf(
+            CliTool.IEX to legacyPath + listOf("-user", "Elixir.IEx.CLI", "-extra", "--no-halt", "+iex"),
+            CliTool.MIX to legacyPath + startCli + "-extra" + mix,
+            CliTool.ELIXIR to legacyPath + startCli + "-extra",
+        )
+
+        val elixirRoot = listOf("-noshell", "-elixir_root", lib, "-pa", "$lib/elixir/ebin")
+        fun startedBy(iexStart: String, iexEval: List<String>) = mapOf(
+            CliTool.IEX to elixirRoot + listOf("-s", "elixir", iexStart) + ansi + elixirUser + iexEval + "+iex",
+            CliTool.MIX to elixirRoot + startCli + ansi + "-extra" + mix,
+            CliTool.ELIXIR to elixirRoot + startCli + ansi + "-extra",
+        )
+        fun userAlone(bootAnsi: List<String>) = mapOf(
+            CliTool.IEX to elixirRoot + bootAnsi + elixirUser + "+iex",
+            CliTool.MIX to elixirRoot + bootAnsi + startCli + "-extra" + mix,
+            CliTool.ELIXIR to elixirRoot + bootAnsi + startCli + "-extra",
+        )
+
+        return mapOf(
+            "1.14.5" to legacy,
+            "1.15.0-rc.0" to startedBy("start_cli", emptyList()),
+            "1.15.0-rc.1" to startedBy("start_cli", startIexEval),
+            "1.15.0" to startedBy("start_cli", startIexEval),
+            "1.15.1" to startedBy("start_iex", emptyList()),
+            "1.16.3" to startedBy("start_iex", emptyList()),
+            "1.17.0-rc.0" to userAlone(ansi),
+            "1.18.4" to userAlone(ansi),
+            "1.19.0-rc.0" to userAlone(emptyList()),
+        )
     }
 
     @Test

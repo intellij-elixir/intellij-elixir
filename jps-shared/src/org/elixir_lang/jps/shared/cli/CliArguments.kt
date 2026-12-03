@@ -2,7 +2,6 @@ package org.elixir_lang.jps.shared.cli
 
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.diagnostic.trace
-import com.intellij.openapi.util.Version
 import com.intellij.util.system.OS
 import kotlin.io.path.Path
 import kotlin.io.path.absolutePathString
@@ -10,6 +9,13 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.relativeTo
+import org.elixir_lang.language_level.ElixirLanguageFeature.ANSI_ENABLED_AFTER_START
+import org.elixir_lang.language_level.ElixirLanguageFeature.ANSI_ENABLED_FLAG
+import org.elixir_lang.language_level.ElixirLanguageFeature.CLI_STARTED_BY_MODE
+import org.elixir_lang.language_level.ElixirLanguageFeature.ELIXIR_ROOT_BOOT
+import org.elixir_lang.language_level.ElixirLanguageFeature.IEX_STARTED_AS_USER_ALONE
+import org.elixir_lang.language_level.ElixirLanguageFeature.IEX_STARTED_BY_START_IEX_EVAL
+import org.elixir_lang.language_level.ElixirLanguageLevel
 
 // This probably could have been a Pair, but using a data class allows for future expansion with minimal refactoring.
 data class CliArgs(val exePath: String, val arguments: List<String>)
@@ -25,20 +31,7 @@ object CliArguments {
         "-user", "Elixir.IEx.CLI",
         "-extra", "--no-halt"
     )
-    private val iex150 = listOf(
-        "-s", "elixir", "start_cli",
-        "-elixir", "ansi_enabled", "true",
-        "-user", "elixir",
-        "-extra", "--no-halt",
-        "-e", ":elixir.start_iex()"
-    )
-    private val iex151To116 = listOf(
-        "-s", "elixir", "start_iex",
-        "-elixir", "ansi_enabled", "true",
-        "-user", "elixir",
-        "-extra", "--no-halt"
-    )
-    private val iex117Plus = listOf(
+    private val iexUser = listOf(
         "-user", "elixir",
         "-extra", "--no-halt"
     )
@@ -56,18 +49,28 @@ object CliArguments {
     ): CliArgs? {
         val elixirHomePath = elixirSdkHomePath ?: return null
         val erlangHomePath = erlangSdkHomePath ?: return null
-        val elixirVersion = parseElixirVersion(elixirVersion)
-        logger.trace { "Calculating CliArguments (elixirHomePath=$elixirHomePath, elixirVersion=$elixirVersion, erlangHomePath=$erlangHomePath" }
-        val erlCommonArgs = erlCommonArguments(elixirVersion, elixirHomePath, ansiEnabled)
+        val level = ElixirLanguageLevel.of(elixirVersion)
+        logger.trace {
+            "Calculating CliArguments (elixirHomePath=$elixirHomePath, level=$level, erlangHomePath=$erlangHomePath)"
+        }
+        val erlCommonArgs = erlCommonArguments(level, elixirHomePath, ansiEnabled)
         val toolArgs = when (tool) {
-            CliTool.IEX -> iexArguments(elixirVersion) + "+iex" + extraElixirArguments
-            CliTool.ELIXIR -> elixirCommonArguments(elixirVersion, ansiEnabled) + extraElixirArguments
-            CliTool.ELIXIRC -> elixirCommonArguments(elixirVersion, ansiEnabled) + "+elixirc" + extraElixirArguments
-            CliTool.MIX -> elixirCommonArguments(elixirVersion, ansiEnabled) + extraElixirArguments + Path(
-                elixirHomePath,
-                "bin",
-                "mix"
-            ).absolutePathString()
+            CliTool.IEX -> buildList {
+                addAll(iexArguments(level, ansiEnabled))
+                add("+iex")
+                addAll(extraElixirArguments)
+            }
+            CliTool.ELIXIR -> elixirCommonArguments(level, ansiEnabled) + extraElixirArguments
+            CliTool.ELIXIRC -> buildList {
+                addAll(elixirCommonArguments(level, ansiEnabled))
+                add("+elixirc")
+                addAll(extraElixirArguments)
+            }
+            CliTool.MIX -> buildList {
+                addAll(elixirCommonArguments(level, ansiEnabled))
+                addAll(extraElixirArguments)
+                add(Path(elixirHomePath, "bin", "mix").absolutePathString())
+            }
 
             else -> throw RuntimeException("$tool is not implemented in CliArgs")
         }
@@ -77,48 +80,52 @@ object CliArguments {
         return CliArgs(erlExePath, args)
     }
 
-    private fun erlCommonArguments(version: Version, homePath: String, ansiEnabled: Boolean): List<String> =
-        if (version.lessThan(1, 15, 0))
-            legacyPaArgs(homePath) + ansiArg(version, ansiEnabled) + "-noshell"
-        else if (version.isOrGreaterThan(1, 17, 0))
-            listOf("-noshell") + elixirRootArgs(homePath) + ansiArg(version, ansiEnabled)
-        else listOf("-noshell") + elixirRootArgs(homePath)
+    private fun erlCommonArguments(level: ElixirLanguageLevel, homePath: String, ansiEnabled: Boolean): List<String> =
+        buildList {
+            if (ELIXIR_ROOT_BOOT.isSufficient(level)) {
+                add("-noshell")
+                addAll(elixirRootArgs(homePath))
+                addAll(bootAnsiArg(level, ansiEnabled))
+            } else {
+                addAll(legacyPaArgs(homePath))
+                addAll(bootAnsiArg(level, ansiEnabled))
+                add("-noshell")
+            }
+        }
 
-    private fun elixirCommonArguments(version: Version, ansiEnabled: Boolean): List<String> =
-        if (version.lessThan(1, 15, 0) || version.isOrGreaterThan(1, 17, 0))
-            listOf("-s", "elixir", "start_cli", "-extra")
-        else
-            listOf("-s", "elixir", "start_cli") + ansiArg(version, ansiEnabled) + "-extra"
+    private fun elixirCommonArguments(level: ElixirLanguageLevel, ansiEnabled: Boolean): List<String> = buildList {
+        addAll(listOf("-s", "elixir", "start_cli"))
+        addAll(startAnsiArg(level, ansiEnabled))
+        add("-extra")
+    }
+
+    private fun bootAnsiArg(level: ElixirLanguageLevel, ansiEnabled: Boolean): List<String> =
+        if (ANSI_ENABLED_AFTER_START.isSufficient(level)) emptyList() else ansiArg(level, ansiEnabled)
+
+    private fun startAnsiArg(level: ElixirLanguageLevel, ansiEnabled: Boolean): List<String> =
+        if (ANSI_ENABLED_AFTER_START.isSufficient(level)) ansiArg(level, ansiEnabled) else emptyList()
 
     /**
-     * Returns the erl arguments to set the `:ansi_enabled` application env.
-     *
-     * For Elixir < 1.19, the shell scripts passed `-elixir ansi_enabled true`
-     * when stdout/stderr were a TTY. We replicate (or override) that here so
-     * callers can disable ANSI when capturing process output (e.g. the
-     * formatter reads stderr for error messages).
-     *
-     * For Elixir ≥ 1.19, the `-elixir ansi_enabled` erl flag was removed
-     * (commit f5579913 in elixir-lang/elixir). Instead, `elixir.erl` startup
-     * auto-detects via `prim_tty:isatty(stdout)`. A piped process (as the
-     * plugin always creates) is never a TTY, so ANSI defaults to `false`
-     * automatically — no erl argument is needed.
-     *
-     * See also: `--color` / `--no-color` CLI flags (Elixir ≥ 1.18) which
-     * set `Application.put_env(:elixir, :ansi_enabled, ...)` at parse time.
+     * Callers that capture output (the formatter reads stderr) pass `ansiEnabled = false` to turn off what `bin/elixir`
+     * turns on for a TTY. Outside [ANSI_ENABLED_FLAG] no argument is needed: the plugin's process is piped, never a
+     * TTY, so ANSI is already off.
      */
-    private fun ansiArg(version: Version, ansiEnabled: Boolean) =
-        if (version.lessThan(1, 19, 0)) {
+    private fun ansiArg(level: ElixirLanguageLevel, ansiEnabled: Boolean) =
+        if (ANSI_ENABLED_FLAG.isSufficient(level)) {
             listOf("-elixir", "ansi_enabled", if (ansiEnabled) "true" else "false")
         } else {
             emptyList()
         }
 
-    private fun iexArguments(version: Version): List<String> = when {
-        version.lessThan(1, 15, 0) -> iexLegacy
-        version.`is`(1, 15, 0) -> iex150
-        version.lessThan(1, 17, 0) -> iex151To116
-        else -> iex117Plus
+    private fun iexArguments(level: ElixirLanguageLevel, ansiEnabled: Boolean): List<String> = when {
+        !ELIXIR_ROOT_BOOT.isSufficient(level) -> iexLegacy
+        IEX_STARTED_AS_USER_ALONE.isSufficient(level) -> iexUser
+        else -> buildList {
+            addAll(listOf("-s", "elixir", if (CLI_STARTED_BY_MODE.isSufficient(level)) "start_iex" else "start_cli"))
+            addAll(startAnsiArg(level, ansiEnabled))
+            addAll(iexUser)
+            if (IEX_STARTED_BY_START_IEX_EVAL.isSufficient(level)) addAll(listOf("-e", ":elixir.start_iex()"))
+        }
     }
 
     private fun elixirRootArgs(homePath: String): List<String> = listOf(
@@ -147,15 +154,4 @@ object CliArguments {
         val targetPathRelative = Path(homePath, *subPaths).relativeTo(binPath)
         return binPath.resolve(targetPathRelative).toString()
     }
-
-    private fun parseElixirVersion(elixirVersion: String?): Version =
-        extractElixirVersion(elixirVersion)?.let { Version.parseVersion(it) } ?: Version(0, 0, 0)
-
-    private fun extractElixirVersion(elixirVersion: String?): String? =
-        elixirVersion?.let {
-            Regex("""(\d+\.\d+\.\d+(?:-[A-Za-z0-9]+)*)\b""")
-                .find(it)
-                ?.groupValues
-                ?.get(1)
-        }
 }

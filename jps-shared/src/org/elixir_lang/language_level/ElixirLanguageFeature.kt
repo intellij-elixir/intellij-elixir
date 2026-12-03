@@ -5,7 +5,7 @@ import org.elixir_lang.sdk.erlang.Release
 
 /**
  * What Elixir does in a window of releases that the plugin has to follow when parsing, quoting, checking or expanding
- * code.
+ * code, or running Elixir's tools.
  *
  * Code outside this enum and [ElixirLanguageLevel] asks [isSufficient], or `ElixirLanguageLevelResolver.isAvailable`
  * for an element, rather than comparing versions. A window is half-open: an entry applies from [sinceElixir] up to, but
@@ -3165,7 +3165,60 @@ enum class ElixirLanguageFeature(
      *
      * `elixir-lang/elixir@abe2af477` ("Fix wildcard edge case", the backport of #12255), first released in v1.14.3.
      */
-    PATH_WILDCARD_READS_FILE_INFO(sinceElixir = "1.14.3");
+    PATH_WILDCARD_READS_FILE_INFO(sinceElixir = "1.14.3"),
+
+    /**
+     * `bin/elixir` boots `erl` from `-elixir_root` with only `lib/elixir/ebin` on the code path, and `bin/iex` makes
+     * `elixir` the user. Before it, each app's `lib/<app>/ebin` is on the code path and the user is `Elixir.IEx.CLI`.
+     *
+     * `elixir-lang/elixir@e1eecb8ca` ("Move path loading and IEx booting to Elixir", #12375), first released in
+     * v1.15.0-rc.0.
+     */
+    ELIXIR_ROOT_BOOT(sinceElixir = "1.15.0-rc.0"),
+
+    /**
+     * `bin/iex` starts IEx by evaluating `:elixir.start_iex()`, which v1.15.0-rc.0 does not export.
+     *
+     * `elixir-lang/elixir@c28b5969e` ("Fix prompt handling in Erlang/OTP 26, closes #12584"), first released in
+     * v1.15.0-rc.1, and no longer from `elixir-lang/elixir@cc2d05654` ("Fix dbg on Erlang/OTP 25-", #12697), first
+     * released in v1.15.1.
+     */
+    IEX_STARTED_BY_START_IEX_EVAL(sinceElixir = "1.15.0-rc.1", removedInElixir = "1.15.1"),
+
+    /**
+     * `bin/elixir` starts IEx with `-s elixir start_iex`, where it started everything with `-s elixir start_cli`.
+     *
+     * `elixir-lang/elixir@cc2d05654` ("Fix dbg on Erlang/OTP 25-", #12697), first released in v1.15.1, and no longer
+     * from `elixir-lang/elixir@b3710dea9` ("Always start IEx shell via -user"), first released in v1.17.0-rc.0.
+     */
+    CLI_STARTED_BY_MODE(sinceElixir = "1.15.1", removedInElixir = "1.17.0-rc.0"),
+
+    /**
+     * `bin/elixir` starts IEx through `-user elixir` alone, with no `-s`.
+     *
+     * `elixir-lang/elixir@b3710dea9` ("Always start IEx shell via -user") and `elixir-lang/elixir@56768edb5` ("Always
+     * pass -noshell when starting iex, fix Erlang/OTP 25"), first released in v1.17.0-rc.0.
+     */
+    IEX_STARTED_AS_USER_ALONE(sinceElixir = "1.17.0-rc.0"),
+
+    /**
+     * `bin/elixir` puts `-elixir ansi_enabled true` after the `-s` that starts Elixir, where it went before it.
+     *
+     * `elixir-lang/elixir@e1eecb8ca` ("Move path loading and IEx booting to Elixir", #12375), first released in
+     * v1.15.0-rc.0, and no longer from `elixir-lang/elixir@b3710dea9` ("Always start IEx shell via -user"), first
+     * released in v1.17.0-rc.0.
+     */
+    ANSI_ENABLED_AFTER_START(sinceElixir = "1.15.0-rc.0", removedInElixir = "1.17.0-rc.0"),
+
+    /**
+     * `bin/elixir` passes `-elixir ansi_enabled true` when stdout and stderr are a TTY. Once it is removed,
+     * `elixir.erl` sets `:ansi_enabled` from whether stdout is a TTY, and `--color` and `--no-color` set it either way.
+     *
+     * Removed by `elixir-lang/elixir@ef7c11814` ("Require Erlang/OTP 26+", #14045), with `--color` added by
+     * `elixir-lang/elixir@2f8311b7a` ("Add --color for easy enabling and disabling of coloring", #14183), both first
+     * released in v1.19.0-rc.0.
+     */
+    ANSI_ENABLED_FLAG(removedInElixir = "1.19.0-rc.0");
 
 
     /** The first Elixir release with this behaviour, or `null` when every supported release has it. */
