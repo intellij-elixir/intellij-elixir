@@ -1155,6 +1155,8 @@
 
 ### Build / CI
 
+- [#4960](https://github.com/intellij-elixir/intellij-elixir/pull/4960) [@sh41](https://github.com/sh41)
+  - **`CompiledIdentityTest` no longer fails at random by finding the folder of `.beam` files it wrote empty.** Fixes [#4946](https://github.com/intellij-elixir/intellij-elixir/issues/4946).
 - [#4954](https://github.com/intellij-elixir/intellij-elixir/pull/4954) [@sh41](https://github.com/sh41)
   - **The nightly test matrix and UI suite on `main` run only when its code has changed.** Fixes [#4943](https://github.com/intellij-elixir/intellij-elixir/issues/4943).
 - [#4927](https://github.com/intellij-elixir/intellij-elixir/pull/4927) [@sh41](https://github.com/sh41)
