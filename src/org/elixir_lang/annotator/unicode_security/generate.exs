@@ -45,7 +45,7 @@ releases =
     for %{"git" => ^elixir_git, "sha" => sha} <- pair["corpus"] || [], do: {pair["elixir"], pair["otp"], sha}
   end)
   |> Enum.uniq_by(fn {elixir, _, _} -> elixir end)
-  |> Enum.sort_by(fn {elixir, _, _} -> elixir end, &(Version.compare(&1, &2) != :gt))
+  |> Enum.sort_by(fn {elixir, _, _} -> elixir end, Version)
 
 {:ok, _} = Application.ensure_all_started(:inets)
 {:ok, _} = Application.ensure_all_started(:ssl)
