@@ -15,7 +15,6 @@ import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLexer
 import org.elixir_lang.code.InspectAtom
-import org.elixir_lang.parser.isHexadecimalDigit
 import org.elixir_lang.psi.DotCall
 import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirAssociationsBase
@@ -33,6 +32,7 @@ import org.elixir_lang.psi.ElixirInterpolation
 import org.elixir_lang.psi.ElixirKeywordKey
 import org.elixir_lang.psi.ElixirKeywordPair
 import org.elixir_lang.psi.ElixirKeywords
+import org.elixir_lang.psi.ElixirLine
 import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.ElixirLiteralSigilHeredoc
 import org.elixir_lang.psi.ElixirMapArguments
@@ -67,6 +67,9 @@ import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.language_level.ElixirLanguageFeature.*
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.lowering.content
+import org.elixir_lang.lowering.pieces
 import org.elixir_lang.unicode_util.Graphemes
 import org.elixir_lang.unicode_util.isScalarValue
 import java.text.Normalizer
@@ -211,9 +214,10 @@ internal class VersionedSyntax : Annotator, DumbAware {
 
     private fun keywordKeyName(key: ElixirKeywordKey, languageLevel: () -> ElixirLanguageLevel): String? {
         val text = key.text
+        val line = key.line
 
         return when {
-            text.first() == '\"' || text.first() == '\'' -> quotedKeyName(key)
+            line != null -> quotedKeyName(line, languageLevel())
             // 1.11 accepts a `..//` key.
             text == "..//" ->
                 if (languageLevel().let { STEP_OPERATOR.isSufficient(it) && !POWER_OPERATOR.isSufficient(it) }) {
@@ -227,12 +231,13 @@ internal class VersionedSyntax : Annotator, DumbAware {
     }
 
     /** The binary a quoted key tokenizes to, as Erlang prints it. */
-    private fun quotedKeyName(key: ElixirKeywordKey): String? {
-        val text = key.text
+    private fun quotedKeyName(line: ElixirLine, languageLevel: ElixirLanguageLevel): String? {
+        val text = line.text
         if (text.length < 2 || text.last() != text.first()) return null
-        if (PsiTreeUtil.findChildOfType(key, ElixirInterpolation::class.java) != null) return null
 
-        return unescape(text.substring(1, text.length - 1))?.let { "[${erlangBinary(it)}]" }
+        val bytes = content(line, line.pieces(), languageLevel)?.let(AtomName::literalBytes) ?: return null
+
+        return "[${erlangBinary(bytes)}]"
     }
 
     private fun atomFragment(fragment: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? =
@@ -618,10 +623,6 @@ private val ENDS_OPERAND = TokenSet.orSet(
 
 /** Keys after `x.**` that Elixir before 1.13 accepts, rejects with another message, or that another rule reports. */
 private val KEYS_NAMED_OTHERWISE = setOf("/", "//", "::", "=>", ".", "**")
-private val KEY_ESCAPES = mapOf(
-    'a' to '\u0007', 'b' to '\u0008', 'd' to '\u007F', 'e' to '\u001B', 'f' to '\u000C', 'n' to '\n', 'r' to '\r', 's' to ' ',
-    't' to '\t', 'v' to '\u000B', '0' to '\u0000',
-)
 private val ERLANG_STRING_ESCAPES = mapOf(
     '\\' to "\\\\", '\"' to "\\\"", '\t' to "\\t", '\n' to "\\n", '\r' to "\\r", '\u000B' to "\\v", '\u0008' to "\\b",
     '\u000C' to "\\f", '\u001B' to "\\e",
@@ -633,48 +634,21 @@ private fun tokenType(text: String): IElementType? = ElixirLexer().run {
     tokenType
 }
 
-/** As Erlang prints a binary: a string when every character is printable in Latin-1 or escaped, else its bytes. */
-private fun erlangBinary(text: String): String =
-    when {
-        text.isEmpty() -> "<<>>"
+/**
+ * As Erlang prints a binary: a string when every character is printable in Latin-1 or escaped, read as UTF-8 when
+ * [bytes] are UTF-8 and as Latin-1 when they are not, else its bytes.
+ */
+private fun erlangBinary(bytes: ByteArray): String {
+    val utf8Text = AtomName.text(bytes)
+    val text = utf8Text ?: String(bytes, Charsets.ISO_8859_1)
+
+    return when {
+        bytes.isEmpty() -> "<<>>"
         text.all { it in ERLANG_STRING_ESCAPES || it.code in 32..126 || it.code in 160..255 } -> {
             val escaped = text.map { ERLANG_STRING_ESCAPES[it] ?: it.toString() }.joinToString("")
 
-            if (text.any { it.code > 127 }) "<<\"$escaped\"/utf8>>" else "<<\"$escaped\">>"
+            if (utf8Text != null && text.any { it.code > 127 }) "<<\"$escaped\"/utf8>>" else "<<\"$escaped\">>"
         }
-        else -> "<<${text.toByteArray(Charsets.UTF_8).joinToString(",") { (it.toInt() and 0xFF).toString() }}>>"
+        else -> "<<${bytes.joinToString(",") { (it.toInt() and 0xFF).toString() }}>>"
     }
-
-/** Elixir's unescaping of a quoted keyword key, or null for a hexadecimal escape this does not read. */
-private fun unescape(text: String): String? {
-    val content = StringBuilder()
-    var index = 0
-
-    while (index < text.length) {
-        val character = text[index++]
-
-        if (character != '\\') {
-            content.append(character)
-        } else {
-            val escape = text.getOrNull(index++) ?: return null
-            val digits = when (escape) {
-                'x' -> text.substring(index).takeWhile(::isHexadecimalDigit).takeIf { it.length == 2 }
-                'u' -> text.substring(index).takeWhile(::isHexadecimalDigit).takeIf { it.length == 4 }
-                    ?: text.substring(index).takeIf { it.startsWith("{") }?.substringBefore("}", "")?.let { "$it}" }
-                else -> null
-            }
-
-            when {
-                escape != 'x' && escape != 'u' -> content.append(KEY_ESCAPES[escape] ?: escape)
-                digits == null -> return null
-                else -> {
-                    content.appendCodePoint(digits.trim('{', '}').toIntOrNull(16) ?: return null)
-                    index += digits.length
-                }
-            }
-        }
-    }
-
-    return content.toString()
 }
-

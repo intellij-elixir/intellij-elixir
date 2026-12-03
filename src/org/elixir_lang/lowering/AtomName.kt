@@ -142,10 +142,13 @@ object AtomName {
     internal fun literal(content: Content): String? = literalText(content)?.takeIf(::fitsAnAtom)
 
     /** The text quoted [content] spells, if it has no interpolation. */
-    internal fun literalText(content: Content): String? =
+    internal fun literalText(content: Content): String? = literalBytes(content)?.let(::text)
+
+    /** The bytes quoted [content] spells, if it has no interpolation. */
+    internal fun literalBytes(content: Content): ByteArray? =
         when (content) {
-            is Content.Empty -> ""
-            is Content.Literal -> text(utf8(content.codePoints))
+            is Content.Empty -> ByteArray(0)
+            is Content.Literal -> utf8(content.codePoints)
             is Content.Interpolated -> null
         }
 

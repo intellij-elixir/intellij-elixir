@@ -418,6 +418,9 @@ class VersionedSyntaxTest private constructor(
                 "x.** \"a\\x41\": 1" to "[<<\"aA\">>]",
                 "x.** \"a\\u0041\": 1" to "[<<\"aA\">>]",
                 "x.** \"a\\u{41}\": 1" to "[<<\"aA\">>]",
+                "x.** \"\\xFF\": 1" to "[<<\"ÿ\">>]",
+                "x.** \"a\\xFFb\": 1" to "[<<\"aÿb\">>]",
+                "x.** \"a\\\nb\": 1" to "[<<\"ab\">>]",
                 "x.** aé: 1" to "aé",
                 // Erlang quotes an atom beyond Latin-1.
                 "x.** \u0141x: 1" to "'\u0141x'",
