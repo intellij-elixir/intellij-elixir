@@ -5,14 +5,9 @@
 // Gate contract matches code-changed.js: every failure here answers empty rather than throwing, so a
 // lookup problem costs a matrix run and never skips one.
 
-const { execFileSync } = require('child_process');
 const { setOutput, warn } = require('./actions.js');
+const { ghJson } = require('./gh.js');
 const { isFullRun } = require('./run-events.js');
-
-function gh(endpoint) {
-  const out = execFileSync('gh', ['api', endpoint], { encoding: 'utf8', maxBuffer: 1 << 28 });
-  return JSON.parse(out);
-}
 
 let sha = '';
 let runId = '';
@@ -23,8 +18,8 @@ try {
   // write to a const, which threw and left run_id empty while sha still looked right.
   const currentRunId = process.env.RUN_ID;
   // The workflow this run belongs to, so the lookup follows a rename of the file or of `name:`.
-  const workflowId = gh(`repos/${repo}/actions/runs/${currentRunId}`).workflow_id;
-  const runs = gh(
+  const workflowId = ghJson(`repos/${repo}/actions/runs/${currentRunId}`).workflow_id;
+  const runs = ghJson(
     `repos/${repo}/actions/workflows/${workflowId}/runs` +
     `?branch=${encodeURIComponent(branch)}&status=success&per_page=20`
   ).workflow_runs || [];

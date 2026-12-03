@@ -11,8 +11,8 @@
 // the failure mode accepted; a skipped leg that never ran is the one refused.
 
 const { git, codeDigest } = require('./code-digest.js');
-const { execFileSync } = require('child_process');
 const { setOutput, warn } = require('./actions.js');
+const { ghJson, runJobs } = require('./gh.js');
 
 // Runs on main. A pull request's own run has nothing to reuse, and a manual or release run asks for
 // everything on purpose.
@@ -43,8 +43,6 @@ const CACHE_INPUTS = [
   /(^|\/)gradle\/[^/]*\.versions\.toml$/,
   /(^|\/)versions\.properties$/,
 ];
-
-const gh = (...args) => execFileSync('gh', ['api', ...args], { encoding: 'utf8', maxBuffer: 1 << 28 });
 
 function run() {
   const event = process.env.EVENT_NAME;
@@ -78,22 +76,18 @@ function run() {
   if (input) return { jobs: [], why: `${input} changed since the last successful run (${previous.slice(0, 9)}), and a cache is keyed on or holds it` };
 
   // The pull request's run of this workflow on that head: the newest that concluded successfully.
-  const run = JSON.parse(
-    gh(`repos/${repo}/actions/workflows/shared-test.yml/runs?head_sha=${second}&event=pull_request&status=success&per_page=1`),
+  const run = ghJson(
+    `repos/${repo}/actions/workflows/shared-test.yml/runs?head_sha=${second}&event=pull_request&status=success&per_page=1`,
   ).workflow_runs[0];
   if (!run) return { jobs: [], why: `no successful pull request run for ${second.slice(0, 9)}` };
 
   // The legs of a pull request run check out its merge commit - the head merged with the base of that
   // moment - which the run does not report. shared-test.yml names a step after it, so it is read back here.
-  const passed = gh(
-    '--paginate',
-    `repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`,
-    '--jq',
-    '.jobs[] | select(.conclusion == "success") | {name, tested: ([.steps[]?.name | select(startswith("Tested commit "))] | first)} | tojson',
-  )
-    .split('\n')
-    .filter(Boolean)
-    .map(line => JSON.parse(line));
+  const passed = runJobs(
+    repo,
+    run.id,
+    'select(.conclusion == "success") | {name, tested: ([.steps[]?.name | select(startswith("Tested commit "))] | first)}',
+  );
   const tested = (passed.map(job => /^Tested commit ([0-9a-f]{40})$/.exec(job.tested || '')).find(Boolean) || [])[1];
   if (!tested) return { jobs: [], why: `run ${run.id} does not say which commit it tested` };
   try {
