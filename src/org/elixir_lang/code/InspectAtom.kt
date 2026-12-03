@@ -11,10 +11,6 @@ import java.text.Normalizer
  * Writes an atom as Elixir source the way Elixir 1.20.4's `Macro.inspect_atom/3` does, in each of its modes, plus the
  * plugin's own rule for a definition head or local call, for which Elixir has no mode. [spelling] writes it as a given
  * release parses it.
- *
- * Before 1.14 a name's characters are classed by Unicode 14.0, which 1.13 tokenizes by. 1.11 tokenizes by Unicode 12.1
- * and 1.12 by 13.0, so a name using a character added or reclassed after that version is written bare there, where they
- * reject it.
  */
 object InspectAtom {
     /** `Macro.inner_classify/1`. */
@@ -176,14 +172,13 @@ object InspectAtom {
         }
 
     /**
-     * `String.Tokenizer.tokenize/1`'s answer, as `inner_classify` reads it, by [level]'s identifier table. Before the
-     * first release with one, which checks no identifier's scripts, by the oldest table's classes unrestricted. Before
+     * `String.Tokenizer.tokenize/1`'s answer, as `inner_classify` reads it, by [level]'s identifier classes. Before
      * [ElixirLanguageFeature.NORMALIZED_IDENTIFIERS] a name not in NFC is rejected.
      */
     internal fun tokenize(atom: String, level: ElixirLanguageLevel = LANGUAGE_LEVEL): Class {
         if (atom.isEmpty()) return Class.OTHER
 
-        val table = IdentifierTable.forLanguageLevel(level) ?: IdentifierTable.unrestricted
+        val table = IdentifierTable.classesFor(level)
         val first = atom.codePointAt(0)
         var ascii = true
         var normalized = false

@@ -323,6 +323,13 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             DBG_MACRO to ("1.13.4" to "1.14.0-rc.0"),
             NIL_SAFE_GET_IN to ("1.16.3" to "1.17.0-rc.0"),
             IS_NON_STRUCT_MAP_GUARD to ("1.16.3" to "1.17.0-rc.0"),
+            RESTRICTED_IDENTIFIERS to ("1.13.4" to "1.14.0-rc.0"),
+            UNICODE_13_0_TABLES to ("1.12.0-rc.0" to "1.12.0-rc.1"),
+            UNICODE_14_0_TABLES to ("1.12.3" to "1.13.0-rc.0"),
+            UNICODE_15_0_TABLES to ("1.14.5" to "1.15.0-rc.0"),
+            UNICODE_15_1_TABLES to ("1.15.8" to "1.16.0-rc.0"),
+            UNICODE_16_0_TABLES to ("1.17.3" to "1.18.0-rc.0"),
+            UNICODE_17_0_TABLES to ("1.19.0-rc.0" to "1.19.0-rc.1"),
         )
 
         assertEquals(entries.filter { it.sinceElixir != null }.toSet(), boundaries.keys)
