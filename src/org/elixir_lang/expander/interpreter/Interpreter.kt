@@ -2148,15 +2148,31 @@ internal class Evaluation(
         private val visited = HashSet<Pair<Triple<String, String, Int>, Set<Int>>>()
         private var writerUnread = false
 
-        /** Adds what [module]'s [function] of [arity], given the module at [positions], writes to [names]; `false` where it can't. */
-        fun of(module: String, function: String, arity: Int, positions: Set<Int>): Boolean {
+        /**
+         * Adds what [module]'s [function] of [arity], given the module at [positions], writes to [names]; `false` where it
+         * can't. [moduleClauses] gives the module's clauses, where the caller has them.
+         */
+        fun of(
+            module: String,
+            function: String,
+            arity: Int,
+            positions: Set<Int>,
+            moduleClauses: () -> ModuleClauses? = { run.clausesOf(module) },
+        ): Boolean {
             if (!visited.add(Triple(module, function, arity) to positions)) return true
 
-            val clauses = run.clausesOf(module) ?: return false
-            val definition = clauses.definitions[NameArity(function, arity)]?.clauses ?: return false
+            val clauses = moduleClauses()
+            val definition = clauses?.definitions[NameArity(function, arity)]
+
+            if (nativeWritesNothing(module, function, arity) { definition }) return true
+
+            val bodies = definition?.clauses
+
+            if (clauses == null || bodies == null) return false
+
             val frame = Frame(clauses)
 
-            return definition.all { clause ->
+            return bodies.all { clause ->
                 val held = HashSet<String>()
 
                 for (position in positions) clause.args.getOrNull(position)?.let { variables(it, held) }
@@ -2281,7 +2297,9 @@ internal class Evaluation(
 
             if (positions.isEmpty()) return walkArgs()
 
-            return (!readsArguments(run.clausesOf(module)) || walkArgs()) && of(module, function, args.size, positions)
+            val callee = run.clausesOf(module)
+
+            return (!readsArguments(callee) || walkArgs()) && of(module, function, args.size, positions) { callee }
         }
 
         /**

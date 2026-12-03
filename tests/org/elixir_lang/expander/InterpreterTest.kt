@@ -600,16 +600,16 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
     /** A `try` that takes a raise declines for its `after`, so it names the call that declined there. */
     fun testAnAftersCallIsTheOriginOfATryThatTookItsRaise() {
-        val code = raisingInto("try do\n        f.()\n      after\n        :erlang.send(m, :go)\n      end")
+        val code = raisingInto("try do\n        f.()\n      after\n        m.go()\n      end")
 
-        assertEquals("an `after` a raise a `try` took passed in erlang:send('Elixir.A',go)", lastModule(code).written?.declined)
+        assertEquals("an `after` a raise a `try` took passed in 'Elixir.A':go()", lastModule(code).written?.declined)
     }
 
     /** A later `after`'s call is not named for the `after` that declined first. */
     fun testALaterAftersCallIsNotTheOrigin() {
         val code = raisingInto(
             "try do\n        try do\n          f.()\n        after\n          receive do\n            y -> y\n" +
-                "          end\n        end\n      after\n        :erlang.send(m, :go)\n      end",
+                "          end\n        end\n      after\n        m.go()\n      end",
         )
 
         assertEquals(
@@ -3214,6 +3214,14 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         assertFile(
             "defmodule Callee do\n  def f(m), do: :proplists.delete(Module.put_attribute(m, :written, :p), [m])\nend\n$GIVEN_TO_CALLEE_F",
             "top expanded\nmodule Elixir.Callee compiled [f/1 def]\nmodule Elixir.M stopped `unquote(@written)` [o/0 def]",
+            tables = true,
+        )
+
+    /** A BIF no native answers writes nothing it is given, where the module calls it as where a callee does. */
+    fun testADeclinedBifGivenTheModuleMarksNothing() =
+        assertFile(
+            "defmodule M do\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    :erlang.module_loaded(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend",
+            "top expanded\nmodule Elixir.M compiled [o/0 def, w/0 def]",
             tables = true,
         )
 
