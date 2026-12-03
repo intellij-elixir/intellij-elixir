@@ -16,6 +16,7 @@ import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.package_manager.DepsStatusResult
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
+import org.elixir_lang.trust.untrusted
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
@@ -176,6 +177,44 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
             notifications.none { it.title.contains("Mix deps") },
         )
         assertFalse(Notifier.hasActiveMixDepsOutdatedNotification(project))
+    }
+
+    // ── Trust ─────────────────────────────────────────────────────────────────
+
+    fun testCheckDepsStatus_inSafeModeAnswersUntrustedAndQueriesNoRoot() {
+        val root = MixTestFixtures.createMixRoot(myFixture, "project_a")
+        statusByRootUrl[root.url] = depsStatus(DepState.OUTDATED)
+        val service = project.service<DepsCheckerService>()
+
+        val result = untrusted(project) { runSuspendOnPooledThread { service.checkDepsStatus("safe mode") } }
+
+        assertEquals(DepsCheckResult.Untrusted, result)
+        assertEquals(0, depsStatusCallCount(root))
+    }
+
+    fun testRunCheck_inSafeModePostsNothing() {
+        val root = MixTestFixtures.createMixRoot(myFixture, "project_a")
+        statusByRootUrl[root.url] = DepsStatusResult.Error("boom from mix")
+        val service = project.service<DepsCheckerService>()
+        service.setPendingRoots(setOf(root))
+
+        val notifications = capturedNotifications(project) {
+            untrusted(project) { withMixDepsCheckEnabled { runSuspendOnPooledThread { service.runCheck("safe mode") } } }
+        }
+
+        assertEquals(emptyList<String>(), notifications.map { it.title }.filter { "Mix deps" in it })
+        assertEquals(0, depsStatusCallCount(root))
+    }
+
+    fun testTrustingTheProjectChecksItsRoots() {
+        val root = MixTestFixtures.createMixRoot(myFixture, "project_a")
+        statusByRootUrl[root.url] = depsStatus(DepState.OUTDATED)
+
+        withMixDepsCheckEnabled {
+            // Trusted again as the block ends.
+            untrusted(project) {}
+            waitUntil("trusting the project checked nothing") { depsStatusCallCount(root) == 1 }
+        }
     }
 
     // ── SDK topology: targeted re-check ──────────────────────────────────────
