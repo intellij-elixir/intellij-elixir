@@ -103,6 +103,17 @@ class WhereisHeavyTest : MixProjectHeavyTestCase() {
         assertEquals(UNKNOWN, defines(root, "lib/a.ex"))
     }
 
+    /**
+     * mint reads `Mix.Project.config()[:version]` into an attribute before a `Logger` macro reads the registry: the
+     * config is a value not known, so nothing the expander couldn't follow has run.
+     */
+    fun testANameAfterMixProjectConfigIsUndefined() {
+        val root = project("lib/a.ex" to reader(DEP, before = "  _ = Mix.Project.config()\n"))
+        dependencyBuilt(root)
+
+        assertEquals(UNDEFINED, defines(root, "lib/a.ex"))
+    }
+
     /** With no `mix.exs` above, no `mix compile` is known to compile the file. */
     fun testAFileNoMixProjectHoldsIsUnknown() {
         val root = project("lib/a.ex" to reader(DEP), mixExs = null)
