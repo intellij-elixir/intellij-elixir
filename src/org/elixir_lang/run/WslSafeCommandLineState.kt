@@ -7,6 +7,7 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
+import org.elixir_lang.trust.ProjectProcesses
 
 abstract class WslSafeCommandLineState<T>(
     environment: ExecutionEnvironment,
@@ -17,6 +18,9 @@ abstract class WslSafeCommandLineState<T>(
 
     @Throws(ExecutionException::class)
     override fun startProcess(): ProcessHandler {
+        // Before the `try`s, so that a decline is neither reported by `handleExecutionException` nor starts anything.
+        ProjectProcesses.askOrThrow(configuration.project)
+
         val commandLine =
             try {
                 configuration.commandLine()

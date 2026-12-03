@@ -1,5 +1,6 @@
 package org.elixir_lang.trust
 
+import com.intellij.execution.ExecutionException
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
@@ -45,6 +46,12 @@ object ProjectProcesses {
      */
     @JvmStatic
     fun ask(start: ProcessStart): Boolean = if (start is ProcessStart.InProject) ask(start.project) else mayStart(start)
+
+    /** Throws the refusal when [ask] declines. */
+    @Throws(ExecutionException::class)
+    fun askOrThrow(project: Project) {
+        if (!ask(project)) throw ExecutionException(REFUSAL)
+    }
 
     /**
      * [ask], for a start that can come again without the user asking, such as Format on Save: after the user declines,
