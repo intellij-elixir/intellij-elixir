@@ -109,20 +109,20 @@ class ToolManagerEnvironmentTest : TestCase() {
         )
     }
 
-    fun testAnEnabledManagerWithoutItsEnvironmentSwitchedOnIsNotRun() {
-        val settings = settings(enabled = setOf("a"), environment = emptySet())
+    fun testAChosenManagerWithoutItsEnvironmentSwitchedOnIsNotRun() {
+        val settings = settings(chosen = "a", environment = false)
 
         assertNull(resolveToolManagerEnvironment(settings, mapOf("a" to failIfRun), workDir, emptyMap()))
     }
 
-    fun testADisabledManagerIsNotRunEvenWithItsEnvironmentSwitchedOn() {
-        val settings = settings(enabled = emptySet(), environment = setOf("a"))
+    fun testWithNoManagerChosenNoneIsRunEvenWithTheEnvironmentSwitchedOn() {
+        val settings = settings(chosen = null, environment = true)
 
         assertNull(resolveToolManagerEnvironment(settings, mapOf("a" to failIfRun), workDir, emptyMap()))
     }
 
-    fun testAnEnabledManagerWithItsEnvironmentSwitchedOnSuppliesTheEnvironment() {
-        val settings = settings(enabled = setOf("a"), environment = setOf("a"))
+    fun testAChosenManagerWithItsEnvironmentSwitchedOnSuppliesTheEnvironment() {
+        val settings = settings(chosen = "a", environment = true)
         var ranWith: Pair<Path, Map<String, String>>? = null
         val resolver = ToolManagerEnvironmentResolver { dir, launchVariables ->
             ranWith = dir to launchVariables
@@ -136,10 +136,10 @@ class ToolManagerEnvironmentTest : TestCase() {
         assertEquals(workDir to mapOf("MISE_ENV" to "test"), ranWith)
     }
 
-    fun testTheFirstManagerThatAppliesInOrderSuppliesTheEnvironment() {
-        val settings = settings(enabled = setOf("a", "b", "c"), environment = setOf("a", "b", "c"))
-        val resolvers = linkedMapOf(
-            "a" to ToolManagerEnvironmentResolver { _, _ -> null },
+    fun testTheEnvironmentAppliesOnlyForTheChosenToolManager() {
+        val settings = settings(chosen = "b", environment = true)
+        val resolvers = mapOf(
+            "a" to failIfRun,
             "b" to ToolManagerEnvironmentResolver { _, _ -> ToolManagerEnvironment.Variables(mapOf("B" to "1")) },
             "c" to failIfRun,
         )
@@ -152,9 +152,6 @@ class ToolManagerEnvironmentTest : TestCase() {
 
     private val failIfRun = ToolManagerEnvironmentResolver { _, _ -> fail("resolver should not run"); null }
 
-    private fun settings(enabled: Set<String>, environment: Set<String>) =
-        ToolManagerSettingsState().apply {
-            enabledManagers.addAll(enabled)
-            environmentManagers.addAll(environment)
-        }
+    private fun settings(chosen: String?, environment: Boolean) =
+        ToolManagerSettingsState().apply { choose(chosen, environment) }
 }

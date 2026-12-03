@@ -52,6 +52,7 @@ import org.elixir_lang.tool_manager.mise.MiseToolManager
 import org.elixir_lang.tool_manager.pairedElixir
 import org.elixir_lang.tool_manager.registeredErlang
 import org.elixir_lang.tool_manager.twoSdksOnTheInstall
+import org.elixir_lang.trust.untrusted
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -622,7 +623,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val rows = rows()
         val row = rows.row(alpha)
         rows.projectRow!!.pick(BROKEN)
-        rows.projectRow!!.pick(NONE)
+        rows.projectRow.pick(NONE)
         row.pick(PROJECT_SDK)
 
         rows.clickOk()
@@ -657,6 +658,20 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
         assertEquals(ENTRY, row.shown)
         assertEquals(before, tableNames)
+    }
+
+    fun testAnUntrustedProjectOffersNoPins() {
+        val alpha = inheriting("alpha")
+        folder(alpha)
+        toolManager.pinsTheOffer()
+
+        untrusted(project) {
+            val rows = rows()
+            dispatchForAWhile()
+
+            assertFalse("the mise entry is listed", ENTRY in rows.row(alpha).listed)
+        }
+        assertEquals(emptyList<Path>(), toolManager.asked)
     }
 
     fun testARowWithNoFolderLeavesTheProjectSdkRowTheOtherRowsPins() {
@@ -1106,7 +1121,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         }
 
         assertNull(answer!!.optIns)
-        assertFalse(ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     fun testTheBoxesHideOnceNoRowHoldsAnEntry() {
@@ -1123,7 +1138,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertNull(rows.rowsPanel.shown { it == IN_STEP })
     }
 
-    fun testUntickingTurnsMiseOff() {
+    fun testUntickingTheFirstBoxChoosesNone() {
         ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = true))
         val alpha = inheriting("alpha").also(::folder)
         inheriting("beta")
@@ -1135,9 +1150,38 @@ class SdkRowsDialogTest : HeavyTestCase() {
         }
 
         assertEquals(ToolManagerOptIns(toolManager.name, environment = true, enabled = false), answer!!.optIns)
-        val settings = ToolManagerSettings.getInstance(project)
-        assertFalse(settings.isEnabled(toolManager))
-        assertFalse(settings.isEnvironmentEnabled(toolManager))
+        assertEquals(listOf(true, null, false), toolManagerState(project).choice())
+    }
+
+    fun testTickingAndUntickingFromUndecidedLeavesItUndecided() {
+        val alpha = inheriting("alpha").also(::folder)
+        inheriting("beta")
+        toolManager.pinsTheOffer()
+
+        val answer = ask {
+            waitForEntry(row(alpha))
+            rowsPanel.waitFor(IN_STEP).doClick()
+            rowsPanel.waitFor(ENVIRONMENT).doClick()
+            rowsPanel.waitFor(IN_STEP).doClick()
+        }
+
+        assertNull(answer!!.optIns)
+        assertEquals(listOf(false, null), toolManagerState(project).choice().take(2))
+    }
+
+    fun testUntickingOnlyTheEnvironmentTurnsItOff() {
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(toolManager.name, environment = true))
+        val alpha = inheriting("alpha").also(::folder)
+        inheriting("beta")
+        toolManager.pinsTheOffer()
+
+        val answer = ask {
+            waitForEntry(row(alpha))
+            rowsPanel.waitFor(ENVIRONMENT).doClick()
+        }
+
+        assertEquals(ToolManagerOptIns(toolManager.name, environment = false), answer!!.optIns)
+        assertEquals(listOf(true, toolManager.name, false), toolManagerState(project).choice())
     }
 
     fun testDetectedSdksAreListed() {

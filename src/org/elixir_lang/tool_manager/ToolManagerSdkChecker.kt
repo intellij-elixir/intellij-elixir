@@ -36,7 +36,7 @@ private val LOG = logger<ToolManagerSdkChecker>()
 
 /**
  * Handles the tool-manager side of the SDK notification scan:
- * collecting module data, resolving versions from all enabled tool managers, detecting
+ * collecting module data, resolving versions from the project's tool manager, detecting
  * SDKs that are not the tool manager's installs, building comparison tables, and configuring SDKs from
  * tool-manager results.
  *
@@ -44,15 +44,8 @@ private val LOG = logger<ToolManagerSdkChecker>()
  * combining the results here with its own non-tool-manager checks (dangling refs, classpath, etc.).
  *
  * @param project       The project this checker operates on.
- * @param toolManagers  Ordered list of all registered tool managers.  The checker queries enabled
- *                      managers in order and uses the first non-null result per content root.
- * @param settings      Project-level enable/disable flags for each tool manager.
  */
-internal class ToolManagerSdkChecker(
-    private val project: Project,
-    private val toolManagers: List<ElixirToolManager>,
-    private val settings: ToolManagerSettings,
-) {
+internal class ToolManagerSdkChecker(private val project: Project) {
 
     // -------------------------------------------------------------------------
     // Public data types
@@ -132,9 +125,8 @@ internal class ToolManagerSdkChecker(
     // -------------------------------------------------------------------------
 
     /**
-     * Queries all enabled tool managers for each path in [contentRoots].
+     * Queries the project's tool manager for each path in [contentRoots].
      *
-     * Returns the first non-null [ToolManagerResult] per content root in priority order.
      * A [ToolManagerResult.Error] result is returned as-is (not skipped) so that
      * callers can surface the error to the user rather than silently treating the manager
      * as absent.
@@ -142,10 +134,7 @@ internal class ToolManagerSdkChecker(
      * Must NOT be called on the EDT or under a read lock - tool managers may spawn subprocesses.
      */
     fun resolveVersions(contentRoots: List<Path>): Map<Path, ToolManagerResult?> =
-        resolveFirst(enabledToolManagers, contentRoots)
-
-    /** The tool managers the settings enable, in priority order. */
-    val enabledToolManagers: List<ElixirToolManager> get() = toolManagers.filter { settings.isEnabled(it) }
+        resolveFirst({ listOfNotNull(ToolManagerUse.of(project).chosen) }, contentRoots)
 
     /**
      * Resolves symlinks in the module SDK homes and the install paths the results name: an SDK home picked through a
@@ -473,13 +462,14 @@ internal val Module.toolManagerFolder: Path?
     @RequiresReadLock get() = ModuleRootManager.getInstance(this).contentRoots.firstOrNull()?.toNioPathOrNull()
 
 /**
- * The first non-null answer of [toolManagers], in their order, for each of [contentRoots].
+ * The first non-null answer of the tool managers [toolManagers] gives, in their order, for each of [contentRoots].
+ * [toolManagers] is asked before each root, so a project untrusted partway runs no tool manager for the roots left.
  *
  * Must NOT be called on the EDT or under a read lock - tool managers may spawn subprocesses.
  */
-internal fun resolveFirst(toolManagers: List<ElixirToolManager>, contentRoots: List<Path>): Map<Path, ToolManagerResult?> =
+internal fun resolveFirst(toolManagers: () -> List<ElixirToolManager>, contentRoots: List<Path>): Map<Path, ToolManagerResult?> =
     contentRoots.associateWith { contentRoot ->
-        toolManagers.firstNotNullOfOrNull { manager ->
+        toolManagers().firstNotNullOfOrNull { manager ->
             LOG.trace("resolveVersions: trying '${manager.name}' for $contentRoot")
             manager.resolveVersions(contentRoot).also { result ->
                 LOG.trace("resolveVersions: '${manager.name}' returned $result for $contentRoot")

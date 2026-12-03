@@ -57,8 +57,10 @@ class ToolManagerEnvironments(val resolvers: Map<String, ToolManagerEnvironmentR
 fun providesEnvironment(manager: ElixirToolManager): Boolean = manager.name in ToolManagerEnvironments.getInstance().resolvers
 
 /**
- * The environment of the tool managers [project] opted into, as its settings stand now, with the opt-ins in [pending]
- * on top. A wizard starts `mix` before it adopts what its chooser ticked, and nothing pending is saved here.
+ * The environment of the tool manager [project] chose, as its settings stand now, with the opt-ins in [pending]
+ * on top, and none while the project is untrusted, which is asked again as each process starts. With nothing pending,
+ * only a registered tool manager's applies. A wizard starts `mix` before it adopts what its chooser ticked, and nothing
+ * pending is saved here.
  *
  * The tool manager is asked about [folder] when it is given, and otherwise about each process's working directory.
  */
@@ -70,16 +72,26 @@ fun toolManagerEnvironment(
 ): ToolManagerEnvironmentResolver? {
     if (project?.isDisposed == true) return null
 
-    val settings = when {
-        project != null -> ToolManagerSettings.getInstance(project).state.copy()
-        pending != null -> ToolManagerSettingsState()
-        else -> return null
+    val settings = if (project == null) {
+        if (pending == null) return null
+        ToolManagerSettingsState()
+    } else {
+        when (ToolManagerUse.of(project)) {
+            ToolManagerUse.Untrusted -> return null
+            is ToolManagerUse.Chosen -> {}
+            ToolManagerUse.None, ToolManagerUse.Undecided -> if (pending == null) return null
+        }
+        ToolManagerSettings.getInstance(project).state.copy()
     }
     pending?.adoptInto(settings)
     val resolvers = ToolManagerEnvironments.getInstance().resolvers
 
     return ToolManagerEnvironmentResolver { workDir, launchVariables ->
-        resolveToolManagerEnvironment(settings, resolvers, folder ?: workDir, launchVariables)
+        if (project != null && (project.isDisposed || ToolManagerUse.of(project) is ToolManagerUse.Untrusted)) {
+            null
+        } else {
+            resolveToolManagerEnvironment(settings, resolvers, folder ?: workDir, launchVariables)
+        }
     }
 }
 

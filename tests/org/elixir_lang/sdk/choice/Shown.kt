@@ -18,9 +18,9 @@ internal fun JComponent.waitFor(what: String, matches: (String) -> Boolean): JCo
     return found!!
 }
 
-/** Dispatches the EDT's events for half a second, long enough for an answer already on its way to arrive. */
-internal fun dispatchForAWhile() {
-    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500)
+/** Dispatches the EDT's events for [millis], by default long enough for an answer already on its way to arrive. */
+internal fun dispatchForAWhile(millis: Long = 500) {
+    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
     while (System.nanoTime() < until) {
         PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
         Thread.sleep(20)

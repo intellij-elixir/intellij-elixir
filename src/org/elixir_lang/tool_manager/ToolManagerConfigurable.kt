@@ -1,91 +1,132 @@
 package org.elixir_lang.tool_manager
 
+import com.intellij.openapi.application.UI
+import com.intellij.openapi.application.asContextElement
+import com.intellij.openapi.components.service
 import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.DialogPanel
 import com.intellij.ui.components.JBCheckBox
+import com.intellij.ui.components.JBRadioButton
 import com.intellij.ui.dsl.builder.Cell
-import com.intellij.ui.dsl.builder.bindSelected
-import com.intellij.ui.dsl.builder.selected
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.ui.dsl.builder.selected
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.elixir_lang.sdk.choice.environmentText
+import org.elixir_lang.sdk.choice.modalityOf
+import org.elixir_lang.util.ElixirCoroutineService
+import java.awt.event.ItemListener
 import javax.swing.JComponent
+import javax.swing.JLabel
 
 /**
- * Project-level settings page for Tool Managers (under Settings -> Elixir -> Tool Managers).
+ * Settings > Languages & Frameworks > Elixir > Tool Managers: the project's tool manager, None or one of
+ * [BuiltInToolManagers], and whether its environment applies.
  *
- * Registered in the base `plugin.xml`, so available in every IDE including small IDEs
- * (RubyMine, etc.), letting those users opt in to a tool manager. SDK configuration is
+ * Registered in the base `plugin.xml`, so available in every IDE including the small IDEs. SDK configuration is
  * small-IDE-safe (see [ToolManagerSdkChecker.configureSdks]).
- *
- * Renders one checkbox per registered tool manager so users can opt in to each experimental
- * manager individually.  The list is driven by [BuiltInToolManagers] so new managers
- * registered there automatically appear here without any additional wiring.
  */
 internal class ToolManagerConfigurable(private val project: Project) : Configurable {
-
-    private var panel: DialogPanel? = null
     private val settings: ToolManagerSettings get() = ToolManagerSettings.getInstance(project)
+    private val managers: List<ElixirToolManager> get() = BuiltInToolManagers.getInstance().all
+    private var none: JBRadioButton? = null
+    private val choices = mutableMapOf<ElixirToolManager, JBRadioButton>()
+    private val environments = mutableMapOf<ElixirToolManager, JBCheckBox>()
+
+    /** Whether the user changed the buttons or a box since the page was reset or applied. */
+    private var touched = false
+    private var scope: CoroutineScope? = null
 
     override fun getDisplayName(): String = "Tool Managers"
 
     override fun createComponent(): JComponent {
-        panel = panel {
+        val touch = ItemListener { touched = true }
+        val notFound = mutableMapOf<ElixirToolManager, JLabel>()
+        val component = panel {
             group("Experimental Tool Manager Integrations") {
                 row {
                     comment("Saved for you in this project, not shared with others who open it.")
                 }
-                for (manager in BuiltInToolManagers.getInstance().all) {
-                    lateinit var enabled: Cell<JBCheckBox>
+                if (ToolManagerUse.of(project) is ToolManagerUse.Untrusted) {
                     row {
-                        enabled = checkBox(manager.displayName)
-                            .comment(
-                                "When enabled, ${manager.displayName} is queried for Elixir/Erlang " +
-                                    "version information and the status-bar widget will compare it " +
-                                    "against the configured SDK."
-                            )
-                            .bindSelected(
-                                getter = { settings.isEnabled(manager) },
-                                setter = { settings.setEnabled(manager, it) }
-                            )
+                        val names = managers.joinToString(" or ") { it.displayName }
+                        label("This project isn't trusted, so $names won't run until you trust it.")
                     }
-                    if (providesEnvironment(manager)) {
-                        indent {
-                            row {
-                                checkBox("Apply ${manager.displayName} environment")
-                                    .comment(
-                                        "Adds the environment variables ${manager.displayName} sets for the " +
-                                            "project directory to run configurations, builds, the formatter, " +
-                                            "Credo, Dialyzer, Mix tasks and dependency checks."
-                                    )
-                                    .enabledIf(enabled.selected)
-                                    .bindSelected(
-                                        getter = { settings.isEnvironmentEnabled(manager) },
-                                        setter = { settings.setEnvironmentEnabled(manager, it) }
-                                    )
+                }
+                buttonsGroup("Tool manager for this project:") {
+                    row { none = radioButton("None").applyToComponent { addItemListener(touch) }.component }
+                    for (manager in managers) {
+                        lateinit var choice: Cell<JBRadioButton>
+                        row {
+                            choice = radioButton(manager.displayName).applyToComponent { addItemListener(touch) }
+                            @Suppress("DialogTitleCapitalization") // it follows the name, as "mise not found"
+                            notFound[manager] = label("not found").visible(false).component
+                        }
+                        choices[manager] = choice.component
+                        if (providesEnvironment(manager)) {
+                            indent {
+                                row {
+                                    environments[manager] = checkBox(environmentText(manager.displayName))
+                                        .comment(
+                                            "Adds the environment variables ${manager.displayName} sets for the " +
+                                                "project directory to run configurations, builds, the formatter, " +
+                                                "Credo, Dialyzer, Mix tasks and dependency checks."
+                                        )
+                                        .enabledIf(choice.selected)
+                                        .applyToComponent { addItemListener(touch) }
+                                        .component
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        return panel!!
+
+        scope = project.service<ElixirCoroutineService>().supervisedChildScope(javaClass.simpleName).also {
+            it.launch(Dispatchers.IO) {
+                val missing = notFound.keys.filterNot { manager -> manager.isInstalled(project) }
+                withContext(Dispatchers.UI + modalityOf(component).asContextElement()) {
+                    for (manager in missing) {
+                        choices.getValue(manager).isEnabled = false
+                        notFound.getValue(manager).isVisible = true
+                    }
+                }
+            }
+        }
+        return component
     }
 
-    override fun isModified(): Boolean = panel?.isModified() ?: false
+    override fun isModified(): Boolean = touched
 
     override fun apply() {
-        panel?.apply()
-        // Notify listeners (e.g. ToolManagerSdkCheckerStartupActivity) so the status-bar widget
-        // visibility is refreshed and any pending SDK configuration scan is triggered.
-        project.messageBus.syncPublisher(ToolManagerSettings.SETTINGS_CHANGED_TOPIC)
-            .toolManagerSettingsChanged()
+        if (!touched) return
+        val chosen = choices.entries.firstOrNull { it.value.isSelected }?.key
+        val optIns = if (chosen != null) {
+            ToolManagerOptIns(chosen.name, environment = environments[chosen]?.isSelected == true)
+        } else {
+            val unticked = settings.state.chosen ?: managers.firstOrNull()?.name ?: return
+            ToolManagerOptIns(unticked, environment = false, enabled = false)
+        }
+        ToolManagerSettings.adopt(project, optIns)
+        touched = false
     }
 
     override fun reset() {
-        panel?.reset()
+        val chosen = settings.chosen
+        (choices[chosen] ?: none)?.isSelected = true
+        for ((manager, environment) in environments) environment.isSelected = settings.isEnvironmentEnabled(manager)
+        touched = false
     }
 
     override fun disposeUIResources() {
-        panel = null
+        scope?.cancel()
+        scope = null
+        none = null
+        choices.clear()
+        environments.clear()
     }
 }

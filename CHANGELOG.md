@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4924](https://github.com/intellij-elixir/intellij-elixir/pull/4924) [@sh41](https://github.com/sh41)
+  - **A project uses one tool manager, chosen under Settings > Languages & Frameworks > Elixir > Tool Managers, or none, which is the default, and no tool manager runs in a project you have not trusted.** Refs [#4911](https://github.com/intellij-elixir/intellij-elixir/issues/4911).
+
 - [#4922](https://github.com/intellij-elixir/intellij-elixir/pull/4922) [@sh41](https://github.com/sh41)
   - **With "Enable ~H Sigil HEEx language injection" on, Find Usages of an operator, or of a name written with an escape, reads only the `~H`, `~E` and `~L` templates that spell it, where an operator's search read every template and a name's every one holding an escape or a non-ASCII character.** Refs [#4896](https://github.com/intellij-elixir/intellij-elixir/issues/4896).
 

@@ -88,7 +88,7 @@ class ElixirModuleTypeStepTest : HeavyTestCase() {
         val module = commit()
 
         assertEquals(elixirSdksAt(elixirHome), listOfNotNull(ModuleRootManager.getInstance(module).sdk))
-        assertTrue(ToolManagerSettings.getInstance(project).isEnabled(toolManager))
+        assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
     fun testInProjectStructuresModelThePickIsTheModuleSdkOnceThatModelCommits() {

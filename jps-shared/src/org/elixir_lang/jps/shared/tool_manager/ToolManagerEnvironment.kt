@@ -40,24 +40,21 @@ fun interface ToolManagerCommandRunner {
 
 data class ToolManagerCommandOutput(val exitCode: Int, val stdout: String, val stderr: String)
 
-/**
- * The tool managers that can apply an environment, keyed by their persistence name in [ToolManagerSettingsState],
- * in the order they are consulted.
- */
+/** The tool managers that can apply an environment, keyed by their persistence name in [ToolManagerSettingsState]. */
 fun builtInToolManagerEnvironments(runner: ToolManagerCommandRunner): Map<String, ToolManagerEnvironmentResolver> =
-    linkedMapOf(MiseEnvironment.NAME to MiseEnvironment(runner))
+    mapOf(MiseEnvironment.NAME to MiseEnvironment(runner))
 
-/** The first environment from the resolvers, in order, whose manager [settings] has applying its environment switched on. */
+/** The environment of the tool manager [settings] chose, when it applies it and [resolvers] has it. */
 fun resolveToolManagerEnvironment(
     settings: ToolManagerSettingsState,
     resolvers: Map<String, ToolManagerEnvironmentResolver>,
     workDir: Path,
     launchVariables: Map<String, String>,
 ): ToolManagerEnvironment? =
-    resolvers.entries
-        .asSequence()
-        .filter { (name, _) -> settings.appliesEnvironment(name) }
-        .firstNotNullOfOrNull { (_, resolver) -> resolver.resolveEnvironment(workDir, launchVariables) }
+    settings.chosen
+        ?.takeIf(settings::appliesEnvironment)
+        ?.let(resolvers::get)
+        ?.resolveEnvironment(workDir, launchVariables)
 
 /**
  * Variables derived from the SDK, decided once the tool manager's are known. Where the OS ignores case, the names it

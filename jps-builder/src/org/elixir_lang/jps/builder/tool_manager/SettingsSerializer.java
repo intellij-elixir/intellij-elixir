@@ -14,6 +14,8 @@ public class SettingsSerializer extends JpsProjectExtensionSerializer {
 
     @Override
     public void loadExtension(@NotNull JpsProject jpsProject, @NotNull Element componentTag) {
-        SettingsExtension.setState(jpsProject, XmlSerializer.deserialize(componentTag, ToolManagerSettingsState.class));
+        ToolManagerSettingsState state = XmlSerializer.deserialize(componentTag, ToolManagerSettingsState.class);
+        state.migrate();
+        SettingsExtension.setState(jpsProject, state);
     }
 }

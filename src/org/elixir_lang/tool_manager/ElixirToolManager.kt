@@ -1,5 +1,9 @@
 package org.elixir_lang.tool_manager
 
+import com.intellij.openapi.project.Project
+import com.intellij.platform.eel.provider.LocalEelDescriptor
+import com.intellij.platform.eel.provider.toEelApi
+import org.elixir_lang.sdk.SdkEnvironment
 import java.nio.file.Path
 
 /**
@@ -37,6 +41,9 @@ interface ElixirToolManager {
      */
     fun resolveVersions(contentRoot: Path): ToolManagerResult?
 
+    /** The program this tool manager runs, as it is looked for on the `PATH`. */
+    val executable: String
+
     /**
      * Returns a [ToolManagerRefreshTrigger] that can detect when this tool manager's
      * configuration has changed and a re-scan should occur, or `null` if this manager
@@ -50,3 +57,12 @@ interface ElixirToolManager {
      */
     fun createRefreshTrigger(): ToolManagerRefreshTrigger? = null
 }
+
+/** Whether [ElixirToolManager.executable] is on the `PATH` of the environment [project]'s folder is in, found without starting it. */
+@Suppress("UnstableApiUsage")
+suspend fun ElixirToolManager.isInstalled(project: Project): Boolean =
+    (project.basePath?.let(SdkEnvironment::eelDescriptor) ?: LocalEelDescriptor)
+        .toEelApi()
+        .exec
+        .findExeFilesInPath(executable)
+        .isNotEmpty()

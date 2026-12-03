@@ -1,11 +1,14 @@
 package org.elixir_lang.tool_manager
 
+import com.intellij.ide.trustedProjects.TrustedProjectsListener
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootListener
+import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.openapi.util.Disposer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -29,7 +32,7 @@ private val LOG = logger<ToolManagerSdkCheckerService>()
  *
  * Responsibilities:
  * - Waits for the JPS project model to be fully loaded before the first scan.
- * - Triggers a (debounced) scan when [ToolManagerSettings] change or module roots change.
+ * - Triggers a (debounced) scan when [ToolManagerSettings], the project's trust or module roots change.
  * - Runs [ToolManagerSdkChecker.resolveVersions] on a background IO thread.
  * - Publishes raw scan results on [SCAN_TOPIC] for downstream consumers (e.g. [ToolManagerSdkAnalyser]).
  * - Exposes [configureSdks] for action buttons created by UI consumers.
@@ -41,11 +44,7 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
 
     private val scope = project.service<ElixirCoroutineService>().supervisedChildScope(javaClass.simpleName)
 
-    internal val checker = ToolManagerSdkChecker(
-        project = project,
-        toolManagers = BuiltInToolManagers.getInstance().all,
-        settings = ToolManagerSettings.getInstance(project),
-    )
+    internal val checker = ToolManagerSdkChecker(project)
 
     // replay = 1 so a request emitted before the collector below subscribes is still delivered:
     // MutableSharedFlow discards tryEmit when it has no subscribers.
@@ -58,35 +57,31 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
     /**
      * Disposable container for the currently active [ToolManagerRefreshTrigger] installations.
      * Replaced (disposed + recreated) after every scan cycle (IO-dispatcher scan collector) and
-     * immediately when settings change (message-bus listener thread).
+     * immediately when the settings or the project's trust change (message-bus listener threads).
      *
      * Because it is touched from more than one thread, the dispose+recreate+reassign swap is
      * confined to [triggerLock] (see [swapTriggerLifetime]); the lock guards only the cheap swap,
-     * never the trigger installation I/O.  [installRefreshTriggers] registers onto the lifetime
+     * never the trigger installation I/O.  [installRefreshTrigger] registers onto the lifetime
      * reference returned by the swap rather than re-reading the field, so a concurrent reset cannot
      * leave it registering onto an already-replaced container.
      */
     private val triggerLock = Any()
 
     @Volatile
-    private var triggerLifetime: Disposable = Disposer.newDisposable("ToolManagerSdkCheckerService.triggers")
+    private var triggerLifetime: CheckedDisposable = newTriggerLifetime()
 
     init {
-        // Dispose trigger lifetime when the service itself is disposed.
-        Disposer.register(this, triggerLifetime)
-
         val connection = project.messageBus.connect(this)
 
-        // Re-scan when tool manager settings are toggled.  Also immediately dispose any active
-        // refresh triggers so we stop watching files for managers that were just disabled.
+        // Re-scan when the tool manager choice changes.  Also immediately dispose any active
+        // refresh triggers so we stop watching files for a manager no longer chosen.
         connection.subscribe(
             ToolManagerSettings.SETTINGS_CHANGED_TOPIC,
-            ToolManagerSettingsListener {
-                LOG.debug("Tool manager settings changed, disposing triggers and scheduling scan for '${project.name}'")
-                disposeAndResetTriggers()
-                scanRequests.tryEmit(Unit)
-            }
+            ToolManagerSettingsListener { rescan("Tool manager settings changed") }
         )
+
+        // Untrusted, the project's triggers go and the scan runs no tool manager; trusted, it scans.
+        followTrust()
 
         // Re-scan when module roots change - new modules may introduce new content roots.
         connection.subscribe(ModuleRootListener.TOPIC, object : ModuleRootListener {
@@ -125,44 +120,59 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
                     // Reinstall refresh triggers after each scan so dynamically discovered
                     // file lists (e.g. from `mise config ls`) stay up to date.
                     withContext(Dispatchers.IO) {
-                        installRefreshTriggers(contentRoots, results)
+                        installRefreshTrigger(contentRoots, results)
                     }
                 }
         }
     }
 
     /**
-     * Installs [ToolManagerRefreshTrigger]s for all currently enabled tool managers.
+     * Installs the [ToolManagerRefreshTrigger] of the project's tool manager.
      *
      * Disposes any previously installed triggers first.  Must be called on a background IO thread
      * (trigger implementations may run CLI commands to discover watched files).
      */
-    private fun installRefreshTriggers(contentRoots: List<Path>, results: Map<Path, ToolManagerResult?>) {
+    private fun installRefreshTrigger(contentRoots: List<Path>, results: Map<Path, ToolManagerResult?>) {
         // Swap is atomic and returns the fresh lifetime; register onto that reference (not the
         // field) so a concurrent settings-change reset cannot redirect our registrations.
         val newLifetime = swapTriggerLifetime()
 
-        checker.enabledToolManagers
-            .forEach { manager ->
-                val trigger = manager.createRefreshTrigger() ?: return@forEach
-                LOG.debug("Installing refresh trigger for '${manager.name}' in '${project.name}'")
-                val triggerDisposable = trigger.install(project, contentRoots, results) {
-                    LOG.debug("Refresh trigger fired for '${manager.name}', requesting scan of '${project.name}'")
-                    requestScan()
-                }
-                // tryRegister returns false (instead of throwing) if the lifetime was disposed by a
-                // concurrent settings change; in that case drop the just-installed trigger.
-                if (!Disposer.tryRegister(newLifetime, triggerDisposable)) {
-                    LOG.debug("Trigger lifetime disposed during install for '${manager.name}', disposing trigger")
-                    Disposer.dispose(triggerDisposable)
-                }
-            }
+        val manager = ToolManagerUse.of(project).chosen ?: return
+        val trigger = manager.createRefreshTrigger() ?: return
+        LOG.debug("Installing refresh trigger for '${manager.name}' in '${project.name}'")
+        val triggerDisposable = trigger.install(project, contentRoots, results, newLifetime) {
+            LOG.debug("Refresh trigger fired for '${manager.name}', requesting scan of '${project.name}'")
+            requestScan()
+        }
+        // tryRegister returns false (instead of throwing) if the lifetime was disposed by a
+        // concurrent settings or trust change; in that case drop the just-installed trigger.
+        if (!Disposer.tryRegister(newLifetime, triggerDisposable)) {
+            LOG.debug("Trigger lifetime disposed during install for '${manager.name}', disposing trigger")
+            Disposer.dispose(triggerDisposable)
+        }
     }
 
-    /** Disposes the current trigger lifetime and installs a fresh empty one, used by callers that
-     *  only need to stop watching (e.g. the settings-changed listener). */
-    private fun disposeAndResetTriggers() {
+    @Suppress("UnstableApiUsage") // `TrustedProjectsListener` is `@Experimental`
+    private fun followTrust() {
+        ApplicationManager.getApplication().messageBus.connect(this).subscribe(
+            TrustedProjectsListener.TOPIC,
+            object : TrustedProjectsListener {
+                override fun onProjectTrusted(project: Project) = trustChanged(project)
+
+                override fun onProjectUntrusted(project: Project) = trustChanged(project)
+            }
+        )
+    }
+
+    private fun trustChanged(changed: Project) {
+        if (changed == project) rescan("Trust changed")
+    }
+
+    /** Stops watching for the tool manager that ran until now, and scans again, after [reason]. */
+    private fun rescan(reason: String) {
+        LOG.debug("$reason, disposing triggers and scheduling scan for '${project.name}'")
         swapTriggerLifetime()
+        requestScan()
     }
 
     /**
@@ -172,13 +182,14 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
      * The lock spans only this cheap swap (never trigger-install I/O), so the EDT settings listener
      * is never blocked on background work.
      */
-    private fun swapTriggerLifetime(): Disposable = synchronized(triggerLock) {
+    private fun swapTriggerLifetime(): CheckedDisposable = synchronized(triggerLock) {
         Disposer.dispose(triggerLifetime)
-        val newLifetime = Disposer.newDisposable("ToolManagerSdkCheckerService.triggers")
-        Disposer.register(this, newLifetime)
-        triggerLifetime = newLifetime
-        newLifetime
+        newTriggerLifetime().also { triggerLifetime = it }
     }
+
+    /** A trigger lifetime that goes when this service does, at the latest. */
+    private fun newTriggerLifetime(): CheckedDisposable =
+        Disposer.newCheckedDisposable(this, "ToolManagerSdkCheckerService.triggers")
 
     /**
      * Requests an immediate (debounced) scan.  Safe to call from any thread.

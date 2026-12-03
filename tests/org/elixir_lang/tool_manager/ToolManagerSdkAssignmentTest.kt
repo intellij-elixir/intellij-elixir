@@ -43,7 +43,7 @@ internal fun twoSdksOnTheInstall(elixirHome: String, prefix: String): List<Sdk> 
     }
 
 class ToolManagerSdkAssignmentTest : HeavyTestCase() {
-    private val checker get() = ToolManagerSdkChecker(project, emptyList(), ToolManagerSettings())
+    private val checker get() = ToolManagerSdkChecker(project)
     private lateinit var table: SdkFixtures.TableSnapshot
 
     override fun setUp() {

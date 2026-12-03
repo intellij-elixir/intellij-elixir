@@ -1,5 +1,7 @@
 package org.elixir_lang.tool_manager.mise
 
+import com.intellij.openapi.components.service
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
@@ -10,13 +12,16 @@ import org.elixir_lang.mise.MiseResult
 import org.elixir_lang.mise.MiseToolEntry
 import org.elixir_lang.mise.MiseVersions
 import org.elixir_lang.tool_manager.mise.MiseInstallPoll.Check
+import org.elixir_lang.tool_manager.mise.MiseRefreshTrigger.InstallWatch
 import org.elixir_lang.tool_manager.mise.MiseRefreshTrigger.Tool
 import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerVersions
+import kotlinx.coroutines.runBlocking
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import java.nio.file.Path
+import kotlin.time.Duration
 
 /**
  * Unit tests for [MiseRefreshTrigger.shouldTrigger] (internal).
@@ -269,8 +274,8 @@ class MiseRefreshTriggerTest : PlatformTestCase() {
 
         assertEquals(
             listOf(
-                MiseRefreshTrigger.InstallWatch(Tool.ELIXIR, root, "$elixirDir/1.20.5-otp-28", installed = true),
-                MiseRefreshTrigger.InstallWatch(Tool.ERLANG, root, "$erlangDir/28.1", installed = false),
+                InstallWatch(Tool.ELIXIR, root, "$elixirDir/1.20.5-otp-28", installed = true),
+                InstallWatch(Tool.ERLANG, root, "$erlangDir/28.1", installed = false),
             ),
             watches,
         )
@@ -372,6 +377,75 @@ class MiseRefreshTriggerTest : PlatformTestCase() {
 
     fun testCheck_theToolNoLongerPinnedIsNotAnAnswer() {
         assertEquals(Check.NOT_YET, MiseRefreshTrigger.checkOf(mise(elixirInstalled = null), setOf(Tool.ELIXIR)))
+    }
+
+    fun testCheck_aPollWhoseCycleGoesAsksAboutNoFurtherRoot() {
+        val cycle = Disposer.newCheckedDisposable(testRootDisposable, "cycle")
+        val first = Path.of("/first")
+        val pending = listOf(first, Path.of("/second")).map { InstallWatch(Tool.ELIXIR, it, "$elixirDir/1.20.5", installed = false) }
+        val asked = mutableListOf<Path>()
+
+        MiseRefreshTrigger.checkPending(pending, cycle) { root ->
+            asked.add(root)
+            if (root == first) Disposer.dispose(cycle)
+            mise(elixirInstalled = false)
+        }
+
+        assertEquals(listOf(first), asked)
+    }
+
+    fun testInstall_aTriggerWhoseCycleGoesAsksAboutNoFurtherRoot() {
+        val cycle = Disposer.newCheckedDisposable(testRootDisposable, "cycle")
+        val first = Path.of("/first")
+        val asked = mutableListOf<Path>()
+        val statesAsked = mutableListOf<Path>()
+
+        val trigger = MiseRefreshTrigger.install(
+            project,
+            listOf(first, Path.of("/second")),
+            emptyMap(),
+            cycle,
+            onChangeDetected = {},
+            configFiles = { root ->
+                asked.add(root)
+                // Untrusting the project ends the cycle its trigger is installing in.
+                if (root == first) Disposer.dispose(cycle)
+                null
+            },
+            stateDir = { root -> null.also { statesAsked.add(root) } },
+            resolveVersions = { null },
+        )
+        Disposer.dispose(trigger)
+
+        assertEquals(listOf(first), asked)
+        assertEquals(emptyList<Path>(), statesAsked)
+    }
+
+    fun testInstall_aPollRunningWhileTheCycleEndsAsksMiseNothing() {
+        val cycle = Disposer.newCheckedDisposable(testRootDisposable, "cycle")
+        val root = Path.of("/first")
+        val poll = project.service<MiseInstallPoll>()
+        val asked = mutableListOf<Path>()
+
+        val trigger = MiseRefreshTrigger.install(
+            project,
+            listOf(root),
+            mapOf(root to success(ToolEntry("1.20.5", "$elixirDir/1.20.5", installed = false), null)),
+            cycle,
+            onChangeDetected = {},
+            configFiles = {
+                // Untrusting the project ends the cycle while the install still waits on mise, and a poll runs then.
+                Disposer.dispose(cycle)
+                poll.start(generateSequence { Duration.ZERO }.take(1), unfollowedFor = Duration.ZERO)
+                runBlocking { poll.awaitIdle() }
+                null
+            },
+            stateDir = { null },
+            resolveVersions = { root -> null.also { asked.add(root) } },
+        )
+        Disposer.dispose(trigger)
+
+        assertEquals(emptyList<Path>(), asked)
     }
 
     fun testCheck_miseFailing() {
