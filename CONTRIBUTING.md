@@ -544,8 +544,9 @@ is keyed on or holds; the list is beside the rule. The job name of a leg on a ve
 `LATEST-EAP-SNAPSHOT` carries the build it resolved (`ideaIU LATEST-EAP-SNAPSHOT 263.5701.42`), so a
 pass on an older build is not reused. A full run's test jobs end in `exhaustive`
 (`test (heavy IDEA 2026.1.5 exhaustive)`), so a pull request's pass, made with `-PtestExhaustive=false`, is
-not reused either. Qodana's runs on `main` are not affected. A nightly run with no new
-commit on `main` since the last successful one runs only the `Changes` job.
+not reused either. Qodana's runs on `main` are not affected. A nightly run runs only the `Changes` job when the code on
+`main` is the same as at the last nightly run that got past that job, however that run ended. A run started by hand
+compares with the last successful run instead.
 
 Two scripts in `.github/scripts` read that file, so you can see what a change to it produces without
 pushing:

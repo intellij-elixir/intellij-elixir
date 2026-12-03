@@ -12,7 +12,7 @@ on:
         default: false
     outputs:
       code:
-        description: '"true" when the code tree differs from the last head that passed'
+        description: '"true" when the code tree differs from the head of the earlier run it is compared with'
         value: ${{ jobs.detect.outputs.code }}
       reason:
         description: 'Why, for the log and the step summary'
@@ -46,8 +46,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The head of the last run of the CALLING workflow that concluded successfully for this ref, passing over
-      # scheduled runs that skipped their tests. Empty when there is none, which the detector reads as "run it".
+      # Earlier runs of the CALLING workflow for this ref. The detector reads `baseline`; merged-head-jobs.js reads
+      # the last successful run's `sha`.
       - name: Find the last successful run
         id: previous
         env:
@@ -63,7 +63,7 @@ jobs:
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
-          PREVIOUS_SHA: ${{ steps.previous.outputs.sha }}
+          PREVIOUS_SHA: ${{ steps.previous.outputs.baseline }}
           # Fallback basis on a branch's first run, so a changelog-only pull request skips then too.
           BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
         run: |

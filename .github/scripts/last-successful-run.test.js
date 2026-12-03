@@ -11,7 +11,7 @@ const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const CURRENT = 100;
-const [A, B] = ['a', 'b'].map(c => c.repeat(40));
+const [A, B, C, D, E] = ['a', 'b', 'c', 'd', 'e'].map(c => c.repeat(40));
 const UNREADABLE = 'unreadable';
 
 const verdictStep = code => `Code changed: ${code}`;
@@ -109,6 +109,74 @@ function lookUp(t, event, runs) {
 const expectOutputs = (found, expected) =>
   assert.deepEqual(Object.fromEntries(Object.keys(expected).map(key => [key, found[key]])), expected, found.log);
 
+test('a scheduled run is compared with the last scheduled run, however it ended after its verdict', async t => {
+  for (const conclusion of ['failure', 'cancelled']) {
+    await t.test(conclusion, t => {
+      const found = lookUp(t, 'schedule', [
+        run(3, 'schedule', conclusion, A, [...passed('true'), job('test', conclusion)]),
+        run(2, 'schedule', 'success', B, passed('true')),
+      ]);
+      expectOutputs(found, { baseline: A, sha: B });
+    });
+  }
+});
+
+test('a scheduled run that never reached a verdict is passed over', t => {
+  const found = lookUp(t, 'schedule', [
+    run(5, 'schedule', 'failure', A, [changes('failure', verdictStep(''))]),
+    run(4, 'schedule', 'cancelled', B, [changes('cancelled')]),
+    run(3, 'schedule', 'startup_failure', C),
+    run(2, 'schedule', 'failure', D, passed('true')),
+  ]);
+  expectOutputs(found, { baseline: D });
+});
+
+test('nights with no verdict that fill a page do not hide the scheduled baseline behind them', t => {
+  const undecided = Array.from({ length: 20 }, (_, i) => run(22 - i, 'schedule', 'failure', A, [changes('failure')]));
+  const found = lookUp(t, 'schedule', [...undecided, run(2, 'schedule', 'failure', B, passed('true'))]);
+  expectOutputs(found, { baseline: B });
+});
+
+test('a scheduled run whose Changes job has no verdict step counts', t => {
+  const found = lookUp(t, 'schedule', [
+    run(3, 'schedule', 'failure', A, [changes('success', 'Detect whether the code tree changed')]),
+    run(2, 'schedule', 'success', B, passed('true')),
+  ]);
+  expectOutputs(found, { baseline: A });
+});
+
+test('the scheduled baseline is neither this run nor a hand-started one', t => {
+  const found = lookUp(t, 'schedule', [
+    run(CURRENT, 'schedule', 'success', C, passed('true')),
+    run(3, 'workflow_dispatch', 'success', D, passed('true')),
+    run(2, 'schedule', 'failure', A, passed('true')),
+  ]);
+  expectOutputs(found, { baseline: A });
+});
+
+test('with no earlier scheduled run the scheduled baseline is empty', t => {
+  const found = lookUp(t, 'schedule', [
+    run(3, 'workflow_dispatch', 'success', D, passed('true')),
+  ]);
+  expectOutputs(found, { sha: D, baseline: '', warned: false });
+});
+
+test('any other event is compared with the last successful run', async t => {
+  const runs = [
+    run(6, 'workflow_dispatch', 'success', E, passed('true'), 'other'),
+    run(5, 'push', 'success', A, passed('true')),
+    run(4, 'pull_request', 'success', B, passed('true')),
+    run(3, 'schedule', 'failure', C, passed('true')),
+    run(2, 'workflow_dispatch', 'success', D, passed('true')),
+  ];
+  for (const [event, expected] of [['workflow_dispatch', D], ['pull_request', A]]) {
+    await t.test(event, t => {
+      const found = lookUp(t, event, runs);
+      expectOutputs(found, { sha: expected, baseline: expected });
+    });
+  }
+});
+
 test('a scheduled run that skipped its tests is not a successful run', t => {
   const others = Array.from({ length: 100 }, (_, i) => job(`other ${i}`, 'skipped'));
   const found = lookUp(t, 'workflow_dispatch', [
@@ -167,7 +235,31 @@ test('a scheduled run whose jobs cannot be read leaves nothing to compare with',
     run(3, 'schedule', 'success', A, UNREADABLE),
     run(2, 'schedule', 'success', B, passed('true')),
   ]);
-  expectOutputs(found, { sha: '', run_id: '', warned: true });
+  expectOutputs(found, { sha: '', run_id: '', baseline: '', warned: true });
+});
+
+test('a failed read while looking for the scheduled baseline does not fall back to an older run', t => {
+  const found = lookUp(t, 'schedule', [
+    run(3, 'schedule', 'failure', A, UNREADABLE),
+    run(2, 'schedule', 'success', B, passed('true')),
+  ]);
+  expectOutputs(found, { sha: B, baseline: '', warned: true });
+});
+
+test('a lookup that finds no successful run keeps the scheduled baseline', async t => {
+  for (const [name, runs] of [
+    ['a jobs read fails', [
+      run(4, 'schedule', 'success', A, passed('false')),
+      run(3, 'schedule', 'success', A, UNREADABLE),
+      run(2, 'schedule', 'success', B, passed('true')),
+    ]],
+    ['twenty skipped nights end it', [...skippedNights(20), run(2, 'schedule', 'success', B, passed('true'))]],
+  ]) {
+    await t.test(`when ${name}`, t => {
+      const found = lookUp(t, 'schedule', runs);
+      expectOutputs(found, { sha: '', run_id: '', baseline: A, warned: true });
+    });
+  }
 });
 
 test('the Changes job names a step after its verdict', () => {

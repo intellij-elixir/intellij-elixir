@@ -2,10 +2,10 @@
 // Decides whether the test matrix has to run for this pull request head.
 //
 // The question is not "what did this pull request change" - a rebase onto a newer main rewrites every
-// sha without changing the pull request's own code - but "is the code tree byte-identical to a head
-// that already passed". So it hashes the tree with the non-code paths removed and compares that
-// digest against the same digest at the last successful run's head. Equal digests cannot produce a
-// different test result.
+// sha without changing the pull request's own code - but "is the code tree byte-identical to the one
+// at an earlier run's head". So it hashes the tree with the non-code paths removed and compares that
+// digest against the same digest at PREVIOUS_SHA, which last-successful-run.js picks. Equal digests
+// cannot produce a different test result.
 //
 // Gate contract, the opposite of record-leg-status.js: this script must never let tests be skipped on
 // a guess. Anything unknown - no previous run, an API error, an unreachable sha - prints why and
@@ -26,21 +26,21 @@ function run() {
   // when it merged; a branch whose code matches it has changed no code, whatever its history looks
   // like. This is what lets a changelog-only pull request skip on its very first run.
   let basis = previous;
-  let origin = 'the last successful run';
+  let origin = 'the previous run';
   if (!basis) {
     const base = process.env.BASE_REF;
-    if (!base) return { code: true, why: 'no previous successful run and BASE_REF is not set' };
+    if (!base) return { code: true, why: 'no previous run and BASE_REF is not set' };
     try {
       basis = git('merge-base', `origin/${base}`, head).trim();
       origin = `the merge base with ${base}`;
     } catch {
-      return { code: true, why: `no previous successful run, and no merge base with origin/${base}` };
+      return { code: true, why: `no previous run, and no merge base with origin/${base}` };
     }
   }
   const previousSha = basis;
   if (previousSha === head) {
-    // A rerun or a manual run asks to run again; a night with no new commit since its last success
-    // does not. The merge base is the head itself on main, which says nothing was tested.
+    // A manual run, or a rerun of an unscheduled one, asks to run again; a scheduled run does not, rerun or
+    // not. The merge base is the head itself on main, which says nothing was tested.
     return process.env.EVENT_NAME === 'schedule' && previous
       ? { code: false, why: `${origin} is this same sha, so the scheduled run has nothing new to test` }
       : { code: true, why: `${origin} is this same sha` };
