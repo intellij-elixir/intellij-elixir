@@ -136,21 +136,18 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
 
         connection.subscribe(ProjectJdkTable.JDK_TABLE_TOPIC, object : ProjectJdkTable.Listener {
             override fun jdkAdded(jdk: Sdk) {
-                if (!mixDepsCheckOn()) return
                 if (jdk.isElixirOrErlangSdk()) {
                     scheduleTopologyAwareCheck("sdk added")
                 }
             }
 
             override fun jdkRemoved(jdk: Sdk) {
-                if (!mixDepsCheckOn()) return
                 if (jdk.isElixirOrErlangSdk()) {
                     scheduleTopologyAwareCheck("sdk removed")
                 }
             }
 
             override fun jdkNameChanged(jdk: Sdk, previousName: String) {
-                if (!mixDepsCheckOn()) return
                 if (jdk.isElixirOrErlangSdk()) {
                     scheduleTopologyAwareCheck("sdk renamed")
                 }
