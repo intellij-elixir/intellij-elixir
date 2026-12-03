@@ -7,7 +7,7 @@ import org.elixir_lang.sdk.erlang.Release
  * What Elixir does in a window of releases that the plugin has to follow when parsing, quoting, checking or expanding
  * code.
  *
- * Code outside this enum and [ElixirLanguageLevel] asks [isSufficient], or [ElixirLanguageLevelResolver.isAvailable]
+ * Code outside this enum and [ElixirLanguageLevel] asks [isSufficient], or `ElixirLanguageLevelResolver.isAvailable`
  * for an element, rather than comparing versions. A window is half-open: an entry applies from [sinceElixir] up to, but
  * not including, [removedInElixir], and from [sinceOtp] on the Erlang/OTP running Elixir. Each Elixir boundary is the
  * first Elixir tag that shipped the change, pre-releases included, since a pre-release sorts before its release. A
@@ -473,7 +473,7 @@ enum class ElixirLanguageFeature(
     UNDEFINED_FUNCTION_HINT_READS_MODULE_EXPORTS(sinceElixir = "1.18.0-rc.0"),
 
     /**
-     * `inspect/1` writes an atom with a code point above 127 as [org.elixir_lang.code.InspectAtom] does, by Unicode
+     * `inspect/1` writes an atom with a code point above 127 as `org.elixir_lang.code.InspectAtom` does, by Unicode
      * 17.0's tables. Before it, the Unicode tables, the identifier checks and the escapes in a quoted atom changed on
      * many releases.
      *
