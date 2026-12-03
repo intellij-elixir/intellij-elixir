@@ -28,6 +28,7 @@ import org.elixir_lang.jps.shared.ParametersList
 import org.elixir_lang.mix.Project
 import org.elixir_lang.notification.setup_sdk.sdkOrNotify
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.trust.ProjectProcesses
 import java.nio.charset.StandardCharsets
 import java.nio.file.InvalidPathException
 import java.nio.file.Paths
@@ -150,6 +151,9 @@ internal class Global : GlobalInspectionTool() {
                 selectedWorkingDirectories.add(module to workingDirectory)
             }
         }
+
+        // On this background thread, holding no lock; a decline runs nothing and reports nothing.
+        if (selectedWorkingDirectories.isNotEmpty() && !ProjectProcesses.ask(project)) return
 
         for ((module, workingDirectory) in selectedWorkingDirectories) {
             ProgressManager.checkCanceled()
