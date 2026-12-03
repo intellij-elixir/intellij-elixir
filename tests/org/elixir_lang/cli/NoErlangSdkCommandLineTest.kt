@@ -1,8 +1,6 @@
 package org.elixir_lang.cli
 
 import com.intellij.execution.CantRunException
-import com.intellij.notification.Notification
-import com.intellij.notification.Notifications
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootModificationUtil
@@ -13,12 +11,12 @@ import org.elixir_lang.IEx
 import org.elixir_lang.Mix
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.dialyzer.service.DialyzerServiceImpl
+import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.mix.runner.MixTaskRunner
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
-import java.util.Collections
 
 /**
  * An Elixir SDK with no Erlang SDK fails its command line, from any thread and with no lock of the caller's, with the
@@ -59,15 +57,7 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
 
     /** The import, which has no project to tell once, reports the missing Erlang SDK once rather than for each task. */
     fun testTheImportsMixTasks() {
-        val titles = Collections.synchronizedList(mutableListOf<String>())
-        ApplicationManager.getApplication().messageBus.connect(testRootDisposable).subscribe(
-            Notifications.TOPIC,
-            object : Notifications {
-                override fun notify(notification: Notification) {
-                    titles.add(notification.title)
-                }
-            },
-        )
+        val titles = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
 
         onPooledThread { MixTaskRunner.runImportTasks(null, workingDirectory(), elixirSdk) }
 

@@ -1,8 +1,6 @@
 package org.elixir_lang.mix.project
 
 import com.intellij.facet.FacetManager
-import com.intellij.notification.Notification
-import com.intellij.notification.Notifications
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -26,6 +24,7 @@ import org.elixir_lang.facet.FacetModelFixtures.Companion.storedName
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.logs.GuardedLoggedErrorProcessor
+import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -97,7 +96,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
 
     fun testEachUmbrellaAppGetsItsModuleWithTheElixirFacet() {
         val umbrellaDir = umbrella()
-        val titles = notificationTitles()
+        val titles = notifiedOn(project.messageBus, testRootDisposable) { it.title }
 
         configureDirectory(umbrellaDir)
 
@@ -260,19 +259,6 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         }
         val found = org.elixir_lang.mix.Project.findOtpApps(writtenFolder(dir), EmptyProgressIndicator())
         assertEquals("the apps the scan finds", mixExsToApp.map { it.second }.toSet(), found.map(OtpApp::name).toSet())
-    }
-
-    private fun notificationTitles(): List<String> {
-        val titles = mutableListOf<String>()
-        project.messageBus.connect(testRootDisposable).subscribe(
-            Notifications.TOPIC,
-            object : Notifications {
-                override fun notify(notification: Notification) {
-                    titles.add(notification.title)
-                }
-            }
-        )
-        return titles
     }
 
     private fun modules(): Set<Module> = ModuleManager.getInstance(project).modules.toSet()

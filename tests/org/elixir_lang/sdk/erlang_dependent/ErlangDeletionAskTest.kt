@@ -1,7 +1,5 @@
 package org.elixir_lang.sdk.erlang_dependent
 
-import com.intellij.notification.Notification
-import com.intellij.notification.Notifications
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
@@ -12,6 +10,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.SdksService
+import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.codePaths
 import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
@@ -33,21 +32,14 @@ import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
  */
 class ErlangDeletionAskTest : PlatformTestCase() {
     private val asked = Asked()
-    private val notified = mutableListOf<String>()
+    private lateinit var notified: List<String>
     private lateinit var table: SdkFixtures.TableSnapshot
 
     override fun setUp() {
         super.setUp()
         table = SdkFixtures.TableSnapshot()
         asked.recordMessages(testRootDisposable)
-        ApplicationManager.getApplication().messageBus.connect(testRootDisposable).subscribe(
-            Notifications.TOPIC,
-            object : Notifications {
-                override fun notify(notification: Notification) {
-                    notified += notification.title
-                }
-            },
-        )
+        notified = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
     }
 
     override fun tearDown() = runAll(

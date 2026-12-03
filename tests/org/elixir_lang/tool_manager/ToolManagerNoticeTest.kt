@@ -1,24 +1,23 @@
 package org.elixir_lang.tool_manager
 
 import com.intellij.notification.Notification
-import com.intellij.notification.Notifications
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PsiTestUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.status_bar_widget.ElixirEditorBasedSdkWidget
 import org.elixir_lang.trust.untrusted
-import java.util.Collections
 
 /** Trusting the project shows the SDK notice again only when what the chosen tool manager found changes it. */
 class ToolManagerNoticeTest : HeavyTestCase() {
     private val mise = FakeToolManager()
-    private val notices: MutableList<Notification> = Collections.synchronizedList(mutableListOf())
+    private lateinit var notices: List<Notification>
     private val shown: List<String> get() = synchronized(notices) { notices.map { it.content } }
     private lateinit var scope: CoroutineScope
 
@@ -29,14 +28,7 @@ class ToolManagerNoticeTest : HeavyTestCase() {
         mise.answer = { ToolManagerResult.Error(mise.name, MISE_ERROR) }
         PsiTestUtil.addContentRoot(elixirModule("app"), tempDir.createVirtualDir())
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
-        project.messageBus.connect(testRootDisposable).subscribe(
-            Notifications.TOPIC,
-            object : Notifications {
-                override fun notify(notification: Notification) {
-                    notices.add(notification)
-                }
-            },
-        )
+        notices = notifiedOn(project.messageBus, testRootDisposable) { it }
     }
 
     override fun tearDown() {
