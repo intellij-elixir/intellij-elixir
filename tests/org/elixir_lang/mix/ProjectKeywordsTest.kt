@@ -645,6 +645,92 @@ class ProjectKeywordsTest : PlatformTestCase() {
         assertEquals("[columns: true]", written(reading))
     }
 
+    // A `project/0` whose last expression branches returns any of its branches' lists.
+
+    fun testEachBranchOfAnIfIsAReading() =
+        assertEquals(ambiguousApps("a", "b"), appReturning("if x() do\n  [app: :a]\nelse\n  [app: :b]\nend"))
+
+    /** `Kernel.if` is the `if` macro, named through its module. */
+    fun testEachBranchOfAKernelQualifiedIfIsAReading() =
+        assertEquals(ambiguousApps("a", "b"), appReturning("Kernel.if x() do\n  [app: :a]\nelse\n  [app: :b]\nend"))
+
+    fun testEachBranchOfAKeywordIfIsAReading() =
+        assertEquals(ambiguousApps("a", "b"), ProjectKeywords.app(keywordsProject("if(x(), do: [app: :a], else: [app: :b])")))
+
+    /** An `unless` with no `else` gives `nil`, which is no list. */
+    fun testAnUnlessWithoutElseIsOneReadingOrUnknown() =
+        assertEquals(
+            ambiguous(ProjectKeywords.Reading.Written("a"), ProjectKeywords.Reading.Unknown),
+            appReturning("unless x() do\n  [app: :a]\nend"),
+        )
+
+    fun testEachClauseOfACaseIsAReading() =
+        assertEquals(ambiguousApps("a", "b"), appReturning("case x() do\n  :p -> [app: :a]\n  _ -> [app: :b]\nend"))
+
+    fun testEachClauseOfACondIsAReading() =
+        assertEquals(ambiguousApps("a", "b"), appReturning("cond do\n  x() -> [app: :a]\n  true -> [app: :b]\nend"))
+
+    /** A `with` with no `else` gives the value its clause failed to match, which isn't read. */
+    fun testAWithWithoutElseIsItsBodyOrUnknown() =
+        assertEquals(
+            ambiguous(ProjectKeywords.Reading.Written("a"), ProjectKeywords.Reading.Unknown),
+            appReturning("with {:ok, _} <- x() do\n  [app: :a]\nend"),
+        )
+
+    fun testAWithElseClauseIsAReadingBesideItsBody() =
+        assertEquals(
+            ambiguousApps("a", "b"),
+            appReturning("with {:ok, _} <- x() do\n  [app: :a]\nelse\n  _ -> [app: :b]\nend"),
+        )
+
+    fun testATryRescueIsAReadingBesideItsBody() =
+        assertEquals(ambiguousApps("a", "b"), appReturning("try do\n  [app: :a]\nrescue\n  _ -> [app: :b]\nend"))
+
+    fun testATryAfterKeepsItsBodysList() =
+        assertEquals(ProjectKeywords.Reading.Written("a"), appReturning("try do\n  [app: :a]\nafter\n  :ok\nend"))
+
+    /** `try`'s `else` clauses match its body's value, so the body's list is never returned. */
+    fun testATryElseReplacesItsBodysList() =
+        assertEquals(
+            ProjectKeywords.Reading.Written("b"),
+            appReturning("try do\n  [app: :a]\nelse\n  _ -> [app: :b]\nend"),
+        )
+
+    fun testAReceiveAfterIsAReadingBesideItsClauses() =
+        assertEquals(
+            ambiguousApps("a", "b"),
+            appReturning("receive do\n  :p -> [app: :a]\nafter\n  0 -> [app: :b]\nend"),
+        )
+
+    /** A `receive` may have no message clauses, only an `after`, which then gives its value. */
+    fun testAReceiveWithOnlyAnAfterGivesItsAfter() =
+        assertEquals(ProjectKeywords.Reading.Written("a"), appReturning("receive do\nafter\n  0 -> [app: :a]\nend"))
+
+    fun testABranchInsideABranchGivesEachOfItsReadings() =
+        assertEquals(
+            ambiguousApps("a", "b", "c"),
+            appReturning("case x() do\n  :p -> (if y() do [app: :a] else [app: :b] end)\n  _ -> [app: :c]\nend"),
+        )
+
+    fun testABranchThatReturnsNoListIsAnUnknownReading() =
+        assertEquals(
+            ambiguous(ProjectKeywords.Reading.Written("a"), ProjectKeywords.Reading.Unknown),
+            appReturning("if x() do\n  [app: :a]\nelse\n  foo()\nend"),
+        )
+
+    fun testAParenthesizedDoKeywordBodyIsItsLastExpression() =
+        assertEquals(ProjectKeywords.Reading.Written("a"), ProjectKeywords.app(keywordsProject("(x = 1; [app: :a])")))
+
+    /** A `for` gives a list of its block's values, never a keyword list Mix reads. */
+    fun testAForIsUnknown() =
+        assertEquals(ProjectKeywords.Reading.Unknown, appReturning("for _ <- [1], do: [app: :a]"))
+
+    private fun ambiguousApps(vararg apps: String): ProjectKeywords.Reading<String> =
+        ProjectKeywords.Reading.Ambiguous(apps.map { ProjectKeywords.Reading.Written(it) })
+
+    /** The app of a `project/0` whose `do` block is [body]. */
+    private fun appReturning(body: String): ProjectKeywords.Reading<String> = ProjectKeywords.app(blockProject(body, ""))
+
     /** The `parser_options` of [mixExs]'s `elixirc_options:`, each as written. */
     private fun parserOptions(mixExs: ElixirFile): ProjectKeywords.Reading<PsiElement> =
         ProjectKeywords.elixircOption(mixExs, "parser_options") { ProjectKeywords.Reading.Written(it) }

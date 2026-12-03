@@ -6,6 +6,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiWhiteSpace
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.MacroRole
+import org.elixir_lang.declaration.branchCandidates
 import org.elixir_lang.expander.APPLICATION
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.model.psi.config.CallModule.Companion.ERLANG_APPLICATION
@@ -16,8 +17,6 @@ import org.elixir_lang.psi.ElixirDecimalFloat
 import org.elixir_lang.psi.ElixirKeywords
 import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.ElixirMapOperation
-import org.elixir_lang.psi.ElixirParentheticalStab
-import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.ElixirStructOperation
 import org.elixir_lang.psi.ElixirTuple
 import org.elixir_lang.psi.ElixirTypes
@@ -26,9 +25,6 @@ import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.Quote
 import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.call.blockKeywordPairs
-import org.elixir_lang.psi.impl.call.stabs
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
@@ -83,9 +79,9 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
 
         /**
          * Whether [element] may be a list that no `config` call ran before: a list, or a value that may be one. A pipe
-         * gives the value of the call it pipes into. A form whose value is a block's last expression
-         * ([MacroRole.Value.BLOCK_TAIL]) may be one where one of those may be, and no `config` call in that block runs
-         * before it. Any other call may give any value.
+         * gives the value of the call it pipes into. A branching form or a parenthesis may be one where one of the values
+         * it may give ([branchCandidates]) may be, and no `config` call in that clause runs before it; a value it can't
+         * name, as a `with`'s unmatched value, may be one. Any other call may give any value.
          */
         @RequiresReadLock
         private fun mayBeConfig(element: PsiElement): Boolean {
@@ -93,14 +89,12 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
             if (value is ElixirList || value is QuotableKeywordList) return true
             Keys.pipedInto(value)?.let { return mayBeConfig(it) }
             if (notAList(value)) return false
-            val blocks = (value as? Call)
-                ?.takeIf { valueOf(it) == MacroRole.Value.BLOCK_TAIL }
-                ?.let(::blocks) ?: return true
+            val candidates = branchCandidates(value) ?: return true
 
-            return blocks.isEmpty() ||
-                blocks.any { statements ->
+            return candidates.any { statements ->
+                statements == null ||
                     statements.dropLast(1).none(::runsConfig) && statements.lastOrNull()?.let(::mayBeConfig) == true
-                }
+            }
         }
 
         /** Whether the statement [element] is a `config` call, or pipes into one. */
@@ -110,25 +104,6 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
                 is Call -> Keys.pipedInto(value)?.let(::runsConfig) ?: isConfigCall(value)
                 else -> false
             }
-
-        /** The statements of each of [call]'s blocks, or of each clause of one: its `do` and the blocks after it. */
-        @RequiresReadLock
-        private fun blocks(call: Call): List<List<PsiElement>> {
-            val doBlock = call.doBlock ?: return call.blockKeywordPairs().flatMap { pair ->
-                when (val value = pair.keywordValue) {
-                    is ElixirParentheticalStab -> value.stab?.let(::blocks).orEmpty()
-                    else -> listOf(listOf(value))
-                }
-            }
-
-            return doBlock.stabs().flatMap(::blocks)
-        }
-
-        /** The statements of [stab]'s body, or of each of its clauses' bodies. */
-        @RequiresReadLock
-        private fun blocks(stab: ElixirStab): List<List<PsiElement>> =
-            stab.stabBody?.let { listOf(it.childExpressions().toList()) }
-                ?: stab.stabOperationList.map { it.stabBody?.childExpressions()?.toList().orEmpty() }
 
         /** [file]'s last expression where, as written, it may be a list, which [returned] decides. */
         @RequiresReadLock
@@ -343,19 +318,12 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
                 is ElixirAtom, is WholeNumber, is ElixirDecimalFloat, is ElixirCharToken, is ElixirTuple, is ElixirBitString,
                 is ElixirMapOperation, is ElixirStructOperation -> true
                 is Quote -> !element.isCharList
-                is Call -> valueOf(element) == MacroRole.Value.NEVER_CONFIG
+                is Call -> MacroRole.value(element) == MacroRole.Value.NEVER_CONFIG
                 else -> false
             }
 
         private val CONFIG_MODULES = listOf("Elixir.Config", CallModule.MIX_CONFIG)
         private const val CONFIG_FUNCTION = "config"
         private const val IMPORT_CONFIG_FUNCTION = "import_config"
-
-        /**
-         * What [call]'s value can be, where it is unqualified and so may be the `Kernel` or `Kernel.SpecialForms` macro of
-         * its name.
-         */
-        private fun valueOf(call: Call): MacroRole.Value =
-            call.takeIf { it !is Qualified }?.functionName()?.let(MacroRole::listed)?.value ?: MacroRole.Value.ANY
     }
 }

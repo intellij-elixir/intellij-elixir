@@ -15,8 +15,8 @@ enum class MacroKey(
     val block: Block,
     val value: Value = Value.ANY,
 ) {
-    IF(KERNEL, "if", 2, Block.IN_PLACE, Value.BLOCK_TAIL),
-    UNLESS(KERNEL, "unless", 2, Block.IN_PLACE, Value.BLOCK_TAIL),
+    IF(KERNEL, "if", 2, Block.IN_PLACE, Value.BLOCK_TAIL_OR_NIL),
+    UNLESS(KERNEL, "unless", 2, Block.IN_PLACE, Value.BLOCK_TAIL_OR_NIL),
     AND_AND(KERNEL, "&&", 2, Block.NOT_A_BLOCK),
     OR_OR(KERNEL, "||", 2, Block.NOT_A_BLOCK),
     NOT(KERNEL, "!", 1, Block.NOT_A_BLOCK),

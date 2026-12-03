@@ -627,6 +627,24 @@ class DepsTest : PlatformTestCase() {
         assertUnread("def project, do: [deps: deps()]\n\ndefp deps, do: fetch()")
     }
 
+    fun testEachBranchOfAProjectIsADepsReading() =
+        assertEquals(
+            ProjectKeywords.Reading.Ambiguous(
+                listOf(ProjectKeywords.Reading.Written(setOf("a")), ProjectKeywords.Reading.Written(emptySet())),
+            ),
+            declared(
+                "def project do\n  if x() do\n    [deps: deps()]\n  else\n    [deps: none()]\n  end\nend\n\n" +
+                    "defp deps, do: [{:a, \"~> 1.0\"}]\n\ndefp none, do: []",
+            ),
+        )
+
+    fun testEachBranchOfADepsDefinerDeclaresItsNames() =
+        assertClauses(
+            setOf("a", "b"),
+            "deps()",
+            "defp deps do\n  if x() do\n    [{:a, \"~> 1.0\"}]\n  else\n    [{:b, \"~> 1.0\"}]\n  end\nend",
+        )
+
     private val bodyOrUnknown =
         ProjectKeywords.Reading.Ambiguous(listOf(ProjectKeywords.Reading.Written(emptySet<String>()), ProjectKeywords.Reading.Unknown))
 
