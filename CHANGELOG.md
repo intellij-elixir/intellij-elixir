@@ -351,6 +351,8 @@
 
 ### Bug Fixes
 
+- [#4962](https://github.com/intellij-elixir/intellij-elixir/pull/4962) [@sh41](https://github.com/sh41)
+  - **Start New Line on a documentation line, Enter after a quote line and smart Backspace in an indented documentation heredoc keep the closing indent, and so does auto-wrap when it is on.** Refs [#4918](https://github.com/intellij-elixir/intellij-elixir/issues/4918).
 - [#4964](https://github.com/intellij-elixir/intellij-elixir/pull/4964) [@sh41](https://github.com/sh41)
   - **A variable used as a `receive`'s `after` timeout is read, not taken as a new one, so Find Usages, Rename and Go to Declaration follow it, also where the clause is written as `receive after: (...)`.** Fixes [#4951](https://github.com/intellij-elixir/intellij-elixir/issues/4951).
   - **A variable inside `unquote` or `unquote_splicing` in a function head is the one bound above it, not a new one, in Find Usages, Rename and Go to Declaration.** Fixes [#4951](https://github.com/intellij-elixir/intellij-elixir/issues/4951).
