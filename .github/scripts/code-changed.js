@@ -37,8 +37,7 @@ function run() {
       return { code: true, why: `no previous run, and no merge base with origin/${base}` };
     }
   }
-  const previousSha = basis;
-  if (previousSha === head) {
+  if (basis === head) {
     // A manual run, or a rerun of an unscheduled one, asks to run again; a scheduled run does not, rerun or
     // not. The merge base is the head itself on main, which says nothing was tested.
     return process.env.EVENT_NAME === 'schedule' && previous
@@ -47,16 +46,16 @@ function run() {
   }
 
   try {
-    git('cat-file', '-e', `${previousSha}^{commit}`);
+    git('cat-file', '-e', `${basis}^{commit}`);
   } catch {
-    return { code: true, why: `${origin} (${previousSha.slice(0, 9)}) is not reachable in this checkout` };
+    return { code: true, why: `${origin} (${basis.slice(0, 9)}) is not reachable in this checkout` };
   }
 
-  const before = codeDigest(previousSha);
+  const before = codeDigest(basis);
   const after = codeDigest(head);
   return before === after
-    ? { code: false, why: `code tree identical to ${origin} ${previousSha.slice(0, 9)} (digest ${after.slice(0, 12)})` }
-    : { code: true, why: `code tree differs from ${origin} ${previousSha.slice(0, 9)}` };
+    ? { code: false, why: `code tree identical to ${origin} ${basis.slice(0, 9)} (digest ${after.slice(0, 12)})` }
+    : { code: true, why: `code tree differs from ${origin} ${basis.slice(0, 9)}` };
 }
 
 let result;
