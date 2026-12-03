@@ -1,3 +1,5 @@
+@file:OptIn(ReleaseVersionRead::class)
+
 package org.elixir_lang.language_level
 
 import com.intellij.util.text.SemVer
@@ -7,8 +9,13 @@ import org.elixir_lang.sdk.erlang.Release
  * The Elixir release a file is written for, and the Erlang/OTP release running it, which together decide what the
  * plugin parses, quotes and checks.
  */
-class ElixirLanguageLevel private constructor(val elixir: SemVer, val otp: Release?) {
+class ElixirLanguageLevel private constructor(
+    @ReleaseVersionRead @get:JvmSynthetic val elixir: SemVer,
+    @ReleaseVersionRead @get:JvmSynthetic val otp: Release?,
+) {
     /** [elixir] as `MAJOR.MINOR.PATCH[-PRE]`. */
+    @ReleaseVersionRead
+    @get:JvmSynthetic
     val elixirVersion: String get() = elixir.rawVersion
 
     override fun equals(other: Any?): Boolean =

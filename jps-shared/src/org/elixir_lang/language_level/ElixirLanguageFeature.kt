@@ -1,3 +1,5 @@
+@file:OptIn(ReleaseVersionRead::class)
+
 package org.elixir_lang.language_level
 
 import com.intellij.util.text.SemVer

@@ -703,6 +703,10 @@ tasks.withType<KotlinJvmCompile>().configureEach {
     }
 }
 
+tasks.named<KotlinJvmCompile>("compileTestKotlin") {
+    compilerOptions.optIn.add("org.elixir_lang.language_level.ReleaseVersionRead")
+}
+
 // The JUnit 5 API that `test` compiles against. At run time the platform's test framework supplies JUnit, Vintage
 // engine and launcher included, through a runtime-scoped `tests-bootstrap` that the compile classpath doesn't carry.
 // `testUI` extends `testImplementation` and takes its JUnit version from ide-starter, so this stays out of it.
