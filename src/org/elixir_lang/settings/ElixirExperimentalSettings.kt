@@ -1,15 +1,28 @@
 package org.elixir_lang.settings
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.project.Project
 import com.intellij.util.messages.Topic
 
 interface ElixirExperimentalSettingsListener {
     fun settingsChanged(oldState: ElixirExperimentalSettings.State, newState: ElixirExperimentalSettings.State)
+}
+
+/**
+ * Runs [change] later on the EDT, unless [project] is disposed first. Called while a settings change is published: on the
+ * EDT, as the Settings page publishes it, [change] runs in the publisher's modality, so while the page's dialog is open;
+ * on another thread, as a `loadState` may publish it, [change] waits until no dialog is open.
+ */
+internal fun invokeLaterOnSettingsChange(project: Project, change: () -> Unit) {
+    val application = ApplicationManager.getApplication()
+    val modality = if (application.isDispatchThread) ModalityState.defaultModalityState() else ModalityState.nonModal()
+    application.invokeLater(change, modality, project.disposed)
 }
 
 private val LOG = logger<ElixirExperimentalSettings>()

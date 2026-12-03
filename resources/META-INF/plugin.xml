@@ -642,6 +642,8 @@
                   topic="com.intellij.openapi.roots.ModuleRootListener"/>
         <listener class="org.elixir_lang.declaration.ExpanderPathListener"
                   topic="org.elixir_lang.settings.ElixirExperimentalSettingsListener"/>
+        <listener class="org.elixir_lang.mix.DepsCheckSettingListener"
+                  topic="org.elixir_lang.settings.ElixirExperimentalSettingsListener"/>
         <listener class="org.elixir_lang.facet.FacetModels$SdkListener"
                   topic="com.intellij.openapi.projectRoots.ProjectJdkTable$Listener"/>
     </projectListeners>

@@ -191,6 +191,9 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
         cs.launch { runCheck("startup") }
     }
 
+    /** Checks every root at once, whatever was pending or cached. */
+    internal fun checkAllRoots(reason: String): Job = cs.launch { runCheck(reason, full = true) }
+
     // skips the debounce to run the check immediately, i.e. the user requested the check, so don't wait.
     fun scheduleCheckNow(reason: String) {
         cs.launch { runCheck(reason) }
@@ -246,16 +249,17 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
      * `internal` so tests can call it directly to assert notification side-effects without
      * going through the debounced flow.
      */
-    internal suspend fun runCheck(reason: String) {
+    internal suspend fun runCheck(reason: String, full: Boolean = false) {
         if (!mixDepsCheckOn()) {
             LOG.debug("DepsCheckerService: Mix deps check disabled in settings")
             return
         }
 
-        val result = checkDepsStatus(reason) ?: return
+        val result = checkDepsStatus(reason, full) ?: return
 
         withContext(Dispatchers.UI) {
-            if (project.isDisposed) return@withContext
+            // The setting may have gone off while the check ran.
+            if (project.isDisposed || !mixDepsCheckOn()) return@withContext
             when (result) {
                 is DepsCheckResult.Error -> Notifier.mixDepsCheckFailed(project, result.rootName, result.message)
                 is DepsCheckResult.NonOk -> Notifier.mixDepsOutdated(project, result.root)
@@ -272,17 +276,18 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
      * Only the roots in [pendingRoots] (plus any root not yet in [rootStatusCache]) are
      * actually re-queried via [depsStatusResult]; all other roots reuse their cached status.
      * This keeps event-triggered checks O(|changed roots|) rather than O(|all roots|).
+     * A [full] check discards what was pending and re-queries every root.
      *
      * Root selection is delegated to [DepsCheckPlanner.selectRootsToCheck].
      *
      * `internal` so tests can await the verdict directly without going through the debounced
      * flow or using reflection.
      */
-    internal suspend fun checkDepsStatus(reason: String): DepsCheckResult? = checkMutex.withLock {
+    internal suspend fun checkDepsStatus(reason: String, full: Boolean = false): DepsCheckResult? = checkMutex.withLock {
         if (project.isDisposed) return@withLock null
 
-        val pendingSet = pendingRoots.getAndSet(emptySet())
-        val cachedOnlyWhenNoPending = useCachedOnlyWhenNoPending.getAndSet(false)
+        val pendingSet = pendingRoots.getAndSet(emptySet()).takeUnless { full }.orEmpty()
+        val cachedOnlyWhenNoPending = useCachedOnlyWhenNoPending.getAndSet(false) && !full
         val allTopLevelRoots = readAction {
             val allRoots = ProjectRootManager.getInstance(project).contentRoots.asList()
             MixEventClassifier.selectTopLevelMixRoots(allRoots)
