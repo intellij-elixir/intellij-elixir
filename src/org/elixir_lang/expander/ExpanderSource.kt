@@ -21,6 +21,7 @@ import com.intellij.util.Processor
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import com.intellij.util.system.OS
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.stubs.ModuleStub
 import org.elixir_lang.call.Visibility
@@ -35,6 +36,7 @@ import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Definer
+import org.elixir_lang.declaration.ExUnitPart
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.QualifiedExports
 import org.elixir_lang.declaration.QualifiedModule
@@ -53,10 +55,13 @@ import org.elixir_lang.declaration.declaresEntry
 import org.elixir_lang.declaration.writesExport
 import org.elixir_lang.declaration.atHeadsWriting
 import org.elixir_lang.declaration.implementationsNamed
+import org.elixir_lang.declaration.canHaveRunMarker
+import org.elixir_lang.declaration.startLine
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
+import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
@@ -1568,6 +1573,87 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /** Whether [protocols] gives [protocol] for [defimpl]. */
     @RequiresReadLock
     private fun implements(defimpl: Call, protocol: PsiElement): Boolean = !protocols(defimpl) { it != protocol }
+
+    @RequiresReadLock
+    override fun exUnitPart(call: Call): ExUnitPart = registeredPart(call) ?: super.exUnitPart(call)
+
+    /**
+     * [call]'s part by the tests its file registers in `@ex_unit_tests`: a modular call's by the module it defines, any
+     * other by the module whose body holds it; `null` where the expansion can't say what that module registered.
+     */
+    @RequiresReadLock
+    private fun registeredPart(call: Call): ExUnitPart? {
+        val at = at(call, readsEnv = false) ?: return null
+        val modular = TestFinder.isModular(call)
+        val result = (
+            if (modular) definedAt(at)
+            else at.env.module?.let { at.expansion.resultAt(it, at.range) }
+        ) ?: return null
+
+        when (result.ended) {
+            ExpansionResult.Ended.Compiled, ExpansionResult.Ended.Tainted -> Unit
+            // The attribute holds only the tests registered before the body ended.
+            is ExpansionResult.Ended.Raised, is ExpansionResult.Ended.Crashed, is ExpansionResult.Ended.Stopped ->
+                return null
+        }
+
+        if (EX_UNIT_TESTS_ATTRIBUTE !in result.attributes.final) return ExUnitPart.None
+        val path = ProjectModules.runPath(at.file.virtualFile, at.inputs.os, OS.CURRENT) ?: return null
+        val tests = result.exUnitTests ?: return null
+
+        if (modular) return ExUnitPart.TestModule(tests.filter { it.file == path }.lines())
+
+        val line = startLine(call)
+        // This runs for each call asked: the line is compared first, as it rules out most tests and costs least.
+        val described = tests.filter { it.describeLine == line && it.file == path }
+        val part = when {
+            described.isNotEmpty() -> ExUnitPart.Describe(described.lines())
+            tests.any { it.line == line && it.file == path } -> ExUnitPart.Test(line)
+            else -> return ExUnitPart.None
+        }
+
+        return if (isFirstMarkableCallOnLine(call, line)) part else ExUnitPart.None
+    }
+
+    /** The module the modular call at [at] defines. */
+    private fun definedAt(at: At): ExpansionResult? =
+        // `results` gives a module before those nested in it.
+        ProjectModules.results(at.expansion).firstOrNull { result ->
+            result.units.any {
+                val body = it.node.meta.origin
+
+                // A module body that is one `defmodule` spans just that call.
+                it.owner == ExpansionResult.Owner.ModuleBody && body != at.range && at.range.contains(body)
+            }
+        }
+
+    /**
+     * Whether [call] is the first to start on its [line] of the calls in its module that can have the line's test marker,
+     * which a modular call's own marker isn't.
+     */
+    @RequiresReadLock
+    private fun isFirstMarkableCallOnLine(call: Call, line: Int): Boolean {
+        val module = TestFinder.sourceElement(call)
+        val file = call.containingFile
+        val lineStart = file.fileDocument.getLineStartOffset(line - 1)
+        val first = generateSequence(file.findElementAt(lineStart), PsiTreeUtil::nextLeaf)
+            .onEach { ProgressManager.checkCanceled() }
+            .takeWhile { it.textRange.startOffset <= call.textRange.startOffset }
+            .dropWhile { it.textRange.startOffset < lineStart }
+            .flatMap(::callsStartingAt)
+            .firstOrNull { canHaveRunMarker(it) && !TestFinder.isModular(it) && TestFinder.sourceElement(it) == module }
+
+        return first == call
+    }
+
+    /** The calls that start where [leaf] does, the outermost first. */
+    @RequiresReadLock
+    private fun callsStartingAt(leaf: PsiElement): List<Call> =
+        generateSequence(leaf) { it.parent }
+            .takeWhile { it !is PsiFile && it.textRange.startOffset == leaf.textRange.startOffset }
+            .filterIsInstance<Call>()
+            .toList()
+            .asReversed()
 
     /**
      * [found], an index find of a `.beam`'s definition, at each head the one source its library or SDK attaches writes

@@ -8,10 +8,11 @@ import com.intellij.psi.impl.source.tree.LeafPsiElement
 import com.intellij.util.system.OS
 import org.elixir_lang.declaration.ExUnitPart
 import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.canHaveRunMarker
+import org.elixir_lang.declaration.isWrittenNameFirst
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.mix.Test
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.sdk.wsl.wslCompat
 
 /**
@@ -32,14 +33,7 @@ internal class ExUnitLineMarkerProvider : RunLineMarkerContributor() {
             return null
         }
 
-        // Assignment
-        if (parent.parent is Match) {
-            return null
-        }
-
-        val functionElement = parent.firstChild
-
-        if (functionElement != element.parent) {
+        if (parent.functionNameElement() != element.parent || !canHaveRunMarker(parent)) {
             return null
         }
 
@@ -50,6 +44,12 @@ internal class ExUnitLineMarkerProvider : RunLineMarkerContributor() {
         }
 
         val part = sourceFor(Feature.EX_UNIT_TESTS).exUnitPart(parent)
+
+        // A qualified module definition, such as `Module.create`, gets no marker.
+        if (part is ExUnitPart.TestModule && !isWrittenNameFirst(parent)) {
+            return null
+        }
+
         val fileUrl by lazy(LazyThreadSafetyMode.NONE) { fileUrlAsExUnitSeesIt(containingFile) }
         val storage = TestStateStorage.getInstance(element.project)
         // ExUnit never emits describe-level TC events with a locationHint, so TestStateStorage has no entry for a

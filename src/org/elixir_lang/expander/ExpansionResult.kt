@@ -55,6 +55,11 @@ internal data class ExpansionResult(
     val assumed: Boolean,
     val written: Written?,
 ) {
+    /** The tests the module's [EX_UNIT_TESTS_ATTRIBUTE] holds, kept once read; `null` where it is absent or unreadable. */
+    val exUnitTests: List<RegisteredTest>? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        attributes.final[EX_UNIT_TESTS_ATTRIBUTE]?.let(::registeredTests)
+    }
+
     /**
      * One body.
      *

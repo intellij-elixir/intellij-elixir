@@ -147,7 +147,7 @@ interface CandidateSource {
      */
     @RequiresReadLock
     fun exUnitPart(call: Call): ExUnitPart =
-        when (call.functionName()) {
+        when (call.functionName().takeIf { isWrittenNameFirst(call) }) {
             in NAMED_TESTS -> inTestModule(call) { ExUnitPart.Test(startLine(call)) }
             "describe" -> inTestModule(call) { ExUnitPart.Describe(namedTestLines(call)) }
             else ->

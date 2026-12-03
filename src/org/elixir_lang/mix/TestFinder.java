@@ -70,7 +70,8 @@ public final class TestFinder implements com.intellij.testIntegration.TestFinder
         return correspondingCollection;
     }
 
-    private static boolean isModular(@NotNull Call call) {
+    @RequiresReadLock
+    public static boolean isModular(@NotNull Call call) {
         return Implementation.is(call) || Module.is(call) || Protocol.is(call) || QuoteMacro.is(call);
     }
 
