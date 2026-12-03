@@ -220,7 +220,7 @@ object ProjectKeywords {
 
     /** Whether [call] defines `project/0`. */
     @RequiresReadLock
-    internal fun isProject(call: Call): Boolean =
+    private fun isProject(call: Call): Boolean =
         capabilities(call)?.remoteCallable == true &&
             nameArityInterval(call, ResolveState.initial())?.let { (name, arityInterval) ->
                 name == "project" && arityInterval.contains(0)
@@ -234,10 +234,6 @@ object ProjectKeywords {
     @RequiresReadLock
     internal fun returnedValues(definition: Call): List<PsiElement?> =
         branchCandidates(definition, definition = true).orEmpty().flatMap(::lastValues)
-
-    /** The lists [definition] may return, as [returnedValues]; `null` stands for a value that isn't a list as written. */
-    @RequiresReadLock
-    internal fun returnedLists(definition: Call): List<ElixirList?> = returnedValues(definition).map { it as? ElixirList }
 
     /** The values the last of [statements] may give, or `null` where there are no statements to give one. */
     @RequiresReadLock
