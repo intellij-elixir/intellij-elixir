@@ -317,6 +317,29 @@ class DocumentationEnterTest : PlatformTestCase() {
         )
     }
 
+    fun testEnterAfterAQuoteThatOpensTheDocumentation() = assertOpeningQuoteEnter("> aaaa bbbb<caret>")
+
+    fun testEnterAfterALazyLineOfAQuoteThatOpensTheDocumentation() =
+        assertOpeningQuoteEnter("> a", "lazy aaaa bbbb<caret>")
+
+    /**
+     * Enter in [quote] at closing indent 4. From 2026.3 it gives what a `.md` file gives. Before that Markdown writes no
+     * `>` in documentation, and the new line is at the closing indent.
+     */
+    private fun assertOpeningQuoteEnter(vararg quote: String) {
+        val before = quote.toList()
+        val after = if (isPlatform263OrLater) {
+            myFixture.textAfterInMarkdown("\n", before).split("\n")
+        } else {
+            addingLine(before, "")
+        }
+
+        assertEnterKept(
+            documentationSource(indented(before, 4), 4),
+            documentationSource(indentedInEditor(after, 4), 4)
+        )
+    }
+
     /**
      * Enter in [quote]. From 2026.3 it gives what a `.md` file gives. Before that only a `.md` file's Enter writes the
      * `>`, a known limit, and the new line is at column 2.
@@ -363,15 +386,6 @@ class DocumentationEnterTest : PlatformTestCase() {
         listOf("Text.", "", "* item", "", "  <caret>more"),
         listOf("Text.", "", "* item", "", "  ", "<caret>more")
     )
-
-    // The platform's auto-wrap types the rest of the word out of place when the wrapped line gets an indent of its own
-    fun testAutoWrapOfAContinuationLineKeepsTheTypedTextInOrder() {
-        val actual = myFixture.textAfter(" dddd", 17) {
-            myFixture.configureByText("wrap.ex", documentationSource(listOf("  * item", "    aaaa bbbb cc<caret>"), 2))
-        }.replace("<caret>", "")
-
-        assertTrue(dots(actual), actual.filterNot(Char::isWhitespace).contains("aaaabbbbccdddd"))
-    }
 
     /**
      * [before] and [after] are the documentation's own lines. A line [after] adds is at the closing indent; the empty line

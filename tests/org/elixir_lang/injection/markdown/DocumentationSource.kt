@@ -173,13 +173,9 @@ internal fun CodeInsightTestFixture.withWrapMargin(margin: Int?, text: () -> Str
 internal fun CodeInsightTestFixture.topLevelEditorText(): String =
     EditorTestUtil.getTextWithCaretsAndSelections(InjectedLanguageEditorUtil.getTopLevelEditor(editor), true, false)
 
-/** The text and caret of a `.md` file of [lines] after [typed], wrapping at [margin] when it is given. */
-internal fun CodeInsightTestFixture.textAfterInMarkdown(
-    typed: String,
-    lines: List<String>,
-    margin: Int? = null
-): String =
-    textAfter(typed, margin) { configureByText("oracle.md", lines.joinToString("\n")) }
+/** The text and caret of a `.md` file of [lines] after [typed]. */
+internal fun CodeInsightTestFixture.textAfterInMarkdown(typed: String, lines: List<String>): String =
+    textAfter(typed) { configureByText("oracle.md", lines.joinToString("\n")) }
 
 /** The language id of each document the platform keeps injected in [file], with documentation's dialect as `Markdown`. */
 internal fun cachedInjectedLanguageIds(file: PsiFile): List<String> {

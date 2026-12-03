@@ -116,10 +116,16 @@ internal class DocumentationFenceEnterHandler : EnterHandlerDelegateAdapter() {
 
 internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvider() {
     override fun getLineIndent(project: Project, editor: Editor, language: Language?, offset: Int): String? {
-        val file = PsiDocumentManager.getInstance(project).getPsiFile(editor.document)
+        val documentManager = PsiDocumentManager.getInstance(project)
 
-        return file?.let { claimedIndent(it, editor, offset) }
-            ?: super.getLineIndent(project, editor, language, offset)
+        return documentManager.getPsiFile(editor.document)?.let { claimedIndent(it, editor, offset) }
+            ?: super.getLineIndent(project, editor, language, offset)?.let { answer ->
+                platformIndent(answer, editor.document, offset) {
+                    // `super` has committed the document, so its file is read again
+                    documentManager.getPsiFile(editor.document)
+                        ?.let(InjectedLanguageManager.getInstance(project)::getInjectionHost)
+                }
+            }
     }
 
     override fun isSuitableFor(language: Language?): Boolean = language === ElixirDocumentationMarkdownLanguage
