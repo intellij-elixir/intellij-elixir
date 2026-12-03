@@ -48,17 +48,18 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
         return resolveWritten(module.element, incompleteCode)
     }
 
+    /** The modules [alias] names as written, through [writtenName]. */
+    @RequiresReadLock
+    fun resolveWritten(alias: QualifiableAlias, incompleteCode: Boolean): Array<ResolveResult> =
+        resolve(alias, writtenName(alias), incompleteCode)
+
     /**
-     * The modules [alias] names as written: a name rooted at `Elixir` is the module it says ([moduleName]'s `absolute`), which
+     * The module [alias] names as written: a name rooted at `Elixir` is the module it says ([moduleName]'s `absolute`), which
      * no `alias` in scope applies to, and any other name goes through the aliases in scope.
      */
     @RequiresReadLock
-    fun resolveWritten(alias: QualifiableAlias, incompleteCode: Boolean): Array<ResolveResult> =
-        resolve(
-            alias,
-            moduleName(alias)?.takeIf { it.absolute } ?: ModuleName(alias.fullyQualifiedName(), absolute = false),
-            incompleteCode
-        )
+    fun writtenName(alias: QualifiableAlias): ModuleName =
+        moduleName(alias)?.takeIf { it.absolute } ?: ModuleName(alias.fullyQualifiedName(), absolute = false)
 
     /** The modules [module] names as seen from [element]: the aliases in scope apply to it unless it is absolute. */
     @RequiresReadLock
