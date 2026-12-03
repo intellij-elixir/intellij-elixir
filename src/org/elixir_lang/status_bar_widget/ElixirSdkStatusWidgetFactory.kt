@@ -1,5 +1,6 @@
 package org.elixir_lang.status_bar_widget
 
+import com.intellij.openapi.diagnostic.debug
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
@@ -12,27 +13,25 @@ import org.elixir_lang.settings.ElixirExperimentalSettings
 
 private val LOG = logger<ElixirSdkStatusWidgetFactory>()
 
+internal fun statusBarWidgetOn(): Boolean = ElixirExperimentalSettings.instance.state.enableStatusBarWidget
+
 internal class ElixirSdkStatusWidgetFactory : StatusBarWidgetFactory {
     override fun getId(): String = ElixirEditorBasedSdkWidget.ID
 
     override fun getDisplayName(): String = "Elixir SDK Status"
 
     override fun isAvailable(project: Project): Boolean {
-        val isSettingEnabled = ElixirExperimentalSettings.instance.state.enableStatusBarWidget
-        if (!isSettingEnabled) return false
+        if (!statusBarWidgetOn()) return false
 
         val hasElixirModule = ModuleManager.getInstance(project).modules.any { it.isElixirModule() }
-        val isAvailable = hasElixirModule
-        LOG.debug("isAvailable called for project ${project.name}, setting=$isSettingEnabled, hasElixirModule=$hasElixirModule, returning $isAvailable")
-        return isAvailable
+        LOG.debug { "isAvailable called for project ${project.name}, returning $hasElixirModule" }
+        return hasElixirModule
     }
 
-    override fun canBeEnabledOn(statusBar: StatusBar): Boolean {
-        return ElixirExperimentalSettings.instance.state.enableStatusBarWidget
-    }
+    override fun canBeEnabledOn(statusBar: StatusBar): Boolean = statusBarWidgetOn()
 
     override fun createWidget(project: Project, scope: CoroutineScope): StatusBarWidget {
-        LOG.debug("Creating widget for project: ${project.name}")
+        LOG.debug { "Creating widget for project: ${project.name}" }
         return ElixirEditorBasedSdkWidget(project, scope)
     }
 

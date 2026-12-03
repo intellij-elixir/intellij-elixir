@@ -599,7 +599,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
      * Subscribes to [Notifications.TOPIC] on the project bus for the duration of [block] and
      * returns every [Notification] that was published. In unit-test mode notifications are
      * delivered synchronously on the publishing thread, so all notifications fired while [block]
-     * runs (including those from the service's `Dispatchers.EDT` section) are captured.
+     * runs are captured.
      */
     private fun capturedNotifications(block: () -> Unit): List<Notification> {
         val captured = java.util.Collections.synchronizedList(mutableListOf<Notification>())

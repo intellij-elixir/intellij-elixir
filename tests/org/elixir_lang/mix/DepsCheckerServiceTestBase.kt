@@ -1,7 +1,10 @@
 package org.elixir_lang.mix
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.service
 import com.intellij.openapi.extensions.ExtensionPointName
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.ExtensionTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
@@ -12,7 +15,29 @@ import org.elixir_lang.package_manager.*
 import org.elixir_lang.package_manager.DepGatherer
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.settings.ElixirExperimentalSettings
+import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.PackageManager as RootPackageManager
+
+/** A `mix deps` answer of one dependency, `phoenix`, in [depState]. */
+internal fun depsStatus(depState: DepState): DepsStatusResult.Available =
+    DepsStatusResult.Available(DepsStatus(listOf(DepStatus("phoenix", depState))))
+
+/** Until [disposable] goes, the only package manager is one for `mix.exs` that answers each root, by URL, with [depsStatus]. */
+internal fun maskMixPackageManager(disposable: Disposable, depsStatus: (rootUrl: String) -> DepsStatusResult) {
+    val fake = object : RootPackageManager {
+        override val fileName: String = "mix.exs"
+
+        override fun depGatherer(): DepGatherer = object : DepGatherer() {}
+
+        override fun depsStatus(project: Project, packageVirtualFile: VirtualFile, snapshot: ElixirSdkSnapshot?): DepsStatusResult =
+            packageVirtualFile.parent?.url?.let(depsStatus) ?: DepsStatusResult.Unsupported
+    }
+    ExtensionTestUtil.maskExtensions(
+        ExtensionPointName.create<RootPackageManager>("org.elixir_lang.packageManager"),
+        listOf(fake),
+        disposable,
+    )
+}
 
 /**
  * Shared test infrastructure for [DepsCheckerService] test classes.
@@ -32,30 +57,14 @@ import org.elixir_lang.PackageManager as RootPackageManager
  */
 abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
 
-    private val packageManagerEp =
-        ExtensionPointName.create<RootPackageManager>("org.elixir_lang.packageManager")
-
     /** Keyed by root URL. Set by each test before invoking the service. */
     protected val statusByRootUrl = mutableMapOf<String, DepsStatusResult>()
 
     /** Keyed by root URL. Accumulates across `checkDepsStatus` calls within one test. */
-    protected val depsStatusCallCountByRootUrl = mutableMapOf<String, Int>()
+    protected val depsStatusCallCountByRootUrl = ConcurrentHashMap<String, Int>()
 
-    private val fakePackageManager = object : RootPackageManager {
-        override val fileName: String = "mix.exs"
-
-        override fun depGatherer(): DepGatherer = object : DepGatherer() {}
-
-        override fun depsStatus(
-            project: com.intellij.openapi.project.Project,
-            packageVirtualFile: com.intellij.openapi.vfs.VirtualFile,
-            snapshot: ElixirSdkSnapshot?,
-        ): DepsStatusResult {
-            val rootUrl = packageVirtualFile.parent?.url ?: return DepsStatusResult.Unsupported
-            depsStatusCallCountByRootUrl[rootUrl] = (depsStatusCallCountByRootUrl[rootUrl] ?: 0) + 1
-            return statusByRootUrl[rootUrl] ?: DepsStatusResult.Unsupported
-        }
-    }
+    /** Run first by the fake's `depsStatus`, on the thread checking the root. */
+    protected var beforeDepsStatus: (rootUrl: String) -> Unit = {}
 
     private var originalMixDepsCheckEnabled: Boolean? = null
 
@@ -64,7 +73,11 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
         val state = ElixirExperimentalSettings.instance.state
         originalMixDepsCheckEnabled = state.enableMixDepsCheck
         state.enableMixDepsCheck = false
-        ExtensionTestUtil.maskExtensions(packageManagerEp, listOf(fakePackageManager), testRootDisposable)
+        maskMixPackageManager(testRootDisposable) { rootUrl ->
+            beforeDepsStatus(rootUrl)
+            depsStatusCallCountByRootUrl.merge(rootUrl, 1, Int::plus)
+            statusByRootUrl[rootUrl] ?: DepsStatusResult.Unsupported
+        }
         val service = project.service<DepsCheckerService>()
         // Queues behind a check that passed the setting gate before it went off: `resetState`
         // must not race one.
@@ -80,21 +93,20 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
      * their own `runAll` block so that this cleanup runs after subclass-specific teardown.
      */
     override fun tearDown() {
+        // `super.tearDown` nulls the fields.
+        val original = originalMixDepsCheckEnabled
         runAll(
             { Notifier.clearMixDepsOutdated(project) },
             { project.service<DepsCheckerService>().resetState() },
             { super.tearDown() },
             // Last, so the shared module's restore and the SDK removals run with the listeners off.
-            { originalMixDepsCheckEnabled?.let { ElixirExperimentalSettings.instance.state.enableMixDepsCheck = it } },
+            { original?.let { ElixirExperimentalSettings.instance.state.enableMixDepsCheck = it } },
         )
     }
 
     // ── Shared test helpers ───────────────────────────────────────────────────
 
-    protected fun depsStatus(depState: DepState): DepsStatusResult.Available =
-        DepsStatusResult.Available(DepsStatus(listOf(DepStatus("phoenix", depState))))
-
-    protected fun depsStatusCallCount(root: com.intellij.openapi.vfs.VirtualFile): Int =
+    protected fun depsStatusCallCount(root: VirtualFile): Int =
         depsStatusCallCountByRootUrl[root.url] ?: 0
 
     protected fun resetDepsStatusCallCounts() {
@@ -137,11 +149,9 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
      * Polls [condition] in a tight loop, pumping the IDE event queue on each iteration
      * and yielding briefly between polls.
      *
-     * Pumping lets EDT-dispatched work from the `checkFlow` collector (e.g. the
-     * `withContext(Dispatchers.EDT)` notification dispatch inside [DepsCheckerService.runCheck])
-     * execute while the test thread waits. The short sleep reduces CPU spin while still
-     * reacting quickly enough for both topology-change (sub-second) and debounced (1.5 s+)
-     * scenarios.
+     * Pumping lets EDT-dispatched work from the `checkFlow` collector execute while the test
+     * thread waits. The short sleep reduces CPU spin while still reacting quickly enough for
+     * both topology-change (sub-second) and debounced (1.5 s+) scenarios.
      *
      * Fails with [message] if [condition] does not become `true` within [timeoutMs].
      */

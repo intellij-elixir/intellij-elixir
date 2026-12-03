@@ -29,16 +29,6 @@ internal class ElixirExperimentalSettingsConfigurable : Configurable, Configurab
                         )
                 }
             }
-            group("Literal Sigil Injection") {
-                row {
-                    checkBox("Enable literal sigil injection (~S, ~W, etc.)")
-                        .comment("Enables literal sigil injection, which allows the Elixir sigil ~S to work. WARNING: THIS IS CURRENTLY BUGGY AND CAUSING ISSUES WITH ~s")
-                        .bindSelected(
-                            getter = { settings.state.enableLiteralSigilInjection },
-                            setter = { settings.state.enableLiteralSigilInjection = it }
-                        )
-                }
-            }
             group("Status Bar Widget") {
                 row {
                     checkBox("Enable Status Bar Widget showing if the Elixir SDK is correctly configured")

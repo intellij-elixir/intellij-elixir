@@ -29,6 +29,7 @@ import org.elixir_lang.sdk.elixir.findElixirSdkForRoot
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.sdk.isElixirOrErlangSdk
 import org.elixir_lang.settings.ElixirExperimentalSettings
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.milliseconds
@@ -45,13 +46,15 @@ internal sealed interface DepsCheckResult {
     data class Error(val rootName: String, val message: String) : DepsCheckResult
 }
 
+internal fun mixDepsCheckOn(): Boolean = ElixirExperimentalSettings.instance.state.enableMixDepsCheck
+
 @Service(Service.Level.PROJECT)
 class DepsCheckerService(private val project: Project, private val cs: CoroutineScope) {
     private val checkMutex = Mutex()
     /** Roots whose deps files changed during the current debounce window. */
     private val pendingRoots: AtomicReference<Set<VirtualFile>> = AtomicReference(emptySet())
     /** If set, an empty pending set uses cached-only recompute (plus uncached roots) instead of full re-query. */
-    private val useCachedOnlyWhenNoPending: AtomicReference<Boolean> = AtomicReference(false)
+    private val useCachedOnlyWhenNoPending = AtomicBoolean()
     private val lastSnapshotByRootUrlRef: AtomicReference<Map<String, ElixirSdkSnapshot?>> = AtomicReference(emptyMap())
     /**
      * Last-known status for each top-level Mix root (keyed by root URL).
@@ -121,7 +124,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
             VirtualFileManager.VFS_CHANGES,
             object : BulkFileListener {
                 override fun after(events: List<VFileEvent>) {
-                    if (!depsCheckEnabled()) return
+                    if (!mixDepsCheckOn()) return
                     val affectedRoots = MixEventClassifier.findAffectedMixRoots(project, events)
                     if (affectedRoots.isNotEmpty()) {
                         pendingRoots.getAndUpdate { it + affectedRoots }
@@ -133,21 +136,18 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
 
         connection.subscribe(ProjectJdkTable.JDK_TABLE_TOPIC, object : ProjectJdkTable.Listener {
             override fun jdkAdded(jdk: Sdk) {
-                if (!depsCheckEnabled()) return
                 if (jdk.isElixirOrErlangSdk()) {
                     scheduleTopologyAwareCheck("sdk added")
                 }
             }
 
             override fun jdkRemoved(jdk: Sdk) {
-                if (!depsCheckEnabled()) return
                 if (jdk.isElixirOrErlangSdk()) {
                     scheduleTopologyAwareCheck("sdk removed")
                 }
             }
 
             override fun jdkNameChanged(jdk: Sdk, previousName: String) {
-                if (!depsCheckEnabled()) return
                 if (jdk.isElixirOrErlangSdk()) {
                     scheduleTopologyAwareCheck("sdk renamed")
                 }
@@ -186,13 +186,18 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
     }
 
     fun scheduleInitialCheck() {
-        cs.launch { runCheck("startup") }
+        launchCheck("startup")
     }
+
+    /** Checks every root at once, whatever was pending or cached. */
+    internal fun checkAllRoots(reason: String): Job = launchCheck(reason, full = true)
 
     // skips the debounce to run the check immediately, i.e. the user requested the check, so don't wait.
     fun scheduleCheckNow(reason: String) {
-        cs.launch { runCheck(reason) }
+        launchCheck(reason)
     }
+
+    private fun launchCheck(reason: String, full: Boolean = false): Job = cs.launch { runCheck(reason, full) }
 
     private fun requestDebouncedCheck(reason: String, cachedOnlyWhenNoPending: Boolean = false) {
         if (cachedOnlyWhenNoPending) {
@@ -201,10 +206,6 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
         checkFlow.tryEmit(DebouncedCheck(reason, checkGeneration.get()))
     }
 
-    /** Whether the experimental Mix deps check feature is enabled in settings. */
-    private fun depsCheckEnabled(): Boolean =
-        ElixirExperimentalSettings.instance.state.enableMixDepsCheck
-
     /**
      * Finds roots affected by SDK/root topology changes and schedules a targeted re-check.
      *
@@ -212,7 +213,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
      * last-known snapshot, adding only the changed roots to [pendingRoots].
      */
     private fun scheduleTopologyAwareCheck(reason: String) {
-        if (!depsCheckEnabled()) return
+        if (!mixDepsCheckOn()) return
         cs.launch(Dispatchers.Default) {
             if (project.isDisposed) return@launch
 
@@ -248,16 +249,17 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
      * `internal` so tests can call it directly to assert notification side-effects without
      * going through the debounced flow.
      */
-    internal suspend fun runCheck(reason: String) {
-        if (!depsCheckEnabled()) {
+    internal suspend fun runCheck(reason: String, full: Boolean = false) {
+        if (!mixDepsCheckOn()) {
             LOG.debug("DepsCheckerService: Mix deps check disabled in settings")
             return
         }
 
-        val result = checkDepsStatus(reason) ?: return
+        val result = checkDepsStatus(reason, full) ?: return
 
         withContext(Dispatchers.UI) {
-            if (project.isDisposed) return@withContext
+            // The setting may have gone off while the check ran.
+            if (project.isDisposed || !mixDepsCheckOn()) return@withContext
             when (result) {
                 is DepsCheckResult.Error -> Notifier.mixDepsCheckFailed(project, result.rootName, result.message)
                 is DepsCheckResult.NonOk -> Notifier.mixDepsOutdated(project, result.root)
@@ -274,17 +276,18 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
      * Only the roots in [pendingRoots] (plus any root not yet in [rootStatusCache]) are
      * actually re-queried via [depsStatusResult]; all other roots reuse their cached status.
      * This keeps event-triggered checks O(|changed roots|) rather than O(|all roots|).
+     * A [full] check discards what was pending and re-queries every root.
      *
      * Root selection is delegated to [DepsCheckPlanner.selectRootsToCheck].
      *
      * `internal` so tests can await the verdict directly without going through the debounced
      * flow or using reflection.
      */
-    internal suspend fun checkDepsStatus(reason: String): DepsCheckResult? = checkMutex.withLock {
+    internal suspend fun checkDepsStatus(reason: String, full: Boolean = false): DepsCheckResult? = checkMutex.withLock {
         if (project.isDisposed) return@withLock null
 
-        val pendingSet = pendingRoots.getAndSet(emptySet())
-        val cachedOnlyWhenNoPending = useCachedOnlyWhenNoPending.getAndSet(false)
+        val pendingSet = pendingRoots.getAndSet(emptySet()).takeUnless { full }.orEmpty()
+        val cachedOnlyWhenNoPending = useCachedOnlyWhenNoPending.getAndSet(false) && !full
         val allTopLevelRoots = readAction {
             val allRoots = ProjectRootManager.getInstance(project).contentRoots.asList()
             MixEventClassifier.selectTopLevelMixRoots(allRoots)

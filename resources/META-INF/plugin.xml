@@ -631,7 +631,7 @@
     <applicationListeners>
         <listener class="org.elixir_lang.sdk.SdkTableListener"
                   topic="com.intellij.openapi.projectRoots.ProjectJdkTable$Listener"/>
-        <listener class="org.elixir_lang.model.psi.words.TemplateSpellingsRebuild"
+        <listener class="org.elixir_lang.injection.HtmlInjectionListener"
                   topic="org.elixir_lang.settings.ElixirExperimentalSettingsListener"/>
     </applicationListeners>
 
@@ -641,6 +641,8 @@
         <listener class="org.elixir_lang.sdk.SdkVersionModuleRootListener"
                   topic="com.intellij.openapi.roots.ModuleRootListener"/>
         <listener class="org.elixir_lang.declaration.ExpanderPathListener"
+                  topic="org.elixir_lang.settings.ElixirExperimentalSettingsListener"/>
+        <listener class="org.elixir_lang.mix.DepsCheckSettingListener"
                   topic="org.elixir_lang.settings.ElixirExperimentalSettingsListener"/>
         <listener class="org.elixir_lang.facet.FacetModels$SdkListener"
                   topic="com.intellij.openapi.projectRoots.ProjectJdkTable$Listener"/>

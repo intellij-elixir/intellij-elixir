@@ -124,7 +124,7 @@ internal class DecodedWordQuery<T : Any>(
                 CandidateFiles(
                     index.getContainingFiles(Spellings.NAME, atom, scope),
                     if (injections && PsiLanguageInjectionHost.sigilsAreHosts()) {
-                        index.getContainingFiles(TemplateSpellingsIndex.NAME, atom, scope)
+                        index.getContainingFiles(TemplateSpellings.NAME, atom, scope)
                     } else {
                         emptyList()
                     }
