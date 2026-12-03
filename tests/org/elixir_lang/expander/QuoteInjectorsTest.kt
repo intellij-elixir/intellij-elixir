@@ -173,7 +173,7 @@ class QuoteInjectorsTest : PlatformTestCase() {
 
     private companion object {
         val USING_QUOTE = using("U", "def run, do: x(1)")
-        val BEFORE_COMPILE_OF_ITS_OWN_MODULE =
+        const val BEFORE_COMPILE_OF_ITS_OWN_MODULE =
             "defmodule M14 do\n" +
                 "  defmacro __using__(_) do\n" +
                 "    quote do\n" +

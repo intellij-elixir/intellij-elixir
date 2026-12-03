@@ -182,7 +182,7 @@ class UnreadConfigKeyTest : PlatformTestCase() {
     fun testReadOnlyInAHeexTemplateClears() {
         reads("def render(assigns), do: ~H\"<p>{Application.get_env(:my_app, :retries)}</p>\"")
 
-        assertEquals(emptyList<String>(), templateReported("config :my_app, retries: 3"))
+        assertEquals(emptyList<String>(), templateReported())
     }
 
     fun testReadOnlyInAHeexFileClears() {
@@ -212,19 +212,19 @@ class UnreadConfigKeyTest : PlatformTestCase() {
     fun testReadOnlyInAnESigilClears() {
         reads("def render(assigns), do: ~E\"<p><%= Application.get_env(:my_app, :retries) %></p>\"")
 
-        assertEquals(emptyList<String>(), templateReported("config :my_app, retries: 3"))
+        assertEquals(emptyList<String>(), templateReported())
     }
 
     fun testReadOnlyInAnLSigilClears() {
         reads("def render(assigns), do: ~L\"<p><%= Application.get_env(:my_app, :retries) %></p>\"")
 
-        assertEquals(emptyList<String>(), templateReported("config :my_app, retries: 3"))
+        assertEquals(emptyList<String>(), templateReported())
     }
 
     fun testReadAfterTheTemplateAliasesApplicationAwayIsNotReported() {
         aliasedAway()
 
-        assertEquals(emptyList<String>(), templateReported("config :my_app, retries: 3"))
+        assertEquals(emptyList<String>(), templateReported())
     }
 
     fun testReadAfterTheTemplateAliasesApplicationAwayInAnInjectedTemplateIsNotReported() {
@@ -236,7 +236,7 @@ class UnreadConfigKeyTest : PlatformTestCase() {
     fun testReadThroughTheTemplatesAliasOfApplicationIsNotReported() {
         reads("def render(assigns), do: ~E\"<% alias Application, as: App %><%= App.get_env(:my_app, :retries) %>\"")
 
-        assertEquals(emptyList<String>(), templateReported("config :my_app, retries: 3"))
+        assertEquals(emptyList<String>(), templateReported())
     }
 
     fun testReadThroughTheTemplatesAliasOfApplicationInAnInjectedTemplateIsNotReported() {
@@ -248,7 +248,7 @@ class UnreadConfigKeyTest : PlatformTestCase() {
     fun testReadThroughTheTemplatesImportOfApplicationIsNotReported() {
         reads("def render(assigns), do: ~E\"<% import Application %><%= get_env(:my_app, :retries) %>\"")
 
-        assertEquals(emptyList<String>(), templateReported("config :my_app, retries: 3"))
+        assertEquals(emptyList<String>(), templateReported())
     }
 
     fun testReadThroughTheTemplatesImportOfApplicationInAnInjectedTemplateIsNotReported() {
@@ -327,11 +327,11 @@ class UnreadConfigKeyTest : PlatformTestCase() {
         return reported()
     }
 
-    /** [reported], where sigils are not injection hosts, so a template's reads are found without injected PSI. */
-    private fun templateReported(settings: String): List<String> {
+    /** [reported] for `:retries`, where sigils are not injection hosts, so a template's reads are found without injected PSI. */
+    private fun templateReported(): List<String> {
         assertFalse(PsiLanguageInjectionHost.sigilsAreHosts())
 
-        return reported(settings)
+        return reported("config :my_app, retries: 3")
     }
 
     /** The keys this inspection reports in the open file. */

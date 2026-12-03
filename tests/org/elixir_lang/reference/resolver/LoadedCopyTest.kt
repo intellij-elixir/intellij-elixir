@@ -243,14 +243,14 @@ class LoadedCopyTest : PlatformTestCase() {
         dependency("dev")
 
         assertEquals(listOf("app/_build/dev/lib/d/ebin/$DEP_BEAM"), loaded(LIB_ASKER, DEP))
-        assertNull(inSdk(LIB_ASKER, "app/_build/dev/lib/d/ebin/$DEP_BEAM"))
+        assertNull(inSdk("app/_build/dev/lib/d/ebin/$DEP_BEAM"))
     }
 
     fun testTheSdksBeamIsTheSdks() {
         layout(*sdkAnd())
 
         withSdk(classes = "sdk/ebin") {
-            assertEquals(true, inSdk(LIB_ASKER, "sdk/ebin/$ENUMERABLE_BEAM"))
+            assertEquals(true, inSdk("sdk/ebin/$ENUMERABLE_BEAM"))
         }
     }
 
@@ -259,7 +259,7 @@ class LoadedCopyTest : PlatformTestCase() {
         dependency("dev")
 
         withSdk(classes = "sdk/ebin") {
-            assertEquals(false, inSdk(LIB_ASKER, "app/_build/dev/lib/d/ebin/$DEP_BEAM"))
+            assertEquals(false, inSdk("app/_build/dev/lib/d/ebin/$DEP_BEAM"))
         }
     }
 
@@ -700,11 +700,11 @@ class LoadedCopyTest : PlatformTestCase() {
             results.map { relative(it.element) }.sorted()
         }
 
-    /** Whether the file at [path] is under [asker]'s SDK ([Module.inSdk]). */
-    private fun inSdk(asker: String, path: String): Boolean? {
+    /** Whether the file at [path] is under the lib asker's SDK ([Module.inSdk]). */
+    private fun inSdk(path: String): Boolean? {
         val target = file(path)
 
-        return inFile(asker) { Module.inSdk(it)?.invoke(target) }
+        return inFile(LIB_ASKER) { Module.inSdk(it)?.invoke(target) }
     }
 
     private fun file(path: String): VirtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(top, path))!!

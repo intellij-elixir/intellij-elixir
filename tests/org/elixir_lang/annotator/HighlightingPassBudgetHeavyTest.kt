@@ -106,7 +106,7 @@ class HighlightingPassBudgetHeavyTest : HeavyTestCase() {
             }
         }
         val rows = budgets(lines.keys.toList())
-        val again = rows.filter { it.over }.map { it.path }.distinct()
+        val again = rows.asSequence().filter { it.over }.map { it.path }.distinct()
             .flatMap { budgets(listOf(it)) }
             .associateBy { it.path to it.kind }
         val confirmation = { row: Budget -> again[row.path to row.kind]?.takeIf { row.over } }
