@@ -2,10 +2,7 @@ package org.elixir_lang.code_insight.completion.contributor
 
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElement
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.psi.PsiManager
 import org.elixir_lang.beam.BeamLibraryTestCase
-import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.code_insight.completion.shownLookupStrings
 import org.elixir_lang.psi.call.Call
 import java.io.File
@@ -79,10 +76,4 @@ class AtomCompletionDecompilationTest : BeamLibraryTestCase() {
     /** The offered `foo-bar` module, read from the popup that `:` opens. */
     private fun compiledModuleLookupElement(): LookupElement =
         myFixture.complete(CompletionType.BASIC)!!.single { it.lookupString == "foo-bar" }
-
-    private fun beamFile(name: String): BeamFileImpl {
-        val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(ebinDirectory, name))!!
-
-        return PsiManager.getInstance(project).findFile(virtualFile) as BeamFileImpl
-    }
 }

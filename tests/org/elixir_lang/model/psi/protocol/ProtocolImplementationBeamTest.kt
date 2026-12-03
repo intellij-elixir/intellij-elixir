@@ -2,10 +2,7 @@ package org.elixir_lang.model.psi.protocol
 
 import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo
 import com.intellij.ide.impl.HeadlessDataManager
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.psi.PsiCompiledFile
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveState
 import com.intellij.psi.search.searches.DefinitionsScopedSearch
 import com.intellij.psi.util.PsiTreeUtil
@@ -19,7 +16,6 @@ import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
-import java.io.File
 
 /**
  * The rule read against compiled modules, from `beam/size.ex.txt`, `beam/count.ex.txt` and `beam/shape.ex.txt`
@@ -149,9 +145,7 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
 
     /** What the compiled [module] defines under [name], which each fixture module defines once. */
     private fun compiled(module: String, name: String): Declaration {
-        val file = LocalFileSystem.getInstance()
-            .refreshAndFindFileByIoFile(File(ebinDirectory, "Elixir.$module.beam"))!!
-        val beam = (PsiManager.getInstance(project).findFile(file) as PsiCompiledFile)
+        val beam = beamFile("Elixir.$module.beam")
             .children
             .filterIsInstance<BeamModule>()
             .single()

@@ -1,13 +1,9 @@
 package org.elixir_lang.documentation
 
 import com.intellij.ide.impl.HeadlessDataManager
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.psi.PsiCompiledFile
-import com.intellij.psi.PsiManager
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.beam.psi.impl.ModuleImpl
-import java.io.File
 
 /**
  * A compiled function's documentation shows every arity of its name too, with debug info (read from its decompiled
@@ -45,8 +41,7 @@ class CompiledEveryArityQuickDocumentationTest : BeamLibraryTestCase() {
     }
 
     private fun docsChunkArities(arity: Int): List<Int> {
-        val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(ebinDirectory, "Elixir.EveryArityHiddenDocsOnly.beam"))!!
-        val module = (PsiManager.getInstance(project).findFile(virtualFile) as PsiCompiledFile).children.single() as ModuleImpl<*>
+        val module = beamFile("Elixir.EveryArityHiddenDocsOnly.beam").children.single() as ModuleImpl<*>
         val definition = module.callDefinitions().single {
             it.nameArityInterval.name == "push" && it.nameArityInterval.arityInterval.minimum == arity
         }
