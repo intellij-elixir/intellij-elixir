@@ -2,26 +2,26 @@ package org.elixir_lang.model.psi.words
 
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.lang.injection.InjectedLanguageManager
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
-import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.indexing.FileBasedIndex
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.settings.ElixirExperimentalSettings
+import org.elixir_lang.settings.Through
+import org.elixir_lang.settings.ToggledSetting
 
 /** The files and occurrences a search for an atom the literal word search cannot find looks at. */
 class DecodedWordQueryTest : PlatformTestCase() {
-    private var originalEnableHtmlInjection = false
+    private lateinit var htmlInjection: ToggledSetting
 
     override fun setUp() {
         super.setUp()
-        originalEnableHtmlInjection = ElixirExperimentalSettings.instance.state.enableHtmlInjection
+        htmlInjection = ToggledSetting(ElixirExperimentalSettings.State::enableHtmlInjection)
         ElixirExperimentalSettings.instance.state.enableHtmlInjection = true
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
@@ -29,7 +29,7 @@ class DecodedWordQueryTest : PlatformTestCase() {
 
     override fun tearDown() {
         try {
-            ElixirExperimentalSettings.instance.state.enableHtmlInjection = originalEnableHtmlInjection
+            htmlInjection.restore()
         } finally {
             super.tearDown()
         }
@@ -61,9 +61,7 @@ class DecodedWordQueryTest : PlatformTestCase() {
 
     /** Turning the setting on indexes the templates already in the project, as the Settings page does when it applies. */
     fun testTurningInjectionOnIndexesTemplates() {
-        val settings = ElixirExperimentalSettings.instance
-
-        settings.state.enableHtmlInjection = false
+        ElixirExperimentalSettings.instance.state.enableHtmlInjection = false
 
         val host = myFixture.addFileToProject("host.ex", sigil("{1 <~> 2}")).virtualFile
 
@@ -73,13 +71,7 @@ class DecodedWordQueryTest : PlatformTestCase() {
             runReadActionBlocking { FileBasedIndex.getInstance().getFileData(TemplateSpellings.NAME, host, project) }
         )
 
-        val old = settings.state.copy()
-
-        settings.state.enableHtmlInjection = true
-        ApplicationManager.getApplication().messageBus
-            .syncPublisher(ElixirExperimentalSettings.SETTINGS_CHANGED_TOPIC)
-            .settingsChanged(old, settings.state.copy())
-        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+        htmlInjection.toggle(true, Through.PAGE)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         assertEquals(listOf(host), sigilHosts("<~>", injections = true))
