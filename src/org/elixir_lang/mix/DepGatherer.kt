@@ -31,6 +31,7 @@ import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.bodyIsOwnScope
+import org.elixir_lang.psi.impl.declarations.UseScopeImpl.runsInOwnScope
 import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.keywordAtom
 import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
@@ -39,7 +40,6 @@ import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
-import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
@@ -287,14 +287,13 @@ private fun withOfElse(element: PsiElement): Call? =
         ?.takeIf { it !is Qualified && it.functionName() == WITH }
 
 /**
- * Whether variables bound under [element] stay there: an `fn` or a capture, a `->` clause, a `with` or `for` clause, or
- * a block keyword, or the body or a block after it, of a call whose body is its own scope at [level] ([bodyIsOwnScope]),
+ * Whether variables bound under [element] stay there: an element that [runsInOwnScope], a `with` or `for` clause, or a
+ * block keyword, or the body or a block after it, of a call whose body is its own scope at [level] ([bodyIsOwnScope]),
  * as a definition's is. A match in the arguments of a call that opens a body, as in `case deps = x do`, binds outside
  * it, as does one in the `do` block or `do:` of a call known to call a function, which it is given as values.
  */
 private fun isClauseOrScope(element: PsiElement, level: ElixirLanguageLevel): Boolean =
-    when (element) {
-        is ElixirAnonymousFunction, is NonNumeric, is ElixirStabOperation -> true
+    runsInOwnScope(element) || when (element) {
         is QuotableKeywordPair -> opensClauses(element, level)
         is ElixirStab -> (element.parent is ElixirDoBlock || element.parent is ElixirBlockItem) && opensClauses(element, level)
         is Call -> element !is Qualified && element.functionName() in CLAUSE_SCOPES
