@@ -340,6 +340,8 @@
 
 ### Bug Fixes
 
+- [#4942](https://github.com/intellij-elixir/intellij-elixir/pull/4942) [@sh41](https://github.com/sh41)
+  - **Which characters a name may hold follows the Unicode version the module's Elixir release was built with, so completion quotes a name using a character Elixir 1.11 or 1.12 does not accept, and Elixir 1.19.0-rc.0's names are checked by Unicode 16.0.** Refs [#4901](https://github.com/intellij-elixir/intellij-elixir/issues/4901).
 - [#4936](https://github.com/intellij-elixir/intellij-elixir/pull/4936) [@sh41](https://github.com/sh41)
   - **Turning "Enable automatic Mix deps checking" or "Enable ~H Sigil HEEx language injection" on or off on the Experimental Settings page now applies to open projects at once, and the "Enable literal sigil injection (~S, ~W, etc.)" checkbox, which did nothing, is gone.** Refs [#4899](https://github.com/intellij-elixir/intellij-elixir/issues/4899).
 - [#4930](https://github.com/intellij-elixir/intellij-elixir/pull/4930) [@sh41](https://github.com/sh41)

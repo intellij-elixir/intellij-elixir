@@ -625,6 +625,58 @@ enum class ElixirLanguageFeature(
     BIDI_CHARACTERS_REJECTED(sinceElixir = "1.13.0-rc.1"),
 
     /**
+     * An identifier may hold only the characters UTS #39 allows in one, and must resolve to a single script or a highly
+     * restrictive set of scripts.
+     *
+     * `elixir-lang/elixir@4a5fcbe04` ("Don't allow restricted characters in identifiers (UTS 39, C1)", #11580) and
+     * `elixir-lang/elixir@9e0ae6140` ("Allow only single- and highly restricted mixed-scripts in identifiers (UTS39
+     * C3)", #11621), first released in v1.14.0-rc.0.
+     */
+    RESTRICTED_IDENTIFIERS(sinceElixir = "1.14.0-rc.0"),
+
+    /**
+     * The tokenizer's identifier tables are built from Unicode 13.0's character database.
+     *
+     * `elixir-lang/elixir@b2a04575c` ("Update Unicode to version 13.0.0", #10861), first released in v1.12.0-rc.1.
+     */
+    UNICODE_13_0_TABLES(sinceElixir = "1.12.0-rc.1"),
+
+    /**
+     * The tokenizer's identifier tables are built from Unicode 14.0's character database.
+     *
+     * `elixir-lang/elixir@d962ddb5b` ("Upgrade Unicode database to v14.0.0", #11308), first released in v1.13.0-rc.0.
+     */
+    UNICODE_14_0_TABLES(sinceElixir = "1.13.0-rc.0"),
+
+    /**
+     * The tokenizer's identifier tables are built from Unicode 15.0's character database.
+     *
+     * `elixir-lang/elixir@e8d8e7d69` ("Update Unicode to version 15.0.0", #12143), first released in v1.15.0-rc.0.
+     */
+    UNICODE_15_0_TABLES(sinceElixir = "1.15.0-rc.0"),
+
+    /**
+     * The tokenizer's identifier tables are built from Unicode 15.1's character database.
+     *
+     * `elixir-lang/elixir@a6b68dd68` ("Update Unicode to version 15.1.0", #12947), first released in v1.16.0-rc.0.
+     */
+    UNICODE_15_1_TABLES(sinceElixir = "1.16.0-rc.0"),
+
+    /**
+     * The tokenizer's identifier tables are built from Unicode 16.0's character database.
+     *
+     * `elixir-lang/elixir@13d3cc0a3` ("Update Unicode to version 16.0.0", #14024), first released in v1.18.0-rc.0.
+     */
+    UNICODE_16_0_TABLES(sinceElixir = "1.18.0-rc.0"),
+
+    /**
+     * The tokenizer's identifier tables are built from Unicode 17.0's character database.
+     *
+     * `elixir-lang/elixir@fd9dbf849` ("Update Unicode to version 17.0.0", #14760), first released in v1.19.0-rc.1.
+     */
+    UNICODE_17_0_TABLES(sinceElixir = "1.19.0-rc.1"),
+
+    /**
      * Each underscore-separated chunk of an identifier must be single-script, where before the whole identifier had to
      * resolve to one script or a highly restrictive set.
      *

@@ -1,8 +1,9 @@
 # Regenerates resources/org/elixir_lang/annotator/unicode_security/identifiers-<unicode version>.tsv: which code points
 # above 127 Elixir's tokenizer accepts in an identifier, and their augmented script sets, for every Unicode version
-# the elixir-lang/elixir corpora in .github/ci-versions.json were built with. It also writes
-# identifiers-<oldest version>-unrestricted.tsv, the oldest table's classes without UTS #39's restriction, which is how
-# releases before 1.14 tokenize. Run it from the repository root:
+# the elixir-lang/elixir corpora in .github/ci-versions.json that ship IdentifierType.txt were built with. For every
+# Unicode version a corpus without it was built with, it writes identifiers-<unicode version>-unrestricted.tsv, its
+# classes without UTS #39's restriction and without script sets, which those releases do not check. Run it from the
+# repository root:
 #
 #     mise exec -- elixir src/org/elixir_lang/annotator/unicode_security/generate.exs
 #
@@ -10,8 +11,10 @@
 # verify.exs then checks each table against String.Tokenizer.tokenize/1 of every release that uses it, through
 # `mise exec`, so every pair in the declaration must be installed in mise, Elixir as its build for that OTP release.
 #
-# It also writes gen/org/elixir_lang/annotator/unicode_security/IdentifierTables.kt, mapping each of those releases'
-# major.minor to the Unicode version of its table, which is how the plugin picks the table for a language level.
+# It also writes gen/org/elixir_lang/annotator/unicode_security/IdentifierTables.kt, naming for each Unicode version
+# after the oldest the ElixirLanguageFeature from which releases are built with it, which is how the plugin picks the
+# table for a language level, and testData/org/elixir_lang/annotator/unicode_security/releases.tsv, the table each
+# declared release reads.
 #
 # The table-building code is ported from lib/elixir/unicode/tokenizer.ex of elixir-lang/elixir, licensed under the
 # Apache License, Version 2.0:
@@ -28,24 +31,27 @@ declaration_path = List.first(System.argv()) || Path.join(root, ".github/ci-vers
 output_directory = Path.join(root, "resources/org/elixir_lang/annotator/unicode_security")
 generated_directory = Path.join(root, "gen/org/elixir_lang/annotator/unicode_security")
 verifier = Path.join(here, "verify.exs")
+releases_path = Path.join(root, "testData/org/elixir_lang/annotator/unicode_security/releases.tsv")
 elixir_git = "https://github.com/elixir-lang/elixir"
-files = ~w(UnicodeData.txt PropList.txt IdentifierType.txt Scripts.txt ScriptExtensions.txt PropertyValueAliases.txt)
+class_files = ~w(UnicodeData.txt PropList.txt)
+# A release that restricts identifiers by UTS #39 ships these beside IdentifierType.txt, the restriction itself.
+script_files = ~w(Scripts.txt ScriptExtensions.txt PropertyValueAliases.txt)
 
 beam = declaration_path |> File.read!() |> JSON.decode!() |> Map.fetch!("beam")
 
-{releases, unrestricted_releases} =
+releases =
   [beam["baseline"] | beam["additional"] || []]
   |> Enum.flat_map(fn pair ->
     for %{"git" => ^elixir_git, "sha" => sha} <- pair["corpus"] || [], do: {pair["elixir"], pair["otp"], sha}
   end)
   |> Enum.uniq_by(fn {elixir, _, _} -> elixir end)
-  |> Enum.sort_by(fn {elixir, _, _} -> elixir end, &(Version.compare(&1, &2) != :gt))
-  |> Enum.split_with(fn {elixir, _, _} -> Version.match?(elixir, ">= 1.14.0") end)
+  |> Enum.sort_by(fn {elixir, _, _} -> elixir end, Version)
 
 {:ok, _} = Application.ensure_all_started(:inets)
 {:ok, _} = Application.ensure_all_started(:ssl)
 
-download = fn sha, file ->
+# The file's content, or nil when the release does not ship it.
+download_shipped = fn sha, file ->
   url = ~c"https://raw.githubusercontent.com/elixir-lang/elixir/#{sha}/lib/elixir/unicode/#{file}"
 
   ssl = [
@@ -56,8 +62,13 @@ download = fn sha, file ->
 
   case :httpc.request(:get, {url, []}, [ssl: ssl, timeout: 300_000], body_format: :binary) do
     {:ok, {{_, 200, _}, _, body}} -> body
+    {:ok, {{_, 404, _}, _, _}} -> nil
     other -> raise "could not download #{url}: #{inspect(other)}"
   end
+end
+
+download = fn sha, file ->
+  download_shipped.(sha, file) || raise "elixir-lang/elixir@#{sha} does not ship lib/elixir/unicode/#{file}"
 end
 
 # The Unicode version a release was built with, from its PropList.txt, which every release ships.
@@ -65,6 +76,9 @@ unicode_version = fn prop_list ->
   [_, unicode] = Regex.run(~r/^# PropList-(\d+\.\d+)\.\d+\.txt/, prop_list)
   unicode
 end
+
+# A Unicode version as a Version, to sort by with the Version sorter.
+unicode_order = &Version.parse!(&1 <> ".0")
 
 lines = fn content -> String.split(content, ["\r\n", "\n"], trim: true) end
 
@@ -75,7 +89,82 @@ range_to_codepoints = fn range ->
   end
 end
 
-# Mirrors the table-building half of lib/elixir/unicode/tokenizer.ex, which is the same from 1.14 to 1.20.
+# Each script and each of `all`'s code points' augmented script set, as indexes into the scripts; a code point with
+# none is in every script.
+script_sets = fn sources, all ->
+  script_aliases =
+    sources["PropertyValueAliases.txt"]
+    |> lines.()
+    |> Enum.flat_map(fn line ->
+      case String.split(line, [";", " "], trim: true) do
+        ["sc", short, long | _] -> [{short, long}]
+        _ -> []
+      end
+    end)
+    |> Map.new()
+
+  codepoints_to_scripts = fn file, aliases ->
+    sources[file]
+    |> lines.()
+    |> Enum.flat_map(fn line ->
+      with [range, scripts_with_comments] <- :binary.split(line, ";"),
+           [scripts, _comments] <- :binary.split(scripts_with_comments, "#"),
+           scripts = scripts |> String.split(" ", trim: true) |> Enum.map(&Map.get(aliases, &1, &1)) do
+        for codepoint <- range_to_codepoints.(range),
+            MapSet.member?(all, codepoint) and "Common" not in scripts and "Inherited" not in scripts,
+            do: {codepoint, scripts}
+      else
+        _ -> []
+      end
+    end)
+  end
+
+  all_codepoints_to_scripts =
+    codepoints_to_scripts.("Scripts.txt", %{}) ++ codepoints_to_scripts.("ScriptExtensions.txt", script_aliases)
+
+  all_scripts =
+    all_codepoints_to_scripts
+    |> Enum.flat_map(&elem(&1, 1))
+    |> Enum.uniq()
+    |> then(&(["Han with Bopomofo", "Japanese", "Korean"] ++ &1))
+
+  sorted_scripts = ["Latin" | all_scripts |> List.delete("Latin") |> Enum.sort()]
+  index = sorted_scripts |> Enum.with_index() |> Map.new()
+  script_mask = fn script -> MapSet.new([Map.fetch!(index, script)]) end
+
+  augmentation_rules = %{
+    "Han" => ["Han with Bopomofo", "Japanese", "Korean"],
+    "Hiragana" => ["Japanese"],
+    "Katakana" => ["Japanese"],
+    "Hangul" => ["Korean"],
+    "Bopomofo" => ["Han with Bopomofo"]
+  }
+
+  masks =
+    Map.new(sorted_scripts, fn script ->
+      additions = Map.get(augmentation_rules, script, [])
+      {script, Enum.reduce(additions, script_mask.(script), &MapSet.union(script_mask.(&1), &2))}
+    end)
+
+  codepoint_masks =
+    for {codepoint, scripts} <- all_codepoints_to_scripts, into: %{} do
+      {codepoint, scripts |> Enum.map(&Map.fetch!(masks, &1)) |> Enum.reduce(MapSet.new(), &MapSet.union/2)}
+    end
+
+  # The µ => μ normalization: the union with Common µ makes μ's script set the top.
+  union = fn
+    :top, _ -> :top
+    _, :top -> :top
+    left, right -> MapSet.union(left, right)
+  end
+
+  codepoint_masks = Map.put(codepoint_masks, ?μ, union.(Map.get(codepoint_masks, ?µ, :top), Map.get(codepoint_masks, ?μ, :top)))
+
+  {sorted_scripts, codepoint_masks}
+end
+
+# Mirrors the table-building half of lib/elixir/unicode/tokenizer.ex. Its classes are built the same way from 1.11 to
+# 1.20; from 1.14 restricted characters are dropped and script sets added.
 build = fn sources, restrict? ->
   {letter_uptitlecase, start, continue, _} =
     sources["UnicodeData.txt"]
@@ -154,75 +243,7 @@ build = fn sources, restrict? ->
   continue = keep.(continue)
   all = upper |> MapSet.union(start) |> MapSet.union(continue)
 
-  script_aliases =
-    sources["PropertyValueAliases.txt"]
-    |> lines.()
-    |> Enum.flat_map(fn line ->
-      case String.split(line, [";", " "], trim: true) do
-        ["sc", short, long | _] -> [{short, long}]
-        _ -> []
-      end
-    end)
-    |> Map.new()
-
-  codepoints_to_scripts = fn file, aliases ->
-    sources[file]
-    |> lines.()
-    |> Enum.flat_map(fn line ->
-      with [range, scripts_with_comments] <- :binary.split(line, ";"),
-           [scripts, _comments] <- :binary.split(scripts_with_comments, "#"),
-           scripts = scripts |> String.split(" ", trim: true) |> Enum.map(&Map.get(aliases, &1, &1)) do
-        for codepoint <- range_to_codepoints.(range),
-            MapSet.member?(all, codepoint) and "Common" not in scripts and "Inherited" not in scripts,
-            do: {codepoint, scripts}
-      else
-        _ -> []
-      end
-    end)
-  end
-
-  all_codepoints_to_scripts =
-    codepoints_to_scripts.("Scripts.txt", %{}) ++ codepoints_to_scripts.("ScriptExtensions.txt", script_aliases)
-
-  all_scripts =
-    all_codepoints_to_scripts
-    |> Enum.flat_map(&elem(&1, 1))
-    |> Enum.uniq()
-    |> then(&(["Han with Bopomofo", "Japanese", "Korean"] ++ &1))
-
-  sorted_scripts = ["Latin" | all_scripts |> List.delete("Latin") |> Enum.sort()]
-  index = sorted_scripts |> Enum.with_index() |> Map.new()
-  script_mask = fn script -> MapSet.new([Map.fetch!(index, script)]) end
-
-  augmentation_rules = %{
-    "Han" => ["Han with Bopomofo", "Japanese", "Korean"],
-    "Hiragana" => ["Japanese"],
-    "Katakana" => ["Japanese"],
-    "Hangul" => ["Korean"],
-    "Bopomofo" => ["Han with Bopomofo"]
-  }
-
-  masks =
-    Map.new(sorted_scripts, fn script ->
-      additions = Map.get(augmentation_rules, script, [])
-      {script, Enum.reduce(additions, script_mask.(script), &MapSet.union(script_mask.(&1), &2))}
-    end)
-
-  top = :top
-
-  codepoint_masks =
-    for {codepoint, scripts} <- all_codepoints_to_scripts, into: %{} do
-      {codepoint, scripts |> Enum.map(&Map.fetch!(masks, &1)) |> Enum.reduce(MapSet.new(), &MapSet.union/2)}
-    end
-
-  # The µ => μ normalization: the union with Common µ makes μ's script set the top.
-  union = fn
-    :top, _ -> top
-    _, :top -> top
-    left, right -> MapSet.union(left, right)
-  end
-
-  codepoint_masks = Map.put(codepoint_masks, ?μ, union.(Map.get(codepoint_masks, ?µ, top), Map.get(codepoint_masks, ?μ, top)))
+  {sorted_scripts, codepoint_masks} = if restrict?, do: script_sets.(sources, all), else: {[], %{}}
 
   rows =
     all
@@ -234,7 +255,7 @@ build = fn sources, restrict? ->
         |> Enum.map_join(fn {_, letter} -> letter end)
 
       scriptset =
-        case Map.get(codepoint_masks, codepoint, top) do
+        case Map.get(codepoint_masks, codepoint, :top) do
           :top -> "*"
           set -> set |> Enum.sort() |> Enum.join(",")
         end
@@ -262,19 +283,40 @@ build = fn sources, restrict? ->
   {sorted_scripts, rows}
 end
 
-tables =
+# Each table as {name, Unicode version, restricted?, releases}: the releases that ship IdentifierType.txt or not, by the
+# Unicode version in their own PropList.txt, unrestricted first, then oldest first.
+named_tables =
   releases
   |> Enum.map(fn {elixir, otp, sha} ->
-    sources = Map.new(files, &{&1, download.(sha, &1)})
-    {unicode_version.(sources["PropList.txt"]), {elixir, otp, sha, sources}}
+    class_sources = Map.new(class_files, &{&1, download.(sha, &1)})
+
+    {restrict?, sources} =
+      case download_shipped.(sha, "IdentifierType.txt") do
+        nil ->
+          {false, class_sources}
+
+        identifier_type ->
+          script_sources = Map.new(script_files, &{&1, download.(sha, &1)})
+          {true, class_sources |> Map.merge(script_sources) |> Map.put("IdentifierType.txt", identifier_type)}
+      end
+
+    {{restrict?, unicode_version.(sources["PropList.txt"])}, {elixir, otp, sha, sources}}
   end)
   |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-  |> Enum.sort_by(fn {unicode, _} -> Version.parse!(unicode <> ".0") end, &(Version.compare(&1, &2) != :gt))
+  |> Enum.sort_by(fn {{_, unicode}, _} -> unicode_order.(unicode) end, Version)
+  |> Enum.sort_by(fn {{restrict?, _}, _} -> restrict? end)
+  |> Enum.map(fn {{restrict?, unicode}, users} ->
+    {if(restrict?, do: unicode, else: "#{unicode}-unrestricted"), unicode, restrict?, users}
+  end)
 
 File.mkdir_p!(output_directory)
 
-# Writes the table of `sources`, restricted or not, as `name` for `users`, and checks it under each of them.
-write_table = fn name, sha, sources, restrict?, users ->
+# Writes the table of `users`' sources, restricted or not, as `name`, and checks it under each of them.
+write_table = fn name, [{_, _, sha, sources} | _] = users, restrict? ->
+  if users |> Enum.map(fn {_, _, _, sources} -> sources end) |> Enum.uniq() |> length() > 1 do
+    raise "the releases of table #{name} ship different Unicode files: #{Enum.map_join(users, ", ", &elem(&1, 0))}"
+  end
+
   {scripts, rows} = build.(sources, restrict?)
   path = Path.join(output_directory, "identifiers-#{name}.tsv")
 
@@ -292,7 +334,7 @@ write_table = fn name, sha, sources, restrict?, users ->
 
   IO.puts("Unicode #{name}: #{length(rows)} ranges, #{length(scripts)} scripts -> #{Path.relative_to(path, root)}")
 
-  for {elixir, otp, _sha} <- users do
+  for {elixir, otp, _sha, _sources} <- users do
     # A bare elixir@<version> is whichever build mise picks, which may need a newer OTP than the pair's.
     elixir_build = "elixir@#{elixir}-otp-#{otp |> String.split(".") |> hd()}"
 
@@ -303,32 +345,24 @@ write_table = fn name, sha, sources, restrict?, users ->
   end
 end
 
-for {unicode, [{_elixir, _otp, sha, sources} | _] = users} <- tables do
-  if users |> Enum.map(fn {_, _, _, sources} -> sources end) |> Enum.uniq() |> length() > 1 do
-    raise "releases built with Unicode #{unicode} ship different Unicode files: #{Enum.map_join(users, ", ", &elem(&1, 0))}"
+for {name, _unicode, restrict?, users} <- named_tables, do: write_table.(name, users, restrict?)
+
+File.mkdir_p!(Path.dirname(releases_path))
+
+File.write!(releases_path, [
+  "# Generated by src/org/elixir_lang/annotator/unicode_security/generate.exs from .github/ci-versions.json. Do not edit.\n",
+  "#\n",
+  "#     <Elixir release>\\t<Unicode version of its table>\\t<restricted, or unrestricted before UTS #39's restriction>\n",
+  for {_name, unicode, restrict?, users} <- named_tables, {elixir, _otp, _sha, _sources} <- users do
+    "#{elixir}\t#{unicode}\t#{if restrict?, do: "restricted", else: "unrestricted"}\n"
   end
+])
 
-  write_table.(unicode, sha, sources, true, Enum.map(users, fn {elixir, otp, sha, _} -> {elixir, otp, sha} end))
-end
-
-# Releases before 1.14 check no identifier's scripts, so they read the classes alone. The oldest table's sources give
-# them, exactly for the releases built with that Unicode version, read from their own PropList.txt.
-[{oldest, [{_, _, oldest_sha, oldest_sources} | _]} | _] = tables
-
-unrestricted_users =
-  Enum.filter(unrestricted_releases, fn {_, _, sha} ->
-    unicode_version.(download.(sha, "PropList.txt")) == oldest
-  end)
-
-write_table.("#{oldest}-unrestricted", oldest_sha, oldest_sources, false, unrestricted_users)
-
-releases =
-  for {unicode, users} <- tables, {elixir, _otp, _sha, _sources} <- users do
-    version = Version.parse!(elixir)
-    {{version.major, version.minor}, unicode}
-  end
+[oldest | newer] =
+  named_tables
+  |> Enum.map(&elem(&1, 1))
   |> Enum.uniq()
-  |> Enum.sort()
+  |> Enum.sort_by(unicode_order, Version)
 
 File.mkdir_p!(generated_directory)
 
@@ -336,12 +370,17 @@ File.write!(Path.join(generated_directory, "IdentifierTables.kt"), [
   "// Generated by src/org/elixir_lang/annotator/unicode_security/generate.exs. Do not edit.\n",
   "package org.elixir_lang.annotator.unicode_security\n",
   "\n",
-  "/** Each Elixir major and minor that checks identifiers, oldest first, with the Unicode version of its table. */\n",
-  "internal val IDENTIFIER_TABLE_UNICODE_VERSIONS: List<Pair<Pair<Int, Int>, String>> = listOf(\n",
-  for {{major, minor}, unicode} <- releases do
-    "    (#{major} to #{minor}) to \"#{unicode}\",\n"
+  "import org.elixir_lang.language_level.ElixirLanguageFeature\n",
+  "\n",
+  "/** Each Unicode version after the oldest, newest first, by the feature from which releases are built with it. */\n",
+  "internal val IDENTIFIER_TABLE_UNICODE_VERSIONS: List<Pair<ElixirLanguageFeature, String>> = listOf(\n",
+  for unicode <- Enum.reverse(newer) do
+    "    ElixirLanguageFeature.UNICODE_#{String.replace(unicode, ".", "_")}_TABLES to \"#{unicode}\",\n"
   end,
-  ")\n"
+  ")\n",
+  "\n",
+  "/** The Unicode version a release before every feature above reads: the oldest declared release's. */\n",
+  "internal const val OLDEST_IDENTIFIER_TABLE_UNICODE_VERSION = \"#{oldest}\"\n"
 ])
 
 copyrights = fn sources ->
@@ -400,8 +439,9 @@ File.write!(Path.join(output_directory, "NOTICE.md"), [
   # Unicode data for Elixir's identifier rules
 
   Each `identifiers-<Unicode version>.tsv` beside this file lists the code points above 127 that Elixir's tokenizer
-  accepts in an identifier, with their script sets, for one Unicode version. `identifiers-<Unicode version>-unrestricted.tsv`
-  lists the oldest version's without UTS #39's restriction, as releases before 1.14 accept them. They were derived by
+  accepts in an identifier, with their script sets, for one Unicode version. Each
+  `identifiers-<Unicode version>-unrestricted.tsv` lists them without UTS #39's restriction or script sets, as releases
+  before 1.14 accept them. They were derived by
   `src/org/elixir_lang/annotator/unicode_security/generate.exs`, which also writes this file, from the Unicode
   Character Database files in `lib/elixir/unicode/` of
   #{elixir_git},
@@ -411,11 +451,11 @@ File.write!(Path.join(output_directory, "NOTICE.md"), [
 
   ## Sources
 
-  | Unicode | Elixir | Commit | Copyright |
+  | Table | Elixir | Commit | Copyright |
   |---|---|---|---|
   """,
-  for {unicode, [{_, _, sha, sources} | _] = users} <- tables do
-    "| #{unicode} | #{Enum.map_join(users, ", ", &elem(&1, 0))} | [`#{sha}`](#{elixir_git}/tree/#{sha}) | #{copyrights.(sources)} |\n"
+  for {name, _unicode, _restrict?, [{_, _, sha, sources} | _] = users} <- named_tables do
+    "| `identifiers-#{name}.tsv` | #{Enum.map_join(users, ", ", &elem(&1, 0))} | [`#{sha}`](#{elixir_git}/tree/#{sha}) | #{copyrights.(sources)} |\n"
   end,
   "\n## Unicode License v3\n\n",
   unicode_license |> String.trim_trailing() |> String.split("\n") |> Enum.map_join("\n", &String.trim_trailing("    " <> &1)),

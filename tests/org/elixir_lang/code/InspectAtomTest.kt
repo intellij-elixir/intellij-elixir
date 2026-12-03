@@ -88,6 +88,28 @@ class InspectAtomTest : UnitTestCase() {
     }
 
     /**
+     * A release reads a name's characters by the Unicode version it was built with: `ࢾ` (U+08BE) is a letter from
+     * Unicode 13.0, which 1.12 was built with, and `ࡰ` (U+0870) from 14.0, which 1.13 was. From 1.14 neither may follow
+     * a Latin letter.
+     */
+    fun testClassifyByTheReleasesUnicodeVersion() {
+        val atoms = listOf("ࢾ", "xࢾ", "ࡰ", "xࡰ")
+        val quoted = { atom: String -> listOf("OTHER", ":\"$atom\"", "\"$atom\"") }
+        val bare = { atom: String -> listOf("IDENTIFIER", ":$atom", atom) }
+
+        assertEquals(
+            mapOf(
+                "1.11.4" to atoms.flatMap(quoted),
+                "1.12.3" to bare("ࢾ") + bare("xࢾ") + quoted("ࡰ") + quoted("xࡰ"),
+                "1.13.4" to atoms.flatMap(bare),
+                "1.14.0" to bare("ࢾ") + quoted("xࢾ") + bare("ࡰ") + quoted("xࡰ"),
+                "1.18.0" to bare("ࢾ") + quoted("xࢾ") + bare("ࡰ") + quoted("xࡰ"),
+            ),
+            classifiedAndSpeltAtEachRelease(atoms),
+        )
+    }
+
+    /**
      * Before 1.14 the tokenizer rejects a name not in NFC, whatever its kind; from 1.14 it reads the name normalized.
      * `\u2126` is OHM SIGN, which normalizes to OMEGA; the others are `Ä` and `ä` decomposed.
      */
@@ -108,15 +130,7 @@ class InspectAtomTest : UnitTestCase() {
 
         assertEquals(
             mapOf("1.11.4" to before, "1.12.3" to before, "1.13.4" to before, "1.14.0" to from, "1.18.0" to from),
-            atEachRelease { level ->
-                atoms.flatMap { atom ->
-                    listOf(
-                        InspectAtom.classify(atom, level).name,
-                        InspectAtom.spelling(atom, Form.LITERAL, level),
-                        InspectAtom.spelling(atom, Form.KEY, level),
-                    )
-                }
-            },
+            classifiedAndSpeltAtEachRelease(atoms),
         )
     }
 
@@ -146,6 +160,18 @@ class InspectAtomTest : UnitTestCase() {
     /** [answer] at each of [RELEASES], by release. */
     private fun <T> atEachRelease(answer: (ElixirLanguageLevel) -> T): Map<String, T> =
         RELEASES.associateWith { answer(ElixirLanguageLevel.of(it)) }
+
+    /** Each of [atoms]' class, literal and key, at each of [RELEASES]. */
+    private fun classifiedAndSpeltAtEachRelease(atoms: List<String>): Map<String, List<String>> =
+        atEachRelease { level ->
+            atoms.flatMap { atom ->
+                listOf(
+                    InspectAtom.classify(atom, level).name,
+                    InspectAtom.spelling(atom, Form.LITERAL, level),
+                    InspectAtom.spelling(atom, Form.KEY, level),
+                )
+            }
+        }
 
     private companion object {
         /**
