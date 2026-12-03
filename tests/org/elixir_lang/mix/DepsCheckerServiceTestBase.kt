@@ -15,6 +15,7 @@ import org.elixir_lang.package_manager.*
 import org.elixir_lang.package_manager.DepGatherer
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.settings.ElixirExperimentalSettings
+import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.PackageManager as RootPackageManager
 
 /** A `mix deps` answer of one dependency, `phoenix`, in [depState]. */
@@ -60,7 +61,7 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
     protected val statusByRootUrl = mutableMapOf<String, DepsStatusResult>()
 
     /** Keyed by root URL. Accumulates across `checkDepsStatus` calls within one test. */
-    protected val depsStatusCallCountByRootUrl = mutableMapOf<String, Int>()
+    protected val depsStatusCallCountByRootUrl = ConcurrentHashMap<String, Int>()
 
     /** Run first by the fake's `depsStatus`, on the thread checking the root. */
     protected var beforeDepsStatus: (rootUrl: String) -> Unit = {}
@@ -74,7 +75,7 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
         state.enableMixDepsCheck = false
         maskMixPackageManager(testRootDisposable) { rootUrl ->
             beforeDepsStatus(rootUrl)
-            depsStatusCallCountByRootUrl[rootUrl] = (depsStatusCallCountByRootUrl[rootUrl] ?: 0) + 1
+            depsStatusCallCountByRootUrl.merge(rootUrl, 1, Int::plus)
             statusByRootUrl[rootUrl] ?: DepsStatusResult.Unsupported
         }
         val service = project.service<DepsCheckerService>()
