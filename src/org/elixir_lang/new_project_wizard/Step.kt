@@ -36,6 +36,7 @@ import org.elixir_lang.sdk.choice.pickRefusal
 import org.elixir_lang.sdk.choice.wizardChooserPanel
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.toolManagerEnvironment
+import org.elixir_lang.trust.ProcessStart
 import java.io.IOException
 import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
@@ -253,7 +254,7 @@ fun Row.elixirSdkChooser(
 ): Cell<SdkChoicePanel> {
     fun locationDirectory(): String? = locationProperty.get().takeUnless(String::isBlank)
 
-    val panel = wizardChooserPanel(context, context.disposable, locationDirectory()) {
+    val panel = wizardChooserPanel(context, context.disposable, locationDirectory(), ProcessStart::NewLocation) {
         sdkProperty.set(it?.entry?.sdk)
         optInsProperty.set(it?.optIns)
     }

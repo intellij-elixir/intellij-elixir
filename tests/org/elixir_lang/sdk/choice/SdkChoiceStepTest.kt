@@ -15,6 +15,10 @@ import org.elixir_lang.sdk.SdkDetectionContext
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
+import org.elixir_lang.trust.trustFolder
+import org.elixir_lang.trust.untrusted
+import org.elixir_lang.trust.withTrustCheck
+import java.nio.file.Files
 import java.nio.file.Path
 
 /** The Mix import's SDK step, built by `Provider` as the import wizard builds it. */
@@ -113,6 +117,45 @@ class SdkChoiceStepTest : PlatformTestCase() {
         step.component.waitFor(FOLDER_OFFER)
     }
 
+    fun testOverAnUntrustedFolderTheImportAsksNoToolManager() {
+        toolManager.pinsTheOffer()
+        val folder = FileUtil.createTempDirectory("mixImport", null)
+
+        untrusted(folder.toPath()) {
+            val step = sdkStep(newProject(), folder.path)
+            step.updateStep()
+
+            assertNull(step.panel.checked())
+            assertEquals(emptyList<Path>(), toolManager.asked)
+        }
+    }
+
+    /** The chooser reads the folder as given, as the platform does: a trusted link lists its pins, whatever it names. */
+    fun testOverATrustedLinkToAnUntrustedFolderTheImportListsThePins() {
+        toolManager.pinsTheOffer()
+        val target = FileUtil.createTempDirectory("mixImport", null).toPath()
+        val links = FileUtil.createTempDirectory("links", null).toPath()
+        val link = Files.createSymbolicLink(links.resolve("link"), target)
+
+        untrusted(target) {
+            trustFolder(links)
+            val step = sdkStep(newProject(), link.toString())
+            step.updateStep()
+
+            assertTrue(step.panel.checked() is ToolManagerCheck.Offer)
+        }
+    }
+
+    fun testOverATrustedFolderTheImportListsThePins() = withTrustCheck {
+        toolManager.pinsTheOffer()
+        val context = newProject()
+        val step = sdkStep(context)
+        trustFolder(Path.of(context.projectFileDirectory))
+        step.updateStep()
+
+        assertTrue(step.panel.checked() is ToolManagerCheck.Offer)
+    }
+
     fun testTheDirectoryIsPublishedForDetectionThenCleared() {
         val context = newProject()
         val step = sdkStep(context)
@@ -129,8 +172,8 @@ class SdkChoiceStepTest : PlatformTestCase() {
     private fun newProject(): WizardContext = WizardContext(null, Disposer.newDisposable(testRootDisposable))
 
     /** The import's first step, over a new directory. */
-    private fun sdkStep(context: WizardContext): SdkChoiceStep {
-        context.setProjectFileDirectory(FileUtil.createTempDirectory("mixImport", null).path)
+    private fun sdkStep(context: WizardContext, folder: String = FileUtil.createTempDirectory("mixImport", null).path): SdkChoiceStep {
+        context.setProjectFileDirectory(folder)
         context.projectBuilder = builder
         return mixImportStep(context, builder)
     }

@@ -52,6 +52,6 @@ final class ElixirModuleType extends ModuleType<ElixirModuleBuilder>{
   public ModuleWizardStep @NotNull [] createWizardSteps(@NotNull WizardContext wizardContext,
                                               @NotNull ElixirModuleBuilder moduleBuilder,
                                               @NotNull ModulesProvider modulesProvider) {
-    return new ModuleWizardStep[]{new SdkChoiceStep(wizardContext, moduleBuilder::takePick, () -> null)};
+    return new ModuleWizardStep[]{new SdkChoiceStep(wizardContext, moduleBuilder::takePick)};
   }
 }

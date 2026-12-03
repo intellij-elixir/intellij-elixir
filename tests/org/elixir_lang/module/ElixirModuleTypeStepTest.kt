@@ -20,6 +20,8 @@ import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.IN_STEP
 import org.elixir_lang.sdk.choice.OFFER
 import org.elixir_lang.sdk.choice.SdkChoiceStep
+import org.elixir_lang.sdk.choice.ToolManagerCheck
+import org.elixir_lang.sdk.choice.checked
 import org.elixir_lang.sdk.choice.pairedForNext
 import org.elixir_lang.sdk.choice.pickAndNext
 import org.elixir_lang.sdk.choice.takeTheOfferInStep
@@ -28,6 +30,7 @@ import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
+import org.elixir_lang.trust.untrusted
 import javax.swing.JComponent
 
 /** The Elixir module type's wizard step and settings step, as File > New and Project Structure's New Module build them. */
@@ -91,6 +94,18 @@ class ElixirModuleTypeStepTest : HeavyTestCase() {
         assertTrue(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
+    fun testInANewProjectAtAnUntrustedLocationThePinsAreListed() {
+        toolManager.pinsTheOffer()
+        val location = FileUtil.createTempDirectory("moduleType", null)
+        val step = step(null, ModulesProvider.EMPTY_MODULES_PROVIDER, location.path)
+
+        untrusted(location.toPath()) {
+            step.updateStep()
+
+            assertTrue(step.panel.checked() is ToolManagerCheck.Offer)
+        }
+    }
+
     fun testInProjectStructuresModelThePickIsTheModuleSdkOnceThatModelCommits() {
         val elixir = pairedForNext("Module Elixir", "Module Erlang", testRootDisposable)
         builder.elixirSdk = elixir
@@ -119,9 +134,13 @@ class ElixirModuleTypeStepTest : HeavyTestCase() {
     }
 
     /** The module type's one wizard step, in a wizard for [project] under [modulesProvider], over a new directory. */
-    private fun step(project: Project?, modulesProvider: ModulesProvider): SdkChoiceStep {
+    private fun step(
+        project: Project?,
+        modulesProvider: ModulesProvider,
+        location: String = FileUtil.createTempDirectory("moduleType", null).path,
+    ): SdkChoiceStep {
         val context = WizardContext(project, Disposer.newDisposable(testRootDisposable))
-        context.setProjectFileDirectory(FileUtil.createTempDirectory("moduleType", null).path)
+        context.setProjectFileDirectory(location)
         context.modulesProvider = modulesProvider
         return ElixirModuleType.getInstance().createWizardSteps(context, builder, modulesProvider).single() as SdkChoiceStep
     }

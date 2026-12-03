@@ -44,6 +44,7 @@ import org.elixir_lang.tool_manager.ToolManagerPins
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerUse
 import org.elixir_lang.tool_manager.ToolManagerVersions
+import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.util.ElixirAppCoroutineService
 import java.awt.Component
 import java.nio.file.Path
@@ -156,8 +157,8 @@ private fun invokeLaterAtModalityOf(component: Component, expired: () -> Boolean
 /**
  * What the chooser shows and has picked: every Elixir SDK in the table that runs in [target]'s environment, by name,
  * paired as in [model]. Nothing is picked until the user picks. [folders] are where the modules are, or go, which
- * the project's [ToolManagerUse.pinReaders] are asked about. [hostCommits] when whoever shows the chooser writes its pick
- * at OK, so the opt-ins can be written with it.
+ * the [ToolManagerUse.pinReaders] of each folder's [startOf] are asked about. [hostCommits] when whoever shows the
+ * chooser writes its pick at OK, so the opt-ins can be written with it.
  */
 @Suppress("UnstableApiUsage") // EelDescriptor is the platform's only name for an environment.
 class SdkChoiceState @RequiresEdt constructor(
@@ -165,6 +166,7 @@ class SdkChoiceState @RequiresEdt constructor(
     private var target: EelDescriptor?,
     private var folders: List<Path>,
     val hostCommits: Boolean,
+    private val startOf: (Path) -> ProcessStart,
 ) : Disposable {
     private val model = ProjectSdksModel()
     private val scope = service<ElixirAppCoroutineService>().supervisedChildScope(javaClass.simpleName)
@@ -335,7 +337,7 @@ class SdkChoiceState @RequiresEdt constructor(
     }
 
     /**
-     * Asks the project's [ToolManagerUse.pinReaders] about [folders] off the EDT once [after] has passed, and hands
+     * Asks the [ToolManagerUse.pinReaders] of [folders]' starts about them off the EDT once [after] has passed, and hands
      * [onAnswer] its answer on the EDT at [component]'s modality. A check still running is dropped, and so is one running
      * when this state goes.
      */
@@ -343,9 +345,14 @@ class SdkChoiceState @RequiresEdt constructor(
     fun check(component: Component, after: Duration = Duration.ZERO, onAnswer: (ToolManagerCheck?) -> Unit) {
         checking?.cancel()
         val folders = folders
+        // An offer holds for every folder, so folders that start apart have nothing to offer.
+        val start = folders.map(startOf).distinct().singleOrNull()
         checking = scope.launch {
             delay(after)
-            val answer = withContext(Dispatchers.IO) { ToolManagerCheck.of({ ToolManagerUse.of(project).pinReaders }, folders) }
+            val answer = withContext(Dispatchers.IO) {
+                // Read again at each ask, since trust can change during the check.
+                ToolManagerCheck.of({ start?.let { ToolManagerUse.of(project, it).pinReaders }.orEmpty() }, folders)
+            }
             val modality = modalityOf(component)
             withContext(Dispatchers.UI + modality.asContextElement()) {
                 offer = answer as? ToolManagerCheck.Offer
