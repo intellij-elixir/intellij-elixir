@@ -1,7 +1,8 @@
 package org.elixir_lang.tool_manager
 
 import com.intellij.openapi.project.Project
-import org.elixir_lang.trust.ProjectTrust
+import org.elixir_lang.trust.ProcessStart
+import org.elixir_lang.trust.ProjectProcesses
 
 /** Which tool managers may run for a project, and for what. */
 sealed interface ToolManagerUse {
@@ -30,8 +31,11 @@ sealed interface ToolManagerUse {
 
     companion object {
         /** What [project]'s trust and its saved choice allow. */
-        fun of(project: Project): ToolManagerUse {
-            if (!ProjectTrust.isTrusted(project)) return Untrusted
+        fun of(project: Project): ToolManagerUse = of(project, ProcessStart.InProject(project))
+
+        /** What [start] allows, with [project]'s saved choice: a wizard's, which may stand in for the project it makes. */
+        fun of(project: Project, start: ProcessStart): ToolManagerUse {
+            if (!ProjectProcesses.mayStart(start)) return Untrusted
             val settings = ToolManagerSettings.getInstance(project)
             return when {
                 !settings.state.decided -> Undecided
