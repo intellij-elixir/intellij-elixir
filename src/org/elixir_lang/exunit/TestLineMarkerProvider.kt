@@ -11,6 +11,7 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.canHaveRunMarker
 import org.elixir_lang.declaration.isWrittenNameFirst
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.expander.interpreter.Filename
 import org.elixir_lang.mix.Test
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -63,16 +64,13 @@ internal class ExUnitLineMarkerProvider : RunLineMarkerContributor() {
         return withExecutorActions(getTestStateIcon(state, part is ExUnitPart.Group))
     }
 
-    private fun fileUrlAsExUnitSeesIt(containingFile: PsiFile): String =
-            "file://" + if (OS.CURRENT == OS.Windows) {
-                // In Elixir, the drive letter is lowercase for some reason.
-                val fixedDriveLetter = containingFile.virtualFile.path.replaceFirstChar { it.lowercase() }
-                // On WSL, ExUnit reports the POSIX path, but IDEA references the file by the UNC path. We convert it to posix if
-                // it is UNC, otherwise return unchanged.
-                wslCompat.maybeParseWindowsUncPath(fixedDriveLetter)
-            } else {
-                containingFile.virtualFile.path
-            }
+    private fun fileUrlAsExUnitSeesIt(containingFile: PsiFile): String {
+        val path = Filename.lowercaseDrive(containingFile.virtualFile.path, OS.CURRENT)
+
+        // On WSL, ExUnit reports the POSIX path, but IDEA references the file by the UNC path. We convert it to posix if
+        // it is UNC, otherwise return unchanged.
+        return "file://" + if (OS.CURRENT == OS.Windows) wslCompat.maybeParseWindowsUncPath(path) else path
+    }
 
     /** The first failure among the states of the tests at [lines] of [fileUrl], else the first pass, else `null`. */
     private fun aggregateTestStates(
