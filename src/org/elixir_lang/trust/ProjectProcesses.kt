@@ -40,6 +40,13 @@ object ProjectProcesses {
     }
 
     /**
+     * [ask] for a start in a project; a start with no project open asks nothing, since no public platform question
+     * takes a folder, and answers [mayStart].
+     */
+    @JvmStatic
+    fun ask(start: ProcessStart): Boolean = if (start is ProcessStart.InProject) ask(start.project) else mayStart(start)
+
+    /**
      * [ask], for a start that can come again without the user asking, such as Format on Save: after the user declines,
      * it answers false and asks nothing until [project]'s trust next changes.
      */
