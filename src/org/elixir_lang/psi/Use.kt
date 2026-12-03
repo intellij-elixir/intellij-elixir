@@ -102,6 +102,5 @@ object Use {
      * Whether `call` is a `use Module` or `use Module, opts` call.
      */
     @JvmStatic
-    fun `is`(call: SyntacticCall): Boolean =
-        call.isCalling(KERNEL, USE, 1) || call.isCalling(KERNEL, USE, 2)
+    fun `is`(call: SyntacticCall): Boolean = call.isCalling(KERNEL, USE) && call.resolvedFinalArity() in 1..2
 }
