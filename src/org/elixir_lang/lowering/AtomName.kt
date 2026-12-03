@@ -9,6 +9,7 @@ import com.intellij.psi.util.PsiUtilCore
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.language_level.ElixirLanguageFeature.EMPTY_LEADING_HEREDOC_SEGMENT
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_NEWLINE_KEPT_IN_EXTRACTED_BUFFER
+import org.elixir_lang.language_level.ElixirLanguageFeature.HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNESCAPED_QUOTED_REMOTE_CALL_NAME
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNESCAPED_SIGIL_HEREDOC_TERMINATOR
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -69,7 +70,7 @@ object AtomName {
     /**
      * Bumped when any [occurrence] answer changes, its element included, as the spellings index keys on both.
      */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** An arm of [NAMES] whose name is spelled by the element itself. */
     private fun named(name: (PsiElement, ElixirLanguageLevel) -> String?): (PsiElement, ElixirLanguageLevel) -> Occurrence? =
@@ -185,7 +186,7 @@ object AtomName {
                 when {
                     child.lineBody?.interpolationList.orEmpty().isNotEmpty() -> RemoteCallName.NoCall
                     UNESCAPED_QUOTED_REMOTE_CALL_NAME.isSufficient(languageLevel) ->
-                        quoted(child, languageLevel)?.let(RemoteCallName::Named) ?: RemoteCallName.NoCall
+                        quoted(child, languageLevel)?.let(RemoteCallName::Named) ?: RemoteCallName.Broken
                     else ->
                         literalQuotedRemoteCallName(child, ESCAPED_NEWLINE_KEPT_IN_EXTRACTED_BUFFER.isSufficient(languageLevel))
                             .takeIf(::fitsAnAtom)?.let(RemoteCallName::Named) ?: RemoteCallName.Broken
@@ -305,7 +306,10 @@ internal fun content(parent: PsiElement, pieces: List<Piece>, languageLevel: Eli
                 if (parent is Sigil) {
                     buffer().addAll(codePoints(sigilEscape(parent, piece, languageLevel) ?: return null))
                 } else {
-                    buffer().add((piece.node?.psi as? ElixirEscapedCharacter ?: return null).codePoint())
+                    val escaped = piece.node?.psi as? ElixirEscapedCharacter ?: return null
+                    // A `\x` or `\u` the lexer found no hex digits after, which Elixir's tokenizer rejects.
+                    if (escaped.lastChild?.text.let { it == "x" || it == "u" }) return null
+                    buffer().add(escaped.codePoint())
                 }
             ElixirTypes.ESCAPED_EOL ->
                 buffer().addAll(codePoints(if (parent is Sigil) sigilEscape(parent, piece, languageLevel) ?: return null else ""))
@@ -334,6 +338,8 @@ internal fun content(parent: PsiElement, pieces: List<Piece>, languageLevel: Eli
                 when {
                     byte != null -> buffer().add(RAW_BYTE_OFFSET + byte)
                     parent is Sigil -> buffer().addAll(codePoints(piece.text))
+                    sequence is ElixirQuoteHexadecimalEscapeSequence && withoutTwoDigits(sequence) &&
+                        HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS.isSufficient(languageLevel) -> return null
                     else ->
                         buffer().add(
                             (sequence as? EscapeSequence ?: return null).codePoint()
@@ -366,6 +372,10 @@ private fun escapedByte(sequence: ElixirQuoteHexadecimalEscapeSequence): Int? {
 
     return digits.toInt(16).takeIf { it >= 0x80 }
 }
+
+/** A deprecated `\xH` or `\x{H*}`, where `\x` takes two digits. */
+private fun withoutTwoDigits(sequence: ElixirQuoteHexadecimalEscapeSequence): Boolean =
+    sequence.hexadecimalEscapePrefix.text == "\\x" && sequence.openHexadecimalEscapeSequence?.text?.length != 2
 
 internal fun codePoints(text: String): List<Int> = text.codePoints().toArray().toList()
 
