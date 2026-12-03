@@ -2,6 +2,7 @@ package org.elixir_lang.psi.stub.type.call;
 
 import com.intellij.lang.ASTNode;
 import com.intellij.psi.PsiElement;
+import com.intellij.psi.stubs.IndexSink;
 import com.intellij.psi.stubs.StubElement;
 import com.intellij.psi.stubs.StubOutputStream;
 import com.intellij.util.concurrency.annotations.RequiresReadLock;
@@ -13,6 +14,7 @@ import org.elixir_lang.psi.call.Call;
 import org.elixir_lang.psi.call.SyntacticCall;
 import org.elixir_lang.psi.stub.InjectingCall;
 import org.elixir_lang.psi.stub.call.Deserialized;
+import org.elixir_lang.psi.stub.index.InjectorTarget;
 import org.elixir_lang.structure_view.element.CallDefinitionHead;
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification;
 import org.elixir_lang.structure_view.element.Callback;
@@ -66,6 +68,15 @@ public abstract class Stub<Stub extends org.elixir_lang.psi.stub.call.Stub<Psi>,
     private static boolean isQuoted(SyntacticCall call) {
         return ((ModuleAttribute.isDeclaration(call) || RegisterAttribute.is(call) || PutAttribute.is(call)) &&
                 QuoteMacro.encloses(call)) || DefinitionKt.variableDefinition(call) != null;
+    }
+
+    @Override
+    public void indexStub(@NotNull Stub stub, @NotNull IndexSink sink) {
+        super.indexStub(stub, sink);
+
+        for (String injectorTarget : stub.getInjectorTargets()) {
+            sink.occurrence(InjectorTarget.KEY, injectorTarget);
+        }
     }
 
     @Override

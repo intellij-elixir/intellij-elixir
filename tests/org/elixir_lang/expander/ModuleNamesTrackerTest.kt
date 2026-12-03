@@ -128,6 +128,24 @@ class ModuleNamesTrackerTest : PlatformTestCase() {
         assertTrue(count() > before)
     }
 
+    /** The module a `use` or `@before_compile` names is not one the file defines. */
+    fun testAnInjectingCallWrittenOnDiskToAFileWithNoPsiMovesNoNameItNames() {
+        val file = myFixture.addFileToProject("a.ex", "defmodule A do\nend\n").virtualFile
+        assertTrue("a.ex has no PSI", psiLetGo(project, file))
+        val tracker = ModuleNamesTracker.getInstance(project)
+        val a = tracker.name("Elixir.A")
+        val foo = tracker.name("Elixir.Foo")
+        val aBefore = count(a)
+        val fooBefore = count(foo)
+
+        WriteAction.runAndWait<Throwable> {
+            file.setBinaryContent("defmodule A do\n  use Foo\n  @before_compile Foo\nend\n".toByteArray())
+        }
+
+        assertTrue("A moved", count(a) > aBefore)
+        assertEquals(fooBefore, count(foo))
+    }
+
     fun testAFileDeletedAfterAnEditIsNotRead() {
         val file = myFixture.addFileToProject("a.ex", "defmodule A do\nend\n")
         type(file, "defmodule A".length, "B")
@@ -460,7 +478,7 @@ class ModuleNamesTrackerTest : PlatformTestCase() {
     private fun read(tracker: ModuleNamesTracker): Future<Long> =
         AppExecutorUtil.getAppExecutorService().submit(Callable { count(tracker) })
 
-    private fun count(tracker: ModuleNamesTracker): Long =
+    private fun count(tracker: ModificationTracker): Long =
         ReadAction.computeBlocking<Long, Throwable> { tracker.modificationCount }
 
     private fun count(): Long = count(ModuleNamesTracker.getInstance(project))
