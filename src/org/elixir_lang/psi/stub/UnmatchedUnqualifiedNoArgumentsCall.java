@@ -29,7 +29,8 @@ public class UnmatchedUnqualifiedNoArgumentsCall extends Stub<ElixirUnmatchedUnq
             @NotNull String name,
             @NotNull Set<String> canonicalNameSet,
             @Nullable Definition definition,
-            @Nullable String implementedProtocolName
+            @Nullable String implementedProtocolName,
+            @NotNull Set<String> injectorTargets
     ) {
         super(parent,
                 elementType,
@@ -40,6 +41,7 @@ public class UnmatchedUnqualifiedNoArgumentsCall extends Stub<ElixirUnmatchedUnq
                 name,
                 canonicalNameSet,
                 definition,
-                implementedProtocolName);
+                implementedProtocolName,
+                injectorTargets);
     }
 }

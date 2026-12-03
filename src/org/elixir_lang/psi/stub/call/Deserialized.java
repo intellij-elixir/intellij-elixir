@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -58,6 +59,8 @@ public class Deserialized {
     public final StringRef resolvedModuleName;
     @Nullable
     public final StringRef implementedProtocolName;
+    @NotNull
+    public final Set<StringRef> injectorTargets;
 
     public Deserialized(@Nullable StringRef resolvedModuleName,
                         @Nullable StringRef resolvedFunctionName,
@@ -65,7 +68,8 @@ public class Deserialized {
                         boolean hasDoBlockOrKeyword,
                         @NotNull StringRef name,
                         @NotNull Set<StringRef> canonicalNameSet,
-                        @Nullable StringRef implementedProtocolName) {
+                        @Nullable StringRef implementedProtocolName,
+                        @NotNull Set<StringRef> injectorTargets) {
         this.resolvedModuleName = resolvedModuleName;
         this.resolvedFunctionName = resolvedFunctionName;
         this.resolvedFinalArity = resolvedFinalArity;
@@ -73,6 +77,7 @@ public class Deserialized {
         this.name = name;
         this.canonicalNameSet = canonicalNameSet;
         this.implementedProtocolName = implementedProtocolName;
+        this.injectorTargets = injectorTargets;
     }
 
     public <T extends Stubbic> Deserialized(@NotNull T stubbic) {
@@ -83,7 +88,8 @@ public class Deserialized {
                 stubbic.hasDoBlockOrKeyword(),
                 StringRef.fromNullableString(stubbic.getName()),
                 stringRefSet(stubbic.canonicalNameSet()),
-                StringRef.fromNullableString(stubbic.getImplementedProtocolName())
+                StringRef.fromNullableString(stubbic.getImplementedProtocolName()),
+                stringRefSet(stubbic.getInjectorTargets())
         );
     }
 
@@ -109,8 +115,9 @@ public class Deserialized {
         int resolvedFinalArity = deserializeResolvedFinalArity(stubInputStream);
         boolean hasDoBlockOrKeyword = deserializeHasDoBlockOrKeyword(stubInputStream);
         StringRef name = deserializeName(stubInputStream);
-        Set<StringRef> canonicalNameSet = deserializeCanonicalNameSet(stubInputStream);
+        Set<StringRef> canonicalNameSet = deserializeNameSet(stubInputStream);
         StringRef iplementedProtocolName = deserializeName(stubInputStream);
+        Set<StringRef> injectorTargets = deserializeNameSet(stubInputStream);
 
         assertGuard(stubInputStream, END);
 
@@ -121,11 +128,12 @@ public class Deserialized {
                 hasDoBlockOrKeyword,
                 name,
                 canonicalNameSet,
-                iplementedProtocolName
+                iplementedProtocolName,
+                injectorTargets
         );
     }
 
-    private static Set<StringRef> deserializeCanonicalNameSet(@NotNull StubInputStream stubInputStream)
+    private static Set<StringRef> deserializeNameSet(@NotNull StubInputStream stubInputStream)
             throws IOException {
         return readGuarded(stubInputStream, Deserialized::readNameSet);
     }
@@ -207,7 +215,8 @@ public class Deserialized {
                 LOGGER.error(stringBuilder.toString());
             }
         }
-        Set<StringRef> nameSet = HashSet.newHashSet(nameSetSize);
+        // Most call stubs hold no injector targets, so each shares the one empty set.
+        Set<StringRef> nameSet = nameSetSize == 0 ? Collections.emptySet() : HashSet.newHashSet(nameSetSize);
 
         if (nameSetSize > INFO_NAME_SET_SIZE) {
             StringBuilder stringBuilder = new StringBuilder("readNameSet nameSet of size ")
@@ -290,17 +299,16 @@ public class Deserialized {
                     serializeResolvedFinalArity(guardedStubOutputStream);
                     serializeHasDoBlockOrKeyword(guardedStubOutputStream);
                     serializeName(guardedStubOutputStream);
-                    serializeCanonicalNameSet(guardedStubOutputStream);
+                    serializeNameSet(guardedStubOutputStream, canonicalNameSet);
                     serializeImplementedProtocolName(guardedStubOutputStream);
+                    serializeNameSet(guardedStubOutputStream, injectorTargets);
                 }
         );
     }
 
-    private void serializeCanonicalNameSet(@NotNull StubOutputStream stubOutputStream) throws IOException {
-        writeGuarded(
-                stubOutputStream,
-                guardedOutputStream -> writeNameSet(guardedOutputStream, canonicalNameSet)
-        );
+    private void serializeNameSet(@NotNull StubOutputStream stubOutputStream, @NotNull Set<StringRef> nameSet)
+            throws IOException {
+        writeGuarded(stubOutputStream, guardedOutputStream -> writeNameSet(guardedOutputStream, nameSet));
     }
 
     private void serializeHasDoBlockOrKeyword(@NotNull StubOutputStream stubOutputStream) throws IOException {

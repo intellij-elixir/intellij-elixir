@@ -13,6 +13,10 @@ interface Stubbic {
      */
     val implementedProtocolName: String?
 
+    /** The index names of the modules a `use`, `require`, `import` or `@before_compile` call names. */
+    val injectorTargets: Set<String>
+        get() = emptySet()
+
     /**
      * These names do not depend on aliases or nested modules.
      *

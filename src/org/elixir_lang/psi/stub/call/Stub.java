@@ -51,6 +51,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
     private final Definition definition;
     @Nullable
     private final StringRef implementedProtocolName;
+    private final Set<StringRef> injectorTargets;
 
     /*
      * Constructors
@@ -64,7 +65,8 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                 boolean hasDoBlockOrKeyword,
                 @NotNull String name,
                 @NotNull Set<String> canonicalNameSet,
-                @Nullable String implementedProtocolName) {
+                @Nullable String implementedProtocolName,
+                @NotNull Set<String> injectorTargets) {
         this(
                 parent,
                 elementType,
@@ -74,7 +76,8 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                 hasDoBlockOrKeyword,
                 StringRef.fromString(name),
                 setStringToSetStringRef(canonicalNameSet),
-                StringRef.fromString(implementedProtocolName)
+                StringRef.fromString(implementedProtocolName),
+                setStringToSetStringRef(injectorTargets)
         );
     }
 
@@ -87,7 +90,8 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                  @NotNull String name,
                  @NotNull Set<String> canonicalNameSet,
                  @Nullable Definition definition,
-                 @Nullable String implementedProtocolName) {
+                 @Nullable String implementedProtocolName,
+                 @NotNull Set<String> injectorTargets) {
         this(
                 parent,
                 elementType,
@@ -98,7 +102,8 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                 StringRef.fromString(name),
                 setStringToSetStringRef(canonicalNameSet),
                 definition,
-                StringRef.fromString(implementedProtocolName)
+                StringRef.fromString(implementedProtocolName),
+                setStringToSetStringRef(injectorTargets)
         );
     }
 
@@ -114,7 +119,8 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                 deserialized.hasDoBlockOrKeyword,
                 deserialized.name,
                 deserialized.canonicalNameSet,
-                deserialized.implementedProtocolName
+                deserialized.implementedProtocolName,
+                deserialized.injectorTargets
         );
     }
 
@@ -126,7 +132,8 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                  boolean hasDoBlockOrKeyword,
                  @NotNull StringRef name,
                  @NotNull Set<StringRef> canonicalNameSet,
-                 @Nullable StringRef implementedProtocolName) {
+                 @Nullable StringRef implementedProtocolName,
+                 @NotNull Set<StringRef> injectorTargets) {
         this(
                 parent,
                 elementType,
@@ -142,7 +149,8 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                         resolvedFinalArity,
                         hasDoBlockOrKeyword
                 ),
-                implementedProtocolName
+                implementedProtocolName,
+                injectorTargets
         );
     }
 
@@ -155,7 +163,8 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                  @NotNull StringRef name,
                  @NotNull Set<StringRef> canonicalNameSet,
                  @Nullable Definition definition,
-                 @Nullable StringRef implementedProtocolName) {
+                 @Nullable StringRef implementedProtocolName,
+                 @NotNull Set<StringRef> injectorTargets) {
         super(parent, elementType, name);
         this.canonicalNameSet = canonicalNameSet;
         this.hasDoBlockOrKeyword = hasDoBlockOrKeyword;
@@ -164,6 +173,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
         this.resolvedModuleName = resolvedModuleName;
         this.definition = definition;
         this.implementedProtocolName = implementedProtocolName;
+        this.injectorTargets = injectorTargets;
     }
 
     /*
@@ -231,5 +241,11 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
     @Override
     public String getImplementedProtocolName() {
         return StringRef.toString(implementedProtocolName);
+    }
+
+    @NotNull
+    @Override
+    public Set<String> getInjectorTargets() {
+        return setStringRefToSetString(injectorTargets);
     }
 }
