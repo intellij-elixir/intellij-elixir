@@ -4,8 +4,6 @@ import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
@@ -3627,8 +3625,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         val directory = createTempDir("source")
         val names = texts.indices.map { "source$it.ex" }
         names.zip(texts) { name, text -> FileUtil.writeToFile(File(directory, "lib/$name"), text.trimIndent() + "\n") }
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         PsiTestUtil.addContentRoot(module, root)
         val lib = root.findChild("lib")!!
         PsiTestUtil.addSourceRoot(module, lib)

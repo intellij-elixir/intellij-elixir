@@ -10,8 +10,6 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
@@ -23,6 +21,7 @@ import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.sdk.SdkFixtures.inADialog
@@ -130,8 +129,7 @@ class HtmlInjectionToggleHeavyTest : HeavyTestCase() {
             File(directory, "lib/view.ex"),
             "defmodule View do\n  def render(assigns) do\n    ~H'''\n    <div><%= @x %></div>\n    '''\n  end\nend\n",
         )
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         PsiTestUtil.addContentRoot(module, root)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 

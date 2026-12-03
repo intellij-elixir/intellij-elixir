@@ -3,13 +3,12 @@ package org.elixir_lang.mix.sync
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /**
@@ -46,10 +45,7 @@ class MixDepsSyncServiceInvalidatedDepsRootHeavyTest : HeavyTestCase() {
         File(rootDir, "deps/phoenix/lib").mkdirs()
         File(rootDir, "_build/dev/lib/phoenix/ebin").mkdirs()
 
-        val rootVfRaw = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(rootDir)
-            ?: error("mix_root not found in VFS after refresh")
-        VfsUtil.markDirtyAndRefresh(false, true, true, rootVfRaw)
-        rootVf = rootVfRaw
+        rootVf = writtenFolder(rootDir)
 
         mixModule = createModule("module_mix_root")
         PsiTestUtil.addContentRoot(mixModule, rootVf)

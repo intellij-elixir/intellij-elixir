@@ -7,12 +7,11 @@ import com.intellij.openapi.roots.LibraryOrderEntry
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 import java.util.concurrent.Callable
 
@@ -85,10 +84,7 @@ class MixDepsSyncServiceSingleModuleUmbrellaHeavyTest : HeavyTestCase() {
                 "  end\nend\n"
         )
 
-        val umbrellaVfRaw = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(umbrellaDir)
-            ?: error("single_umbrella not found in VFS after refresh")
-        VfsUtil.markDirtyAndRefresh(false, true, true, umbrellaVfRaw)
-        umbrellaVf = umbrellaVfRaw
+        umbrellaVf = writtenFolder(umbrellaDir)
 
         rootMixExs = umbrellaVf.findFileByRelativePath("mix.exs")
             ?: error("single_umbrella/mix.exs not found in VFS after refresh")

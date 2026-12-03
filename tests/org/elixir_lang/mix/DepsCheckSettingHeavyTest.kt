@@ -1,11 +1,10 @@
 package org.elixir_lang.mix
 
 import com.intellij.openapi.components.serviceIfCreated
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.StartupActivityTestUtil
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.settings.ElixirExperimentalSettings
@@ -31,13 +30,12 @@ class DepsCheckSettingHeavyTest : HeavyTestCase() {
 
     fun testTurningItOnStartsTheCheckInAProjectOpenedWithItOff() {
         val directory = mixProject()
-        VfsUtil.markDirtyAndRefresh(false, true, true, directory.toFile())
+        val rootUrl = writtenFolder(directory.toFile()).url
         val opened = PlatformTestUtil.loadAndOpenProject(directory, testRootDisposable)
         // The startup activity, which creates the service when the setting is on, has seen it off.
         @Suppress("DEPRECATION")
         StartupActivityTestUtil.waitForProjectActivitiesToComplete(opened)
         assertNull(opened.serviceIfCreated<DepsCheckerService>())
-        val rootUrl = LocalFileSystem.getInstance().findFileByNioFile(directory)!!.url
 
         val mixDepsCheck = ToggledSetting(ElixirExperimentalSettings.State::enableMixDepsCheck)
         try {

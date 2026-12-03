@@ -6,9 +6,8 @@ import com.intellij.openapi.roots.LibraryOrderEntry
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.testFramework.PsiTestUtil
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /**
@@ -126,12 +125,8 @@ class MixDepsSyncServiceIsolationHeavyTest : MixDepsSyncServiceHeavyTestBase() {
             "defmodule OtherApp.MixProject do\n  use Mix.Project\nend\n"
         )
 
-        // Refresh VFS.
-        val myAppVf = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(myAppDir)
-            ?: error("my_app not found in VFS")
-        val otherAppVf = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(otherAppDir)
-            ?: error("other_app not found in VFS")
-        VfsUtil.markDirtyAndRefresh(false, true, true, myAppVf, otherAppVf)
+        val myAppVf = writtenFolder(myAppDir)
+        val otherAppVf = writtenFolder(otherAppDir)
 
         // Create two modules with separate content roots.
         val moduleMyApp = createModule("module_my_app")

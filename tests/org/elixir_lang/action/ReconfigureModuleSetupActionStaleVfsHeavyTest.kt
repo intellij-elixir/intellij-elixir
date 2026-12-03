@@ -5,13 +5,12 @@ import com.intellij.facet.impl.FacetUtil
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.facet.Type
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /**
@@ -36,9 +35,7 @@ class ReconfigureModuleSetupActionStaleVfsHeavyTest : HeavyTestCase() {
         // JavaModuleBuilder resolves (and creates) while the wizard is setting the sub-app up.
         File(umbrellaDir, "apps/c1/lib").mkdirs()
 
-        val umbrellaVf = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(umbrellaDir)
-            ?: error("umbrella not found in VFS after refresh")
-        VfsUtil.markDirtyAndRefresh(false, true, true, umbrellaVf)
+        val umbrellaVf = writtenFolder(umbrellaDir)
 
         val module = createModule("umbrella")
         PsiTestUtil.addContentRoot(module, umbrellaVf)

@@ -6,7 +6,6 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
@@ -26,6 +25,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.expanderSwitchOn
 import org.elixir_lang.elixir_surface.LegManifest.environment
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import org.elixir_lang.snapshot.CompilerFacts.INPUTS
@@ -248,8 +248,7 @@ class ShadowHeavyTest : HeavyTestCase() {
     private fun copy(input: File): Pair<VirtualFile, List<PsiFile>> {
         val directory = createTempDir("shadow")
         FileUtil.copyDir(input, directory)
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         PsiTestUtil.addContentRoot(module, root)
         PsiTestUtil.addSourceRoot(module, root)
         IndexingTestUtil.waitUntilIndexesAreReady(project)

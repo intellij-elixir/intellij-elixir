@@ -1,11 +1,10 @@
 package org.elixir_lang.exunit
 
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.psi.call.Call
 import java.io.File
 
@@ -33,8 +32,7 @@ class ExUnitLineMarkerProviderTest : HeavyTestCase() {
         )
         File(directory, "test").mkdirs()
         File(directory, "test/foo_test.exs").writeText(text)
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         PsiTestUtil.addContentRoot(module, root)
         PsiTestUtil.addSourceRoot(module, root.findChild("test")!!, true)
         val file = PsiManager.getInstance(project).findFile(root.findFileByRelativePath("test/foo_test.exs")!!)!!

@@ -10,8 +10,6 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
@@ -321,8 +319,7 @@ class SdkInputsHeavyTest : HeavyTestCase() {
     private fun root(module: Module, name: String, vararg paths: String): VirtualFile {
         val directory = createTempDir(name)
         paths.forEach { FileUtil.writeToFile(File(directory, it), "defmodule M do\nend\n") }
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         PsiTestUtil.addContentRoot(module, root)
         return root
     }

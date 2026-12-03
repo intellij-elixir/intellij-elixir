@@ -2,13 +2,12 @@ package org.elixir_lang.expander
 
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /** A file's answers follow its path when it is renamed or moved, though its text and the modules it reads are unchanged. */
@@ -28,8 +27,7 @@ class ProjectModulesPathHeavyTest : HeavyTestCase() {
                 "end\n",
         )
         FileUtil.createDirectory(File(directory, "bb"))
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         val module = createModule("paths")
         PsiTestUtil.addContentRoot(module, root)
         PsiTestUtil.addSourceRoot(module, root)

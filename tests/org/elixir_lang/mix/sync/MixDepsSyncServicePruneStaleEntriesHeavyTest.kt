@@ -8,12 +8,11 @@ import com.intellij.openapi.roots.LibraryOrderEntry
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 import java.util.concurrent.Callable
 
@@ -60,10 +59,7 @@ class MixDepsSyncServicePruneStaleEntriesHeavyTest : HeavyTestCase() {
         File(rootDir, "deps/phoenix/lib").mkdirs()
         File(rootDir, "_build/dev/lib/phoenix/ebin").mkdirs()
 
-        val rootVfRaw = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(rootDir)
-            ?: error("mix_root not found in VFS after refresh")
-        VfsUtil.markDirtyAndRefresh(false, true, true, rootVfRaw)
-        rootVf = rootVfRaw
+        rootVf = writtenFolder(rootDir)
         rootMixExs = rootVf.findFileByRelativePath("mix.exs")
             ?: error("mix_root/mix.exs not found in VFS after refresh")
 
