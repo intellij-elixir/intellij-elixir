@@ -345,6 +345,8 @@
 
 ### Bug Fixes
 
+- [#4945](https://github.com/intellij-elixir/intellij-elixir/pull/4945) [@sh41](https://github.com/sh41)
+  - **IEx run configurations start Elixir 1.15.0-rc.0, and an SDK whose version can't be read gets the newest release's run arguments rather than those of releases before 1.15.** Fixes [#4901](https://github.com/intellij-elixir/intellij-elixir/issues/4901).
 - [#4931](https://github.com/intellij-elixir/intellij-elixir/pull/4931) [@sh41](https://github.com/sh41)
   - **Go To Declaration on the name a `require Count, as: C` gives, as on `C` in `C.count(x)` or on `@for` in `defimpl Shape, for: C`, lands on a compiled `Count`, where it went nowhere.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#4942](https://github.com/intellij-elixir/intellij-elixir/pull/4942) [@sh41](https://github.com/sh41)
