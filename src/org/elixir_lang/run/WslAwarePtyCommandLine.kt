@@ -9,6 +9,7 @@ import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.jps.shared.tool_manager.putToolManagerEnvironment
 import org.elixir_lang.tool_manager.ignoresVariableCase
 import org.elixir_lang.tool_manager.toolManagerVariables
+import org.elixir_lang.trust.ProcessStart
 import java.io.IOException
 
 private val LOG = Logger.getInstance(WslAwarePtyCommandLine::class.java)
@@ -24,8 +25,10 @@ private val LOG = Logger.getInstance(WslAwarePtyCommandLine::class.java)
  * @see WslAwareCommandLine
  * @see org.elixir_lang.sdk.wsl.WslCompatService.convertProcessBuilderArgumentsForWsl
  */
-open class WslAwarePtyCommandLine : PtyCommandLine {
-    constructor() : super()
+open class WslAwarePtyCommandLine(
+    /** Whose trust decides whether the process may start. */
+    private val start: ProcessStart,
+) : PtyCommandLine() {
 
     /** Resolves the tool manager environment added when the process starts. */
     var toolManagerEnvironment: ToolManagerEnvironmentResolver? = null
@@ -43,8 +46,14 @@ open class WslAwarePtyCommandLine : PtyCommandLine {
         )
     }
 
+    /**
+     * Refuses when [start] may not start a process, both before the tool manager's environment is resolved and again
+     * once [processBuilder] is ready, since resolving blocks and trust can be withdrawn meanwhile; `createProcess()`
+     * throws the refusal as the process not created.
+     */
     @Throws(IOException::class)
     override fun createProcess(processBuilder: ProcessBuilder): Process {
+        refuseUnlessAllowed(start)
         val resolved = toolManagerVariables(toolManagerEnvironment, workingDirectory, environment)
         if (resolved != resolvedToolManagerVariables) {
             resolvedToolManagerVariables = resolved
@@ -52,6 +61,7 @@ open class WslAwarePtyCommandLine : PtyCommandLine {
             setupEnvironment(processBuilder.environment())
         }
         wslCompat.convertProcessBuilderArgumentsForWsl(processBuilder, this)
+        refuseUnlessAllowed(start)
         LOG.trace { formatCommandLineForLogging(processBuilder, "PTY Command line") }
         return super.createProcess(processBuilder)
     }

@@ -13,4 +13,11 @@ sealed interface ProcessStart {
 
     /** At [folder], where a wizard creates a project the platform trusts as it creates it. */
     data class NewLocation(val folder: Path) : ProcessStart
+
+    companion object {
+        /** A wizard's start at [folder]: in its open [project], which decides then, or else as [withNoProject] says. */
+        @JvmStatic
+        fun of(project: Project?, folder: Path, withNoProject: (Path) -> ProcessStart): ProcessStart =
+            project?.let(::InProject) ?: withNoProject(folder)
+    }
 }

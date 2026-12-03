@@ -7,6 +7,7 @@ import com.intellij.openapi.externalSystem.model.ProjectSystemId
 import com.intellij.openapi.externalSystem.service.project.trusted.ExternalSystemTrustedProjectDialog
 import com.intellij.openapi.project.Project
 import kotlinx.coroutines.CoroutineScope
+import org.elixir_lang.jps.shared.BuildTrust
 
 /**
  * Whether a process the project's files can change may start: `mix`, `elixir`, `erl`, `iex` or a tool manager. Work
@@ -15,6 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 object ProjectProcesses {
     /** Names Mix in the platform's trust question. */
     private val MIX = ProjectSystemId("Mix")
+
+    /** Why a start was refused. */
+    const val REFUSAL = BuildTrust.REFUSAL
 
     @JvmStatic
     fun mayStart(start: ProcessStart): Boolean = when (start) {

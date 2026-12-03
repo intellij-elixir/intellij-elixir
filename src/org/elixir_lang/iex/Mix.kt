@@ -15,7 +15,7 @@ object Mix {
             elixirSdk: Sdk,
             erlArgumentList: List<String>,
             iexArgumentList: List<String>,
-            project: Project? = null,
+            project: Project,
     ): GeneralCommandLine {
         val snapshot = ElixirSdkSnapshot.of(elixirSdk)
         val commandLine =

@@ -16,7 +16,7 @@ object IEx {
         workingDirectory: String?,
         elixirSdk: Sdk,
         erlArgumentList: List<String>,
-        project: Project? = null,
+        project: Project,
         sdkEnvironment: SdkEnvironment? = null,
     ): GeneralCommandLine =
         commandLine(environment, workingDirectory, ElixirSdkSnapshot.of(elixirSdk), erlArgumentList, project, sdkEnvironment)
@@ -26,7 +26,7 @@ object IEx {
         workingDirectory: String?,
         snapshot: ElixirSdkSnapshot,
         erlArgumentList: List<String>,
-        project: Project? = null,
+        project: Project,
         sdkEnvironment: SdkEnvironment? = null,
     ): GeneralCommandLine {
         val args: CliArgs =

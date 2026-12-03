@@ -4,6 +4,7 @@ package org.elixir_lang.mix.project._import.step;
 import com.intellij.ide.util.projectWizard.WizardContext;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.projectRoots.Sdk;
 import com.intellij.openapi.ui.TextFieldWithBrowseButton;
 import com.intellij.openapi.util.text.StringUtil;
@@ -15,9 +16,11 @@ import org.elixir_lang.mix.project._import.Builder;
 import org.elixir_lang.mix.runner.MixTaskRunner;
 import org.elixir_lang.sdk.choice.SdkChoiceStepKt;
 import org.elixir_lang.tool_manager.ToolManagerProcessEnvironmentKt;
+import org.elixir_lang.trust.ProcessStart;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
+import java.nio.file.Path;
 
 /**
  * <a href="https://github.com/ignatov/intellij-erlang/blob/master/src/org/intellij/erlang/rebar/importWizard/RebarProjectRootStep.java">...</a>
@@ -94,15 +97,18 @@ public class Root extends ProjectImportWizardStep {
 
             Sdk sdk = getBuilder().getElixirSdk();
 
+            Project project = getWizardContext().getProject();
+            ProcessStart start = ProcessStart.of(project, Path.of(workingDirectory), ProcessStart.InFolder::new);
+
             if (sdk != null) {
                 // The project adopts the chooser's opt-ins only once the import commits.
                 ToolManagerEnvironmentResolver environment = ToolManagerProcessEnvironmentKt.toolManagerEnvironment(
-                        getWizardContext().getProject(),
+                        project,
                         getBuilder().getToolManagerOptIns()
                 );
 
                 // Errors are logged by MixTaskRunner
-                MixTaskRunner.runImportTasks(environment, workingDirectory, sdk);
+                MixTaskRunner.runImportTasks(environment, workingDirectory, sdk, start);
             }
         }
 

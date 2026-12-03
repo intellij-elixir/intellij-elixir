@@ -2,6 +2,7 @@ package org.elixir_lang.mix.runner
 
 import com.intellij.execution.CantRunException
 import com.intellij.execution.ExecutionException
+import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessHandlerFactory
 import com.intellij.execution.process.ProcessListener
@@ -14,6 +15,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.Key
 import org.elixir_lang.Mix
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
+import org.elixir_lang.trust.ProcessStart
 
 private val LOG = logger<MixTaskRunner>()
 
@@ -29,19 +31,26 @@ object MixTaskRunner {
      * @param toolManagerEnvironment The tool manager environment the tasks run with
      * @param workingDirectory The directory to run the mix commands in
      * @param sdk The Elixir SDK to use
+     * @param start Whose trust decides whether the tasks may start
      */
     @JvmStatic
-    fun runImportTasks(toolManagerEnvironment: ToolManagerEnvironmentResolver?, workingDirectory: String, sdk: Sdk) {
-        runMixTask(toolManagerEnvironment, workingDirectory, sdk, "Updating hex", "local.hex", "--force") &&
-            runMixTask(toolManagerEnvironment, workingDirectory, sdk, "Updating rebar", "local.rebar", "--force") &&
-            runMixTask(toolManagerEnvironment, workingDirectory, sdk, "Fetching deps", "deps.get")
+    fun runImportTasks(
+        toolManagerEnvironment: ToolManagerEnvironmentResolver?,
+        workingDirectory: String,
+        sdk: Sdk,
+        start: ProcessStart,
+    ) {
+        val mix = {
+            Mix.commandLine(emptyMap(), workingDirectory, sdk, project = null, toolManagerEnvironment = toolManagerEnvironment, start = start)
+        }
+        runMixTask(mix, "Updating hex", "local.hex", "--force") &&
+            runMixTask(mix, "Updating rebar", "local.rebar", "--force") &&
+            runMixTask(mix, "Fetching deps", "deps.get")
     }
 
     /** @return false once the SDK is reported as unable to run. */
     private fun runMixTask(
-        toolManagerEnvironment: ToolManagerEnvironmentResolver?,
-        workingDirectory: String,
-        sdk: Sdk,
+        mix: () -> GeneralCommandLine,
         title: String,
         task: String,
         vararg taskParameters: String
@@ -51,7 +60,7 @@ object MixTaskRunner {
             object : Task.Modal(null, title, true) {
                 override fun run(indicator: ProgressIndicator) {
                     try {
-                        executeMixTask(indicator, toolManagerEnvironment, workingDirectory, sdk, task, *taskParameters)
+                        executeMixTask(indicator, mix, task, *taskParameters)
                     } catch (_: CantRunException.CustomProcessedCantRunException) {
                         canGoOn = false
                     } catch (e: ExecutionException) {
@@ -65,15 +74,13 @@ object MixTaskRunner {
 
     private fun executeMixTask(
         indicator: ProgressIndicator,
-        toolManagerEnvironment: ToolManagerEnvironmentResolver?,
-        workingDirectory: String,
-        sdk: Sdk,
+        mix: () -> GeneralCommandLine,
         task: String,
         vararg taskParameters: String
     ) {
         indicator.isIndeterminate = true
 
-        val commandLine = Mix.commandLine(emptyMap(), workingDirectory, sdk, toolManagerEnvironment = toolManagerEnvironment)
+        val commandLine = mix()
         commandLine.addParameter(task)
         commandLine.addParameters(*taskParameters)
 

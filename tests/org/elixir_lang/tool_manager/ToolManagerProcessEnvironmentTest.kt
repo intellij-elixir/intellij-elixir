@@ -95,14 +95,6 @@ class ToolManagerProcessEnvironmentTest : PlatformTestCase() {
         assertEquals(emptyMap<String, String>(), untrusted(project) { variables(toolManagerEnvironment(project, pending)) })
     }
 
-    fun testAResolverMadeWhileTrustedAsksNoToolManagerOnceTheProjectIsUntrusted() {
-        toolManagerState(project).choose(MANAGER, environment = true)
-        val environment = toolManagerEnvironment(project)
-
-        assertEquals(emptyMap<String, String>(), untrusted(project) { variables(environment) })
-        assertEquals(emptyList<Path>(), askedAbout)
-    }
-
     fun testAChoiceThatIsNotRegisteredGetsNoEnvironment() {
         FakeToolManager("other").install(testRootDisposable)
         toolManagerState(project).choose(MANAGER, environment = true)

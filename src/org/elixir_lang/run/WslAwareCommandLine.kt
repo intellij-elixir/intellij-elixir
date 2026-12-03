@@ -9,6 +9,7 @@ import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.jps.shared.tool_manager.putToolManagerEnvironment
 import org.elixir_lang.tool_manager.ignoresVariableCase
 import org.elixir_lang.tool_manager.toolManagerVariables
+import org.elixir_lang.trust.ProcessStart
 import java.io.IOException
 
 private val LOG = Logger.getInstance(WslAwareCommandLine::class.java)
@@ -43,7 +44,7 @@ private val LOG = Logger.getInstance(WslAwareCommandLine::class.java)
  *
  * Simply construct WslAwareCommandLine instead of GeneralCommandLine:
  * ```kotlin
- * val commandLine = WslAwareCommandLine()
+ * val commandLine = WslAwareCommandLine(ProcessStart.InProject(project))
  *     .withExePath(exePath)
  *     .withParameters(params)
  * // WSL conversion happens automatically in createProcess()
@@ -52,8 +53,10 @@ private val LOG = Logger.getInstance(WslAwareCommandLine::class.java)
  * @see GeneralCommandLine
  * @see org.elixir_lang.sdk.wsl.WslCompatService.convertProcessBuilderArgumentsForWsl
  */
-open class WslAwareCommandLine : GeneralCommandLine {
-    constructor() : super()
+open class WslAwareCommandLine(
+    /** Whose trust decides whether the process may start. */
+    private val start: ProcessStart,
+) : GeneralCommandLine() {
 
     /** Resolves the tool manager environment added when the process starts. */
     var toolManagerEnvironment: ToolManagerEnvironmentResolver? = null
@@ -70,8 +73,14 @@ open class WslAwareCommandLine : GeneralCommandLine {
         )
     }
 
+    /**
+     * Refuses when [start] may not start a process, both before the tool manager's environment is resolved and again
+     * once [processBuilder] is ready, since resolving blocks and trust can be withdrawn meanwhile; `createProcess()`
+     * throws the refusal as the process not created.
+     */
     @Throws(IOException::class)
     override fun createProcess(processBuilder: ProcessBuilder): Process {
+        refuseUnlessAllowed(start)
         val resolved = toolManagerVariables(toolManagerEnvironment, workingDirectory, environment)
         if (resolved != resolvedToolManagerVariables) {
             resolvedToolManagerVariables = resolved
@@ -79,6 +88,7 @@ open class WslAwareCommandLine : GeneralCommandLine {
             setupEnvironment(processBuilder.environment())
         }
         wslCompat.convertProcessBuilderArgumentsForWsl(processBuilder, this)
+        refuseUnlessAllowed(start)
         LOG.trace  { formatCommandLineForLogging(processBuilder, "Command line") }
         return super.createProcess(processBuilder)
     }

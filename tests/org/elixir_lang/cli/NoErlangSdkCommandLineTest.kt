@@ -17,6 +17,8 @@ import org.elixir_lang.mix.runner.MixTaskRunner
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.trust.ProcessStart
+import java.nio.file.Path
 
 /**
  * An Elixir SDK with no Erlang SDK fails its command line, from any thread and with no lock of the caller's, with the
@@ -59,7 +61,8 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
     fun testTheImportsMixTasks() {
         val titles = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
 
-        onPooledThread { MixTaskRunner.runImportTasks(null, workingDirectory(), elixirSdk) }
+        val workingDirectory = workingDirectory()
+        onPooledThread { MixTaskRunner.runImportTasks(null, workingDirectory, elixirSdk, ProcessStart.InFolder(Path.of(workingDirectory))) }
 
         assertEquals(listOf("Elixir SDK missing Erlang SDK"), titles.toList())
     }

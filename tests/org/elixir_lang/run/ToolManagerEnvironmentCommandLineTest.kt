@@ -10,6 +10,7 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironment
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.tool_manager.ignoresVariableCase
+import org.elixir_lang.trust.ProcessStart
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Callable
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit
 
 class ToolManagerEnvironmentCommandLineTest : PlatformTestCase() {
     private lateinit var workDir: Path
+    private val inProject get() = ProcessStart.InProject(project)
 
     override fun setUp() {
         super.setUp()
@@ -33,16 +35,16 @@ class ToolManagerEnvironmentCommandLineTest : PlatformTestCase() {
     }
 
     fun testAProcessGetsTheToolManagersVariablesUnderTheLaunchsOwn() {
-        assertGetsVariablesUnderTheLaunchsOwn(WslAwareCommandLine())
+        assertGetsVariablesUnderTheLaunchsOwn(WslAwareCommandLine(inProject))
     }
 
     fun testAPtyProcessGetsTheToolManagersVariablesUnderTheLaunchsOwn() {
-        assertGetsVariablesUnderTheLaunchsOwn(WslAwarePtyCommandLine())
+        assertGetsVariablesUnderTheLaunchsOwn(WslAwarePtyCommandLine(inProject))
     }
 
     fun testAProcessStartedAgainGetsOnlyTheToolManagersCurrentVariables() {
         var variables: Map<String, String>? = mapOf("TOOL_MANAGER_PROBE" to "from-tool-manager")
-        val commandLine = printEnvironment(WslAwareCommandLine()).apply {
+        val commandLine = printEnvironment(WslAwareCommandLine(inProject)).apply {
             toolManagerEnvironment = ToolManagerEnvironmentResolver { _, _ ->
                 variables?.let { ToolManagerEnvironment.Variables(it) }
             }
@@ -57,7 +59,7 @@ class ToolManagerEnvironmentCommandLineTest : PlatformTestCase() {
 
     fun testTheToolManagerIsAskedAboutTheWorkingDirectoryWithTheLaunchsVariables() {
         var askedAbout: Pair<Path, Map<String, String>>? = null
-        val commandLine = printEnvironment(WslAwareCommandLine()).apply {
+        val commandLine = printEnvironment(WslAwareCommandLine(inProject)).apply {
             withEnvironment("MISE_ENV", "test")
             toolManagerEnvironment = ToolManagerEnvironmentResolver { dir, launchVariables ->
                 askedAbout = dir to launchVariables
@@ -72,7 +74,7 @@ class ToolManagerEnvironmentCommandLineTest : PlatformTestCase() {
 
     /** Run configurations start their process the way [WslSafeCommandLineState.startProcess] does. */
     fun testARunConfigurationsToolManagerRunsWithoutReadAccess() {
-        val commandLine = printEnvironment(WslAwareCommandLine()).apply {
+        val commandLine = printEnvironment(WslAwareCommandLine(inProject)).apply {
             toolManagerEnvironment = ToolManagerEnvironmentResolver { _, _ ->
                 ThreadingAssertions.assertBackgroundThread()
                 ThreadingAssertions.assertNoReadAccess()
@@ -89,14 +91,14 @@ class ToolManagerEnvironmentCommandLineTest : PlatformTestCase() {
     }
 
     fun testVariableNamesIgnoreCaseOnlyForAProcessThatRunsOnWindows() {
-        assertEquals(OS.CURRENT == OS.Windows, WslAwareCommandLine().withWorkingDirectory(workDir).ignoresVariableCase())
+        assertEquals(OS.CURRENT == OS.Windows, WslAwareCommandLine(inProject).withWorkingDirectory(workDir).ignoresVariableCase())
         assertFalse(
-            WslAwareCommandLine().withWorkDirectory("\\\\wsl.localhost\\Ubuntu\\home\\u\\project").ignoresVariableCase()
+            WslAwareCommandLine(inProject).withWorkDirectory("\\\\wsl.localhost\\Ubuntu\\home\\u\\project").ignoresVariableCase()
         )
     }
 
     fun testAToolManagerThatCannotProduceItsEnvironmentStopsTheProcessStarting() {
-        val commandLine = printEnvironment(WslAwareCommandLine()).apply {
+        val commandLine = printEnvironment(WslAwareCommandLine(inProject)).apply {
             toolManagerEnvironment = ToolManagerEnvironmentResolver { _, _ ->
                 ToolManagerEnvironment.Error("mise config file '/p/mise.toml' is not trusted")
             }

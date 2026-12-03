@@ -8,7 +8,21 @@ import org.elixir_lang.jps.shared.tool_manager.SdkEnvironment
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.tool_manager.toolManagerEnvironment
+import org.elixir_lang.trust.ProcessStart
+import org.elixir_lang.trust.ProjectProcesses
+import java.io.IOException
 
+/** Throws the refusal, as a process that could not be created, when [start] may not start a process. */
+@Throws(IOException::class)
+internal fun refuseUnlessAllowed(start: ProcessStart) {
+    if (!ProjectProcesses.mayStart(start)) throw IOException(ProjectProcesses.REFUSAL)
+}
+
+/** The start of a command line in [project]; a caller with no project names its own. */
+internal fun startIn(project: Project?): ProcessStart =
+    ProcessStart.InProject(requireNotNull(project) { "a command line with no project names its start" })
+
+/** The plugin's command line for a process at [start], in [project] unless a caller with no project names another. */
 @Throws(ExecutionException::class)
 fun baseCommandLine(
     pty: Boolean,
@@ -17,10 +31,11 @@ fun baseCommandLine(
     project: Project?,
     sdkEnvironment: SdkEnvironment? = null,
     toolManagerEnvironment: ToolManagerEnvironmentResolver? = toolManagerEnvironment(project),
+    start: ProcessStart = startIn(project),
 ): GeneralCommandLine {
     workingDirectory?.let { wslCompat.requireReachable(it, "Working directory") }
 
-    return baseCommandLine(pty, toolManagerEnvironment, sdkEnvironment)
+    return baseCommandLine(pty, start, toolManagerEnvironment, sdkEnvironment)
             .withCharset(Charsets.UTF_8)
             .withEnvironment(environment)
             .withWorkDirectory(workingDirectory)
@@ -28,11 +43,12 @@ fun baseCommandLine(
 
 private fun baseCommandLine(
     pty: Boolean,
+    start: ProcessStart,
     toolManagerEnvironment: ToolManagerEnvironmentResolver?,
     sdkEnvironment: SdkEnvironment?,
 ): GeneralCommandLine =
         if (pty) {
-            WslAwarePtyCommandLine().apply {
+            WslAwarePtyCommandLine(start).apply {
                 this.toolManagerEnvironment = toolManagerEnvironment
                 this.sdkEnvironment = sdkEnvironment
                 if (OS.CURRENT != OS.Windows) {
@@ -42,7 +58,7 @@ private fun baseCommandLine(
                 }
             }
         } else {
-            WslAwareCommandLine().apply {
+            WslAwareCommandLine(start).apply {
                 this.toolManagerEnvironment = toolManagerEnvironment
                 this.sdkEnvironment = sdkEnvironment
             }

@@ -46,7 +46,7 @@ private val envVarsToConvert = setOf("MIX_HOME", "MIX_ARCHIVES")
  *
  * ```kotlin
  * // Factory methods return WslAwareCommandLine instances:
- * val commandLine = Mix.commandLine(env, workDir, sdk)
+ * val commandLine = Mix.commandLine(env, workDir, sdk, project = project)
  * commandLine.addParameters("--extra", "params")  // These will be converted too
  * commandLine.createProcess()  // Conversion happens here
  * ```

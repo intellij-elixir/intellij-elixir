@@ -16,7 +16,7 @@ object Elixir {
         workingDirectory: String?,
         elixirSdk: Sdk,
         erlArgumentList: List<String> = emptyList(),
-        project: Project? = null,
+        project: Project,
     ): GeneralCommandLine {
         val args: CliArgs =
             CliArguments.argsOrThrow(
