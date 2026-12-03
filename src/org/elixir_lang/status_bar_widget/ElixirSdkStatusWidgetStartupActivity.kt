@@ -2,6 +2,7 @@ package org.elixir_lang.status_bar_widget
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.debug
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
@@ -16,7 +17,7 @@ private val LOG = logger<ElixirSdkStatusWidgetStartupActivity>()
 
 internal class ElixirSdkStatusWidgetStartupActivity : ProjectActivity, DumbAware {
     override suspend fun execute(project: Project) {
-        LOG.debug("Executing startup activity for project: ${project.name}")
+        LOG.debug { "Executing startup activity for project: ${project.name}" }
 
         // Initial trigger to show widget if setting is already enabled
         ApplicationManager.getApplication().invokeLater({ updateWidget(project) }, project.disposed)
@@ -36,7 +37,7 @@ internal class ElixirSdkStatusWidgetStartupActivity : ProjectActivity, DumbAware
     }
 
     private fun updateWidget(project: Project) {
-        LOG.debug("Requesting StatusBarWidgetsManager update for ${project.name}")
+        LOG.debug { "Requesting StatusBarWidgetsManager update for ${project.name}" }
         val manager = project.getService(StatusBarWidgetsManager::class.java)
         manager?.updateWidget(ElixirSdkStatusWidgetFactory::class.java)
     }
