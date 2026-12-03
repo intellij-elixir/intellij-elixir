@@ -29,6 +29,7 @@ import org.elixir_lang.sdk.elixir.findElixirSdkForRoot
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.sdk.isElixirOrErlangSdk
 import org.elixir_lang.settings.ElixirExperimentalSettings
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.milliseconds
@@ -53,7 +54,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
     /** Roots whose deps files changed during the current debounce window. */
     private val pendingRoots: AtomicReference<Set<VirtualFile>> = AtomicReference(emptySet())
     /** If set, an empty pending set uses cached-only recompute (plus uncached roots) instead of full re-query. */
-    private val useCachedOnlyWhenNoPending: AtomicReference<Boolean> = AtomicReference(false)
+    private val useCachedOnlyWhenNoPending = AtomicBoolean()
     private val lastSnapshotByRootUrlRef: AtomicReference<Map<String, ElixirSdkSnapshot?>> = AtomicReference(emptyMap())
     /**
      * Last-known status for each top-level Mix root (keyed by root URL).
