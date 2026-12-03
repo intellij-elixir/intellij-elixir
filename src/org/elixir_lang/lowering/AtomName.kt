@@ -310,8 +310,7 @@ internal fun content(parent: PsiElement, pieces: List<Piece>, languageLevel: Eli
                     buffer().addAll(codePoints(sigilEscape(parent, piece, languageLevel) ?: return null))
                 } else {
                     val escaped = piece.node?.psi as? ElixirEscapedCharacter ?: return null
-                    // A `\x` or `\u` the lexer found no hex digits after, which Elixir's tokenizer rejects.
-                    if (escaped.lastChild?.text.let { it == "x" || it == "u" }) return null
+                    if (escaped.withoutHexDigits) return null
                     buffer().add(escaped.codePoint())
                 }
             ElixirTypes.ESCAPED_EOL ->
@@ -341,7 +340,7 @@ internal fun content(parent: PsiElement, pieces: List<Piece>, languageLevel: Eli
                 when {
                     byte != null -> buffer().add(RAW_BYTE_OFFSET + byte)
                     parent is Sigil -> buffer().addAll(codePoints(piece.text))
-                    sequence is ElixirQuoteHexadecimalEscapeSequence && withoutTwoDigits(sequence) &&
+                    sequence is ElixirQuoteHexadecimalEscapeSequence && sequence.withoutTwoDigits &&
                         HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS.isSufficient(languageLevel) -> return null
                     else ->
                         buffer().add(
@@ -370,15 +369,19 @@ internal fun content(parent: PsiElement, pieces: List<Piece>, languageLevel: Eli
  * points.
  */
 private fun escapedByte(sequence: ElixirQuoteHexadecimalEscapeSequence): Int? {
-    if (sequence.hexadecimalEscapePrefix.text != "\\x") return null
-    val digits = sequence.openHexadecimalEscapeSequence?.text?.takeIf { it.length == 2 } ?: return null
+    if (sequence.hexadecimalEscapePrefix.text != "\\x" || sequence.withoutTwoDigits) return null
+    val digits = sequence.openHexadecimalEscapeSequence?.text ?: return null
 
     return digits.toInt(16).takeIf { it >= 0x80 }
 }
 
+/** A `\x` or `\u` the lexer found no hex digits after, which Elixir's tokenizer rejects. */
+internal val ElixirEscapedCharacter.withoutHexDigits: Boolean
+    get() = lastChild?.text.let { it == "x" || it == "u" }
+
 /** A deprecated `\xH` or `\x{H*}`, where `\x` takes two digits. */
-private fun withoutTwoDigits(sequence: ElixirQuoteHexadecimalEscapeSequence): Boolean =
-    sequence.hexadecimalEscapePrefix.text == "\\x" && sequence.openHexadecimalEscapeSequence?.text?.length != 2
+internal val ElixirQuoteHexadecimalEscapeSequence.withoutTwoDigits: Boolean
+    get() = hexadecimalEscapePrefix.text == "\\x" && openHexadecimalEscapeSequence?.text?.length != 2
 
 internal fun codePoints(text: String): List<Int> = text.codePoints().toArray().toList()
 

@@ -43,6 +43,8 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.HEREDOC_TERMINATOR_A
 import org.elixir_lang.language_level.ElixirLanguageFeature.HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNESCAPED_QUOTED_REMOTE_CALL_NAME
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.lowering.withoutHexDigits
+import org.elixir_lang.lowering.withoutTwoDigits
 import org.elixir_lang.unicode_util.isScalarValue
 
 /**
@@ -159,7 +161,7 @@ internal class InvalidConstruct : Annotator, DumbAware {
      * and a sigil's message never has the tokenizer's "Syntax error after".
      */
     private fun invalidEscape(escaped: ElixirEscapedCharacter): Pair<TextRange, String>? {
-        val letter = escaped.lastChild?.text?.takeIf { it == "x" || it == "u" } ?: return null
+        if (!escaped.withoutHexDigits) return null
 
         val holder = PsiTreeUtil.getParentOfType(escaped, Sigil::class.java, Quote::class.java, ElixirCharToken::class.java)
         val delimiter = when (holder) {
@@ -172,7 +174,7 @@ internal class InvalidConstruct : Annotator, DumbAware {
             else -> return null
         }
 
-        val hexadecimal = letter == "x"
+        val hexadecimal = escaped.lastChild?.text == "x"
 
         return escaped.textRange to when {
             !ElixirLanguageLevelResolver.isAvailable(ESCAPE_ERRORS_NAME_THE_INVALID_CHARACTER, escaped) ->
@@ -325,12 +327,11 @@ internal class InvalidConstruct : Annotator, DumbAware {
 
         if (!isScalarValue(codePoint)) {
             val languageLevel = ElixirLanguageLevelResolver.languageLevelFor(escape)
-            val hexadecimal = escape.hexadecimalEscapePrefix.text.endsWith("x")
 
             return escape.textRange to when {
                 !ESCAPE_ERRORS_NAME_THE_INVALID_CHARACTER.isSufficient(languageLevel) ->
                     "invalid or reserved Unicode code point $codePoint"
-                hexadecimal && HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS.isSufficient(languageLevel) -> INVALID_HEX_ESCAPE
+                escape.withoutTwoDigits && HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS.isSufficient(languageLevel) -> INVALID_HEX_ESCAPE
                 else -> "invalid or reserved Unicode code point \\u{$digits}. Syntax error after: \\u"
             }
         }

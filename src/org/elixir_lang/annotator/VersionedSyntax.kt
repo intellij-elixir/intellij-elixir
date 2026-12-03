@@ -24,7 +24,6 @@ import org.elixir_lang.psi.ElixirBracketArguments
 import org.elixir_lang.psi.ElixirCharToken
 import org.elixir_lang.psi.ElixirContainerAssociationOperation
 import org.elixir_lang.psi.ElixirDoBlock
-import org.elixir_lang.psi.ElixirEnclosedHexadecimalEscapeSequence
 import org.elixir_lang.psi.ElixirEscapedCharacter
 import org.elixir_lang.psi.ElixirHeredoc
 import org.elixir_lang.psi.ElixirInterpolatedSigilHeredoc
@@ -70,6 +69,8 @@ import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.lowering.content
 import org.elixir_lang.lowering.pieces
+import org.elixir_lang.lowering.withoutHexDigits
+import org.elixir_lang.lowering.withoutTwoDigits
 import org.elixir_lang.unicode_util.Graphemes
 import org.elixir_lang.unicode_util.isScalarValue
 import java.text.Normalizer
@@ -540,13 +541,10 @@ internal class VersionedSyntax : Annotator, DumbAware {
 
     /** Elixir unescapes a quoted call name from 1.18, so `\x` or `\u` without digits there is then an error. */
     private fun escapedCharacter(escaped: ElixirEscapedCharacter, languageLevel: () -> ElixirLanguageLevel): Problem? {
+        if (!escaped.withoutHexDigits) return null
         if (PsiTreeUtil.getParentOfType(escaped, ElixirRelativeIdentifier::class.java) == null) return null
 
-        val message = when (escaped.lastChild?.text) {
-            "x" -> INVALID_HEX_ESCAPE
-            "u" -> INVALID_UNICODE_ESCAPE
-            else -> return null
-        }
+        val message = if (escaped.lastChild?.text == "x") INVALID_HEX_ESCAPE else INVALID_UNICODE_ESCAPE
 
         return if (UNESCAPED_QUOTED_REMOTE_CALL_NAME.isSufficient(languageLevel())) {
             Problem(escaped.textRange, message)
@@ -560,15 +558,13 @@ internal class VersionedSyntax : Annotator, DumbAware {
         escape: ElixirQuoteHexadecimalEscapeSequence,
         languageLevel: () -> ElixirLanguageLevel,
     ): Problem? {
-        if (!escape.hexadecimalEscapePrefix.text.endsWith("x")) return null
+        if (!escape.withoutTwoDigits) return null
         if (PsiTreeUtil.getParentOfType(escape, ElixirCharToken::class.java) != null) return null
 
         val digits = PsiTreeUtil.collectElements(escape) { it.node.elementType == ElixirTypes.VALID_HEXADECIMAL_DIGITS }
             .singleOrNull()
             ?.text
             ?: return null
-        val enclosed = PsiTreeUtil.getChildOfType(escape, ElixirEnclosedHexadecimalEscapeSequence::class.java) != null
-        if (!enclosed && digits.length != 1) return null
 
         val codePoint = digits.toLongOrNull(16) ?: return null
         if (!isScalarValue(codePoint)) return null
