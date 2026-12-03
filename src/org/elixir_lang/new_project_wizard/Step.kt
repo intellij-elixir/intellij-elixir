@@ -27,7 +27,6 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.ui.dsl.builder.*
 import com.intellij.util.concurrency.annotations.RequiresEdt
-import kotlinx.coroutines.CancellationException
 import org.elixir_lang.Mix
 import org.elixir_lang.module.ElixirModuleBuilder
 import org.elixir_lang.sdk.choice.SdkChoicePanel
@@ -37,6 +36,7 @@ import org.elixir_lang.sdk.choice.wizardChooserPanel
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.toolManagerEnvironment
 import org.elixir_lang.trust.ProcessStart
+import org.elixir_lang.trust.ProjectProcesses
 import java.io.IOException
 import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
@@ -117,6 +117,9 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     }
 
     override fun setupProject(project: Project) {
+        // Before anything is deleted, so that a decline leaves the location as it was.
+        if (!ProjectProcesses.ask(project)) return
+
         try {
             val sdk = this.sdk!!
             val projectDirectory = context.projectDirectory.toString()
@@ -143,7 +146,7 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
                 })
 
             if (processOutput.isCancelled) {
-                throw CancellationException()
+                return
             } else if (processOutput.isTimeout) {
                 throw TimeoutException()
             } else if (processOutput.exitCode != 0) {
