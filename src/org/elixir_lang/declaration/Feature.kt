@@ -5,7 +5,7 @@ import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import org.elixir_lang.settings.ElixirExperimentalSettings
 
-/** A feature that asks a [CandidateSource] for candidates. */
+/** A feature that a [CandidateSource] answers. */
 enum class Feature {
     SYMBOL_REFERENCES,
     DOCUMENTATION,
@@ -21,7 +21,10 @@ enum class Feature {
      * The pairing of a `defimpl` and its protocol, both ways: the `defimpl`s that implement a protocol, and the protocol a
      * `defimpl` implements.
      */
-    IMPLEMENTATIONS;
+    IMPLEMENTATIONS,
+
+    /** Which calls ExUnit registers tests at, for the run gutter and the test check. */
+    EX_UNIT_TESTS;
 
     /** Whether the feature's rule takes a definition that may not be Elixir's; one that states no rule takes none. */
     val takesUncertain: Boolean
@@ -36,7 +39,8 @@ enum class Feature {
             COMPLETION,
             FIND_USAGES_AND_RENAME,
             STRUCTURE_VIEW,
-            HEEX_COMPONENTS -> false
+            HEEX_COMPONENTS,
+            EX_UNIT_TESTS -> false
         }
 
     /** Whether the feature reads a definition where it is written, so a `.beam`'s is read at its clauses ([CandidateSource.located]). */
@@ -51,7 +55,8 @@ enum class Feature {
             COMPLETION,
             FIND_USAGES_AND_RENAME,
             STRUCTURE_VIEW,
-            HEEX_COMPONENTS -> false
+            HEEX_COMPONENTS,
+            EX_UNIT_TESTS -> false
         }
 }
 
@@ -81,7 +86,8 @@ fun sourceFor(feature: Feature): CandidateSource =
             Feature.DOCUMENTATION,
             Feature.PARAMETER_INFO,
             Feature.REFERENCES_INSPECTION,
-            Feature.IMPLEMENTATIONS -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
+            Feature.IMPLEMENTATIONS,
+            Feature.EX_UNIT_TESTS -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
             Feature.COMPLETION,
             Feature.FIND_USAGES_AND_RENAME,
             Feature.STRUCTURE_VIEW,

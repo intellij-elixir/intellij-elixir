@@ -7,6 +7,10 @@ import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.stubs.StubIndex;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.util.Function;
+import com.intellij.util.concurrency.annotations.RequiresReadLock;
+import org.elixir_lang.declaration.ExUnitPart;
+import org.elixir_lang.declaration.Feature;
+import org.elixir_lang.declaration.FeatureKt;
 import org.elixir_lang.psi.NamedElement;
 import org.elixir_lang.psi.QuoteMacro;
 import org.elixir_lang.psi.call.Call;
@@ -23,7 +27,7 @@ import java.util.Collection;
 import java.util.Set;
 
 public final class TestFinder implements com.intellij.testIntegration.TestFinder {
-    private static final String TEST_SUFFIX = "Test";
+    public static final String TEST_SUFFIX = "Test";
 
     @NotNull
     private static Collection<PsiElement> corresponding(@NotNull PsiElement element,
@@ -96,7 +100,7 @@ public final class TestFinder implements com.intellij.testIntegration.TestFinder
     }
 
     @Nullable
-    private static Call sourceElement(@NotNull PsiElement from) {
+    public static Call sourceElement(@NotNull PsiElement from) {
         Call sourceElement;
 
         if (from instanceof Call) {
@@ -156,23 +160,11 @@ public final class TestFinder implements com.intellij.testIntegration.TestFinder
     /**
      * Check if the given element is a test or not.
      */
+    @RequiresReadLock
     public static boolean isTestElement(@NotNull PsiElement element) {
         Call sourceElement = sourceElement(element);
-        boolean isTest = false;
 
-        if (sourceElement instanceof StubBased sourceStubBased) {
-            Set<String> canonicalNameSet = sourceStubBased.canonicalNameSet();
-
-            if (!canonicalNameSet.isEmpty()) {
-                for (String canonicalName : canonicalNameSet) {
-                    if (canonicalName.endsWith("Test")) {
-                        isTest = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        return isTest;
+        return sourceElement != null &&
+                FeatureKt.sourceFor(Feature.EX_UNIT_TESTS).exUnitPart(sourceElement) instanceof ExUnitPart.TestModule;
     }
 }

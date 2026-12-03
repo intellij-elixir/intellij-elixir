@@ -6,6 +6,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import com.intellij.util.Processor
 import com.intellij.util.concurrency.ThreadingAssertions
@@ -17,6 +18,7 @@ import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.expander.WrittenHead
+import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.atom.mfaReferenceDecision
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.arityInterval
@@ -30,6 +32,7 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
+import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.qualification.Qualified as QualifiedPsi
 import org.elixir_lang.psi.impl.functionNameAtomValue
@@ -138,7 +141,37 @@ interface CandidateSource {
 
         return ModuleReference.declarations(defimpl, written).all { !it.isValidResult || consumer.process(it.element) }
     }
+
+    /**
+     * What [call] is to ExUnit: by default, read from its name, in a `defmodule` with a name that ends in `Test`.
+     */
+    @RequiresReadLock
+    fun exUnitPart(call: Call): ExUnitPart =
+        when (call.functionName()) {
+            in NAMED_TESTS -> inTestModule(call) { ExUnitPart.Test(startLine(call)) }
+            "describe" -> inTestModule(call) { ExUnitPart.Describe(namedTestLines(call)) }
+            else ->
+                if (DefModule.`is`(call)) inTestModule(call) { ExUnitPart.TestModule(namedTestLines(call)) }
+                else ExUnitPart.None
+        }
 }
+
+private val NAMED_TESTS = setOf("test", "doctest")
+
+/** [part] where the modular call [call] is in, or is, is a `defmodule` with a name that ends in `Test`. */
+@RequiresReadLock
+private fun inTestModule(call: Call, part: () -> ExUnitPart): ExUnitPart {
+    val modular = TestFinder.sourceElement(call)?.takeIf { DefModule.`is`(it) }
+    val named = (modular as? StubBased<*>)?.canonicalNameSet()?.any { it.endsWith(TestFinder.TEST_SUFFIX) } == true
+
+    return if (named) part() else ExUnitPart.None
+}
+
+@RequiresReadLock
+private fun namedTestLines(call: Call): Set<Int> =
+    PsiTreeUtil.findChildrenOfType(call, Call::class.java)
+        .filter { it.functionName() in NAMED_TESTS }
+        .mapTo(LinkedHashSet(), ::startLine)
 
 /**
  * Each `defimpl` whose written protocol is [name], given to [consumer] until it returns `false`; `false` where
