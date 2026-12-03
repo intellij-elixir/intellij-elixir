@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4947](https://github.com/intellij-elixir/intellij-elixir/pull/4947) [@sh41](https://github.com/sh41)
+  - **The index now records the modules each `use`, `require`, `import` and `@before_compile` names, so the files that inject a module's `quote` can be found without parsing them; Elixir files are indexed again once after updating.** Refs [#4836](https://github.com/intellij-elixir/intellij-elixir/issues/4836).
+
 - [#4931](https://github.com/intellij-elixir/intellij-elixir/pull/4931) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a `defimpl` pairs with the protocol Elixir expands its name to, such as `Outer.P` for `defimpl P` beside `Outer`'s own `defprotocol P`, or `Str.Chars` for `alias Str.Chars, as: SC; defimpl SC`, in Go To Implementation, Go To Super, rename and the protocol's gutter icons.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
   - **With "Run the expander" off, a `defimpl`'s functions pair with the protocol the aliases in scope give its name, as `@protocol` does, such as `X.P` for `alias X.P; defimpl P`, in Go To Super, Go To Declaration, rename, Find Usages and the `defimpl`'s gutter icons, where they paired with none.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
