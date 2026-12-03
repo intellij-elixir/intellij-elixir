@@ -33,6 +33,14 @@ class ElixirExperimentalSettingsTest : LightTestCase() {
         }
     }
 
+    fun testDefaults() {
+        val defaults = ElixirExperimentalSettings.State()
+
+        assertFalse("HTML injection", defaults.enableHtmlInjection)
+        assertFalse("status bar widget", defaults.enableStatusBarWidget)
+        assertTrue("Mix deps check", defaults.enableMixDepsCheck)
+    }
+
     fun testTheFirstLoadPublishesNothing() {
         ElixirExperimentalSettings().loadState(ElixirExperimentalSettings.State(enableExpander = true))
 
