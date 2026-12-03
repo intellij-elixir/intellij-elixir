@@ -2,6 +2,10 @@
 import com.intellij.codeInsight.daemon.LineMarkerInfo
 import com.intellij.psi.PsiElement
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.underTheAssertionKey
+import org.elixir_lang.model.psi.protocol.SC_IMPLEMENTATION
+import org.elixir_lang.model.psi.protocol.STR_CHARS_PROTOCOL
 class ProtocolLeafElementTest : PlatformTestCase() {
     override fun getTestDataPath(): String =
         "testData/org/elixir_lang/code_insight/line_marker_provider/protocol_implementation"
@@ -40,6 +44,22 @@ class ProtocolLeafElementTest : PlatformTestCase() {
             )
         }
     }
+
+    /**
+     * A click on a protocol's icon finds its implementations off the EDT, where the expander may run, then goes to the
+     * one it finds: with "Run the expander" on, `alias Str.Chars, as: SC; defimpl SC` implements `Str.Chars`.
+     */
+    fun testAClickFindsTheImplementationsOffTheEdt() {
+        myFixture.addFileToProject("z.ex", SC_IMPLEMENTATION)
+        myFixture.configureByText("chars.ex", STR_CHARS_PROTOCOL)
+        enableExpander(module, testRootDisposable)
+        val provider = Protocol()
+        val (leaf, marker) = leafElements(myFixture.file).firstNotNullOf { leaf -> provider.getLineMarkerInfo(leaf)?.let { leaf to it } }
+
+        // On the EDT, as in the IDE, the expander then runs nothing.
+        underTheAssertionKey(testRootDisposable) { myFixture.clickAndAwait(marker, leaf, "z.ex") }
+    }
+
     private fun compositeElements(root: PsiElement): List<PsiElement> {
         val compositeElements = mutableListOf<PsiElement>()
         fun collect(element: PsiElement) {

@@ -140,7 +140,8 @@ object Resolved {
             Feature.REFERENCES_INSPECTION,
             Feature.COMPLETION,
             Feature.STRUCTURE_VIEW,
-            Feature.HEEX_COMPONENTS -> true
+            Feature.HEEX_COMPONENTS,
+            Feature.IMPLEMENTATIONS -> true
         }
 
     /** [step] at [use] from [feature]'s source as one list, each find where it is written where [locates]. */

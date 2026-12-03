@@ -1,10 +1,9 @@
-ref	matched	3356
+ref	matched	3386
 ref	no use	73
 ref	other	7
-ref	nothing	135
-alias	matched	803
+ref	nothing	105
+alias	matched	833
 alias	other	6
-alias	nothing	30
 def	matched	67
 def	nothing	497
 declaration	matched	68
@@ -57,8 +56,6 @@ no use	ref	Kernel	@	1	32	ex_unit/ex_unit/capture_log_test.exs:42:3
 nothing	ref	Logger	error	1	1	ex_unit/ex_unit/capture_log_test.exs:61:42
 nothing	ref	Logger	debug	1	1	ex_unit/ex_unit/capture_log_test.exs:67:17
 nothing	ref	:gen_event	which_handlers	1	1	ex_unit/ex_unit/capture_log_test.exs:88:20
-nothing	alias	EEx.Tokenizer	30	eex/eex/tokenizer_test.exs:10:12
-nothing	ref	EEx.Tokenizer	tokenize	4	30	eex/eex/tokenizer_test.exs:10:13
 nothing	ref	:ets	insert	2	1	iex/iex/pry_test.exs:111:11
 no use	ref	Access	get	2	1	iex/iex/pry_test.exs:189:36
 nothing	ref	:code	which	1	1	iex/iex/pry_test.exs:193:17

@@ -1,10 +1,7 @@
 package org.elixir_lang.beam
 
 import com.intellij.codeInsight.lookup.impl.LookupImpl
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.ElementDescriptionUtil
-import com.intellij.psi.PsiCompiledFile
-import com.intellij.psi.PsiManager
 import com.intellij.usageView.UsageViewNodeTextLocation
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.impl.ModuleImpl
@@ -12,7 +9,6 @@ import org.elixir_lang.code_insight.Signature
 import org.elixir_lang.documentation.BeamDocsHelper
 import org.elixir_lang.documentation.FetchedDocs
 import org.elixir_lang.documentation.quickDocumentationAtCaret
-import java.io.File
 
 /**
  * Parameter names for a `.beam` definition whose source names were not kept: Elixir's `arg1`...`argN`, or the names of
@@ -137,15 +133,8 @@ class GeneratedArgumentsTest : BeamLibraryTestCase() {
         )
     }
 
-    private fun compiledFile(beamName: String): PsiCompiledFile {
-        val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(ebinDirectory, beamName))
-        assertNotNull("Could not find $beamName in VFS", virtualFile)
-
-        return PsiManager.getInstance(project).findFile(virtualFile!!) as PsiCompiledFile
-    }
-
     private fun heads(beamName: String): List<String> =
-        compiledFile(beamName)
+        beamFile(beamName)
             .mirror
             .text
             .lines()
@@ -153,7 +142,7 @@ class GeneratedArgumentsTest : BeamLibraryTestCase() {
             .map { it.trim().removeSuffix(" do") }
 
     private fun definition(beamName: String, name: String, arity: Int): CallDefinition =
-        (compiledFile(beamName).children.single() as ModuleImpl<*>)
+        (beamFile(beamName).children.single() as ModuleImpl<*>)
             .callDefinitions()
             .single { it.nameArityInterval.name == name && it.nameArityInterval.arityInterval.minimum == arity }
 

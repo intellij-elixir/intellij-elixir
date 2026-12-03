@@ -9,6 +9,10 @@ import com.intellij.util.Processor
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.Module.concat
+import org.elixir_lang.Module.indexName
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
@@ -125,16 +129,39 @@ object Implementation {
     fun forNameElement(call: Call): PsiElement? =
         call.finalArguments()?.lastOrNull()?.let { it as? QuotableKeywordList }?.keywordValue(Function.FOR)
 
+    /** The argument naming [call]'s protocol. */
     @RequiresReadLock
-    fun processProtocols(defimpl: Call, consumer: Processor<in PsiElement>) {
-        val protocolName = protocolName(defimpl) ?: return
+    fun protocolNameElement(call: Call): PsiElement? = call.finalArguments()?.firstOrNull()
+
+    /** The protocols [defimpl] implements, as the source for [Feature.IMPLEMENTATIONS] pairs them. */
+    @RequiresReadLock
+    fun protocols(defimpl: Call): List<PsiElement> =
+        buildList { sourceFor(Feature.IMPLEMENTATIONS).protocols(defimpl) { add(it) } }
+
+    /**
+     * [protocols] with "Run the expander" on: [defimpl]'s [expandedProtocolName], else its protocol as written; `false`
+     * where [consumer] stopped.
+     */
+    @RequiresReadLock
+    internal fun processProtocols(defimpl: Call, consumer: Processor<in PsiElement>): Boolean {
+        val protocolName = expandedProtocolName(defimpl) ?: protocolName(defimpl) ?: return true
 
         for (protocol in ModuleResolver.resolvePreferred(defimpl, protocolName, incompleteCode = false, inScope = false)) {
             ProgressManager.checkCanceled()
 
-            if (!consumer.process(protocol.element)) return
+            if (!consumer.process(protocol.element)) return false
         }
+
+        return true
     }
+
+    /**
+     * [defimpl]'s protocol as Elixir expands it at [defimpl]: `Outer.P` for `defimpl P` in `defmodule Outer` beside its
+     * `defprotocol P`. `null` where [KeyAtom.of] is, as with "Run the expander" off.
+     */
+    @RequiresReadLock
+    private fun expandedProtocolName(defimpl: Call): String? =
+        protocolNameElement(defimpl)?.let { KeyAtom.of(it, defimpl) }?.let(::indexName)
 
     @RequiresReadLock
     @JvmStatic

@@ -6,17 +6,16 @@ ref	imported_macro	matched	clause	1608
 ref	imported_macro	no use	none	148
 ref	imported_macro	other	none	9
 ref	local_function	matched	clause	139
-ref	remote_function	matched	clause	696
+ref	remote_function	matched	clause	729
 ref	remote_function	matched	compiled	2
 ref	remote_function	matched	delegation	28
 ref	remote_function	no use	none	11
 ref	remote_function	other	none	7
-ref	remote_function	nothing	none	136
+ref	remote_function	nothing	none	103
 ref	remote_macro	matched	clause	1
 ref	remote_macro	no use	none	28
 ref	remote_macro	nothing	none	5
-alias	-	matched	none	896
-alias	-	nothing	none	33
+alias	-	matched	none	929
 def	def	matched	clause	17
 def	def	nothing	none	499
 def	defmacro	matched	clause	16

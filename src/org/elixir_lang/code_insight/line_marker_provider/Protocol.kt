@@ -1,21 +1,15 @@
 package org.elixir_lang.code_insight.line_marker_provider
 
 import com.intellij.codeInsight.CodeInsightBundle
-import com.intellij.codeInsight.daemon.GutterIconNavigationHandler
 import com.intellij.codeInsight.daemon.LineMarkerInfo
 import com.intellij.codeInsight.daemon.LineMarkerProvider
-import com.intellij.codeInsight.daemon.impl.PsiElementListNavigator
 import com.intellij.codeInsight.navigation.NavigationGutterIconBuilder
-import com.intellij.codeInsight.navigation.NavigationGutterIconRenderer
-import com.intellij.ide.util.PsiElementListCellRenderer
-import com.intellij.openapi.util.Computable
 import com.intellij.openapi.util.NotNullLazyValue
-import com.intellij.psi.NavigatablePsiElement
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
-import com.intellij.psi.SmartPsiElementPointer
 import org.elixir_lang.Icons
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
 import org.elixir_lang.navigation.ElixirImplementationCellRenderer
 import org.elixir_lang.psi.CallDefinitionClause
@@ -23,9 +17,6 @@ import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
-import java.awt.event.MouseEvent
-import java.util.*
-import javax.swing.Icon
 
 internal class Protocol : LineMarkerProvider {
     override fun getLineMarkerInfo(element: PsiElement): LineMarkerInfo<*>? {
@@ -52,16 +43,10 @@ internal class Protocol : LineMarkerProvider {
         if (Protocol.`is`(call)) {
             val anchor = markerAnchor(call) ?: return null
             val targets: NotNullLazyValue<Collection<PsiElement>> = NotNullLazyValue.createValue {
-                val implementations = mutableListOf<PsiElement>()
-
-                Protocol.processImplementations(call) { implementation ->
-                    implementations.add(implementation)
-                }
-
-                implementations
+                buildList { Protocol.processImplementations(call) { add(it) } }
             }
 
-            ImplsGutterIconBuilder()
+            implsGutterIconBuilder()
                 .setTargets(targets)
                 .createLineMarkerInfo(anchor)
         } else if (CallDefinitionClause.`is`(call)) {
@@ -70,37 +55,10 @@ internal class Protocol : LineMarkerProvider {
                     if (Protocol.`is`(modularCall)) {
                         val anchor = markerAnchor(call) ?: return null
                         val targets: NotNullLazyValue<Collection<PsiElement>> = NotNullLazyValue.createValue {
-                            val implementations = mutableListOf<PsiElement>()
-
-                            Protocol.processImplementations(modularCall) { defimpl ->
-                                when (defimpl) {
-                                    is Call ->
-                                        for (defimplChild in CallDefinitionClause.modularChildCalls(defimpl)) {
-                                            DefinitionDeclaration
-                                                .of(defimplChild, ResolveState.initial())
-                                                ?.let { implementer ->
-                                                    if (ProtocolImplementation.implementedBy(member, implementer)) {
-                                                        implementations.add(defimplChild)
-                                                    }
-                                                }
-                                        }
-
-                                    is BeamModule ->
-                                        for (callDefinition in defimpl.callDefinitions()) {
-                                            if (ProtocolImplementation.implementedBy(member, callDefinition.declaration())) {
-                                                implementations.add(callDefinition)
-                                            }
-                                        }
-                                }
-
-                                true
-                            }
-
-                            implementations
+                            implementingClauses(modularCall, member)
                         }
 
-
-                        ImplsGutterIconBuilder()
+                        implsGutterIconBuilder()
                             .setTargets(targets)
                             .createLineMarkerInfo(anchor)
                     } else {
@@ -112,68 +70,29 @@ internal class Protocol : LineMarkerProvider {
             null
         }
 
-    private class ImplsGutterIconBuilder :
-        NavigationGutterIconBuilder<PsiElement>(
+    /** The clauses of each `defimpl` of [protocol] that implement [member], one of [protocol]'s functions. */
+    private fun implementingClauses(protocol: Call, member: Declaration): List<PsiElement> = buildList {
+        Protocol.processImplementations(protocol) { defimpl ->
+            when (defimpl) {
+                is Call -> CallDefinitionClause.modularChildCalls(defimpl).filterTo(this) { child ->
+                    DefinitionDeclaration.of(child, ResolveState.initial())
+                        ?.let { ProtocolImplementation.implementedBy(member, it) } == true
+                }
+                is BeamModule -> defimpl.callDefinitions().filterTo(this) {
+                    ProtocolImplementation.implementedBy(member, it.declaration())
+                }
+            }
+
+            true
+        }
+    }
+
+    // Render each implementing clause the same way as the Go To Implementation (Ctrl+Alt+B) popup
+    // instead of the default location-string rows, which are too wide to be usable.
+    private fun implsGutterIconBuilder(): NavigationGutterIconBuilder<PsiElement> =
+        OffTheEdtGutterIconBuilder(
             Icons.Protocol.GoToImplementations,
-            DEFAULT_PSI_CONVERTOR,
-            PSI_GOTO_RELATED_ITEM_PROVIDER
-        ) {
-        init {
-            // Render each implementing clause the same way as the Go To Implementation (Ctrl+Alt+B) popup
-            // instead of the default location-string rows, which are too wide to be usable.
-            setCellRenderer { ElixirImplementationCellRenderer() }
-        }
-
-        override fun createGutterIconRenderer(
-            pointers: NotNullLazyValue<out MutableList<SmartPsiElementPointer<*>>>,
-            renderer: Computable<out PsiElementListCellRenderer<*>>,
-            empty: Boolean,
-            navigationHandler: GutterIconNavigationHandler<PsiElement>?
-        ): NavigationGutterIconRenderer {
-            return ImplsNavigationGutterIconRenderer(
-                popupTitle = myPopupTitle,
-                emptyText = myEmptyText,
-                pointers = pointers,
-                cellRenderer = renderer,
-                alignment = myAlignment,
-                icon = myIcon,
-                tooltipText = myTooltipText,
-                empty = empty
-            )
-        }
-    }
-
-    private class ImplsNavigationGutterIconRenderer(
-        popupTitle: String?,
-        emptyText: String?,
-        pointers: NotNullLazyValue<out MutableList<SmartPsiElementPointer<*>>>,
-        cellRenderer: Computable<out PsiElementListCellRenderer<*>>,
-        private val alignment: Alignment,
-        private val icon: Icon,
-        private val tooltipText: String?,
-        private val empty: Boolean
-    ) : NavigationGutterIconRenderer(popupTitle, emptyText, cellRenderer, pointers) {
-        override fun isNavigateAction(): Boolean = !empty
-        override fun getIcon(): Icon = icon
-        override fun getTooltipText(): String? = tooltipText
-        override fun getAlignment(): Alignment = alignment
-
-        override fun navigate(event: MouseEvent?, elt: PsiElement?) {
-            if (event == null || elt == null) return
-
-            val targets = targetElements.filterIsInstance<NavigatablePsiElement>().toTypedArray()
-            val renderer = myCellRenderer.compute()
-
-            Arrays.sort(targets, Comparator.comparing(renderer::getComparingObject))
-            val name = escapedName(elt)
-
-            PsiElementListNavigator.openTargets(
-                event,
-                targets,
-                CodeInsightBundle.message("goto.implementation.chooserTitle", name, targets.size, ""),
-                CodeInsightBundle.message("goto.implementation.findUsages.title", name, targets.size),
-                renderer
-            )
-        }
-    }
+            chooserTitle = { name, count -> CodeInsightBundle.message("goto.implementation.chooserTitle", name, count, "") },
+            findUsagesTitle = { name, count -> CodeInsightBundle.message("goto.implementation.findUsages.title", name, count) }
+        ).setCellRenderer { ElixirImplementationCellRenderer() }
 }

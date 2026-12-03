@@ -15,13 +15,20 @@ enum class Feature {
     COMPLETION,
     FIND_USAGES_AND_RENAME,
     STRUCTURE_VIEW,
-    HEEX_COMPONENTS;
+    HEEX_COMPONENTS,
+
+    /**
+     * The pairing of a `defimpl` and its protocol, both ways: the `defimpl`s that implement a protocol, and the protocol a
+     * `defimpl` implements.
+     */
+    IMPLEMENTATIONS;
 
     /** Whether the feature's rule takes a definition that may not be Elixir's; one that states no rule takes none. */
     val takesUncertain: Boolean
         get() = when (this) {
             // A place to go, a colour, a documentation entry or a parameter hint is a suggestion, so one is worth more than none.
             SYMBOL_REFERENCES,
+            IMPLEMENTATIONS,
             HIGHLIGHTING,
             DOCUMENTATION,
             PARAMETER_INFO -> true
@@ -36,6 +43,7 @@ enum class Feature {
     val readsLocation: Boolean
         get() = when (this) {
             SYMBOL_REFERENCES,
+            IMPLEMENTATIONS,
             DOCUMENTATION -> true
             PARAMETER_INFO,
             HIGHLIGHTING,
@@ -72,7 +80,8 @@ fun sourceFor(feature: Feature): CandidateSource =
             Feature.HIGHLIGHTING,
             Feature.DOCUMENTATION,
             Feature.PARAMETER_INFO,
-            Feature.REFERENCES_INSPECTION -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
+            Feature.REFERENCES_INSPECTION,
+            Feature.IMPLEMENTATIONS -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
             Feature.COMPLETION,
             Feature.FIND_USAGES_AND_RENAME,
             Feature.STRUCTURE_VIEW,

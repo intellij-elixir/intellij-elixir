@@ -5,6 +5,8 @@ import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.renameUsageRangesAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.model.psi.protocol.ALIASED_IMPLEMENTATION
+import org.elixir_lang.model.psi.protocol.ALIASED_PROTOCOL
 import java.io.File
 
 /**
@@ -244,6 +246,17 @@ class RenameMatrixTest : ExpanderSettingTestCase() {
                 3 to "implementation_calls_nested_protocols_b_after.ex"
             )
         )
+
+    /** With "Run the expander" on, `alias X.P; defimpl P` in another file implements `X.P`, so it is renamed with it. */
+    fun testAProtocolFunctionsRenameReachesAnImplementationOfItsAliasInAnotherFile() = withTheExpanderOn {
+        val implementation = myFixture.addFileToProject("y.ex", ALIASED_IMPLEMENTATION)
+        myFixture.configureByText("x.ex", ALIASED_PROTOCOL.replace("def p(", "def <caret>p("))
+
+        myFixture.renameTargetAtCaret("q")
+
+        assertEquals(ALIASED_PROTOCOL.replace("def p(", "def q("), myFixture.file.text)
+        assertEquals(ALIASED_IMPLEMENTATION.replace("def p(", "def q("), implementation.text)
+    }
 
     /**
      * A `defdelegate` without `as:` in a `defimpl` is renamed with the protocol function it implements, and its target

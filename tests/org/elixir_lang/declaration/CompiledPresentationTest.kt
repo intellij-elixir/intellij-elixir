@@ -4,10 +4,7 @@ import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.model.psi.PsiSymbolReferenceService
 import com.intellij.openapi.editor.colors.TextAttributesKey
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.ElementDescriptionUtil
-import com.intellij.psi.PsiCompiledFile
-import com.intellij.psi.PsiManager
 import com.intellij.ui.icons.RowIcon
 import com.intellij.usageView.UsageViewNodeTextLocation
 import com.intellij.usageView.UsageViewTypeLocation
@@ -109,9 +106,7 @@ class CompiledPresentationTest : ExpanderSettingBeamLibraryTestCase() {
 
     /** `Kernel.abs/1`, `Kernel.is_struct/1` and a private function. */
     private fun definitions(): List<CallDefinition> {
-        val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(EBIN, "Elixir.Kernel.beam"))!!
-        val compiled = PsiManager.getInstance(project).findFile(virtualFile) as PsiCompiledFile
-        val definitions = (compiled.children.single() as ModuleImpl<*>).callDefinitions()
+        val definitions = (beamFile("Elixir.Kernel.beam").children.single() as ModuleImpl<*>).callDefinitions()
 
         fun exported(name: String, time: Timed.Time) =
             definitions.single {

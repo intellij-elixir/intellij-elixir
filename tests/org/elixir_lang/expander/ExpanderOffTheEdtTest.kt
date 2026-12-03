@@ -18,9 +18,6 @@ import com.intellij.openapi.actionSystem.impl.Utils
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.editor.ex.util.EditorUtil
 import com.intellij.openapi.ui.DialogWrapper
-import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.util.registry.Registry
-import com.intellij.openapi.util.use
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.search.GlobalSearchScope
@@ -31,10 +28,10 @@ import com.intellij.ui.UiInterceptors
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.underTheAssertionKey
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.ExpanderSourceRows.use
-import org.elixir_lang.expander.ExpanderThreads.Companion.ASSERTION_KEY
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.model.psi.config.ConfigKeySymbol
@@ -67,7 +64,7 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         enableExpander(myFixture.testRootDisposable)
         open()
 
-        assertEquals(WORD, underTheAssertionKey { highlighted() })
+        assertEquals(WORD, underTheAssertionKey(myFixture.testRootDisposable) { highlighted() })
     }
 
     /** Neither gesture expands anything on the EDT, and the file's warm-up is queued. */
@@ -76,7 +73,7 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         open()
         val before = warmUp.pending
 
-        val (_, runs) = underTheAssertionKey { holder.runs { renamed(); highlighted() } }
+        val (_, runs) = underTheAssertionKey(myFixture.testRootDisposable) { holder.runs { renamed(); highlighted() } }
 
         assertEquals(rows("runs" to "", "warm-up queued" to "true"), rows("runs" to runs.joinToString(), "warm-up queued" to "${warmUp.pending !== before}"))
     }
@@ -85,7 +82,7 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
     fun testOnceHeldBothGiveTodaysAnswers() {
         enableExpander(myFixture.testRootDisposable)
         open()
-        underTheAssertionKey { highlighted() }
+        underTheAssertionKey(myFixture.testRootDisposable) { highlighted() }
         myFixture.performEditorAction(IdeActions.ACTION_EDITOR_ESCAPE)
         warmed()
 
@@ -107,12 +104,12 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         val reader = myFixture.file
         held(reader)
 
-        val (cold, runs) = underTheAssertionKey { holder.runs { usagesIn("config.exs") } }
+        val (cold, runs) = underTheAssertionKey(myFixture.testRootDisposable) { holder.runs { usagesIn("config.exs") } }
         warmed()
 
         assertEquals(
             rows("cold" to "config/config.exs:3 k", "runs" to "", "warm" to "config/config.exs:3 k\nextra/config.exs:2 k"),
-            rows("cold" to cold, "runs" to runs.joinToString(), "warm" to underTheAssertionKey { usagesIn("config.exs") }),
+            rows("cold" to cold, "runs" to runs.joinToString(), "warm" to underTheAssertionKey(myFixture.testRootDisposable) { usagesIn("config.exs") }),
         )
     }
 
@@ -130,7 +127,7 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         held(reader)
         val module = read { config.text.indexOf("Reader") }
 
-        val cold = underTheAssertionKey { usagesIn("reader.ex") }
+        val cold = underTheAssertionKey(myFixture.testRootDisposable) { usagesIn("reader.ex") }
         warmed()
         val warm = offTheEdt { usagesIn("reader.ex", config, module) }
 
@@ -154,7 +151,7 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         val reference = read { a.findReferenceAt(offset) } as PsiPolyVariantReference
         val before = warmUp.pending
 
-        val cold = underTheAssertionKey { resolved(reference) }
+        val cold = underTheAssertionKey(myFixture.testRootDisposable) { resolved(reference) }
         val queued = warmUp.pending !== before
         warmed()
         val warm = offTheEdt { resolved(reference) }
@@ -176,13 +173,13 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
         val use = use(file, "do: f()", "f()")
         val before = warmUp.pending
 
-        val cold = underTheAssertionKey { ask(use) }
+        val cold = underTheAssertionKey(myFixture.testRootDisposable) { ask(use) }
         val queued = warmUp.pending !== before
         warmed()
 
         assertEquals(
             rows("cold" to "absence UNPLACED", "warm-up queued" to "true", "warm" to offTheEdt { ask(use) }),
-            rows("cold" to cold, "warm-up queued" to "$queued", "warm" to underTheAssertionKey { ask(use) }),
+            rows("cold" to cold, "warm-up queued" to "$queued", "warm" to underTheAssertionKey(myFixture.testRootDisposable) { ask(use) }),
         )
     }
 
@@ -198,7 +195,7 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
     private fun assertTodaysAnswers() {
         assertEquals(
             rows("highlighted" to SYMBOL, "rename" to "in place", "text" to COMMENTED_RENAMED),
-            underTheAssertionKey { "${rows("highlighted" to highlighted())}\n\n${renamed()}" },
+            underTheAssertionKey(myFixture.testRootDisposable) { "${rows("highlighted" to highlighted())}\n\n${renamed()}" },
         )
     }
 
@@ -210,13 +207,6 @@ class ExpanderOffTheEdtTest : LegSdkFixtureTestCase() {
 
     /** [block]'s value, run on a pooled thread, as the IDE runs what it runs off the EDT. */
     private fun <T> offTheEdt(block: () -> T): T = onPooledThread(30.seconds.inWholeMilliseconds, block)
-
-    /** [block] on the EDT under the key, as the IDE runs it: there, waiting on another thread is an error. */
-    private fun <T> underTheAssertionKey(block: () -> T): T =
-        Disposer.newDisposable(myFixture.testRootDisposable, ASSERTION_KEY).use { key ->
-            Registry.get(ASSERTION_KEY).setValue(true, key)
-            block()
-        }
 
     /**
      * Rename at the caret to [NEW_NAME], as Shift+F6 runs it: the action updated off the EDT, as it declares, then

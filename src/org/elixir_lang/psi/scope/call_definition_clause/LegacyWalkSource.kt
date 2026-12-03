@@ -32,6 +32,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.WrittenName
 import org.elixir_lang.errorreport.Logger
+import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Alias.aliasNameIntroducedBy
 import org.elixir_lang.psi.Alias.aliasTargetName
@@ -46,6 +47,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
+import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.call.isRootedOnUnknownModule
 import org.elixir_lang.psi.impl.call.qualification.qualifiedToModulars
 import org.elixir_lang.psi.impl.functionNameAtomValue
@@ -62,7 +64,6 @@ import org.elixir_lang.psi.scope.maxScope
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.Resolver
 import org.elixir_lang.reference.module.UnaliasedName
-import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.reference.resolver.Callable
 import org.elixir_lang.structure_view.element.Delegation
 import org.jetbrains.annotations.TestOnly
@@ -422,7 +423,8 @@ object LegacyWalkSource : CandidateSource {
      * its [maxScope].
      */
     private fun isResolvablePhoenixRouterHelpers(qualifier: QualifiableAlias, scope: PsiElement): Boolean {
-        fun resolves(router: String) = ModuleResolver.resolve(qualifier, router, false).any { it.isValidResult }
+        fun resolves(router: String) =
+            ModuleReference.declarations(qualifier, ModuleName(router, absolute = false)).any { it.isValidResult }
 
         val unaliasedName = UnaliasedName.unaliasedName(qualifier) ?: qualifier.fullyQualifiedName()
         routerOf(unaliasedName)?.let { return resolves(it) }

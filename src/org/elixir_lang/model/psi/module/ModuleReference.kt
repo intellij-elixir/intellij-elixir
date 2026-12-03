@@ -7,6 +7,8 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveResult
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.psi.Modular
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ModuleName
@@ -27,7 +29,7 @@ class ModuleReference(
     override fun getRangeInElement(): TextRange = rangeInElement
 
     @RequiresReadLock
-    override fun resolveReference(): Collection<Symbol> = symbols(ModuleResolver.resolveWritten(alias, false))
+    override fun resolveReference(): Collection<Symbol> = resolve(alias, ModuleResolver.writtenName(alias))
 
     companion object {
         /**
@@ -46,23 +48,35 @@ class ModuleReference(
         fun resolve(entrance: PsiElement, module: ModuleName): List<ModuleSymbol> {
             ThreadingAssertions.assertReadAccess()
 
-            return symbols(ModuleResolver.resolve(entrance, module, false))
+            return declarations(entrance, module)
+                .filter(ResolveResult::isValidResult)
+                .mapNotNull { symbol(it.element) }
+                .distinct()
         }
 
-        private fun symbols(results: Array<ResolveResult>): List<ModuleSymbol> =
-            results
-                .filter(ResolveResult::isValidResult)
-                .mapNotNull { result ->
-                    when (val element = result.element) {
-                        is Call -> element
-                        // A module that exists only as compiled `.beam` resolves to the coarse stub element;
-                        // its navigationElement is the `defmodule` Call in the decompiled mirror, which the
-                        // source pipeline below accepts (same pattern as TypeReference/FunctionCallReference).
-                        is org.elixir_lang.beam.psi.Module -> element.navigationElement as? Call
-                        else -> null
-                    }
-                }
-                .mapNotNull(ModuleSymbol::fromModular)
-                .distinct()
+        /**
+         * The modules [module] names as seen from [entrance], as declared in source or a `.beam`, ranked as
+         * [ModuleResolver.resolvePreferred] ranks them. A `.beam` is decompiled only when a reader asks for its
+         * [declaration].
+         */
+        @RequiresReadLock
+        fun declarations(entrance: PsiElement, module: ModuleName): List<ResolveResult> =
+            ModuleResolver.resolvePreferred(entrance, module, incompleteCode = false).filter { Modular.`is`(it.element) }
+
+        /** The module [element], a module's declaration in source or its `.beam`, declares; `null` for any other element. */
+        @RequiresReadLock
+        fun symbol(element: PsiElement?): ModuleSymbol? = declaration(element)?.let(ModuleSymbol::fromModular)
+
+        /** The call that declares [element], a module's declaration in source or its `.beam`; `null` for any other element. */
+        @RequiresReadLock
+        fun declaration(element: PsiElement?): Call? =
+            // A module that exists only as compiled `.beam` resolves to the coarse stub element;
+            // its navigationElement is the `defmodule` Call in the decompiled mirror
+            // (same pattern as TypeReference/FunctionCallReference).
+            when {
+                element == null || !Modular.`is`(element) -> null
+                element is BeamModule -> element.navigationElement as? Call
+                else -> element as Call
+            }
     }
 }

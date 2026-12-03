@@ -1,12 +1,10 @@
 package org.elixir_lang.code_insight
 
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.utils.parameterInfo.MockCreateParameterInfoContext
 import com.intellij.testFramework.utils.parameterInfo.MockParameterInfoUIContext
 import org.elixir_lang.beam.BeamLibraryFixture
-import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.addCompiledLibrary
@@ -119,15 +117,12 @@ class BeamParameterInfoTest : ExpanderSettingBeamLibraryTestCase() {
     }
 
     fun testHintDoesNotDecompileTheModule() {
-        val math = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(ebinDirectory, "math.beam"))!!
-        val beamFile = ReadAction.computeBlocking<BeamFileImpl, Throwable> {
-            myFixture.psiManager.findFile(math) as BeamFileImpl
-        }
-        assertNull("math.beam was decompiled before the hint was asked for", beamFile.cachedMirror)
+        val math = beamFile("math.beam")
+        assertNull("math.beam was decompiled before the hint was asked for", math.cachedMirror)
 
         assertNotEmpty(signaturesAtCaret("undecompiled.ex"))
 
-        assertNull("Building the hint decompiled math.beam", beamFile.cachedMirror)
+        assertNull("Building the hint decompiled math.beam", math.cachedMirror)
     }
 
     fun testModuleIndexedTwiceIsDescribedOnce() {

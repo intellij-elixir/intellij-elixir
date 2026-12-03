@@ -1,8 +1,11 @@
 package org.elixir_lang.beam
 
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
+import com.intellij.psi.PsiManager
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.beam.psi.BeamFileImpl
 import java.io.File
 
 /**
@@ -34,10 +37,18 @@ abstract class BeamLibraryTestCase : PlatformTestCase() {
      * `Elixir.Code.beam` and `Elixir.Inspect.beam`, and the type suites also carry `erlang.beam`.
      */
     protected fun openBeam(beamName: String) {
-        val beamIo = File(ebinDirectory, beamName)
-        val beamVf = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(beamIo)
-        assertNotNull("Could not find decompiled $beamName in VFS", beamVf)
-        myFixture.configureFromExistingVirtualFile(beamVf!!)
+        myFixture.configureFromExistingVirtualFile(beamVirtualFile(beamName))
+    }
+
+    /** The `.beam` [beamName] in this test's [ebinDirectory]. */
+    protected fun beamFile(beamName: String): BeamFileImpl =
+        PsiManager.getInstance(project).findFile(beamVirtualFile(beamName)) as BeamFileImpl
+
+    private fun beamVirtualFile(beamName: String): VirtualFile {
+        val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(ebinDirectory, beamName))
+        assertNotNull("Could not find $beamName in VFS", virtualFile)
+
+        return virtualFile!!
     }
 
     /** [openBeam], then puts the caret on the last character of [anchor] within the decompiled text. */

@@ -1,9 +1,7 @@
 package org.elixir_lang.reference.callable
 
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiPolyVariantReference
 import org.elixir_lang.beam.BeamLibraryTestCase
-import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.code_insight.parameterInfoSignaturesAtCaret
 import java.io.File
 
@@ -53,9 +51,7 @@ class ErlangAtomQualifierTest : BeamLibraryTestCase() {
             "erlang_atom_qualifier.ex",
             "defmodule ErlangAtomQualifierTest do\n  def test do\n    :math.sqrt(<caret>2)\n  end\nend\n"
         )
-        val beams = ebinDirectory.listFiles { file -> file.extension == "beam" }!!.map { file ->
-            myFixture.psiManager.findFile(LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)!!) as BeamFileImpl
-        }
+        val beams = ebinDirectory.listFiles { file -> file.extension == "beam" }!!.map { beamFile(it.name) }
         fun decompiled() = beams.filter { it.cachedMirror != null }.map { it.name }
         assertEmpty("decompiled before parameter info", decompiled())
 

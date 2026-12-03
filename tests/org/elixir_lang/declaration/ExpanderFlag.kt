@@ -3,8 +3,10 @@ package org.elixir_lang.declaration
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.util.use
 import org.elixir_lang.expander.ExpanderSource
+import org.elixir_lang.expander.ExpanderThreads.Companion.ASSERTION_KEY
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.settings.ElixirExperimentalSettings
 
@@ -15,6 +17,7 @@ internal val EXPANDER_FEATURES = setOf(
     Feature.DOCUMENTATION,
     Feature.PARAMETER_INFO,
     Feature.REFERENCES_INSPECTION,
+    Feature.IMPLEMENTATIONS,
 )
 
 /** The value of the expander that answers [feature]: navigation's reads only what is held, the rest the computing value. */
@@ -31,6 +34,13 @@ internal fun enableExpander(module: Module, disposable: Disposable) {
     LegSdk.heldUntil(module, disposable)
     enableExpander(disposable)
 }
+
+/** [block] with `ExpanderThreads`' assertion key on until it returns, under [parent], as the IDE has it. */
+internal fun <T> underTheAssertionKey(parent: Disposable, block: () -> T): T =
+    Disposer.newDisposable(parent, ASSERTION_KEY).use { key ->
+        Registry.get(ASSERTION_KEY).setValue(true, key)
+        block()
+    }
 
 /** Turns the Experimental setting off until [disposable] is disposed, for a test that pins what the plugin does with it off. */
 internal fun disableExpander(disposable: Disposable) {

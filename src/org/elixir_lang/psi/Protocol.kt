@@ -1,17 +1,15 @@
 package org.elixir_lang.psi
 
-import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
-import com.intellij.psi.search.GlobalSearchScope
-import com.intellij.psi.stubs.StubIndex
 import com.intellij.util.Processor
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
-import org.elixir_lang.psi.stub.index.ImplementedProtocolName
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.jetbrains.annotations.Contract
 
@@ -27,7 +25,7 @@ object Protocol {
 
     fun `is`(moduleImpl: BeamModule): Boolean =
         moduleImpl.callDefinitions().any { callDefinitionImpl ->
-            callDefinitionImpl.name == "__protocol__" && callDefinitionImpl.exportedArity(ResolveState.initial()) == 1
+            callDefinitionImpl.exportedName() == "__protocol__" && callDefinitionImpl.exportedArity(ResolveState.initial()) == 1
         }
 
     /**
@@ -56,25 +54,12 @@ object Protocol {
             CallDefinitionClause.head(defClause)?.let { CallDefinitionHead.isOnName(it, element) } == true
     }
 
+    /**
+     * Each `defimpl` that implements [defprotocol], a `defprotocol` or a protocol's `.beam` module, as the source for
+     * [Feature.IMPLEMENTATIONS] pairs them.
+     */
     @RequiresReadLock
-    fun processImplementations(defprotocol: Call, consumer: Processor<in PsiElement>) {
-        Module.name(defprotocol)?.let { processImplementations(defprotocol.project, it, consumer) }
-    }
-
-    fun processImplementations(defprotocol: BeamModule, consumer: Processor<in PsiElement>) {
-        processImplementations(defprotocol.project, defprotocol.name, consumer)
-    }
-
-    private fun processImplementations(project: Project, name: String, consumer: Processor<in PsiElement>) {
-        StubIndex
-            .getInstance()
-            .processElements(
-                ImplementedProtocolName.KEY,
-                name,
-                project,
-                GlobalSearchScope.everythingScope(project),
-                NamedElement::class.java,
-                consumer
-            )
+    fun processImplementations(defprotocol: PsiElement, consumer: Processor<in PsiElement>) {
+        sourceFor(Feature.IMPLEMENTATIONS).implementations(defprotocol, consumer)
     }
 }

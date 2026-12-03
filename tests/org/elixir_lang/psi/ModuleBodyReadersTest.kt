@@ -3,7 +3,6 @@ package org.elixir_lang.psi
 import com.intellij.codeInsight.TargetElementUtil
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.daemon.LineMarkerProvider
-import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo
 import com.intellij.codeInsight.navigation.ImplementationSearcher
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.ide.structureView.StructureViewTreeElement
@@ -20,10 +19,10 @@ import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.mix.DepGatherer
 import org.elixir_lang.mix.Test
 import org.elixir_lang.mix.project.OtpApp
+import org.elixir_lang.model.psi.protocol.gutterTargets
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.structure_view.Model
-import org.elixir_lang.structure_view.element.CallDefinition
 import org.elixir_lang.structure_view.node_provider.Used
 
 /**
@@ -859,11 +858,7 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
         val document = myFixture.editor.document
         val line = document.getLineNumber(myFixture.caretOffset)
 
-        return PsiTreeUtil.collectElements(myFixture.file) { it.firstChild == null }
-            .filter { document.getLineNumber(it.textOffset) == line }
-            .mapNotNull { provider.getLineMarkerInfo(it) as? RelatedItemLineMarkerInfo<*> }
-            .flatMap { it.createGotoRelatedItems() }
-            .mapNotNull { it.element }
+        return gutterTargets(myFixture.file, provider) { document.getLineNumber(it.textOffset) == line }
     }
 
     private fun assertTargetsInclude(targets: List<PsiElement>, text: String) {

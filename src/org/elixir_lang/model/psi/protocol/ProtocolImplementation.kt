@@ -95,10 +95,7 @@ object ProtocolImplementation {
         val declaration = DefinitionDeclaration.of(implementer, ResolveState.initial()) ?: return emptyList()
         val defimpl = CallDefinitionClause.enclosingModularMacroCall(implementer)?.takeIf { Implementation.`is`(it) }
             ?: return emptyList()
-        val protocols = mutableListOf<PsiElement>()
-        Implementation.processProtocols(defimpl) { protocol -> protocols.add(protocol) }
-
-        return protocols.flatMap { protocol ->
+        return Implementation.protocols(defimpl).flatMap { protocol ->
             ProgressManager.checkCanceled()
 
             when (protocol) {
