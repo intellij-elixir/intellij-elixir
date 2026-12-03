@@ -30,6 +30,6 @@ internal class StubBuilder : BinaryFileStubBuilder {
 
     companion object {
         private val LOGGER = Logger.getInstance(StubBuilder::class.java)
-        private const val STUB_VERSION = 14
+        private const val STUB_VERSION = 15
     }
 }

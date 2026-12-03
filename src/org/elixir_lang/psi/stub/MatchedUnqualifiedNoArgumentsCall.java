@@ -29,7 +29,8 @@ public class MatchedUnqualifiedNoArgumentsCall extends Stub<ElixirMatchedUnquali
             @NotNull String name,
             @NotNull Set<String> canonicalNameSet,
             @Nullable Definition definition,
-            @Nullable String implementedProtocolName
+            @Nullable String implementedProtocolName,
+            @NotNull Set<String> injectorTargets
     ) {
         super(
                 parent,
@@ -41,7 +42,8 @@ public class MatchedUnqualifiedNoArgumentsCall extends Stub<ElixirMatchedUnquali
                 name,
                 canonicalNameSet,
                 definition,
-                implementedProtocolName
+                implementedProtocolName,
+                injectorTargets
         );
     }
 }

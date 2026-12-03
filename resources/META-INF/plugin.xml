@@ -583,6 +583,7 @@
         <!-- `quote` blocks -->
         <stubIndex implementation="org.elixir_lang.psi.stub.index.QuoteModuleAttributeName"/>
         <stubIndex implementation="org.elixir_lang.psi.stub.index.QuoteVariableName"/>
+        <stubIndex implementation="org.elixir_lang.psi.stub.index.InjectorTarget"/>
 
         <!-- names spelled other than as their atom, which Find Usages' literal word search misses -->
         <fileBasedIndex implementation="org.elixir_lang.model.psi.words.SpellingsIndex"/>

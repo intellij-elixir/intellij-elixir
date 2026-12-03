@@ -9,6 +9,7 @@ import com.intellij.usageView.UsageViewTypeLocation
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.Use.`is`
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function.USE
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
@@ -94,10 +95,12 @@ object Use {
         return elementDescription
     }
 
+    @JvmStatic
+    fun `is`(call: Call): Boolean = `is`(SyntacticCall.of(call))
+
     /**
      * Whether `call` is a `use Module` or `use Module, opts` call.
      */
     @JvmStatic
-    fun `is`(call: Call): Boolean =
-        call.isCalling(KERNEL, USE, 1) || call.isCalling(KERNEL, USE, 2)
+    fun `is`(call: SyntacticCall): Boolean = call.isCalling(KERNEL, USE) && call.resolvedFinalArity() in 1..2
 }

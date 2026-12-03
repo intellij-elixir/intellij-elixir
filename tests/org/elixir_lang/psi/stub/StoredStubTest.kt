@@ -7,6 +7,7 @@ import com.intellij.psi.stubs.StubElement
 import com.intellij.psi.stubs.StubIndexKey
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.beam.psi.stubs.serializedAndBack
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.psi.Module
@@ -961,6 +962,143 @@ class StoredStubTest : PlatformTestCase() {
         "PUBLIC_FUNCTION a.? [elixir.all.name:a.?]",
     )
 
+    fun testUseKeysItsTarget() = assertKeys("use Foo\n", "- use [elixir.injector.target:Foo]")
+
+    fun testUseWithOptionsKeysItsTarget() = assertKeys("use Foo, opt: 1\n", "- use [elixir.injector.target:Foo]")
+
+    fun testUseWithParenthesesKeysItsTarget() = assertKeys("use(Foo)\n", "- use [elixir.injector.target:Foo]")
+
+    fun testQualifiedUseKeysItsTarget() = assertKeys("Kernel.use Foo\n", "- use [elixir.injector.target:Foo]")
+
+    fun testRequireKeysItsTarget() = assertKeys("require Foo\n", "- require [elixir.injector.target:Foo]")
+
+    fun testRequireAsKeysItsTargetAndNotItsAlias() =
+        assertKeys("require Foo, as: F\n", "- require [elixir.injector.target:Foo]")
+
+    fun testImportKeysItsTarget() =
+        assertKeys("import Foo, only: [f: 1]\n", "- import [elixir.injector.target:Foo]")
+
+    /** Kernel has no `import/3`. */
+    fun testImportWithThreeArgumentsHasNoStub() = assertKeys("import Foo, [only: [f: 1]], :x\n")
+
+    /** Kernel has no `use/3`. */
+    fun testUseWithThreeArgumentsHasNoStub() = assertKeys("use Foo, [], :x\n")
+
+    fun testUseOfAnElixirPrefixedAliasKeysTheAlias() =
+        assertKeys("use Elixir.Foo\n", "- use [elixir.injector.target:Foo]")
+
+    fun testUseOfAnErlangModuleKeysTheAtom() = assertKeys("use :erl\n", "- use [elixir.injector.target::erl]")
+
+    fun testBeforeCompileInAModuleBodyKeysOnlyItsTarget() = assertKeys(
+        "defmodule M do\n  @before_compile Foo\nend\n",
+        "MODULE M [elixir.all.name:M, elixir.modular.name:M]",
+        "- @before_compile [elixir.injector.target:Foo]",
+    )
+
+    fun testBeforeCompileInAQuoteKeepsItsKeysAndKeysItsTarget() = assertKeys(
+        BEFORE_COMPILE_IN_A_QUOTE,
+        "MODULE U [elixir.all.name:U, elixir.modular.name:U]",
+        "PUBLIC_MACRO __using__ [elixir.all.name:__using__]",
+        "MODULE_ATTRIBUTE @before_compile [elixir.all.name:@before_compile, elixir.injector.target:Foo, " +
+            "elixir.quote.module_attribute.name:@before_compile]",
+    )
+
+    fun testBeforeCompileOfAModuleFunctionTupleKeysTheModule() = assertKeys(
+        "defmodule M do\n  @before_compile {Foo, :f}\nend\n",
+        "MODULE M [elixir.all.name:M, elixir.modular.name:M]",
+        "- @before_compile [elixir.injector.target:Foo]",
+    )
+
+    /** Only `@before_compile` takes a `{module, function}` tuple. */
+    fun testUseOfAModuleFunctionTupleHasNoStub() = assertKeys("use {Foo, :f}\n")
+
+    /** Only the directives expand `P.{A, B}`; in an attribute it is a call. */
+    fun testBeforeCompileOfMultipleAliasesHasNoStub() = assertKeys(
+        "defmodule M do\n  @before_compile P.{A, B}\nend\n",
+        "MODULE M [elixir.all.name:M, elixir.modular.name:M]",
+    )
+
+    fun testBeforeCompileOfTheModuleKeysTheModule() = assertKeys(
+        "defmodule Outer do\n  @before_compile __MODULE__\nend\n",
+        "MODULE Outer [elixir.all.name:Outer, elixir.modular.name:Outer]",
+        "- @before_compile [elixir.injector.target:Outer]",
+    )
+
+    fun testUseOfAModuleUnderTheModuleKeysItNested() = assertKeys(
+        "defmodule Outer do\n  use __MODULE__.Sub\nend\n",
+        "MODULE Outer [elixir.all.name:Outer, elixir.modular.name:Outer]",
+        "- use [elixir.injector.target:Outer.Sub]",
+    )
+
+    /** Nested as `elixir_aliases:concat([:bar, :Sub])` names it, `:"Elixir.bar.Sub"`. */
+    fun testUseOfAModuleUnderAnAtomNamedModuleKeysItNested() = assertKeys(
+        "defmodule :bar do\n  use __MODULE__.Sub\nend\n",
+        "MODULE :bar [elixir.all.name::bar, elixir.modular.name::bar]",
+        "- use [elixir.injector.target::Elixir.bar.Sub]",
+    )
+
+    /** A member under a bare `__MODULE__` is not read. */
+    fun testUseOfModulesUnderTheModuleHasNoStub() = assertKeys(
+        "defmodule Outer do\n  use __MODULE__.{A, B}\nend\n",
+        "MODULE Outer [elixir.all.name:Outer, elixir.modular.name:Outer]",
+    )
+
+    fun testUseOfTheModuleInAQuoteHasNoStub() = assertKeys(
+        "defmodule U do\n  defmacro __using__(_) do\n    quote do\n      use __MODULE__\n    end\n  end\nend\n",
+        "MODULE U [elixir.all.name:U, elixir.modular.name:U]",
+        "PUBLIC_MACRO __using__ [elixir.all.name:__using__]",
+    )
+
+    /** It names `U`, the quote's own module, whose quotes `U`'s own injectors already reach. */
+    fun testBeforeCompileOfAnUnquotedModuleInAQuoteKeysNoTarget() = assertKeys(
+        "defmodule U do\n  defmacro __using__(_) do\n    quote do\n      @before_compile unquote(__MODULE__)\n" +
+            "    end\n  end\nend\n",
+        "MODULE U [elixir.all.name:U, elixir.modular.name:U]",
+        "PUBLIC_MACRO __using__ [elixir.all.name:__using__]",
+        "MODULE_ATTRIBUTE @before_compile [elixir.all.name:@before_compile, " +
+            "elixir.quote.module_attribute.name:@before_compile]",
+    )
+
+    fun testUseOfAnUnquotedModuleHasNoStub() = assertKeys(
+        "defmodule W do\n  defmacro __using__(_) do\n    m = U\n\n    quote do\n      use unquote(m)\n    end\n  end\nend\n",
+        "MODULE W [elixir.all.name:W, elixir.modular.name:W]",
+        "PUBLIC_MACRO __using__ [elixir.all.name:__using__]",
+    )
+
+    fun testPutAttributeOfBeforeCompileHasNoStub() = assertKeys(
+        "defmodule M do\n  Module.put_attribute(__MODULE__, :before_compile, Foo)\nend\n",
+        "MODULE M [elixir.all.name:M, elixir.modular.name:M]",
+    )
+
+    fun testUseOfMultipleAliasesKeysEach() =
+        assertKeys("use P.{B, C}\n", "- use [elixir.injector.target:P.B, elixir.injector.target:P.C]")
+
+    /** Elixir quotes `(P.{B, C})` as `P.{B, C}`. */
+    fun testUseOfParenthesizedMultipleAliasesKeysEach() =
+        assertKeys("use (P.{B, C})\n", "- use [elixir.injector.target:P.B, elixir.injector.target:P.C]")
+
+    fun testUseOfMultipleAliasesWithATrailingCommaKeysEach() =
+        assertKeys("use P.{B, }\n", "- use [elixir.injector.target:P.B]")
+
+    fun testUseOfMultipleAliasesWithACommentKeysEachWithoutTheComment() = assertKeys(
+        "use P.{B, # c\n  C}\n",
+        "- use [elixir.injector.target:P.B, elixir.injector.target:P.C]",
+    )
+
+    /** The index reads a stub back from disk, so the targets must survive the round trip. */
+    fun testInjectorTargetsAreReadBack() {
+        val built = File.INSTANCE.builder.buildStubTree(
+            myFixture.configureByText("stored.ex", "use P.{B, C}\n$BEFORE_COMPILE_IN_A_QUOTE"),
+        )
+        val targets = { root: StubElement<*> -> stubbics(root).map { "${it.name} ${it.injectorTargets.sorted()}" } }
+
+        assertEquals(
+            listOf("use [P.B, P.C]", "U []", "__using__ []", "@before_compile [Foo]"),
+            targets(built),
+        )
+        assertEquals(targets(built), targets(serializedAndBack(built) as StubElement<*>))
+    }
+
     private fun assertCanonicalNames(source: String, vararg expected: String) {
         val file = myFixture.configureByText("canonical.ex", source)
 
@@ -1046,6 +1184,14 @@ class StoredStubTest : PlatformTestCase() {
                 "    quote do\n" +
                 "      defmodule unquote(__MODULE__.Sub) do\n" +
                 "      end\n" +
+                "    end\n" +
+                "  end\n" +
+                "end\n"
+        const val BEFORE_COMPILE_IN_A_QUOTE =
+            "defmodule U do\n" +
+                "  defmacro __using__(_) do\n" +
+                "    quote do\n" +
+                "      @before_compile Foo\n" +
                 "    end\n" +
                 "  end\n" +
                 "end\n"

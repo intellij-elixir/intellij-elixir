@@ -27,7 +27,8 @@ public class MatchedQualifiedParenthesesCall extends Stub<ElixirMatchedQualified
             boolean hasDoBlockOrKeyword,
             @NotNull String name,
             @NotNull Set<String> canonicalNameSet,
-            @Nullable String implementedProtocolName
+            @Nullable String implementedProtocolName,
+            @NotNull Set<String> injectorTargets
     ) {
         super(
                 parent,
@@ -38,7 +39,8 @@ public class MatchedQualifiedParenthesesCall extends Stub<ElixirMatchedQualified
                 hasDoBlockOrKeyword,
                 name,
                 canonicalNameSet,
-                implementedProtocolName
+                implementedProtocolName,
+                injectorTargets
         );
     }
 }

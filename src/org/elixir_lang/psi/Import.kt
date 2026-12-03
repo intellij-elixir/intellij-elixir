@@ -42,6 +42,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function.IMPORT
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
@@ -414,11 +415,14 @@ object Import {
         }
     }
 
+    @JvmStatic
+    fun `is`(call: Call): Boolean = `is`(SyntacticCall.of(call))
+
     /**
      * Whether `call` is an `import Module` or `import Module, opts` call
      */
     @JvmStatic
-    fun `is`(call: Call): Boolean = call.isCalling(KERNEL, IMPORT) && call.resolvedFinalArity() in 1..2
+    fun `is`(call: SyntacticCall): Boolean = call.isCalling(KERNEL, IMPORT) && call.resolvedFinalArity() in 1..2
 
     @JvmStatic
     @RequiresReadLock

@@ -27,7 +27,8 @@ public class MatchedDotCall extends Stub<ElixirMatchedDotCall> {
             boolean hasDoBlockOrKeyword,
             @NotNull String name,
             @NotNull Set<String> canonicalNameSet,
-            @Nullable String implementedProtocolName
+            @Nullable String implementedProtocolName,
+            @NotNull Set<String> injectorTargets
     ) {
         super(
                 parent,
@@ -38,7 +39,8 @@ public class MatchedDotCall extends Stub<ElixirMatchedDotCall> {
                 hasDoBlockOrKeyword,
                 name,
                 canonicalNameSet,
-                implementedProtocolName
+                implementedProtocolName,
+                injectorTargets
         );
     }
 }

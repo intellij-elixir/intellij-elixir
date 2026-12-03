@@ -11,6 +11,7 @@ import org.elixir_lang.psi.stub.type.call.Stub;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
+import java.util.Set;
 
 public class UnmatchedUnqualifiedParenthesesCall extends Stub<org.elixir_lang.psi.stub.UnmatchedUnqualifiedParenthesesCall, ElixirUnmatchedUnqualifiedParenthesesCall> {
     /*
@@ -33,6 +34,8 @@ public class UnmatchedUnqualifiedParenthesesCall extends Stub<org.elixir_lang.ps
     @Override
     public org.elixir_lang.psi.stub.UnmatchedUnqualifiedParenthesesCall createStub(
             @NotNull SyntacticCall call,
+            boolean nameable,
+            @NotNull Set<String> injectorTargets,
             StubElement parentStub
     ) {
         return new org.elixir_lang.psi.stub.UnmatchedUnqualifiedParenthesesCall(
@@ -43,8 +46,9 @@ public class UnmatchedUnqualifiedParenthesesCall extends Stub<org.elixir_lang.ps
                 call.resolvedFinalArity(),
                 call.hasDoBlockOrKeyword(),
                 StringUtil.notNullize(call.name(), "?"),
-                call.canonicalNameSet(),
-                call.implementedProtocolName()
+                canonicalNameSet(call, nameable),
+                call.implementedProtocolName(),
+                injectorTargets
         );
     }
 

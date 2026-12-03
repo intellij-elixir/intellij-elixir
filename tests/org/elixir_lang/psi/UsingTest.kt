@@ -4,6 +4,8 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.expander.psiLetGo
+import org.elixir_lang.expander.quoteInjectorFileNames
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
@@ -50,6 +52,15 @@ class UsingTest : PlatformTestCase() {
             .toSet()
 
         assertEquals(setOf(NameArityInterval("injected_by_view", ArityInterval(0, 0))), nameArityIntervalSet)
+    }
+
+    /** The using file is found through its stored stub, with no PSI of it held when the index is read. */
+    fun testTheUsingFileIsFoundFromItsStub() {
+        val using = myFixture.addFileToProject("cyclic_use.ex", "defmodule CyclicClient do\n  use CyclicWeb\nend\n")
+            .virtualFile
+        assertTrue("cyclic_use.ex has no PSI", psiLetGo(project, using))
+
+        assertEquals(listOf("cyclic_use.ex"), quoteInjectorFileNames(project, "CyclicWeb"))
     }
 
     /*
