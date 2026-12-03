@@ -3,7 +3,6 @@ package org.elixir_lang.expander
 import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangObject
-import com.ericsson.otp.erlang.OtpErlangString
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.TextRange
@@ -19,12 +18,12 @@ import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.AbstractCodeCo
 import org.elixir_lang.expander.DefinitionTable.Entry
 import org.elixir_lang.expander.DefinitionTable.Kind
 import org.elixir_lang.expander.erl.ErlClauses
+import org.elixir_lang.expander.interpreter.cells
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Modular
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.toOtpErlangList
 
 /**
  * A module read from its `.beam`'s debug info, as [ExpansionResult] is one compiled from source: what it defines, its
@@ -188,8 +187,8 @@ private fun dbgiHead(key: MacroNameArity, clause: OtpErlangTuple): ElixirAst? =
  */
 private fun fnClause(clause: OtpErlangTuple): ElixirAst? {
     val (meta, arguments, guards, body) = clause.elements()
-    val guardList = elementsOf(guards) ?: return null
-    val argumentList = elementsOf(arguments) ?: return null
+    val guardList = cells(guards)?.first ?: return null
+    val argumentList = cells(arguments)?.first ?: return null
     val head = fnHead(argumentList, guardList)
 
     return ElixirAst.fromOtp(
@@ -201,13 +200,6 @@ private fun fnClause(clause: OtpErlangTuple): ElixirAst? {
 /** An `fn` clause's head: [args], then [guards] nested as `when`, right to left. */
 internal fun fnHead(args: List<OtpErlangObject>, guards: List<OtpErlangObject>): List<OtpErlangObject> =
     if (guards.isEmpty()) args else listOf(whenOf(args + guards.reduceRight { guard, nested -> whenOf(listOf(guard, nested)) }))
-
-/** The elements of the list [term], which a list of bytes decodes to an [OtpErlangString] as. */
-private fun elementsOf(term: OtpErlangObject): List<OtpErlangObject>? =
-    when (term) {
-        is OtpErlangList, is OtpErlangString -> term.toOtpErlangList().elements().toList()
-        else -> null
-    }
 
 private fun whenOf(arguments: List<OtpErlangObject>): OtpErlangTuple =
     OtpErlangTuple(arrayOf(WHEN, OtpErlangList(), OtpErlangList(arguments.toTypedArray())))
