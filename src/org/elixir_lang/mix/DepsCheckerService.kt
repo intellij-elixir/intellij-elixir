@@ -188,16 +188,18 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
     }
 
     fun scheduleInitialCheck() {
-        cs.launch { runCheck("startup") }
+        launchCheck("startup")
     }
 
     /** Checks every root at once, whatever was pending or cached. */
-    internal fun checkAllRoots(reason: String): Job = cs.launch { runCheck(reason, full = true) }
+    internal fun checkAllRoots(reason: String): Job = launchCheck(reason, full = true)
 
     // skips the debounce to run the check immediately, i.e. the user requested the check, so don't wait.
     fun scheduleCheckNow(reason: String) {
-        cs.launch { runCheck(reason) }
+        launchCheck(reason)
     }
+
+    private fun launchCheck(reason: String, full: Boolean = false): Job = cs.launch { runCheck(reason, full) }
 
     private fun requestDebouncedCheck(reason: String, cachedOnlyWhenNoPending: Boolean = false) {
         if (cachedOnlyWhenNoPending) {
