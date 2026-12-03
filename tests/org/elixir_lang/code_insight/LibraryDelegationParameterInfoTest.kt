@@ -1,9 +1,9 @@
 package org.elixir_lang.code_insight
 
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /**
@@ -27,7 +27,7 @@ class LibraryDelegationParameterInfoTest : PlatformTestCase() {
             """.trimIndent()
         )
 
-        val virtualRoot = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(root)!!
+        val virtualRoot = writtenFolder(root)
 
         BeamLibraryFixture.addLibrary(project, myFixture.module, "delegation-$name", listOf(virtualRoot), listOf(virtualRoot))
         myFixture.configureByText(

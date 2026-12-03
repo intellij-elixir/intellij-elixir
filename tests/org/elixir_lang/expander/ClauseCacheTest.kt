@@ -3,7 +3,6 @@ package org.elixir_lang.expander
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiFile
@@ -14,6 +13,7 @@ import org.elixir_lang.NameArity
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.lowering.LoweringCounters
@@ -349,7 +349,7 @@ class ClauseCacheTest : PlatformTestCase() {
         val directory = FileUtil.createTempDirectory("clause_cache_ebin", null, true)
         beam.copyTo(File(directory, beam.name))
         VfsRootAccess.allowRootAccess(testRootDisposable, directory.path)
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
+        val root = writtenFolder(directory)
         BeamLibraryFixture.addLibrary(project, module, "clause_cache_ebin", listOf(root), emptyList())
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 

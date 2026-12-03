@@ -25,6 +25,7 @@ import org.elixir_lang.elixir_surface.LegManifest
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.logs.expectErrors
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -88,7 +89,7 @@ class SdkInputsHeavyTest : HeavyTestCase() {
         assertEquals(SdkInputs.Answer.KernelMissing(sdk), read { inputs.inputsFor(file) })
 
         File(home, "lib/elixir/ebin/Elixir.Kernel.beam").writeBytes(KERNEL)
-        VfsUtil.markDirtyAndRefresh(false, true, true, ebin(home))
+        writtenFolder(File(home, "lib/elixir/ebin"))
 
         assertEquals(SdkInputs.Answer.Ready(sdk, ProjectModules.Inputs(level(sdk), kernel(KERNEL), OS.CURRENT)), read { inputs.inputsFor(file) })
     }
@@ -313,8 +314,7 @@ class SdkInputsHeavyTest : HeavyTestCase() {
     private fun waitForVersions(home: String) =
         SdkFixtures.waitUntil("the store reads $home", 30_000) { SdkVersionsStore.getInstance().elixirVersions(home) != null }
 
-    private fun ebin(home: String): VirtualFile =
-        LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(home, "lib/elixir/ebin"))!!
+    private fun ebin(home: String): VirtualFile = writtenFolder(File(home, "lib/elixir/ebin"))
 
     private fun file(module: Module, name: String): PsiFile = psi(root(module, name, "lib/$name.ex"), "lib/$name.ex")
 

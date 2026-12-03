@@ -1,11 +1,11 @@
 package org.elixir_lang.expander
 
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /** A Mix project on disk under the leg's SDK, with a dependency's `.beam` attached as Mix sync attaches it. */
@@ -17,7 +17,7 @@ abstract class MixProjectHeavyTestCase : LegSdkHeavyTestCase() {
         val ebins = listOf("dev", "test").map { env ->
             val beam = File(root.path, "_build/$env/lib/d/ebin/$name")
             FileUtil.writeToFile(beam, bytes)
-            LocalFileSystem.getInstance().refreshAndFindFileByIoFile(beam.parentFile)!!
+            writtenFolder(beam.parentFile)
         }
         PsiTestUtil.addExcludedRoot(module, root.findChild("_build")!!)
         BeamLibraryFixture.addLibrary(project, module, "d", ebins)

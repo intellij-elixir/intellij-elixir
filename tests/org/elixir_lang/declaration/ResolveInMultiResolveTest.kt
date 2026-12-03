@@ -8,12 +8,12 @@ import com.intellij.openapi.roots.libraries.Library
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.model.psi.PsiSymbolReferenceService
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.PsiReference
 import com.intellij.psi.impl.source.resolve.reference.impl.PsiMultiReference
 import com.intellij.psi.util.PsiTreeUtil
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.model.psi.atom.AtomReference
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.reference.CallDefinitionClause
@@ -75,7 +75,7 @@ class ResolveInMultiResolveTest : ExpanderSettingTestCase() {
     fun testACallOfADelegationInADependency() {
         val dependency = FileUtil.createTempDirectory("dependency", null)
         File(dependency, "m.ex").writeText("defmodule M do\n  defdelegate x(a), to: T\nend\n")
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(dependency)!!
+        val root = writtenFolder(dependency)
         val library = WriteAction.computeAndWait<Library, Throwable> {
             LibraryTablesRegistrar.getInstance().getLibraryTable(project).createLibrary("dependency").also { library ->
                 library.modifiableModel.apply {

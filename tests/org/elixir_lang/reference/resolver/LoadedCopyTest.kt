@@ -30,6 +30,7 @@ import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.legKernel
 import org.elixir_lang.expander.legLevel
 import org.elixir_lang.facet.FacetModelFixtures
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import org.elixir_lang.mix.sync.contentRootToken
 import org.elixir_lang.mix.sync.scopedDepLibraryName
@@ -610,6 +611,7 @@ class LoadedCopyTest : PlatformTestCase() {
         (files.asList() + listOf(LIB_ASKER to ASKER, TEST_ASKER to ASKER)).forEach { (path, bytes) ->
             File(top, path).apply { parentFile.mkdirs() }.writeBytes(bytes)
         }
+        writtenFolder(top)
 
         ModuleRootModificationUtil.updateModel(module) { model ->
             model.addContentEntry(file("app")).apply {

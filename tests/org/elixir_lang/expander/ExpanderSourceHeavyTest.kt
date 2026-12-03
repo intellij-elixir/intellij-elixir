@@ -50,6 +50,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.use
 import org.elixir_lang.expander.ExpanderSourceRows.withBeamLibrary
 import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFMODULE_FAST_PATH
 import org.elixir_lang.language_level.ElixirLanguageFeature.FUNCTION_ERRORS_CONTINUE
 import org.elixir_lang.model.psi.function.UseSymbols
@@ -115,7 +116,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         val directory = createTempDir("stale_ebin")
         File(LegManifest.ebin(), "Elixir.Kernel.beam").copyTo(File(directory, "Elixir.Kernel.beam"))
         VfsRootAccess.allowRootAccess(testRootDisposable, directory.path)
-        BeamLibraryFixture.addLibrary(project, module, "stale", listOf(LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!))
+        BeamLibraryFixture.addLibrary(project, module, "stale", listOf(writtenFolder(directory)))
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         assertEquals(before, candidates(file, call, call))

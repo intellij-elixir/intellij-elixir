@@ -33,6 +33,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.modulars
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.mix.sync.contentRootToken
@@ -393,7 +394,7 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
         val askerDirectory = FileUtil.createTempDirectory("asker", null)
         val asker = File(askerDirectory, "lib").apply { mkdirs() }
         File(asker, "caller.ex").writeText("defmodule Caller do\n  def single(s), do: Phoenix.Component.connected?(s)\nend\n")
-        val askerRoot = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(askerDirectory)!!
+        val askerRoot = writtenFolder(askerDirectory)
         val askerModule = PsiTestUtil.addModule(project, ModuleTypeManager.getInstance().defaultModuleType, "asker", askerRoot)
         ModuleRootModificationUtil.addDependency(askerModule, module)
         ModuleRootModificationUtil.setModuleSdk(askerModule, ModuleRootManager.getInstance(module).sdk)

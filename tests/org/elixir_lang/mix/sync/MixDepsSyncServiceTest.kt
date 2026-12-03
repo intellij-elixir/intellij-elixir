@@ -22,6 +22,7 @@ import com.intellij.testFramework.TestDataProvider
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import kotlinx.coroutines.withTimeoutOrNull
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import org.elixir_lang.mix.library.Kind as MixLibraryKind
 import java.io.File
@@ -1955,7 +1956,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         // Outside the fixture, whose own directory is a content root.
         val externalDir = File(FileUtil.createTempDirectory("external", null, true), "kept_external_lib")
         File(externalDir, "lib").mkdirs()
-        val externalLib = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(externalDir)!!
+        val externalLib = writtenFolder(externalDir)
         VfsRootAccess.allowRootAccess(myFixture.testRootDisposable, externalLib.path)
         val myApp = myFixture.tempDirFixture.findOrCreateDir("path_dep_app")
         myFixture.tempDirFixture.createFile(
@@ -2013,7 +2014,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
             end
             """.trimIndent(),
         )
-        val externalDir = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(external)!!
+        val externalDir = writtenFolder(external)
         VfsRootAccess.allowRootAccess(myFixture.testRootDisposable, externalDir.path)
         val myApp = myFixture.tempDirFixture.findOrCreateDir("transitive_app")
         // Where the path would point were it read against the project instead of the dep that declares it.

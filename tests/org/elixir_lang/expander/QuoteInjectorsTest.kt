@@ -3,9 +3,9 @@ package org.elixir_lang.expander
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /** The files whose expansion may put a module's quote into a module: those that inject it, and theirs through a quote. */
@@ -148,7 +148,7 @@ class QuoteInjectorsTest : PlatformTestCase() {
     fun testALibrarysQuoteIsInjectedFromTheProject() {
         val dependency = FileUtil.createTempDirectory("dependency", null)
         File(dependency, "u.ex").writeText(using("Lib.U", "def run_local, do: x(1)"))
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(dependency)!!
+        val root = writtenFolder(dependency)
         BeamLibraryFixture.addLibrary(
             project,
             myFixture.module,
