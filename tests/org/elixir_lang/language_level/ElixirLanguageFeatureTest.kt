@@ -330,6 +330,11 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             UNICODE_15_1_TABLES to ("1.15.8" to "1.16.0-rc.0"),
             UNICODE_16_0_TABLES to ("1.17.3" to "1.18.0-rc.0"),
             UNICODE_17_0_TABLES to ("1.19.0-rc.0" to "1.19.0-rc.1"),
+            ELIXIR_ROOT_BOOT to ("1.14.5" to "1.15.0-rc.0"),
+            IEX_STARTED_BY_START_IEX_EVAL to ("1.15.0-rc.0" to "1.15.0-rc.1"),
+            CLI_STARTED_BY_MODE to ("1.15.0" to "1.15.1"),
+            IEX_STARTED_AS_USER_ALONE to ("1.16.3" to "1.17.0-rc.0"),
+            ANSI_ENABLED_AFTER_START to ("1.14.5" to "1.15.0-rc.0"),
         )
 
         assertEquals(entries.filter { it.sinceElixir != null }.toSet(), boundaries.keys)
@@ -371,6 +376,10 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             PROTOCOL_TYPE_UNLESS to ("1.17.3" to "1.18.0-rc.0"),
             PID_IN_FUNCTION_RAISES_MATCH_ERROR to ("1.16.3" to "1.17.0-rc.0"),
             INVALID_TUPLE_CLAUSE to ("1.12.3" to "1.13.0-rc.0"),
+            IEX_STARTED_BY_START_IEX_EVAL to ("1.15.0" to "1.15.1"),
+            CLI_STARTED_BY_MODE to ("1.16.3" to "1.17.0-rc.0"),
+            ANSI_ENABLED_AFTER_START to ("1.16.3" to "1.17.0-rc.0"),
+            ANSI_ENABLED_FLAG to ("1.18.4" to "1.19.0-rc.0"),
         )
 
         assertEquals(entries.filter { it.removedInElixir != null }.toSet(), removals.keys)
