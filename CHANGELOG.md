@@ -1153,6 +1153,8 @@
 
 ### Build / CI
 
+- [#4954](https://github.com/intellij-elixir/intellij-elixir/pull/4954) [@sh41](https://github.com/sh41)
+  - **The nightly test matrix and UI suite on `main` run only when its code has changed.** Fixes [#4943](https://github.com/intellij-elixir/intellij-elixir/issues/4943).
 - [#4927](https://github.com/intellij-elixir/intellij-elixir/pull/4927) [@sh41](https://github.com/sh41)
   - **A committed file records, for each Markdown construct in `@doc`, `@moduledoc`, `@typedoc` and `deprecated:` documentation, whether its tree, code lines, folds and editing keys agree with the same Markdown in a `.md` file.** Refs [#4913](https://github.com/intellij-elixir/intellij-elixir/issues/4913).
 - [#4902](https://github.com/intellij-elixir/intellij-elixir/pull/4902) [@sh41](https://github.com/sh41)
