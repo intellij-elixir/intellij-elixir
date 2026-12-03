@@ -8,4 +8,10 @@ abstract class ExpanderSettingBeamLibraryTestCase : BeamLibraryTestCase() {
         super.setUp()
         disableExpander(testRootDisposable)
     }
+
+    /** [test], run with the expander on and the leg's SDK as the module's. */
+    protected fun withTheExpanderOn(test: () -> Unit) {
+        enableExpander(module, testRootDisposable)
+        test()
+    }
 }

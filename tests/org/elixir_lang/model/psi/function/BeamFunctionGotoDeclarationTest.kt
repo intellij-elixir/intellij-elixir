@@ -10,7 +10,6 @@ import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
-import org.elixir_lang.declaration.enableExpander
 import java.io.File
 
 /**
@@ -131,8 +130,7 @@ class BeamFunctionGotoDeclarationTest : ExpanderSettingBeamLibraryTestCase() {
         assertGoToDeclarationThroughALibrarysSourceDelegationLandsOnEveryTargetClause()
     }
 
-    fun testGoToDeclarationThroughALibrarysSourceDelegationLandsOnEveryTargetClauseWithTheExpanderOn() {
-        enableExpander(module, testRootDisposable)
+    fun testGoToDeclarationThroughALibrarysSourceDelegationLandsOnEveryTargetClauseWithTheExpanderOn() = withTheExpanderOn {
         assertGoToDeclarationThroughALibrarysSourceDelegationLandsOnEveryTargetClause()
     }
 

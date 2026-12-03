@@ -17,7 +17,6 @@ import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
-import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
@@ -112,9 +111,7 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     fun testImplementationGutterOfARequireAsAliasLeadsToTheCompiledProtocolWithTheSettingOff() =
         assertEquals(listOf("Count"), protocolsOfARequireAsAlias())
 
-    fun testImplementationGutterOfARequireAsAliasLeadsToTheCompiledProtocolWithTheSettingOn() {
-        enableExpander(module, testRootDisposable)
-
+    fun testImplementationGutterOfARequireAsAliasLeadsToTheCompiledProtocolWithTheSettingOn() = withTheExpanderOn {
         assertEquals(listOf("Count"), protocolsOfARequireAsAlias())
     }
 
@@ -122,9 +119,7 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     fun testGotoDeclarationOnARequireAsNameOfACompiledModuleWithTheSettingOff() =
         assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(CALL_THROUGH_C))
 
-    fun testGotoDeclarationOnARequireAsNameOfACompiledModuleWithTheSettingOn() {
-        enableExpander(module, testRootDisposable)
-
+    fun testGotoDeclarationOnARequireAsNameOfACompiledModuleWithTheSettingOn() = withTheExpanderOn {
         assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(CALL_THROUGH_C))
     }
 
@@ -153,9 +148,7 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     fun testGotoDeclarationOnForNamingARequireAsNameOfACompiledModuleWithTheSettingOff() =
         assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(FOR_C))
 
-    fun testGotoDeclarationOnForNamingARequireAsNameOfACompiledModuleWithTheSettingOn() {
-        enableExpander(module, testRootDisposable)
-
+    fun testGotoDeclarationOnForNamingARequireAsNameOfACompiledModuleWithTheSettingOn() = withTheExpanderOn {
         assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(FOR_C))
     }
 
@@ -163,16 +156,12 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     fun testGotoDeclarationOnAModuleInSourceAndCompiledLeavesTheBeamUndecompiledWithTheSettingOff() =
         assertGotoDeclarationLeavesTheBeamUndecompiled()
 
-    fun testGotoDeclarationOnAModuleInSourceAndCompiledLeavesTheBeamUndecompiledWithTheSettingOn() {
-        enableExpander(module, testRootDisposable)
-
+    fun testGotoDeclarationOnAModuleInSourceAndCompiledLeavesTheBeamUndecompiledWithTheSettingOn() = withTheExpanderOn {
         assertGotoDeclarationLeavesTheBeamUndecompiled()
     }
 
     /** With "Run the expander" on, `alias Count, as: C; defimpl C` implements the compiled `Count`. */
-    fun testGotoImplementationFromACompiledProtocolFindsAnImplementationOfItsAsAlias() {
-        enableExpander(module, testRootDisposable)
-
+    fun testGotoImplementationFromACompiledProtocolFindsAnImplementationOfItsAsAlias() = withTheExpanderOn {
         assertEquals(listOf("count_alias.ex:4"), implementationsOfCount())
     }
 
@@ -184,9 +173,8 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     }
 
     /** With `Count` in source as well as compiled, Go To Implementation from it still finds the `defimpl` of its as-alias. */
-    fun testGotoImplementationFromAProtocolCompiledAndInSourceFindsAnImplementationOfItsAsAlias() {
-        enableExpander(module, testRootDisposable)
-        myFixture.addFileToProject("count.ex", "defprotocol Count do\n  def count(x)\nend\n")
+    fun testGotoImplementationFromAProtocolCompiledAndInSourceFindsAnImplementationOfItsAsAlias() = withTheExpanderOn {
+        myFixture.addFileToProject("count.ex", COUNT_PROTOCOL)
 
         assertEquals(listOf("count_alias.ex:4"), implementationsOfCount())
     }

@@ -1,9 +1,7 @@
 package org.elixir_lang.documentation
 
 import com.intellij.testFramework.PlatformTestUtil
-import org.elixir_lang.beam.BeamLibraryTestCase
-import org.elixir_lang.declaration.disableExpander
-import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import java.io.File
 
 /**
@@ -15,18 +13,8 @@ import java.io.File
  * With Run the expander off a module that calls `use` shows its `@impl` and underscore functions with no line, as the
  * walk can't tell what a `use` leaves them: `Code.fetch_docs` on 1.20.4 hides them, and showing less is not wrong.
  */
-class HiddenFunctionQuickDocumentationTest : BeamLibraryTestCase() {
+class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/beam/every_arity"
-
-    override fun setUp() {
-        super.setUp()
-        disableExpander(testRootDisposable)
-    }
-
-    private fun withTheExpanderOn(test: () -> Unit) {
-        enableExpander(module, testRootDisposable)
-        test()
-    }
 
     // `@doc false`
 
