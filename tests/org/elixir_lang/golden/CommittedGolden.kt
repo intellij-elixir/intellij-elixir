@@ -94,7 +94,8 @@ object CommittedGolden {
     /** [text]'s rows, without their newlines. */
     fun rowsOf(text: String): List<String> = text.removeSuffix("\n").split('\n')
 
-    private fun committed(path: String): String = StringUtil.convertLineSeparators(File(path).readText())
+    /** The golden at [path]'s text, its line separators as `\n`. */
+    fun committed(path: String): String = StringUtil.convertLineSeparators(File(path).readText())
 
     /** The offset in [text] where its 0-based row [row] starts, or its end when it has fewer rows. */
     private fun rowOffset(text: String, row: Int): Int =
