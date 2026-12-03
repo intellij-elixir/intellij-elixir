@@ -18,6 +18,14 @@ class ElixirLanguageLevel private constructor(val elixir: SemVer, val otp: Relea
 
     override fun toString(): String = "Elixir $elixirVersion" + (otp?.let { " on $it" } ?: "")
 
+    /** Both versions as one value, `1.18.4|27.3.4`, or `1.18.4` when the OTP version is unknown. */
+    fun encode(): String {
+        check(ELIXIR.matches(elixirVersion)) { "not an Elixir version: $elixirVersion" }
+        val otpVersion = otp?.otpVersion?.let { if (OTP.matches(it)) it else Release.LEADING_PARTS.find(it)?.value }
+
+        return if (otpVersion == null) elixirVersion else "$elixirVersion$DELIMITER$otpVersion"
+    }
+
     companion object {
         /**
          * The language level to assume when the Elixir version behind an element cannot be determined - no module, no
@@ -35,6 +43,11 @@ class ElixirLanguageLevel private constructor(val elixir: SemVer, val otp: Relea
          * pre-release, which `SemVer` would take it for and sort `1.20.4-otp-29` before `1.20.4`.
          */
         private val VERSION = Regex("""([0-9]+)[.]([0-9]+)(?:[.]([0-9]+))?(?:-(?!otp-)([0-9A-Za-z.]+))?""")
+
+        /** Neither half's form in an [encode]d value can hold the delimiter. */
+        private const val DELIMITER = '|'
+        private val ELIXIR = Regex("""[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.]+)?""")
+        private val OTP = Regex("""[0-9]+([.][0-9]+)*(-rc[0-9]+)?""")
 
         /** The language level for an Elixir version, or [FALLBACK] when [elixirVersion] carries none. */
         @JvmStatic
@@ -57,6 +70,16 @@ class ElixirLanguageLevel private constructor(val elixir: SemVer, val otp: Relea
             val elixir = SemVer.parseFromText(text) ?: return null
 
             return ElixirLanguageLevel(elixir, otpVersion?.let { Release.parse(it) ?: Release.of(it) })
+        }
+
+        /** The language level [encode] wrote as [value], or `null` when [value] is not in that form. */
+        fun decode(value: String?): ElixirLanguageLevel? {
+            val parts = value?.split(DELIMITER) ?: return null
+            if (parts.size > 2 || !ELIXIR.matches(parts[0])) return null
+            val otp = parts.getOrNull(1)
+            if (otp != null && !OTP.matches(otp)) return null
+
+            return parse(parts[0], otp)
         }
     }
 }
