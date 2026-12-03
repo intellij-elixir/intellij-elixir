@@ -14,6 +14,7 @@ import org.elixir_lang.lowering.SnippetDifferential;
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil;
 import org.elixir_lang.language_level.ElixirLanguageLevel;
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver;
+import org.elixir_lang.language_level.ReleasesKt;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
@@ -96,8 +97,7 @@ public abstract class ParsingTestCase extends com.intellij.testFramework.Parsing
     protected void assertParsedAndQuotedCorrectlyBefore(ElixirLanguageLevel languageLevel, boolean checkResult) {
         doTest(checkResult);
 
-        if (ElixirLanguageLevelResolver.languageLevelFor(myFile).getElixir()
-                .compareTo(languageLevel.getElixir()) >= 0) {
+        if (isFileElixirFrom(languageLevel)) {
             assertQuotedAroundError();
         } else {
             assertWithoutLocalError();
@@ -113,7 +113,7 @@ public abstract class ParsingTestCase extends com.intellij.testFramework.Parsing
     protected void assertParsedAndQuotedCorrectlyFrom(ElixirLanguageLevel languageLevel, boolean checkResult) {
         doTest(checkResult);
 
-        if (ElixirLanguageLevelResolver.languageLevelFor(myFile).getElixir().compareTo(languageLevel.getElixir()) < 0) {
+        if (!isFileElixirFrom(languageLevel)) {
             assertQuotedAroundError();
         } else {
             assertWithoutLocalError();
@@ -131,7 +131,7 @@ public abstract class ParsingTestCase extends com.intellij.testFramework.Parsing
     ) throws IOException {
         doTest(false);
 
-        if (ElixirLanguageLevelResolver.languageLevelFor(myFile).getElixir().compareTo(languageLevel.getElixir()) < 0) {
+        if (!isFileElixirFrom(languageLevel)) {
             assertWithLocalError();
             Quoter.assertError(myFile);
         } else {
@@ -168,8 +168,7 @@ public abstract class ParsingTestCase extends com.intellij.testFramework.Parsing
     ) {
         doTest(false);
 
-        if (ElixirLanguageLevelResolver.languageLevelFor(myFile).getElixir()
-                .compareTo(languageLevel.getElixir()) >= 0) {
+        if (isFileElixirFrom(languageLevel)) {
             assertQuotedAroundErrorOrRaise(errorLanguageLevel, "Elixir.MatchError");
         } else {
             assertWithoutLocalError();
@@ -177,10 +176,14 @@ public abstract class ParsingTestCase extends com.intellij.testFramework.Parsing
         }
     }
 
+    private boolean isFileElixirFrom(ElixirLanguageLevel languageLevel) {
+        return ReleasesKt.isElixirFrom(ElixirLanguageLevelResolver.languageLevelFor(myFile), languageLevel);
+    }
+
     private void assertQuotedAroundErrorOrRaise(ElixirLanguageLevel languageLevel, String expectedException) {
         assertInstanceOf(ElixirPsiImplUtil.quote(myFile), OtpErlangObject.class);
 
-        if (ElixirLanguageLevelResolver.languageLevelFor(myFile).getElixir().compareTo(languageLevel.getElixir()) < 0) {
+        if (!isFileElixirFrom(languageLevel)) {
             Quoter.assertRaise(myFile, expectedException);
         } else {
             Quoter.assertError(myFile);
