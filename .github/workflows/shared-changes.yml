@@ -46,8 +46,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The head of the last run of the CALLING workflow that concluded successfully for this ref.
-      # Empty when there is none, which the detector reads as "run it".
+      # The head of the last run of the CALLING workflow that concluded successfully for this ref, passing over
+      # scheduled runs that skipped their tests. Empty when there is none, which the detector reads as "run it".
       - name: Find the last successful run
         id: previous
         env:
@@ -73,6 +73,12 @@ jobs:
           fi
           node .github/scripts/code-changed.js
 
+      # last-successful-run.js reads a scheduled run's verdict back from this step's name.
+      - name: 'Code changed: ${{ steps.detect.outputs.code }}'
+        env:
+          REASON: ${{ steps.detect.outputs.reason }}
+        run: echo "$REASON"
+
       # Only the test workflow asks. Qodana's push runs on main are a full analysis that saves the caches
       # pull requests restore, and a pull request's scan covers only its diff, so one cannot stand in for
       # the other.
@@ -86,3 +92,7 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
           PREVIOUS_SHA: ${{ steps.previous.outputs.sha }}
         run: node .github/scripts/merged-head-jobs.js
+
+      - name: Test the workflow scripts
+        if: ${{ github.event_name == 'pull_request' }}
+        run: node --test .github/scripts/*.test.js

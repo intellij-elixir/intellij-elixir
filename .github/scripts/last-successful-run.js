@@ -6,8 +6,19 @@
 // lookup problem costs a matrix run and never skips one.
 
 const { setOutput, warn } = require('./actions.js');
-const { ghJson } = require('./gh.js');
+const { ghJson, runJobs } = require('./gh.js');
 const { isFullRun } = require('./run-events.js');
+
+// The run's job from shared-changes.yml, or undefined when it has none.
+const changesJob = (repo, runId) => runJobs(repo, runId, 'select(.name == "changes / Changes")')[0];
+
+// A scheduled run that skipped its tests concludes successfully over code that may have failed them.
+const skippedTests = (repo, runId) =>
+  changesJob(repo, runId)?.steps.some(step => step.name === 'Code changed: false');
+
+// Telling a skip from a tested run costs a jobs read, and each quiet night adds a skip: the lookup gives up
+// here rather than outgrow its caller's time limit.
+const MAX_SCHEDULED_READS = 20;
 
 let sha = '';
 let runId = '';
@@ -19,16 +30,31 @@ try {
   const currentRunId = process.env.RUN_ID;
   // The workflow this run belongs to, so the lookup follows a rename of the file or of `name:`.
   const workflowId = ghJson(`repos/${repo}/actions/runs/${currentRunId}`).workflow_id;
-  const runs = ghJson(
-    `repos/${repo}/actions/workflows/${workflowId}/runs` +
-    `?branch=${encodeURIComponent(branch)}&status=success&per_page=20`
-  ).workflow_runs || [];
+  // The newest run other than this one that `query` lists and `wanted` takes. Read to the end of the list:
+  // runs that are not wanted can fill a page.
+  const findRun = (query, wanted) => {
+    const perPage = 20;
+    for (let page = 1; ; page++) {
+      const runs = ghJson(
+        `repos/${repo}/actions/workflows/${workflowId}/runs` +
+        `?branch=${encodeURIComponent(branch)}&${query}&per_page=${perPage}&page=${page}`
+      ).workflow_runs || [];
+      const found = runs.find(r => String(r.id) !== String(currentRunId) && wanted(r));
+      if (found || runs.length < perPage) return found;
+    }
+  };
   // A branch filter also matches a fork pull request opened from a branch of the same name, and that run
   // tested only the subset: a run that tests everything takes a previous run that did too.
   const wantFullRun = isFullRun(process.env.EVENT_NAME);
-  // Newest first; skip this run.
-  const previous = runs.find(r =>
-    String(r.id) !== String(currentRunId) && (!wantFullRun || isFullRun(r.event)));
+  let scheduledReads = 0;
+  const previous = findRun('status=success', r => {
+    if (wantFullRun && !isFullRun(r.event)) return false;
+    if (r.event !== 'schedule') return true;
+    if (++scheduledReads > MAX_SCHEDULED_READS) {
+      throw new Error(`the newest ${MAX_SCHEDULED_READS} scheduled runs read all skipped their tests`);
+    }
+    return !skippedTests(repo, r.id);
+  });
   if (previous) {
     sha = previous.head_sha;
     runId = String(previous.id);
