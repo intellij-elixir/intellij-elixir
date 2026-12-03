@@ -1,5 +1,6 @@
 package org.elixir_lang.trust
 
+import com.intellij.codeInspection.GlobalInspectionContext
 import com.intellij.execution.ExecutionException
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
@@ -7,6 +8,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.externalSystem.model.ProjectSystemId
 import com.intellij.openapi.externalSystem.service.project.trusted.ExternalSystemTrustedProjectDialog
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Key
 import kotlinx.coroutines.CoroutineScope
 import org.elixir_lang.jps.shared.BuildTrust
 
@@ -63,6 +65,15 @@ object ProjectProcesses {
         // Recorded once the answer returns: declining a project whose trust was unset untrusts it, which clears it.
         return !declined.value && ask(project).also { declined.value = !it }
     }
+
+    /** Starts an inspection run of [context], so its tools' [askOncePerRun] asks again: a tool calls it as it initializes. */
+    fun newInspectionRun(context: GlobalInspectionContext) = context.putUserData(RUN_ANSWER, lazy { ask(context.project) })
+
+    /** [ask], once for an inspection run of [context]: the first tool in the run to ask asks, and the rest take its answer. */
+    fun askOncePerRun(context: GlobalInspectionContext): Boolean =
+        checkNotNull(context.getUserData(RUN_ANSWER)) { "the inspection run was not started with newInspectionRun" }.value
+
+    private val RUN_ANSWER = Key.create<Lazy<Boolean>>("org.elixir_lang.trust.ProjectProcesses.RUN_ANSWER")
 
     @Service(Service.Level.PROJECT)
     internal class Declined(project: Project, cs: CoroutineScope) {

@@ -98,6 +98,8 @@ internal fun parseFlycheckFinding(line: String): FlycheckFinding? {
 private val LOG = logger<Global>()
 
 internal class Global : GlobalInspectionTool() {
+    override fun initialize(context: GlobalInspectionContext) = ProjectProcesses.newInspectionRun(context)
+
     private data class CredoRunOutcome(
         val findingCount: Int,
         val failureSummary: String? = null,
@@ -152,8 +154,8 @@ internal class Global : GlobalInspectionTool() {
             }
         }
 
-        // On this background thread, holding no lock; a decline runs nothing and reports nothing.
-        if (selectedWorkingDirectories.isNotEmpty() && !ProjectProcesses.ask(project)) return
+        // On this background thread, holding no lock.
+        if (selectedWorkingDirectories.isNotEmpty() && !ProjectProcesses.askOncePerRun(globalContext)) return
 
         for ((module, workingDirectory) in selectedWorkingDirectories) {
             ProgressManager.checkCanceled()
