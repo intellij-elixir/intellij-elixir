@@ -80,12 +80,14 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
      * their own `runAll` block so that this cleanup runs after subclass-specific teardown.
      */
     override fun tearDown() {
+        // `super.tearDown` nulls the fields.
+        val original = originalMixDepsCheckEnabled
         runAll(
             { Notifier.clearMixDepsOutdated(project) },
             { project.service<DepsCheckerService>().resetState() },
             { super.tearDown() },
             // Last, so the shared module's restore and the SDK removals run with the listeners off.
-            { originalMixDepsCheckEnabled?.let { ElixirExperimentalSettings.instance.state.enableMixDepsCheck = it } },
+            { original?.let { ElixirExperimentalSettings.instance.state.enableMixDepsCheck = it } },
         )
     }
 
