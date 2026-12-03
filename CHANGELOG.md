@@ -348,6 +348,8 @@
 
 ### Bug Fixes
 
+- [#4949](https://github.com/intellij-elixir/intellij-elixir/pull/4949) [@sh41](https://github.com/sh41)
+  - **Reading `Mix.Project.config()` at compile time, as mint and sentry do for their version, no longer stops a later `Logger` call or other macro in the same module.** Refs [#4912](https://github.com/intellij-elixir/intellij-elixir/issues/4912).
 - [#4945](https://github.com/intellij-elixir/intellij-elixir/pull/4945) [@sh41](https://github.com/sh41)
   - **IEx run configurations start Elixir 1.15.0-rc.0, and an SDK whose version can't be read gets the newest release's run arguments rather than those of releases before 1.15.** Fixes [#4901](https://github.com/intellij-elixir/intellij-elixir/issues/4901).
 - [#4931](https://github.com/intellij-elixir/intellij-elixir/pull/4931) [@sh41](https://github.com/sh41)

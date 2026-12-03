@@ -3584,12 +3584,12 @@ internal class Natives(private val evaluation: Evaluation) {
     }
 
     /**
-     * `Mix.Project`'s config in a config read, and its paths of that config: what the build machine and the project stack
-     * make them, so not known, a path a binary that may raise. Given a config that is known, Elixir's own clauses run
-     * over it. Outside a read, no row.
+     * `Mix.Project`'s config and its paths in a file with a build target: the build machine and the project stack decide
+     * them, so the config is not known and a path is a binary that may raise. Given a known config, Elixir's own clauses
+     * run over it.
      */
     private fun mixProject(key: String, args: List<OtpErlangObject>): OtpErlangObject? {
-        evaluation.run.config ?: return null
+        evaluation.run.buildTarget ?: return null
         if (args.any { !isUnknown(it) }) return null
 
         return when (key) {

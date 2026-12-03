@@ -2410,6 +2410,87 @@ class ProjectModulesTest : PlatformTestCase() {
         assertEquals("stopped []", defines(d))
     }
 
+    /** mint's `@user_agent "mint/" <> Mix.Project.config()[:version]`, read as a dependency compiles. */
+    fun testADependencysMixProjectConfigLeavesItsCompileDirectoryKnown() {
+        addLegElixir()
+        add("mix.exs", MIX_EXS)
+        add("deps/dep/mix.exs", MIX_EXS)
+        val d = add("deps/dep/lib/d.ex", cwdNamedAfter("D", "  _ = Mix.Project.config()\n"))
+
+        assertEquals("compiled [true/0]", defines(d))
+    }
+
+    /** mint's `@user_agent "mint/" <> Mix.Project.config()[:version]`, read as mint's own project compiles. */
+    fun testAProjectFilesMixProjectConfigLeavesItsCompileDirectoryKnown() {
+        addLegElixir()
+        add("mix.exs", MIX_EXS)
+        val a = add("lib/a.ex", cwdNamedAfter("A", "  _ = Mix.Project.config()\n"))
+
+        assertEquals("compiled [true/0]", defines(a))
+    }
+
+    /** LiveView's `Mix.Project.build_path()` in `ColocatedAssets.target_dir/0`, run as a template compiles. */
+    fun testADependencysBuildPathIsABinaryNotKnown() {
+        addLegElixir()
+        add("mix.exs", MIX_EXS)
+        add("deps/dep/mix.exs", MIX_EXS)
+        val d = add(
+            "deps/dep/lib/d.ex",
+            cwdNamedAfter(
+                "D",
+                "  built = String.to_atom(to_string(is_binary(Mix.Project.build_path())))\n  def unquote(built)(), do: 1\n",
+            ),
+        )
+
+        assertEquals("compiled [true/0]", defines(d))
+    }
+
+    /** LiveView's shape: a dependency's macro calling `Mix.Project.build_path()` as its caller compiles. */
+    fun testADependencysMacroReadingTheBuildPathLeavesItsCallersCompileDirectoryKnown() {
+        addLegElixir()
+        add("mix.exs", MIX_EXS)
+        add("deps/dep/mix.exs", MIX_EXS)
+        add(
+            "deps/dep/lib/m.ex",
+            "defmodule M do\n" +
+                "  defmacro target do\n" +
+                "    name = String.to_atom(to_string(is_binary(Mix.Project.build_path())))\n" +
+                "    quote do: def(unquote(name)(), do: 1)\n" +
+                "  end\n" +
+                "end\n",
+        )
+        val a = add("lib/a.ex", cwdNamedAfter("A", "  require M\n  M.target()\n"))
+
+        assertEquals("compiled [true/0]", defines(a))
+    }
+
+    /**
+     * A path may raise, as `app_path/1` does with no `:app`, and outside a config read that raise is assumed not to
+     * happen. The config itself is only a value not known.
+     */
+    fun testAPathFunctionOutsideAReadIsAssumedAndConfigIsNot() {
+        addLegElixir()
+        add("mix.exs", MIX_EXS)
+        add("deps/dep/mix.exs", MIX_EXS)
+        val config = add("deps/dep/lib/c.ex", "defmodule C do\n  _ = Mix.Project.config()\nend\n")
+        val buildPath = add("deps/dep/lib/p.ex", "defmodule P do\n  _ = Mix.Project.build_path()\nend\n")
+
+        assertEquals(
+            "config/0 false\nbuild_path/0 true",
+            "config/0 ${expansion(holder, config).assumed}\nbuild_path/0 ${expansion(holder, buildPath).assumed}",
+        )
+    }
+
+    /** credo's `app = Mix.Project.config()[:app]`: the config isn't read from the dependency's `mix.exs`. */
+    fun testADependencysMixProjectConfigIsNotKnown() {
+        addLegElixir()
+        add("mix.exs", MIX_EXS)
+        add("deps/dep/mix.exs", "defmodule Dep.MixProject do\n  use Mix.Project\n  def project, do: [app: :dep]\nend\n")
+        val d = add("deps/dep/lib/d.ex", named("D", "inspect(Mix.Project.config()[:app])"))
+
+        assertEquals("stopped []", defines(d))
+    }
+
     /** `__DIR__` is the directory of `__ENV__.file`, as `Path.dirname/1` gives it. */
     fun testTheDirIsTheDirectoryOfTheFile() {
         addLegElixir()
@@ -2594,9 +2675,13 @@ class ProjectModulesTest : PlatformTestCase() {
         assertNull(ProjectModules.runPath(local("/src/a.ex"), OS.Windows, OS.Linux))
     }
 
-    /** `module`, defining the one function [name] gives. */
-    private fun named(module: String, name: String) =
-        "defmodule $module do\n  name = String.to_atom($name)\n  def unquote(name)(), do: 1\nend\n"
+    /** `module`, defining after [before] the one function [name] gives. */
+    private fun named(module: String, name: String, before: String = "") =
+        "defmodule $module do\n$before  name = String.to_atom($name)\n  def unquote(name)(), do: 1\nend\n"
+
+    /** [module], which after [before] defines a function named for whether its working directory is known. */
+    private fun cwdNamedAfter(module: String, before: String) =
+        named(module, "to_string(match?({:ok, _}, :file.get_cwd()))", before)
 
     /** [module], defining a function named for the `parser_options` it compiles with. */
     private fun parserOptionsNamed(module: String) =
