@@ -37,7 +37,6 @@ internal class ElixirSdkStatusWidgetStartupActivity : ProjectActivity, DumbAware
 
     private fun updateWidget(project: Project) {
         LOG.debug("Requesting StatusBarWidgetsManager update for ${project.name}")
-        @Suppress("IncorrectServiceRetrieving")
         val manager = project.getService(StatusBarWidgetsManager::class.java)
         manager?.updateWidget(ElixirSdkStatusWidgetFactory::class.java)
     }
