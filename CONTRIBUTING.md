@@ -488,11 +488,14 @@ testUI/subjects/generate-own.sh ~/subjects    # writes ~/subjects/own, at the de
 
 Each side also writes its timings, the IDE's spans and a flight recording to `build/testUI/recordings/<side>-<time>/`.
 
-CI runs the whole suite every night on `main` (the `UI tests` workflow, 04:37 UTC), on demand, and on a pull request that
-changes `.github/workflows/ui-tests.yml` or `testUI/subjects/generate-own.sh`. A red night on `main` opens an issue titled
-"Nightly UI tests failed", or comments on the open one, naming the run, the commits since the last green run, and each
-failed step and test with the rows it names. A green night closes nothing: close the issue once someone has read it. The
-run's `ui-tests` artifact holds the test results, each side's recordings, the guard's records and the IDE logs.
+CI starts the `UI tests` workflow on `main` at 04:37 UTC, on demand, and on a pull request that changes
+`.github/workflows/ui-tests.yml` or `testUI/subjects/generate-own.sh`. Its `Changes` job decides whether the whole suite
+runs: a nightly compares the code with the code at the last nightly run that got past that job, and a run started by
+hand, or a later push to such a pull request, with the last successful run's. When the `UI tests` job fails on a night
+on `main`, it opens an issue titled "Nightly UI tests failed", or comments on the open one, naming the run, the commits
+since the last green run, and each failed step and test with the rows it names. A green night closes nothing: close the
+issue once someone has read it. The run's `ui-tests` artifact holds the test results, each side's recordings, the
+guard's records and the IDE logs.
 
 `-PtestUiHeadless=false` runs on screen instead, to watch a run. It uses your display and real windows, so leave the
 machine alone while it runs. `-PtestUiTimeoutMinutes=<n>` changes the whole run's timeout, 30 minutes by default.
