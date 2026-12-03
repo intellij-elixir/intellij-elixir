@@ -26,9 +26,9 @@ try {
   // A branch filter also matches a fork pull request opened from a branch of the same name, and that run
   // tested only the subset: a run that tests everything takes a previous run that did too.
   const wantFullRun = isFullRun(process.env.EVENT_NAME);
-  // Newest first; skip this run and anything that has not concluded.
+  // Newest first; skip this run.
   const previous = runs.find(r =>
-    String(r.id) !== String(currentRunId) && r.conclusion === 'success' && (!wantFullRun || isFullRun(r.event)));
+    String(r.id) !== String(currentRunId) && (!wantFullRun || isFullRun(r.event)));
   if (previous) {
     sha = previous.head_sha;
     runId = String(previous.id);
