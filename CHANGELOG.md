@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4968](https://github.com/intellij-elixir/intellij-elixir/pull/4968) [@sh41](https://github.com/sh41)
+  - **In a project you have not trusted, the plugin no longer starts `mix`, `elixir`, `iex` or a tool manager by itself, and asks you to trust the project before a run, debug session, build, `mix format`, Credo, Dialyzer or New Module starts one, while importing with no project open fetches dependencies only into a folder you trust.** Refs [#4934](https://github.com/intellij-elixir/intellij-elixir/issues/4934).
+
 - [#4952](https://github.com/intellij-elixir/intellij-elixir/pull/4952) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, the ExUnit run gutter marks the tests the expander finds a module registers, such as a test a macro writes or one in an `ExUnit.Case` module whose name does not end in `Test`, instead of following call names.** Refs [#4905](https://github.com/intellij-elixir/intellij-elixir/issues/4905).
 
