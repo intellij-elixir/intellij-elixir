@@ -570,9 +570,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
         }
     }
 
-
     private fun codePoints(text: String): String = text.codePoints().toArray().joinToString(" ") { "0x%04X".format(it) }
-
 
     private companion object {
         const val NFC = "Elixir expects unquoted Unicode atoms, variables, and calls to be in NFC form."
@@ -618,7 +616,6 @@ private val ERLANG_STRING_ESCAPES = mapOf(
     '\u000C' to "\\f", '\u001B' to "\\e",
 )
 
-
 private fun tokenType(text: String): IElementType? = ElixirLexer().run {
     start(text)
     tokenType
@@ -635,7 +632,7 @@ private fun erlangBinary(bytes: ByteArray): String {
     return when {
         bytes.isEmpty() -> "<<>>"
         text.all { it in ERLANG_STRING_ESCAPES || it.code in 32..126 || it.code in 160..255 } -> {
-            val escaped = text.map { ERLANG_STRING_ESCAPES[it] ?: it.toString() }.joinToString("")
+            val escaped = buildString { text.forEach { append(ERLANG_STRING_ESCAPES[it] ?: it) } }
 
             if (utf8Text != null && text.any { it.code > 127 }) "<<\"$escaped\"/utf8>>" else "<<\"$escaped\">>"
         }
