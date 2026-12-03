@@ -220,7 +220,18 @@ class ConfigIndexTest : PlatformTestCase() {
             "App(my_app) Unread Unknown `my_app`",
             "App(my_app) Unread Unknown `:application.set_env(:my_app, :k, 1)`",
             "App(my_app) Unread Unknown `:application.unset_env(:my_app, :k)`",
-            "AnyApp Unread Unknown `[{:my_app, [k: 1]}]`"
+            "App(my_app) Unread Unknown `:my_app`"
+        )
+
+    /** `:application.set_env/1,2` and `Application.put_all_env/1,2` take a list of `{app, env}` tuples. */
+    fun testAnEnvWriteOfTuplesIsUnreadForEachApp() =
+        assertConfig(
+            ":application.set_env([{:my_app, [k: 1]}], [persistent: true])\n" +
+                "Application.put_all_env([{:other, [a: 1]}])\n" +
+                ":application.set_env([{app, [k: 1]}])",
+            "App(my_app) Unread Unknown `:my_app`",
+            "App(other) Unread Unknown `:other`",
+            "AnyApp Unread Unknown `[{app, [k: 1]}]`"
         )
 
     fun testAnEnvWriteThroughAnAliasOrAnImportIsUnreadForItsApp() =
@@ -267,15 +278,23 @@ class ConfigIndexTest : PlatformTestCase() {
 
     fun testConfig2OptionsWithAnEntryNotAnAtomKeyAreUnreadBesideTheKeysTheySet() =
         assertConfig(
-            "key = \"greeting\"\nconfig :my_app, [{:retries, 1}, timeout: 2]\nconfig :my_app, [1, size: 5]\n" +
-                "config :my_app, \"#{key}\": 3, other: 4",
-            "App(my_app) Set Atom(timeout) `timeout`",
-            "App(my_app) Unread Unknown `[{:retries, 1}, timeout: 2]`",
+            "key = \"greeting\"\nconfig :my_app, [1, size: 5]\nconfig :my_app, \"#{key}\": 3, other: 4",
             "App(my_app) Set Atom(size) `size`",
             "App(my_app) Unread Unknown `[1, size: 5]`",
             "App(my_app) Set Atom(other) `other`",
             "App(my_app) Unread Unknown `\"#{key}\": 3, other: 4`"
         )
+
+    /** `Config.config/2` takes any keyword list, so a `{key, value}` tuple is an option, set at its key. */
+    fun testConfig2OptionsWrittenAsTuplesAreSet() =
+        assertConfig(
+            "config :my_app, [{:retries, 1}, timeout: 2]",
+            "App(my_app) Set Atom(retries) `:retries`",
+            "App(my_app) Set Atom(timeout) `timeout`"
+        )
+
+    fun testParenthesizedConfig2OptionsAreSet() =
+        assertConfig("config :my_app, ([retries: 1])", "App(my_app) Set Atom(retries) `retries`")
 
     fun testAppNotWrittenAsALiteralIsUnreadForAnyApp() =
         assertConfig(

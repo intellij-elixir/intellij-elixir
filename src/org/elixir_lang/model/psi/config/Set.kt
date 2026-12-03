@@ -14,18 +14,18 @@ import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirBitString
 import org.elixir_lang.psi.ElixirCharToken
 import org.elixir_lang.psi.ElixirDecimalFloat
-import org.elixir_lang.psi.ElixirKeywords
 import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.ElixirMapOperation
 import org.elixir_lang.psi.ElixirStructOperation
 import org.elixir_lang.psi.ElixirTuple
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.QuotableKeywordList
-import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.Quote
 import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.childExpressions
+import org.elixir_lang.psi.impl.completeKeywordEntries
+import org.elixir_lang.psi.impl.keywordEntries
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /** A first-level [key] of [app] that a `config/2,3` call sets, written at [element]. */
@@ -134,8 +134,8 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
 
         /**
          * Where [call], of a name and arity that writes the env, writes an app's env: the whole call, under the app its
-         * first argument names, for a write of one app; each keyword key, under its app, of a write of a keyword list of
-         * apps, and the list where one of its entries isn't a keyword.
+         * first argument names, for a write of one app; each key, under its app, of a write of a list of apps and their
+         * env ([completeKeywordEntries]), and the list where one of its entries isn't one.
          */
         private fun writes(call: Call): List<Pair<ConfigIndexKey, PsiElement>> {
             val arity = call.resolvedFinalArity()
@@ -145,15 +145,9 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
 
             return when (writer) {
                 Writer.ONE -> listOf((app(first)?.let(ConfigIndexKey::App) ?: ConfigIndexKey.AnyApp) to call)
-                Writer.KEYWORDS -> {
-                    val pairs = keywordPairs(first)
-                    val apps = pairs?.mapNotNull { pair ->
-                        pair?.keywordKey?.let { key -> AtomName.of(key)?.let { ConfigIndexKey.App(it) to key } }
-                    }
-
-                    if (apps != null && apps.size == pairs.size) apps else listOf(ConfigIndexKey.AnyApp to first)
-                }
-                Writer.TUPLES -> listOf(ConfigIndexKey.AnyApp to first)
+                Writer.KEYWORDS ->
+                    first.completeKeywordEntries()?.map { ConfigIndexKey.App(it.name) to it.key }
+                        ?: listOf(ConfigIndexKey.AnyApp to first)
             }
         }
 
@@ -171,11 +165,8 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
             /** One app's key. */
             ONE,
 
-            /** The apps a keyword list's keys name. */
+            /** The apps a keyword list's keys name, written as keywords or `{app, env}` tuples. */
             KEYWORDS,
-
-            /** The apps a list of `{app, env}` tuples names, which isn't read. */
-            TUPLES,
         }
 
         private data class Signature(val name: String, val arity: Int)
@@ -191,8 +182,8 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
                 Triple(APPLICATION, Signature("delete_env", 3), Writer.ONE),
                 Triple(APPLICATION, Signature("put_all_env", 1), Writer.KEYWORDS),
                 Triple(APPLICATION, Signature("put_all_env", 2), Writer.KEYWORDS),
-                Triple(ERLANG_APPLICATION, Signature("set_env", 1), Writer.TUPLES),
-                Triple(ERLANG_APPLICATION, Signature("set_env", 2), Writer.TUPLES),
+                Triple(ERLANG_APPLICATION, Signature("set_env", 1), Writer.KEYWORDS),
+                Triple(ERLANG_APPLICATION, Signature("set_env", 2), Writer.KEYWORDS),
                 Triple(ERLANG_APPLICATION, Signature("set_env", 3), Writer.ONE),
                 Triple(ERLANG_APPLICATION, Signature("set_env", 4), Writer.ONE),
                 Triple(ERLANG_APPLICATION, Signature("unset_env", 2), Writer.ONE),
@@ -245,26 +236,14 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement) {
             if (call.resolvedFinalArity() != 2) return null
             val arguments = arguments(call) ?: return null
             val app = app(arguments[0]) ?: return null
-            val entries = keywordPairs(arguments[1]) ?: return null
-            val sets = entries.mapNotNull { pair ->
-                val keywordKey = pair?.keywordKey ?: return@mapNotNull null
+            val entries = arguments[1].keywordEntries() ?: return null
+            val sets = entries.filterNotNull().map { Set(app, WrittenKey.Atom(it.name), it.key) }
 
-                AtomName.of(keywordKey)?.let { Set(app, WrittenKey.Atom(it), keywordKey) }
-            }
-
-            return Options(app, sets, complete = sets.size == entries.size)
+            return Options(app, sets, complete = null !in entries)
         }
 
         /** A `config/2` call's literal [app], the keys its options set, and whether each of its options sets one. */
         private data class Options(val app: String, val sets: List<Set>, val complete: Boolean)
-
-        /** The entries of [list], a list as written: each keyword pair, and `null` for any other entry. */
-        private fun keywordPairs(list: PsiElement): List<QuotableKeywordPair?>? =
-            when (list) {
-                is QuotableKeywordList -> list.quotableKeywordPairList()
-                is ElixirList -> list.children.flatMap { (it as? ElixirKeywords)?.quotableKeywordPairList() ?: listOf(null) }
-                else -> null
-            }
 
         private fun previous(element: PsiElement): PsiElement? =
             generateSequence(element.prevSibling) { it.prevSibling }
