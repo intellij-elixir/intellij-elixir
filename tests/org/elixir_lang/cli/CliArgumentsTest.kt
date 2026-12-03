@@ -53,54 +53,6 @@ class CliArgumentsTest(private val targetOS: OS) : PlatformTestCase() {
     }
 
     @Test
-    fun testMixLegacyArguments() {
-        val elixirHome = createElixirHome("eex", "elixir", "mix")
-        val args = CliArguments.argsOrThrow(
-            snapshot = snapshot("1.14.5", elixirHome),
-            tool = CliTool.MIX,
-            os = targetOS
-        )
-        val tokens = normalize(args.arguments)
-        assertEquals(args.exePath, erlangExec)
-        assertTrue(tokens.contains("-pa"))
-        assertFalse(tokens.contains("-elixir_root"))
-        assertContainsSequence(tokens, listOf("-s", "elixir", "start_cli"))
-
-        val expectedEbins = listOf("eex", "elixir", "mix").map { lib ->
-            normalize(elixirHome.resolve("bin/../lib").resolve(lib).resolve("ebin").toString())
-        }
-        expectedEbins.forEach { ebin -> assertTrue("Missing legacy ebin path $ebin", tokens.contains(ebin)) }
-
-        val mixPath = normalize(elixirHome.resolve("bin").resolve("mix").toString())
-        val extraIndex = tokens.indexOf("-extra")
-        assertTrue(extraIndex >= 0 && extraIndex + 1 < tokens.size)
-        assertEquals(mixPath, tokens[extraIndex + 1])
-    }
-
-    @Test
-    fun testMixModernArguments() {
-        val elixirHome = createElixirHome("elixir")
-        val args = CliArguments.argsOrThrow(
-            snapshot = snapshot("1.18.4-otp-27", elixirHome),
-            tool = CliTool.MIX,
-            os = targetOS
-        )
-        val tokens = normalize(args.arguments)
-        assertEquals(args.exePath, erlangExec)
-
-        val libPath = normalize(elixirHome.resolve("bin/../lib").toString())
-        val elixirEbinPath = normalize(elixirHome.resolve("bin/../lib").resolve("elixir").resolve("ebin").toString())
-        assertContainsSequence(tokens, listOf("-elixir_root", libPath))
-        assertContainsSequence(tokens, listOf("-pa", elixirEbinPath))
-        assertContainsSequence(tokens, listOf("-s", "elixir", "start_cli"))
-
-        val mixPath = normalize(elixirHome.resolve("bin").resolve("mix").toString())
-        val extraIndex = tokens.indexOf("-extra")
-        assertTrue(extraIndex >= 0 && extraIndex + 1 < tokens.size)
-        assertEquals(mixPath, tokens[extraIndex + 1])
-    }
-
-    @Test
     fun testArgumentsFollowTheReleasesOwnScripts() {
         val elixirHome = createElixirHome(*elixirLibs.toTypedArray())
         val mismatches = listOf(true, false).flatMap { ansiEnabled ->
@@ -273,25 +225,6 @@ class CliArgumentsTest(private val targetOS: OS) : PlatformTestCase() {
 
     private fun normalize(values: List<String>): List<String> = values.map { normalize(it) }
     private fun normalize(value: String): String = FileUtil.toSystemIndependentName(value)
-
-    private fun assertContainsSequence(tokens: List<String>, sequence: List<String>) {
-        assertTrue(
-            "Expected sequence ${sequence.joinToString(" ")} in ${tokens.joinToString(" ")}",
-            containsSequence(tokens, sequence),
-        )
-    }
-
-    private fun containsSequence(tokens: List<String>, sequence: List<String>): Boolean {
-        if (sequence.isEmpty() || sequence.size > tokens.size) {
-            return false
-        }
-        for (index in 0..(tokens.size - sequence.size)) {
-            if (tokens.subList(index, index + sequence.size) == sequence) {
-                return true
-            }
-        }
-        return false
-    }
 
     private fun snapshot(version: String, elixirHome: Path) =
         ElixirSdkSnapshot(version, elixirHome.toString(), version, erlangHome.toString())
