@@ -180,17 +180,7 @@ public class BuilderTest extends JpsBuildTestCase {
     }
 
     public void testElixirc() {
-        CompilerOptions compilerOptions = Extension.getOrCreateExtension(myModel.getProject()).getOptions();
-        compilerOptions.useMixCompiler = false;
-
-        String depFile = createFile("lib/simple.ex", "defmodule Simple do def foo() do :ok end end");
-        addModule(
-                TEST_MODULE_NAME,
-                new String[]{PathUtilRt.getParentPath(depFile)},
-                getAbsolutePath("_build/dev"),
-                getAbsolutePath("_build/test"),
-                elixirSdk
-        );
+        addElixircModule("lib/simple.ex", "defmodule Simple do def foo() do :ok end end");
         BuildResult rebuildResult = doBuild(CompileScopeTestBuilder.rebuild().all());
         assertSuccessfulWithLogs(rebuildResult);
         assertCompiled("lib/simple.ex");
@@ -253,18 +243,9 @@ public class BuilderTest extends JpsBuildTestCase {
      * start with the builder's warning classification, not with Elixir.
      */
     public void _testElixircWarningsAsErrors() {
+        String depFile = addElixircModule("lib/warn.ex", warningModuleSource());
         CompilerOptions compilerOptions = Extension.getOrCreateExtension(myModel.getProject()).getOptions();
-        compilerOptions.useMixCompiler = false;
         compilerOptions.warningsAsErrorsEnabled = false;
-
-        String depFile = createFile("lib/warn.ex", warningModuleSource());
-        addModule(
-                TEST_MODULE_NAME,
-                new String[]{PathUtilRt.getParentPath(depFile)},
-                getAbsolutePath("_build/dev"),
-                getAbsolutePath("_build/test"),
-                elixirSdk
-        );
         BuildResult warningResult = doBuild(CompileScopeTestBuilder.rebuild().all());
         assertSuccessfulWithLogs(warningResult);
         assertTrue("Expected warnings from unused variable", hasWarningMessage(warningResult));
@@ -296,17 +277,7 @@ public class BuilderTest extends JpsBuildTestCase {
     }
 
     public void testElixircDeletesSource() {
-        CompilerOptions compilerOptions = Extension.getOrCreateExtension(myModel.getProject()).getOptions();
-        compilerOptions.useMixCompiler = false;
-
-        String depFile = createFile("lib/delete_me.ex", "defmodule DeleteMe do def foo() do :ok end end");
-        addModule(
-                TEST_MODULE_NAME,
-                new String[]{PathUtilRt.getParentPath(depFile)},
-                getAbsolutePath("_build/dev"),
-                getAbsolutePath("_build/test"),
-                elixirSdk
-        );
+        String depFile = addElixircModule("lib/delete_me.ex", "defmodule DeleteMe do def foo() do :ok end end");
         BuildResult rebuildResult = doBuild(CompileScopeTestBuilder.rebuild().all());
         assertSuccessfulWithLogs(rebuildResult);
 
