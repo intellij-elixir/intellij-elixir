@@ -340,6 +340,8 @@
 
 ### Bug Fixes
 
+- [#4936](https://github.com/intellij-elixir/intellij-elixir/pull/4936) [@sh41](https://github.com/sh41)
+  - **Turning "Enable automatic Mix deps checking" or "Enable ~H Sigil HEEx language injection" on or off on the Experimental Settings page now applies to open projects at once, and the "Enable literal sigil injection (~S, ~W, etc.)" checkbox, which did nothing, is gone.** Refs [#4899](https://github.com/intellij-elixir/intellij-elixir/issues/4899).
 - [#4930](https://github.com/intellij-elixir/intellij-elixir/pull/4930) [@sh41](https://github.com/sh41)
   - **Elixir in `.eex`, `.leex` and `.heex` templates, and in `~H`, `~E` and `~L` sigils when HEEx injection is on, is parsed by the rules of the module's Elixir release rather than the newest release's.** Refs [#4901](https://github.com/intellij-elixir/intellij-elixir/issues/4901).
 - [#4923](https://github.com/intellij-elixir/intellij-elixir/pull/4923) [@sh41](https://github.com/sh41)
