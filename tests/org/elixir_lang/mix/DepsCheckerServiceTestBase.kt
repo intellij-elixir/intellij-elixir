@@ -149,11 +149,9 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
      * Polls [condition] in a tight loop, pumping the IDE event queue on each iteration
      * and yielding briefly between polls.
      *
-     * Pumping lets EDT-dispatched work from the `checkFlow` collector (e.g. the
-     * `withContext(Dispatchers.EDT)` notification dispatch inside [DepsCheckerService.runCheck])
-     * execute while the test thread waits. The short sleep reduces CPU spin while still
-     * reacting quickly enough for both topology-change (sub-second) and debounced (1.5 s+)
-     * scenarios.
+     * Pumping lets EDT-dispatched work from the `checkFlow` collector execute while the test
+     * thread waits. The short sleep reduces CPU spin while still reacting quickly enough for
+     * both topology-change (sub-second) and debounced (1.5 s+) scenarios.
      *
      * Fails with [message] if [condition] does not become `true` within [timeoutMs].
      */
