@@ -12,6 +12,7 @@ import com.intellij.openapi.util.registry.Registry
 import com.intellij.platform.testFramework.core.FileComparisonFailedError
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.testFramework.EditorTestUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.common.runAll
@@ -224,7 +225,7 @@ abstract class CodeFragmentOracleTestCase internal constructor(
         }
 
         return LoggedErrorProcessor.executeWith(processor).use {
-            configure(case.text.substring(0, caret) + CARET + case.text.substring(caret))
+            configure(case.text.substring(0, caret) + EditorTestUtil.CARET_TAG + case.text.substring(caret))
             val recorded = CompletionRecorder.record("${case.name} at $caret") { myFixture.complete(CompletionType.BASIC) }
             val items = offered(answer)
 
@@ -297,7 +298,6 @@ abstract class CodeFragmentOracleTestCase internal constructor(
         private const val GOLDEN = "testData/org/elixir_lang/code_insight/completion/code_fragment/agreement.tsv"
         private const val REGENERATE =
             "./gradlew test --tests org.elixir_lang.code_insight.completion.code_fragment.CodeFragmentOracleShard00Test -PoverwriteTestData=true"
-        private const val CARET = "<caret>"
 
         private const val FILE = "case.ex"
 
