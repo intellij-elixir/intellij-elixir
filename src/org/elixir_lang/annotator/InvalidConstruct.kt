@@ -320,19 +320,16 @@ internal class InvalidConstruct : Annotator, DumbAware {
         }
 
         val codePoint = escape.codePoint().takeIf { it >= 0 } ?: return null
+        if (isScalarValue(codePoint.toLong())) return null
 
-        if (!isScalarValue(codePoint.toLong())) {
-            val languageLevel = ElixirLanguageLevelResolver.languageLevelFor(escape)
+        val languageLevel = ElixirLanguageLevelResolver.languageLevelFor(escape)
 
-            return escape.textRange to when {
-                !ESCAPE_ERRORS_NAME_THE_INVALID_CHARACTER.isSufficient(languageLevel) ->
-                    "invalid or reserved Unicode code point $codePoint"
-                escape.withoutTwoDigits && HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS.isSufficient(languageLevel) -> INVALID_HEX_ESCAPE
-                else -> "invalid or reserved Unicode code point \\u{${escape.digits}}. Syntax error after: \\u"
-            }
+        return escape.textRange to when {
+            !ESCAPE_ERRORS_NAME_THE_INVALID_CHARACTER.isSufficient(languageLevel) ->
+                "invalid or reserved Unicode code point $codePoint"
+            escape.withoutTwoDigits && HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS.isSufficient(languageLevel) -> INVALID_HEX_ESCAPE
+            else -> "invalid or reserved Unicode code point \\u{${escape.digits}}. Syntax error after: \\u"
         }
-
-        return null
     }
 }
 
