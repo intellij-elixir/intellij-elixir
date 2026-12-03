@@ -1,11 +1,6 @@
 package org.elixir_lang.declaration
 
 import com.intellij.openapi.application.ReadAction
-import com.intellij.openapi.application.WriteAction
-import com.intellij.openapi.roots.ModuleRootModificationUtil
-import com.intellij.openapi.roots.OrderRootType
-import com.intellij.openapi.roots.libraries.Library
-import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.model.psi.PsiSymbolReferenceService
 import com.intellij.psi.PsiElement
@@ -13,8 +8,8 @@ import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.PsiReference
 import com.intellij.psi.impl.source.resolve.reference.impl.PsiMultiReference
 import com.intellij.psi.util.PsiTreeUtil
-import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.model.psi.atom.AtomReference
+import org.elixir_lang.model.psi.config.withSourceLibrary
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.reference.CallDefinitionClause
 import org.elixir_lang.reference.Callable
@@ -75,29 +70,18 @@ class ResolveInMultiResolveTest : ExpanderSettingTestCase() {
     fun testACallOfADelegationInADependency() {
         val dependency = FileUtil.createTempDirectory("dependency", null)
         File(dependency, "m.ex").writeText("defmodule M do\n  defdelegate x(a), to: T\nend\n")
-        val root = writtenFolder(dependency)
-        val library = WriteAction.computeAndWait<Library, Throwable> {
-            LibraryTablesRegistrar.getInstance().getLibraryTable(project).createLibrary("dependency").also { library ->
-                library.modifiableModel.apply {
-                    addRoot(root, OrderRootType.SOURCES)
-                    commit()
-                }
-            }
-        }
-        ModuleRootModificationUtil.addDependency(myFixture.module, library)
-
         try {
-            myFixture.addFileToProject("t.ex", "defmodule T do\n  def x(a), do: a\nend\n")
-            myFixture.configureByText("use.ex", "defmodule U do\n  def run, do: M.<caret>x(1)\nend\n")
+            myFixture.withSourceLibrary("dependency", dependency) { root ->
+                myFixture.addFileToProject("t.ex", "defmodule T do\n  def x(a), do: a\nend\n")
+                myFixture.configureByText("use.ex", "defmodule U do\n  def run, do: M.<caret>x(1)\nend\n")
 
-            assertTrue(
-                "the delegation in the dependency is a survivor",
-                readAction { survivors().any { it.containingFile.virtualFile.parent == root } }
-            )
-            assertResolveInMultiResolve()
+                assertTrue(
+                    "the delegation in the dependency is a survivor",
+                    readAction { survivors().any { it.containingFile.virtualFile.parent == root } }
+                )
+                assertResolveInMultiResolve()
+            }
         } finally {
-            ModuleRootModificationUtil.removeDependency(myFixture.module, library)
-            WriteAction.runAndWait<Throwable> { LibraryTablesRegistrar.getInstance().getLibraryTable(project).removeLibrary(library) }
             FileUtil.delete(dependency)
         }
     }

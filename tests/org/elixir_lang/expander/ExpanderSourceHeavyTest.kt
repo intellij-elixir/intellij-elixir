@@ -4,7 +4,6 @@ import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
@@ -16,7 +15,6 @@ import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.beam.BeamBytes
-import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.Signature
 import org.elixir_lang.code_insight.signatures
 import org.elixir_lang.declaration.Answer
@@ -113,9 +111,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
         val directory = createTempDir("stale_ebin")
         File(LegManifest.ebin(), "Elixir.Kernel.beam").copyTo(File(directory, "Elixir.Kernel.beam"))
-        VfsRootAccess.allowRootAccess(testRootDisposable, directory.path)
-        BeamLibraryFixture.addLibrary(project, module, "stale", listOf(writtenFolder(directory)))
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        WalkTestSupport.addLibrary(project, module, testRootDisposable, "stale", directory)
 
         assertEquals(before, candidates(file, call, call))
     }

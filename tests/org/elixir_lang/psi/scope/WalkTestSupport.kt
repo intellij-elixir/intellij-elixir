@@ -2,11 +2,8 @@ package org.elixir_lang.psi.scope
 
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.Disposable
-import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.roots.ModuleRootModificationUtil
-import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiDocumentManager
@@ -40,15 +37,7 @@ object WalkTestSupport {
         return try {
             block(root)
         } finally {
-            WriteAction.runAndWait<Throwable> {
-                val table = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
-                table.getLibraryByName(name)?.let { library ->
-                    ModuleRootModificationUtil.updateModel(module) { model ->
-                        model.findLibraryOrderEntry(library)?.let(model::removeOrderEntry)
-                    }
-                    table.removeLibrary(library)
-                }
-            }
+            BeamLibraryFixture.removeLibrary(project, module, name)
         }
     }
 
