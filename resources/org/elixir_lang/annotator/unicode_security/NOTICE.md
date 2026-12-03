@@ -1,8 +1,9 @@
 # Unicode data for Elixir's identifier rules
 
 Each `identifiers-<Unicode version>.tsv` beside this file lists the code points above 127 that Elixir's tokenizer
-accepts in an identifier, with their script sets, for one Unicode version. `identifiers-<Unicode version>-unrestricted.tsv`
-lists the oldest version's without UTS #39's restriction, as releases before 1.14 accept them. They were derived by
+accepts in an identifier, with their script sets, for one Unicode version. Each
+`identifiers-<Unicode version>-unrestricted.tsv` lists them without UTS #39's restriction or script sets, as releases
+before 1.14 accept them. They were derived by
 `src/org/elixir_lang/annotator/unicode_security/generate.exs`, which also writes this file, from the Unicode
 Character Database files in `lib/elixir/unicode/` of
 https://github.com/elixir-lang/elixir,
@@ -12,13 +13,16 @@ licence of this repository (`LICENSE`). The Unicode data is licensed under the U
 
 ## Sources
 
-| Unicode | Elixir | Commit | Copyright |
+| Table | Elixir | Commit | Copyright |
 |---|---|---|---|
-| 14.0 | 1.14.5 | [`81d6007410b3ae43e279cfb689bd03ffc5f06830`](https://github.com/elixir-lang/elixir/tree/81d6007410b3ae43e279cfb689bd03ffc5f06830) | © 2021 Unicode®, Inc. |
-| 15.0 | 1.15.8 | [`29fdd09c0fcb5f029d43591665de35491f7378dd`](https://github.com/elixir-lang/elixir/tree/29fdd09c0fcb5f029d43591665de35491f7378dd) | © 2022 Unicode®, Inc. |
-| 15.1 | 1.16.3, 1.17.3 | [`327063cc8485692f2b902553fb599a2bef5a0f8f`](https://github.com/elixir-lang/elixir/tree/327063cc8485692f2b902553fb599a2bef5a0f8f) | © 2023 Unicode®, Inc. |
-| 16.0 | 1.18.4 | [`7b20c281d521aa7aa2ad2baa1e9ae6c579d79d0c`](https://github.com/elixir-lang/elixir/tree/7b20c281d521aa7aa2ad2baa1e9ae6c579d79d0c) | © 2024 Unicode®, Inc. |
-| 17.0 | 1.19.5, 1.20.4 | [`d33fd8e413fe98e0e54dde7ef94fadb272b1ef67`](https://github.com/elixir-lang/elixir/tree/d33fd8e413fe98e0e54dde7ef94fadb272b1ef67) | © 2025 Unicode®, Inc. |
+| `identifiers-12.1-unrestricted.tsv` | 1.11.4 | [`308255bda81e7f76f9bec838cef033e8e869981b`](https://github.com/elixir-lang/elixir/tree/308255bda81e7f76f9bec838cef033e8e869981b) | © 2019 Unicode®, Inc. |
+| `identifiers-13.0-unrestricted.tsv` | 1.12.3 | [`74bfab8ee271e53d24cb0012b5db1e2a931e0470`](https://github.com/elixir-lang/elixir/tree/74bfab8ee271e53d24cb0012b5db1e2a931e0470) | © 2019 Unicode®, Inc. |
+| `identifiers-14.0-unrestricted.tsv` | 1.13.4 | [`7e4fbe657dbf9c3e19e3d2bd6c17cc6d724b4710`](https://github.com/elixir-lang/elixir/tree/7e4fbe657dbf9c3e19e3d2bd6c17cc6d724b4710) | © 2021 Unicode®, Inc. |
+| `identifiers-14.0.tsv` | 1.14.5 | [`81d6007410b3ae43e279cfb689bd03ffc5f06830`](https://github.com/elixir-lang/elixir/tree/81d6007410b3ae43e279cfb689bd03ffc5f06830) | © 2021 Unicode®, Inc. |
+| `identifiers-15.0.tsv` | 1.15.8 | [`29fdd09c0fcb5f029d43591665de35491f7378dd`](https://github.com/elixir-lang/elixir/tree/29fdd09c0fcb5f029d43591665de35491f7378dd) | © 2022 Unicode®, Inc. |
+| `identifiers-15.1.tsv` | 1.16.3, 1.17.3 | [`327063cc8485692f2b902553fb599a2bef5a0f8f`](https://github.com/elixir-lang/elixir/tree/327063cc8485692f2b902553fb599a2bef5a0f8f) | © 2023 Unicode®, Inc. |
+| `identifiers-16.0.tsv` | 1.18.4 | [`7b20c281d521aa7aa2ad2baa1e9ae6c579d79d0c`](https://github.com/elixir-lang/elixir/tree/7b20c281d521aa7aa2ad2baa1e9ae6c579d79d0c) | © 2024 Unicode®, Inc. |
+| `identifiers-17.0.tsv` | 1.19.5, 1.20.4 | [`d33fd8e413fe98e0e54dde7ef94fadb272b1ef67`](https://github.com/elixir-lang/elixir/tree/d33fd8e413fe98e0e54dde7ef94fadb272b1ef67) | © 2025 Unicode®, Inc. |
 
 ## Unicode License v3
 

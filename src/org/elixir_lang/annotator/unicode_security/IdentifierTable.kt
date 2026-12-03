@@ -16,11 +16,13 @@ internal class IdentifierTable private constructor(
     private val scriptSets: Array<BitSet?>,
     private val scripts: List<String>,
 ) {
-    val latin: BitSet = scriptSet(scripts, "Latin")
-    val highlyRestrictive: List<BitSet> = listOf("Japanese", "Han with Bopomofo", "Korean").map { script ->
-        (latin.clone() as BitSet).apply { or(scriptSet(scripts, script)) }
+    val latin: BitSet by lazy { scriptSet(scripts, "Latin") }
+    val highlyRestrictive: List<BitSet> by lazy {
+        listOf("Japanese", "Han with Bopomofo", "Korean").map { script ->
+            (latin.clone() as BitSet).apply { or(scriptSet(scripts, script)) }
+        }
     }
-    val singleScripts: List<BitSet> = scripts.indices.map { index -> BitSet().apply { set(index) } }
+    val singleScripts: List<BitSet> by lazy { scripts.indices.map { index -> BitSet().apply { set(index) } } }
 
     fun classesOf(codePoint: Int): Int = index(codePoint).let { if (it < 0) 0 else classes[it].toInt() }
 
