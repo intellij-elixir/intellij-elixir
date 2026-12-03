@@ -23,6 +23,9 @@
 
         <!-- Specifies semicolon-separated list of paths which should be added to the classpath of the compile server -->
         <compileServer.plugin classpath="intellij-elixir.jps-builder.jar;intellij-elixir.jps-shared.jar"/>
+        <!-- The build process builds an Elixir module only once it is told the project is trusted. -->
+        <buildProcess.parametersProvider implementation="org.elixir_lang.trust.TrustParameters"/>
+        <compiler.task execute="BEFORE" implementation="org.elixir_lang.trust.AskBeforeBuild"/>
 
         <!-- project compiler configurable -->
         <projectConfigurable instance="org.elixir_lang.configuration.ElixirCompilerOptionsConfigurable"
@@ -44,6 +47,10 @@
              small-IDE-safe: ToolManagerSdkChecker.configureSdks assigns the Facet SDK on small
              IDEs (see ProcessOutput.isSmallIde branch) instead of the Java-module SDK. -->
     </extensions>
+    <applicationListeners>
+        <listener class="org.elixir_lang.trust.CancelBuildsOnTrustChange"
+                  topic="com.intellij.ide.trustedProjects.TrustedProjectsListener"/>
+    </applicationListeners>
     <actions>
         <!--suppress PluginXmlCapitalization -->
         <action id="Elixir.OpenElixirProjectStructureSdks"

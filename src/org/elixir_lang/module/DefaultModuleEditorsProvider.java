@@ -2,16 +2,14 @@ package org.elixir_lang.module;
 
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleConfigurationEditor;
-import com.intellij.openapi.module.ModuleType;
 import com.intellij.openapi.roots.ui.configuration.ClasspathEditor;
 import com.intellij.openapi.roots.ui.configuration.ModuleConfigurationEditorProvider;
 import com.intellij.openapi.roots.ui.configuration.ModuleConfigurationState;
 import com.intellij.openapi.roots.ui.configuration.OutputEditor;
+import org.elixir_lang.ModuleExtensionsKt;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
-
-import static org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID;
 
 /**
  * Created by zyuyou on 15/6/5.
@@ -22,7 +20,7 @@ public class DefaultModuleEditorsProvider implements ModuleConfigurationEditorPr
   @Override
   public @NotNull ModuleConfigurationEditor @NotNull [] createEditors(@NotNull ModuleConfigurationState state) {
     Module module = state.getCurrentRootModel().getModule();
-    if(ModuleType.get(module).getId().equals(ELIXIR_MODULE_TYPE_ID)){
+    if(ModuleExtensionsKt.isElixirModuleType(module)){
       return new ModuleConfigurationEditor[]{
           new ElixirContentEntriesEditor(module.getName(), state),
           new OutputEditorEx(state),

@@ -4,7 +4,6 @@ import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetType
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
-import com.intellij.openapi.module.ModuleType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
@@ -14,7 +13,7 @@ import com.intellij.ui.EditorNotifications
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.Type as ElixirFacetType
-import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
+import org.elixir_lang.isElixirModuleType
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 
 /** Writes a module's Elixir SDK pick where the running IDE reads it, which [ElixirSdkLookup.resolve] then finds. */
@@ -25,7 +24,7 @@ object ElixirSdkAssignment {
     /** On a small IDE, [module]'s Elixir facet; on IntelliJ IDEA, an `ELIXIR_MODULE`'s module SDK, else the project SDK. */
     fun target(module: Module): Target = when {
         isSmallIde -> Target.FACET
-        ModuleType.get(module).id == ELIXIR_MODULE_TYPE_ID -> Target.MODULE_SDK
+        module.isElixirModuleType() -> Target.MODULE_SDK
         else -> Target.PROJECT_SDK
     }
 

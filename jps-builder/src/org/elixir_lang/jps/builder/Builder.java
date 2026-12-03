@@ -19,6 +19,7 @@ import org.elixir_lang.jps.builder.sdk_type.MissingHomePath;
 import org.elixir_lang.jps.builder.target.BuilderUtil;
 import org.elixir_lang.jps.builder.target.Type;
 import org.elixir_lang.jps.builder.tool_manager.Environment;
+import org.elixir_lang.jps.shared.BuildTrust;
 import org.elixir_lang.jps.shared.CompilerOptions;
 import org.elixir_lang.jps.shared.cli.CliArgs;
 import org.elixir_lang.jps.shared.cli.CliArguments;
@@ -280,6 +281,11 @@ public class Builder extends TargetBuilder<SourceRootDescriptor, Target> {
     }
 
     private static void run(@NotNull GeneralCommandLine commandLine, @Nullable File toolManagerDirectory, @Nullable SdkEnvironment sdkEnvironment, @NotNull CompileContext context, @NotNull String builderName, @NotNull CompilerOptions compilerOptions) throws ProjectBuildException {
+        // The IDE passes the project's trust; a build process it didn't tell builds nothing.
+        if (!Boolean.getBoolean(BuildTrust.PROPERTY)) {
+            throw new ProjectBuildException(BuildTrust.REFUSAL);
+        }
+
         Environment.apply(context.getProjectDescriptor().getProject(), commandLine, toolManagerDirectory, sdkEnvironment);
 
         Process process;
