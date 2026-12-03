@@ -48,7 +48,7 @@ class ProjectKeywordsTest : PlatformTestCase() {
 
     fun testABodyAndARescueThatGiveTwoAppsAreBothRead() {
         assertEquals(
-            ambiguous(ProjectKeywords.Reading.Written("a"), ProjectKeywords.Reading.Written("b")),
+            ambiguousApps("a", "b"),
             ProjectKeywords.app(handlerProject("[app: :a]", "[app: :b]")),
         )
     }
@@ -78,7 +78,7 @@ class ProjectKeywordsTest : PlatformTestCase() {
 
     fun testEachElseClauseIsAReading() {
         assertEquals(
-            ambiguous(ProjectKeywords.Reading.Written("b"), ProjectKeywords.Reading.Written("c")),
+            ambiguousApps("b", "c"),
             ProjectKeywords.app(blockProject("[app: :a]", "else\n    [] -> [app: :b]\n    _ -> [app: :c]")),
         )
     }
@@ -97,7 +97,7 @@ class ProjectKeywordsTest : PlatformTestCase() {
 
     fun testARescueKeywordIsReadAsTheBlockIs() {
         assertEquals(
-            ambiguous(ProjectKeywords.Reading.Written("a"), ProjectKeywords.Reading.Written("b")),
+            ambiguousApps("a", "b"),
             ProjectKeywords.app(keywordsProject("[app: :a], rescue: (_ -> [app: :b])")),
         )
     }

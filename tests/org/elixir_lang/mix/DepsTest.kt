@@ -308,7 +308,7 @@ class DepsTest : PlatformTestCase() {
     }
 
     fun testADepsHelperWithAnEmptyListDeclaresNone() {
-        assertDeclared(emptySet(), "def project, do: [deps: deps()]\n\ndefp deps, do: []")
+        assertDeclared(emptySet(), projectWith("deps()", "defp deps, do: []"))
     }
 
     /** `{:config_path, "settings/main.exs"}` is a pair `Keyword.get/2` reads, and the list names no `deps:`. */
@@ -321,15 +321,15 @@ class DepsTest : PlatformTestCase() {
     }
 
     fun testAnElementThatIsACallIsUnread() {
-        assertUnread("def project, do: [deps: deps()]\n\ndefp deps, do: [{:foo, \"~> 1.0\"}, ecto_dep()]")
+        assertUnread(projectWith("deps()", "defp deps, do: [{:foo, \"~> 1.0\"}, ecto_dep()]"))
     }
 
     fun testATupleWhoseFirstElementIsNotAnAtomIsUnread() {
-        assertUnread("def project, do: [deps: deps()]\n\ndefp deps, do: [{name(), \"~> 1.0\"}]")
+        assertUnread(projectWith("deps()", "defp deps, do: [{name(), \"~> 1.0\"}]"))
     }
 
     fun testDepsJoinedByAnOperatorAreUnread() {
-        assertUnread("def project, do: [deps: deps() ++ extra()]\n\ndefp deps, do: [{:foo, \"~> 1.0\"}]")
+        assertUnread(projectWith("deps() ++ extra()", "defp deps, do: [{:foo, \"~> 1.0\"}]"))
     }
 
     fun testAnInlineDepsListIsUnread() {
@@ -367,59 +367,32 @@ class DepsTest : PlatformTestCase() {
     }
 
     /** A bare `deps` is the variable `project/0` bound earlier, not a call of `deps/0`, and its value is never read. */
-    fun testABareDepsNameBoundByAMatchIsUnread() = assertUnread(bound("deps = [{:foo, \"~> 1.0\"}]"))
+    fun testABareDepsNameBoundByAMatchIsUnread() = assertUnreadAndNoneGathered(bound("deps = [{:foo, \"~> 1.0\"}]"))
 
-    fun testABareDepsNameBoundInATuplePatternIsUnread() = assertUnread(bound("{deps, _} = {[{:foo, \"~> 1.0\"}], 1}"))
+    fun testABareDepsNameBoundInATuplePatternIsUnread() =
+        assertUnreadAndNoneGathered(bound("{deps, _} = {[{:foo, \"~> 1.0\"}], 1}"))
 
-    fun testABareDepsNameBoundInAChainOfMatchesIsUnread() = assertUnread(bound("_ = other = deps = [{:foo, \"~> 1.0\"}]"))
+    fun testABareDepsNameBoundInAChainOfMatchesIsUnread() =
+        assertUnreadAndNoneGathered(bound("_ = other = deps = [{:foo, \"~> 1.0\"}]"))
 
-    fun testTheWatcherGathersNothingForABareDepsNameBoundByAMatch() =
-        assertEmpty(gatheredApps(bound("deps = [{:foo, \"~> 1.0\"}]")))
+    fun testABareDepsNameThatProjectDoesNotBindIsItsDepsFunction() =
+        assertDeclaredAndGathered(setOf("ghost"), bound("other = 1"))
 
-    fun testTheWatcherGathersNothingForABareDepsNameBoundInATuplePattern() =
-        assertEmpty(gatheredApps(bound("{deps, _} = {[{:foo, \"~> 1.0\"}], 1}")))
-
-    fun testTheWatcherGathersNothingForABareDepsNameBoundInAChainOfMatches() =
-        assertEmpty(gatheredApps(bound("_ = other = deps = [{:foo, \"~> 1.0\"}]")))
-
-    fun testABareDepsNameThatProjectDoesNotBindIsItsDepsFunction() {
-        val body = "def project do\n  other = 1\n  [deps: deps]\nend\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]"
-
-        assertEquals(ProjectKeywords.Reading.Written(setOf("ghost")), declared(body))
-        assertEquals(setOf("ghost"), gatheredApps(body))
-    }
-
-    fun testADepsCallWithParenthesesIsItsDepsFunctionWhateverProjectBinds() {
-        val body = "def project do\n  deps = [{:foo, \"~> 1.0\"}]\n  [deps: deps()]\nend\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]"
-
-        assertEquals(ProjectKeywords.Reading.Written(setOf("ghost")), declared(body))
-        assertEquals(setOf("ghost"), gatheredApps(body))
-    }
+    fun testADepsCallWithParenthesesIsItsDepsFunctionWhateverProjectBinds() =
+        assertDeclaredAndGathered(setOf("ghost"), besideGhost("def project do\n  deps = [{:foo, \"~> 1.0\"}]\n  [deps: deps()]\nend"))
 
     /** A match binds only in the clause it is in: not inside an `fn`, another body, or a `with` clause. */
     fun testABareDepsNameAssignedInsideAnFnIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), bound("fun = fn -> deps = [{:foo, \"~> 1.0\"}] end"))
+        assertDeclaredAndGathered(setOf("ghost"), bound("fun = fn -> deps = [{:foo, \"~> 1.0\"}] end"))
 
     fun testABareDepsNameAssignedInACaseArmIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), bound("case 1 do\n  1 -> deps = [{:foo, \"~> 1.0\"}]\nend"))
+        assertDeclaredAndGathered(setOf("ghost"), bound("case 1 do\n  1 -> deps = [{:foo, \"~> 1.0\"}]\nend"))
 
     fun testABareDepsNameAssignedInAKeywordBodyIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), bound("if true, do: (deps = [{:foo, \"~> 1.0\"}])"))
+        assertDeclaredAndGathered(setOf("ghost"), bound("if true, do: (deps = [{:foo, \"~> 1.0\"}])"))
 
     fun testABareDepsNameAssignedInAWithClauseIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), bound("with {:ok, one} <- fetch(), deps = [one] do\n  :ok\nend"))
-
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInsideAnFn() =
-        assertEquals(setOf("ghost"), gatheredApps(bound("fun = fn -> deps = [{:foo, \"~> 1.0\"}] end")))
-
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInACaseArm() =
-        assertEquals(setOf("ghost"), gatheredApps(bound("case 1 do\n  1 -> deps = [{:foo, \"~> 1.0\"}]\nend")))
-
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInAKeywordBody() =
-        assertEquals(setOf("ghost"), gatheredApps(bound("if true, do: (deps = [{:foo, \"~> 1.0\"}])")))
-
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInAWithClause() =
-        assertEquals(setOf("ghost"), gatheredApps(bound("with {:ok, one} <- fetch(), deps = [one] do\n  :ok\nend")))
+        assertDeclaredAndGathered(setOf("ghost"), bound("with {:ok, one} <- fetch(), deps = [one] do\n  :ok\nend"))
 
     /** A `with` clause's `<-` binds its pattern in the `with`'s body, as a match does. */
     fun testABareDepsNameAWithGeneratorBindsIsUnread() =
@@ -443,17 +416,11 @@ class DepsTest : PlatformTestCase() {
 
     /** An `else:` with no `do:` beside it is an option of the call, not a body, so its match binds in the clause. */
     fun testABareDepsNameAssignedInAnElseOptionWithoutDoIsUnread() =
-        assertUnread(bound("foo(else: deps = [{:foo, \"~> 1.0\"}])"))
-
-    fun testTheWatcherGathersNothingForABareDepsNameAssignedInAnElseOptionWithoutDo() =
-        assertEmpty(gatheredApps(bound("foo(else: deps = [{:foo, \"~> 1.0\"}])")))
+        assertUnreadAndNoneGathered(bound("foo(else: deps = [{:foo, \"~> 1.0\"}])"))
 
     /** A `do:` in a list written as a value is no body, so its match binds in the clause. */
     fun testABareDepsNameAssignedInADoKeywordOfAListValueIsUnread() =
-        assertUnread(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]"))
-
-    fun testTheWatcherGathersNothingForABareDepsNameAssignedInADoKeywordOfAListValue() =
-        assertEmpty(gatheredApps(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]")))
+        assertUnreadAndNoneGathered(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]"))
 
     /** A function is given its `do:` as a value, so its match binds in the clause. */
     fun testABareDepsNameAssignedInAFunctionsDoKeywordIsUnread() =
@@ -465,12 +432,9 @@ class DepsTest : PlatformTestCase() {
 
     /** A local macro may discard the code it is given, so a match in it doesn't bind in the clause. */
     fun testABareDepsNameAssignedInALocalMacrosDoBlockIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), "defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
-
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInALocalMacrosDoBlock() =
-        assertEquals(
+        assertDeclaredAndGathered(
             setOf("ghost"),
-            gatheredApps("defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
+            "defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"),
         )
 
     /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
@@ -479,20 +443,15 @@ class DepsTest : PlatformTestCase() {
 
     /** A match in the arguments of a call that opens a body binds in the clause. */
     fun testABareDepsNameAssignedInACaseSubjectIsUnread() =
-        assertUnread(bound("case deps = [{:foo, \"~> 1.0\"}] do\n  _ -> :ok\nend"))
-
-    fun testTheWatcherGathersNothingForABareDepsNameAssignedInACaseSubject() =
-        assertEmpty(gatheredApps(bound("case deps = [{:foo, \"~> 1.0\"}] do\n  _ -> :ok\nend")))
+        assertUnreadAndNoneGathered(bound("case deps = [{:foo, \"~> 1.0\"}] do\n  _ -> :ok\nend"))
 
     /** A clause's head binds its names in its body, so a bare `deps` an `else` or `rescue` clause binds is that variable. */
-    fun testABareDepsNameAnElseClauseBindsIsUnread() = assertUnread(handlerBound("else", "deps"))
+    fun testABareDepsNameAnElseClauseBindsIsUnread() = assertUnreadAndNoneGathered(handlerBound("else", "deps"))
 
     fun testABareDepsNameARescueClauseBindsIsUnread() = assertUnread(handlerBound("rescue", "deps"))
 
     fun testABareDepsNameARescueKeywordClauseBindsIsUnread() =
-        assertUnread("def project, do: [deps: []], rescue: ({deps, _} -> [deps: deps])\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]")
-
-    fun testTheWatcherGathersNothingForABareDepsNameAnElseClauseBinds() = assertEmpty(gatheredApps(handlerBound("else", "deps")))
+        assertUnread(besideGhost("def project, do: [deps: []], rescue: ({deps, _} -> [deps: deps])"))
 
     fun testABareDepsNameAnElseClauseDoesNotBindIsItsDepsFunction() = assertDeclared(setOf("ghost"), handlerBound("else", "other"))
 
@@ -529,7 +488,7 @@ class DepsTest : PlatformTestCase() {
         assertClauses(setOf("a", "b"), "deps()", "defp deps do\n  [{:a, \"~> 1.0\"}]\nrescue\n  _ -> [{:b, \"~> 1.0\"}]\nend")
 
     fun testADepsFunctionWithACatchThatReturnsNoListIsUnreadAndGathersItsBody() {
-        val body = "def project, do: [deps: deps()]\n\ndefp deps do\n  [{:a, \"~> 1.0\"}]\ncatch\n  _ -> foo()\nend"
+        val body = projectWith("deps()", "defp deps do\n  [{:a, \"~> 1.0\"}]\ncatch\n  _ -> foo()\nend")
 
         assertUnread(body)
         assertEquals(setOf("a"), gatheredApps(body))
@@ -560,11 +519,7 @@ class DepsTest : PlatformTestCase() {
     }
 
     /** Elixir reads `(:a)` as `:a`. */
-    fun testAParenthesizedNameIsDeclared() =
-        assertDeclared(setOf("a"), "def project, do: [deps: deps()]\n\ndefp deps, do: [{(:a), \"~> 1.0\"}]")
-
-    fun testTheWatcherGathersADepWithAParenthesizedName() =
-        assertEquals(setOf("a"), gatheredApps("def project, do: [deps: deps()]\n\ndefp deps, do: [{(:a), \"~> 1.0\"}]"))
+    fun testAParenthesizedNameIsDeclaredAndGathered() = assertClauses(setOf("a"), "deps()", "defp deps, do: [{(:a), \"~> 1.0\"}]")
 
     // `deps: deps(env)` calls the first clause whose head matches the argument.
 
@@ -599,12 +554,8 @@ class DepsTest : PlatformTestCase() {
         )
 
     /** No clause matches, so Mix raises, and the index can't read the dependencies. */
-    fun testALiteralArgumentNoClauseMatchesTakesNone() {
-        val body = "def project, do: [deps: deps(:test)]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]"
-
-        assertUnread(body)
-        assertEmpty(gatheredApps(body))
-    }
+    fun testALiteralArgumentNoClauseMatchesTakesNone() =
+        assertUnreadAndNoneGathered(projectWith("deps(:test)", "defp deps(:prod), do: [{:p, \"~> 1.0\"}]"))
 
     fun testAnArgumentThatIsNotALiteralTakesEveryClause() =
         assertClauses(setOf("p", "o"), "deps(Mix.env())", "defp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]")
@@ -627,12 +578,8 @@ class DepsTest : PlatformTestCase() {
         assertClauses(setOf("a"), "deps(:prod)", "defp deps(__env__), do: [{:a, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:b, \"~> 1.0\"}]")
 
     /** `Other.deps()` is another module's function, so this module's `deps/0` is not what it returns. */
-    fun testARemoteDepsCallReadsNoLocalDefinition() {
-        val body = "def project, do: [deps: Other.deps()]\n\ndefp deps, do: [{:a, \"~> 1.0\"}]"
-
-        assertUnread(body)
-        assertEmpty(gatheredApps(body))
-    }
+    fun testARemoteDepsCallReadsNoLocalDefinition() =
+        assertUnreadAndNoneGathered(projectWith("Other.deps()", "defp deps, do: [{:a, \"~> 1.0\"}]"))
 
     /** `__MODULE__` is replaced by the module's name, so it is no variable, and its value isn't read here. */
     fun testAModulePatternIsTakenAndTheSearchGoesOn() =
@@ -640,11 +587,11 @@ class DepsTest : PlatformTestCase() {
 
     /** An `after` block runs for its effect and leaves the function's value alone. */
     fun testAFunctionWithAnAfterBlockKeepsItsBodysList() {
-        assertDeclared(setOf("foo"), "def project, do: [deps: deps()]\n\ndefp deps do\n  [{:foo, \"~> 1.0\"}]\nafter\n  :ok\nend")
+        assertDeclared(setOf("foo"), projectWith("deps()", "defp deps do\n  [{:foo, \"~> 1.0\"}]\nafter\n  :ok\nend"))
     }
 
     fun testADepsDefinerThatReturnsNoListIsUnread() {
-        assertUnread("def project, do: [deps: deps()]\n\ndefp deps, do: fetch()")
+        assertUnread(projectWith("deps()", "defp deps, do: fetch()"))
     }
 
     // A deps-list element written as a local call is each tuple the clauses it reaches may return.
@@ -850,18 +797,16 @@ class DepsTest : PlatformTestCase() {
         assertDeclaredAndGathered(expected, projectWith(call, clauses))
 
     /** A `project/0` whose `deps:` is the bare name its clause [binding]s first, beside a `deps/0` of another list. */
-    private fun bound(binding: String) =
-        "def project do\n${binding.prependIndent("  ")}\n  [deps: deps]\nend\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]"
+    private fun bound(binding: String) = besideGhost("def project do\n${binding.prependIndent("  ")}\n  [deps: deps]\nend")
 
     /** A `project/0` whose [handler] clause binds [pattern] and gives the bare `deps`, beside a `deps/0` of another list. */
     private fun handlerBound(handler: String, pattern: String) =
-        "def project do\n  [deps: []]\n$handler\n  $pattern -> [deps: deps]\nend\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]"
+        besideGhost("def project do\n  [deps: []]\n$handler\n  $pattern -> [deps: deps]\nend")
 
     private fun depsBlock(handler: String) =
-        "def project, do: [deps: deps()]\n\ndefp deps do\n  []\n$handler\n  _ -> [{:foo, \"~> 1.0\"}]\nend"
+        projectWith("deps()", "defp deps do\n  []\n$handler\n  _ -> [{:foo, \"~> 1.0\"}]\nend")
 
-    private fun depsKeyword(handler: String) =
-        "def project, do: [deps: deps()]\n\ndefp deps, do: [], $handler: (_ -> [{:foo, \"~> 1.0\"}])"
+    private fun depsKeyword(handler: String) = projectWith("deps()", "defp deps, do: [], $handler: (_ -> [{:foo, \"~> 1.0\"}])")
 
     private fun projectBlock(handler: String) =
         "def project do\n  [app: :a, deps: deps()]\n$handler\n  _ -> [app: :b, deps: [{:foo, \"~> 1.0\"}]]\nend\n\ndefp deps, do: []"
