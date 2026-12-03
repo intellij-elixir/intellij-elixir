@@ -31,7 +31,7 @@ internal class ElixirSdkStatusWidgetFactory : StatusBarWidgetFactory {
     override fun canBeEnabledOn(statusBar: StatusBar): Boolean = statusBarWidgetOn()
 
     override fun createWidget(project: Project, scope: CoroutineScope): StatusBarWidget {
-        LOG.debug("Creating widget for project: ${project.name}")
+        LOG.debug { "Creating widget for project: ${project.name}" }
         return ElixirEditorBasedSdkWidget(project, scope)
     }
 
