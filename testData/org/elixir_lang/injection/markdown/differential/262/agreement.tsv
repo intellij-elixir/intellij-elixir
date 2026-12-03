@@ -5544,7 +5544,7 @@ code-after-blank/@doc """/4/first/ending/backspace@0.end/defaults	editing.docume
 code-after-blank/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 code-after-blank/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
-code-after-blank/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
+code-after-blank/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/first/ending/backspace@after/defaults	editing=agree
 code-after-blank/@doc """/4/first/ending/enter@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/first/ending/enter@0.start/defaults	editing=agree
@@ -5571,7 +5571,7 @@ code-after-blank/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 code-after-blank/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
-code-after-blank/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
+code-after-blank/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/first/none/backspace@after/defaults	editing=agree
 code-after-blank/@doc """/4/first/none/enter@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/first/none/enter@0.start/defaults	editing=agree
@@ -5598,7 +5598,7 @@ code-after-blank/@doc """/4/first/opening/backspace@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n    x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
 code-after-blank/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
-code-after-blank/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
+code-after-blank/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/first/opening/backspace@after/defaults	editing=agree
 code-after-blank/@doc """/4/first/opening/enter@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/first/opening/enter@0.start/defaults	editing=agree
@@ -5625,7 +5625,7 @@ code-after-blank/@doc """/4/later/above/backspace@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>Code:\n\n    x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
-code-after-blank/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-after-blank/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/later/above/backspace@after/defaults	editing=agree
 code-after-blank/@doc """/4/later/above/enter@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/above/enter@0.start/defaults	editing=agree
@@ -5652,7 +5652,7 @@ code-after-blank/@doc """/4/later/ending/backspace@0.end/defaults	editing.docume
 code-after-blank/@doc """/4/later/ending/backspace@0.start/defaults	editing=agree
 code-after-blank/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
-code-after-blank/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-after-blank/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/later/ending/backspace@after/defaults	editing=agree
 code-after-blank/@doc """/4/later/ending/enter@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/ending/enter@0.start/defaults	editing=agree
@@ -5679,7 +5679,7 @@ code-after-blank/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/none/backspace@0.start/defaults	editing=agree
 code-after-blank/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
-code-after-blank/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-after-blank/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/later/none/backspace@after/defaults	editing=agree
 code-after-blank/@doc """/4/later/none/enter@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/none/enter@0.start/defaults	editing=agree
@@ -5706,7 +5706,7 @@ code-after-blank/@doc """/4/later/opening/backspace@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/opening/backspace@2.end/defaults	editing=agree
-code-after-blank/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-after-blank/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
 code-after-blank/@doc """/4/later/opening/backspace@after/defaults	editing=agree
 code-after-blank/@doc """/4/later/opening/enter@0.end/defaults	editing=agree
 code-after-blank/@doc """/4/later/opening/enter@0.start/defaults	editing=agree
@@ -6506,7 +6506,7 @@ code-in-item/@doc """/1/first/opening/enter@0.inside/defaults	editing=agree
 code-in-item/@doc """/1/first/opening/enter@0.start/defaults	editing=agree
 code-in-item/@doc """/1/first/opening/enter@1.end/defaults	editing=agree
 code-in-item/@doc """/1/first/opening/enter@2.end/defaults	editing.documentation=* item\n\n      x = 1\n  <caret>\n\nSecond.\n	editing.md=* item\n\n      x = 1\n* <caret>\n\nSecond.\n
-code-in-item/@doc """/1/first/opening/enter@2.start/defaults	editing.documentation=* item\n\n      \n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=* item\n\n      \n<caret>x = 1\n\nSecond.\n
+code-in-item/@doc """/1/first/opening/enter@2.start/defaults	editing.documentation=* item\n\n      \n <caret>x = 1\n\nSecond.\n	editing.md=* item\n\n      \n<caret>x = 1\n\nSecond.\n
 code-in-item/@doc """/1/first/opening/enter@after/defaults	editing.documentation=* item\n\n      x = 1\n\n  <caret>\nSecond.\n	editing.md=* item\n\n      x = 1\n\n<caret>\nSecond.\n
 code-in-item/@doc """/1/first/opening/shift-tab@0.end/defaults	editing=agree
 code-in-item/@doc """/1/first/opening/shift-tab@0.inside/defaults	editing=agree
@@ -6630,7 +6630,7 @@ code-in-item/@doc """/1/later/opening/enter@0.inside/defaults	editing=agree
 code-in-item/@doc """/1/later/opening/enter@0.start/defaults	editing=agree
 code-in-item/@doc """/1/later/opening/enter@1.end/defaults	editing=agree
 code-in-item/@doc """/1/later/opening/enter@2.end/defaults	editing.documentation=Text.\n\n* item\n\n      x = 1\n  <caret>\n\nSecond.\n	editing.md=Text.\n\n* item\n\n      x = 1\n* <caret>\n\nSecond.\n
-code-in-item/@doc """/1/later/opening/enter@2.start/defaults	editing.documentation=Text.\n\n* item\n\n      \n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n* item\n\n      \n<caret>x = 1\n\nSecond.\n
+code-in-item/@doc """/1/later/opening/enter@2.start/defaults	editing.documentation=Text.\n\n* item\n\n      \n <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\n* item\n\n      \n<caret>x = 1\n\nSecond.\n
 code-in-item/@doc """/1/later/opening/enter@after/defaults	editing.documentation=Text.\n\n* item\n\n      x = 1\n\n  <caret>\nSecond.\n	editing.md=Text.\n\n* item\n\n      x = 1\n\n<caret>\nSecond.\n
 code-in-item/@doc """/1/later/opening/shift-tab@0.end/defaults	editing=agree
 code-in-item/@doc """/1/later/opening/shift-tab@0.inside/defaults	editing=agree
@@ -7051,7 +7051,7 @@ code-in-item/@doc """/4/first/ending/backspace@0.inside/defaults	editing=agree
 code-in-item/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>* item\n\n      x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>* item\n\n      x = 1\n\nSecond.\n
 code-in-item/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 code-in-item/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
-code-in-item/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=* item\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=* item\n\n<caret>x = 1\n\nSecond.\n
+code-in-item/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=* item\n\n     <caret>x = 1\n\nSecond.\n	editing.md=* item\n\n<caret>x = 1\n\nSecond.\n
 code-in-item/@doc """/4/first/ending/backspace@after/defaults	editing=agree
 code-in-item/@doc """/4/first/ending/enter@0.end/defaults	editing=agree
 code-in-item/@doc """/4/first/ending/enter@0.inside/defaults	editing=agree
@@ -7082,7 +7082,7 @@ code-in-item/@doc """/4/first/none/backspace@0.inside/defaults	editing=agree
 code-in-item/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>* item\n\n      x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>* item\n\n      x = 1\n\nSecond.\n
 code-in-item/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 code-in-item/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
-code-in-item/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=* item\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=* item\n\n<caret>x = 1\n\nSecond.\n
+code-in-item/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=* item\n\n     <caret>x = 1\n\nSecond.\n	editing.md=* item\n\n<caret>x = 1\n\nSecond.\n
 code-in-item/@doc """/4/first/none/backspace@after/defaults	editing=agree
 code-in-item/@doc """/4/first/none/enter@0.end/defaults	editing=agree
 code-in-item/@doc """/4/first/none/enter@0.inside/defaults	editing=agree
@@ -7144,7 +7144,7 @@ code-in-item/@doc """/4/later/above/backspace@0.inside/defaults	editing=agree
 code-in-item/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>* item\n\n      x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>* item\n\n      x = 1\n\nSecond.\n
 code-in-item/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 code-in-item/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
-code-in-item/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\n* item\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n* item\n\n<caret>x = 1\n\nSecond.\n
+code-in-item/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\n* item\n\n     <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\n* item\n\n<caret>x = 1\n\nSecond.\n
 code-in-item/@doc """/4/later/above/backspace@after/defaults	editing=agree
 code-in-item/@doc """/4/later/above/enter@0.end/defaults	editing=agree
 code-in-item/@doc """/4/later/above/enter@0.inside/defaults	editing=agree
@@ -7175,7 +7175,7 @@ code-in-item/@doc """/4/later/ending/backspace@0.inside/defaults	editing=agree
 code-in-item/@doc """/4/later/ending/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>* item\n\n      x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>* item\n\n      x = 1\n\nSecond.\n
 code-in-item/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 code-in-item/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
-code-in-item/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\n* item\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n* item\n\n<caret>x = 1\n\nSecond.\n
+code-in-item/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\n* item\n\n     <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\n* item\n\n<caret>x = 1\n\nSecond.\n
 code-in-item/@doc """/4/later/ending/backspace@after/defaults	editing=agree
 code-in-item/@doc """/4/later/ending/enter@0.end/defaults	editing=agree
 code-in-item/@doc """/4/later/ending/enter@0.inside/defaults	editing=agree
@@ -7206,7 +7206,7 @@ code-in-item/@doc """/4/later/none/backspace@0.inside/defaults	editing=agree
 code-in-item/@doc """/4/later/none/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>* item\n\n      x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>* item\n\n      x = 1\n\nSecond.\n
 code-in-item/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 code-in-item/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
-code-in-item/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\n* item\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n* item\n\n<caret>x = 1\n\nSecond.\n
+code-in-item/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\n* item\n\n     <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\n* item\n\n<caret>x = 1\n\nSecond.\n
 code-in-item/@doc """/4/later/none/backspace@after/defaults	editing=agree
 code-in-item/@doc """/4/later/none/enter@0.end/defaults	editing=agree
 code-in-item/@doc """/4/later/none/enter@0.inside/defaults	editing=agree
@@ -8775,7 +8775,7 @@ code-next-line/@doc """/4/first/ending/backspace@0.end/defaults	editing.document
 code-next-line/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 code-next-line/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
-code-next-line/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\nafter\n\nSecond.\n
+code-next-line/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\nafter\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/first/ending/backspace@3.end/defaults	editing=agree
 code-next-line/@doc """/4/first/ending/backspace@3.start/defaults	editing.documentation=Code:\n\n    x = 1\n<caret>after\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1<caret>after\n\nSecond.\n
 code-next-line/@doc """/4/first/ending/backspace@after/defaults	editing=agree
@@ -8811,7 +8811,7 @@ code-next-line/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
 code-next-line/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 code-next-line/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
-code-next-line/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\nafter\n\nSecond.\n
+code-next-line/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\nafter\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/first/none/backspace@3.end/defaults	editing=agree
 code-next-line/@doc """/4/first/none/backspace@3.start/defaults	editing.documentation=Code:\n\n    x = 1\n<caret>after\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1<caret>after\n\nSecond.\n
 code-next-line/@doc """/4/first/none/backspace@after/defaults	editing=agree
@@ -8847,7 +8847,7 @@ code-next-line/@doc """/4/first/opening/backspace@0.end/defaults	editing=agree
 code-next-line/@doc """/4/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n    x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
 code-next-line/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
-code-next-line/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\nafter\n\nSecond.\n
+code-next-line/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\nafter\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/first/opening/backspace@3.end/defaults	editing=agree
 code-next-line/@doc """/4/first/opening/backspace@3.start/defaults	editing.documentation=Code:\n\n    x = 1\n<caret>after\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1<caret>after\n\nSecond.\n
 code-next-line/@doc """/4/first/opening/backspace@after/defaults	editing=agree
@@ -8883,7 +8883,7 @@ code-next-line/@doc """/4/later/above/backspace@0.end/defaults	editing=agree
 code-next-line/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>Code:\n\n    x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>Code:\n\n    x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 code-next-line/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
-code-next-line/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n
+code-next-line/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\nafter\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/later/above/backspace@3.end/defaults	editing=agree
 code-next-line/@doc """/4/later/above/backspace@3.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n<caret>after\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1<caret>after\n\nSecond.\n
 code-next-line/@doc """/4/later/above/backspace@after/defaults	editing=agree
@@ -8919,7 +8919,7 @@ code-next-line/@doc """/4/later/ending/backspace@0.end/defaults	editing.document
 code-next-line/@doc """/4/later/ending/backspace@0.start/defaults	editing=agree
 code-next-line/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 code-next-line/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
-code-next-line/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n
+code-next-line/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\nafter\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/later/ending/backspace@3.end/defaults	editing=agree
 code-next-line/@doc """/4/later/ending/backspace@3.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n<caret>after\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1<caret>after\n\nSecond.\n
 code-next-line/@doc """/4/later/ending/backspace@after/defaults	editing=agree
@@ -8955,7 +8955,7 @@ code-next-line/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
 code-next-line/@doc """/4/later/none/backspace@0.start/defaults	editing=agree
 code-next-line/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 code-next-line/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
-code-next-line/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n
+code-next-line/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\nafter\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/later/none/backspace@3.end/defaults	editing=agree
 code-next-line/@doc """/4/later/none/backspace@3.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n<caret>after\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1<caret>after\n\nSecond.\n
 code-next-line/@doc """/4/later/none/backspace@after/defaults	editing=agree
@@ -8991,7 +8991,7 @@ code-next-line/@doc """/4/later/opening/backspace@0.end/defaults	editing=agree
 code-next-line/@doc """/4/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n    x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
 code-next-line/@doc """/4/later/opening/backspace@2.end/defaults	editing=agree
-code-next-line/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n
+code-next-line/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\nafter\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\nafter\n\nSecond.\n
 code-next-line/@doc """/4/later/opening/backspace@3.end/defaults	editing=agree
 code-next-line/@doc """/4/later/opening/backspace@3.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n<caret>after\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1<caret>after\n\nSecond.\n
 code-next-line/@doc """/4/later/opening/backspace@after/defaults	editing=agree
@@ -10362,7 +10362,7 @@ code-space-tab/@doc """/4/first/ending/backspace@0.end/defaults	editing.document
 code-space-tab/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n  \tx = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n  \tx = 1\n\nSecond.\n
 code-space-tab/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 code-space-tab/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
-code-space-tab/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
+code-space-tab/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n  <caret>x = 1\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
 code-space-tab/@doc """/4/first/ending/backspace@after/defaults	editing=agree
 code-space-tab/@doc """/4/first/ending/enter@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/first/ending/enter@0.start/defaults	editing=agree
@@ -10389,7 +10389,7 @@ code-space-tab/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n  \tx = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n  \tx = 1\n\nSecond.\n
 code-space-tab/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 code-space-tab/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
-code-space-tab/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
+code-space-tab/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n  <caret>x = 1\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
 code-space-tab/@doc """/4/first/none/backspace@after/defaults	editing=agree
 code-space-tab/@doc """/4/first/none/enter@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/first/none/enter@0.start/defaults	editing=agree
@@ -10416,7 +10416,7 @@ code-space-tab/@doc """/4/first/opening/backspace@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n  \tx = 1\n\nSecond.\n
 code-space-tab/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
 code-space-tab/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
-code-space-tab/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
+code-space-tab/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n  <caret>x = 1\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
 code-space-tab/@doc """/4/first/opening/backspace@after/defaults	editing=agree
 code-space-tab/@doc """/4/first/opening/enter@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/first/opening/enter@0.start/defaults	editing=agree
@@ -10443,7 +10443,7 @@ code-space-tab/@doc """/4/later/above/backspace@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>Code:\n\n  \tx = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>Code:\n\n  \tx = 1\n\nSecond.\n
 code-space-tab/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
-code-space-tab/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-space-tab/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n  <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
 code-space-tab/@doc """/4/later/above/backspace@after/defaults	editing=agree
 code-space-tab/@doc """/4/later/above/enter@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/above/enter@0.start/defaults	editing=agree
@@ -10470,7 +10470,7 @@ code-space-tab/@doc """/4/later/ending/backspace@0.end/defaults	editing.document
 code-space-tab/@doc """/4/later/ending/backspace@0.start/defaults	editing=agree
 code-space-tab/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
-code-space-tab/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-space-tab/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n  <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
 code-space-tab/@doc """/4/later/ending/backspace@after/defaults	editing=agree
 code-space-tab/@doc """/4/later/ending/enter@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/ending/enter@0.start/defaults	editing=agree
@@ -10497,7 +10497,7 @@ code-space-tab/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/none/backspace@0.start/defaults	editing=agree
 code-space-tab/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
-code-space-tab/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-space-tab/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n  <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
 code-space-tab/@doc """/4/later/none/backspace@after/defaults	editing=agree
 code-space-tab/@doc """/4/later/none/enter@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/none/enter@0.start/defaults	editing=agree
@@ -10524,7 +10524,7 @@ code-space-tab/@doc """/4/later/opening/backspace@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n  \tx = 1\n\nSecond.\n
 code-space-tab/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/opening/backspace@2.end/defaults	editing=agree
-code-space-tab/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-space-tab/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n  <caret>x = 1\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
 code-space-tab/@doc """/4/later/opening/backspace@after/defaults	editing=agree
 code-space-tab/@doc """/4/later/opening/enter@0.end/defaults	editing=agree
 code-space-tab/@doc """/4/later/opening/enter@0.start/defaults	editing=agree
@@ -13350,7 +13350,7 @@ code-tab-led/@doc """/4/first/ending/backspace@0.end/defaults	editing.documentat
 code-tab-led/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n\tx = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n\tx = 1\n\nSecond.\n
 code-tab-led/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 code-tab-led/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
-code-tab-led/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
+code-tab-led/@doc """/4/first/ending/backspace@2.start/defaults	editing=agree
 code-tab-led/@doc """/4/first/ending/backspace@after/defaults	editing=agree
 code-tab-led/@doc """/4/first/ending/enter@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/first/ending/enter@0.start/defaults	editing=agree
@@ -13377,7 +13377,7 @@ code-tab-led/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n\tx = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n\tx = 1\n\nSecond.\n
 code-tab-led/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 code-tab-led/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
-code-tab-led/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
+code-tab-led/@doc """/4/first/none/backspace@2.start/defaults	editing=agree
 code-tab-led/@doc """/4/first/none/backspace@after/defaults	editing=agree
 code-tab-led/@doc """/4/first/none/enter@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/first/none/enter@0.start/defaults	editing=agree
@@ -13404,7 +13404,7 @@ code-tab-led/@doc """/4/first/opening/backspace@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n\tx = 1\n\nSecond.\n
 code-tab-led/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
 code-tab-led/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
-code-tab-led/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\nSecond.\n
+code-tab-led/@doc """/4/first/opening/backspace@2.start/defaults	editing=agree
 code-tab-led/@doc """/4/first/opening/backspace@after/defaults	editing=agree
 code-tab-led/@doc """/4/first/opening/enter@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/first/opening/enter@0.start/defaults	editing=agree
@@ -13431,7 +13431,7 @@ code-tab-led/@doc """/4/later/above/backspace@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>Code:\n\n\tx = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>Code:\n\n\tx = 1\n\nSecond.\n
 code-tab-led/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
-code-tab-led/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-tab-led/@doc """/4/later/above/backspace@2.start/defaults	editing=agree
 code-tab-led/@doc """/4/later/above/backspace@after/defaults	editing=agree
 code-tab-led/@doc """/4/later/above/enter@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/above/enter@0.start/defaults	editing=agree
@@ -13458,7 +13458,7 @@ code-tab-led/@doc """/4/later/ending/backspace@0.end/defaults	editing.documentat
 code-tab-led/@doc """/4/later/ending/backspace@0.start/defaults	editing=agree
 code-tab-led/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
-code-tab-led/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-tab-led/@doc """/4/later/ending/backspace@2.start/defaults	editing=agree
 code-tab-led/@doc """/4/later/ending/backspace@after/defaults	editing=agree
 code-tab-led/@doc """/4/later/ending/enter@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/ending/enter@0.start/defaults	editing=agree
@@ -13485,7 +13485,7 @@ code-tab-led/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/none/backspace@0.start/defaults	editing=agree
 code-tab-led/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
-code-tab-led/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-tab-led/@doc """/4/later/none/backspace@2.start/defaults	editing=agree
 code-tab-led/@doc """/4/later/none/backspace@after/defaults	editing=agree
 code-tab-led/@doc """/4/later/none/enter@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/none/enter@0.start/defaults	editing=agree
@@ -13512,7 +13512,7 @@ code-tab-led/@doc """/4/later/opening/backspace@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n\tx = 1\n\nSecond.\n
 code-tab-led/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/opening/backspace@2.end/defaults	editing=agree
-code-tab-led/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\nSecond.\n
+code-tab-led/@doc """/4/later/opening/backspace@2.start/defaults	editing=agree
 code-tab-led/@doc """/4/later/opening/backspace@after/defaults	editing=agree
 code-tab-led/@doc """/4/later/opening/enter@0.end/defaults	editing=agree
 code-tab-led/@doc """/4/later/opening/enter@0.start/defaults	editing=agree
@@ -15099,10 +15099,10 @@ code-two-paragraphs/@doc """/4/first/ending/backspace@0.end/defaults	editing.doc
 code-two-paragraphs/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n\n    y = 2\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/first/ending/backspace@3.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/ending/backspace@4.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/first/ending/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/first/ending/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n\n   <caret>y = 2\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/first/ending/backspace@after/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/ending/enter@0.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/ending/enter@0.start/defaults	editing=agree
@@ -15139,10 +15139,10 @@ code-two-paragraphs/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n\n    y = 2\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/first/none/backspace@3.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/none/backspace@4.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/first/none/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/first/none/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n\n   <caret>y = 2\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/first/none/backspace@after/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/none/enter@0.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/none/enter@0.start/defaults	editing=agree
@@ -15179,10 +15179,10 @@ code-two-paragraphs/@doc """/4/first/opening/backspace@0.end/defaults	editing=ag
 code-two-paragraphs/@doc """/4/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n    x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n\n    y = 2\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/first/opening/backspace@3.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/opening/backspace@4.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/first/opening/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/first/opening/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n\n   <caret>y = 2\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/first/opening/backspace@after/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/opening/enter@0.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/first/opening/enter@0.start/defaults	editing=agree
@@ -15219,10 +15219,10 @@ code-two-paragraphs/@doc """/4/later/above/backspace@0.end/defaults	editing=agre
 code-two-paragraphs/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>Code:\n\n    x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n\n    y = 2\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/above/backspace@3.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/above/backspace@4.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/later/above/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/later/above/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n\n   <caret>y = 2\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/above/backspace@after/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/above/enter@0.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/above/enter@0.start/defaults	editing=agree
@@ -15259,10 +15259,10 @@ code-two-paragraphs/@doc """/4/later/ending/backspace@0.end/defaults	editing.doc
 code-two-paragraphs/@doc """/4/later/ending/backspace@0.start/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n\n    y = 2\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/ending/backspace@3.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/ending/backspace@4.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/later/ending/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/later/ending/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n\n   <caret>y = 2\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/ending/backspace@after/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/ending/enter@0.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/ending/enter@0.start/defaults	editing=agree
@@ -15299,10 +15299,10 @@ code-two-paragraphs/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/none/backspace@0.start/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n\n    y = 2\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/none/backspace@3.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/none/backspace@4.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/later/none/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/later/none/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n\n   <caret>y = 2\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/none/backspace@after/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/none/enter@0.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/none/enter@0.start/defaults	editing=agree
@@ -15339,10 +15339,10 @@ code-two-paragraphs/@doc """/4/later/opening/backspace@0.end/defaults	editing=ag
 code-two-paragraphs/@doc """/4/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/opening/backspace@2.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n\n    y = 2\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n\n    y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/opening/backspace@3.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/opening/backspace@4.end/defaults	editing=agree
-code-two-paragraphs/@doc """/4/later/opening/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
+code-two-paragraphs/@doc """/4/later/opening/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n\n   <caret>y = 2\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n\n<caret>y = 2\n\nSecond.\n
 code-two-paragraphs/@doc """/4/later/opening/backspace@after/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/opening/enter@0.end/defaults	editing=agree
 code-two-paragraphs/@doc """/4/later/opening/enter@0.start/defaults	editing=agree
@@ -16275,7 +16275,7 @@ doctest-dbg/@doc """/1/first/ending/backspace@2.end/defaults	editing=agree
 doctest-dbg/@doc """/1/first/ending/backspace@2.start/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n <caret>1\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/1/first/ending/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/1/first/ending/enter@0.end/defaults	editing.documentation=    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/1/first/ending/enter@0.start/defaults	editing.documentation=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/1/first/ending/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/1/first/ending/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/1/first/ending/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/1/first/ending/enter@2.end/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n    1\n   <caret>\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n    1\n<caret>\n\nSecond.\n
@@ -16307,7 +16307,7 @@ doctest-dbg/@doc """/1/first/none/backspace@2.end/defaults	editing=agree
 doctest-dbg/@doc """/1/first/none/backspace@2.start/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n <caret>1\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/1/first/none/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/1/first/none/enter@0.end/defaults	editing.documentation=    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/1/first/none/enter@0.start/defaults	editing.documentation=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/1/first/none/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/1/first/none/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/1/first/none/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/1/first/none/enter@2.end/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n    1\n   <caret>\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n    1\n<caret>\n\nSecond.\n
@@ -16371,7 +16371,7 @@ doctest-dbg/@doc """/1/later/above/backspace@2.end/defaults	editing=agree
 doctest-dbg/@doc """/1/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n <caret>1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/1/later/above/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/1/later/above/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n   <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/1/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/1/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/1/later/above/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/1/later/above/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/1/later/above/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n   <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n<caret>\n\nSecond.\n
@@ -16403,7 +16403,7 @@ doctest-dbg/@doc """/1/later/ending/backspace@2.end/defaults	editing=agree
 doctest-dbg/@doc """/1/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n <caret>1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/1/later/ending/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/1/later/ending/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/1/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/1/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/1/later/ending/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/1/later/ending/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/1/later/ending/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n   <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n<caret>\n\nSecond.\n
@@ -16435,7 +16435,7 @@ doctest-dbg/@doc """/1/later/none/backspace@2.end/defaults	editing=agree
 doctest-dbg/@doc """/1/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n <caret>1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/1/later/none/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/1/later/none/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/1/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/1/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/1/later/none/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/1/later/none/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/1/later/none/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n   <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n<caret>\n\nSecond.\n
@@ -16499,7 +16499,7 @@ doctest-dbg/@doc """/2/first/ending/backspace@2.end/defaults	editing=agree
 doctest-dbg/@doc """/2/first/ending/backspace@2.start/defaults	editing=agree
 doctest-dbg/@doc """/2/first/ending/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/2/first/ending/enter@0.end/defaults	editing.documentation=    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/first/ending/enter@0.start/defaults	editing.documentation=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/first/ending/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/2/first/ending/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/2/first/ending/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/2/first/ending/enter@2.end/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n    1\n  <caret>\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n    1\n<caret>\n\nSecond.\n
@@ -16555,10 +16555,10 @@ doctest-dbg/@doc """/2/first/none/enter@0.end/adjustListIndentation-off	editing.
 doctest-dbg/@doc """/2/first/none/enter@0.end/defaults	editing.documentation=    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/2/first/none/enter@0.end/renumberListsOnType-on	editing.documentation=    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/2/first/none/enter@0.end/smartEnterAndBackspace-off	editing.documentation=    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/first/none/enter@0.start/adjustListIndentation-off	editing.documentation=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/first/none/enter@0.start/defaults	editing.documentation=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/first/none/enter@0.start/renumberListsOnType-on	editing.documentation=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/first/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/first/none/enter@0.start/adjustListIndentation-off	editing.documentation=    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/first/none/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/first/none/enter@0.start/renumberListsOnType-on	editing.documentation=    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/first/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/2/first/none/enter@1.end/adjustListIndentation-off	editing=agree
 doctest-dbg/@doc """/2/first/none/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/2/first/none/enter@1.end/renumberListsOnType-on	editing=agree
@@ -16688,7 +16688,7 @@ doctest-dbg/@doc """/2/later/above/backspace@2.end/defaults	editing=agree
 doctest-dbg/@doc """/2/later/above/backspace@2.start/defaults	editing=agree
 doctest-dbg/@doc """/2/later/above/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/2/later/above/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/2/later/above/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/2/later/above/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/2/later/above/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n  <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n<caret>\n\nSecond.\n
@@ -16720,7 +16720,7 @@ doctest-dbg/@doc """/2/later/ending/backspace@2.end/defaults	editing=agree
 doctest-dbg/@doc """/2/later/ending/backspace@2.start/defaults	editing=agree
 doctest-dbg/@doc """/2/later/ending/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/2/later/ending/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/2/later/ending/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/2/later/ending/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/2/later/ending/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n  <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1\n<caret>\n\nSecond.\n
@@ -16776,10 +16776,10 @@ doctest-dbg/@doc """/2/later/none/enter@0.end/adjustListIndentation-off	editing.
 doctest-dbg/@doc """/2/later/none/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/2/later/none/enter@0.end/renumberListsOnType-on	editing.documentation=Text.\n\n    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/2/later/none/enter@0.end/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/later/none/enter@0.start/adjustListIndentation-off	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/later/none/enter@0.start/renumberListsOnType-on	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/2/later/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/later/none/enter@0.start/adjustListIndentation-off	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/later/none/enter@0.start/renumberListsOnType-on	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/2/later/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/2/later/none/enter@1.end/adjustListIndentation-off	editing=agree
 doctest-dbg/@doc """/2/later/none/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/2/later/none/enter@1.end/renumberListsOnType-on	editing=agree
@@ -16902,14 +16902,14 @@ doctest-dbg/@doc """/2/later/opening/wrap@1.end/defaults	editing.documentation=T
 doctest-dbg/@doc """/2/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1 dddd<caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1 \ndddd<caret>\n\nSecond.\n
 doctest-dbg/@doc """/4/first/ending	tree=agree	code.documentation=C-C--	code.md=CCC--	folds=agree
 doctest-dbg/@doc """/4/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: iex> dbg(1)#{x<caret>]	editing.md=    iex> dbg(1<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=   <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/first/ending/backspace@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
-doctest-dbg/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
+doctest-dbg/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n   <caret>1\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/4/first/ending/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/4/first/ending/enter@0.end/defaults	editing.documentation=    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/4/first/ending/enter@0.start/defaults	editing.documentation=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/first/ending/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/first/ending/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/first/ending/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/first/ending/enter@2.end/defaults	editing=agree
@@ -16934,14 +16934,14 @@ doctest-dbg/@doc """/4/first/ending/wrap@1.end/defaults	editing.documentation=  
 doctest-dbg/@doc """/4/first/ending/wrap@2.end/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n    1 dddd<caret>\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n    1 \ndddd<caret>\n\nSecond.\n
 doctest-dbg/@doc """/4/first/none	tree=agree	code.documentation=C-C--	code.md=CCC--	folds=agree
 doctest-dbg/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
-doctest-dbg/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=   <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/first/none/backspace@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
-doctest-dbg/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
+doctest-dbg/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n   <caret>1\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/4/first/none/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/4/first/none/enter@0.end/defaults	editing.documentation=    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/4/first/none/enter@0.start/defaults	editing.documentation=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/first/none/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/first/none/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/first/none/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/first/none/enter@2.end/defaults	editing=agree
@@ -16970,7 +16970,7 @@ doctest-dbg/@doc """/4/first/opening/backspace@0.start/defaults	editing=agree
 doctest-dbg/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/first/opening/backspace@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
-doctest-dbg/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
+doctest-dbg/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n   <caret>1\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/4/first/opening/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/4/first/opening/enter@0.end/defaults	editing=agree
 doctest-dbg/@doc """/4/first/opening/enter@0.start/defaults	editing=agree
@@ -16998,14 +16998,14 @@ doctest-dbg/@doc """/4/first/opening/wrap@1.end/defaults	editing.documentation= 
 doctest-dbg/@doc """/4/first/opening/wrap@2.end/defaults	editing.documentation=    iex> dbg(1)\n    *DBG* 1\n    1 dddd<caret>\n\nSecond.\n	editing.md=    iex> dbg(1)\n    *DBG* 1\n    1 \ndddd<caret>\n\nSecond.\n
 doctest-dbg/@doc """/4/later/above	tree=agree	code.documentation=--C-C--	code.md=--CCC--	folds=agree
 doctest-dbg/@doc """/4/later/above/backspace@0.end/defaults	editing=agree
-doctest-dbg/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/later/above/backspace@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
-doctest-dbg/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n   <caret>1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/above/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/4/later/above/enter@0.end/defaults	editing=agree
-doctest-dbg/@doc """/4/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/above/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/later/above/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/later/above/enter@2.end/defaults	editing=agree
@@ -17030,14 +17030,14 @@ doctest-dbg/@doc """/4/later/above/wrap@1.end/defaults	editing.documentation=Tex
 doctest-dbg/@doc """/4/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1 dddd<caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1 \ndddd<caret>\n\nSecond.\n
 doctest-dbg/@doc """/4/later/ending	tree=agree	code.documentation=--C-C--	code.md=--CCC--	folds=agree
 doctest-dbg/@doc """/4/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: iex> dbg(1)#{x<caret>]	editing.md=Text.\n\n    iex> dbg(1<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/4/later/ending/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/ending/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/later/ending/backspace@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
-doctest-dbg/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n   <caret>1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/ending/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/4/later/ending/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/4/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/ending/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/later/ending/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/later/ending/enter@2.end/defaults	editing=agree
@@ -17062,14 +17062,14 @@ doctest-dbg/@doc """/4/later/ending/wrap@1.end/defaults	editing.documentation=Te
 doctest-dbg/@doc """/4/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1 dddd<caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n    1 \ndddd<caret>\n\nSecond.\n
 doctest-dbg/@doc """/4/later/none	tree=agree	code.documentation=--C-C--	code.md=--CCC--	folds=agree
 doctest-dbg/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
-doctest-dbg/@doc """/4/later/none/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/none/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/later/none/backspace@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
-doctest-dbg/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n   <caret>1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/none/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/4/later/none/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n  <caret>\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n<caret>\n    *DBG* 1\n    1\n\nSecond.\n
-doctest-dbg/@doc """/4/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> dbg(1)\n    *DBG* 1\n    1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/none/enter@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/later/none/enter@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/later/none/enter@2.end/defaults	editing=agree
@@ -17098,7 +17098,7 @@ doctest-dbg/@doc """/4/later/opening/backspace@0.start/defaults	editing.document
 doctest-dbg/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
 doctest-dbg/@doc """/4/later/opening/backspace@1.start/defaults	editing=agree
 doctest-dbg/@doc """/4/later/opening/backspace@2.end/defaults	editing=agree
-doctest-dbg/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
+doctest-dbg/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n   <caret>1\n\nSecond.\n	editing.md=Text.\n\n    iex> dbg(1)\n    *DBG* 1\n<caret>1\n\nSecond.\n
 doctest-dbg/@doc """/4/later/opening/backspace@after/defaults	editing=agree
 doctest-dbg/@doc """/4/later/opening/enter@0.end/defaults	editing=agree
 doctest-dbg/@doc """/4/later/opening/enter@0.start/defaults	editing=agree
@@ -17913,7 +17913,7 @@ doctest-exception/@doc """/1/first/ending/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/1/first/ending/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/1/first/ending/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/1/first/ending/enter@0.end/defaults	editing.documentation=    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/1/first/ending/enter@0.start/defaults	editing.documentation=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/1/first/ending/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/1/first/ending/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/1/first/ending/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/1/first/ending/enter@2.end/defaults	editing=agree
@@ -17945,7 +17945,7 @@ doctest-exception/@doc """/1/first/none/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/1/first/none/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/1/first/none/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/1/first/none/enter@0.end/defaults	editing.documentation=    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/1/first/none/enter@0.start/defaults	editing.documentation=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/1/first/none/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/1/first/none/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/1/first/none/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/1/first/none/enter@2.end/defaults	editing=agree
@@ -18009,7 +18009,7 @@ doctest-exception/@doc """/1/later/above/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/1/later/above/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/1/later/above/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/1/later/above/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n   <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/1/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/1/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/1/later/above/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/1/later/above/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/1/later/above/enter@2.end/defaults	editing=agree
@@ -18041,7 +18041,7 @@ doctest-exception/@doc """/1/later/ending/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/1/later/ending/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/1/later/ending/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/1/later/ending/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/1/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/1/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/1/later/ending/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/1/later/ending/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/1/later/ending/enter@2.end/defaults	editing=agree
@@ -18073,7 +18073,7 @@ doctest-exception/@doc """/1/later/none/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/1/later/none/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/1/later/none/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/1/later/none/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/1/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/1/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/1/later/none/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/1/later/none/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/1/later/none/enter@2.end/defaults	editing=agree
@@ -18137,7 +18137,7 @@ doctest-exception/@doc """/2/first/ending/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/2/first/ending/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/2/first/ending/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/2/first/ending/enter@0.end/defaults	editing.documentation=    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/first/ending/enter@0.start/defaults	editing.documentation=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/first/ending/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/2/first/ending/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/2/first/ending/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/2/first/ending/enter@2.end/defaults	editing=agree
@@ -18193,10 +18193,10 @@ doctest-exception/@doc """/2/first/none/enter@0.end/adjustListIndentation-off	ed
 doctest-exception/@doc """/2/first/none/enter@0.end/defaults	editing.documentation=    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/2/first/none/enter@0.end/renumberListsOnType-on	editing.documentation=    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/2/first/none/enter@0.end/smartEnterAndBackspace-off	editing.documentation=    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/first/none/enter@0.start/adjustListIndentation-off	editing.documentation=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/first/none/enter@0.start/defaults	editing.documentation=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/first/none/enter@0.start/renumberListsOnType-on	editing.documentation=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/first/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/first/none/enter@0.start/adjustListIndentation-off	editing.documentation=    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/first/none/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/first/none/enter@0.start/renumberListsOnType-on	editing.documentation=    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/first/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/2/first/none/enter@1.end/adjustListIndentation-off	editing=agree
 doctest-exception/@doc """/2/first/none/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/2/first/none/enter@1.end/renumberListsOnType-on	editing=agree
@@ -18326,7 +18326,7 @@ doctest-exception/@doc """/2/later/above/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/2/later/above/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/2/later/above/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/2/later/above/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/2/later/above/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/2/later/above/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/2/later/above/enter@2.end/defaults	editing=agree
@@ -18358,7 +18358,7 @@ doctest-exception/@doc """/2/later/ending/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/2/later/ending/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/2/later/ending/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/2/later/ending/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/2/later/ending/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/2/later/ending/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/2/later/ending/enter@2.end/defaults	editing=agree
@@ -18414,10 +18414,10 @@ doctest-exception/@doc """/2/later/none/enter@0.end/adjustListIndentation-off	ed
 doctest-exception/@doc """/2/later/none/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/2/later/none/enter@0.end/renumberListsOnType-on	editing.documentation=Text.\n\n    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/2/later/none/enter@0.end/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/later/none/enter@0.start/adjustListIndentation-off	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/later/none/enter@0.start/renumberListsOnType-on	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/2/later/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/later/none/enter@0.start/adjustListIndentation-off	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/later/none/enter@0.start/renumberListsOnType-on	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/2/later/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/2/later/none/enter@1.end/adjustListIndentation-off	editing=agree
 doctest-exception/@doc """/2/later/none/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/2/later/none/enter@1.end/renumberListsOnType-on	editing=agree
@@ -18540,14 +18540,14 @@ doctest-exception/@doc """/2/later/opening/wrap@1.end/defaults	editing.documenta
 doctest-exception/@doc """/2/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \nddd<caret>d\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \ndddd<caret>\n\nSecond.\n
 doctest-exception/@doc """/4/first/ending	tree=agree	code.documentation=C----	code.md=CCC--	folds=agree
 doctest-exception/@doc """/4/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: iex> raise ArgumentError#{x<caret>]	editing.md=    iex> raise ArgumentErro<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=   <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/first/ending/backspace@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/4/first/ending/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/4/first/ending/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/4/first/ending/enter@0.end/defaults	editing.documentation=    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/4/first/ending/enter@0.start/defaults	editing.documentation=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/first/ending/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/first/ending/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/first/ending/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/first/ending/enter@2.end/defaults	editing=agree
@@ -18572,14 +18572,14 @@ doctest-exception/@doc """/4/first/ending/wrap@1.end/defaults	editing.documentat
 doctest-exception/@doc """/4/first/ending/wrap@2.end/defaults	editing.documentation=    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \nddd<caret>d\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \ndddd<caret>\n\nSecond.\n
 doctest-exception/@doc """/4/first/none	tree=agree	code.documentation=C----	code.md=CCC--	folds=agree
 doctest-exception/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
-doctest-exception/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=   <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/first/none/backspace@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/4/first/none/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/4/first/none/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/4/first/none/enter@0.end/defaults	editing.documentation=    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/4/first/none/enter@0.start/defaults	editing.documentation=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/first/none/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/first/none/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/first/none/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/first/none/enter@2.end/defaults	editing=agree
@@ -18636,14 +18636,14 @@ doctest-exception/@doc """/4/first/opening/wrap@1.end/defaults	editing.documenta
 doctest-exception/@doc """/4/first/opening/wrap@2.end/defaults	editing.documentation=    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \nddd<caret>d\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \ndddd<caret>\n\nSecond.\n
 doctest-exception/@doc """/4/later/above	tree=agree	code.documentation=--C----	code.md=--CCC--	folds=agree
 doctest-exception/@doc """/4/later/above/backspace@0.end/defaults	editing=agree
-doctest-exception/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/later/above/backspace@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/4/later/above/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/4/later/above/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/4/later/above/enter@0.end/defaults	editing=agree
-doctest-exception/@doc """/4/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/later/above/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/later/above/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/later/above/enter@2.end/defaults	editing=agree
@@ -18668,14 +18668,14 @@ doctest-exception/@doc """/4/later/above/wrap@1.end/defaults	editing.documentati
 doctest-exception/@doc """/4/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \nddd<caret>d\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \ndddd<caret>\n\nSecond.\n
 doctest-exception/@doc """/4/later/ending	tree=agree	code.documentation=--C----	code.md=--CCC--	folds=agree
 doctest-exception/@doc """/4/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: iex> raise ArgumentError#{x<caret>]	editing.md=Text.\n\n    iex> raise ArgumentErro<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/4/later/ending/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/later/ending/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/later/ending/backspace@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/4/later/ending/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/4/later/ending/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/4/later/ending/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/4/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/later/ending/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/later/ending/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/later/ending/enter@2.end/defaults	editing=agree
@@ -18700,14 +18700,14 @@ doctest-exception/@doc """/4/later/ending/wrap@1.end/defaults	editing.documentat
 doctest-exception/@doc """/4/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \nddd<caret>d\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more \ndddd<caret>\n\nSecond.\n
 doctest-exception/@doc """/4/later/none	tree=agree	code.documentation=--C----	code.md=--CCC--	folds=agree
 doctest-exception/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
-doctest-exception/@doc """/4/later/none/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/later/none/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/later/none/backspace@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
 doctest-exception/@doc """/4/later/none/backspace@2.start/defaults	editing=agree
 doctest-exception/@doc """/4/later/none/backspace@after/defaults	editing=agree
 doctest-exception/@doc """/4/later/none/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> raise ArgumentError\n  <caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    iex> raise ArgumentError\n<caret>\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
-doctest-exception/@doc """/4/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
+doctest-exception/@doc """/4/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> raise ArgumentError\n    ** (ArgumentError) argument error\n    more\n\nSecond.\n
 doctest-exception/@doc """/4/later/none/enter@1.end/defaults	editing=agree
 doctest-exception/@doc """/4/later/none/enter@1.start/defaults	editing=agree
 doctest-exception/@doc """/4/later/none/enter@2.end/defaults	editing=agree
@@ -19551,9 +19551,9 @@ doctest-prompt/@doc """/1/first/ending/backspace@2.end/defaults	editing=agree
 doctest-prompt/@doc """/1/first/ending/backspace@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n <caret>2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/ending/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/1/first/ending/enter@0.end/defaults	editing.documentation=    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/first/ending/enter@0.start/defaults	editing.documentation=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/first/ending/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/ending/enter@1.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n   <caret>\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/first/ending/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/first/ending/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/ending/enter@2.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n   <caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/1/first/ending/enter@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    \n <caret>2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/ending/enter@after/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n\n   <caret>\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19583,9 +19583,9 @@ doctest-prompt/@doc """/1/first/none/backspace@2.end/defaults	editing=agree
 doctest-prompt/@doc """/1/first/none/backspace@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n <caret>2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/none/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/1/first/none/enter@0.end/defaults	editing.documentation=    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/first/none/enter@0.start/defaults	editing.documentation=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/first/none/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/none/enter@1.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n   <caret>\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/first/none/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/first/none/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/none/enter@2.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n   <caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/1/first/none/enter@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    \n <caret>2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/none/enter@after/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n\n   <caret>\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19617,7 +19617,7 @@ doctest-prompt/@doc """/1/first/opening/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/1/first/opening/enter@0.end/defaults	editing=agree
 doctest-prompt/@doc """/1/first/opening/enter@0.start/defaults	editing=agree
 doctest-prompt/@doc """/1/first/opening/enter@1.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n   <caret>\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/first/opening/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/first/opening/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/opening/enter@2.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n   <caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/1/first/opening/enter@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    \n <caret>2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/first/opening/enter@after/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n\n   <caret>\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19647,9 +19647,9 @@ doctest-prompt/@doc """/1/later/above/backspace@2.end/defaults	editing=agree
 doctest-prompt/@doc """/1/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/above/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/1/later/above/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n   <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/above/enter@1.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n   <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/later/above/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/later/above/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/above/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n   <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/1/later/above/enter@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    \n <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/above/enter@after/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n   <caret>\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19679,9 +19679,9 @@ doctest-prompt/@doc """/1/later/ending/backspace@2.end/defaults	editing=agree
 doctest-prompt/@doc """/1/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/ending/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/1/later/ending/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/ending/enter@1.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n   <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/later/ending/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/later/ending/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/ending/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n   <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/1/later/ending/enter@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    \n <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/ending/enter@after/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n   <caret>\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19711,9 +19711,9 @@ doctest-prompt/@doc """/1/later/none/backspace@2.end/defaults	editing=agree
 doctest-prompt/@doc """/1/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/none/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/1/later/none/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/none/enter@1.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n   <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/later/none/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/later/none/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/none/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n   <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/1/later/none/enter@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    \n <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/none/enter@after/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n   <caret>\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19745,7 +19745,7 @@ doctest-prompt/@doc """/1/later/opening/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/1/later/opening/enter@0.end/defaults	editing=agree
 doctest-prompt/@doc """/1/later/opening/enter@0.start/defaults	editing=agree
 doctest-prompt/@doc """/1/later/opening/enter@1.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n   <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/1/later/opening/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/1/later/opening/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/opening/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n   <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/1/later/opening/enter@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    \n <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/1/later/opening/enter@after/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n   <caret>\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19775,9 +19775,9 @@ doctest-prompt/@doc """/2/first/ending/backspace@2.end/defaults	editing=agree
 doctest-prompt/@doc """/2/first/ending/backspace@2.start/defaults	editing=agree
 doctest-prompt/@doc """/2/first/ending/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/2/first/ending/enter@0.end/defaults	editing.documentation=    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/ending/enter@0.start/defaults	editing.documentation=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/ending/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/ending/enter@1.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/ending/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/ending/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/ending/enter@2.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/2/first/ending/enter@2.start/defaults	editing=agree
 doctest-prompt/@doc """/2/first/ending/enter@after/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n\n  <caret>\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19831,18 +19831,18 @@ doctest-prompt/@doc """/2/first/none/enter@0.end/adjustListIndentation-off	editi
 doctest-prompt/@doc """/2/first/none/enter@0.end/defaults	editing.documentation=    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/none/enter@0.end/renumberListsOnType-on	editing.documentation=    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/none/enter@0.end/smartEnterAndBackspace-off	editing.documentation=    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/none/enter@0.start/adjustListIndentation-off	editing.documentation=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/none/enter@0.start/defaults	editing.documentation=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/none/enter@0.start/renumberListsOnType-on	editing.documentation=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/none/enter@0.start/adjustListIndentation-off	editing.documentation=    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/none/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/none/enter@0.start/renumberListsOnType-on	editing.documentation=    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/none/enter@1.end/adjustListIndentation-off	editing.documentation=    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/none/enter@1.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/none/enter@1.end/renumberListsOnType-on	editing.documentation=    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/none/enter@1.end/smartEnterAndBackspace-off	editing.documentation=    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/none/enter@1.start/adjustListIndentation-off	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/none/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/none/enter@1.start/renumberListsOnType-on	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/none/enter@1.start/smartEnterAndBackspace-off	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/none/enter@1.start/adjustListIndentation-off	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/none/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/none/enter@1.start/renumberListsOnType-on	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/none/enter@1.start/smartEnterAndBackspace-off	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/none/enter@2.end/adjustListIndentation-off	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/2/first/none/enter@2.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/2/first/none/enter@2.end/renumberListsOnType-on	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
@@ -19934,7 +19934,7 @@ doctest-prompt/@doc """/2/first/opening/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/2/first/opening/enter@0.end/defaults	editing=agree
 doctest-prompt/@doc """/2/first/opening/enter@0.start/defaults	editing=agree
 doctest-prompt/@doc """/2/first/opening/enter@1.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/first/opening/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/first/opening/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/first/opening/enter@2.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/2/first/opening/enter@2.start/defaults	editing=agree
 doctest-prompt/@doc """/2/first/opening/enter@after/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2\n\n  <caret>\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19964,9 +19964,9 @@ doctest-prompt/@doc """/2/later/above/backspace@2.end/defaults	editing=agree
 doctest-prompt/@doc """/2/later/above/backspace@2.start/defaults	editing=agree
 doctest-prompt/@doc """/2/later/above/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/2/later/above/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/above/enter@1.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/above/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/above/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/above/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/2/later/above/enter@2.start/defaults	editing=agree
 doctest-prompt/@doc """/2/later/above/enter@after/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n  <caret>\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -19996,9 +19996,9 @@ doctest-prompt/@doc """/2/later/ending/backspace@2.end/defaults	editing=agree
 doctest-prompt/@doc """/2/later/ending/backspace@2.start/defaults	editing=agree
 doctest-prompt/@doc """/2/later/ending/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/2/later/ending/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/ending/enter@1.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/ending/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/ending/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/ending/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/2/later/ending/enter@2.start/defaults	editing=agree
 doctest-prompt/@doc """/2/later/ending/enter@after/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n  <caret>\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -20052,18 +20052,18 @@ doctest-prompt/@doc """/2/later/none/enter@0.end/adjustListIndentation-off	editi
 doctest-prompt/@doc """/2/later/none/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/none/enter@0.end/renumberListsOnType-on	editing.documentation=Text.\n\n    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/none/enter@0.end/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/none/enter@0.start/adjustListIndentation-off	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/none/enter@0.start/renumberListsOnType-on	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/none/enter@0.start/adjustListIndentation-off	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/none/enter@0.start/renumberListsOnType-on	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/none/enter@0.start/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/none/enter@1.end/adjustListIndentation-off	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/none/enter@1.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/none/enter@1.end/renumberListsOnType-on	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/none/enter@1.end/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/none/enter@1.start/adjustListIndentation-off	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/none/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/none/enter@1.start/renumberListsOnType-on	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/none/enter@1.start/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/none/enter@1.start/adjustListIndentation-off	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/none/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/none/enter@1.start/renumberListsOnType-on	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/none/enter@1.start/smartEnterAndBackspace-off	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/none/enter@2.end/adjustListIndentation-off	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/2/later/none/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/2/later/none/enter@2.end/renumberListsOnType-on	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
@@ -20155,7 +20155,7 @@ doctest-prompt/@doc """/2/later/opening/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/2/later/opening/enter@0.end/defaults	editing=agree
 doctest-prompt/@doc """/2/later/opening/enter@0.start/defaults	editing=agree
 doctest-prompt/@doc """/2/later/opening/enter@1.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n  <caret>\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>\n    2\n\nSecond.\n
-doctest-prompt/@doc """/2/later/opening/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/2/later/opening/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/2/later/opening/enter@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n  <caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n<caret>\n\nSecond.\n
 doctest-prompt/@doc """/2/later/opening/enter@2.start/defaults	editing=agree
 doctest-prompt/@doc """/2/later/opening/enter@after/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n  <caret>\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2\n\n<caret>\nSecond.\n
@@ -20178,16 +20178,16 @@ doctest-prompt/@doc """/2/later/opening/wrap@1.end/defaults	editing.documentatio
 doctest-prompt/@doc """/2/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2 dddd<caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2 \ndddd<caret>\n\nSecond.\n
 doctest-prompt/@doc """/4/first/ending	tree=agree	code=agree	folds=agree
 doctest-prompt/@doc """/4/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: iex> 1 +#{x<caret>]	editing.md=    iex> 1 <caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=   <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/ending/backspace@1.start/defaults	editing.documentation=    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/ending/backspace@1.start/defaults	editing.documentation=    iex> 1 +\n   <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n   <caret>2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/ending/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/4/first/ending/enter@0.end/defaults	editing.documentation=    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/4/first/ending/enter@0.start/defaults	editing.documentation=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/ending/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/ending/enter@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/ending/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/ending/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/ending/enter@2.end/defaults	editing=agree
 doctest-prompt/@doc """/4/first/ending/enter@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/ending/enter@after/defaults	editing=agree
@@ -20210,16 +20210,16 @@ doctest-prompt/@doc """/4/first/ending/wrap@1.end/defaults	editing.documentation
 doctest-prompt/@doc """/4/first/ending/wrap@2.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2 dddd<caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2 \ndddd<caret>\n\nSecond.\n
 doctest-prompt/@doc """/4/first/none	tree=agree	code=agree	folds=agree
 doctest-prompt/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=   <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/none/backspace@1.start/defaults	editing.documentation=    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/none/backspace@1.start/defaults	editing.documentation=    iex> 1 +\n   <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n   <caret>2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/none/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/4/first/none/enter@0.end/defaults	editing.documentation=    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/4/first/none/enter@0.start/defaults	editing.documentation=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/none/enter@0.start/defaults	editing.documentation=    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/none/enter@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/none/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/none/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/none/enter@2.end/defaults	editing=agree
 doctest-prompt/@doc """/4/first/none/enter@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/none/enter@after/defaults	editing=agree
@@ -20244,14 +20244,14 @@ doctest-prompt/@doc """/4/first/opening	tree=agree	code.documentation=-CC--	code
 doctest-prompt/@doc """/4/first/opening/backspace@0.end/defaults	editing=agree
 doctest-prompt/@doc """/4/first/opening/backspace@0.start/defaults	editing=agree
 doctest-prompt/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/opening/backspace@1.start/defaults	editing.documentation=    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/opening/backspace@1.start/defaults	editing.documentation=    iex> 1 +\n   <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n   <caret>2\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/opening/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/4/first/opening/enter@0.end/defaults	editing=agree
 doctest-prompt/@doc """/4/first/opening/enter@0.start/defaults	editing=agree
 doctest-prompt/@doc """/4/first/opening/enter@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/first/opening/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/first/opening/enter@1.start/defaults	editing.documentation=    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/opening/enter@2.end/defaults	editing=agree
 doctest-prompt/@doc """/4/first/opening/enter@2.start/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/first/opening/enter@after/defaults	editing=agree
@@ -20274,16 +20274,16 @@ doctest-prompt/@doc """/4/first/opening/wrap@1.end/defaults	editing.documentatio
 doctest-prompt/@doc """/4/first/opening/wrap@2.end/defaults	editing.documentation=    iex> 1 +\n    ...> 1\n    2 dddd<caret>\n\nSecond.\n	editing.md=    iex> 1 +\n    ...> 1\n    2 \ndddd<caret>\n\nSecond.\n
 doctest-prompt/@doc """/4/later/above	tree=agree	code=agree	folds=agree
 doctest-prompt/@doc """/4/later/above/backspace@0.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/above/backspace@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/above/backspace@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n   <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n   <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/above/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/4/later/above/enter@0.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/above/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/above/enter@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/above/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/above/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/above/enter@2.end/defaults	editing=agree
 doctest-prompt/@doc """/4/later/above/enter@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/above/enter@after/defaults	editing=agree
@@ -20306,16 +20306,16 @@ doctest-prompt/@doc """/4/later/above/wrap@1.end/defaults	editing.documentation=
 doctest-prompt/@doc """/4/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2 dddd<caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2 \ndddd<caret>\n\nSecond.\n
 doctest-prompt/@doc """/4/later/ending	tree=agree	code=agree	folds=agree
 doctest-prompt/@doc """/4/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: iex> 1 +#{x<caret>]	editing.md=Text.\n\n    iex> 1 <caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/4/later/ending/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/ending/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/ending/backspace@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/ending/backspace@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n   <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n   <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/ending/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/4/later/ending/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/4/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/ending/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/ending/enter@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/ending/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/ending/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/ending/enter@2.end/defaults	editing=agree
 doctest-prompt/@doc """/4/later/ending/enter@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/ending/enter@after/defaults	editing=agree
@@ -20338,16 +20338,16 @@ doctest-prompt/@doc """/4/later/ending/wrap@1.end/defaults	editing.documentation
 doctest-prompt/@doc """/4/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    2 dddd<caret>\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    2 \ndddd<caret>\n\nSecond.\n
 doctest-prompt/@doc """/4/later/none	tree=agree	code=agree	folds=agree
 doctest-prompt/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/none/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/none/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/none/backspace@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/none/backspace@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n   <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n   <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/none/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/4/later/none/enter@0.end/defaults	editing.documentation=Text.\n\n    iex> 1 +\n  <caret>\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>\n    ...> 1\n    2\n\nSecond.\n
-doctest-prompt/@doc """/4/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/none/enter@0.start/defaults	editing.documentation=Text.\n\n    \n    <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    \n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/none/enter@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/none/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/none/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/none/enter@2.end/defaults	editing=agree
 doctest-prompt/@doc """/4/later/none/enter@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/none/enter@after/defaults	editing=agree
@@ -20372,14 +20372,14 @@ doctest-prompt/@doc """/4/later/opening	tree=agree	code.documentation=---CC--	co
 doctest-prompt/@doc """/4/later/opening/backspace@0.end/defaults	editing=agree
 doctest-prompt/@doc """/4/later/opening/backspace@0.start/defaults	editing.documentation=Text.\n\n   <caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n<caret>iex> 1 +\n    ...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/opening/backspace@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/opening/backspace@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n   <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/opening/backspace@2.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n   <caret>2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/opening/backspace@after/defaults	editing=agree
 doctest-prompt/@doc """/4/later/opening/enter@0.end/defaults	editing=agree
 doctest-prompt/@doc """/4/later/opening/enter@0.start/defaults	editing=agree
 doctest-prompt/@doc """/4/later/opening/enter@1.end/defaults	editing=agree
-doctest-prompt/@doc """/4/later/opening/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
+doctest-prompt/@doc """/4/later/opening/enter@1.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    \n    <caret>...> 1\n    2\n\nSecond.\n	editing.md=Text.\n\n    iex> 1 +\n    \n<caret>...> 1\n    2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/opening/enter@2.end/defaults	editing=agree
 doctest-prompt/@doc """/4/later/opening/enter@2.start/defaults	editing.documentation=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\n    iex> 1 +\n    ...> 1\n    \n<caret>2\n\nSecond.\n
 doctest-prompt/@doc """/4/later/opening/enter@after/defaults	editing=agree
@@ -68007,8 +68007,8 @@ whitespace-after-code/@doc """/4/first/ending/backspace@0.end/defaults	editing.d
 whitespace-after-code/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/ending/backspace@3.end/defaults	editing=agree
+whitespace-after-code/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/ending/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/backspace@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/backspace@after/defaults	editing=agree
@@ -68047,8 +68047,8 @@ whitespace-after-code/@doc """/4/first/none/backspace@0.end/defaults	editing=agr
 whitespace-after-code/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/none/backspace@3.end/defaults	editing=agree
+whitespace-after-code/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/none/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/backspace@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/backspace@after/defaults	editing=agree
@@ -68087,8 +68087,8 @@ whitespace-after-code/@doc """/4/first/opening/backspace@0.end/defaults	editing=
 whitespace-after-code/@doc """/4/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/opening/backspace@3.end/defaults	editing=agree
+whitespace-after-code/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/opening/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/backspace@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/backspace@after/defaults	editing=agree
@@ -68127,8 +68127,8 @@ whitespace-after-code/@doc """/4/later/above/backspace@0.end/defaults	editing=ag
 whitespace-after-code/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/above/backspace@3.end/defaults	editing=agree
+whitespace-after-code/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/above/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/backspace@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/backspace@after/defaults	editing=agree
@@ -68167,8 +68167,8 @@ whitespace-after-code/@doc """/4/later/ending/backspace@0.end/defaults	editing.d
 whitespace-after-code/@doc """/4/later/ending/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/ending/backspace@3.end/defaults	editing=agree
+whitespace-after-code/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/ending/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/ending/backspace@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/ending/backspace@after/defaults	editing=agree
@@ -68207,8 +68207,8 @@ whitespace-after-code/@doc """/4/later/none/backspace@0.end/defaults	editing=agr
 whitespace-after-code/@doc """/4/later/none/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/none/backspace@3.end/defaults	editing=agree
+whitespace-after-code/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/none/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/none/backspace@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/none/backspace@after/defaults	editing=agree
@@ -68247,8 +68247,8 @@ whitespace-after-code/@doc """/4/later/opening/backspace@0.end/defaults	editing=
 whitespace-after-code/@doc """/4/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/backspace@2.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/opening/backspace@3.end/defaults	editing=agree
+whitespace-after-code/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/opening/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/backspace@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/backspace@after/defaults	editing=agree

@@ -21,6 +21,28 @@ import org.elixir_lang.psi.impl.keywordAtom
 internal fun takesDocumentationMarkdown(host: PsiElement): Boolean =
     sigilLanguage(host) == null && isDocumentation(host)
 
+/** The prose that takes Markdown in the documentation attribute around [value], or `null` where there is none. */
+internal fun prose(value: PsiElement): PsiElement? =
+    PsiTreeUtil.getParentOfType(value, AtUnqualifiedNoParenthesesCall::class.java)
+        ?.takeIf(::isDocumentationHost)
+        ?.argument
+        ?.let(::proseInQuote)
+
+private fun proseInQuote(documentation: PsiElement): PsiElement? =
+    when (documentation) {
+        is HeredocLiteral, is ElixirLine -> documentation.takeIf(::takesDocumentationMarkdown)
+        // `deprecated:` is the one metadata key whose value is prose; any other key is data
+        is QuotableKeywordList ->
+            documentation
+                .quotableKeywordPairList()
+                .firstOrNull()
+                ?.takeIf { it.keywordAtom() == "deprecated" }
+                ?.let { proseInQuote(it.keywordValue) }
+
+        // Any other value shape is not prose to inject into
+        else -> null
+    }
+
 /**
  * Registered after the platform's injection-contributor adapter: the platform keeps only the first injector that fills
  * an element, so a value a `# language=` comment fills gets no Markdown.
@@ -38,27 +60,6 @@ class Injector : MultiHostInjector {
             is ElixirLine -> injectMarkdownInQuote(registrar, context)
         }
     }
-
-    private fun prose(value: PsiElement): PsiElement? =
-        PsiTreeUtil.getParentOfType(value, AtUnqualifiedNoParenthesesCall::class.java)
-            ?.takeIf(::isDocumentationHost)
-            ?.argument
-            ?.let(::proseInQuote)
-
-    private fun proseInQuote(documentation: PsiElement): PsiElement? =
-        when (documentation) {
-            is HeredocLiteral, is ElixirLine -> documentation.takeIf(::takesDocumentationMarkdown)
-            // `deprecated:` is the one metadata key whose value is prose; any other key is data
-            is QuotableKeywordList ->
-                documentation
-                    .quotableKeywordPairList()
-                    .firstOrNull()
-                    ?.takeIf { it.keywordAtom() == "deprecated" }
-                    ?.let { proseInQuote(it.keywordValue) }
-
-            // Any other value shape is not prose to inject into
-            else -> null
-        }
 
     private fun injectMarkdownInQuote(registrar: MultiHostRegistrar, documentation: HeredocLiteral) {
         // One place per run of documentation between code blocks, rather than one per line: each place is

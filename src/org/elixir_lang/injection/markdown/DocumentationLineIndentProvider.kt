@@ -7,11 +7,13 @@ import com.intellij.injected.editor.DocumentWindow
 import com.intellij.lang.Language
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.codeStyle.lineIndent.LineIndentProvider
 import com.intellij.psi.impl.source.codeStyle.lineIndent.FormatterBasedLineIndentProvider
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.psi.util.PsiUtilCore
@@ -30,6 +32,29 @@ private fun isAutoWrapping(editor: Editor): Boolean =
     editor.getUserData(AutoHardWrapHandler.AUTO_WRAP_LINE_IN_PROGRESS_KEY) == true
 
 private fun isQuoted(fence: PsiElement): Boolean = fence.parentOfType<MarkdownBlockQuote>() != null
+
+/** The column [documentation] closes at. A `"..."` string strips no indent, so it closes at column 0. */
+internal fun closingIndent(documentation: PsiElement): Int =
+    (documentation as? HeredocLiteral)?.heredocPrefix?.textLength ?: 0
+
+/**
+ * The platform's [answer] for the line at [offset] of [document], or [LineIndentProvider.DO_NOT_ADJUST], which keeps
+ * the line's indent, where the line is indented at least as far as the answer, is in [documentation] and the answer is
+ * left of its closing indent. [documentation] is looked up only once the line's indent allows it.
+ */
+internal inline fun platformIndent(
+    answer: String,
+    document: Document,
+    offset: Int,
+    documentation: () -> PsiElement?
+): String =
+    if (DocumentUtil.getIndentLength(document, offset) >= answer.length &&
+        documentation()?.let { answer.length < closingIndent(it) } == true
+    ) {
+        LineIndentProvider.DO_NOT_ADJUST
+    } else {
+        answer
+    }
 
 /**
  * From 2026.3, Markdown's Enter handler adds a fence's column to an injected file's new line after the line indent
@@ -106,10 +131,7 @@ internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvide
 
         // Auto-wrap, which `MarkdownListEnterHandlerDelegate` marks on the editor, keeps the platform's indent
         return if (window != null && host != null && !isAutoWrapping(editor)) {
-            // A `"..."` string strips no indent, so its closing column is 0
-            val closing = (host as? HeredocLiteral)?.heredocPrefix?.textLength ?: 0
-
-            indent(file, window, window.getLineNumber(offset), closing)
+            indent(file, window, window.getLineNumber(offset), closingIndent(host))
         } else {
             null
         }
