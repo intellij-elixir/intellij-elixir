@@ -92,13 +92,6 @@ internal class IdentifierTable private constructor(
                 tables.computeIfAbsent(if (restricted) unicode else "$unicode-unrestricted", ::load)
             }
 
-        /**
-         * [classesFor], for checking an identifier's characters and scripts, or `null` before
-         * [ElixirLanguageFeature.RESTRICTED_IDENTIFIERS], whose releases check neither.
-         */
-        fun forLanguageLevel(languageLevel: ElixirLanguageLevel): IdentifierTable? =
-            classesFor(languageLevel).takeIf { it.restricted }
-
         private fun scriptSet(scripts: List<String>, script: String): BitSet =
             BitSet().apply { set(scripts.indexOf(script).also { check(it >= 0) { "no $script script" } }) }
 

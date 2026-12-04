@@ -631,6 +631,26 @@ class InvalidTokenTest : LightTestCase() {
         }
     }
 
+    /** `&name/arity` captures a word of the release's classes, which may be one no other release has. */
+    fun testCaptureOfANameByItsReleasesClasses() {
+        val letter = NEW_LETTER
+        val italic = "𝑥"
+
+        for (languageLevel in listOf(elixir("1.15.8"), elixir("1.18.4"))) {
+            assertNoErrors(languageLevel, "&$letter/1")
+        }
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "&$letter/1", letter to unexpectedToken(letter, 2))
+        }
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.12.3"), elixir("1.13.4"))) {
+            assertNoErrors(languageLevel, "&$italic/1")
+        }
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "&$italic/1", italic to unexpectedToken(italic, 2))
+        }
+    }
+
     /** From 1.14 no table holds `µ`, which Elixir's tokenizer reads as `μ`, so it still continues a word. */
     fun testMicroSignContinuesAWord() {
         for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
@@ -706,6 +726,8 @@ class InvalidTokenTest : LightTestCase() {
     private companion object {
         const val ASCII_ONLY = " (only ASCII characters are allowed)"
 
+        /** U+31350, a letter Unicode 15.0 added. */
+        const val NEW_LETTER = "\uD884\uDF50"
         const val NFC_HINT =
             "unexpected token: Elixir expects unquoted Unicode atoms, variables, and calls to use allowed codepoints and to be in NFC form."
         const val WITHOUT_PUNCTUATION = " (only ASCII characters, without punctuation, are allowed)"

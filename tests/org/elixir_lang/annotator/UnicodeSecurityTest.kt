@@ -459,6 +459,16 @@ class UnicodeSecurityTest : LightTestCase() {
         assertNoErrors(elixir("1.18.4"), "${cp(0x2EBF0)} = 1")
     }
 
+    fun testLetterUnicodeAddedAfter12_1OutsideTheReleasesThatAcceptIt() {
+        val letter = cp(0x31350)
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "$letter = 1", letter to unexpectedToken(letter, 1))
+            assertErrors(languageLevel, "[$letter: 1]", letter to unexpectedToken(letter, 2))
+            assertErrors(languageLevel, ":$letter", ":" to unexpectedToken(":", 1))
+        }
+    }
+
     /** JFlex's Unicode 12.1 letters leave out what Unicode's identifier rules add, such as letter numbers. */
     fun testIdentifierStartThatIsNoLetter() {
         for (source in listOf("℘ = 1", "ᛮ = 1", "ᚁ = 1", "〇 = 1")) {
@@ -466,6 +476,33 @@ class UnicodeSecurityTest : LightTestCase() {
         }
 
         assertErrors(elixir("1.14.5"), "℘ = 1", "℘" to unexpectedToken("℘", 1))
+    }
+
+    /** Before 1.14 each release reads the classes of the Unicode version it was built with. */
+    fun testEachReleaseBefore1_14ReadsItsOwnUnicodeVersion() {
+        val unicode14 = cp(0x1E7E0)
+
+        assertErrors(elixir("1.12.3"), "$unicode14 = 1", unicode14 to unexpectedToken(unicode14, 1))
+        assertNoErrors(elixir("1.13.4"), "$unicode14 = 1")
+
+        assertErrors(elixir("1.11.4"), "ࢾ = 1", "ࢾ" to unexpectedToken("ࢾ", 1))
+        for (languageLevel in listOf(elixir("1.12.3"), elixir("1.13.4"))) {
+            assertNoErrors(languageLevel, "ࢾ = 1")
+        }
+    }
+
+    /** Unicode 13.0 moved U+1CF2 from the marks that continue a word to the letters that start one. */
+    fun testCodePointThatMovedFromContinueToStart() {
+        assertErrors(elixir("1.11.4"), "ᳲ = 1", "ᳲ" to unexpectedToken("ᳲ", 1))
+        assertNoErrors(elixir("1.11.4"), "aᳲ = 1")
+
+        for (languageLevel in listOf(elixir("1.12.3"), elixir("1.13.4"))) {
+            assertNoErrors(languageLevel, "ᳲ = 1")
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "ᳲ = 1", "ᳲ" to unexpectedToken("ᳲ", 1))
+        }
     }
 
     fun testIdentifiersEveryReleaseAccepts() {

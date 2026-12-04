@@ -52,25 +52,27 @@ internal object UnicodeSecurityCheck {
 
     fun hasBidiOrLineBreak(text: CharSequence): Boolean = text.any { isBidi(it) || isLineBreak(it) }
 
-    /** Whether no word may start with [codePoint], as Elixir checks from 1.14. */
+    /** Whether no word may start with [codePoint] above 127 in [languageLevel]'s release. */
     fun rejectsFirst(codePoint: Int, languageLevel: ElixirLanguageLevel): Boolean =
-        IdentifierTable.forLanguageLevel(languageLevel)
-            ?.let { (it.classesOf(codePoint) and (IdentifierTable.UPPER or IdentifierTable.START)) == 0 } == true
+        (IdentifierTable.classesFor(languageLevel).classesOf(codePoint) and (IdentifierTable.UPPER or IdentifierTable.START)) == 0
 
-    /** [column] is Elixir's column of [text]'s first code point. */
+    /**
+     * [column] is Elixir's column of [text]'s first code point. Before [RESTRICTED_IDENTIFIERS] Elixir checks only the
+     * classes: a later code point outside them ends the word, and no script or normal form is checked.
+     */
     fun inIdentifier(text: CharSequence, languageLevel: ElixirLanguageLevel, column: Int = 1): Problem? {
-        val table = IdentifierTable.forLanguageLevel(languageLevel) ?: return null
+        val table = IdentifierTable.classesFor(languageLevel)
         val codePoints = mutableListOf<Int>()
         var scriptSet: BitSet? = null
         var offset = 0
 
         while (offset < text.length) {
-            val original = Character.codePointAt(text, offset)
-            var codePoint = original
+            // `normalizeStart` only reads `µ` as `μ`, both one UTF-16 unit, so the offsets stay the text's.
+            val codePoint = table.normalizeStart(Character.codePointAt(text, offset))
             val first = offset == 0
 
             when {
-                isAsciiLetter(codePoint) -> scriptSet = intersect(scriptSet, table.latin)
+                isAsciiLetter(codePoint) -> if (table.restricted) scriptSet = intersect(scriptSet, table.latin)
                 codePoint == '_'.code || codePoint in '0'.code..'9'.code || codePoint == '@'.code -> Unit
                 codePoint == '?'.code || codePoint == '!'.code -> {
                     codePoints.add(codePoint)
@@ -79,29 +81,30 @@ internal object UnicodeSecurityCheck {
                 }
                 codePoint <= 127 -> break
                 else -> {
-                    val accepted = table.classesOf(codePoint) and
-                        (if (first) IdentifierTable.UPPER or IdentifierTable.START else IdentifierTable.UPPER or IdentifierTable.START or IdentifierTable.CONTINUE)
+                    val starts = IdentifierTable.UPPER or IdentifierTable.START
+                    val accepted =
+                        table.classesOf(codePoint) and (if (first) starts else starts or IdentifierTable.CONTINUE)
 
                     if (accepted == 0) {
-                        if (codePoint != MICRO_SIGN) {
-                            // As Elixir shows it: tokenized so far, so a micro sign is already a mu.
-                            val identifier = String(codePoints.toIntArray(), 0, codePoints.size) + String(Character.toChars(codePoint))
-                            val range = TextRange(offset, offset + Character.charCount(codePoint))
+                        // As Elixir shows it: tokenized so far, so a micro sign is already a mu.
+                        val identifier =
+                            String(codePoints.toIntArray(), 0, codePoints.size) + String(Character.toChars(codePoint))
+                        val range = TextRange(offset, offset + Character.charCount(codePoint))
 
-                            val identifierColumn = column + Character.codePointCount(text, 0, offset)
+                        val identifierColumn = column + Character.codePointCount(text, 0, offset)
 
-                            return restricted(identifier, range, first, languageLevel, identifierColumn)
-                        }
-
-                        codePoint = GREEK_SMALL_LETTER_MU
+                        return restricted(identifier, range, first, languageLevel, identifierColumn)
                     }
 
                     scriptSet = intersect(scriptSet, table.scriptSetOf(codePoint))
                 }
             }
 
+            // Before [RESTRICTED_IDENTIFIERS] a later code point outside the classes only ends the word.
+            if (!table.restricted) return null
+
             codePoints.add(codePoint)
-            offset += Character.charCount(original)
+            offset += Character.charCount(codePoint)
         }
 
         if (scriptSet == null || !scriptSet.isEmpty) return null
@@ -278,8 +281,6 @@ internal object UnicodeSecurityCheck {
     private fun hexadecimal(text: String) = text.codePoints().toArray().joinToString("") { " 0x%05X".format(it) }
 
     private const val UNICODE_SYNTAX = "https://hexdocs.pm/elixir/unicode-syntax.html"
-    private const val MICRO_SIGN = 0x00B5
-    private const val GREEK_SMALL_LETTER_MU = 0x03BC
 
     private fun isAsciiLetter(codePoint: Int) = codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code
 

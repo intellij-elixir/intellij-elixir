@@ -43,7 +43,8 @@ class IdentifierTableTest {
             releases.joinToString("\n") { "${it.elixir}: classes ${it.table}, checks ${if (it.restricted) it.table else "nothing"}" },
             releases.joinToString("\n") { release ->
                 val level = ElixirLanguageLevel.of(release.elixir)
-                "${release.elixir}: classes ${IdentifierTable.classesFor(level).name}, checks ${IdentifierTable.forLanguageLevel(level)?.name ?: "nothing"}"
+                val table = IdentifierTable.classesFor(level)
+                "${release.elixir}: classes ${table.name}, checks ${if (table.restricted) table.name else "nothing"}"
             },
         )
     }
@@ -51,8 +52,8 @@ class IdentifierTableTest {
     @Test
     fun `a release newer than every declared one reads the newest table`() {
         assertSame(
-            IdentifierTable.forLanguageLevel(ElixirLanguageLevel.of("1.20.4")),
-            IdentifierTable.forLanguageLevel(ElixirLanguageLevel.of("1.21.0")),
+            IdentifierTable.classesFor(ElixirLanguageLevel.of("1.20.4")),
+            IdentifierTable.classesFor(ElixirLanguageLevel.of("1.21.0")),
         )
     }
 
