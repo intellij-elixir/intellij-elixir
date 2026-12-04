@@ -4093,9 +4093,9 @@ internal class Natives(private val evaluation: Evaluation) {
         val elements = flattened(name)
         val characters = characters(elements) ?: noClause(elements) { rest, before ->
             val (root, extension) = Filename.rootname(before, os)
-            val walked = listOf(charactersList(root.reversedArray()), charactersList(extension.reversedArray()))
+            val walked = arrayOf(charactersList(root.reversedArray()), charactersList(extension.reversedArray()))
 
-            functionClause("filename", "rootname", listOf(rest) + walked + osFamily(os))
+            functionClause("filename", "rootname", listOf(rest, *walked, osFamily(os)))
         }
 
         return charactersList(Filename.rootname(characters, os).first)

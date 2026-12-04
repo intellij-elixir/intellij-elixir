@@ -7141,23 +7141,23 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("erl:string-to-quoted-do", "defmacro m, do: Macro.escape(Code.string_to_quoted(\"if a do\\n  b\\nend\"))", pins = DECLINED),
             expoParses(
                 "erl:expo-parse-singular",
-                "[{:msgid, 1}, {:str_lines, 1, [\"hello\"]}, {:msgstr, 2}, {:str_lines, 2, [\"hola\"]}, {:\"\$end\", 3}]",
+                $$"[{:msgid, 1}, {:str_lines, 1, [\"hello\"]}, {:msgstr, 2}, {:str_lines, 2, [\"hola\"]}, {:\"$end\", 3}]",
             ),
             expoParses(
                 "erl:expo-parse-plural",
                 "[{:msgid, 1}, {:str_lines, 1, [\"one\"]}, {:msgid_plural, 2}, {:str_lines, 2, [\"many\"]}, {:msgstr, 3}, " +
                     "{:plural_form, 3, 0}, {:str_lines, 3, [\"uno\"]}, {:msgstr, 4}, {:plural_form, 4, 1}, " +
-                    "{:str_lines, 4, [\"muchos\"]}, {:\"\$end\", 5}]",
+                    $$"{:str_lines, 4, [\"muchos\"]}, {:\"$end\", 5}]",
             ),
             expoParses(
                 "erl:expo-parse-context-and-comments",
                 "[{:comment, 1, \"# translator\"}, {:comment, 2, \"#. extracted\"}, {:comment, 3, \"#: lib/a.ex:1\"}, " +
                     "{:comment, 4, \"#, fuzzy\"}, {:msgctxt, 5}, {:str_lines, 5, [\"ctx\"]}, {:msgid, 6}, " +
-                    "{:str_lines, 6, [\"a\", \"b\"]}, {:msgstr, 8}, {:str_lines, 8, [\"c\"]}, {:\"\$end\", 9}]",
+                    $$"{:str_lines, 6, [\"a\", \"b\"]}, {:msgstr, 8}, {:str_lines, 8, [\"c\"]}, {:\"$end\", 9}]",
             ),
             expoParses(
                 "erl:expo-parse-error",
-                "[{:msgid, 1}, {:str_lines, 1, [\"a\"]}, {:msgid, 2}, {:str_lines, 2, [\"b\"]}, {:\"\$end\", 3}]",
+                $$"[{:msgid, 1}, {:str_lines, 1, [\"a\"]}, {:msgid, 2}, {:str_lines, 2, [\"b\"]}, {:\"$end\", 3}]",
                 // The parser's error message reads `erl_features`' state, `persistent_term:get/2`, a stub; OTP 25 adds
                 // `erl_features` (`erlang/otp@55b51892b9`).
                 pins = { _, level -> OPAQUE.takeIf { level.otp!! >= OTP_25 } },
