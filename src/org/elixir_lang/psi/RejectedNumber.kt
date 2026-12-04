@@ -224,17 +224,21 @@ private fun unicodeProblem(
         ?.let { it.copy(range = it.range.shiftRight(start)) }
 
 /**
- * The problem of the atom's name at [start], whose first code point is at Elixir's [column]: Elixir checks only its
- * code points, then the token after it.
+ * The problem of the atom's name at [start]: Elixir checks only its code points, then the token after it. A first code
+ * point no name can start with fails at the atom's [colon], which Elixir names.
  */
 internal fun rejectedAtomNameAt(
     text: CharSequence,
     start: Int,
-    column: Int,
+    colon: TextRange?,
     languageLevel: () -> ElixirLanguageLevel,
-): Problem? =
-    unicodeProblem(text, start, languageLevel, column)
-        ?: nextToken(text, start, languageLevel)?.copy(firstLetter = false)
+): Problem? {
+    // Elixir counts an atom's columns from its colon.
+    val column = column(text, colon?.startOffset ?: start)
+    val problem = unicodeProblem(text, start, languageLevel, column) ?: return nextToken(text, start, languageLevel)
+
+    return if (problem.firstLetter && colon != null) Problem(colon, unexpectedToken(':'.code, column)) else problem
+}
 
 /**
  * Before [RESTRICTED_IDENTIFIERS] a word or an atom's name at [start] ends before a code point above 127 outside its

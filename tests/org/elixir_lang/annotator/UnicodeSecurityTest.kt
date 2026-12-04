@@ -328,6 +328,7 @@ class UnicodeSecurityTest : LightTestCase() {
     fun testRestrictedFirstLetterOfAnAtomOrKeywordKeyFrom1_14() {
         for (languageLevel in listOf(elixir("1.14.0"), elixir("1.20.0"))) {
             assertErrors(languageLevel, ":\uD835\uDCB3", ":" to "unexpected token: \":\" (column 1, code point U+003A)")
+            assertErrors(languageLevel, "x = :\uD835\uDCB3 + 1", ":" to unexpectedToken(":", 5))
             assertErrors(
                 languageLevel,
                 "[\uD835\uDCB3: 1]",
