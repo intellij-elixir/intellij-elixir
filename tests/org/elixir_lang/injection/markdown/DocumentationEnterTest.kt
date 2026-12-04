@@ -69,6 +69,11 @@ class DocumentationEnterTest : PlatformTestCase() {
         listOf("  * item", "  * <caret>", "", "Second.")
     )
 
+    fun testEnterOnAWhitespaceLineDirectlyAfterACodeLine() = assertMarkdownEnter(
+        listOf("Text.", "", "    Enum.", "    <caret>", "", "More."),
+        listOf("Text.", "", "    Enum.", "    ", "<caret>", "", "More.")
+    )
+
     fun testEnterAfterAListItemDirectlyAfterACodeLine() = assertMarkdownEnter(
         listOf("Text.", "", "    x = 1", "* next<caret>", "", "Second."),
         listOf("Text.", "", "    x = 1", "* next", "* <caret>", "", "Second.")
