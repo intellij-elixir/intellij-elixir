@@ -1,11 +1,9 @@
 package org.elixir_lang.reference.callable
 
-import com.intellij.openapi.roots.ModuleRootModificationUtil
-import com.intellij.openapi.roots.OrderRootType
-import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiPolyVariantReference
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
@@ -40,18 +38,7 @@ class PreferSourceOverDecompiledTest : PlatformTestCase() {
         // Add as a library with:
         //   CLASSES root -> ebin/ (contains .beam files, like a real SDK classpath)
         //   SOURCES root -> lib/  (contains .ex files, like a real SDK sourcepath)
-        val libraryTable = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
-        val library = runWriteAction {
-            val lib = libraryTable.createLibrary(libraryName)
-            val model = lib.modifiableModel
-            model.addRoot(ebinVirtualDir!!, OrderRootType.CLASSES)
-            model.addRoot(libVirtualDir!!, OrderRootType.SOURCES)
-            model.commit()
-            lib
-        }
-
-        // Add library to module dependencies
-        ModuleRootModificationUtil.addDependency(myFixture.module, library)
+        BeamLibraryFixture.addLibrary(project, myFixture.module, libraryName, listOf(ebinVirtualDir!!), listOf(libVirtualDir!!))
     }
 
     fun testQualifiedCallResolvesToSourceOnly() {
@@ -362,14 +349,5 @@ class PreferSourceOverDecompiledTest : PlatformTestCase() {
             "Expected at least one resolve result from source code.ex",
             hasSourceResult
         )
-    }
-
-    private fun <T> runWriteAction(action: () -> T): T {
-        var result: T? = null
-        com.intellij.openapi.application.ApplicationManager.getApplication().runWriteAction {
-            result = action()
-        }
-        @Suppress("UNCHECKED_CAST")
-        return result as T
     }
 }

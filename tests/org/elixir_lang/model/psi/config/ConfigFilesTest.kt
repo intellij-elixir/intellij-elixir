@@ -1,12 +1,6 @@
 package org.elixir_lang.model.psi.config
 
-import com.intellij.openapi.application.WriteAction
-import com.intellij.openapi.roots.ModuleRootModificationUtil
-import com.intellij.openapi.roots.OrderRootType
-import com.intellij.openapi.roots.libraries.Library
-import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.PlatformTestCase
 import java.io.File
@@ -67,23 +61,12 @@ class ConfigFilesTest : PlatformTestCase() {
         File(dependency, "mix.exs").writeText(mixExsText("[app: :library_app]"))
         File(dependency, "config").mkdir()
         File(dependency, "config/config.exs").writeText(CONFIG)
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(dependency)!!
-        val library = WriteAction.computeAndWait<Library, Throwable> {
-            LibraryTablesRegistrar.getInstance().getLibraryTable(project).createLibrary("library_app").also { library ->
-                library.modifiableModel.apply {
-                    addRoot(root, OrderRootType.SOURCES)
-                    commit()
-                }
-            }
-        }
-        ModuleRootModificationUtil.addDependency(myFixture.module, library)
-
         try {
-            assertCounts(file("my_app/config/config.exs"))
-            assertDoesNotCount(root.findFileByRelativePath("config/config.exs")!!)
+            myFixture.withSourceLibrary("library_app", dependency) { root ->
+                assertCounts(file("my_app/config/config.exs"))
+                assertDoesNotCount(root.findFileByRelativePath("config/config.exs")!!)
+            }
         } finally {
-            ModuleRootModificationUtil.removeDependency(myFixture.module, library)
-            WriteAction.runAndWait<Throwable> { LibraryTablesRegistrar.getInstance().getLibraryTable(project).removeLibrary(library) }
             FileUtil.delete(dependency)
         }
     }

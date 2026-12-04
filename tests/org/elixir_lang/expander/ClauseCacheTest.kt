@@ -3,22 +3,19 @@ package org.elixir_lang.expander
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.testFramework.DumbModeTestUtils
-import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.NameArity
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.lowering.LoweringCounters
 import org.elixir_lang.lowering.inspect
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.scope.WalkTestSupport
 import java.io.File
 
 /**
@@ -348,12 +345,8 @@ class ClauseCacheTest : PlatformTestCase() {
     private fun copiedLibrary(beam: File): VirtualFile {
         val directory = FileUtil.createTempDirectory("clause_cache_ebin", null, true)
         beam.copyTo(File(directory, beam.name))
-        VfsRootAccess.allowRootAccess(testRootDisposable, directory.path)
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        BeamLibraryFixture.addLibrary(project, module, "clause_cache_ebin", listOf(root), emptyList())
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
 
-        return root
+        return WalkTestSupport.addLibrary(project, module, testRootDisposable, "clause_cache_ebin", directory)
     }
 
     private fun add(path: String, text: String): PsiFile = myFixture.addFileToProject(path, text)

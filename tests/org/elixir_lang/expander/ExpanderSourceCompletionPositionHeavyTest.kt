@@ -2,8 +2,6 @@ package org.elixir_lang.expander
 
 import com.intellij.codeInsight.completion.CompletionUtil
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
@@ -17,6 +15,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.renderVisible
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.operation.capture.NonNumeric
@@ -160,8 +159,7 @@ class ExpanderSourceCompletionPositionHeavyTest : HeavyTestCase() {
     private fun file(text: String): PsiFile {
         val directory = createTempDir("source")
         FileUtil.writeToFile(File(directory, "lib/source.ex"), text)
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         PsiTestUtil.addContentRoot(module, root)
         PsiTestUtil.addSourceRoot(module, root.findChild("lib")!!)
         IndexingTestUtil.waitUntilIndexesAreReady(project)

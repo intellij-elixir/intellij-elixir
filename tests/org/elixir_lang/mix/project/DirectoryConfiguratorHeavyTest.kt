@@ -26,6 +26,7 @@ import org.elixir_lang.facet.FacetModelFixtures.Companion.storedName
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.logs.GuardedLoggedErrorProcessor
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.RecordedChooser
@@ -257,7 +258,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         for ((path, app) in mixExsToApp) {
             FileUtil.writeToFile(File(dir, path), mixExs(app))
         }
-        val found = org.elixir_lang.mix.Project.findOtpApps(getVirtualFile(dir), EmptyProgressIndicator())
+        val found = org.elixir_lang.mix.Project.findOtpApps(writtenFolder(dir), EmptyProgressIndicator())
         assertEquals("the apps the scan finds", mixExsToApp.map { it.second }.toSet(), found.map(OtpApp::name).toSet())
     }
 

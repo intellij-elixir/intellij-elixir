@@ -1,17 +1,14 @@
 package org.elixir_lang.reference.callable
 
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.roots.ModuleRootManager
-import com.intellij.openapi.roots.ModuleRootModificationUtil
-import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ProjectFileIndex
-import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ResolveResult
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import java.io.File
@@ -43,18 +40,9 @@ class PreferProjectOverMixDependencyTest : PlatformTestCase() {
         val libVirtualDir = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(libDir)
         assertNotNull("Could not find the dependency's lib/ directory in VFS", libVirtualDir)
 
-        val libraryTable = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
-        val library = runWriteAction {
-            val lib = libraryTable.createLibrary(libraryName)
-            val model = lib.modifiableModel
-            model.addRoot(libVirtualDir!!, OrderRootType.SOURCES)
-            model.commit()
-            lib
-        }
+        BeamLibraryFixture.addLibrary(project, myFixture.module, libraryName, emptyList(), listOf(libVirtualDir!!))
 
-        ModuleRootModificationUtil.addDependency(myFixture.module, library)
-
-        val dependencySource = libVirtualDir!!.findChild("shared.ex")
+        val dependencySource = libVirtualDir.findChild("shared.ex")
         assertNotNull("Dependency's shared.ex missing from the SOURCES root", dependencySource)
 
         return dependencySource!!
@@ -135,14 +123,5 @@ class PreferProjectOverMixDependencyTest : PlatformTestCase() {
         assertTrue("Expected at least one resolve result for module Shared", resolveResults.isNotEmpty())
 
         assertAllUnderModuleContent(resolveResults)
-    }
-
-    private fun <T> runWriteAction(action: () -> T): T {
-        var result: T? = null
-        ApplicationManager.getApplication().runWriteAction {
-            result = action()
-        }
-        @Suppress("UNCHECKED_CAST")
-        return result as T
     }
 }

@@ -4,9 +4,6 @@ import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
-import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
@@ -18,7 +15,6 @@ import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.beam.BeamBytes
-import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.Signature
 import org.elixir_lang.code_insight.signatures
 import org.elixir_lang.declaration.Answer
@@ -50,6 +46,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.use
 import org.elixir_lang.expander.ExpanderSourceRows.withBeamLibrary
 import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFMODULE_FAST_PATH
 import org.elixir_lang.language_level.ElixirLanguageFeature.FUNCTION_ERRORS_CONTINUE
 import org.elixir_lang.model.psi.function.UseSymbols
@@ -114,9 +111,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
         val directory = createTempDir("stale_ebin")
         File(LegManifest.ebin(), "Elixir.Kernel.beam").copyTo(File(directory, "Elixir.Kernel.beam"))
-        VfsRootAccess.allowRootAccess(testRootDisposable, directory.path)
-        BeamLibraryFixture.addLibrary(project, module, "stale", listOf(LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!))
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        WalkTestSupport.addLibrary(project, module, testRootDisposable, "stale", directory)
 
         assertEquals(before, candidates(file, call, call))
     }
@@ -3626,8 +3621,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         val directory = createTempDir("source")
         val names = texts.indices.map { "source$it.ex" }
         names.zip(texts) { name, text -> FileUtil.writeToFile(File(directory, "lib/$name"), text.trimIndent() + "\n") }
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         PsiTestUtil.addContentRoot(module, root)
         val lib = root.findChild("lib")!!
         PsiTestUtil.addSourceRoot(module, lib)

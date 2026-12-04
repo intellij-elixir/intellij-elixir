@@ -17,7 +17,6 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vcs.checkout.CheckoutListener
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.closeProjectAsync
@@ -26,6 +25,7 @@ import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -133,7 +133,7 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         for ((path, text) in listOf("mix.exs" to MIX_EXS) + files) {
             dir.resolve(path).createParentDirectories().writeText(text)
         }
-        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(dir) ?: error("$dir not found in VFS after refresh")
+        writtenFolder(dir.toFile())
 
         val project = open(dir)
         try {

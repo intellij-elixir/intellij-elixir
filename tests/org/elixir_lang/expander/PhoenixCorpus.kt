@@ -2,12 +2,8 @@ package org.elixir_lang.expander
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ReadAction
-import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.roots.ModuleRootModificationUtil
-import com.intellij.openapi.roots.OrderRootType
-import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
@@ -17,6 +13,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.PsiTestUtil
+import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.declaration.EXPANDER
 import org.elixir_lang.declaration.SOURCE_PROPERTY
 import org.elixir_lang.declaration.Use
@@ -62,7 +59,7 @@ internal class PhoenixCorpus(private val project: Project, disposable: Disposabl
         for (dep in deps) {
             val ebin = File(dir, "_build/dev/lib/${dep.name}/ebin").takeIf { it.isDirectory }
             val sources = listOf("lib", "src").map { File(dep, it) }.filter { it.isDirectory }
-            library(module, "dep-${dep.name}", listOfNotNull(ebin), sources)
+            BeamLibraryFixture.addLibrary(project, module, "dep-${dep.name}", listOfNotNull(ebin).map(::vf), sources.map(::vf))
         }
         // After the roots: a change the refresh finds in a file no project holds leaves that file's index entries as
         // they were, and a corpus rebuilt at the same path reuses its files' ids.
@@ -115,20 +112,6 @@ internal class PhoenixCorpus(private val project: Project, disposable: Disposabl
 
     private fun vf(file: File): VirtualFile =
         LocalFileSystem.getInstance().run { findFileByIoFile(file) ?: refreshAndFindFileByIoFile(file)!! }
-
-    private fun library(module: Module, name: String, classes: List<File>, sources: List<File>) {
-        WriteAction.runAndWait<Throwable> {
-            val table = LibraryTablesRegistrar.getInstance().getLibraryTable(project).modifiableModel
-            val library = table.createLibrary(name)
-            library.modifiableModel.let { model ->
-                classes.forEach { model.addRoot(vf(it), OrderRootType.CLASSES) }
-                sources.forEach { model.addRoot(vf(it), OrderRootType.SOURCES) }
-                model.commit()
-            }
-            table.commit()
-            ModuleRootModificationUtil.addDependency(module, library)
-        }
-    }
 
     private fun exFiles(root: File): List<File> =
         root.walkTopDown().filter { it.isFile && (it.extension == "ex" || it.extension == "exs") }.sortedBy { it.path }.toList()

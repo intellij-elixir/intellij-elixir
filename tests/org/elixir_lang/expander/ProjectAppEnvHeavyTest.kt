@@ -6,7 +6,6 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.testFramework.IndexingTestUtil
@@ -14,6 +13,7 @@ import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.interpreter.ARM_BUDGET
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.library.Kind as MixLibraryKind
 import org.elixir_lang.psi.ElixirFile
 import java.io.File
@@ -1099,7 +1099,7 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
         val directory = createTempDir("$app-ebin")
         FileUtil.writeToFile(File(directory, "$app.app"), text)
 
-        return LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
+        return writtenFolder(directory)
     }
 
     private fun library(name: String, vararg ebins: VirtualFile) {

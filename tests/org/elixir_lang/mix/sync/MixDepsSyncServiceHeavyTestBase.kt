@@ -1,12 +1,11 @@
 package org.elixir_lang.mix.sync
 
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /**
@@ -48,13 +47,8 @@ abstract class MixDepsSyncServiceHeavyTestBase : HeavyTestCase() {
         createUmbrellaStructure(umbrellaADir, "UmbrellaA", "child_a")
         createUmbrellaStructure(umbrellaBDir, "UmbrellaB", "child_b")
 
-        val umbrellaAVfRaw = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(umbrellaADir)
-            ?: error("umbrella_a not found in VFS after refresh")
-        val umbrellaBVfRaw = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(umbrellaBDir)
-            ?: error("umbrella_b not found in VFS after refresh")
-        VfsUtil.markDirtyAndRefresh(false, true, true, umbrellaAVfRaw, umbrellaBVfRaw)
-        umbrellaAVf = umbrellaAVfRaw
-        umbrellaBVf = umbrellaBVfRaw
+        umbrellaAVf = writtenFolder(umbrellaADir)
+        umbrellaBVf = writtenFolder(umbrellaBDir)
 
         childAVf = umbrellaAVf.findFileByRelativePath("apps/child_a")
             ?: error("umbrella_a/apps/child_a not found in VFS after refresh")

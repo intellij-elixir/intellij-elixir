@@ -30,6 +30,7 @@ import org.elixir_lang.expander.PhoenixCorpus
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.dropPsi
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.settings.ElixirExperimentalSettings
 import java.io.File
@@ -105,7 +106,7 @@ class HighlightingPassBudgetHeavyTest : HeavyTestCase() {
             }
         }
         val rows = budgets(lines.keys.toList())
-        val again = rows.filter { it.over }.map { it.path }.distinct()
+        val again = rows.asSequence().filter { it.over }.map { it.path }.distinct()
             .flatMap { budgets(listOf(it)) }
             .associateBy { it.path to it.kind }
         val confirmation = { row: Budget -> again[row.path to row.kind]?.takeIf { row.over } }
@@ -151,7 +152,7 @@ class HighlightingPassBudgetHeavyTest : HeavyTestCase() {
         val text = "defmodule Other do\nend\n"
         val own = File(lib, "${PROBE_PREFIX}1.ex").apply { writeText(text) }
 
-        VfsTestUtil.deleteFile(createElsewhere(vf(lib)))
+        VfsTestUtil.deleteFile(createElsewhere(writtenFolder(lib)))
 
         assertEquals(text, own.takeIf(File::exists)?.readText())
     }

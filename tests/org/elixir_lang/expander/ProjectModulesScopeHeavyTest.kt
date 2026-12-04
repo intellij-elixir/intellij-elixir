@@ -3,13 +3,12 @@ package org.elixir_lang.expander
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /** Each file's expansion looks modules up from its own IDE module and source root, whichever file asked first. */
@@ -75,8 +74,7 @@ class ProjectModulesScopeHeavyTest : HeavyTestCase() {
     private fun root(module: com.intellij.openapi.module.Module, name: String, vararg sources: Pair<String, String>): VirtualFile {
         val directory = createTempDir(name)
         sources.forEach { (path, text) -> FileUtil.writeToFile(File(directory, path), text) }
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         PsiTestUtil.addContentRoot(module, root)
         PsiTestUtil.addSourceRoot(module, root.findChild("lib")!!)
 

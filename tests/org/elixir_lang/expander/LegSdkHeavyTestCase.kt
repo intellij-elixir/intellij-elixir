@@ -1,12 +1,11 @@
 package org.elixir_lang.expander
 
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import java.io.File
 
@@ -30,8 +29,7 @@ abstract class LegSdkHeavyTestCase : HeavyTestCase() {
 
     /** [directory] as a content root of the module, its `lib` a source root and its `test` a test source root. */
     protected fun rooted(directory: File): VirtualFile {
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        VfsUtil.markDirtyAndRefresh(false, true, true, root)
+        val root = writtenFolder(directory)
         PsiTestUtil.addContentRoot(module, root)
         root.findChild("lib")?.let { PsiTestUtil.addSourceRoot(module, it) }
         root.findChild("test")?.let { PsiTestUtil.addSourceRoot(module, it, true) }

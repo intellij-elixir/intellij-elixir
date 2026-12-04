@@ -4,7 +4,6 @@ import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangList
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.PlatformTestUtil
@@ -14,6 +13,7 @@ import org.elixir_lang.Module
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.expander.elixirString
 import org.elixir_lang.intellij_elixir.Quoter
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
@@ -84,7 +84,7 @@ internal fun CodeInsightTestFixture.addCompiledLibrary(source: String, vararg bu
     fun vfsRoot(ioDirectory: File): VirtualFile {
         VfsRootAccess.allowRootAccess(testRootDisposable, ioDirectory.path)
 
-        return LocalFileSystem.getInstance().refreshAndFindFileByIoFile(ioDirectory)!!
+        return writtenFolder(ioDirectory)
     }
 
     val root = vfsRoot(directory)

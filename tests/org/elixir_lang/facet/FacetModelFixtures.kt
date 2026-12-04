@@ -18,13 +18,13 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.Facet
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
 import org.jdom.Element
@@ -55,13 +55,8 @@ internal class FacetModelFixtures {
         BEAM.copyTo(ebin.resolve(BEAM.name).toFile())
         val lib = directory.resolve("lib").createDirectories()
         lib.resolve("${moduleName.lowercase()}.ex").writeText("defmodule $moduleName do\nend\n")
-        val fileSystem = LocalFileSystem.getInstance()
 
-        return Roots(
-            fileSystem.refreshAndFindFileByNioFile(ebin)!!.also { it.refresh(false, true) },
-            fileSystem.refreshAndFindFileByNioFile(lib)!!.also { it.refresh(false, true) },
-            moduleName,
-        )
+        return Roots(writtenFolder(ebin.toFile()), writtenFolder(lib.toFile()), moduleName)
     }
 
     /** [register] with [roots]. */

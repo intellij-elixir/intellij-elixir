@@ -3,11 +3,11 @@ package org.elixir_lang.expander
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.NameArity
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.language_level.ElixirLanguageFeature.*
 import org.elixir_lang.psi.ElixirFile
 import java.io.File
@@ -43,7 +43,7 @@ class CodeFollowRowsHeavyTest : ConfigHeavyTestCase() {
             val ebin = createTempDir("dep-ebin")
             File(directory, "deps_src/dep/ebin").listFiles()?.forEach { FileUtil.copy(it, File(ebin, it.name)) }
             FileUtil.writeToFile(File(ebin, "dep.app"), "{application, dep, [{vsn, \"0.1.0\"}, {modules, []}, {env, [{key, value}]}]}.\n")
-            val virtual = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(ebin)!!
+            val virtual = writtenFolder(ebin)
             ModuleRootModificationUtil.addModuleLibrary(module, "dep", listOf(virtual.url), emptyList())
         }
         IndexingTestUtil.waitUntilIndexesAreReady(project)

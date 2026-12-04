@@ -6,9 +6,8 @@ import com.intellij.openapi.roots.LibraryOrderEntry
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.testFramework.PsiTestUtil
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /**
@@ -36,14 +35,14 @@ class MixDepsSyncServiceIsolationHeavyTest : MixDepsSyncServiceHeavyTestBase() {
      * when umbrella_b's plan appears first in `requestedLibraryPlans`.
      *
      * This is the real-production topology for the umbrella fallback isolation bug:
-     * - `SyncRoot(umbrella_b)` enqueued first → "phoenix \[umbrella_b\]" first in requestedLibraryPlans
-     * - `SyncRoot(umbrella_a)` enqueued second → "phoenix \[umbrella_a\]" second
+     * - `SyncRoot(umbrella_b)` enqueued first -> "phoenix \[umbrella_b\]" first in requestedLibraryPlans
+     * - `SyncRoot(umbrella_a)` enqueued second -> "phoenix \[umbrella_a\]" second
      * - MixFile(child_a/mix.exs) produces SyncModule(module_child_a)
      * - buildModuleDepsPlan for module_child_a: content-root is child_a/ only, deps/phoenix not found
-     *   via findFileByRelativePath → falls to ancestor-constrained requestedLibraryPlans lookup
+     *   via findFileByRelativePath -> falls to ancestor-constrained requestedLibraryPlans lookup
      * - Old bug: firstOrNull picks "phoenix \[umbrella_b\]" for child_a (wrong - umbrella_b is not its owner)
      * - Fix: ancestor check filters to plans whose contentRootUrl is an ancestor of the module's content
-     *   root; umbrella_b/ is NOT an ancestor of umbrella_a/apps/child_a → filtered; umbrella_a/ IS → picked
+     *   root; umbrella_b/ is NOT an ancestor of umbrella_a/apps/child_a -> filtered; umbrella_a/ IS -> picked
      */
     fun testUmbrellaFallback_twoModuleSeparatedUmbrellas_childModuleWiredToOwningUmbrella() {
         val libNameA = scopedDepLibraryName(contentRootToken(project, umbrellaAVf.url), "phoenix")
@@ -126,12 +125,8 @@ class MixDepsSyncServiceIsolationHeavyTest : MixDepsSyncServiceHeavyTestBase() {
             "defmodule OtherApp.MixProject do\n  use Mix.Project\nend\n"
         )
 
-        // Refresh VFS.
-        val myAppVf = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(myAppDir)
-            ?: error("my_app not found in VFS")
-        val otherAppVf = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(otherAppDir)
-            ?: error("other_app not found in VFS")
-        VfsUtil.markDirtyAndRefresh(false, true, true, myAppVf, otherAppVf)
+        val myAppVf = writtenFolder(myAppDir)
+        val otherAppVf = writtenFolder(otherAppDir)
 
         // Create two modules with separate content roots.
         val moduleMyApp = createModule("module_my_app")

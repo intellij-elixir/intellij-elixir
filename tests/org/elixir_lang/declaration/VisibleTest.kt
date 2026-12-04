@@ -4,8 +4,6 @@ import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.completion.CompletionUtil
 import com.intellij.codeInsight.completion.OffsetsInFile
 import com.intellij.openapi.application.WriteAction
-import com.intellij.openapi.roots.ModuleRootModificationUtil
-import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
@@ -311,15 +309,7 @@ class VisibleTest : PlatformTestCase() {
         try {
             block()
         } finally {
-            WriteAction.runAndWait<Throwable> {
-                val table = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
-                table.getLibraryByName(LIBRARY)?.let { library ->
-                    ModuleRootModificationUtil.updateModel(myFixture.module) { model ->
-                        model.findLibraryOrderEntry(library)?.let(model::removeOrderEntry)
-                    }
-                    table.removeLibrary(library)
-                }
-            }
+            BeamLibraryFixture.removeLibrary(project, myFixture.module, LIBRARY)
         }
     }
 
