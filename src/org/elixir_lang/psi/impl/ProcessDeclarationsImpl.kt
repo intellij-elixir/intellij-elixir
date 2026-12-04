@@ -30,6 +30,7 @@ import org.elixir_lang.psi.operation.infix.Triple
 import org.elixir_lang.psi.scope.Variable
 import org.elixir_lang.psi.scope.WalkProbe
 import org.elixir_lang.psi.scope.WhileIn.whileIn
+import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.structure_view.element.Callback
 import org.elixir_lang.structure_view.element.Delegation
 
@@ -379,34 +380,8 @@ object ProcessDeclarationsImpl {
     }
 
     @JvmStatic
-    fun isDeclaringScope(stabOperation: ElixirStabOperation): Boolean {
-        var declaringScope = true
-        val parent = stabOperation.parent
-
-        if (parent is ElixirStab) {
-            val grandParent = parent.parent
-
-            if (grandParent is ElixirBlockItem) {
-                val blockIdentifier = grandParent.blockIdentifier
-
-                val blockIdentifierText = blockIdentifier.text
-
-                /* `after` is not a declaring scope because the timeout value does not need to be pinned even though it
-                    must be a literal or declared in an outer scope */
-                if (blockIdentifierText == "after") {
-                    declaringScope = false
-                }
-            } else if (grandParent is ElixirDoBlock) {
-                val call = grandParent.parent as Call
-
-                if (call.isCalling(KERNEL, COND)) {
-                    declaringScope = false
-                }
-            }
-        }
-
-        return declaringScope
-    }
+    fun isDeclaringScope(stabOperation: ElixirStabOperation): Boolean =
+        stabOperation.leftOperand()?.let(BindingPattern::isReadClauseHead) != true
 
     /**
      * Processes declarations in siblings of `lastParent` backwards from `lastParent`.

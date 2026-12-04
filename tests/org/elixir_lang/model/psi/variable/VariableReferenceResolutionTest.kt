@@ -79,6 +79,13 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         assertEquals(listOf(VariableSymbol.Kind.PARAMETER to text.indexOf("block")), symbols.map { it.kind to it.range.startOffset })
     }
 
+    /** A `receive`'s `after` head is read, also where the clause is written as a keyword, as `Process.sleep/1`'s is. */
+    fun testABodyReadInAKeywordAfterClauseResolvesToTheParameter() =
+        assertTheLastTimeoutResolvesToTheFirst("usages_after_keyword.ex")
+
+    fun testABodyReadInAParenthesizedKeywordAfterClauseResolvesToTheParameter() =
+        assertTheLastTimeoutResolvesToTheFirst("usages_after_keyword_parentheses.ex")
+
     /** The code a `quote` returns binds nothing where it is written, so a read after it is the earlier assignment's. */
     fun testAReadAfterAQuoteResolvesToTheEarlierAssignment() =
         assertResolvesToTheEarlierAssignment("a = 1\n    quote(do: a)\n    <caret>a")
@@ -401,12 +408,24 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         assertEquals(listOf(match), resolvedParentTexts())
     }
 
-    /** The text of the parent of each valid target of the reference at the caret. */
-    private fun resolvedParentTexts(): List<String?> {
-        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
+    private fun assertTheLastTimeoutResolvesToTheFirst(fileName: String) {
+        myFixture.configureByFiles(fileName)
+        val text = myFixture.file.text
 
-        return reference.multiResolve(false).filter { it.isValidResult }.map { it.element?.parent?.text }
+        assertEquals(listOf(text.indexOf("timeout")), resolvedOffsets(text.lastIndexOf("timeout")))
     }
+
+    /** The offset of each valid target of the reference at [offset]. */
+    private fun resolvedOffsets(offset: Int): List<Int?> = validTargets(offset).map { it?.textOffset }
+
+    /** The text of the parent of each valid target of the reference at the caret. */
+    private fun resolvedParentTexts(): List<String?> = validTargets(myFixture.caretOffset).map { it?.parent?.text }
+
+    private fun validTargets(offset: Int): List<PsiElement?> =
+        (myFixture.file.findReferenceAt(offset) as PsiPolyVariantReference)
+            .multiResolve(false)
+            .filter { it.isValidResult }
+            .map { it.element }
 
     /**
      * A binding made inside a `quote` block resolves from a use in the same block. Macro bodies are

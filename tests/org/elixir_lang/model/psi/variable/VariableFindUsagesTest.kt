@@ -297,6 +297,21 @@ class VariableFindUsagesTest : PlatformTestCase() {
         assertEquals(1, myFixture.nonDeclarationUsageCountAtCaret(project))
     }
 
+    fun testFindUsagesOnParameterDeclarationFindsAfterHeadRead() {
+        assertEquals(2, nonDeclarationUsageCount("usages_after_timeout.ex"))
+    }
+
+    fun testFindUsagesOnParameterDeclarationFindsKeywordAfterHeadRead() {
+        assertEquals(2, nonDeclarationUsageCount("usages_after_keyword.ex"))
+    }
+
+    fun testFindUsagesOnParameterDeclarationFindsParenthesizedKeywordAfterHeadRead() {
+        assertEquals(2, nonDeclarationUsageCount("usages_after_keyword_parentheses.ex"))
+    }
+
+    fun testGoToDeclarationFromAfterHeadNavigatesToParameter() =
+        assertGotoDeclarationNavigatesToTheFirst("timeout", "goto_declaration_after_head.ex")
+
     private fun nonDeclarationUsageCount(vararg files: String): Int {
         myFixture.configureByFiles(*files)
         return myFixture.nonDeclarationUsageCountAtCaret(project)
@@ -307,6 +322,13 @@ class VariableFindUsagesTest : PlatformTestCase() {
         val target = myFixture.gotoDeclarationDestinationAtCaret()
         assertNotNull("Go To Declaration should navigate to the declaration", target)
         assertEquals("variable", target!!.text)
+    }
+
+    private fun assertGotoDeclarationNavigatesToTheFirst(name: String, fileName: String) {
+        myFixture.configureByFiles(fileName)
+        val target = myFixture.gotoDeclarationDestinationAtCaret()
+        assertNotNull("Go To Declaration should navigate to the declaration", target)
+        assertEquals(myFixture.file.text.indexOf(name), target!!.textRange.startOffset)
     }
 
     private fun assertCtrlClickChoosesGotoDeclaration(fileName: String) {

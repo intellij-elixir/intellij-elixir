@@ -6,16 +6,22 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.CallDefinitionClause
+import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAnonymousFunction
+import org.elixir_lang.psi.ElixirBlockItem
 import org.elixir_lang.psi.ElixirDoBlock
+import org.elixir_lang.psi.ElixirParentheticalStab
 import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.ElixirStabNoParenthesesSignature
+import org.elixir_lang.psi.ElixirStabOperation
 import org.elixir_lang.psi.ElixirStabParenthesesSignature
+import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.UnaryOperation
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
+import org.elixir_lang.psi.impl.hasKeywordKey
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
@@ -37,9 +43,8 @@ object BindingPattern {
                 is When -> if (ancestor.rightOperand().holds(element)) return null
                 is UnaryOperation ->
                     if (ancestor.operator().text == "^" && ancestor.operand().holds(element)) return null
-                // a `cond` clause's head is a condition, read like any expression
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
-                    return ancestor.takeUnless { isCondClauseHead(it) }
+                    return ancestor.takeUnless { isReadClauseHead(it) }
                 is ElixirAnonymousFunction -> return ancestor
                 is InMatch -> ancestor.leftOperand()?.takeIf { it.holds(element) }?.let { return it }
                 is Call -> if (CallDefinitionClause.`is`(ancestor)) {
@@ -74,7 +79,7 @@ object BindingPattern {
                 is Match -> if (ancestor.leftOperand().holds(child)) return true
                 is InMatch -> return ancestor.leftOperand().holds(child)
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
-                    return !isCondClauseHead(ancestor)
+                    return !isReadClauseHead(ancestor)
                 is ElixirAnonymousFunction -> return true
                 is Call ->
                     if (CallDefinitionClause.`is`(ancestor)) return CallDefinitionClause.head(ancestor).holds(child)
@@ -101,9 +106,9 @@ object BindingPattern {
                 // a body inside a match's value reads: `f = fn -> x end`
                 is Match -> if (ancestor.leftOperand().holds(child)) return false else onRight = true
                 is InMatch -> return !ancestor.leftOperand().holds(child)
-                // a clause pattern binds both sides of a match inside it; a `cond` head is a condition, so it reads
+                // a clause pattern binds both sides of a match inside it
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
-                    return isCondClauseHead(ancestor)
+                    return isReadClauseHead(ancestor)
                 // a definition binds in its head and reads in its body, whatever match the definition sits in
                 is Call -> if (CallDefinitionClause.`is`(ancestor)) {
                     return !CallDefinitionClause.head(ancestor).holds(element)
@@ -127,6 +132,25 @@ object BindingPattern {
 
     private fun headlessFunction(body: ElixirStabBody): ElixirAnonymousFunction? =
         (body.parent as? ElixirStab)?.parent as? ElixirAnonymousFunction
+
+    /**
+     * Whether the head [signature] is read like any expression: a `cond` clause's condition, or the timeout of an
+     * `after` clause, `after` written as a block or as a keyword.
+     */
+    @RequiresReadLock
+    fun isReadClauseHead(signature: PsiElement): Boolean = isAfterClauseHead(signature) || isCondClauseHead(signature)
+
+    private fun isAfterClauseHead(signature: PsiElement): Boolean {
+        val clauses = (signature.parent as? ElixirStabOperation)?.parent as? ElixirStab ?: return false
+
+        return when (val holder = clauses.parent) {
+            is ElixirBlockItem -> holder.blockIdentifier.text == "after"
+            is ElixirParentheticalStab ->
+                (holder.parent.let { if (it is ElixirAccessExpression) it.parent else it } as? QuotableKeywordPair)
+                    ?.hasKeywordKey("after") == true
+            else -> false
+        }
+    }
 
     /** The clause's own call is the first one above its stab; a stab in a body or an `fn` belongs to no call. */
     private fun isCondClauseHead(signature: PsiElement): Boolean =
