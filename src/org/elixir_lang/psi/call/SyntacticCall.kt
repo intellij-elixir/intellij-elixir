@@ -2,6 +2,7 @@ package org.elixir_lang.psi.call
 
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
@@ -129,6 +130,12 @@ interface SyntacticCall {
          */
         @JvmStatic
         fun call(syntacticCall: SyntacticCall): Call = (syntacticCall as PsiBacked).call
+
+        /** [call]'s first argument: a value piped in, as `Outer |> defmodule do ... end` defines `Outer`, else its first primary one. */
+        @RequiresReadLock
+        @JvmStatic
+        fun firstPrimaryArgument(call: Call): PsiElement? =
+            if (CallImpl.hasPrimaryPipe(call)) (call.parent as Infix).leftOperand() else call.primaryArguments()?.firstOrNull()
     }
 }
 
@@ -208,14 +215,10 @@ private class PsiBacked(val call: Call) : SyntacticCall {
         return (arguments as? ElixirNoParenthesesOneArgument)?.parent?.let { it as? Call }?.let(::PsiBacked)
     }
 
-    /** A value piped into the call is its first argument, as `Outer |> defmodule do ... end` defines `Outer`. */
-    private fun firstPrimaryArgument(): PsiElement? =
-        if (CallImpl.hasPrimaryPipe(call)) (call.parent as Infix).leftOperand() else call.primaryArguments()?.firstOrNull()
-
-    override fun firstPrimaryArgumentText(): String? = firstPrimaryArgument()?.text
+    override fun firstPrimaryArgumentText(): String? = SyntacticCall.firstPrimaryArgument(call)?.text
 
     override fun firstPrimaryArgumentModuleName(): ModuleName? =
-        firstPrimaryArgument()?.let { argument ->
+        SyntacticCall.firstPrimaryArgument(call)?.let { argument ->
             moduleName(argument) ?: ModuleName(NO_VALUE, absolute = true).takeIf { argument.stripAccessExpression() is ElixirAtom }
         }
 
@@ -233,7 +236,7 @@ private class PsiBacked(val call: Call) : SyntacticCall {
             ?: MODULE_VARIABLE.takeIf { (element.stripAccessExpression() as? Call)?.let(__MODULE__::`is`) == true }
 
     override fun firstPrimaryArgumentUnquote(): SyntacticCall.Unquoted? {
-        val unquote = firstPrimaryArgument()?.stripAccessExpression() as? Call ?: return null
+        val unquote = SyntacticCall.firstPrimaryArgument(call)?.stripAccessExpression() as? Call ?: return null
         val unquoted = unquote.takeIf { Unquote.`is`(it) }?.let { Unquote.unquotedArgument(it) } ?: return null
         val quote = Unquote.escaped(unquoted) ?: return null
 

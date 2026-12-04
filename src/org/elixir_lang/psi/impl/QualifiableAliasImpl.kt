@@ -10,9 +10,9 @@ import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.Module.nest
 import org.elixir_lang.Module.partial
 import org.elixir_lang.Module.split
-import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
@@ -43,7 +43,7 @@ fun QualifiableAlias.computeReference(): PsiPolyVariantReference? =
     }
 
 /**
- * The enclosing module declaration ([ModuleSymbol.isDeclaration]) whose declared name [name], an alias or an atom,
+ * The enclosing module declaration ([org.elixir_lang.psi.Module.isDeclaration]) whose declared name [name], an alias or an atom,
  * is (part of). Declaration names are anchored by `ModuleSymbolDeclarationProvider` and must not carry references -
  * an (even unresolving) reference over a declaration anchor shadows the declaration in the platform's
  * declaration-or-reference arbitration.
@@ -52,9 +52,9 @@ fun QualifiableAlias.computeReference(): PsiPolyVariantReference? =
 internal fun declaringModuleCall(name: PsiElement): Call? {
     val moduleCall = generateSequence(name) { it.parent }
         .filterIsInstance<Call>()
-        .firstOrNull { ModuleSymbol.isDeclaration(it) }
+        .firstOrNull { org.elixir_lang.psi.Module.isDeclaration(it) }
         ?: return null
-    val firstPrimaryArgument = moduleCall.primaryArguments()?.firstOrNull() ?: return null
+    val firstPrimaryArgument = SyntacticCall.firstPrimaryArgument(moduleCall) ?: return null
 
     return moduleCall.takeIf { PsiTreeUtil.isAncestor(firstPrimaryArgument, name, false) }
 }

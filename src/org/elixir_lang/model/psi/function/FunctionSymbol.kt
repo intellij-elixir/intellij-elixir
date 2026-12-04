@@ -41,8 +41,8 @@ import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
+import org.elixir_lang.psi.impl.call.OwnIdentity
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.stub.type.call.Stub
@@ -62,15 +62,22 @@ import java.util.*
 class FunctionSymbol(
     override val file: PsiFile,
     override val range: TextRange,
-    val moduleName: String,
+    /** The module it is defined in, as [owner] keys it. */
+    val owner: Owner,
     val name: String,
     val arity: Int,
     val macro: Boolean,
-    /** Written in a `quote` that [moduleName] injects, so it is no definition of [moduleName]'s own. */
-    val injected: Boolean = false,
     /** Made from a definition whose arity can't be known yet, so at [arity] as at any other. */
     val ofUnknownArity: Boolean = false
 ) : ElixirRenameTarget, NavigatableSymbol, SearchTarget {
+    /** The [Owner.moduleName] of the module it is defined in, which the Symbol is equal by. */
+    val moduleName: String get() = owner.moduleName
+
+    /** What [moduleName]'s module is shown as: [Owner.shownName]. */
+    val shownModuleName: String get() = owner.shownName
+
+    /** Written in a `quote` that [moduleName] injects, so it is no definition of [moduleName]'s own. */
+    val injected: Boolean get() = owner.injected
 
     override val searchText: String get() = name
     override val targetName: String get() = name
@@ -79,11 +86,10 @@ class FunctionSymbol(
         get() = UseSymbols.nameTextAt(file, range)
 
     override fun createPointer(): Pointer<out FunctionSymbol> {
-        val moduleName = this.moduleName
+        val owner = this.owner
         val name = this.name
         val arity = this.arity
         val macro = this.macro
-        val injected = this.injected
         val ofUnknownArity = this.ofUnknownArity
         // Anchor to the declaring call (a stable ancestor) rather than to the name element or a bare file range: an
         // in-place (Shift+F6) rename fully replaces the name's text, which swaps out the name leaf (collapsing a
@@ -98,12 +104,15 @@ class FunctionSymbol(
                 val restored = callPointer.dereference() ?: return@Pointer null
                 val restoredName = DeclaringForm.names(restored, form).singleOrNull() ?: return@Pointer null
                 val restoredRange = UseSymbols.nameRange(restoredName)
+                val restoredOwner = restoredOwner(owner, restored.containingFile, restoredRange) ?: return@Pointer null
 
-                FunctionSymbol(restored.containingFile, restoredRange, moduleName, name, arity, macro, injected, ofUnknownArity)
+                FunctionSymbol(restored.containingFile, restoredRange, restoredOwner, name, arity, macro, ofUnknownArity)
             }
         }
         return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            FunctionSymbol(restoredFile, restoredRange, moduleName, name, arity, macro, injected, ofUnknownArity)
+            restoredOwner(owner, restoredFile, restoredRange)?.let { restoredOwner ->
+                FunctionSymbol(restoredFile, restoredRange, restoredOwner, name, arity, macro, ofUnknownArity)
+            }
         }
     }
 
@@ -137,8 +146,8 @@ class FunctionSymbol(
         get() = UsageHandler.createEmptyUsageHandler("$name/$arity")
 
     override fun presentation(): TargetPresentation =
-        TargetPresentation.builder(headText() ?: "$moduleName.$name/$arity")
-            .containerText(moduleName)
+        TargetPresentation.builder(headText() ?: "$shownModuleName.$name/$arity")
+            .containerText(shownModuleName)
             .icon(if (macro) AllIcons.Nodes.AbstractMethod else AllIcons.Nodes.Method)
             .presentation()
 
@@ -217,16 +226,25 @@ class FunctionSymbol(
         other is FunctionSymbol && sameApartFromArity(other) && other.arity == arity && other.ofUnknownArity == ofUnknownArity
 
     private fun sameApartFromArity(other: FunctionSymbol): Boolean =
-        other.moduleName == moduleName && other.name == name && other.macro == macro && other.injected == injected
+        other.owner == owner && other.name == name && other.macro == macro
 
-    override fun hashCode(): Int = Objects.hash(moduleName, name, arity, macro, injected, ofUnknownArity)
+    override fun hashCode(): Int = Objects.hash(owner, name, arity, macro, ofUnknownArity)
 
     override fun toString(): String =
         "FunctionSymbol($moduleName.$name/$arity, macro=$macro${if (injected) ", injected" else ""}" +
             "${if (ofUnknownArity) ", of unknown arity" else ""})"
 
-    /** The module a definition keys to, [injected] when the definition is written in a `quote` inside it. */
-    data class Owner(val moduleName: String, val injected: Boolean)
+    /**
+     * The module a definition keys to, [injected] when the definition is written in a `quote` inside it, and what that
+     * module is shown as.
+     */
+    data class Owner(val moduleName: String, val injected: Boolean, val shownName: String) {
+        /** Equal by what a definition keys to, [moduleName] and [injected]: [shownName] is only what is shown. */
+        override fun equals(other: Any?): Boolean =
+            other is Owner && other.moduleName == moduleName && other.injected == injected
+
+        override fun hashCode(): Int = Objects.hash(moduleName, injected)
+    }
 
     companion object {
         /**
@@ -329,30 +347,24 @@ class FunctionSymbol(
             }
 
         /**
-         * The module a function defined directly in [modular] keys to: a `defmodule`'s or `defprotocol`'s canonical
-         * name, nested in the modules around it, and a `defimpl`'s protocol, so every implementation of a function is
-         * one. A module whose name is computed, `defmodule unquote(name)`, is named by its first argument's text. In a
-         * `quote`, the module around it, marked injected: the modules the `quote` lands in are not known here.
+         * The module a function defined directly in [modular] keys to: a `defmodule`'s or `defprotocol`'s
+         * [CanonicallyNamedImpl.identity], and a `defimpl`'s protocol, so every implementation of a function is one. In
+         * a `quote`, the module around it, marked injected: the modules the `quote` lands in are not known here.
          */
         @RequiresReadLock
         fun owner(modular: Call): Owner? {
             val keyed = generateSequence(modular) { CallDefinitionClause.enclosingModularMacroCall(it) }
                 .firstOrNull { Stub.isModular(it) }
                 ?: return null
-            val moduleName =
-                if (Implementation.`is`(keyed)) {
-                    protocolKey(keyed)
-                } else {
-                    val syntactic = SyntacticCall.of(keyed)
+            val injected = keyed != modular
 
-                    CanonicallyNamedImpl.canonicalNameSet(syntactic)
-                        .firstOrNull()
-                        ?.takeIf(org.elixir_lang.Module::isOwnNameKnown)
-                        ?: org.elixir_lang.psi.Module.moduleName(syntactic)?.name
-                        ?: syntactic.firstPrimaryArgumentText()
-                }
+            return if (Implementation.`is`(keyed)) {
+                protocolOwner(keyed)?.copy(injected = injected)
+            } else {
+                val moduleName = CanonicallyNamedImpl.identity(keyed) ?: return null
 
-            return moduleName?.let { Owner(it, injected = keyed != modular) }
+                Owner(moduleName, injected, CanonicallyNamedImpl.shownName(keyed, moduleName))
+            }
         }
 
         /**
@@ -361,10 +373,24 @@ class FunctionSymbol(
          * [helperImplementation] keeps each to [defimpl].
          */
         @RequiresReadLock
-        private fun protocolKey(defimpl: Call): String? =
+        private fun protocolOwner(defimpl: Call): Owner? =
             Implementation.protocols(defimpl).firstNotNullOfOrNull { protocol ->
-                ModuleReference.declaration(protocol)?.let { owner(it)?.moduleName }
-            } ?: Implementation.protocolName(defimpl)
+                ModuleReference.declaration(protocol)?.let(::owner)
+            } ?: Implementation.protocolName(defimpl)?.let { Owner(it, injected = false, shownName = it) }
+
+        /** [owner] once its Symbol is restored at [range] in [file], as [OwnIdentity.restored] gives it. */
+        @RequiresReadLock
+        internal fun restoredOwner(owner: Owner, file: PsiFile, range: TextRange): Owner? =
+            OwnIdentity.restored(owner.moduleName, owner) { ownerAt(file, range) }
+
+        /** The [owner] of the definition whose name is at [range] in [file]. */
+        @RequiresReadLock
+        private fun ownerAt(file: PsiFile, range: TextRange): Owner? =
+            file.findElementAt(range.startOffset)
+                ?.let(DeclaringForm::enclosing)
+                ?.call
+                ?.let(CallDefinitionClause::enclosingModularMacroCall)
+                ?.let(::owner)
 
         /**
          * Build the [FunctionSymbol] symbol(s) for a `def`/`defp`/`defmacro`/`defmacrop` clause in a regular
@@ -390,15 +416,7 @@ class FunctionSymbol(
             // decompiled editor at these offsets. For a source function `originalFile` is the file itself (no-op).
             val declarationFile = clause.containingFile.originalFile
             return nameArity.arityInterval.closed().map { arity ->
-                FunctionSymbol(
-                    declarationFile,
-                    UseSymbols.nameRange(nameId),
-                    owner.moduleName,
-                    nameArity.name,
-                    arity,
-                    macro,
-                    owner.injected
-                )
+                FunctionSymbol(declarationFile, UseSymbols.nameRange(nameId), owner, nameArity.name, arity, macro)
             }
         }
 
@@ -474,7 +492,7 @@ class FunctionSymbol(
             if (Implementation.`is`(enclosingModular)) return matchesClause(clause, symbol)
             if (helperImplementation(symbol) != null) return false
 
-            if (owner(enclosingModular) != Owner(symbol.moduleName, symbol.injected)) return false
+            if (owner(enclosingModular) != symbol.owner) return false
 
             val nameArity = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) ?: return false
 
@@ -544,15 +562,7 @@ class FunctionSymbol(
             val declarationFile = delegation.containingFile.originalFile
 
             return arityInterval.closed().map { arity ->
-                FunctionSymbol(
-                    declarationFile,
-                    UseSymbols.nameRange(nameId),
-                    owner.moduleName,
-                    declaration.name,
-                    arity,
-                    isMacro(declaration.capabilities),
-                    owner.injected
-                )
+                FunctionSymbol(declarationFile, UseSymbols.nameRange(nameId), owner, declaration.name, arity, isMacro(declaration.capabilities))
             }
         }
     }

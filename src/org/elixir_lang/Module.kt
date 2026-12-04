@@ -69,19 +69,16 @@ object Module {
     /** Stands in an index name for a name, or an alias in it, that has no value. */
     const val NO_VALUE = "?"
 
-    /** The atom [indexName] encodes, the inverse of [indexName]; `null` when it stands for a name with no value. */
+    /** The atom [indexName] encodes, the inverse of [indexName]; `null` when it [hasValuelessSegment]. */
     @Contract(pure = true)
     @JvmStatic
     fun atom(indexName: String): String? =
-        nonElixirAtom(indexName) ?: indexName.takeUnless { NO_VALUE in split(it) }?.let { ELIXIR_PREFIX + it }
+        nonElixirAtom(indexName) ?: indexName.takeUnless(::hasValuelessSegment)?.let { ELIXIR_PREFIX + it }
 
-    /**
-     * Whether [indexName]'s last segment, the module's own name, has a value. `?.Foo` has one, though [atom] reads
-     * it as `null` because the module it is nested in has none.
-     */
+    /** Whether a segment of [indexName] starts with [NO_VALUE]: it has no value, or is a computed module's own identity. */
     @Contract(pure = true)
     @JvmStatic
-    fun isOwnNameKnown(indexName: String): Boolean = split(indexName).last() != NO_VALUE
+    fun hasValuelessSegment(indexName: String): Boolean = split(indexName).any { it.startsWith(NO_VALUE) }
 
     /** The module [indexName] names, as Elixir writes it; a name with no value as it is. */
     @Contract(pure = true)

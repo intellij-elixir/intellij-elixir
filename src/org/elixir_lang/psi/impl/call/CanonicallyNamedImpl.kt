@@ -1,14 +1,18 @@
 package org.elixir_lang.psi.impl.call
 
 import org.elixir_lang.Module.NO_VALUE
+import org.elixir_lang.Module.hasValuelessSegment
 import org.elixir_lang.Module.nest
+import org.elixir_lang.Module.split
+import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module
-import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.QuoteMacro
+import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function.__MODULE__
+import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ModuleName
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
@@ -25,18 +29,71 @@ object CanonicallyNamedImpl {
                 Implementation.name(call)
                     ?: "${Implementation.protocolName(call) ?: NO_VALUE}.${Implementation.forText(call) ?: NO_VALUE}"
             } else {
-                val moduleName = moduleName(call)
-                val canonicalNameSuffix = moduleName?.name ?: NO_VALUE
-
-                when {
-                    isModuleRelative(canonicalNameSuffix) -> expandModule(canonicalNameSuffix, call) ?: NO_VALUE
-                    moduleName?.absolute == true -> moduleName.name
-                    else -> enclosingModuleName(call)?.let { nest(it, canonicalNameSuffix) } ?: canonicalNameSuffix
-                }
+                nestedName(call) { enclosingModuleName(call) } ?: NO_VALUE
             }
         } else {
             call.name()
         }
+
+    /**
+     * The module a `defmodule` or `defprotocol` [call] declares: its name nested in the modules around it where every
+     * segment has a value, else an [OwnIdentity], never shared by text, under which a module nested in it is named.
+     * `null` for any other call: a `defimpl` keys to its protocol, as [canonicalName]'s readers do.
+     */
+    @RequiresReadLock
+    fun identity(call: Call): String? = identity(SyntacticCall.of(call))
+
+    @RequiresReadLock
+    private fun identity(call: SyntacticCall): String? {
+        if (!Module.isDeclaration(call)) return null
+
+        return nestedName(call) { enclosingIdentity(call) }
+            ?.takeUnless { NO_VALUE in split(it) }
+            ?: OwnIdentity.of(SyntacticCall.call(call))
+    }
+
+    /** The module [call] is named by: its [identity], else, for a `defimpl`, which has none, [Module.name]. */
+    @RequiresReadLock
+    fun identityOrName(call: Call): String? = identity(call) ?: Module.name(call)
+
+    /**
+     * What the module [call], whose [identityOrName] is [key], is shown as, [key] where nothing else is: a
+     * `defmodule`'s or `defprotocol`'s canonical name where that is an atom, else its name as written. A [key] with no
+     * valueless segment is that canonical name, shown as [valued] writes it; any other is an own identity, or nested in
+     * one, whose canonical name is no atom, so the name as written is shown.
+     */
+    @RequiresReadLock
+    fun shownName(call: Call, key: String, valued: (String) -> String = { it }): String =
+        when {
+            !hasValuelessSegment(key) -> valued(key)
+            Module.isDeclaration(call) -> ModuleSymbol.moduleNameText(call)?.removePrefix(ELIXIR_PREFIX) ?: key
+            else -> key
+        }
+
+    /** [name], written in [module], with `__MODULE__` expanded to [module]'s [identityOrName]. */
+    @RequiresReadLock
+    fun expandModuleIn(name: String, module: Call): String? = expandModule(name) { identityOrName(module) }
+
+    /**
+     * The name a module or protocol [call] declares, nested in [enclosing], the name `__MODULE__` has at it, unless it
+     * is absolute; `null` only when it is `__MODULE__` at the top level.
+     */
+    @RequiresReadLock
+    private fun nestedName(call: SyntacticCall, enclosing: () -> String?): String? {
+        val moduleName = moduleName(call)
+        val suffix = moduleName?.name ?: NO_VALUE
+
+        return when {
+            isModuleRelative(suffix) -> expandModule(suffix, enclosing)
+            moduleName?.absolute == true -> suffix
+            else -> enclosing()?.let { nest(it, suffix) } ?: suffix
+        }
+    }
+
+    /** `__MODULE__` at [call] by [identity]: unknown in a `quote`, a `defimpl`'s canonical name, `null` at the top level. */
+    @RequiresReadLock
+    private fun enclosingIdentity(call: SyntacticCall): String? =
+        nameOf(call.enclosingQuoteOrModular()) { identity(it) ?: it.canonicalName() }
 
     @RequiresReadLock
     fun canonicalNameSet(stubBased: StubBased<*>): Set<String> = canonicalNameSet(SyntacticCall.of(stubBased))
@@ -96,7 +153,7 @@ object CanonicallyNamedImpl {
      */
     @RequiresReadLock
     private fun moduleName(call: SyntacticCall): ModuleName? =
-        if (Module.`is`(call) || Protocol.`is`(call)) {
+        if (Module.isDeclaration(call)) {
             call.firstPrimaryArgumentUnquote()?.let(::unquotedModuleName) ?: Module.moduleName(call)
         } else {
             null
@@ -104,9 +161,12 @@ object CanonicallyNamedImpl {
 
     /** The `unquote` gives an atom, which Elixir does not nest. */
     private fun unquotedModuleName(unquoted: SyntacticCall.Unquoted): ModuleName =
-        ModuleName(unquoted.name?.let { expandModule(it) { nameOf(unquoted.runsIn) } } ?: NO_VALUE, absolute = true)
+        ModuleName(
+            unquoted.name?.let { expandModule(it) { nameOf(unquoted.runsIn) } } ?: NO_VALUE,
+            absolute = true
+        )
 
-    private fun isModuleRelative(name: String): Boolean = name == __MODULE__ || name.startsWith("$__MODULE__.")
+    fun isModuleRelative(name: String): Boolean = name == __MODULE__ || name.startsWith("$__MODULE__.")
 
     private fun enclosingModuleName(call: SyntacticCall): String? = nameOf(call.enclosingQuoteOrModular())
 
@@ -117,9 +177,15 @@ object CanonicallyNamedImpl {
     @RequiresReadLock
     fun enclosingModuleNames(call: SyntacticCall): Set<String>? = call.enclosingQuoteOrModular()?.let(::namesOf)
 
-    /** What `__MODULE__` is in [moduleOrQuote]: unknown in a `quote`, which leaves it to the module it is injected into. */
-    private fun nameOf(moduleOrQuote: SyntacticCall?): String? =
-        moduleOrQuote?.let { if (QuoteMacro.`is`(it)) NO_VALUE else it.canonicalName() ?: NO_VALUE }
+    /**
+     * What `__MODULE__` is in [moduleOrQuote], by [name]: unknown in a `quote`, which leaves it to the module it is
+     * injected into.
+     */
+    private fun nameOf(
+        moduleOrQuote: SyntacticCall?,
+        name: (SyntacticCall) -> String? = SyntacticCall::canonicalName
+    ): String? =
+        moduleOrQuote?.let { if (QuoteMacro.`is`(it)) NO_VALUE else name(it) ?: NO_VALUE }
 
     /**
      * The names [moduleOrQuote] gives the code in it: as [nameOf], one for each module a `defimpl` defines, so none for

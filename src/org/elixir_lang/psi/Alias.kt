@@ -7,9 +7,9 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.partial
 import org.elixir_lang.Module.split
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function.ALIAS
 import org.elixir_lang.psi.call.name.Module.KERNEL
-import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.moduleName
@@ -24,12 +24,12 @@ object Alias {
             call.isCalling(KERNEL, ALIAS)
 
     /**
-     * The first argument of [call], read through its parentheses: the module a directive or a definition names, such as
-     * `Foo.Bar` in `alias (Foo.Bar), as: B`.
+     * The [SyntacticCall.firstPrimaryArgument] of [call], read through its parentheses: the module a directive or a
+     * definition names, such as `Foo.Bar` in `alias (Foo.Bar), as: B`.
      */
     @RequiresReadLock
     fun firstArgument(call: Call): PsiElement? =
-            call.finalArguments()?.firstOrNull()?.stripAccessExpressionAndParentheses()
+            SyntacticCall.firstPrimaryArgument(call)?.stripAccessExpressionAndParentheses()
 
     /**
      * The name an `alias` or `require` call's `as:` gives, read through its parentheses as [firstArgument] is, since

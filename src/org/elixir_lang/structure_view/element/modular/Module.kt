@@ -17,6 +17,7 @@ import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.ElixirParentheticalStab
 import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.call.stabs
@@ -138,8 +139,9 @@ open class Module(protected val parent: Modular?, call: Call) : Element<Call>(ca
                 }
 
 
+        @RequiresReadLock
         @JvmStatic
-        fun nameIdentifier(call: Call): PsiElement? = call.primaryArguments()?.firstOrNull()?.stripAccessExpression()
+        fun nameIdentifier(call: Call): PsiElement? = SyntacticCall.firstPrimaryArgument(call)?.stripAccessExpression()
 
         @Contract(pure = true)
         private fun childCallTreeElements(modular: Modular, childCalls: Array<Call>?, resolveState: ResolveState): Array<TreeElement> {

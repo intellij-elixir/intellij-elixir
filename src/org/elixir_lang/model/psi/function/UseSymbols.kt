@@ -358,17 +358,16 @@ internal object UseSymbols {
 
         return listOf(
             if (Protocol.`is`(modular)) {
-                ProtocolFunction(call.containingFile, range, owner.moduleName, declaration.name, arity, macro)
+                ProtocolFunction(call.containingFile, range, owner, declaration.name, arity, macro)
             } else {
                 // A decompiled clause's `originalFile` is the compiled file the decompiled editor opens.
                 FunctionSymbol(
                     call.containingFile.originalFile,
                     range,
-                    owner.moduleName,
+                    owner,
                     declaration.name,
                     arity,
                     macro,
-                    owner.injected,
                     declaration.arity == ArityKnowledge.Unknown
                 )
             }

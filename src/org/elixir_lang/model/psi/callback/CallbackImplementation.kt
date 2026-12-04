@@ -15,6 +15,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.structure_view.element.Callback as CallbackElement
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 
 /**
  * Whether a definition clause implements a `@callback` or `@macrocallback`, decided here and nowhere else: Go To
@@ -76,7 +77,7 @@ internal object CallbackImplementation {
             ?.let { definer ->
                 CallDefinitionClause.enclosingModularMacroCall(definer)?.let { definingModule ->
                     names += BehaviourMembership.namesInjectedByDefiner(definer, definingModule)
-                    org.elixir_lang.psi.Module.name(definingModule)?.let { names += it }
+                    CanonicallyNamedImpl.identityOrName(definingModule)?.let { names += it }
                 }
             }
 

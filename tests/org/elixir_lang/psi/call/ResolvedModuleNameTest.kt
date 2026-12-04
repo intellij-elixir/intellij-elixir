@@ -69,7 +69,7 @@ class ResolvedModuleNameTest : PlatformTestCase() {
         assertEquals("usages of f", emptyList<String>(), callSites(clause))
     }
 
-    /** `x.Inner` and `defmodule unquote(n).Inner` both read `?.Inner`, but Elixir can't know they are one module. */
+    /** `defmodule unquote(n).Inner` is a module of its own, which Elixir can't know `x.Inner` names. */
     fun testNoValueQualifierIsNoCallSiteOfAModuleNamedWithNoValue() {
         myFixture.configureByText(
             "no_value_named.ex",
@@ -81,7 +81,7 @@ class ResolvedModuleNameTest : PlatformTestCase() {
 
         assertEquals(
             "f's module",
-            listOf("?.Inner"),
+            listOf("?/src/no_value_named%2Eex#0"),
             ReadAction.computeBlocking<List<String>, Throwable> { FunctionSymbol.fromClause(clause).map { it.moduleName } }
         )
         assertEquals("usages of f", emptyList<String>(), callSites(clause))

@@ -12,12 +12,15 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
 import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.SearchScope
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
+import org.elixir_lang.psi.impl.call.OwnIdentity
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Type as TypeElement
@@ -28,7 +31,10 @@ import org.elixir_lang.psi.impl.headAtomValue
 class TypeSymbol(
     override val file: PsiFile,
     override val range: TextRange,
+    /** The [CanonicallyNamedImpl.identityOrName] of the module it is declared in, which the Symbol is equal by. */
     val moduleName: String,
+    /** What [moduleName]'s module is shown as: [CanonicallyNamedImpl.shownName]. */
+    val shownModuleName: String,
     val name: String,
     val arity: Int
 ) : ElixirRenameTarget, NavigationTarget, SearchTarget {
@@ -37,6 +43,7 @@ class TypeSymbol(
 
     override fun createPointer(): Pointer<out TypeSymbol> {
         val moduleName = this.moduleName
+        val shownModuleName = this.shownModuleName
         val name = this.name
         val arity = this.arity
         // Anchor to the enclosing `@type`/`@typep`/`@opaque` module attribute (a stable ancestor)
@@ -54,11 +61,12 @@ class TypeSymbol(
             return Pointer {
                 val restoredAttribute = attributePointer.dereference() ?: return@Pointer null
                 val restoredRange = nameRange(restoredAttribute) ?: return@Pointer null
-                TypeSymbol(restoredAttribute.containingFile, restoredRange, moduleName, name, arity)
+
+                restored(restoredAttribute.containingFile, restoredRange, moduleName, shownModuleName, name, arity)
             }
         }
         return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            TypeSymbol(restoredFile, restoredRange, moduleName, name, arity)
+            restored(restoredFile, restoredRange, moduleName, shownModuleName, name, arity)
         }
     }
 
@@ -73,7 +81,7 @@ class TypeSymbol(
         get() = UsageHandler.createEmptyUsageHandler("$name/$arity")
 
     override fun presentation(): TargetPresentation =
-        TargetPresentation.builder("$moduleName.$name/$arity")
+        TargetPresentation.builder("$shownModuleName.$name/$arity")
             .icon(AllIcons.Nodes.Type)
             .presentation()
 
@@ -102,7 +110,8 @@ class TypeSymbol(
             val arity = nameArity.arityInterval.minimum
             val range = nameRange(typeAttributeCall) ?: return emptyList()
             val enclosingModular = CallDefinitionClause.enclosingModularMacroCall(typeAttributeCall) ?: return emptyList()
-            val moduleName = org.elixir_lang.psi.Module.name(enclosingModular) ?: return emptyList()
+            val moduleName = CanonicallyNamedImpl.identityOrName(enclosingModular) ?: return emptyList()
+            val shownModuleName = CanonicallyNamedImpl.shownName(enclosingModular, moduleName)
 
             // For a decompiled BEAM type, this `@type` Call lives in an in-memory mirror file built from the
             // `.beam`'s decompiled text; its `originalFile` is the navigable compiled file whose virtual file opens
@@ -110,8 +119,20 @@ class TypeSymbol(
             // source type `originalFile` is the file itself, so this is a no-op there.
             val declarationFile = typeAttributeCall.containingFile.originalFile
 
-            return listOf(TypeSymbol(declarationFile, range, moduleName, name, arity))
+            return listOf(TypeSymbol(declarationFile, range, moduleName, shownModuleName, name, arity))
         }
+
+        /** The Symbol a pointer restores at [range] in [file], its [moduleName] as [OwnIdentity.restored] gives it. */
+        @RequiresReadLock
+        private fun restored(file: PsiFile, range: TextRange, moduleName: String, shownModuleName: String, name: String, arity: Int): TypeSymbol? =
+            OwnIdentity.restored(moduleName) { moduleNameAt(file, range) }?.let { TypeSymbol(file, range, it, shownModuleName, name, arity) }
+
+        /** The [CanonicallyNamedImpl.identityOrName] of the module around the attribute whose name is at [range] in [file]. */
+        @RequiresReadLock
+        internal fun moduleNameAt(file: PsiFile, range: TextRange): String? =
+            PsiTreeUtil.getParentOfType(file.findElementAt(range.startOffset), AtUnqualifiedNoParenthesesCall::class.java)
+                ?.let(CallDefinitionClause::enclosingModularMacroCall)
+                ?.let(CanonicallyNamedImpl::identityOrName)
 
         /** The text a rename of the type [typeAttribute] declares replaces, read from its head as a definition's is. */
         @RequiresReadLock
