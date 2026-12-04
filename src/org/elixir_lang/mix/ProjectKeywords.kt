@@ -22,7 +22,7 @@ import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.keywordPairs
+import org.elixir_lang.psi.impl.completeKeywordEntries
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /** What a `mix.exs` file's `project/0` returns, read from its source. */
@@ -69,12 +69,12 @@ object ProjectKeywords {
     @RequiresReadLock
     fun <T> elixircOption(mixExs: ElixirFile, option: String, read: (PsiElement) -> Reading.Single<T>): Reading<T> =
         keyword(mixExs, "elixirc_options", Reading.Absent) { value ->
-            val pairs = value.keywordPairs()
-            val written = pairs?.lastOrNull { (key, _) -> key == option }?.second
+            val entries = value.completeKeywordEntries()
+            val written = entries?.lastOrNull { it.name == option }?.value
 
             when {
                 written != null -> read(written)
-                pairs != null -> Reading.Absent
+                entries != null -> Reading.Absent
                 else -> null
             }
         }
@@ -93,12 +93,12 @@ object ProjectKeywords {
     /**
      * What [list], one `project/0` may return, says of [name]: [absent] where the list is `[]` or pairs without it, the
      * [read] of its first value where it has one, as Mix keeps a key given twice and reads the first, and
-     * [Reading.Unknown] where [read] gives none or the list's pairs can't be read ([keywordPairs]).
+     * [Reading.Unknown] where [read] gives none or the list's pairs can't be read ([completeKeywordEntries]).
      */
     @RequiresReadLock
     private fun <T> keyword(list: ElixirList?, name: String, absent: Reading.Single<T>, read: (PsiElement) -> Reading<T>?): Reading<T> {
-        val pairs = list?.keywordPairs() ?: return Reading.Unknown
-        val value = pairs.firstOrNull { (key, _) -> key == name }?.second ?: return absent
+        val entries = list?.completeKeywordEntries() ?: return Reading.Unknown
+        val value = entries.firstOrNull { it.name == name }?.value ?: return absent
 
         return read(value) ?: Reading.Unknown
     }

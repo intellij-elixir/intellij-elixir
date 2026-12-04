@@ -6,8 +6,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.impl.completeKeywordEntries
 import org.elixir_lang.psi.impl.elements
-import org.elixir_lang.psi.impl.keywordPairs
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.writtenAtomText
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -71,9 +71,9 @@ data class Dep(val application: String, val path: String, val type: Type = Type.
         fun from(depsListElement: ElixirTuple, isDependency: Boolean): Dep? {
             val name = nameAtom(depsListElement)?.let(::name) ?: return null
             // Mix reads each option with `opts[:key]`, the first pair naming it.
-            val options = depsListElement.children.drop(1).lastOrNull()?.keywordPairs().orEmpty().distinctBy { (key, _) -> key }
-                .fold(Options(name)) { acc, (key, value) ->
-                    when (key) {
+            val options = depsListElement.children.drop(1).lastOrNull()?.completeKeywordEntries().orEmpty().distinctBy { it.name }
+                .fold(Options(name)) { acc, (option, _, value) ->
+                    when (option) {
                         "allow_pre", "app", "branch", "commit", "compile", "env", "hex",
                         "manager", "organization", "override", "ref", "repo", "runtime",
                         GUARDIAN_RUNTIME_TYPO, "submodules", "system_env", "tag", "targets",
@@ -96,7 +96,7 @@ data class Dep(val application: String, val path: String, val type: Type = Type.
                         else -> {
                             Logger.error(
                                 logger,
-                                "Don't know if Mix.Dep option `$key` is important for determining location of dependency",
+                                "Don't know if Mix.Dep option `$option` is important for determining location of dependency",
                                 depsListElement
                             )
                             acc

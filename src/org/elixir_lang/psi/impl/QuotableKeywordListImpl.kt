@@ -57,10 +57,6 @@ fun PsiElement.keywordEntries(): List<KeywordEntry?>? =
 @RequiresReadLock
 fun PsiElement.completeKeywordEntries(): List<KeywordEntry>? = keywordEntries()?.map { it ?: return null }
 
-/** The pairs of this list's [completeKeywordEntries], each its key's name and its value. */
-@RequiresReadLock
-fun PsiElement.keywordPairs(): List<Pair<String, PsiElement>>? = completeKeywordEntries()?.map { it.name to it.value }
-
 /** The elements of this list, each read through parentheses. */
 @RequiresReadLock
 fun ElixirList.elements(): List<PsiElement> = children.map { it.stripAccessExpressionAndParentheses() }
