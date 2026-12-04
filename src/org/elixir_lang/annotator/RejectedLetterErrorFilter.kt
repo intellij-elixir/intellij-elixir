@@ -13,7 +13,8 @@ import org.elixir_lang.ElixirLanguage
  */
 internal class RejectedLetterErrorFilter : HighlightErrorFilter() {
     override fun shouldHighlightErrorElement(element: PsiErrorElement): Boolean {
-        if (!element.language.isKindOf(ElixirLanguage)) return true
+        // An error element takes the language of the leaf after it, which another bad character doesn't have.
+        if (element.parent?.language?.isKindOf(ElixirLanguage) != true) return true
 
         val badCharacter = if (element.textLength == 0) {
             generateSequence(PsiTreeUtil.nextLeaf(element)) { PsiTreeUtil.nextLeaf(it) }

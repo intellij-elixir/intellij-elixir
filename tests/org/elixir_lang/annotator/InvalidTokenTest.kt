@@ -748,6 +748,7 @@ class InvalidTokenTest : LightTestCase() {
         for (languageLevel in IDENTIFIER_LEGS) {
             assertErrors(languageLevel, "aⸯ = 1", "ⸯ" to unexpectedToken("ⸯ", 2, "2E2F"))
             assertErrors(languageLevel, "1ⸯ", "1ⸯ" to unexpectedToken("ⸯ", 2, "2E2F"))
+            assertHasError(languageLevel, "f(1ⸯ)", "1ⸯ" to unexpectedToken("ⸯ", 4, "2E2F"))
             assertErrors(languageLevel, "fooµⸯ = 1", "ⸯ" to unexpectedToken("ⸯ", 5, "2E2F"))
         }
 
@@ -784,18 +785,66 @@ class InvalidTokenTest : LightTestCase() {
         }
     }
 
-    /** A bad character after a name that is no word, such as a sigil's, gets no word's error. */
+    /**
+     * A letter that starts only an atom starts Elixir's word even before a code point in no class: Elixir reports the
+     * letter before 1.14, and from 1.14 the first code point of the word outside its classes.
+     */
+    fun testCodePointInNoClassInAWordStartingAtALetterThatStartsOnlyAnAtom() {
+        for (languageLevel in BEFORE_1_14) {
+            assertErrors(languageLevel, "Óⸯ", "Ó" to unexpectedToken("Ó", 1, "00D3"))
+            assertErrors(languageLevel, "Óⸯ = 1", "Ó" to unexpectedToken("Ó", 1, "00D3"))
+            assertErrors(languageLevel, "x = Óⸯ", "Ó" to unexpectedToken("Ó", 5, "00D3"))
+            assertHasError(languageLevel, "f(Óⸯ)", "Ó" to unexpectedToken("Ó", 3, "00D3"))
+            assertErrors(languageLevel, "Óxⸯ = 1", "Ó" to unexpectedToken("Ó", 1, "00D3"))
+            assertErrors(languageLevel, "Ó@ⸯ = 1", "Ó" to invalidCharacter("@", "0040", "atom", "Ó@"))
+            assertErrors(languageLevel, "Óⸯ@a = 1", "Ó" to unexpectedToken("Ó", 1, "00D3"))
+        }
+        for (languageLevel in FROM_1_14) {
+            assertErrors(languageLevel, "Óⸯ", "ⸯ" to unexpectedToken("ⸯ", 2, "2E2F"))
+            assertErrors(languageLevel, "Óⸯ = 1", "ⸯ" to unexpectedToken("ⸯ", 2, "2E2F"))
+            assertErrors(languageLevel, "x = Óⸯ", "ⸯ" to unexpectedToken("ⸯ", 6, "2E2F"))
+            assertHasError(languageLevel, "f(Óⸯ)", "ⸯ" to unexpectedToken("ⸯ", 4, "2E2F"))
+            assertErrors(languageLevel, "Óxⸯ = 1", "ⸯ" to unexpectedToken("ⸯ", 3, "2E2F"))
+            assertErrors(languageLevel, "Ó@ⸯ = 1", "ⸯ" to unexpectedToken("ⸯ", 3, "2E2F"))
+            assertErrors(languageLevel, "Óⸯ@a = 1", "ⸯ" to unexpectedToken("ⸯ", 2, "2E2F"))
+        }
+        // The union has `𱍐`, so the word's problem from 1.14 lies at a later word leaf, not a bad character.
+        val letter = NEW_LETTER
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.19.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "Óx$letter = 1", letter to unexpectedToken(letter, 3))
+        }
+        for (languageLevel in BEFORE_1_14 + listOf(elixir("1.15.8"), elixir("1.16.3"), elixir("1.17.3"))) {
+            assertErrors(languageLevel, "Óx$letter = 1", "Ó" to unexpectedToken("Ó", 1, "00D3"))
+        }
+        assertErrors(elixir("1.18.4"), "Óx$letter = 1", "Óx$letter" to mixedScript("Óx$letter", "U+31350 $letter is $HAN; the rest is Latin"))
+        for (languageLevel in BEFORE_1_14) {
+            assertErrors(languageLevel, "Ĳⸯ = 1", "Ĳ" to unexpectedToken("Ĳ", 1, "0132"))
+        }
+        for (languageLevel in FROM_1_14) {
+            assertHasError(languageLevel, "Ĳⸯ = 1", "Ĳ" to unexpectedToken("Ĳ", 1, "0132"))
+        }
+    }
+
+    /** A bad character that opens a sigil or a heredoc, or follows a name that is no word, gets no word's error. */
     fun testBadCharacterAfterANameThatIsNoWord() {
-        for (languageLevel in IDENTIFIER_LEGS) {
-            for (source in listOf("~aⸯ", "x = ~aⸯ", "\"\"\"aⸯ", "~MÁT()", "x = ~MÁT()")) {
+        val sources = listOf(
+            "~aⸯ", "x = ~aⸯ", "\"\"\"aⸯ", "~MÁT()", "x = ~MÁT()", "~r Á", "~Á", "x = ~Á",
+            "\"\"\"Á\n\"\"\"", "\"\"\" Á\n\"\"\"", "\"\"\"aÁ\n\"\"\"",
+        )
+        val withUnexpectedToken = IDENTIFIER_LEGS.flatMap { languageLevel ->
+            sources.mapNotNull { source ->
                 val errors = myFixture.highlightedErrors(languageLevel, source)
 
-                assertTrue(
-                    "no unexpected token among the errors in ${escaped(source)} on $languageLevel: $errors",
-                    errors.none { (_, description) -> description.orEmpty().startsWith("unexpected token") },
-                )
+                "${escaped(source)} on $languageLevel: $errors".takeIf {
+                    errors.any { (_, description) -> description.orEmpty().startsWith("unexpected token") }
+                }
             }
         }
+
+        assertTrue(
+            "an unexpected token among the errors in\n${withUnexpectedToken.joinToString("\n")}",
+            withUnexpectedToken.isEmpty(),
+        )
     }
 
     /** Elixir's next token starts at a code point above 127 right after a number's literal. */
@@ -833,6 +882,7 @@ class InvalidTokenTest : LightTestCase() {
                 assertErrors(languageLevel, source, source to unexpectedToken("Ó", column, "00D3"))
             }
             assertErrors(languageLevel, "1ǅ", "1ǅ" to unexpectedToken("ǅ", 2, "01C5"))
+            assertHasError(languageLevel, "f(1Ó)", "1Ó" to unexpectedToken("Ó", 4, "00D3"))
             assertErrors(languageLevel, "1Ó@a", "1Ó@a" to invalidCharacter("@", "0040", "atom", "Ó@a"))
         }
 
@@ -1106,6 +1156,33 @@ class InvalidTokenTest : LightTestCase() {
         }
     }
 
+    /** Elixir starts a new token after a character literal or a sigil's modifiers, and checks it as a word. */
+    fun testWordAfterACharacterLiteralOrSigilModifiers() {
+        // U+1CF2 continues a word in Unicode 12.1, which 1.11 reads, and from 1.14 is in no allowed class.
+        val continueOnly = "ᳲ"
+        for (languageLevel in listOf(elixir("1.11.4")) + FROM_1_14) {
+            assertHasError(languageLevel, "?a$continueOnly", continueOnly to unexpectedToken(continueOnly, 3))
+            assertHasError(languageLevel, "x = ?a$continueOnly", continueOnly to unexpectedToken(continueOnly, 7))
+            assertHasError(languageLevel, "?_$continueOnly", continueOnly to unexpectedToken(continueOnly, 3))
+            assertHasError(languageLevel, "?\\s$continueOnly", continueOnly to unexpectedToken(continueOnly, 4))
+            assertHasError(languageLevel, "~r/a/i$continueOnly", continueOnly to unexpectedToken(continueOnly, 7))
+        }
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertHasError(languageLevel, "?aÁ", "Á" to unexpectedToken("Á", 3, "00C1"))
+            assertHasError(languageLevel, "(?aÁ)", "Á" to unexpectedToken("Á", 4, "00C1"))
+            assertHasError(languageLevel, "~r/a/Á", "Á" to unexpectedToken("Á", 6, "00C1"))
+        }
+        for (languageLevel in BEFORE_1_14) {
+            assertHasError(languageLevel, "?aяb@c", "яb@c" to invalidCharacter("@", "0040", "identifier", "яb@c"))
+            assertHasError(languageLevel, "~r/a/iяb@c", "яb@c" to invalidCharacter("@", "0040", "identifier", "яb@c"))
+        }
+        for (languageLevel in FROM_1_14) {
+            val mixed = mixedScript("яb@c", "U+044F я is Cyrillic; the rest is Latin")
+            assertHasError(languageLevel, "?aяb@c", "яb@c" to mixed)
+            assertHasError(languageLevel, "~r/a/iяb@c", "яb@c" to mixed)
+        }
+    }
+
     /** Before 1.14 Elixir reads the word through `@` before it checks its first letter. */
     fun testAtAfterALetterThatStartsOnlyAnAtomBefore1_14() {
         for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
@@ -1172,9 +1249,9 @@ class InvalidTokenTest : LightTestCase() {
         val errors = myFixture.highlightedErrors(languageLevel, source)
 
         assertEquals(
-            "$expected among the errors in ${escaped(source)} on $languageLevel: $errors",
-            1,
-            errors.count { it == expected }
+            "$expected, once, among the errors in ${escaped(source)} on $languageLevel: $errors",
+            listOf(expected),
+            errors.filter { (_, description) -> description == expected.second }
         )
     }
 

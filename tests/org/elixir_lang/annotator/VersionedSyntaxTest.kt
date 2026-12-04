@@ -119,10 +119,16 @@ class VersionedSyntaxTest private constructor(
         for ((source, codePoints) in listOf(
             "fooe\u0301@bar = 1" to "(code points 0x0066 0x006F 0x006F 0x0065 0x0301 0x0040 0x0062 0x0061 0x0072)",
             "ae\u0301\uD884\uDF50 = 1" to "(code points 0x0061 0x0065 0x0301)",
+            // Elixir starts a new token after a character literal.
+            "?ae\u0301 = 1" to "(code points 0x0065 0x0301)",
+            "?ae\u0301@b = 1" to "(code points 0x0065 0x0301 0x0040 0x0062)",
         )) {
             myFixture.configureByText("nfc.ex", source)
 
-            val tooltip = myFixture.doHighlighting(HighlightSeverity.ERROR).single().toolTip.orEmpty()
+            val tooltip = myFixture.doHighlighting(HighlightSeverity.ERROR)
+                .single { it.description == NFC }
+                .toolTip
+                .orEmpty()
 
             assertTrue("$codePoints in $tooltip", codePoints in tooltip)
         }

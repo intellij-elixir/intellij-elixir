@@ -259,13 +259,14 @@ internal class VersionedSyntax : Annotator, DumbAware {
     private fun notNfc(word: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? {
         val contents = word.containingFile.viewProvider.contents
         val leafRange = word.textRange
-        val wordStart = splitWordStart(contents, leafRange.startOffset)
+        val before = PsiTreeUtil.prevLeaf(word, true)
+        val wordStart = splitWordStart(word, before)
         val range = notNfcWordAt(contents, wordStart, languageLevel) ?: return null
         // Elixir's word can end before this leaf, in bad characters, as U+212B does in `ÅⰯx` before 1.13.
         if (range.endOffset <= leafRange.startOffset) return null
         // Elixir reads one word where the lexer split it, as `foo@bé`, and its first leaf answers for it.
         if (
-            leavesBackFrom(PsiTreeUtil.prevLeaf(word, true))
+            leavesBackFrom(before)
                 .takeWhile { it.textRange.startOffset >= wordStart }
                 .any { checksNfc(it, languageLevel) }
         ) {

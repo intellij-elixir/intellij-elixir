@@ -4,10 +4,12 @@ import com.intellij.lang.annotation.AnnotationHolder
 import com.intellij.lang.annotation.Annotator
 import com.intellij.openapi.project.DumbAware
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.TokenType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
+import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck.Problem
 import org.elixir_lang.parser.isWordCharacter
 import org.elixir_lang.parser.isWordCharacterOfAnyRelease
@@ -40,10 +42,24 @@ internal class InvalidToken : Annotator, DumbAware {
             if (isNumber(element)) rejectedNumber(element, languageLevel())?.let(problems::add)
             val file = element.containingFile
 
+            fun reportHere(badCharacter: PsiElement) {
+                badCharacterProblem(badCharacter, languageLevel)
+                    ?.takeIf { badCharacterHolding(file, it) == badCharacter }
+                    ?.let(problems::add)
+            }
+
             for (child in generateSequence(firstChild, PsiElement::getNextSibling)) {
                 // A bad character belongs to no language, so annotators never see it: its parent reports a problem
-                // inside it, and the word or number holding the rest of a longer one reports that.
-                badCharacterProblem(child, languageLevel)?.takeIf { insideABadCharacter(file, it) }?.let(problems::add)
+                // inside it, and the word or number holding the rest of a longer one reports that. An error element
+                // takes the language of the leaf after it, which before another bad character is none, so its parent
+                // reports for the bad characters inside it too.
+                if (child is PsiErrorElement && !child.language.isKindOf(ElixirLanguage)) {
+                    for (badCharacter in generateSequence(child.firstChild, PsiElement::getNextSibling)) {
+                        reportHere(badCharacter)
+                    }
+                } else {
+                    reportHere(child)
+                }
                 if (child.nextSibling != null) acrossBoundary(child, file, languageLevel)?.let(problems::add)
             }
         }
@@ -67,7 +83,9 @@ internal class InvalidToken : Annotator, DumbAware {
         val boundary = childRange.endOffset
         if (boundary >= text.length || text[boundary].isWhitespace()) return null
 
-        val wordStart = wordStartBefore(text, boundary, languageLevel)
+        val deepestLast = PsiTreeUtil.getDeepestLast(child)
+        val last = if (deepestLast.textLength > 0) deepestLast else PsiTreeUtil.prevLeaf(deepestLast, true)
+        val wordStart = wordStartBefore(text, boundary, last, languageLevel)
         val word = if (wordStart in childRange.startOffset until boundary) {
             child.findElementAt(wordStart - childRange.startOffset)
                 ?.takeIf { it.textRange.startOffset == wordStart }
@@ -82,26 +100,28 @@ internal class InvalidToken : Annotator, DumbAware {
             null
         }
         val problem = word
-            ?: numberEndingWith(PsiTreeUtil.getDeepestLast(child), child)?.let { rejectedNumber(it, languageLevel()) }
+            ?: numberEndingWith(last, child)?.let { rejectedNumber(it, languageLevel()) }
 
         return problem?.takeIf {
             it.range.startOffset >= childRange.startOffset &&
                 it.range.endOffset > boundary &&
-                !insideABadCharacter(file, it)
+                badCharacterHolding(file, it) == null
         }
     }
 
-    /** Whether [problem] lies inside one bad character, whose parent reports it. */
-    private fun insideABadCharacter(file: PsiFile, problem: Problem): Boolean =
+    /** The bad character [problem] lies inside, if any, whose parent reports it. */
+    private fun badCharacterHolding(file: PsiFile, problem: Problem): PsiElement? =
         file.findElementAt(problem.range.startOffset)
-            ?.let { it.node.elementType == TokenType.BAD_CHARACTER && it.textRange.contains(problem.range) } == true
+            ?.takeIf { it.node.elementType == TokenType.BAD_CHARACTER && it.textRange.contains(problem.range) }
 
     private fun word(leaf: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? {
         val text = leaf.containingFile.viewProvider.contents
-        val start = leaf.textRange.startOffset
-        if (continuesWord(text, start)) return null
+        val problem = rejectedWordAt(text, leaf.textRange.startOffset, languageLevel) ?: return null
+        val before = PsiTreeUtil.prevLeaf(leaf, true)
+        // A word right after a number is covered by the number's problem.
+        if (continuesWord(leaf, before) || numberEndingWith(before, null) != null) return null
 
-        return rejectedWordAt(text, start, languageLevel)
+        return problem
     }
 }
 
@@ -140,24 +160,49 @@ private val WORDS = TokenSet.create(
     ElixirTypes.WHEN_OPERATOR,
 )
 
-private fun wordStartBefore(text: CharSequence, end: Int, languageLevel: () -> ElixirLanguageLevel): Int {
-    val last = if (end > 0 && (text[end - 1] == '?' || text[end - 1] == '!')) end - 1 else end
+/** Where the word that ends at [end], in the leaf [last], begins. */
+private fun wordStartBefore(
+    text: CharSequence,
+    end: Int,
+    last: PsiElement?,
+    languageLevel: () -> ElixirLanguageLevel,
+): Int {
+    val wordEnd = if (end > 0 && (text[end - 1] == '?' || text[end - 1] == '!')) end - 1 else end
 
-    return wordStart(text, last) { isWordCharacter(it, languageLevel) }
+    return wordStart(text, wordEnd, wordLeavesStart(last, end)) { isWordCharacter(it, languageLevel) }
 }
 
 /**
- * Where the word that the lexer split at [start] begins. The lexer splits `foo@bar` into `foo`, `@` and `bar`, and
+ * Where the word that the lexer split at [leaf] begins. The lexer splits `foo@bar` into `foo`, `@` and `bar`, and
  * starts no word at a letter that starts only an atom, as `É` in `Éx`. The lexer reads every release's classes, so this
  * does too.
  */
-internal fun splitWordStart(text: CharSequence, start: Int): Int = wordStart(text, start, ::isWordCharacterOfAnyRelease)
+internal fun splitWordStart(leaf: PsiElement, before: PsiElement?): Int {
+    val start = leaf.textRange.startOffset
+    val floor = wordLeavesStart(before, start)
 
-/** Where the word of [isWordCharacter]s and `@`s that ends at [end] begins. */
-private inline fun wordStart(text: CharSequence, end: Int, isWordCharacter: (Int) -> Boolean): Int {
+    return wordStart(leaf.containingFile.viewProvider.contents, start, floor, ::isWordCharacterOfAnyRelease)
+}
+
+/**
+ * Where the leaves ending at [end], from [last] back, that one word can span begin: words, atoms' names, the `@`s the
+ * lexer splits a word at, and bad characters. A character literal, as `?a`, or a sigil's modifiers end in a letter,
+ * but Elixir starts a new token after them.
+ */
+private fun wordLeavesStart(last: PsiElement?, end: Int): Int =
+    leavesBackFrom(last).takeWhile(::inWord).lastOrNull()?.textRange?.startOffset ?: end
+
+private fun inWord(leaf: PsiElement): Boolean =
+    when (leaf.node.elementType) {
+        in WORDS, ElixirTypes.ATOM_FRAGMENT, TokenType.BAD_CHARACTER -> true
+        else -> leaf.textMatches("@")
+    }
+
+/** Where the word of [isWordCharacter]s and `@`s that ends at [end], and starts no earlier than [floor], begins. */
+private inline fun wordStart(text: CharSequence, end: Int, floor: Int, isWordCharacter: (Int) -> Boolean): Int {
     var start = end
 
-    while (start > 0) {
+    while (start > floor) {
         val codePoint = Character.codePointBefore(text, start)
         if (codePoint != '@'.code && !isWordCharacter(codePoint)) break
         start -= Character.charCount(codePoint)
@@ -169,8 +214,9 @@ private inline fun wordStart(text: CharSequence, end: Int, isWordCharacter: (Int
     return start
 }
 
-/** Whether [start] is inside a word the lexer split, as `bar` is in `foo@bar`. */
-private fun continuesWord(text: CharSequence, start: Int): Boolean = splitWordStart(text, start) < start
+/** Whether [leaf], after the leaf [before], is inside a word the lexer split, as `bar` is in `foo@bar`. */
+private fun continuesWord(leaf: PsiElement, before: PsiElement?): Boolean =
+    splitWordStart(leaf, before) < leaf.textRange.startOffset
 
 /**
  * The problem a bad character belongs to, at which [RejectedLetterErrorFilter] hides the parser's own error: that of
@@ -180,35 +226,63 @@ internal fun badCharacterProblem(
     badCharacter: PsiElement,
     languageLevel: () -> ElixirLanguageLevel = languageLevelOf(badCharacter),
 ): Problem? {
-    if (badCharacter.node.elementType != TokenType.BAD_CHARACTER) return null
+    if (badCharacter.node.elementType != TokenType.BAD_CHARACTER || opensASigilOrHeredoc(badCharacter)) return null
     val text = badCharacter.containingFile.viewProvider.contents
     val start = badCharacter.textRange.startOffset
-    // The parser's empty error elements sit between a word and a bad character after it.
+    // The parser's empty error elements sit between a word or number and a bad character after it.
     val before = PsiTreeUtil.prevLeaf(badCharacter, true)
-    val problem = numberEndingWith(PsiTreeUtil.prevLeaf(badCharacter), null)
-        ?.let { rejectedNumber(it, languageLevel()) }
-        ?: before?.takeIf { it.node.elementType == ElixirTypes.ATOM_FRAGMENT }?.let { atomNameProblem(it, languageLevel) }
-        ?: when {
-            continuesWord(text, start) ->
-                if (wordEndingWith(before)) {
-                    rejectedWordAt(text, wordStartBefore(text, start, languageLevel), languageLevel)
-                } else {
-                    null
-                }
-            // A non-ASCII uppercase letter outside an atom or keyword key is a bad character that may start a word.
-            startsOnlyAnAtom(Character.codePointAt(text, start)) -> rejectedWordAt(text, start, languageLevel)
-            else -> null
-        }
+    val number = numberEndingWith(before, null)
+    val problem = if (number != null) {
+        rejectedNumber(number, languageLevel())
+    } else {
+        before?.takeIf { it.node.elementType == ElixirTypes.ATOM_FRAGMENT }?.let { atomNameProblem(it, languageLevel) }
+            ?: when {
+                continuesWord(badCharacter, before) ->
+                    if (wordEndingWith(before)) {
+                        rejectedWordAt(text, wordStartBefore(text, start, before, languageLevel), languageLevel)
+                    } else {
+                        null
+                    }
+                // Its word's problem is the character's wherever in the word it lies.
+                startsAWord(badCharacter) -> return rejectedWordAt(text, start, languageLevel)
+                else -> null
+            }
+    }
 
     return problem?.takeIf { it.range.contains(badCharacter.textRange) }
 }
 
 /**
- * Whether the lexer ended a word at [leaf], through the `@`s it splits off one; a sigil's name or a heredoc's text is
- * none.
+ * Whether the lexer gave [badCharacter] in a sigil's or a heredoc's opening, as `Á` in `~Á`, `~MÁ` or `"""Á`: Elixir
+ * reports the opening and starts no token there.
  */
+private fun opensASigilOrHeredoc(badCharacter: PsiElement): Boolean =
+    leavesBackFrom(badCharacter)
+        .firstOrNull { it.node.elementType !in OPENING_TEXT }
+        ?.node?.elementType in OPENINGS
+
+/** The tokens after which the lexer gives bad characters until a sigil's delimiter or the end of a heredoc's line. */
+private val OPENINGS = TokenSet.create(
+    ElixirTypes.TILDE,
+    ElixirTypes.INTERPOLATING_SIGIL_NAME,
+    ElixirTypes.LITERAL_SIGIL_NAME,
+    ElixirTypes.HEREDOC_PROMOTER,
+)
+
+private val OPENING_TEXT = TokenSet.create(TokenType.BAD_CHARACTER, TokenType.WHITE_SPACE)
+
+/** Whether the lexer ended a word at [leaf], through the `@`s it splits off one, or a word starts at it. */
 private fun wordEndingWith(leaf: PsiElement?): Boolean =
-    leavesBackFrom(leaf).firstOrNull { !it.textMatches("@") }?.node?.elementType in WORDS
+    leavesBackFrom(leaf).firstOrNull { !it.textMatches("@") }
+        ?.let { it.node.elementType in WORDS || startsAWord(it) } == true
+
+/**
+ * Whether [leaf] is a bad character that may start a word: a non-ASCII uppercase letter outside an atom or keyword
+ * key.
+ */
+private fun startsAWord(leaf: PsiElement): Boolean =
+    leaf.node.elementType == TokenType.BAD_CHARACTER &&
+        startsOnlyAnAtom(Character.codePointAt(leaf.containingFile.viewProvider.contents, leaf.textRange.startOffset))
 
 /** [element]'s language level, resolved at most once, and only if asked for. */
 internal fun languageLevelOf(element: PsiElement): () -> ElixirLanguageLevel {
