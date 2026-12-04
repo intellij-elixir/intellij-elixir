@@ -7,6 +7,7 @@ import com.intellij.util.system.OS
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.run.ProcessEnvironments
 import org.elixir_lang.run.WslAwareCommandLine
 import org.elixir_lang.run.WslAwarePtyCommandLine
 import java.nio.file.Files
@@ -50,8 +51,7 @@ class ProcessStartRefusalTest : HeavyTestCase() {
     private fun assertRefused(commandLine: GeneralCommandLine) {
         var toolManagerAsked = false
         val asked = ToolManagerEnvironmentResolver { _, _ -> toolManagerAsked = true; null }
-        (commandLine as? WslAwareCommandLine)?.toolManagerEnvironment = asked
-        (commandLine as? WslAwarePtyCommandLine)?.toolManagerEnvironment = asked
+        (commandLine as ProcessEnvironments).toolManagerEnvironment = asked
 
         assertRefusal(start(commandLine))
         assertFalse("the tool manager was asked", toolManagerAsked)

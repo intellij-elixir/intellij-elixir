@@ -117,8 +117,7 @@ class ToolManagerEnvironmentCommandLineTest : PlatformTestCase() {
 
     private fun assertGetsVariablesUnderTheLaunchsOwn(commandLine: GeneralCommandLine) {
         printEnvironment(commandLine).withEnvironment("MIX_ENV", "test")
-        (commandLine as? WslAwareCommandLine)?.toolManagerEnvironment = toolManager
-        (commandLine as? WslAwarePtyCommandLine)?.toolManagerEnvironment = toolManager
+        (commandLine as ProcessEnvironments).toolManagerEnvironment = toolManager
 
         val lines = output(commandLine).lines().map { it.trim() }
 
