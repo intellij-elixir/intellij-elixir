@@ -20,7 +20,7 @@ concurrency:
   group: ui-tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The repository's default is write, so say what this job needs.
+# The repository's default is write, so say what the UI tests job needs.
 permissions:
   contents: read
   issues: write
@@ -31,8 +31,16 @@ defaults:
     shell: bash
 
 jobs:
+  changes:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/shared-changes.yml
+
   ui-tests:
     name: UI tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     # A backstop only: a job past its limit ends cancelled with no step recorded. The steps below each carry a
     # limit that keeps the total under this, so a hang ends as a failed step instead.
@@ -122,8 +130,7 @@ jobs:
             build/no-screen/sink.log
             build/out/ide-tests/tests/**/log/
 
-      # A red nightly run on main opens the issue "Nightly UI tests failed" or comments on the open one. A pull
-      # request run is the proof of this workflow and reports nowhere.
+      # A pull request run is the proof of this workflow and reports nowhere.
       - name: Find the last successful run
         id: previous
         if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
