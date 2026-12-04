@@ -65,11 +65,10 @@ import org.elixir_lang.psi.QualifiedParenthesesCall
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.UnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.UnqualifiedParenthesesCall
-import org.elixir_lang.psi.failsNfc
+import org.elixir_lang.psi.notNfcWordAt
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.language_level.ElixirLanguageFeature.*
 import org.elixir_lang.language_level.ElixirLanguageLevel
-import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.lowering.content
 import org.elixir_lang.lowering.pieces
@@ -85,7 +84,7 @@ import java.text.Normalizer
  */
 internal class VersionedSyntax : Annotator, DumbAware {
     override fun annotate(element: PsiElement, holder: AnnotationHolder) {
-        val problem = problem(element) { ElixirLanguageLevelResolver.languageLevelFor(element) } ?: return
+        val problem = problem(element, languageLevelOf(element)) ?: return
         if (Injection.of(element) == Injection.UNCOMPILED) return
 
         holder.error(problem.range, problem.message, problem.tooltip)
@@ -130,12 +129,16 @@ internal class VersionedSyntax : Annotator, DumbAware {
     }
 
     private fun leaf(leaf: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? =
-        when (leaf.node.elementType) {
-            ElixirTypes.POWER_OPERATOR -> power(leaf, languageLevel)
-            ElixirTypes.IDENTIFIER_TOKEN ->
-                if (leaf.text == "**") power(leaf, languageLevel) else notNfc(leaf, languageLevel)
-            ElixirTypes.ALIAS_TOKEN -> notNfc(leaf, languageLevel)
-            ElixirTypes.ATOM_FRAGMENT -> atomFragment(leaf, languageLevel)
+        if (checksNfc(leaf, languageLevel)) notNfc(leaf, languageLevel) else when (leaf.node.elementType) {
+            ElixirTypes.POWER_OPERATOR, ElixirTypes.IDENTIFIER_TOKEN -> power(leaf, languageLevel)
+            ElixirTypes.ATOM_FRAGMENT ->
+                // `checksNfc` takes every other atom, so this is an operator's atom the release doesn't parse. Elixir's
+                // own error: before `'/'` at `:..//`, before no token at `:**`.
+                if (leaf.parent is ElixirAtom) {
+                    Problem(leaf.textRange, syntaxErrorBefore(if (leaf.text == "..//") "'/'" else ""))
+                } else {
+                    null
+                }
             ElixirTypes.LITERAL_SIGIL_NAME, ElixirTypes.INTERPOLATING_SIGIL_NAME -> sigilName(leaf, languageLevel)
             ElixirTypes.END -> endBeforeTypeOperator(leaf, languageLevel)
             else -> null
@@ -243,23 +246,32 @@ internal class VersionedSyntax : Annotator, DumbAware {
         return "[${erlangBinary(bytes)}]"
     }
 
-    private fun atomFragment(fragment: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? =
-        when (fragment.parent) {
-            is ElixirAtom ->
-                if (InspectAtom.PARSED_FROM[fragment.text]?.isSufficient(languageLevel()) == false) {
-                    // Elixir's own error: before `'/'` at `:..//`, before no token at `:**`.
-                    Problem(fragment.textRange, syntaxErrorBefore(if (fragment.text == "..//") "'/'" else ""))
-                } else {
-                    notNfc(fragment, languageLevel)
-                }
-            is ElixirKeywordKey -> notNfc(fragment, languageLevel)
-            else -> null
+    private fun checksNfc(leaf: PsiElement, languageLevel: () -> ElixirLanguageLevel): Boolean =
+        when (leaf.node.elementType) {
+            ElixirTypes.IDENTIFIER_TOKEN -> leaf.text != "**"
+            ElixirTypes.ALIAS_TOKEN -> true
+            ElixirTypes.ATOM_FRAGMENT ->
+                leaf.parent is ElixirKeywordKey ||
+                    leaf.parent is ElixirAtom && InspectAtom.parsedAt(leaf.text, languageLevel)
+            else -> false
         }
 
     private fun notNfc(word: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? {
-        val text = word.text
-        if (!failsNfc(text, languageLevel)) return null
-
+        val contents = word.containingFile.viewProvider.contents
+        val leafRange = word.textRange
+        val wordStart = splitWordStart(contents, leafRange.startOffset)
+        val range = notNfcWordAt(contents, wordStart, languageLevel) ?: return null
+        // Elixir's word can end before this leaf, in bad characters, as U+212B does in `ÅⰯx` before 1.13.
+        if (range.endOffset <= leafRange.startOffset) return null
+        // Elixir reads one word where the lexer split it, as `foo@bé`, and its first leaf answers for it.
+        if (
+            leavesBackFrom(PsiTreeUtil.prevLeaf(word, true))
+                .takeWhile { it.textRange.startOffset >= wordStart }
+                .any { checksNfc(it, languageLevel) }
+        ) {
+            return null
+        }
+        val text = contents.substring(range.startOffset, range.endOffset)
         val normalized = Normalizer.normalize(text, Normalizer.Form.NFC)
         val tooltip = HtmlBuilder()
             .append(HtmlChunk.p().addText(NFC))
@@ -269,7 +281,13 @@ internal class VersionedSyntax : Annotator, DumbAware {
             .wrapWithHtmlBody()
             .toString()
 
-        return Problem(word.textRange, NFC, tooltip)
+        // An annotation stays inside its leaf, and Elixir's word may run on either side of it, as `É` and `@y` do in
+        // `Éxé@y`.
+        return Problem(
+            TextRange(leafRange.startOffset, minOf(range.endOffset, leafRange.endOffset)),
+            NFC,
+            tooltip
+        )
     }
 
     /** Before 1.15 a sigil name is one letter; 1.15 and 1.16 take more uppercase letters, but not digits. */
@@ -570,6 +588,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
 
     private companion object {
         const val NFC = "Elixir expects unquoted Unicode atoms, variables, and calls to be in NFC form."
+
         const val NOT_A_LIST_OF_CHARACTERS = "errors were found at the given arguments: * 1st argument: not a list of characters"
         const val STEP =
             "the range step operator (//) must immediately follow the range definition operator (..), for example: 1..9//2. " +

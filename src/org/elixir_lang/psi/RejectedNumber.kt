@@ -20,7 +20,6 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.NUMBER_ERROR_QUOTES_
 import org.elixir_lang.language_level.ElixirLanguageFeature.RESTRICTED_IDENTIFIERS
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.identifierAtomName
-import org.elixir_lang.parser.isAsciiLetter
 import org.elixir_lang.parser.isAsciiWordStart
 import org.elixir_lang.parser.isBinaryDigit
 import org.elixir_lang.parser.isDecimalDigit
@@ -167,20 +166,19 @@ internal fun rejectedWordAt(
     start: Int,
     languageLevel: () -> ElixirLanguageLevel,
 ): Problem? {
-    if (start >= text.length) return null
-    val first = Character.codePointAt(text, start)
-    // The lexer, like Elixir's tokenizer, makes `@` before `/` an identifier, as in `&@/1`.
-    if (first <= 127 && !isAsciiLetter(first) && first != '_'.code) return null
+    if (!startsWordAt(text, start)) return null
 
+    val first = Character.codePointAt(text, start)
     val end = wordEnd(text, start, languageLevel)
+    val word = text.substring(start, end)
     // An ASCII word before ASCII passes the Unicode check, so it needs no language level.
-    if (isAbove127At(text, end) || !IOUtil.isAscii(CharSequenceSubSequence(text, start, end))) {
+    if (isAbove127At(text, end) || !IOUtil.isAscii(word)) {
         unicodeProblem(text, start, languageLevel)?.let { return it }
     }
-    if (end == start) return null
-
-    val word = text.substring(start, end)
+    if (end == start || failsNfc(word, languageLevel)) return null
     val range = TextRange(start, end)
+    // Elixir's messages name the word as its tokenizer read it.
+    fun name() = identifierAtomName(word, languageLevel)
 
     if (text.getOrNull(end) == ':') {
         val after = text.getOrNull(end + 1)
@@ -190,24 +188,24 @@ internal fun rejectedWordAt(
             isElixirSpace(after) -> return null
             else -> return Problem(
                 TextRange(start, end + 1),
-                "keyword argument must be followed by space after: ${identifierAtomName(word, languageLevel)}:",
+                "keyword argument must be followed by space after: ${name()}:",
             )
         }
     }
 
     // A word read from the text may start with a letter the lexer starts no word with.
     if (startsOnlyAnAtom(first)) {
-        return letterThatStartsOnlyAnAtom(text, start, first, identifierAtomName(word, languageLevel))
+        return letterThatStartsOnlyAnAtom(text, start, first, name())
     }
 
     val kind = if (word[0] in 'A'..'Z') "alias" else "identifier"
 
     return when {
-        '@' in word -> Problem(range, invalidCharacter('@'.code, kind, identifierAtomName(word, languageLevel)))
+        '@' in word -> Problem(range, invalidCharacter('@'.code, kind, name()))
         word == "__aliases__" || word == "__block__" -> Problem(range, "reserved token: $word")
-        kind == "alias" -> aliasProblem(word, languageLevel)?.let { Problem(range, it) }
+        kind == "alias" -> aliasProblem(name(), languageLevel)?.let { Problem(range, it) }
         else -> null
-    } ?: nextToken(text, start, languageLevel, end)
+    } ?: nextToken(text, start, end, languageLevel)
 }
 
 /**
@@ -235,25 +233,28 @@ internal fun rejectedAtomNameAt(
 ): Problem? {
     // Elixir counts an atom's columns from its colon.
     val column = column(text, colon?.startOffset ?: start)
-    val problem = unicodeProblem(text, start, languageLevel, column) ?: return nextToken(text, start, languageLevel)
+    unicodeProblem(text, start, languageLevel, column)?.let { problem ->
+        return if (problem.firstLetter && colon != null) Problem(colon, unexpectedToken(':'.code, column)) else problem
+    }
 
-    return if (problem.firstLetter && colon != null) Problem(colon, unexpectedToken(':'.code, column)) else problem
+    val end = wordEnd(text, start, languageLevel)
+    if (failsNfc(text.subSequence(start, end), languageLevel)) return null
+
+    return nextToken(text, start, end, languageLevel)
 }
 
 /**
  * Before [RESTRICTED_IDENTIFIERS] a word or an atom's name at [start] ends before a code point above 127 outside its
  * release's classes, where Elixir's next token starts, so that token's problem is the word's. A word ending in `?` or
- * `!` ended there on its own, and a word not in NFC fails first.
+ * `!` ended there on its own.
  */
 private fun nextToken(
     text: CharSequence,
     start: Int,
+    end: Int,
     languageLevel: () -> ElixirLanguageLevel,
-    end: Int = wordEnd(text, start, languageLevel),
 ): Problem? {
     if (end == start || !isAbove127At(text, end) || text[end - 1] == '?' || text[end - 1] == '!') return null
-
-    if (failsNfc(text.subSequence(start, end), languageLevel)) return null
 
     // From [RESTRICTED_IDENTIFIERS] this is the error `inIdentifier` already gave for the word.
     return unicodeProblem(text, end, languageLevel)
@@ -262,20 +263,42 @@ private fun nextToken(
 /** Whether [text] has a character above 127 at [offset]. */
 private fun isAbove127At(text: CharSequence, offset: Int): Boolean = (text.getOrNull(offset)?.code ?: 0) > 127
 
-/** Before [NORMALIZED_IDENTIFIERS] Elixir rejects a word not in NFC, which `VersionedSyntax` reports. */
-internal fun failsNfc(word: CharSequence, languageLevel: () -> ElixirLanguageLevel): Boolean =
+/**
+ * The word at [start] as its release reads it, when Elixir's NFC check rejects it: before [NORMALIZED_IDENTIFIERS] a
+ * word not in NFC fails once its code points pass, before any other check. `VersionedSyntax` reports it.
+ */
+internal fun notNfcWordAt(text: CharSequence, start: Int, languageLevel: () -> ElixirLanguageLevel): TextRange? {
+    if (!startsWordAt(text, start)) return null
+
+    val end = wordEnd(text, start, languageLevel)
+
+    return TextRange(start, end).takeIf {
+        failsNfc(text.subSequence(start, end), languageLevel) &&
+            unicodeProblem(text, start, languageLevel) == null
+    }
+}
+
+/**
+ * Whether Elixir's tokenizer can start a word at [start]: an ASCII character must be a letter or `_`, and any other code
+ * point goes on to the word's check. The lexer, like Elixir's tokenizer, makes `@` before `/` an identifier, as in
+ * `&@/1`, and `:@` is an operator's atom.
+ */
+private fun startsWordAt(text: CharSequence, start: Int): Boolean {
+    if (start >= text.length) return false
+    val first = Character.codePointAt(text, start)
+
+    return first > 127 || isAsciiWordStart(first)
+}
+
+/** Whether [word] fails Elixir's NFC check, which before [NORMALIZED_IDENTIFIERS] runs once its code points pass. */
+private fun failsNfc(word: CharSequence, languageLevel: () -> ElixirLanguageLevel): Boolean =
     // ASCII is in NFC, and `isNormalized` allocates on every call.
     !IOUtil.isAscii(word) &&
         !NORMALIZED_IDENTIFIERS.isSufficient(languageLevel()) &&
         !Normalizer.isNormalized(word, Normalizer.Form.NFC)
 
-/**
- * [word]'s problem as an alias, checked as Elixir's tokenizer read it; before 1.14 `VersionedSyntax` reports a word not
- * in NFC.
- */
-private fun aliasProblem(word: String, languageLevel: () -> ElixirLanguageLevel): String? {
-    if (failsNfc(word, languageLevel)) return null
-    val alias = identifierAtomName(word, languageLevel)
+/** The problem of [alias], an alias as Elixir's tokenizer read it. */
+private fun aliasProblem(alias: String, languageLevel: () -> ElixirLanguageLevel): String? {
     val nonAscii = alias.codePoints().filter { it > 127 }.findFirst()
     val punctuation = alias.last().takeIf { it == '?' || it == '!' }
 

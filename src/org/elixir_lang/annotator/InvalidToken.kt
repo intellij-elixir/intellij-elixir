@@ -141,13 +141,25 @@ private val WORDS = TokenSet.create(
 )
 
 private fun wordStartBefore(text: CharSequence, end: Int, languageLevel: () -> ElixirLanguageLevel): Int {
-    var start = end
+    val last = if (end > 0 && (text[end - 1] == '?' || text[end - 1] == '!')) end - 1 else end
 
-    if (start > 0 && (text[start - 1] == '?' || text[start - 1] == '!')) start--
+    return wordStart(text, last) { isWordCharacter(it, languageLevel) }
+}
+
+/**
+ * Where the word that the lexer split at [start] begins. The lexer splits `foo@bar` into `foo`, `@` and `bar`, and
+ * starts no word at a letter that starts only an atom, as `É` in `Éx`. The lexer reads every release's classes, so this
+ * does too.
+ */
+internal fun splitWordStart(text: CharSequence, start: Int): Int = wordStart(text, start, ::isWordCharacterOfAnyRelease)
+
+/** Where the word of [isWordCharacter]s and `@`s that ends at [end] begins. */
+private inline fun wordStart(text: CharSequence, end: Int, isWordCharacter: (Int) -> Boolean): Int {
+    var start = end
 
     while (start > 0) {
         val codePoint = Character.codePointBefore(text, start)
-        if (codePoint != '@'.code && !isWordCharacter(codePoint, languageLevel)) break
+        if (codePoint != '@'.code && !isWordCharacter(codePoint)) break
         start -= Character.charCount(codePoint)
     }
 
@@ -157,17 +169,8 @@ private fun wordStartBefore(text: CharSequence, end: Int, languageLevel: () -> E
     return start
 }
 
-/**
- * The lexer splits `foo@bar` into `foo`, `@` and `bar`, so `bar` is not the start of a word. The lexer reads every
- * release's classes, so this does too.
- */
-private fun continuesWord(text: CharSequence, start: Int): Boolean {
-    var offset = start
-
-    while (offset > 0 && text[offset - 1] == '@') offset--
-
-    return offset > 0 && isWordCharacterOfAnyRelease(Character.codePointBefore(text, offset))
-}
+/** Whether [start] is inside a word the lexer split, as `bar` is in `foo@bar`. */
+private fun continuesWord(text: CharSequence, start: Int): Boolean = splitWordStart(text, start) < start
 
 /**
  * The problem a bad character belongs to, at which [RejectedLetterErrorFilter] hides the parser's own error: that of
@@ -208,7 +211,7 @@ private fun wordEndingWith(leaf: PsiElement?): Boolean =
     leavesBackFrom(leaf).firstOrNull { !it.textMatches("@") }?.node?.elementType in WORDS
 
 /** [element]'s language level, resolved at most once, and only if asked for. */
-private fun languageLevelOf(element: PsiElement): () -> ElixirLanguageLevel {
+internal fun languageLevelOf(element: PsiElement): () -> ElixirLanguageLevel {
     val languageLevel by lazy(LazyThreadSafetyMode.NONE) { ElixirLanguageLevelResolver.languageLevelFor(element) }
 
     return { languageLevel }

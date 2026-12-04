@@ -30,7 +30,7 @@ object InspectAtom {
      */
     fun classify(atom: String, level: ElixirLanguageLevel = LANGUAGE_LEVEL): Class =
         when {
-            !parsedAt(atom, level) -> Class.OTHER
+            !parsedAt(atom) { level } -> Class.OTHER
             atom in NOT_CALLABLE -> Class.NOT_CALLABLE
             atom in QUOTED_OPERATORS -> Class.QUOTED_OPERATOR
             isOperator(atom) -> Class.UNQUOTED_OPERATOR
@@ -254,11 +254,15 @@ object InspectAtom {
     private val NOT_CALLABLE = setOf("%", "%{}", "{}", "<<>>", "...", "..", ".", "..//", "->")
 
     /** The atoms an earlier release's tokenizer reads only quoted, by the feature that reads them bare. */
-    internal val PARSED_FROM =
+    private val PARSED_FROM =
         mapOf("..//" to ElixirLanguageFeature.STEP_ATOM, "**" to ElixirLanguageFeature.POWER_OPERATOR)
 
-    /** Whether [level]'s tokenizer reads [atom] bare, as far as [PARSED_FROM] says. */
-    private fun parsedAt(atom: String, level: ElixirLanguageLevel): Boolean = PARSED_FROM[atom]?.isSufficient(level) != false
+    /**
+     * Whether [level]'s tokenizer reads [atom] bare, as far as [PARSED_FROM] says. [level] is read only for an atom it
+     * names.
+     */
+    internal fun parsedAt(atom: String, level: () -> ElixirLanguageLevel): Boolean =
+        PARSED_FROM[atom]?.isSufficient(level()) != false
 
     /** The keyword keys an earlier release's tokenizer reads only quoted, by the feature that reads them bare. */
     private val KEY_PARSED_FROM = mapOf("." to ElixirLanguageFeature.DOT_KEYWORD_KEY)
@@ -294,7 +298,7 @@ object InspectAtom {
 
     /** [INFIX_OPERATORS] that [level]'s Elixir parses, in their order. */
     fun infixOperators(level: ElixirLanguageLevel): Set<String> =
-        INFIX_OPERATORS.filterTo(LinkedHashSet()) { parsedAt(it, level) }
+        INFIX_OPERATORS.filterTo(LinkedHashSet()) { parsedAt(it) { level } }
 
     /** The operators spelt as words. */
     internal val TEXTUAL_OPERATORS: Set<String> = (UNARY_OPERATORS + BINARY_OPERATORS).filterTo(mutableSetOf()) { it.all(Char::isLetter) }

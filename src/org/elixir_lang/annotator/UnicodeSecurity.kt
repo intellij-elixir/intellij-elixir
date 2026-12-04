@@ -67,8 +67,7 @@ internal class UnicodeSecurity : Annotator, DumbAware {
     private fun atomName(fragment: PsiElement, holder: AnnotationHolder) {
         if (IOUtil.isAscii(fragment.node.chars) || Injection.of(fragment) == Injection.UNCOMPILED) return
 
-        val languageLevel = ElixirLanguageLevelResolver.languageLevelFor(fragment)
-        val (range, message, tooltip) = atomNameProblem(fragment) { languageLevel } ?: return
+        val (range, message, tooltip) = atomNameProblem(fragment, languageLevelOf(fragment)) ?: return
 
         // A problem past the name is that of the bad character after it, which `InvalidToken` reports.
         if (range.endOffset <= fragment.textRange.endOffset) holder.error(range, message, tooltip)

@@ -109,6 +109,25 @@ class VersionedSyntaxTest private constructor(
         }
     }
 
+    /**
+     * The tooltip names the word as Elixir's tokenizer read it: before 1.14 a word reads on through `@`, and ends at a
+     * letter its release has no class for, as U+31350 before Unicode 15.0.
+     */
+    fun testIdentifierNotInNfcTooltipNamesTheWordItsReleaseReads() {
+        ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.13.4"))
+
+        for ((source, codePoints) in listOf(
+            "fooe\u0301@bar = 1" to "(code points 0x0066 0x006F 0x006F 0x0065 0x0301 0x0040 0x0062 0x0061 0x0072)",
+            "ae\u0301\uD884\uDF50 = 1" to "(code points 0x0061 0x0065 0x0301)",
+        )) {
+            myFixture.configureByText("nfc.ex", source)
+
+            val tooltip = myFixture.doHighlighting(HighlightSeverity.ERROR).single().toolTip.orEmpty()
+
+            assertTrue("$codePoints in $tooltip", codePoints in tooltip)
+        }
+    }
+
     fun testEscapedNewlineBeforeArityBefore1_20() {
         // Before `..//` was a token, 1.11 read the `/` after the break as the one out of place.
         assertErrors(elixir("1.11.4"), "&..//\\\n/3", "/" to before("'/'"))

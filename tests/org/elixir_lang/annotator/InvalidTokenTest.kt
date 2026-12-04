@@ -1037,6 +1037,75 @@ class InvalidTokenTest : LightTestCase() {
         }
     }
 
+    fun testAWordNotInNfcHasOnlyTheNfcErrorBefore1_14() {
+        val decomposed = "e\u0301"
+
+        for (languageLevel in BEFORE_1_14) {
+            assertErrors(languageLevel, "foo$decomposed@bar = 1", "foo$decomposed" to NOT_NFC)
+            assertErrors(languageLevel, "foo$decomposed:bar", "foo$decomposed" to NOT_NFC)
+            // The lexer splits a word at `@`, and Elixir's error is at the word's start.
+            assertErrors(languageLevel, "foo@b$decomposed = 1", "foo" to NOT_NFC)
+            assertErrors(languageLevel, "foo@@b$decomposed = 1", "foo" to NOT_NFC)
+            assertNoInvalidTokenErrors(languageLevel, "A@b$decomposed", "A" to NOT_NFC)
+            // The lexer starts no word at a letter that starts only an atom, so the parser's error there stands.
+            assertNoInvalidTokenErrors(languageLevel, "\u00C9x$decomposed@y = 1", "x$decomposed" to NOT_NFC)
+            assertHasError(languageLevel, "\u00C9@b$decomposed = 1", "b$decomposed" to NOT_NFC)
+            // Nor at a keyword, so the word's next leaf answers for it.
+            assertHasError(languageLevel, "nil@b$decomposed = 1", "b$decomposed" to NOT_NFC)
+            assertNoInvalidTokenErrors(languageLevel, "A$decomposed@b", "A$decomposed" to NOT_NFC)
+            // `:@` is an operator's atom, and Elixir's word starts after it.
+            assertNoInvalidTokenErrors(languageLevel, ":@$decomposed", decomposed to NOT_NFC)
+            assertNoInvalidTokenErrors(languageLevel, "x = :@$decomposed", decomposed to NOT_NFC)
+        }
+    }
+
+    /** Before 1.14 Elixir checks a word's letters before NFC, and the NFC check reads only the word its release reads. */
+    fun testNfcReadsOnlyTheWordItsReleaseReadsBefore1_14() {
+        val decomposed = "e\u0301"
+        // U+1CF2 continues a word in Unicode 12.1, which 1.11 reads, and starts one from 13.0.
+        val continueOnly = "ᳲ"
+        // U+08BE is in no class of Unicode 12.1.
+        val unclassified = "ࢾ"
+
+        assertErrors(elixir("1.11.4"), "$continueOnly$decomposed = 1", continueOnly to unexpectedToken(continueOnly, 1))
+        assertErrors(elixir("1.11.4"), "$unclassified$decomposed = 1", unclassified to unexpectedToken(unclassified, 1))
+        assertErrors(elixir("1.11.4"), ":$continueOnly$decomposed", ":" to unexpectedToken(":", 1))
+        assertErrors(elixir("1.11.4"), "[$continueOnly$decomposed: 1]", continueOnly to unexpectedToken(continueOnly, 2))
+        assertErrors(elixir("1.11.4"), "x = $continueOnly$decomposed", continueOnly to unexpectedToken(continueOnly, 5))
+        for (languageLevel in listOf(elixir("1.12.3"), elixir("1.13.4"))) {
+            assertErrors(languageLevel, "$continueOnly$decomposed = 1", "$continueOnly$decomposed" to NOT_NFC)
+            assertErrors(languageLevel, "$unclassified$decomposed = 1", "$unclassified$decomposed" to NOT_NFC)
+            assertErrors(languageLevel, ":$continueOnly$decomposed", "$continueOnly$decomposed" to NOT_NFC)
+            assertErrors(languageLevel, "[$continueOnly$decomposed: 1]", "$continueOnly$decomposed" to NOT_NFC)
+            assertErrors(languageLevel, "x = $continueOnly$decomposed", "$continueOnly$decomposed" to NOT_NFC)
+        }
+
+        for (languageLevel in BEFORE_1_14) {
+            assertErrors(languageLevel, "a$NEW_LETTER$decomposed = 1", NEW_LETTER to unexpectedToken(NEW_LETTER, 2))
+            assertErrors(languageLevel, ":a$NEW_LETTER$decomposed", NEW_LETTER to unexpectedToken(NEW_LETTER, 3))
+            assertErrors(languageLevel, "[a$NEW_LETTER$decomposed: 1]", NEW_LETTER to unexpectedToken(NEW_LETTER, 3))
+            assertErrors(languageLevel, "A$NEW_LETTER$decomposed = 1", NEW_LETTER to unexpectedToken(NEW_LETTER, 2))
+            assertErrors(languageLevel, "a$decomposed$NEW_LETTER = 1", "a$decomposed" to NOT_NFC)
+            assertErrors(languageLevel, "A$decomposed$NEW_LETTER = 1", "A$decomposed" to NOT_NFC)
+        }
+
+        // U+212B is not in NFC and starts only an atom, so the lexer starts no word at it. U+2C2F is a letter from
+        // Unicode 14.0, which 1.13 reads. Where Elixir's word is U+212B alone, the parser's error at it stands.
+        val angstrom = "\u212B"
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.12.3"))) {
+            assertNoNfcErrors(languageLevel, "$angstrom\u2C2Fx = 1")
+        }
+        assertHasError(elixir("1.13.4"), "$angstrom\u2C2Fx = 1", "x" to NOT_NFC)
+        // U+0898 continues a word from Unicode 14.0, so before 1.13 Elixir's word ends there.
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.12.3"))) {
+            assertNoNfcErrors(languageLevel, "\u00C9\u0327\u0898@b = 1")
+        }
+        assertHasError(elixir("1.13.4"), "\u00C9\u0327\u0898@b = 1", "b" to NOT_NFC)
+        for (languageLevel in BEFORE_1_14) {
+            assertNoNfcErrors(languageLevel, "$angstrom$NEW_LETTER = 1")
+        }
+    }
+
     /** Before 1.14 Elixir reads the word through `@` before it checks its first letter. */
     fun testAtAfterALetterThatStartsOnlyAnAtomBefore1_14() {
         for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
@@ -1065,19 +1134,28 @@ class InvalidTokenTest : LightTestCase() {
         )
     }
 
-    /**
-     * For valid source the plugin's parser still reports an error in, such as `0b1and 2`: no error but the parser's
-     * remains.
-     */
-    private fun assertNoInvalidTokenErrors(languageLevel: ElixirLanguageLevel, source: String) {
+    /** For source the plugin's parser still reports an error in, such as `0b1and 2`: no error but the parser's and [expected]. */
+    private fun assertNoInvalidTokenErrors(
+        languageLevel: ElixirLanguageLevel,
+        source: String,
+        vararg expected: Pair<String, String>
+    ) {
         val errors = myFixture.highlightedErrors(languageLevel, source)
         val parserErrors = PsiTreeUtil.collectElementsOfType(myFixture.file, PsiErrorElement::class.java)
             .map { it.errorDescription }
 
         assertEquals(
             "errors in ${escaped(source)} on $languageLevel",
-            emptyList<Pair<String, String?>>(),
+            expected.toList(),
             errors.filter { (_, description) -> description !in parserErrors }
+        )
+    }
+
+    private fun assertNoNfcErrors(languageLevel: ElixirLanguageLevel, source: String) {
+        assertEquals(
+            "NFC errors in ${escaped(source)} on $languageLevel",
+            emptyList<Pair<String, String?>>(),
+            myFixture.highlightedErrors(languageLevel, source).filter { (_, description) -> description == NOT_NFC }
         )
     }
 
@@ -1109,6 +1187,7 @@ class InvalidTokenTest : LightTestCase() {
         val BEFORE_1_14 = LEGS_BEFORE_1_14.map(::elixir)
         val FROM_1_14 = LEGS_FROM_1_14.map(::elixir)
 
+        const val NOT_NFC = "Elixir expects unquoted Unicode atoms, variables, and calls to be in NFC form."
         const val NFC_HINT =
             "unexpected token: Elixir expects unquoted Unicode atoms, variables, and calls to use allowed codepoints and to be in NFC form."
         const val WITHOUT_PUNCTUATION = " (only ASCII characters, without punctuation, are allowed)"
