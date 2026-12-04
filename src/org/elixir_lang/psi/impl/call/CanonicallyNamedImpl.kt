@@ -4,7 +4,6 @@ import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.Module.nest
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module
-import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.SyntacticCall
@@ -96,7 +95,7 @@ object CanonicallyNamedImpl {
      */
     @RequiresReadLock
     private fun moduleName(call: SyntacticCall): ModuleName? =
-        if (Module.`is`(call) || Protocol.`is`(call)) {
+        if (Module.isDeclaration(call)) {
             call.firstPrimaryArgumentUnquote()?.let(::unquotedModuleName) ?: Module.moduleName(call)
         } else {
             null

@@ -16,7 +16,6 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.psi.Module
-import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -25,7 +24,7 @@ import org.elixir_lang.structure_view.element.modular.Module as ModuleElement
 import java.util.*
 
 /**
- * Symbol representing a module declaration: see [isDeclaration].
+ * Symbol representing a module declaration: see [Module.isDeclaration].
  */
 @Suppress("UnstableApiUsage")
 class ModuleSymbol(
@@ -64,7 +63,7 @@ class ModuleSymbol(
         // the identifier replacement, so its name-element range is recomputed correctly on restore.
         val modular = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
             .filterIsInstance<Call>()
-            .firstOrNull { isDeclaration(it) && moduleNameElement(it)?.textRange == range }
+            .firstOrNull { Module.isDeclaration(it) && moduleNameElement(it)?.textRange == range }
         if (modular != null) {
             val modularPointer = SmartPointerManager.getInstance(file.project)
                 .createSmartPsiElementPointer(modular, file)
@@ -105,16 +104,9 @@ class ModuleSymbol(
     override fun toString(): String = "ModuleSymbol($moduleName)"
 
     companion object {
-        /**
-         * Whether [call]'s first argument names the module it declares. A `defimpl` is not one: its first
-         * argument refers to the protocol.
-         */
-        @RequiresReadLock
-        fun isDeclaration(call: Call): Boolean = Module.`is`(call) || Protocol.`is`(call)
-
         @RequiresReadLock
         fun fromModular(call: Call): ModuleSymbol? {
-            if (!isDeclaration(call)) return null
+            if (!Module.isDeclaration(call)) return null
             val nameElement = moduleNameElement(call) ?: return null
             val written = moduleNameText(call) ?: return null
             val moduleName = CanonicallyNamedImpl.canonicalName(SyntacticCall.of(call))

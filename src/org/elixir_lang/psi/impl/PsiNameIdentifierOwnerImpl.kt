@@ -65,8 +65,7 @@ object PsiNameIdentifierOwnerImpl {
                 /* have to set to null so that {@code else} clause doesn't return the {@code defimpl} element as the
                    name identifier */
                 Implementation.`is`(named) -> null
-                org.elixir_lang.psi.Module.`is`(named) -> Module.nameIdentifier(named)
-                Protocol.`is`(named) -> Module.nameIdentifier(named)
+                org.elixir_lang.psi.Module.isDeclaration(named) -> Module.nameIdentifier(named)
                 Type.`is`(named) -> Type.nameIdentifier(named)
 
                 // module attributes

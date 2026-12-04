@@ -19,6 +19,16 @@ object Module {
     @JvmStatic
     fun `is`(call: SyntacticCall): Boolean = isDefmodule(call) || isCreate(call)
 
+    /**
+     * Whether [call]'s first argument names the module it declares, as a `defmodule`'s and a `defprotocol`'s does. A
+     * `defimpl` is not one: its first argument refers to the protocol.
+     */
+    @RequiresReadLock
+    fun isDeclaration(call: Call): Boolean = isDeclaration(SyntacticCall.of(call))
+
+    @RequiresReadLock
+    fun isDeclaration(call: SyntacticCall): Boolean = `is`(call) || Protocol.`is`(call)
+
     @RequiresReadLock
     fun isDefmodule(call: Call): Boolean = isDefmodule(SyntacticCall.of(call))
 

@@ -62,7 +62,7 @@ object PsiNamedElementImpl {
             RegisterAttribute.name(call)
         } else if (PutAttribute.`is`(call)) {
             PutAttribute.name(call)
-        } else if (Module.`is`(call) || Protocol.`is`(call)) {
+        } else if (Module.isDeclaration(call)) {
             Module.name(call)
         } else {
             call.nameIdentifierName() ?:

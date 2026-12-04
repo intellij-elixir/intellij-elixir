@@ -6,7 +6,6 @@ import org.elixir_lang.Module.nest
 import org.elixir_lang.Module.nonElixirAtom
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module
-import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.enclosingMacroCall
 
@@ -34,7 +33,7 @@ data class ModuleQualifiedName(val location: String?, val name: String) {
             }
 
             // `defprotocol` defines a module the same way, and takes its name in the same argument.
-            if (Module.`is`(this) || Protocol.`is`(this)) {
+            if (Module.isDeclaration(this)) {
                 val name = Module.name(this) ?: return null
 
                 return split(enclosingMacroCall()?.qualifiedName()?.let { outer -> nest(outer.full, name) } ?: name)

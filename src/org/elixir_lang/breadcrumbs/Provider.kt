@@ -48,7 +48,7 @@ internal class Provider : BreadcrumbsProvider {
             val call = element as? Call ?: return@computeBlocking element.text.substringBefore('\n')
 
             when {
-                Module.`is`(call) || Protocol.`is`(call) -> Module.name(call)
+                Module.isDeclaration(call) -> Module.name(call)
                 Implementation.`is`(call) -> Implementation.name(call) ?: DEFIMPL
                 CallDefinitionClause.`is`(call) -> callDefinitionInfo(call)
                 Describe.hasNameArity(call) -> exUnitInfo("describe", call)
