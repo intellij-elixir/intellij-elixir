@@ -585,7 +585,7 @@ internal enum class Clause(vararg val heads: Head) {
                     Expansion.Expanded(state, env, VARIABLE_NODE, run.versioned(node, version), node)
                 }
                 VariableOutcome.LocalCall -> {
-                    val call = zeroArityCall(node)
+                    val call = zeroArityCall(node, run)
 
                     Expander.expand(call, state, env, run).also {
                         run.compiling[env.module]?.dispatches?.of(call)?.let { recordDispatch(node, it, env, run) }
@@ -807,9 +807,9 @@ internal fun dotArguments(callee: ElixirAst): List<ElixirAst>? =
 /** `[Left, Right]` of a call whose callee is `{'.', DotMeta, [Left, Right]}`. */
 private fun remoteArguments(node: ElixirAst.Call): List<ElixirAst>? = dotArguments(node.callee)?.takeIf { it.size == 2 }
 
-/** `{Name, Meta, []}`, the local call a variable is when it isn't defined and the mode only warns. */
-private fun zeroArityCall(variable: ElixirAst.Call): ElixirAst.Call =
-    ElixirAst.Call(variable.meta, variable.callee, emptyList())
+/** `{Name, Meta, []}`, the local call a variable is when it isn't defined and the mode only warns, standing where it stands. */
+private fun zeroArityCall(variable: ElixirAst.Call, run: Run): ElixirAst.Call =
+    run.inherits(variable, ElixirAst.Call(variable.meta, variable.callee, emptyList()))
 
 private val EXPAND_LIST = arrayOf(
     Clause.Head("elixir_expand", "expand_list", 1, "[]"),

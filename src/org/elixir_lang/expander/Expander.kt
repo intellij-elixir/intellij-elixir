@@ -277,7 +277,7 @@ internal class Watched(val node: ElixirAst) {
 /** Where a node of a macro's output is written. */
 internal sealed interface Place {
     /** At [origin] in the macro's source [file], as [ProjectModules] chose it, or in the file the run expands where it is `null`. */
-    class Written(val file: VirtualFile?, val origin: TextRange) : Place
+    data class Written(val file: VirtualFile?, val origin: TextRange) : Place
 
     /** In a `.beam`'s debug info [clause], which [ProjectModules.placed] finds in the `.beam`'s decompiled mirror. */
     class Compiled(val clause: CompiledClause) : Place

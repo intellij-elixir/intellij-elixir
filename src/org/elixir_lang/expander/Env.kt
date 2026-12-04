@@ -32,6 +32,9 @@ data class Env(
     /** `E`'s `file`: set only on the env `Module.create/3` gives the module it compiles. */
     val file: String? = null,
 ) {
+    /** The imports this env holds: its [functions]', then its [macros]'. */
+    val imports: List<Imports> get() = functions + macros
+
     /** `{alias, module}`: [alias] names [module]. */
     data class Alias(val alias: String, val module: String)
 

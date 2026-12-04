@@ -136,10 +136,7 @@ private fun importFunction(
 ): Expansion? {
     return when (val match = findImportByNameArity(call.meta, name, arity, emptyList(), env, run.level)) {
         is ImportMatch.Function -> {
-            val (inlinedReceiver, inlinedName) =
-                importedFunction(call, match.receiver, name, arity, Dispatch.Kind.IMPORTED_FUNCTION, run)
-
-            recordDispatch(amp, ModuleClauses.Dispatched.Remote(inlinedReceiver, inlinedName), env, run)
+            dispatchCapture(amp, call, match.receiver, name, arity, Dispatch.Kind.IMPORTED_FUNCTION, env, run)
             recordImport(NameArity(name, arity), match.receiver, env, run)
             checkDeprecated(CalledKind.FUNCTION, call, match.receiver, name, arity, env, run)
 
@@ -158,6 +155,7 @@ private fun importFunction(
                 else -> {
                     val module = env.module ?: "nil"
 
+                    run.observer.capturing(amp)
                     run.observer.dispatched(call, Dispatch(Dispatch.Kind.LOCAL_FUNCTION, module, name, arity))
                     recordDispatch(amp, ModuleClauses.Dispatched.Local, env, run)
 
@@ -200,7 +198,7 @@ private fun captureRequire(
             // The `fn` calls the expanded module part. Only an atom's is known without the expanded tree, so any other
             // module part is expanded again in the `fn`.
             val expanded = (value as? Term.Atom)
-                ?.let { withModule(call, ElixirAst.Literal.Atom(module.meta, it.name)) }
+                ?.let { withModule(call, ElixirAst.Literal.Atom(module.meta, it.name), run) }
                 ?: call
 
             if (arguments == Arguments.NON_SEQUENTIAL) return@thenValue captureExpr(amp, at, expanded, arguments, s, e, run)
@@ -250,25 +248,37 @@ private fun requireFunction(
     }
 
     checkDeprecated(CalledKind.FUNCTION, call, receiver, name, arity, env, run)
-
-    run.observer.capturing(amp)
-    val (inlinedReceiver, inlinedName) = importedFunction(call, receiver, name, arity, Dispatch.Kind.REMOTE_FUNCTION, run)
-
-    recordDispatch(amp, ModuleClauses.Dispatched.Remote(inlinedReceiver, inlinedName), env, run)
+    dispatchCapture(amp, call, receiver, name, arity, Dispatch.Kind.REMOTE_FUNCTION, env, run)
 
     return Expansion.Expanded(state, env, NODE, run.ast { amp })
 }
 
-/** [call], a remote call, with [module] as its module part. */
-private fun withModule(call: ElixirAst.Call, module: ElixirAst): ElixirAst.Call {
-    val dot = call.callee as ElixirAst.Call
+/**
+ * [amp], capturing [call], a call of [receiver].[name]/[arity], dispatches as [kind] to the function [importedFunction]
+ * inlines it to, which [amp] records.
+ */
+private fun dispatchCapture(
+    amp: ElixirAst,
+    call: ElixirAst,
+    receiver: String,
+    name: String,
+    arity: Int,
+    kind: Dispatch.Kind,
+    env: Env,
+    run: Run,
+) {
+    run.observer.capturing(amp)
+    val (inlinedReceiver, inlinedName) = importedFunction(call, receiver, name, arity, kind, run)
 
-    return ElixirAst.Call(
-        call.meta,
-        ElixirAst.Call(dot.meta, dot.callee, listOf(module, dot.arguments!![1]), dot.context),
-        call.arguments,
-        call.context,
-    )
+    recordDispatch(amp, ModuleClauses.Dispatched.Remote(inlinedReceiver, inlinedName), env, run)
+}
+
+/** [call], a remote call, with [module] as its module part, standing where [call] stands. */
+private fun withModule(call: ElixirAst.Call, module: ElixirAst, run: Run): ElixirAst.Call {
+    val dot = call.callee as ElixirAst.Call
+    val rebuiltDot = run.inherits(dot, ElixirAst.Call(dot.meta, dot.callee, listOf(module, dot.arguments!![1]), dot.context))
+
+    return run.inherits(call, ElixirAst.Call(call.meta, rebuiltDot, call.arguments, call.context))
 }
 
 /** The metadata of the call `&f/a` or `&M.f/a` captures, built from [name], `f` or `M.f`. */
@@ -343,23 +353,19 @@ private class Escape(private val run: Run, private val module: String?) {
     fun escape(node: ElixirAst): ElixirAst {
         ProgressManager.checkCanceled()
 
-        return if (error != null) {
-            node
-        } else {
-            when (node) {
-                is ElixirAst.Call ->
-                    if ((node.callee as? ElixirAst.Literal.Atom)?.name == "&") {
-                        argument(node)
-                    } else {
-                        ElixirAst.Call(node.meta, escape(node.callee), node.arguments?.map(::escape), node.context)
-                    }
-                is ElixirAst.Tuple -> ElixirAst.Tuple(node.meta, node.elements.map(::escape))
-                is ElixirAst.ListNode -> ElixirAst.ListNode(node.meta, node.elements.map(::escape))
-                is ElixirAst.Block -> ElixirAst.Block(node.meta, node.expressions.map(::escape))
-                is ElixirAst.Alias -> ElixirAst.Alias(node.meta, node.segments.map(::escape))
-                is ElixirAst.Literal, is ElixirAst.Placeholder, is ElixirAst.Value -> node
-            }
+        if (error != null) return node
+        if (node is ElixirAst.Call && (node.callee as? ElixirAst.Literal.Atom)?.name == "&") return argument(node)
+
+        val copy = when (node) {
+            is ElixirAst.Call -> ElixirAst.Call(node.meta, escape(node.callee), node.arguments?.map(::escape), node.context)
+            is ElixirAst.Tuple -> ElixirAst.Tuple(node.meta, node.elements.map(::escape))
+            is ElixirAst.ListNode -> ElixirAst.ListNode(node.meta, node.elements.map(::escape))
+            is ElixirAst.Block -> ElixirAst.Block(node.meta, node.expressions.map(::escape))
+            is ElixirAst.Alias -> ElixirAst.Alias(node.meta, node.segments.map(::escape))
+            is ElixirAst.Literal, is ElixirAst.Placeholder, is ElixirAst.Value -> return node
         }
+
+        return run.inherits(node, copy)
     }
 
     private fun argument(node: ElixirAst.Call): ElixirAst {

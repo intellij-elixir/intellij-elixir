@@ -9,6 +9,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import org.elixir_lang.psi.Import.Term
+import java.util.IdentityHashMap
 
 /** The `counter` entry of [meta]: `{Module, n}`, or the integer Elixir draws when there is no module. */
 internal fun counterOf(meta: Meta): Env.Counter? =
@@ -70,9 +71,9 @@ internal fun expandQuoted(
  * [expandQuoted] with the [counter] the macro's output was given, for a macro that also uses it outside the output.
  * [watched], a node of [output], is told the value it expands to, and each node of [output] that [supplied], a map by
  * identity, has takes that value. Each node of [output] keeps its [Run.placedAt] place; where [call] has one, a node
- * the macro built takes [call]'s. Where the caller [ports] the raises of [output] itself, or [call] is [Run.ported], each
- * node the macro built is [Run.ported]; a node of [call]'s arguments is only where it already was, though it shares the
- * call's origin where the call is itself a macro's output.
+ * the macro built takes a place as [inheriting] gives it. Where the caller [ports] the raises of [output] itself, or
+ * [call] is [Run.ported], each node the macro built is [Run.ported]; a node of [call]'s arguments is only where it
+ * already was, though it shares the call's origin where the call is itself a macro's output.
  */
 internal fun expandQuoted(
     call: ElixirAst.Call,
@@ -118,14 +119,22 @@ internal fun expandQuoted(
 
 /**
  * Gives each node that linify copies from the output of the macro [call] dispatched what the node it copies has
- * ([Run.inherits]), and, where the macro built it and [call] has one, [call]'s [Run.placedAt] place.
+ * ([Run.inherits]). Where [call] has a [Run.placedAt] place, a node the macro built takes the place of the node of
+ * [call]'s arguments whose metadata it reuses, as `|>` rebuilds `y()` as `y(z)`, else [call]'s.
  */
 internal fun inheriting(call: ElixirAst.Call, run: Run): (original: ElixirAst, linified: ElixirAst) -> Unit {
-    val place = run.placedAt[call]
+    val place = run.placedAt[call] ?: return { original, linified -> run.inherits(original, linified) }
+    val reusedMeta by lazy(LazyThreadSafetyMode.NONE) {
+        IdentityHashMap<Meta, Place>().apply {
+            eachNodeOnce(call.arguments.orEmpty()) { node -> run.placedAt[node]?.let { putIfAbsent(node.meta, it) } }
+        }
+    }
 
     return { original, linified ->
         run.inherits(original, linified)
-        if (original !in run.placedAt) place?.takeIf { builtBy(original, call) }?.let { run.placedAt[linified] = it }
+        if (original !in run.placedAt) {
+            (reusedMeta[original.meta] ?: place.takeIf { builtBy(original, call) })?.let { run.placedAt[linified] = it }
+        }
     }
 }
 
