@@ -321,18 +321,18 @@ class UnicodeSecurityTest : LightTestCase() {
         val source = "\u3164 = 1"
 
         assertNoErrors(elixir("1.13.0"), source)
-        assertErrors(elixir("1.14.0"), source, "\u3164" to "unexpected token: \"\u3164\" (column 1, code point U+3164)")
+        assertErrors(elixir("1.14.0"), source, "\u3164" to unexpectedToken("\u3164", 1))
     }
 
     /** From 1.14 a restricted letter starts no atom or keyword key either; in an atom Elixir names the colon. */
     fun testRestrictedFirstLetterOfAnAtomOrKeywordKeyFrom1_14() {
         for (languageLevel in listOf(elixir("1.14.0"), elixir("1.20.0"))) {
-            assertErrors(languageLevel, ":\uD835\uDCB3", ":" to "unexpected token: \":\" (column 1, code point U+003A)")
+            assertErrors(languageLevel, ":\uD835\uDCB3", ":" to unexpectedToken(":", 1))
             assertErrors(languageLevel, "x = :\uD835\uDCB3 + 1", ":" to unexpectedToken(":", 5))
             assertErrors(
                 languageLevel,
                 "[\uD835\uDCB3: 1]",
-                "\uD835\uDCB3" to "unexpected token: \"\uD835\uDCB3\" (column 2, code point U+****)"
+                "\uD835\uDCB3" to unexpectedToken("\uD835\uDCB3", 2)
             )
         }
     }
@@ -341,7 +341,7 @@ class UnicodeSecurityTest : LightTestCase() {
         assertErrors(
             elixir("1.14.0"),
             "_shib\u3164 = 1",
-            "\u3164" to "unexpected token: \"\u3164\" (column 6, code point U+3164)"
+            "\u3164" to unexpectedToken("\u3164", 6)
         )
 
         val boldMu = cp(0x1D6B3)
@@ -349,7 +349,7 @@ class UnicodeSecurityTest : LightTestCase() {
         assertErrors(
             elixir("1.14.0"),
             "foO$boldMu",
-            boldMu to "unexpected token: \"$boldMu\" (column 4, code point U+****)"
+            boldMu to unexpectedToken(boldMu, 4)
         )
     }
 
@@ -357,7 +357,7 @@ class UnicodeSecurityTest : LightTestCase() {
         val source = "\u5E7B\u3112\u3127\u3124 = 1"
 
         assertNoErrors(elixir("1.18.0"), source)
-        assertErrors(elixir("1.19.0"), source, "\u3112" to "unexpected token: \"\u3112\" (column 2, code point U+3112)")
+        assertErrors(elixir("1.19.0"), source, "\u3112" to unexpectedToken("\u3112", 2))
     }
 
     fun testUnicode17RestrictsLatinSmallLetterUWithDiaeresisAndGraveFrom1_19() {
@@ -377,7 +377,7 @@ class UnicodeSecurityTest : LightTestCase() {
         val source = "foo\uA7AE = 1"
 
         assertNoErrors(elixir("1.14.0"), source)
-        assertErrors(elixir("1.15.0"), source, "\uA7AE" to "unexpected token: \"\uA7AE\" (column 4, code point U+A7AE)")
+        assertErrors(elixir("1.15.0"), source, "\uA7AE" to unexpectedToken("\uA7AE", 4))
     }
 
     fun testUnicode16GivesCombiningMarksScriptsFrom1_18() {
@@ -397,7 +397,7 @@ class UnicodeSecurityTest : LightTestCase() {
         val source = "\u0115 = 1"
 
         assertNoErrors(elixir("1.18.0"), source)
-        assertErrors(elixir("1.19.0"), source, "\u0115" to "unexpected token: \"\u0115\" (column 1, code point U+0115)")
+        assertErrors(elixir("1.19.0"), source, "\u0115" to unexpectedToken("\u0115", 1))
     }
 
     /** A script shared by most characters is taken as the one meant, so overlapping scripts are not blamed. */
