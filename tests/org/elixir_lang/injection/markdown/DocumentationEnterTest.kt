@@ -401,9 +401,7 @@ class DocumentationEnterTest : PlatformTestCase() {
     }
 
     // A `"..."` string strips no indent, so a `.md` file of its lines is the oracle however far they are indented
-    private fun assertStringDocumentationAsMarkdown(vararg lines: String) {
-        val problems = mutableListOf<String>()
-
+    private fun assertStringDocumentationAsMarkdown(vararg lines: String) = assertNoProblems {
         for (indent in listOf(0, 2)) {
             val content = lines.mapIndexed { i, line ->
                 if (i == 0 || line.isEmpty()) line else " ".repeat(indent) + line
@@ -411,12 +409,9 @@ class DocumentationEnterTest : PlatformTestCase() {
             val wanted = stringDocumentationSource(myFixture.textAfterInMarkdown("\n", content))
             val (actual, errors) = hostAfterEnter(stringDocumentationSource(content.joinToString("\n")), indent)
 
-            errors.firstOrNull()?.let { problems.add("indented $indent: logged $it") }
-
-            if (actual != wanted) problems.add("indented $indent: got:\n${dots(actual)}wanted:\n${dots(wanted)}")
+            errors.firstOrNull()?.let { add("indented $indent: logged $it") }
+            compare("indented $indent", wanted, actual)
         }
-
-        assertEmpty(problems.joinToString("\n"), problems)
     }
 
     private fun assertDocumentationEnter(before: List<String>, after: List<String>) {
@@ -424,10 +419,10 @@ class DocumentationEnterTest : PlatformTestCase() {
             val (actual, errors) = hostAfterEnter(documentationSource(indented(before, indent), indent, open), run)
             val wanted = documentationSource(indentedInEditor(after, indent), indent, open)
 
-            listOfNotNull(
-                errors.firstOrNull()?.let { "logged $it" },
-                "got:\n${dots(actual)}wanted:\n${dots(wanted)}".takeUnless { actual == wanted }
-            )
+            buildList {
+                errors.firstOrNull()?.let { add("logged $it") }
+                compare("Enter", wanted, actual)
+            }
         }
     }
 

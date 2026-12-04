@@ -116,18 +116,16 @@ internal fun ancestorsAt(file: PsiFile, text: String): Sequence<PsiElement> =
  * Asserts that no documentation host, at closing indents 2 and 4 with each opener, has [problems]. [problems] is given
  * the closing indent, the opener and a run number to name its file by.
  */
-internal fun assertNoProblemsInEveryDocumentationHost(problems: (indent: Int, open: String, run: Int) -> List<String>) {
-    val all = mutableListOf<String>()
-    var run = 0
+internal fun assertNoProblemsInEveryDocumentationHost(problems: (indent: Int, open: String, run: Int) -> List<String>) =
+    assertNoProblems {
+        var run = 0
 
-    for (indent in CLOSINGS) {
-        for (open in DOCUMENTATION_OPENS) {
-            all += problems(indent, open, ++run).map { "closing indent $indent, $open: $it" }
+        for (indent in CLOSINGS) {
+            for (open in DOCUMENTATION_OPENS) {
+                problems(indent, open, ++run).mapTo(this) { "closing indent $indent, $open: $it" }
+            }
         }
     }
-
-    UsefulTestCase.assertEmpty(all.joinToString("\n"), all)
-}
 
 /** A `.md` file of [lines], the oracle documentation's Markdown is compared with. */
 internal fun CodeInsightTestFixture.configureMarkdownOracle(lines: List<String>): PsiFile =
