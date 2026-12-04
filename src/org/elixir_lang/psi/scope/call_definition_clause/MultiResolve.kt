@@ -9,7 +9,7 @@ import org.elixir_lang.declaration.Form
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.CallDefinitionClause.capabilities
-import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
+import org.elixir_lang.psi.CallDefinitionClause.writtenNameArityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
@@ -54,7 +54,7 @@ internal constructor(
         private val walk: (String?, Int?, Boolean, PsiElement, Boolean) -> List<VisitedElementSetResolveResult>
 ) : org.elixir_lang.psi.scope.CallDefinitionClause() {
     override fun executeOnCallDefinitionClause(element: Call, state: ResolveState): Boolean =
-            nameArityInterval(element, state)
+            writtenNameArityInterval(element, state)
                     ?.let { nameArityInterval ->
                         addIfNameOrArityToResolveResults(
                             element, nameArityInterval, state, Form.CLAUSE,

@@ -98,6 +98,5 @@ private fun offers(moduleImpl: BeamModule, arity: Arity?): List<Offer> =
     moduleImpl.callDefinitions()
         .filter { it.isExported && ofArity(it.nameArityInterval, arity) }
         .mapNotNull { callDefinition ->
-            // MaybeExported documents exportedName() as null only when isExported() is false.
             callDefinition.exportedName()?.let { Offer(it, callDefinition, null) }
         }

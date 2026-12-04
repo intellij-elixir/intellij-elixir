@@ -14,7 +14,7 @@ import com.intellij.psi.impl.source.tree.LeafPsiElement
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
-import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
+import org.elixir_lang.psi.CallDefinitionClause.writtenNameArityInterval
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.*
@@ -111,7 +111,7 @@ internal class CallDefinition : LineMarkerProvider {
                                     atUnqualifiedNoParenthesesCall,
                                     NEXT_SIBLING
                                 )?.let { nextSiblingCallDefinitionClause ->
-                                    nameArityInterval(
+                                    writtenNameArityInterval(
                                         nextSiblingCallDefinitionClause,
                                         ResolveState.initial()
                                     )?.let { nameArityInterval ->
@@ -167,7 +167,7 @@ internal class CallDefinition : LineMarkerProvider {
 
                                         if (resolvedCalls.isNotEmpty()) {
                                             firstInGroup = resolvedCalls.none { resolved ->
-                                                nameArityInterval(
+                                                writtenNameArityInterval(
                                                     resolved,
                                                     ResolveState.initial()
                                                 )?.let { (_, resolvedArityRange) ->
@@ -208,22 +208,11 @@ internal class CallDefinition : LineMarkerProvider {
 
         if (CallDefinitionClause.`is`(call)) {
             val previousCallDefinitionClause = siblingCallDefinitionClause(call, PREVIOUS_SIBLING)
-            var firstClause: Boolean
             val state = ResolveState.initial()
-
-            firstClause = if (previousCallDefinitionClause == null) {
-                true
-            } else {
-                val callNameArityRange = nameArityInterval(call, state)
-
-                if (callNameArityRange != null) {
-                    val previousNameArityRange = nameArityInterval(previousCallDefinitionClause, state)
-
-                    previousNameArityRange == null || previousNameArityRange != callNameArityRange
-                } else {
-                    true
+            var firstClause = previousCallDefinitionClause == null ||
+                writtenNameArityInterval(call, state).let {
+                    it == null || it != writtenNameArityInterval(previousCallDefinitionClause, state)
                 }
-            }
 
             if (firstClause) {
                 val previousExpression = previousSiblingExpression(call)
@@ -235,7 +224,7 @@ internal class CallDefinition : LineMarkerProvider {
                     if (moduleAttributeName == "@doc") {
                         firstClause = false
                     } else if (moduleAttributeName == "@spec") {
-                        val callNameArityRange = nameArityInterval(call, state)
+                        val callNameArityRange = writtenNameArityInterval(call, state)
 
                         if (callNameArityRange != null) {
                             val specNameArity = moduleAttributeNameArity(previousModuleAttributeDefinition)

@@ -170,6 +170,43 @@ class CallDefinitionLeafElementTest : PlatformTestCase() {
         assertEquals(plain, markerLines(definitions.format("@ doc \"b\"", "@ spec b() :: integer", "@ doc \"c\"")))
     }
 
+    /** As `Base`'s `defp unquote(name)(..., acc)` clauses (Elixir v1.20.4 `base.ex:447-485`): one separator above them, as written. */
+    fun testClausesOfAnUnquotedNameShareOneSeparator() {
+        val lines = markerLines(
+            "for base <- [:upper, :lower] do\n" +
+                "  name = :\"encode16#{base}\"\n" +
+                "\n" +
+                "  defp unquote(name)(byte), do: byte\n" +
+                "\n" +
+                "  defp unquote(name)(<<c1, rest::binary>>, acc), do: unquote(name)(rest, <<acc::binary, c1>>)\n" +
+                "\n" +
+                "  defp unquote(name)(<<>>, acc), do: acc\n" +
+                "end\n"
+        )
+
+        assertEquals(listOf(4, 6), lines)
+    }
+
+    /** A `@spec` of an unquoted name groups with its definition, as `IO.ANSI`'s `defsequence` (Elixir v1.20.4 `io/ansi.ex:114-115`). */
+    fun testSpecOfAnUnquotedNameGroupsWithItsDefinition() {
+        val lines = markerLines(
+            "defsequence = fn name, code, terminator ->\n" +
+                "  sequence = if terminator, do: \"\\e[#{code}#{terminator}\", else: code\n" +
+                "\n" +
+                "  @spec unquote(name)() :: String.t()\n" +
+                "  def unquote(name)() do\n" +
+                "    unquote(sequence)\n" +
+                "  end\n" +
+                "\n" +
+                "  defp format_sequence(unquote(name)) do\n" +
+                "    unquote(sequence)\n" +
+                "  end\n" +
+                "end\n"
+        )
+
+        assertEquals(listOf(4, 9), lines)
+    }
+
     private fun markerLines(body: String): List<Int> {
         myFixture.configureByText("grouped.ex", "defmodule M do\n" + body.prependIndent("  ") + "end\n")
 

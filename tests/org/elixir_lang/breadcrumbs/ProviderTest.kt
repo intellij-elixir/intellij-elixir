@@ -136,6 +136,50 @@ class ProviderTest : PlatformTestCase() {
         assertEquals(listOf("hello/1", "MyModule"), stickyInfos)
     }
 
+    /** A name known only when the code runs is shown as written, as `Base`'s `defp unquote(name)(byte)` in a `for`
+     *  (Elixir v1.20.4 `base.ex:438-443`). */
+    fun testElementInfoForAnUnquotedName() {
+        myFixture.configureByText(
+            "base.ex",
+            """
+            defmodule Base do
+              for base <- [:upper, :lower] do
+                name = :"encode16#{base}"
+                defp unquote(name)(byte), do: byte
+              end
+            end
+            """.trimIndent()
+        )
+
+        assertEquals("unquote(name)/1", Provider().getElementInfo(call("defp")))
+    }
+
+    /** As `ExUnit.Case.test/1`'s `def unquote(name)(_)` in a quote (Elixir v1.20.4 `ex_unit/case.ex:508`). */
+    fun testElementInfoForAnUnquotedNameInAQuote() {
+        myFixture.configureByText(
+            "case.ex",
+            """
+            defmodule Case do
+              defmacro test(message) do
+                quote bind_quoted: binding() do
+                  name = register_test(message)
+                  def unquote(name)(_), do: flunk("Not implemented")
+                end
+              end
+            end
+            """.trimIndent()
+        )
+
+        assertEquals("unquote(name)/1", Provider().getElementInfo(call("def unquote")))
+    }
+
+    /** As `Bitwise`'s `def unquote(:"~~~")(expr)` (Elixir v1.20.4 `bitwise.ex:69`). */
+    fun testElementInfoForAnUnquotedAtomName() {
+        myFixture.configureByText("bitwise.ex", "defmodule Bitwise do\n  def unquote(:\"~~~\")(expr), do: expr\nend\n")
+
+        assertEquals("~~~/1", Provider().getElementInfo(call("def unquote")))
+    }
+
     private fun configure() {
         myFixture.configureByText(
             "sticky.ex",

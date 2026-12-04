@@ -95,6 +95,82 @@ class GotoSymbolContributorTest : PlatformTestCase() {
         )
     }
 
+    /** As `ExUnit.Case.test/1` (Elixir v1.20.4 `ex_unit/case.ex:508`): the name is known only once the quote runs. */
+    fun testAnUnquotedNameInAQuoteIsNotListed() = assertUnquotedNameNotListed(
+        "defmodule Case do\n" +
+            "  defmacro test(message) do\n" +
+            "    quote bind_quoted: binding() do\n" +
+            "      name = register_test(message)\n" +
+            "      def unquote(name)(_), do: flunk(\"Not implemented\")\n" +
+            "    end\n" +
+            "  end\n" +
+            "end\n"
+    )
+
+    /** As `Base`'s `defp unquote(name)(byte)` in a `for` (Elixir v1.20.4 `base.ex:438-443`). */
+    fun testAnUnquotedNameInAForIsNotListed() = assertUnquotedNameNotListed(
+        "defmodule Base do\n" +
+            "  for base <- [:upper, :lower] do\n" +
+            "    name = :\"encode16#{base}\"\n" +
+            "    defp unquote(name)(byte), do: byte\n" +
+            "  end\n" +
+            "end\n"
+    )
+
+    /** As `base.ex:438` and `:737`, two `for`s in one module. */
+    fun testUnquotedNamesInTwoForsAreNotListed() = assertUnquotedNameNotListed(
+        "defmodule Base do\n" +
+            "  for base <- [:upper, :lower] do\n" +
+            "    name = :\"encode16#{base}\"\n" +
+            "    defp unquote(name)(byte), do: byte\n" +
+            "  end\n" +
+            "\n" +
+            "  for base <- [:base, :url] do\n" +
+            "    name = :\"encode64#{base}\"\n" +
+            "    defp unquote(name)(byte), do: byte\n" +
+            "  end\n" +
+            "end\n"
+    )
+
+    /** As `base.ex:431`'s `def encode16` beside the `for`: the written `def` is still listed. */
+    fun testAWrittenDefBesideAnUnquotedNameIsListed() {
+        assertUnquotedNameNotListed(
+            "defmodule Base do\n" +
+                "  def encode16(data), do: data\n" +
+                "\n" +
+                "  for base <- [:upper, :lower] do\n" +
+                "    name = :\"encode16#{base}\"\n" +
+                "    defp unquote(name)(byte), do: byte\n" +
+                "  end\n" +
+                "end\n"
+        )
+
+        assertEquals(listOf("encode16"), listedClauseNames("encode16"))
+    }
+
+    /** An unquoted atom is a name, as `Bitwise`'s `def unquote(:"~~~")(expr)` (Elixir v1.20.4 `bitwise.ex:69`). */
+    fun testAnUnquotedAtomNameIsListed() {
+        myFixture.configureByText("bitwise.ex", "defmodule Bitwise do\n  def unquote(:\"~~~\")(expr), do: expr\nend\n")
+
+        assertEquals(listOf("~~~"), listedClauseNames("~~~"))
+    }
+
+    private fun listedClauseNames(name: String): List<String?> =
+        gotoSymbolContributor().getItemsByName(name, name, myFixture.project, false)
+            .filterIsInstance<CallDefinitionClause>()
+            .map { it.name }
+
+    private fun assertUnquotedNameNotListed(code: String) {
+        myFixture.configureByText("unquoted.ex", code)
+        val gotoSymbolContributor = gotoSymbolContributor()
+
+        val items = gotoSymbolContributor.getNames(myFixture.project, false)
+            .filter { it.startsWith("unquote") }
+            .flatMap { gotoSymbolContributor.getItemsByName(it, it, myFixture.project, false).toList() }
+
+        assertEmpty("a name known only when the code runs is no symbol", items)
+    }
+
     fun testIssue472() {
         myFixture.configureByFile("issue_472.ex")
         val gotoSymbolContributor = gotoSymbolContributor()

@@ -1,10 +1,16 @@
 package org.elixir_lang.structure_view.element.structure
 
 import com.intellij.ide.structureView.StructureViewTreeElement
+import com.intellij.navigation.NavigationItem
+import com.intellij.openapi.application.ReadAction
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.call.Call
+import org.elixir_lang.structure_view.element.CallDefinition
 import org.elixir_lang.structure_view.structureViewElements
 import org.elixir_lang.structure_view.element.Exception as ExceptionElement
+import java.util.concurrent.Callable
 
 /**
  * A struct is named after the `defmodule` it is compiled onto, so the label must not vary with the
@@ -232,4 +238,52 @@ class StructureNameTest : PlatformTestCase() {
         assertEquals("%?{}", presentation.presentableText)
         assertEquals("Enumerable", presentation.locationString)
     }
+
+    /** A name known only when the code runs is shown as written, as `Base`'s `defp unquote(name)(byte)` in a `for`
+     *  (Elixir v1.20.4 `base.ex:438-443`). */
+    fun testAnUnquotedFunctionName() {
+        assertEquals(
+            listOf("unquote(name)/1"),
+            callDefinitionNames(UNQUOTED_NAME_IN_A_FOR)
+        )
+    }
+
+    /** As `ExUnit.Case.test/1`'s `def unquote(name)(_)` in a quote (Elixir v1.20.4 `ex_unit/case.ex:508`). */
+    fun testAnUnquotedFunctionNameInAQuote() {
+        assertEquals(
+            listOf("test/1", "unquote(name)/1"),
+            callDefinitionNames("defmodule Case do\n  defmacro test(message) do\n    quote bind_quoted: binding() do\n      name = register_test(message)\n      def unquote(name)(_), do: flunk(\"Not implemented\")\n    end\n  end\nend\n")
+        )
+    }
+
+    /** As `Bitwise`'s `def unquote(:"~~~")(expr)` (Elixir v1.20.4 `bitwise.ex:69`). */
+    fun testAnUnquotedAtomFunctionName() {
+        assertEquals(
+            listOf("~~~/1"),
+            callDefinitionNames("defmodule Bitwise do\n  def unquote(:\"~~~\")(expr), do: expr\nend\n")
+        )
+    }
+
+    /** The clause's own presentation, as Find Usages and the navigation popups show it, is as written too. */
+    fun testAnUnquotedFunctionNameClausePresentation() {
+        myFixture.configureByText("unquoted.ex", UNQUOTED_NAME_IN_A_FOR)
+
+        val presentation = ReadAction.nonBlocking(Callable {
+            val clause = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java).first { it.text.startsWith("defp") }
+
+            (clause as NavigationItem).presentation!!.let { it.presentableText to it.locationString }
+        }).executeSynchronously()
+
+        assertEquals("unquote(name)(byte)" to "/src/unquoted.ex defmodule Base", presentation)
+    }
+
+    private fun callDefinitionNames(code: String): List<String> {
+        myFixture.configureByText("unquoted.ex", code)
+
+        return structureViewElements<CallDefinition>(myFixture.file as ElixirFile).map { it.name }
+    }
 }
+
+/** `Base`'s `defp unquote(name)(byte)` in a `for` (Elixir v1.20.4 `base.ex:438-443`). */
+private const val UNQUOTED_NAME_IN_A_FOR =
+    "defmodule Base do\n  for base <- [:upper, :lower] do\n    name = :\"encode16#{base}\"\n    defp unquote(name)(byte), do: byte\n  end\nend\n"

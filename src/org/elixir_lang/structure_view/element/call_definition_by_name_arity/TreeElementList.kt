@@ -23,7 +23,7 @@ open class TreeElementList(
 ) : HashMap<NameArity, CallDefinition>(size), CallDefinitionByNameArity {
     @RequiresReadLock
     fun addClausesToCallDefinition(call: Call) {
-        org.elixir_lang.psi.CallDefinitionClause.nameArityInterval(call, ResolveState.initial())
+        org.elixir_lang.psi.CallDefinitionClause.writtenNameArityInterval(call, ResolveState.initial())
                 ?.let { (name, arityInterval) ->
                     addClausesToCallDefinition(call, name, arityInterval)
                 }
