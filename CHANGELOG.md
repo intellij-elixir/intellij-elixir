@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4973](https://github.com/intellij-elixir/intellij-elixir/pull/4973) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, a call written in a `quote` resolves to the definition in each module that uses the quote, in Go To Declaration, Quick Documentation, Parameter Info and highlighting, instead of to the quote's own module's definition marked unconfirmed.** Refs [#4836](https://github.com/intellij-elixir/intellij-elixir/issues/4836).
+
 - [#4976](https://github.com/intellij-elixir/intellij-elixir/pull/4976) [@sh41](https://github.com/sh41)
   - **The Elixir SDK chooser shows an umbrella project as one row, named for the umbrella and listing its apps under it, and OK gives those apps the umbrella's SDK; opening the chooser from an app's file focuses the umbrella's row.** Refs [#4859](https://github.com/intellij-elixir/intellij-elixir/issues/4859).
 
