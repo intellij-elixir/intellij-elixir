@@ -18,6 +18,7 @@ import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.OwnIdentity
 import org.elixir_lang.structure_view.element.modular.Module as ModuleElement
@@ -117,7 +118,7 @@ class ModuleSymbol(
             val targetName = if (written.startsWith(":")) {
                 org.elixir_lang.Module.inspect(shownName).takeIf(::isAlias) ?: written
             } else {
-                written.removeElixirPrefix()
+                written.removePrefix(ELIXIR_PREFIX)
             }
 
             // For a `defmodule` in a decompiled `.beam` mirror, containingFile is the in-memory mirror;
@@ -163,20 +164,15 @@ class ModuleSymbol(
             }
         }
 
-        private fun String.removeElixirPrefix(): String =
-            if (startsWith(ELIXIR_HEAD)) removePrefix(ELIXIR_HEAD) else this
-
-        private const val ELIXIR_HEAD = "Elixir."
-
         /** Whether `Elixir.` and [name] make an alias. */
-        private fun isAlias(name: String): Boolean = InspectAtom.classify("$ELIXIR_HEAD$name") == InspectAtom.Class.ALIAS
+        private fun isAlias(name: String): Boolean = InspectAtom.classify("$ELIXIR_PREFIX$name") == InspectAtom.Class.ALIAS
 
         /** Whether [name] is `:` and an atom, written as `inspect` writes an atom that is not an alias. */
         private fun isAtomLiteral(name: String): Boolean =
             name.startsWith(":") && InspectAtom.literal(name.substring(1)) == name
 
         /** [name] with the one `Elixir.` head that makes an alias absolute. */
-        private fun absolute(name: String): String = if (name.startsWith(ELIXIR_HEAD)) name else "$ELIXIR_HEAD$name"
+        private fun absolute(name: String): String = if (name.startsWith(ELIXIR_PREFIX)) name else "$ELIXIR_PREFIX$name"
 
         /**
          * The text a rename writes, for a new name, at a place that writes this module's name as [written], or `null`
@@ -193,11 +189,11 @@ class ModuleSymbol(
                     if (newName.startsWith(":")) newName else ":\"${InspectAtom.escape(absolute(newName))}\""
                 }
 
-                written.startsWith(ELIXIR_HEAD) -> { newName ->
-                    if (newName.startsWith(ELIXIR_HEAD)) newName else absolute(current?.invoke(newName) ?: newName)
+                written.startsWith(ELIXIR_PREFIX) -> { newName ->
+                    if (newName.startsWith(ELIXIR_PREFIX)) newName else absolute(current?.invoke(newName) ?: newName)
                 }
 
-                current != null -> { newName -> if (newName.startsWith(ELIXIR_HEAD)) newName else current(newName) }
+                current != null -> { newName -> if (newName.startsWith(ELIXIR_PREFIX)) newName else current(newName) }
                 else -> null
             }
     }
