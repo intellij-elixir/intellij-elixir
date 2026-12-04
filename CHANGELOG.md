@@ -351,6 +351,10 @@
 
 ### Bug Fixes
 
+- [#4964](https://github.com/intellij-elixir/intellij-elixir/pull/4964) [@sh41](https://github.com/sh41)
+  - **A variable used as a `receive`'s `after` timeout is read, not taken as a new one, so Find Usages, Rename and Go to Declaration follow it, also where the clause is written as `receive after: (...)`.** Fixes [#4951](https://github.com/intellij-elixir/intellij-elixir/issues/4951).
+  - **A variable inside `unquote` or `unquote_splicing` in a function head is the one bound above it, not a new one, in Find Usages, Rename and Go to Declaration.** Fixes [#4951](https://github.com/intellij-elixir/intellij-elixir/issues/4951).
+  - **A name written twice in one list or tuple of a function head resolves to its first writing, which is the one Elixir binds.** Fixes [#4951](https://github.com/intellij-elixir/intellij-elixir/issues/4951).
 - [#4952](https://github.com/intellij-elixir/intellij-elixir/pull/4952) [@sh41](https://github.com/sh41)
   - **A `defprotocol` or `defimpl` whose name ends in `Test` is no longer taken for an ExUnit test module, so a `test`, `doctest` or `describe` inside it gets no run marker and Go to Test from inside it looks for its tests, not for a test subject.** Refs [#4905](https://github.com/intellij-elixir/intellij-elixir/issues/4905).
 - [#4944](https://github.com/intellij-elixir/intellij-elixir/pull/4944) [@sh41](https://github.com/sh41)
