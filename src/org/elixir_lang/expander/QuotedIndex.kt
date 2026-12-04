@@ -1,0 +1,111 @@
+package org.elixir_lang.expander
+
+import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.util.SmartList
+import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.lowering.Meta
+import java.util.IdentityHashMap
+
+/**
+ * Each call node of a macro's output that a file's expansion entered, by the place its clauses wrote it at
+ * ([Run.placedAt]): the module of the env it was entered in, where in this file it was injected (its origin, the
+ * outermost injecting call's), and how it dispatched.
+ */
+internal class QuotedIndex {
+    class Entry(val module: String?, val injectedAt: TextRange) {
+        var dispatch: Dispatch? = null
+
+        /** Where [dispatch] is to an import, the imports of the env it ran in, which bring in what it may call. */
+        var imports: List<Env.Imports> = emptyList()
+    }
+
+    /** Each file's entries, by where in it their nodes are written. */
+    private val byPlace = HashMap<VirtualFile?, HashMap<TextRange, MutableList<Entry>>>()
+
+    /** Where each `quote` entered is written: what it holds runs where the quote's value is injected, not here. */
+    private val quotes = HashSet<Place.Written>()
+
+    /** Where each capture `&` entered is written: the call it captures, which it builds unentered, dispatches as it. */
+    private val captures = HashSet<Place.Written>()
+
+    /** The entry of each node entered, until [seal], so a dispatch reported after entering finds it. */
+    private var byNode: IdentityHashMap<ElixirAst, Entry>? = IdentityHashMap()
+
+    /** The env each entry's node was entered in, until [seal], for the imports an imported dispatch reads. */
+    private var envs: IdentityHashMap<Entry, Env>? = IdentityHashMap()
+
+    /** The entry of the capture [capturing] says dispatches next. */
+    private var capture: Entry? = null
+
+    /** The metadata and entry of the node entered last, where that node is a variable. */
+    private var variable: Pair<Meta, Entry>? = null
+
+    /**
+     * [node], written at [place], entered in [env]. A call with no arguments on the very metadata of the variable entered
+     * just before it is that variable expanded as a call, where an undefined variable is one, and takes its entry. Any
+     * other entering is a run of its own, as of a quote or a macro argument expanded twice.
+     */
+    fun placed(node: ElixirAst.Call, place: Place.Written, env: Env) {
+        val entry = variable?.takeIf { (meta, _) -> node.arguments?.isEmpty() == true && node.meta === meta }?.second
+            ?: Entry(env.module, node.meta.origin).also {
+                byPlace.getOrPut(place.file) { HashMap() }.getOrPut(place.origin) { SmartList() } += it
+                envs?.put(it, env)
+            }
+        variable = if (isVariable(node)) node.meta to entry else null
+        if (isNamedCall(node, "quote")) quotes += place
+        if (isNamedCall(node, "&")) captures += place
+        byNode?.put(node, entry)
+    }
+
+    /** [amp], an entered capture, dispatches next, on a node it builds or its argument call, neither entered. */
+    fun capturing(amp: ElixirAst) {
+        capture = byNode?.get(amp)
+    }
+
+    fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+        (byNode?.get(node) ?: capture)?.takeIf { it.dispatch == null }?.let { entry ->
+            entry.dispatch = dispatch
+            val imported = dispatch.kind == Dispatch.Kind.IMPORTED_FUNCTION || dispatch.kind == Dispatch.Kind.IMPORTED_MACRO
+            if (imported) envs?.get(entry)?.let { entry.imports = it.functions + it.macros }
+        }
+        capture = null
+    }
+
+    /**
+     * Drops what only the run needs, and keeps one of the entries at a place that runs left alike, as a quote evaluated
+     * once for each element of a list leaves them.
+     */
+    fun seal() {
+        byNode = null
+        envs = null
+        capture = null
+        variable = null
+        for (entries in byPlace.values.flatMap { it.values }) {
+            val alike = HashSet<List<Any?>>()
+            entries.retainAll { alike.add(listOf(it.module, it.injectedAt, it.dispatch, it.imports)) }
+        }
+    }
+
+    /**
+     * The entries of the node written at [range] in [file], else of the innermost recorded node holding it: a capture's,
+     * with their dispatches, as the call it captures; without them, as a node the expander doesn't enter, a `@spec`'s
+     * head, is read in the module of the one it is in; none where that node is a `quote`.
+     */
+    fun placing(file: VirtualFile?, range: TextRange): List<Entry> {
+        val inFile = byPlace[file] ?: return emptyList()
+
+        return inFile[range] ?: innermost(file, inFile, range)
+    }
+
+    private fun innermost(file: VirtualFile?, inFile: Map<TextRange, List<Entry>>, range: TextRange): List<Entry> {
+        val (origin, entries) = inFile.entries.asSequence().filter { (origin, _) -> origin.contains(range) }
+            .minByOrNull { it.key.length } ?: return emptyList()
+
+        return when (Place.Written(file, origin)) {
+            in quotes -> emptyList()
+            in captures -> entries
+            else -> entries.map { Entry(it.module, it.injectedAt) }
+        }
+    }
+}
