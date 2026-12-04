@@ -79,6 +79,31 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         assertEquals(listOf(VariableSymbol.Kind.PARAMETER to text.indexOf("block")), symbols.map { it.kind to it.range.startOffset })
     }
 
+    /** A `receive`'s `after` head is read, also where the clause is written as a keyword, as `Process.sleep/1`'s is. */
+    fun testABodyReadInAKeywordAfterClauseResolvesToTheParameter() =
+        assertTheLastTimeoutResolvesToTheFirst("usages_after_keyword.ex")
+
+    fun testABodyReadInAParenthesizedKeywordAfterClauseResolvesToTheParameter() =
+        assertTheLastTimeoutResolvesToTheFirst("usages_after_keyword_parentheses.ex")
+
+    /** A pattern binds a name at its first writing, however often a list in a head writes it. */
+    fun testABodyReadOfANameWrittenTwiceInAHeadListResolvesToItsFirstWriting() {
+        val text = "defmodule M do\n  def same([{:eq, elem}, {:ins, elem} | rest]), do: {<caret>elem, rest}\nend\n"
+        myFixture.configureByText("m.ex", text)
+
+        assertEquals(listOf(text.indexOf("elem")), resolvedOffsets(myFixture.caretOffset))
+    }
+
+    /** A record call in a head is a pattern, so the names in its arguments bind. */
+    fun testABodyReadOfANameBoundByARecordCallInAHeadResolvesToIt() {
+        val text = "defmodule M do\n  require Record\n  Record.defrecordp(:handler, [:module, :id])\n\n" +
+            "  def module_of(handler(module: module)), do: <caret>module\nend\n"
+        myFixture.configureByText("m.ex", text)
+        val binding = text.indexOf("module: module") + "module: ".length
+
+        assertEquals(listOf(binding), resolvedOffsets(myFixture.caretOffset))
+    }
+
     /** The code a `quote` returns binds nothing where it is written, so a read after it is the earlier assignment's. */
     fun testAReadAfterAQuoteResolvesToTheEarlierAssignment() =
         assertResolvesToTheEarlierAssignment("a = 1\n    quote(do: a)\n    <caret>a")
@@ -177,10 +202,7 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         myFixture.configureByText("m.ex", text)
         val first = text.indexOf("(x") + 1
 
-        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
-        val offsets = reference.multiResolve(false).filter { it.isValidResult }.map { it.element?.textOffset }
-
-        assertEquals(listOf(first), offsets)
+        assertEquals(listOf(first), resolvedOffsets(myFixture.caretOffset))
     }
 
     /** A pipe's left operand is the first argument of the call it pipes into, so a read in that call doesn't see it. */
@@ -401,12 +423,24 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         assertEquals(listOf(match), resolvedParentTexts())
     }
 
-    /** The text of the parent of each valid target of the reference at the caret. */
-    private fun resolvedParentTexts(): List<String?> {
-        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
+    private fun assertTheLastTimeoutResolvesToTheFirst(fileName: String) {
+        myFixture.configureByFiles(fileName)
+        val text = myFixture.file.text
 
-        return reference.multiResolve(false).filter { it.isValidResult }.map { it.element?.parent?.text }
+        assertEquals(listOf(text.indexOf("timeout")), resolvedOffsets(text.lastIndexOf("timeout")))
     }
+
+    /** The offset of each valid target of the reference at [offset]. */
+    private fun resolvedOffsets(offset: Int): List<Int?> = validTargets(offset).map { it?.textOffset }
+
+    /** The text of the parent of each valid target of the reference at the caret. */
+    private fun resolvedParentTexts(): List<String?> = validTargets(myFixture.caretOffset).map { it?.parent?.text }
+
+    private fun validTargets(offset: Int): List<PsiElement?> =
+        (myFixture.file.findReferenceAt(offset) as PsiPolyVariantReference)
+            .multiResolve(false)
+            .filter { it.isValidResult }
+            .map { it.element }
 
     /**
      * A binding made inside a `quote` block resolves from a use in the same block. Macro bodies are

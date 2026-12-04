@@ -225,10 +225,9 @@ private fun calledFunction(call: Call): NameArity? =
  * parameters, by the head of a clause that holds it, as `else deps -> [deps: deps]` binds it, or by a match that every
  * clause or scope holding it also holds ([isClauseOrScope]), a `with` or `for` clause's `<-` binding as a match does,
  * and never in the `else` of a `with` whose clauses hold it ([withOfElse]) or in another element of a list
- * ([isInOneList]). A pattern binds at any depth (`{deps, _} = ...`, `a = deps = ...`). In a clause head or a match, a
- * name read, as a `cond` clause's condition, a guard or a `^` pin reads it, binds nothing ([BindingPattern.binds]);
- * [parameters] are patterns only, and they are all the head binds in the body: Elixir expands a parameter's default
- * value apart from it.
+ * ([isInOneList]). A pattern binds at any depth (`{deps, _} = ...`, `a = deps = ...`). A name read, as a `cond`
+ * clause's condition, a guard or a `^` pin reads it, binds nothing ([BindingPattern.binds]). [parameters] are all the
+ * head binds in the body: Elixir expands a parameter's default value apart from it.
  */
 @RequiresReadLock
 private fun isBoundBefore(name: Call): Boolean {
@@ -244,7 +243,7 @@ private fun isBoundBefore(name: Call): Boolean {
     val nameOffset = name.textOffset
     val head = CallDefinitionClause.head(definition)
 
-    return parameters(head).any { named(it).isNotEmpty() } ||
+    return parameters(head).any { binds(it) } ||
         holdingName.filterIsInstance<ElixirStabOperation>().any { binds(it.leftOperand()) } ||
         definition.descendants { it !== head }
             .filter { it is Match || it is InMatch }

@@ -232,7 +232,9 @@ abstract class Variable : PsiScopeProcessor {
                 }
                 else -> {
                     // unquote(var) can't declare var, only use it
-                    if (!match.isCalling(Module.KERNEL, Function.UNQUOTE, 1)) {
+                    val unquoted = Unquote.unquotedArgument(match)
+
+                    if (unquoted == null || unquoted !in match.finalArguments().orEmpty()) {
                         val resolvedFinalArity = match.resolvedFinalArity()
 
                         // UnqualifiedNorArgumentsCall prevents `foo()` from being treated as a variable.
