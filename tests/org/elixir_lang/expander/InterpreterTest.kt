@@ -659,6 +659,16 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         )
     }
 
+    /** `unicode_util:gc/1` of chardata that shares its lists past what a walk of it opens declines. */
+    fun testAGcOfChardataSharedPastWhatItOpensDeclines() {
+        val chardata = "[[[[[[[[[[[[[[[[[[[[[[],[]],[[],[]]],[[[],[]],[[],...]]]]]]]]]]]]]]]]]]]]]"
+
+        assertDeclines(
+            ":unicode_util.gc(Enum.reduce(1..21, [], fn _, a -> [a, a] end))",
+            "unicode_util:gc/1 of chardata of over 1048576 elements in unicode_util:gc($chardata)",
+        )
+    }
+
     /** `erlang:binary_to_integer/1` of more digits than a run parses declines, where ERTS answers. */
     fun testABinaryToIntegerOfTooManyDigitsDeclines() =
         assertDeclines(
@@ -1000,17 +1010,11 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
     fun testStringToQuotedOfADoBlockDeclinesAtTheParsersState() =
         assertDeclines("Code.string_to_quoted(\"if a do\\n  b\\nend\")", parsersStatePut())
 
-    /**
-     * `elixir_tokenizer:tokenize/4` of an identifier past ASCII declines from [ELIXIR_1_15], whose tokenizer checks it for
-     * confusables: before OTP 29 at the `unicode_util:gc/1` row, and on 29 sooner, at the stub `erlang:is_integer/3`.
-     */
-    fun testTokenizingAnIdentifierPastAsciiDeclinesFromElixir115() {
+    /** On OTP 29 `unicode_util`'s guards are the stub `erlang:is_integer/3`. */
+    fun testTokenizingAnIdentifierPastAsciiRunsBeforeOtp29() {
         val level = legLevel()
-        val declined = when {
-            level.elixir < ELIXIR_1_15 -> null
-            IS_INTEGER_RANGE_GUARD.isSufficient(level) -> "erlang:is_integer/3 isn't a native in erlang:is_integer(233,0,255)"
-            else -> "unicode_util:gc/1 of a list holding #Bin<1> in unicode_util:gc([#Bin<1>,#Bin<2>,#Bin<1>,#Bin<1>,#Bin<2>])"
-        }
+        val declined = "erlang:is_integer/3 isn't a native in erlang:is_integer(233,0,255)"
+            .takeIf { IS_INTEGER_RANGE_GUARD.isSufficient(level) }
 
         val call = ":elixir_tokenizer.tokenize(String.to_charlist(\"é_ü = 名前\"), 1, 1, [])\n    :ok"
 
@@ -4180,13 +4184,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         /** [DECLINED] before OTP 29, which has no `erlang:is_record/1`. */
         val DECLINED_BEFORE_IS_RECORD_1 = declinedBefore(IS_RECORD_GUARD)
 
-        /**
-         * From [ELIXIR_1_15] the tokenizer checks an identifier past ASCII for confusables, and its `unicode_util:gc/1` row
-         * declines there; on OTP 29 it declines sooner, at the stub `erlang:is_integer/3`.
-         */
-        val PAST_ASCII_FROM_1_15: (Source, ElixirLanguageLevel) -> String? =
-            { _, level -> OPAQUE.takeIf { level.elixir >= ELIXIR_1_15 } }
-
         /** How an output renders a binary whose bytes the expander doesn't know. */
         val UNKNOWN_BINARY = OtpErlangAtom("#UnknownBinary")
 
@@ -4338,9 +4335,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
         /** The first OTP whose `list_to_atom/1` rejects a negative code point the legs run (`erlang/otp@8bb7459328`). */
         val OTP_25: Release = Release.of("25")!!
-
-        /** The first Elixir whose tokenizer checks an identifier past ASCII for confusables (`elixir-lang/elixir@851ac2727`). */
-        val ELIXIR_1_15: SemVer = SemVer.parseFromText("1.15.0-rc.0")!!
 
         /**
          * The first Elixir whose `elixir:string_to_quoted/5` keeps the file under `elixir_parser_warning_file`
@@ -7097,7 +7091,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 "a.1"
                 """,
             ),
-            tokenizes4("erl:tokenize4-unicode-identifiers", "\"é_ü = 名前\"", pins = PAST_ASCII_FROM_1_15),
+            tokenizes4("erl:tokenize4-unicode-identifiers", "\"é_ü = 名前\"", pins = declinedFrom(IS_INTEGER_RANGE_GUARD)),
             tokenizes4(
                 "erl:tokenize4-literals",
                 """
@@ -7137,7 +7131,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             tokenizes4("erl:tokenize4-error-sigil-name", """"~1""""),
             tokenizes4("erl:tokenize4-error-unexpected-character", """"\u0000""""),
             tokenizes4("erl:tokenize4-error-invalid-escape", """"\"\\x\"""""),
-            tokenizes4("erl:tokenize4-error-mixed-script", """"аb"""", pins = PAST_ASCII_FROM_1_15),
+            tokenizes4("erl:tokenize4-error-mixed-script", """"аb"""", pins = declinedFrom(IS_INTEGER_RANGE_GUARD)),
             tokenizes4("erl:tokenize4-error-bidirectional", """"# \u202E""""),
             tokenizes4("erl:tokenize4-error-unterminated-charlist", """"x = 'a\n""""),
             // `elixir:string_to_quoted/5` keeps the parser's warnings in the process dictionary, `erlang:put/2`, which no
@@ -8689,9 +8683,49 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 "defmacro m, do: Macro.escape(:unicode_util.gc(<<97, 255>>))",
                 pins = DECLINED,
             ),
-            macro("native:gc-nested", "defmacro m, do: Macro.escape(:unicode_util.gc([[97], 98]))", pins = DECLINED),
+            // What the tokenizer's confusable check of `é_ü` and `名前` normalises: binaries.
+            macro(
+                "native:gc-chardata",
+                """
+                defmacro m do
+                  for l <- [
+                        [<<101>>, <<204, 129>>, <<95>>, <<117>>, <<204, 136>>],
+                        [<<>>, <<95>>, <<117>>, <<204, 136>>],
+                        [<<>>, <<117>>, <<204, 136>>],
+                        [<<229, 144, 141>>, <<229, 137, 141>>],
+                        [<<>>, <<229, 137, 141>>]
+                      ] do
+                    Macro.escape(:unicode_util.gc(l))
+                  end
+                end
+                """,
+            ),
+            // The same check of `аb`, `сахар`, `размер` and `вы`, with letters whose prototypes are lists.
+            macro(
+                "native:gc-prototype-lists",
+                """
+                defmacro m do
+                  for l <- [
+                        [[97], <<98>>],
+                        [[99], [97], [120], [97], [112]],
+                        [97, 120, 97, [112]],
+                        [120, 97, [112]],
+                        [97, [112]],
+                        [[112], [97], [604], [653], [101], [112]],
+                        [97, 604, 653, [101], [112]],
+                        [604, 653, [101], [112]],
+                        [653, [101], [112]],
+                        [[101], [112]],
+                        [[665], [389, 105]]
+                      ] do
+                    Macro.escape(:unicode_util.gc(l))
+                  end
+                end
+                """,
+            ),
+            macro("native:gc-nested", "defmacro m, do: Macro.escape(:unicode_util.gc([[97], 98]))"),
             macro("native:gc-binary-tail", "defmacro m, do: Macro.escape(:unicode_util.gc([13 | \"x\"]))", pins = DECLINED),
-            macro("native:gc-binary-element", "defmacro m, do: Macro.escape(:unicode_util.gc([97, \"b\"]))", pins = DECLINED),
+            macro("native:gc-binary-element", "defmacro m, do: Macro.escape(:unicode_util.gc([97, \"b\"]))"),
             macro("native:gc-surrogate", "defmacro m, do: Macro.escape(:unicode_util.gc([55296]))", pins = DECLINED),
             macro("native:gc-not-a-code-point", "defmacro m, do: Macro.escape(:unicode_util.gc([1114112]))", pins = DECLINED),
 
