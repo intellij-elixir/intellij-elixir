@@ -691,11 +691,7 @@ internal class ProjectModules(private val project: Project) {
         val modules: Map<String, ModuleClauses> get() = clauses.modules
     }
 
-    /**
-     * Only a computation that completes is stored, so a cancelled one leaves nothing behind.
-     *
-     * @param records whether the env each node is entered in is recorded, which only the file asked about needs
-     */
+    /** Only a computation that completes is stored, so a cancelled one leaves nothing behind. */
     private fun compute(
         file: ElixirFile,
         inputs: Inputs,

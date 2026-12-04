@@ -925,8 +925,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val holder = ProjectModules.getInstance(file.project)
 
         val (index, through) =
-            if (ExpanderThreads.mayExpand()) lazy(LazyThreadSafetyMode.NONE) { holder.indexed(file, inputs) } to reads
-            else lazyOf(ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs) ?: return null) to HeldOnly
+            if (ExpanderThreads.mayExpand()) lazy(LazyThreadSafetyMode.NONE) { Computing.indexed(file, inputs) } to reads
+            else lazyOf(HeldOnly.indexed(file, inputs) ?: return null) to HeldOnly
 
         return At(file, element.textRange, inputs, holder, index, readsEnv, through)
     }
@@ -1894,6 +1894,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         /** Where [clause] is in its `.beam`'s mirror. */
         fun placed(project: Project, clause: CompiledClause): Mirrored
+
+        /** [file]'s expansion's indexes; `null` where it isn't held yet. */
+        fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed?
     }
 
     /** Where a compiled clause is in its `.beam`'s mirror, as a value reads it. */
@@ -1922,6 +1925,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         override fun placed(project: Project, clause: CompiledClause): Mirrored =
             ProjectModules.getInstance(project).placed(clause)?.let { (mirror, range) -> Mirrored.At(mirror, range) } ?: Mirrored.Nowhere
+
+        override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed =
+            ProjectModules.getInstance(file.project).indexed(file, inputs)
     }
 
     /** Only what is held, and only mirrors already built; the rest is warmed by [ExpanderWarmUp] for the ask after. */
@@ -1944,6 +1950,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
             return placed?.let { (mirror, range) -> Mirrored.At(mirror, range) } ?: if (built) Mirrored.Nowhere else Mirrored.NotBuilt
         }
+
+        override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed? =
+            ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs)
     }
 
     /** The computing value, which every feature but navigation reads: it expands each copy and builds each mirror it reaches. */
