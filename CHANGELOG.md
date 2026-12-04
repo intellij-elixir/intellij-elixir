@@ -351,6 +351,8 @@
 
 ### Bug Fixes
 
+- [#4967](https://github.com/intellij-elixir/intellij-elixir/pull/4967) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, code that tokenizes a name past ASCII, such as `é_ü`, while it compiles no longer stops the expander on Elixir 1.14 and later with OTP 28 or earlier.** Refs [#4955](https://github.com/intellij-elixir/intellij-elixir/issues/4955).
 - [#4969](https://github.com/intellij-elixir/intellij-elixir/pull/4969) [@sh41](https://github.com/sh41)
   - **Modules whose names are computed, such as `defmodule unquote(name)` in two macros or `defmodule name` in a `for`, are no longer one module, so renaming or finding a function, type or nested module in one leaves the others, and a piped `defmodule` is named by the value piped into it; a function of `Inner` nested in a computed module is shown in `Inner` rather than `?.Inner`, a module named by a dynamic atom by its written text rather than `?`, a protocol function in a computed module as `P.p/1` rather than `?.P.p/1`, and a type of `B` nested in `A` as `A.B.t/0` rather than `B.t/0`.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#4962](https://github.com/intellij-elixir/intellij-elixir/pull/4962) [@sh41](https://github.com/sh41)
