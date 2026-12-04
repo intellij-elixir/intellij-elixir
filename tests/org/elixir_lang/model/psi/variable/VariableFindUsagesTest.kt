@@ -312,6 +312,12 @@ class VariableFindUsagesTest : PlatformTestCase() {
     fun testGoToDeclarationFromAfterHeadNavigatesToParameter() =
         assertGotoDeclarationNavigatesToTheFirst("timeout", "goto_declaration_after_head.ex")
 
+    fun testGoToDeclarationFromSplicedHeadArgumentNavigatesToItsBinding() =
+        assertGotoDeclarationNavigatesToTheFirst("args", "goto_declaration_spliced_head_argument.ex")
+
+    fun testGoToDeclarationFromAnUnquotedNameMatchedInAHeadNavigatesToItsBinding() =
+        assertGotoDeclarationNavigatesToTheFirst("var", "goto_declaration_unquoted_name_matched_in_head.ex")
+
     private fun nonDeclarationUsageCount(vararg files: String): Int {
         myFixture.configureByFiles(*files)
         return myFixture.nonDeclarationUsageCountAtCaret(project)

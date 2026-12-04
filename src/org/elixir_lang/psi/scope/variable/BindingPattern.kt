@@ -18,6 +18,7 @@ import org.elixir_lang.psi.ElixirStabOperation
 import org.elixir_lang.psi.ElixirStabParenthesesSignature
 import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.UnaryOperation
+import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
@@ -28,7 +29,8 @@ import org.elixir_lang.psi.operation.When
 
 /**
  * A pattern binds every name written in it afresh: a clause signature, a definition head, or the left of `<-` and
- * `\\`. What a pattern's `when` guard writes, and what it pins with `^`, is read, not bound.
+ * `\\`. What a pattern's `when` guard writes, what it pins with `^` and what an `unquote` in it unquotes is read, not
+ * bound.
  */
 object BindingPattern {
     /** The pattern that binds [element] afresh, or `null` when [element] is a read or an assignment. */
@@ -47,8 +49,11 @@ object BindingPattern {
                     return ancestor.takeUnless { isReadClauseHead(it) }
                 is ElixirAnonymousFunction -> return ancestor
                 is InMatch -> ancestor.leftOperand()?.takeIf { it.holds(element) }?.let { return it }
-                is Call -> if (CallDefinitionClause.`is`(ancestor)) {
-                    return CallDefinitionClause.head(ancestor)?.takeIf { it.holds(element) }
+                is Call -> {
+                    if (Unquote.isInUnquotedArgument(ancestor, element)) return null
+                    if (CallDefinitionClause.`is`(ancestor)) {
+                        return CallDefinitionClause.head(ancestor)?.takeIf { it.holds(element) }
+                    }
                 }
             }
         }
@@ -81,8 +86,10 @@ object BindingPattern {
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return !isReadClauseHead(ancestor)
                 is ElixirAnonymousFunction -> return true
-                is Call ->
+                is Call -> {
+                    if (Unquote.isInUnquotedArgument(ancestor, element)) return false
                     if (CallDefinitionClause.`is`(ancestor)) return CallDefinitionClause.head(ancestor).holds(child)
+                }
             }
             child = ancestor
         }
@@ -91,8 +98,8 @@ object BindingPattern {
     }
 
     /**
-     * Whether [element] is the value of a match, and so a read: it sits on the right of the nearest match, and that
-     * match is not itself inside a pattern, where both sides bind: `%{a: [_ | _] = x} = map` binds `x`.
+     * Whether [element] is a value, and so a read: it is in what an `unquote` unquotes, or on the right of the nearest
+     * match where that match is not itself inside a pattern, where both sides bind: `%{a: [_ | _] = x} = map` binds `x`.
      */
     @RequiresReadLock
     fun isMatchRead(element: PsiElement): Boolean {
@@ -110,8 +117,9 @@ object BindingPattern {
                 is ElixirStabNoParenthesesSignature, is ElixirStabParenthesesSignature ->
                     return isReadClauseHead(ancestor)
                 // a definition binds in its head and reads in its body, whatever match the definition sits in
-                is Call -> if (CallDefinitionClause.`is`(ancestor)) {
-                    return !CallDefinitionClause.head(ancestor).holds(element)
+                is Call -> {
+                    if (Unquote.isInUnquotedArgument(ancestor, element)) return true
+                    if (CallDefinitionClause.`is`(ancestor)) return !CallDefinitionClause.head(ancestor).holds(element)
                 }
             }
             child = ancestor
