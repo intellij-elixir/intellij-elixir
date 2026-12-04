@@ -1,5 +1,6 @@
 package org.elixir_lang.declaration
 
+import com.intellij.codeInsight.daemon.impl.HighlightInfo
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.editor.colors.EditorColorsScheme
@@ -46,6 +47,12 @@ class DistinctKeyScheme(disposable: Disposable) {
                 ElixirSyntaxHighlighter.PREDEFINED_CALL.takeIf { attributes.backgroundColor == PREDEFINED_BACKGROUND }
             )
         }
+
+    /** The keys of the highlights in [highlights] that span exactly [length] characters from [offset]. */
+    fun keysAt(highlights: List<HighlightInfo>, offset: Int, length: Int): Set<TextAttributesKey> =
+        highlights
+            .filter { it.forcedTextAttributes != null && it.startOffset == offset && it.endOffset == offset + length }
+            .flatMapTo(LinkedHashSet()) { keys(it.forcedTextAttributes) }
 
     companion object {
         private const val NAME = "Elixir DistinctKeyScheme"

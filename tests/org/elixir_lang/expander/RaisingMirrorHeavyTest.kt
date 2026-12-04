@@ -81,9 +81,7 @@ class RaisingMirrorHeavyTest : LegSdkFixtureTestCase() {
         myFixture.configureFromExistingVirtualFile(myFixture.findFileInTempDir(CALLER))
         val offset = SOURCE.indexOf(context) + context.indexOf(name)
 
-        return myFixture.doHighlighting().asSequence()
-            .filter { it.forcedTextAttributes != null && it.startOffset == offset && it.endOffset == offset + name.length }
-            .flatMap { scheme.keys(it.forcedTextAttributes) }
+        return scheme.keysAt(myFixture.doHighlighting(), offset, name.length)
             .map(TextAttributesKey::getExternalName)
             .sorted()
             .joinToString(" ")
