@@ -14,6 +14,9 @@ internal fun interface ExpansionObserver {
     /** [node], which the expander built, is reached in [env], which its dispatches are in. */
     fun builtIn(node: ElixirAst, env: Env) {}
 
+    /** [node], a call of a macro's output its clauses wrote at [place], its file named, is entered in [env], after [entering]. */
+    fun placed(node: ElixirAst.Call, place: Place.Written, env: Env) {}
+
     /** [node]'s [expansion], as [Expander.expand] returns it. */
     fun left(node: ElixirAst, expansion: Expansion) {}
 
