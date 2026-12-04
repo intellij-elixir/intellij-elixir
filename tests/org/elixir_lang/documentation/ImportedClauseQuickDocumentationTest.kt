@@ -17,17 +17,32 @@ class ImportedClauseQuickDocumentationTest : QuickDocumentationTestCase() {
         assertSpecOnce("defmodule Bar do\n  import Foo, only: [Foo, g: 1]\n  def h, do: <caret>g(1)\nend\n")
     }
 
-    /** A local call in a `quote` may not call `U`'s `helper/1`, so its find is marked where the module's is not. */
-    fun testAQuotedLocalCallsSpecIsShownOnceWithTheExpanderOn() = withTheExpanderOn {
-        val documentation = quickDocumentationIn(
+    /** A local call in a `quote` is read in the modules that use `U`, and none does, so it calls no `helper/1` known. */
+    fun testAQuotedLocalCallNoModuleUsesIsNotDocumentedWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = quotedHelperDocumentation()
+
+        assertEquals("Expected no docs, got: $documentation", "", documentation)
+    }
+
+    /** `A` uses `U`, so the call is `A`'s `helper/1`, whose spec is shown once. */
+    fun testAQuotedLocalCallsSpecIsTheUsingModulesShownOnceWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.addFileToProject(
+            "a.ex",
+            "defmodule A do\n  use U\n  @doc \"A helps.\"\n  @spec helper(integer) :: integer\n  def helper(x), do: x\nend\n"
+        )
+        val documentation = quotedHelperDocumentation()
+
+        assertTrue("Expected A's helper docs, got: $documentation", "A helps." in documentation)
+        assertEquals("Expected the spec once, got: $documentation", 1, StringUtil.getOccurrenceCount(documentation, "helper(integer) :: integer"))
+    }
+
+    /** Quick Documentation at a call of `helper/1` in `U.__using__`'s `quote`, `U` defining and specifying `helper/1` too. */
+    private fun quotedHelperDocumentation(): String =
+        quickDocumentationIn(
             "u.ex",
             "defmodule U do\n  @doc \"Helps.\"\n  @spec helper(integer) :: integer\n  def helper(x), do: x\n\n" +
                 "  defmacro __using__(_) do\n    quote do\n      def f(y), do: hel<caret>per(y)\n    end\n  end\nend\n"
         )
-
-        assertTrue("Expected helper's docs, got: $documentation", "Helps." in documentation)
-        assertEquals("Expected the spec once, got: $documentation", 1, StringUtil.getOccurrenceCount(documentation, "helper(integer) :: integer"))
-    }
 
     private fun assertSpecOnce(bar: String) {
         myFixture.addFileToProject("foo.ex", "defmodule Foo do\n  @doc \"Gs.\"\n  @spec g(integer) :: integer\n  def g(x), do: x\nend\n")

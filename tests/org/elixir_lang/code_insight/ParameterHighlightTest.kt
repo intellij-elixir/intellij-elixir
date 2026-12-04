@@ -62,9 +62,34 @@ class ParameterHighlightTest : PlatformTestCase() {
     fun testATrailingKeywordListIsTheParameterItReaches() =
         assertHighlighted("b", definer("f(y, b: z<caret>)"), index = 1)
 
-    /** How many arguments a splice gives is unknown, so no argument's parameter is known. */
+    /**
+     * How many arguments a splice gives is unknown, so no argument's parameter is known. A splice is written in a quote,
+     * here one a module uses, which brings in `f`.
+     */
     fun testNoParameterIsHighlightedAfterASplice() =
-        assertHighlighted("", definer("quote do\n      f(unquote_splicing(xs), y<caret>)\n    end"), index = 1)
+        assertHighlighted(
+            "",
+            """
+            defmodule Definer do
+              def f(a, b), do: {a, b}
+
+              defmacro __using__(_) do
+                xs = [1]
+
+                quote do
+                  import Definer
+
+                  def calls(y), do: f(unquote_splicing(xs), y<caret>)
+                end
+              end
+            end
+
+            defmodule User do
+              use Definer
+            end
+            """.trimIndent(),
+            index = 1
+        )
 
     fun testAnArgumentPastTheLastParameterDisablesTheSignature() =
         assertDisabled(true, definer("f(x, y, z<caret>)"), index = 2)
