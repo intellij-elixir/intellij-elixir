@@ -1,5 +1,6 @@
 package org.elixir_lang.code
 
+import com.intellij.util.io.IOUtil
 import org.elixir_lang.annotator.unicode_security.IdentifierTable
 import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck
 import org.elixir_lang.language_level.ElixirLanguageFeature
@@ -83,7 +84,7 @@ object InspectAtom {
      */
     fun literal(atom: String, level: ElixirLanguageLevel): String? {
         val changed = when {
-            atom.any { it.code > 127 } -> ElixirLanguageFeature.UNICODE_17_ATOMS_INSPECTED
+            !IOUtil.isAscii(atom) -> ElixirLanguageFeature.UNICODE_17_ATOMS_INSPECTED
             atom in DEPRECATED_OPERATORS -> ElixirLanguageFeature.DEPRECATED_OPERATORS_INSPECTED_QUOTED
             else -> null
         }

@@ -13,6 +13,7 @@ import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.io.IOUtil
 import org.elixir_lang.ElixirLexer
 import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck.Problem
 import org.elixir_lang.code.InspectAtom
@@ -289,7 +290,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
             TextRange(offset, offset + 1),
             "invalid sigil delimiter: \"$character\" " +
                 "(column ${column(name.containingFile.viewProvider.contents, offset)}, " +
-                "code point U+${"%04X".format(character.code)}). " +
+                "code point U+${codePointHexadecimal(character.code)}). " +
                 "The available delimiters are: //, ||, \"\", '', (), [], {}, <>"
         )
     }
@@ -520,7 +521,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
     ): Problem? {
         val line = identifier.line ?: return null
         val body = line.lineBody?.text ?: return null
-        if (body.all { it.code < 128 }) return null
+        if (IOUtil.isAscii(body)) return null
 
         val level = languageLevel()
         if (!GRAPHEME_CLUSTER_CRASH_IN_QUOTED_CALL_NAME.isSufficient(level)) return null
@@ -629,7 +630,7 @@ private fun erlangBinary(bytes: ByteArray): String {
         text.all { it in ERLANG_STRING_ESCAPES || it.code in 32..126 || it.code in 160..255 } -> {
             val escaped = buildString { text.forEach { append(ERLANG_STRING_ESCAPES[it] ?: it) } }
 
-            if (utf8Text != null && text.any { it.code > 127 }) "<<\"$escaped\"/utf8>>" else "<<\"$escaped\">>"
+            if (utf8Text != null && !IOUtil.isAscii(text)) "<<\"$escaped\"/utf8>>" else "<<\"$escaped\">>"
         }
         else -> "<<${bytes.joinToString(",") { (it.toInt() and 0xFF).toString() }}>>"
     }
