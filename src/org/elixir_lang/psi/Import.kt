@@ -671,9 +671,7 @@ object Import {
             Delegation.`is`(child) ->
                 Delegation.declaration(child, resolveState)?.let { declaration ->
                     importedCapabilities(declaration)?.let { capabilities ->
-                        declaration.arity.arityInterval()?.let {
-                            Export(NameArityInterval(declaration.name, it), capabilities.compileTime)
-                        }
+                        declaration.nameArityInterval()?.let { Export(it, capabilities.compileTime) }
                     }
                 }
             else -> null

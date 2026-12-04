@@ -273,9 +273,7 @@ object CallDefinitionClause {
     @RequiresReadLock
     @JvmStatic
     fun nameArityInterval(call: Call, state: ResolveState): NameArityInterval? =
-            Declarations.first(Form.CLAUSE, call, state)?.let { declaration ->
-                declaration.arity.arityInterval()?.let { NameArityInterval(declaration.name, it) }
-            }
+            Declarations.first(Form.CLAUSE, call, state)?.nameArityInterval()
 
     /** The name and arity range as written, an `unquote(name)` name included. */
     @RequiresReadLock

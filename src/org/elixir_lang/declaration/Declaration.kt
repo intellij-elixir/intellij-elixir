@@ -3,6 +3,7 @@ package org.elixir_lang.declaration
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.NameArity
+import org.elixir_lang.NameArityInterval
 import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.call.Visibility
 import org.elixir_lang.psi.arityInterval
@@ -15,6 +16,9 @@ data class Declaration(
     val declared: Declared
 ) {
     val visibility: Visibility get() = capabilities.visibility
+
+    /** [name] at the arities this declaration takes; null where they are not known. */
+    fun nameArityInterval(): NameArityInterval? = arity.arityInterval()?.let { NameArityInterval(name, it) }
 
     /**
      * Whether this declaration and [name]`/`[arity] can be one function: the same name at an arity both take.
