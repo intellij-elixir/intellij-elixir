@@ -1,0 +1,180 @@
+package org.elixir_lang.mix.project.found
+
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.VfsTestUtil
+import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project._import.mixExs as mixExsOf
+
+/** Writes in [folder] a `mix.exs` whose `project/0` returns [body]. */
+private fun writeMixExs(folder: VirtualFile, body: String): VirtualFile =
+    VfsTestUtil.createFile(folder, MIX_EXS, "defmodule Project.MixProject do\n  use Mix.Project\n\n  def project, do: $body\nend\n")
+
+/** The `project/0` of an umbrella whose apps are under `apps`, as `mix new --umbrella` writes it. */
+private const val UMBRELLA = "[apps_path: \"apps\"]"
+
+/** The folder [path] under [umbrella]'s, as the app [name], holding a `mix.exs` when [mixExs]. */
+private fun stageApp(umbrella: VirtualFile, name: String, path: String = "apps/$name", mixExs: Boolean = true): VirtualFile =
+    VfsTestUtil.createDir(umbrella, path).also { if (mixExs) mixExsOf(it, name) }
+
+/** [folder] as the umbrella [root]'s, as `mix new --umbrella` writes it, with each of [apps] under its `apps`. */
+internal fun stageUmbrella(folder: VirtualFile, root: Module, apps: List<Module>) {
+    writeMixExs(folder, UMBRELLA)
+    PsiTestUtil.addContentRoot(root, folder)
+    for (app in apps) PsiTestUtil.addContentRoot(app, stageApp(folder, app.name))
+}
+
+/** An umbrella's apps as Mix finds them: the folders under its `apps_path:`, or those `apps:` names, holding a `mix.exs`. */
+class UmbrellasTest : HeavyTestCase() {
+    private lateinit var workspace: VirtualFile
+    private lateinit var hubFolder: VirtualFile
+    private lateinit var hub: Module
+
+    override fun setUp() {
+        super.setUp()
+        workspace = tempDir.createVirtualDir()
+        hubFolder = VfsTestUtil.createDir(workspace, "hub")
+        hub = moduleAt("hub", hubFolder)
+    }
+
+    private fun umbrella(body: String = UMBRELLA) = writeMixExs(hubFolder, body)
+
+    /** A module [name] whose folder is [folder]. */
+    private fun moduleAt(name: String, folder: VirtualFile): Module = elixirModule(name).also { PsiTestUtil.addContentRoot(it, folder) }
+
+    /** A module [name] whose folder is [path] under [parent], the umbrella's by default, holding a `mix.exs` when [mixExs]. */
+    private fun app(name: String, path: String = "apps/$name", mixExs: Boolean = true, parent: VirtualFile = hubFolder): Module =
+        moduleAt(name, stageApp(parent, name, path, mixExs))
+
+    /** A second umbrella, `other`, beside the hub, whose `project/0` returns [body]. */
+    private fun otherUmbrella(body: String): Module =
+        moduleAt("other", VfsTestUtil.createDir(workspace, "other").also { writeMixExs(it, body) })
+
+    private val modules: List<Module> get() = ModuleManager.getInstance(project).modules.toList()
+
+    private fun appsOfHub(): List<Module> = ReadAction.computeBlocking<List<Module>, Throwable> { Umbrellas.appsOf(hub, modules) }
+
+    private fun roots(): Map<Module, Module> = ReadAction.computeBlocking<Map<Module, Module>, Throwable> { Umbrellas.rootsOf(modules) }
+
+    /** The umbrella whose `project/0` returns [body] has no apps, `alpha` at [path] under it included. */
+    private fun assertGroupsNothing(body: String, path: String = "apps/alpha") {
+        umbrella(body)
+        app("alpha", path)
+
+        assertEmpty(appsOfHub())
+        assertEmpty(roots().keys)
+    }
+
+    fun testAppsAreFoldersWithMixExs() {
+        umbrella()
+        val alpha = app("alpha")
+        val beta = app("beta")
+
+        assertEquals(listOf(alpha, beta), appsOfHub())
+        assertEquals(mapOf(alpha to hub, beta to hub), roots())
+    }
+
+    /** Mix warns of a folder whose `mix.exs` is missing or no file, and leaves it out. */
+    fun testFolderWithoutMixExsIsNoApp() {
+        umbrella()
+        val alpha = app("alpha")
+        app("beta", mixExs = false)
+        app("gamma", mixExs = false)
+        VfsTestUtil.createDir(hubFolder, "apps/gamma/$MIX_EXS")
+
+        assertEquals(listOf(alpha), appsOfHub())
+        assertEquals(mapOf(alpha to hub), roots())
+    }
+
+    fun testStrayFileIsNoApp() {
+        umbrella()
+        val alpha = app("alpha")
+        moduleAt("stray", VfsTestUtil.createFile(hubFolder, "apps/stray", ""))
+
+        assertEquals(listOf(alpha), appsOfHub())
+        assertEquals(mapOf(alpha to hub), roots())
+    }
+
+    /** Mix joins `apps_path:` to the umbrella's folder as written, so its apps may sit beside it. */
+    fun testAppsBesideTheUmbrella() {
+        umbrella("[apps_path: \"../apps\"]")
+        val alpha = app("alpha", parent = workspace)
+
+        assertEquals(listOf(alpha), appsOfHub())
+        assertEquals(mapOf(alpha to hub), roots())
+    }
+
+    /** Mix lists every folder under `apps_path:` for `apps: nil`, as for no `apps:`. */
+    fun testAppsNilListsEveryApp() {
+        umbrella("[apps_path: \"apps\", apps: nil]")
+        val alpha = app("alpha")
+
+        assertEquals(listOf(alpha), appsOfHub())
+    }
+
+    fun testAppsKeyLimitsTheApps() {
+        umbrella("[apps_path: \"apps\", apps: [:alpha]]")
+        val alpha = app("alpha")
+        app("beta")
+
+        assertEquals(listOf(alpha), appsOfHub())
+        assertEquals(mapOf(alpha to hub), roots())
+    }
+
+    /** `apps:` that isn't a list of atoms makes Mix raise, so the umbrella's apps aren't known. */
+    fun testAppsNotAListGroupsNothing() = assertGroupsNothing("[apps_path: \"apps\", apps: :alpha]")
+
+    fun testOtherAppsPath() {
+        umbrella("[apps_path: \"components\"]")
+        val alpha = app("alpha", "components/alpha")
+        app("beta")
+
+        assertEquals(listOf(alpha), appsOfHub())
+        assertEquals(mapOf(alpha to hub), roots())
+    }
+
+    /** Each app goes to its umbrella, and an app two umbrellas list to the first of them in module order. */
+    fun testRootsOfMapsEachAppToItsFirstUmbrella() {
+        umbrella("[apps_path: \"../apps\"]")
+        val alpha = app("alpha", parent = workspace)
+        otherUmbrella("[apps_path: \"../apps\"]")
+        val beta = app("beta", parent = workspace)
+
+        assertEquals(mapOf(alpha to hub, beta to hub), roots())
+    }
+
+    /** An app that is itself an umbrella, as Mix loads one, is the outermost umbrella's, and so are its own apps. */
+    fun testNestedUmbrellasAppsAreTheOutermosts() {
+        umbrella()
+        val innerFolder = stageApp(hubFolder, "inner", mixExs = false)
+        writeMixExs(innerFolder, "[app: :inner, apps_path: \"apps\"]")
+        val inner = moduleAt("inner", innerFolder)
+        val leaf = app("leaf", parent = innerFolder)
+
+        assertEquals(mapOf(inner to hub, leaf to hub), roots())
+    }
+
+    /** Two umbrellas each listing the other leave neither outermost, so neither is grouped. */
+    fun testUmbrellasListingEachOtherGroupNothing() {
+        umbrella("[apps_path: \"..\"]")
+        otherUmbrella("[apps_path: \"..\"]")
+
+        assertEmpty(roots().keys)
+    }
+
+    /** Mix reads an absolute `apps_path:` as written, which names no folder under the umbrella's. */
+    fun testAbsoluteAppsPathGroupsNothing() = assertGroupsNothing("[apps_path: \"/apps\"]")
+
+    fun testMissingAppsFolderHasNoApps() = assertGroupsNothing(UMBRELLA, "lib/alpha")
+
+    fun testUnknownAppsPathGroupsNothing() = assertGroupsNothing("[apps_path: Path.join(\"a\", \"b\")]")
+
+    /** Mix counts `apps_path: false` an umbrella with no apps. */
+    fun testAppsPathFalseGroupsNothing() = assertGroupsNothing("[apps_path: false]")
+
+    fun testNotUmbrella() = assertGroupsNothing("[app: :hub]")
+}
