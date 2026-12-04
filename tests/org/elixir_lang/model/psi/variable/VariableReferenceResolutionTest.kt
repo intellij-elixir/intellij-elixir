@@ -202,10 +202,7 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
         myFixture.configureByText("m.ex", text)
         val first = text.indexOf("(x") + 1
 
-        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
-        val offsets = reference.multiResolve(false).filter { it.isValidResult }.map { it.element?.textOffset }
-
-        assertEquals(listOf(first), offsets)
+        assertEquals(listOf(first), resolvedOffsets(myFixture.caretOffset))
     }
 
     /** A pipe's left operand is the first argument of the call it pipes into, so a read in that call doesn't see it. */
