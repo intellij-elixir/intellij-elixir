@@ -24,6 +24,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.common.runAll
 import com.intellij.util.containers.MultiMap
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project._import.assertPhoenixIsALibraryOf
 import org.elixir_lang.mix.project._import.mixAppUsingPhoenix
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
@@ -164,7 +165,7 @@ class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
 
     /** The sources made a Mix app declaring `phoenix`, which they have fetched and built; their folder. */
     private fun sourcesUsingPhoenix(): VirtualFile =
-        LocalFileSystem.getInstance().refreshAndFindFileByIoFile(sources)!!.also { mixAppUsingPhoenix(project, it, "hello") }
+        writtenFolder(sources).also { mixAppUsingPhoenix(project, it, "hello") }
 
     /** The modules of [model], as Project Structure's modules configurator hands them to an import with that model. */
     private fun modulesOf(model: ModifiableModuleModel): ModulesProvider = object : ModulesProvider {
