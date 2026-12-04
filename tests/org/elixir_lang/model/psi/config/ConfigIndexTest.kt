@@ -95,6 +95,19 @@ class ConfigIndexTest : PlatformTestCase() {
             "AnyApp Unread Unknown `for {app, env} <- [dep: [key: :other]], do: {app, env}`"
         )
 
+    /** `after` leaves a `try`'s value alone. */
+    fun testAReturnedTryWhoseListIsInItsAfterIsRead() = assertEntries("try do\n  :ok\nafter\n  [other: [a: 1]]\nend\n")
+
+    /** `try`'s `else` clauses match its body's value, so the body's list is never returned. */
+    fun testAReturnedTryWhoseElseReplacesItsListIsRead() =
+        assertEntries("try do\n  [other: [a: 1]]\nelse\n  _ -> :ok\nend\n")
+
+    fun testAReturnedWithWhoseBodyAndElseGiveNoListIsRead() =
+        assertEntries("with {:ok, _} <- System.fetch_env(\"X\") do\n  :ok\nelse\n  _ -> :error\nend\n")
+
+    /** An empty body gives `nil`, as a missing `else` does. */
+    fun testAReturnedIfWithAnEmptyBodyIsRead() = assertEntries("if System.get_env(\"X\") do\nend\n")
+
     fun testAReturnedWithWhoseClauseMayNotMatchIsUnreadForAnyApp() =
         assertEntries(
             "with :ok <- [dep: [key: :other]], do: :ok\n",
@@ -135,6 +148,10 @@ class ConfigIndexTest : PlatformTestCase() {
     fun testAReturnedListAfterAPipedConfigCallIsRead() =
         assertConfig(":my_app |> config(retries: 3)\n[other: [a: 1]]", "App(my_app) Set Atom(retries) `retries`")
 
+    /** A parenthesis's statements run in order, as a block's do. */
+    fun testAReturnedParenthesisWhoseListFollowsAConfigCallIsRead() =
+        assertConfig("(config :my_app, retries: 3; [other: [a: 1]])", "App(my_app) Set Atom(retries) `retries`")
+
     fun testAReturnedConditionalWithAConfigCallInOneBranchAndAListInTheOtherIsUnreadForAnyApp() {
         assertConfig(
             "c = System.get_env(\"C\") == \"1\"\nif c, do: config(:my_app, retries: 3), else: [other: [a: 1]]",
@@ -159,6 +176,17 @@ class ConfigIndexTest : PlatformTestCase() {
             "App(my_app) Set Atom(retries) `retries`",
             "App(my_app) Set Atom(retries) `retries`"
         )
+
+    /** `Kernel.if` is the `if` macro, named through its module. */
+    fun testAReturnedKernelQualifiedIfWhoseBranchesEachRunAConfigCallIsRead() =
+        assertConfig(
+            "Kernel.if config_env() == :prod do\n  config :my_app, retries: 9\n  [other: [a: 1]]\nelse\n  config :my_app, retries: 1\nend",
+            "App(my_app) Set Atom(retries) `retries`",
+            "App(my_app) Set Atom(retries) `retries`"
+        )
+
+    /** `Kernel.defmodule` gives a `{:module, ...}` tuple, as `defmodule` does. */
+    fun testAReturnedKernelQualifiedDefmoduleIsRead() = assertEntries("Kernel.defmodule M do\nend\n")
 
     fun testAReturnedVariableNamedConfigIsUnreadForAnyApp() =
         assertEntries("config = [my_app: [retries: 3]]\nconfig\n", "AnyApp Unread Unknown `config`")
@@ -192,7 +220,18 @@ class ConfigIndexTest : PlatformTestCase() {
             "App(my_app) Unread Unknown `my_app`",
             "App(my_app) Unread Unknown `:application.set_env(:my_app, :k, 1)`",
             "App(my_app) Unread Unknown `:application.unset_env(:my_app, :k)`",
-            "AnyApp Unread Unknown `[{:my_app, [k: 1]}]`"
+            "App(my_app) Unread Unknown `:my_app`"
+        )
+
+    /** `:application.set_env/1,2` and `Application.put_all_env/1,2` take a list of `{app, env}` tuples. */
+    fun testAnEnvWriteOfTuplesIsUnreadForEachApp() =
+        assertConfig(
+            ":application.set_env([{:my_app, [k: 1]}], [persistent: true])\n" +
+                "Application.put_all_env([{:other, [a: 1]}])\n" +
+                ":application.set_env([{app, [k: 1]}])",
+            "App(my_app) Unread Unknown `:my_app`",
+            "App(other) Unread Unknown `:other`",
+            "AnyApp Unread Unknown `[{app, [k: 1]}]`"
         )
 
     fun testAnEnvWriteThroughAnAliasOrAnImportIsUnreadForItsApp() =
@@ -239,15 +278,23 @@ class ConfigIndexTest : PlatformTestCase() {
 
     fun testConfig2OptionsWithAnEntryNotAnAtomKeyAreUnreadBesideTheKeysTheySet() =
         assertConfig(
-            "key = \"greeting\"\nconfig :my_app, [{:retries, 1}, timeout: 2]\nconfig :my_app, [1, size: 5]\n" +
-                "config :my_app, \"#{key}\": 3, other: 4",
-            "App(my_app) Set Atom(timeout) `timeout`",
-            "App(my_app) Unread Unknown `[{:retries, 1}, timeout: 2]`",
+            "key = \"greeting\"\nconfig :my_app, [1, size: 5]\nconfig :my_app, \"#{key}\": 3, other: 4",
             "App(my_app) Set Atom(size) `size`",
             "App(my_app) Unread Unknown `[1, size: 5]`",
             "App(my_app) Set Atom(other) `other`",
             "App(my_app) Unread Unknown `\"#{key}\": 3, other: 4`"
         )
+
+    /** `Config.config/2` takes any keyword list, so a `{key, value}` tuple is an option, set at its key. */
+    fun testConfig2OptionsWrittenAsTuplesAreSet() =
+        assertConfig(
+            "config :my_app, [{:retries, 1}, timeout: 2]",
+            "App(my_app) Set Atom(retries) `:retries`",
+            "App(my_app) Set Atom(timeout) `timeout`"
+        )
+
+    fun testParenthesizedConfig2OptionsAreSet() =
+        assertConfig("config :my_app, ([retries: 1])", "App(my_app) Set Atom(retries) `retries`")
 
     fun testAppNotWrittenAsALiteralIsUnreadForAnyApp() =
         assertConfig(

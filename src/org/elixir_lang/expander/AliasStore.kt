@@ -20,9 +20,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.TAP_AND_THEN_MACROS
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
-import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirStabBody
-import org.elixir_lang.psi.ElixirStabOperation
 import org.elixir_lang.psi.Module as DefModule
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
@@ -35,8 +33,8 @@ import org.elixir_lang.psi.call.name.Function.USE
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.call.keywordArgument
+import org.elixir_lang.psi.impl.declarations.UseScopeImpl.runsInOwnScope
 import org.elixir_lang.psi.impl.siblingExpressions
-import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.qualification.Unqualified
 import java.util.concurrent.ConcurrentHashMap
 
@@ -214,11 +212,11 @@ private val CALLS_A_FUNCTION =
 private fun code(call: Call): List<PsiElement> = call.doBlock?.let { listOf(it) } ?: call.blockKeywordPairs()
 
 /**
- * The outermost calls under [element] that Elixir expands where [element] is written: none in [code], nor in a clause,
- * an `fn` or a capture, which each run in a scope of their own.
+ * The outermost calls under [element] that Elixir expands where [element] is written: none in [code], nor in an
+ * element that [runsInOwnScope].
  */
 private fun exposedCalls(element: PsiElement, code: List<PsiElement>): Sequence<Call> =
-    if (element is NonNumeric) {
+    if (runsInOwnScope(element)) {
         emptySequence()
     } else {
         element.children.asSequence().flatMap { exposed(it, code) }
@@ -226,7 +224,7 @@ private fun exposedCalls(element: PsiElement, code: List<PsiElement>): Sequence<
 
 private fun exposed(element: PsiElement, code: List<PsiElement>): Sequence<Call> =
     when (element) {
-        in code, is ElixirAnonymousFunction, is ElixirStabOperation -> emptySequence()
+        in code -> emptySequence()
         is Call -> sequenceOf(element)
         else -> exposedCalls(element, code)
     }

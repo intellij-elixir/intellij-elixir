@@ -308,7 +308,7 @@ class DepsTest : PlatformTestCase() {
     }
 
     fun testADepsHelperWithAnEmptyListDeclaresNone() {
-        assertDeclared(emptySet(), "def project, do: [deps: deps()]\n\ndefp deps, do: []")
+        assertDeclared(emptySet(), projectWith("deps()", "defp deps, do: []"))
     }
 
     /** `{:config_path, "settings/main.exs"}` is a pair `Keyword.get/2` reads, and the list names no `deps:`. */
@@ -321,15 +321,15 @@ class DepsTest : PlatformTestCase() {
     }
 
     fun testAnElementThatIsACallIsUnread() {
-        assertUnread("def project, do: [deps: deps()]\n\ndefp deps, do: [{:foo, \"~> 1.0\"}, ecto_dep()]")
+        assertUnread(projectWith("deps()", "defp deps, do: [{:foo, \"~> 1.0\"}, ecto_dep()]"))
     }
 
     fun testATupleWhoseFirstElementIsNotAnAtomIsUnread() {
-        assertUnread("def project, do: [deps: deps()]\n\ndefp deps, do: [{name(), \"~> 1.0\"}]")
+        assertUnread(projectWith("deps()", "defp deps, do: [{name(), \"~> 1.0\"}]"))
     }
 
     fun testDepsJoinedByAnOperatorAreUnread() {
-        assertUnread("def project, do: [deps: deps() ++ extra()]\n\ndefp deps, do: [{:foo, \"~> 1.0\"}]")
+        assertUnread(projectWith("deps() ++ extra()", "defp deps, do: [{:foo, \"~> 1.0\"}]"))
     }
 
     fun testAnInlineDepsListIsUnread() {
@@ -367,73 +367,60 @@ class DepsTest : PlatformTestCase() {
     }
 
     /** A bare `deps` is the variable `project/0` bound earlier, not a call of `deps/0`, and its value is never read. */
-    fun testABareDepsNameBoundByAMatchIsUnread() = assertUnread(bound("deps = [{:foo, \"~> 1.0\"}]"))
+    fun testABareDepsNameBoundByAMatchIsUnread() = assertUnreadAndNoneGathered(bound("deps = [{:foo, \"~> 1.0\"}]"))
 
-    fun testABareDepsNameBoundInATuplePatternIsUnread() = assertUnread(bound("{deps, _} = {[{:foo, \"~> 1.0\"}], 1}"))
+    fun testABareDepsNameBoundInATuplePatternIsUnread() =
+        assertUnreadAndNoneGathered(bound("{deps, _} = {[{:foo, \"~> 1.0\"}], 1}"))
 
-    fun testABareDepsNameBoundInAChainOfMatchesIsUnread() = assertUnread(bound("_ = other = deps = [{:foo, \"~> 1.0\"}]"))
+    fun testABareDepsNameBoundInAChainOfMatchesIsUnread() =
+        assertUnreadAndNoneGathered(bound("_ = other = deps = [{:foo, \"~> 1.0\"}]"))
 
-    fun testTheWatcherGathersNothingForABareDepsNameBoundByAMatch() =
-        assertEmpty(gatheredApps(bound("deps = [{:foo, \"~> 1.0\"}]")))
+    fun testABareDepsNameThatProjectDoesNotBindIsItsDepsFunction() =
+        assertDeclaredAndGathered(setOf("ghost"), bound("other = 1"))
 
-    fun testTheWatcherGathersNothingForABareDepsNameBoundInATuplePattern() =
-        assertEmpty(gatheredApps(bound("{deps, _} = {[{:foo, \"~> 1.0\"}], 1}")))
-
-    fun testTheWatcherGathersNothingForABareDepsNameBoundInAChainOfMatches() =
-        assertEmpty(gatheredApps(bound("_ = other = deps = [{:foo, \"~> 1.0\"}]")))
-
-    fun testABareDepsNameThatProjectDoesNotBindIsItsDepsFunction() {
-        val body = "def project do\n  other = 1\n  [deps: deps]\nend\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]"
-
-        assertEquals(ProjectKeywords.Reading.Written(setOf("ghost")), declared(body))
-        assertEquals(setOf("ghost"), gatheredApps(body))
-    }
-
-    fun testADepsCallWithParenthesesIsItsDepsFunctionWhateverProjectBinds() {
-        val body = "def project do\n  deps = [{:foo, \"~> 1.0\"}]\n  [deps: deps()]\nend\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]"
-
-        assertEquals(ProjectKeywords.Reading.Written(setOf("ghost")), declared(body))
-        assertEquals(setOf("ghost"), gatheredApps(body))
-    }
+    fun testADepsCallWithParenthesesIsItsDepsFunctionWhateverProjectBinds() =
+        assertDeclaredAndGathered(setOf("ghost"), besideGhost("def project do\n  deps = [{:foo, \"~> 1.0\"}]\n  [deps: deps()]\nend"))
 
     /** A match binds only in the clause it is in: not inside an `fn`, another body, or a `with` clause. */
     fun testABareDepsNameAssignedInsideAnFnIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), bound("fun = fn -> deps = [{:foo, \"~> 1.0\"}] end"))
+        assertDeclaredAndGathered(setOf("ghost"), bound("fun = fn -> deps = [{:foo, \"~> 1.0\"}] end"))
 
     fun testABareDepsNameAssignedInACaseArmIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), bound("case 1 do\n  1 -> deps = [{:foo, \"~> 1.0\"}]\nend"))
+        assertDeclaredAndGathered(setOf("ghost"), bound("case 1 do\n  1 -> deps = [{:foo, \"~> 1.0\"}]\nend"))
 
     fun testABareDepsNameAssignedInAKeywordBodyIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), bound("if true, do: (deps = [{:foo, \"~> 1.0\"}])"))
+        assertDeclaredAndGathered(setOf("ghost"), bound("if true, do: (deps = [{:foo, \"~> 1.0\"}])"))
 
     fun testABareDepsNameAssignedInAWithClauseIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), bound("with {:ok, one} <- fetch(), deps = [one] do\n  :ok\nend"))
+        assertDeclaredAndGathered(setOf("ghost"), bound("with {:ok, one} <- fetch(), deps = [one] do\n  :ok\nend"))
 
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInsideAnFn() =
-        assertEquals(setOf("ghost"), gatheredApps(bound("fun = fn -> deps = [{:foo, \"~> 1.0\"}] end")))
+    /** A `with` clause's `<-` binds its pattern in the `with`'s body, as a match does. */
+    fun testABareDepsNameAWithGeneratorBindsIsUnread() =
+        assertUnreadAndNoneGathered(besideGhost("def project do\n  with {:ok, deps} <- fetch() do\n    [deps: deps]\n  end\nend"))
 
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInACaseArm() =
-        assertEquals(setOf("ghost"), gatheredApps(bound("case 1 do\n  1 -> deps = [{:foo, \"~> 1.0\"}]\nend")))
+    fun testABareDepsNameAWithGeneratorBindsOnlyInsideItsWithIsItsDepsFunction() =
+        assertDeclaredAndGathered(setOf("ghost"), bound("with {:ok, deps} <- fetch() do\n  :ok\nend"))
 
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInAKeywordBody() =
-        assertEquals(setOf("ghost"), gatheredApps(bound("if true, do: (deps = [{:foo, \"~> 1.0\"}])")))
+    /** A `with`'s `else` runs where one of its clauses failed to match, so none of them binds there. */
+    fun testABareDepsNameInTheElseOfAWithWhoseGeneratorBindsItIsItsDepsFunction() =
+        assertDeclaredAndGathered(
+            setOf("ghost"),
+            besideGhost("def project do\n  with {:ok, deps} <- fetch() do\n    [deps: deps()]\n  else\n    _ -> [deps: deps]\n  end\nend"),
+        )
 
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInAWithClause() =
-        assertEquals(setOf("ghost"), gatheredApps(bound("with {:ok, one} <- fetch(), deps = [one] do\n  :ok\nend")))
+    fun testABareDepsNameInTheElseKeywordOfAWithWhoseMatchBindsItIsItsDepsFunction() =
+        assertDeclaredAndGathered(
+            setOf("ghost"),
+            besideGhost("def project do\n  with {:ok, deps} = fetch(), do: [deps: deps()], else: (_ -> [deps: deps])\nend"),
+        )
 
     /** An `else:` with no `do:` beside it is an option of the call, not a body, so its match binds in the clause. */
     fun testABareDepsNameAssignedInAnElseOptionWithoutDoIsUnread() =
-        assertUnread(bound("foo(else: deps = [{:foo, \"~> 1.0\"}])"))
-
-    fun testTheWatcherGathersNothingForABareDepsNameAssignedInAnElseOptionWithoutDo() =
-        assertEmpty(gatheredApps(bound("foo(else: deps = [{:foo, \"~> 1.0\"}])")))
+        assertUnreadAndNoneGathered(bound("foo(else: deps = [{:foo, \"~> 1.0\"}])"))
 
     /** A `do:` in a list written as a value is no body, so its match binds in the clause. */
     fun testABareDepsNameAssignedInADoKeywordOfAListValueIsUnread() =
-        assertUnread(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]"))
-
-    fun testTheWatcherGathersNothingForABareDepsNameAssignedInADoKeywordOfAListValue() =
-        assertEmpty(gatheredApps(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]")))
+        assertUnreadAndNoneGathered(bound("_ = [do: deps = [{:foo, \"~> 1.0\"}]]"))
 
     /** A function is given its `do:` as a value, so its match binds in the clause. */
     fun testABareDepsNameAssignedInAFunctionsDoKeywordIsUnread() =
@@ -445,12 +432,9 @@ class DepsTest : PlatformTestCase() {
 
     /** A local macro may discard the code it is given, so a match in it doesn't bind in the clause. */
     fun testABareDepsNameAssignedInALocalMacrosDoBlockIsItsDepsFunction() =
-        assertDeclared(setOf("ghost"), "defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
-
-    fun testTheWatcherGathersTheDepsFunctionForABareDepsNameAssignedInALocalMacrosDoBlock() =
-        assertEquals(
+        assertDeclaredAndGathered(
             setOf("ghost"),
-            gatheredApps("defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"))
+            "defmacrop ignore(do: _block), do: nil\n\n" + bound("ignore do\n  deps = [{:foo, \"~> 1.0\"}]\nend"),
         )
 
     /** A `do:` in brackets as a macro's last argument is its body, as one written bare is. */
@@ -459,20 +443,15 @@ class DepsTest : PlatformTestCase() {
 
     /** A match in the arguments of a call that opens a body binds in the clause. */
     fun testABareDepsNameAssignedInACaseSubjectIsUnread() =
-        assertUnread(bound("case deps = [{:foo, \"~> 1.0\"}] do\n  _ -> :ok\nend"))
-
-    fun testTheWatcherGathersNothingForABareDepsNameAssignedInACaseSubject() =
-        assertEmpty(gatheredApps(bound("case deps = [{:foo, \"~> 1.0\"}] do\n  _ -> :ok\nend")))
+        assertUnreadAndNoneGathered(bound("case deps = [{:foo, \"~> 1.0\"}] do\n  _ -> :ok\nend"))
 
     /** A clause's head binds its names in its body, so a bare `deps` an `else` or `rescue` clause binds is that variable. */
-    fun testABareDepsNameAnElseClauseBindsIsUnread() = assertUnread(handlerBound("else", "deps"))
+    fun testABareDepsNameAnElseClauseBindsIsUnread() = assertUnreadAndNoneGathered(handlerBound("else", "deps"))
 
     fun testABareDepsNameARescueClauseBindsIsUnread() = assertUnread(handlerBound("rescue", "deps"))
 
     fun testABareDepsNameARescueKeywordClauseBindsIsUnread() =
-        assertUnread("def project, do: [deps: []], rescue: ({deps, _} -> [deps: deps])\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]")
-
-    fun testTheWatcherGathersNothingForABareDepsNameAnElseClauseBinds() = assertEmpty(gatheredApps(handlerBound("else", "deps")))
+        assertUnread(besideGhost("def project, do: [deps: []], rescue: ({deps, _} -> [deps: deps])"))
 
     fun testABareDepsNameAnElseClauseDoesNotBindIsItsDepsFunction() = assertDeclared(setOf("ghost"), handlerBound("else", "other"))
 
@@ -509,7 +488,7 @@ class DepsTest : PlatformTestCase() {
         assertClauses(setOf("a", "b"), "deps()", "defp deps do\n  [{:a, \"~> 1.0\"}]\nrescue\n  _ -> [{:b, \"~> 1.0\"}]\nend")
 
     fun testADepsFunctionWithACatchThatReturnsNoListIsUnreadAndGathersItsBody() {
-        val body = "def project, do: [deps: deps()]\n\ndefp deps do\n  [{:a, \"~> 1.0\"}]\ncatch\n  _ -> foo()\nend"
+        val body = projectWith("deps()", "defp deps do\n  [{:a, \"~> 1.0\"}]\ncatch\n  _ -> foo()\nend")
 
         assertUnread(body)
         assertEquals(setOf("a"), gatheredApps(body))
@@ -540,11 +519,7 @@ class DepsTest : PlatformTestCase() {
     }
 
     /** Elixir reads `(:a)` as `:a`. */
-    fun testAParenthesizedNameIsDeclared() =
-        assertDeclared(setOf("a"), "def project, do: [deps: deps()]\n\ndefp deps, do: [{(:a), \"~> 1.0\"}]")
-
-    fun testTheWatcherGathersADepWithAParenthesizedName() =
-        assertEquals(setOf("a"), gatheredApps("def project, do: [deps: deps()]\n\ndefp deps, do: [{(:a), \"~> 1.0\"}]"))
+    fun testAParenthesizedNameIsDeclaredAndGathered() = assertClauses(setOf("a"), "deps()", "defp deps, do: [{(:a), \"~> 1.0\"}]")
 
     // `deps: deps(env)` calls the first clause whose head matches the argument.
 
@@ -579,12 +554,8 @@ class DepsTest : PlatformTestCase() {
         )
 
     /** No clause matches, so Mix raises, and the index can't read the dependencies. */
-    fun testALiteralArgumentNoClauseMatchesTakesNone() {
-        val body = "def project, do: [deps: deps(:test)]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]"
-
-        assertUnread(body)
-        assertEmpty(gatheredApps(body))
-    }
+    fun testALiteralArgumentNoClauseMatchesTakesNone() =
+        assertUnreadAndNoneGathered(projectWith("deps(:test)", "defp deps(:prod), do: [{:p, \"~> 1.0\"}]"))
 
     fun testAnArgumentThatIsNotALiteralTakesEveryClause() =
         assertClauses(setOf("p", "o"), "deps(Mix.env())", "defp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]")
@@ -607,12 +578,8 @@ class DepsTest : PlatformTestCase() {
         assertClauses(setOf("a"), "deps(:prod)", "defp deps(__env__), do: [{:a, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:b, \"~> 1.0\"}]")
 
     /** `Other.deps()` is another module's function, so this module's `deps/0` is not what it returns. */
-    fun testARemoteDepsCallReadsNoLocalDefinition() {
-        val body = "def project, do: [deps: Other.deps()]\n\ndefp deps, do: [{:a, \"~> 1.0\"}]"
-
-        assertUnread(body)
-        assertEmpty(gatheredApps(body))
-    }
+    fun testARemoteDepsCallReadsNoLocalDefinition() =
+        assertUnreadAndNoneGathered(projectWith("Other.deps()", "defp deps, do: [{:a, \"~> 1.0\"}]"))
 
     /** `__MODULE__` is replaced by the module's name, so it is no variable, and its value isn't read here. */
     fun testAModulePatternIsTakenAndTheSearchGoesOn() =
@@ -620,43 +587,248 @@ class DepsTest : PlatformTestCase() {
 
     /** An `after` block runs for its effect and leaves the function's value alone. */
     fun testAFunctionWithAnAfterBlockKeepsItsBodysList() {
-        assertDeclared(setOf("foo"), "def project, do: [deps: deps()]\n\ndefp deps do\n  [{:foo, \"~> 1.0\"}]\nafter\n  :ok\nend")
+        assertDeclared(setOf("foo"), projectWith("deps()", "defp deps do\n  [{:foo, \"~> 1.0\"}]\nafter\n  :ok\nend"))
     }
 
     fun testADepsDefinerThatReturnsNoListIsUnread() {
-        assertUnread("def project, do: [deps: deps()]\n\ndefp deps, do: fetch()")
+        assertUnread(projectWith("deps()", "defp deps, do: fetch()"))
     }
+
+    // A deps-list element written as a local call is each tuple the clauses it reaches may return.
+
+    /** ecto_sql 3.14.0's `deps/0` and its four helpers, verbatim. */
+    fun testEctoSqlsHelpersDeclareAndGatherEachBranchsName() {
+        val declared = declared(ECTO_SQL_DEPS)
+
+        assertInstanceOf(declared, ProjectKeywords.Reading.Written::class.java)
+        assertContainsElements((declared as ProjectKeywords.Reading.Written).value, "ecto", "postgrex", "myxql", "tds")
+        assertContainsElements(gatheredApps(ECTO_SQL_DEPS), "ecto", "postgrex", "myxql", "tds")
+    }
+
+    fun testAHelperOfAKeywordIfDeclaresItsName() =
+        assertHelper(setOf("a"), "defp a_dep, do: if(x(), do: {:a, path: \"p\"}, else: {:a, \"~> 1.0\"})")
+
+    fun testAHelperGivesOnlyItsLastExpression() =
+        assertHelper(setOf("a"), "defp a_dep do\n  {:x, \"~> 1.0\"}\n  {:a, \"~> 1.0\"}\nend")
+
+    fun testAHelperWithARescueDeclaresBothNames() = assertHelper(setOf("a", "b"), "defp a_dep do\n  {:a, \"~> 1.0\"}\nrescue\n  _ -> {:b, \"~> 1.0\"}\nend")
+
+    fun testAHelperCalledWithALiteralGivesTheClauseThatMatches() =
+        assertDeclaredAndGathered(
+            setOf("a"),
+            depsOf("[a_dep(:prod)]", "defp a_dep(:prod) do\n  {:a, \"~> 1.0\"}\nend\n\ndefp a_dep(_) do\n  {:b, \"~> 1.0\"}\nend"),
+        )
+
+    /** A parameter with a default matches as its pattern does, so a variable there ends the search. */
+    fun testAHelperCalledWithALiteralStopsAtAClauseWhoseDefaultedParameterIsAVariable() =
+        assertDeclaredAndGathered(
+            setOf("a"),
+            depsOf(
+                "[a_dep(:dev)]",
+                "defp a_dep(env \\\\ :prod) do\n  {:a, \"~> 1.0\"}\nend\n\ndefp a_dep(:dev) do\n  {:b, \"~> 1.0\"}\nend",
+            ),
+        )
+
+    fun testAHelperOfAKernelQualifiedIfDeclaresBothNames() =
+        assertHelper(setOf("a", "b"), "defp a_dep do\n  Kernel.if x() do\n    {:a, \"~> 1.0\"}\n  else\n    {:b, \"~> 1.0\"}\n  end\nend")
+
+    fun testAHelperReturningAParenthesizedTupleIsRead() = assertHelper(setOf("a"), "defp a_dep do\n  ({:a, \"~> 1.0\"})\nend")
+
+    fun testAHelperWrittenWithADoKeywordIsRead() = assertHelper(setOf("a"), "defp a_dep, do: {:a, \"~> 1.0\"}")
+
+    fun testAHelperCalledWithALiteralNoClauseMatchesIsUnread() =
+        assertUnreadAndNoneGathered(depsOf("[a_dep(:test)]", "defp a_dep(:prod) do\n  {:a, \"~> 1.0\"}\nend"))
+
+    /** A helper's value that is itself a call is not followed. */
+    fun testAHelperReturningACallGivesNoDependency() =
+        assertUnreadAndNoneGathered(depsOf("[a_dep()]", "defp a_dep, do: other()\n\ndefp other, do: {:a, \"~> 1.0\"}"))
+
+    /** An `if` with no `else` gives `nil` where it doesn't run its block, which is no dependency. */
+    fun testAHelperOfAnIfWithoutElseGathersItsTupleAndIsUnread() {
+        val body = depsOf("[a_dep()]", "defp a_dep do\n  if x() do\n    {:a, \"~> 1.0\"}\n  end\nend")
+
+        assertUnread(body)
+        assertEquals(setOf("a"), gatheredApps(body))
+    }
+
+    /** A bare name its definer binds first is that variable, not a call of the helper. */
+    fun testABareElementNameItsDefinerBindsIsUnread() =
+        assertUnreadAndNoneGathered(
+            projectWith("deps()", "defp deps do\n  a_dep = {:b, \"~> 1.0\"}\n  [a_dep]\nend\n\ndefp a_dep, do: {:a, \"~> 1.0\"}"),
+        )
+
+    fun testABareElementNameAClauseHeadBindsIsUnread() =
+        assertUnreadAndNoneGathered(
+            projectWith("deps()", "defp deps do\n  case x() do\n    a_dep -> [a_dep]\n  end\nend\n\ndefp a_dep, do: {:a, \"~> 1.0\"}"),
+        )
+
+    fun testABareElementNameItsDefinersParameterBindsIsUnread() =
+        assertUnreadAndNoneGathered(projectWith("deps(:prod)", "defp deps(a_dep) do\n  [a_dep]\nend\n\ndefp a_dep, do: {:a, \"~> 1.0\"}"))
+
+    /** Elixir expands a list's elements from the variables before the list, so one element's match binds none after it. */
+    fun testABareElementNameAnEarlierElementBindsIsItsHelper() =
+        assertDeclaredAndGathered(setOf("a", "b"), depsOf("[{:b, a_dep = \"~> 1.0\"}, a_dep]", "defp a_dep, do: {:a, \"~> 1.0\"}"))
+
+    /** A keyword list is a list, so one value's match binds nothing in the next. */
+    fun testABareDepsNameAnEarlierKeywordValueBindsIsItsDepsFunction() =
+        assertDeclaredAndGathered(setOf("ghost"), besideGhost("def project do\n  [app: (deps = :x), deps: deps]\nend"))
+
+    /** A `case`'s subject is expanded before its clauses, so its match binds in them. */
+    fun testABareDepsNameACaseSubjectBindsIsUnreadInItsClauses() =
+        assertUnreadAndNoneGathered(besideGhost("def project do\n  case deps = fetch() do\n    _ -> [deps: deps]\n  end\nend"))
+
+    fun testABareDepsNameAKeywordIfConditionBindsIsUnreadInItsDo() =
+        assertUnreadAndNoneGathered(besideGhost("def project do\n  if deps = fetch(), do: [deps: deps]\nend"))
+
+    /** An earlier `with` clause's binding is seen by the later ones. */
+    fun testABareDepsNameAnEarlierWithClauseBindsIsUnreadInALaterOne() =
+        assertUnreadAndNoneGathered(besideGhost("def project do\n  with {:ok, deps} <- fetch(), list = [deps: deps] do\n    list\n  end\nend"))
+
+    /** A `cond` clause's head is a condition, not a pattern, so it binds no name. */
+    fun testABareElementNameACondConditionNamesIsItsHelper() =
+        assertClauses(setOf("a"), "deps()", "defp deps do\n  cond do\n    a_dep -> [a_dep]\n  end\nend\n\ndefp a_dep, do: {:a, \"~> 1.0\"}")
+
+    /** A parameter's default value is an expression, not a pattern, so it binds no name. */
+    fun testABareElementNameAParametersDefaultValueNamesIsItsHelper() =
+        assertClauses(setOf("a"), "deps()", "defp deps(opts \\\\ a_dep), do: [a_dep]\n\ndefp a_dep, do: {:a, \"~> 1.0\"}")
+
+    /** Elixir expands a parameter's default value apart from the body, so a match in it binds no name there. */
+    fun testABareElementNameAMatchInAParametersDefaultValueBindsIsItsHelper() =
+        assertClauses(setOf("a"), "deps(:prod)", "defp deps(opts \\\\ (a_dep = :unused)), do: [a_dep]\n\ndefp a_dep, do: {:a, \"~> 1.0\"}")
+
+    /** A parameter written as a match is a pattern, so a name on either side of it is bound in the body. */
+    fun testABareElementNameAParametersMatchBindsIsUnread() =
+        assertUnreadAndNoneGathered(projectWith("deps([:prod])", "defp deps([_] = a_dep) do\n  [a_dep]\nend\n\ndefp a_dep, do: {:a, \"~> 1.0\"}"))
+
+    /** A remote call names another module's function, so its definition isn't read, even where this file defines it. */
+    fun testARemoteElementCallGivesNoDependency() {
+        val text = inModule("\n" + projectWith("deps()", "defp deps, do: [Helpers.a_dep()]")) +
+            "\ndefmodule Helpers do\n  def a_dep do\n    {:a, \"~> 1.0\"}\n  end\nend\n"
+
+        assertEquals(ProjectKeywords.Reading.Unknown, declaredIn(text))
+        assertEmpty(gathered(text).apps)
+    }
+
+    fun testEachBranchOfAProjectIsADepsReading() =
+        assertEquals(
+            ProjectKeywords.Reading.Ambiguous(
+                listOf(ProjectKeywords.Reading.Written(setOf("a")), ProjectKeywords.Reading.Written(emptySet())),
+            ),
+            declared(
+                "def project do\n  if x() do\n    [deps: deps()]\n  else\n    [deps: none()]\n  end\nend\n\n" +
+                    "defp deps, do: [{:a, \"~> 1.0\"}]\n\ndefp none, do: []",
+            ),
+        )
+
+    fun testEachBranchOfADepsDefinerDeclaresItsNames() =
+        assertClauses(
+            setOf("a", "b"),
+            "deps()",
+            "defp deps do\n  if x() do\n    [{:a, \"~> 1.0\"}]\n  else\n    [{:b, \"~> 1.0\"}]\n  end\nend",
+        )
+
+    /** benchee 1.5.0's `deps/0`, verbatim: one branch conses onto a list, the other returns a variable. */
+    fun testBencheesDepsAreUnread() =
+        assertUnread(
+            """
+            def project, do: [deps: deps()]
+
+            defp deps do
+              deps = [
+                {:deep_merge, "~> 1.0"},
+                {:statistex, "~> 1.1"},
+                {:ex_guard, "~> 1.3", only: :dev},
+                {:credo, "~> 1.7.13", only: :dev, runtime: false},
+                {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},
+                {:excoveralls, "~> 0.13", only: :test},
+                {:dialyxir, "~> 1.0", only: :dev, runtime: false},
+                {:doctest_formatter, "~> 0.2", only: :dev, runtime: false}
+              ]
+
+              # table relies on __STACKTRACE__ which was introduced in 1.7, we still support ~>1.6 though
+              # as it's optional, this does not affect the function of Benchee
+              if Version.compare(System.version(), "1.7.0") == :gt do
+                [{:table, "~> 0.1.0", optional: true} | deps]
+              else
+                deps
+              end
+            end
+            """
+        )
+
+    // A match binds a bare name only for code in each clause and scope that holds the match.
+
+    /** Elixir expands each `rescue` clause from the variables before the `try`, so a sibling clause's match binds nothing. */
+    fun testAMatchInOneRescueClauseDoesNotBindTheNextClausesName() =
+        assertEquals(
+            setOf("a"),
+            gatheredApps(
+                scoped(
+                    "def project do\n  [app: :a]\nrescue\n  ArgumentError ->\n    deps = []\n    [app: :a, deps: deps]\n\n" +
+                        "  _ ->\n    [app: :a, deps: deps]\nend",
+                ),
+            ),
+        )
+
+    /** Elixir expands a `rescue` clause from the variables before the body, so the body's match binds nothing in it. */
+    fun testAMatchInTheBodyDoesNotBindARescueClausesName() =
+        assertEquals(
+            setOf("a"),
+            gatheredApps(scoped("def project do\n  deps = []\n  raise \"x\"\n  [app: :a, deps: deps]\nrescue\n  _ -> [app: :a, deps: deps]\nend")),
+        )
+
+    fun testAMatchInARescueClauseBindsItsOwnName() =
+        assertEmpty(gatheredApps(scoped("def project do\n  [app: :a]\nrescue\n  _ ->\n    deps = []\n    [app: :a, deps: deps]\nend")))
+
+    fun testAMatchInAnIfBranchBindsItsOwnName() =
+        assertEmpty(
+            gatheredApps(scoped("def project do\n  if x() do\n    deps = []\n    [app: :a, deps: deps]\n  else\n    [app: :a]\n  end\nend")),
+        )
+
+    /** A capture is an `fn`, so a match inside it binds only there. */
+    fun testAMatchInsideACaptureDoesNotBindAfterIt() =
+        assertEquals(setOf("a"), gatheredApps(scoped("def project do\n  _ = &{&1, deps = []}\n  [app: :my_app, deps: deps]\nend")))
 
     private val bodyOrUnknown =
         ProjectKeywords.Reading.Ambiguous(listOf(ProjectKeywords.Reading.Written(emptySet<String>()), ProjectKeywords.Reading.Unknown))
 
     /** That `deps: [call]` with the `deps` [clauses] declares and gathers [expected]. */
-    private fun assertClauses(expected: Set<String>, call: String, clauses: String) {
-        val body = "def project, do: [deps: $call]\n\n$clauses"
-
-        assertDeclared(expected, body)
-        assertEquals(expected, gatheredApps(body))
-    }
+    private fun assertClauses(expected: Set<String>, call: String, clauses: String) =
+        assertDeclaredAndGathered(expected, projectWith(call, clauses))
 
     /** A `project/0` whose `deps:` is the bare name its clause [binding]s first, beside a `deps/0` of another list. */
-    private fun bound(binding: String) =
-        "def project do\n${binding.prependIndent("  ")}\n  [deps: deps]\nend\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]"
+    private fun bound(binding: String) = besideGhost("def project do\n${binding.prependIndent("  ")}\n  [deps: deps]\nend")
 
     /** A `project/0` whose [handler] clause binds [pattern] and gives the bare `deps`, beside a `deps/0` of another list. */
     private fun handlerBound(handler: String, pattern: String) =
-        "def project do\n  [deps: []]\n$handler\n  $pattern -> [deps: deps]\nend\n\ndefp deps, do: [{:ghost, \"~> 1.0\"}]"
+        besideGhost("def project do\n  [deps: []]\n$handler\n  $pattern -> [deps: deps]\nend")
 
     private fun depsBlock(handler: String) =
-        "def project, do: [deps: deps()]\n\ndefp deps do\n  []\n$handler\n  _ -> [{:foo, \"~> 1.0\"}]\nend"
+        projectWith("deps()", "defp deps do\n  []\n$handler\n  _ -> [{:foo, \"~> 1.0\"}]\nend")
 
-    private fun depsKeyword(handler: String) =
-        "def project, do: [deps: deps()]\n\ndefp deps, do: [], $handler: (_ -> [{:foo, \"~> 1.0\"}])"
+    private fun depsKeyword(handler: String) = projectWith("deps()", "defp deps, do: [], $handler: (_ -> [{:foo, \"~> 1.0\"}])")
 
     private fun projectBlock(handler: String) =
         "def project do\n  [app: :a, deps: deps()]\n$handler\n  _ -> [app: :b, deps: [{:foo, \"~> 1.0\"}]]\nend\n\ndefp deps, do: []"
 
     private fun projectKeyword(handler: String) =
         "def project, do: [app: :a, deps: deps()], $handler: (_ -> [app: :b, deps: [{:foo, \"~> 1.0\"}]])\n\ndefp deps, do: []"
+
+    /** A `project/0` whose `deps:` is [deps], beside [definitions]. */
+    private fun projectWith(deps: String, definitions: String) = "def project, do: [deps: $deps]\n\n$definitions"
+
+    /** A `project/0` that reads a `deps/0` returning [elements], beside [helpers]. */
+    private fun depsOf(elements: String, helpers: String) = projectWith("deps()", "defp deps, do: $elements\n\n$helpers")
+
+    /** That a `deps/0` whose one element is `a_dep()`, beside [helper], declares and gathers [expected]. */
+    private fun assertHelper(expected: Set<String>, helper: String) =
+        assertDeclaredAndGathered(expected, depsOf("[a_dep()]", helper))
+
+    /** [project] beside a `deps/0` of the dependency [app]. */
+    private fun scoped(project: String, app: String = "a") = "$project\n\ndefp deps, do: [{:$app, \"~> 1.0\"}]"
+
+    /** [project] beside a `deps/0` of the dependency `ghost`, which a bare `deps` [project] binds would hide. */
+    private fun besideGhost(project: String) = scoped(project, "ghost")
 
     private fun inModule(body: String) = "defmodule Sample.MixProject do\n  use Mix.Project\n${body.prependIndent("  ")}\nend\n"
 
@@ -676,7 +848,19 @@ class DepsTest : PlatformTestCase() {
     private fun assertDeclared(expected: Set<String>, body: String) =
         assertEquals(ProjectKeywords.Reading.Written(expected), declared(body))
 
+    /** That [body] declares [expected] and the watcher gathers it. */
+    private fun assertDeclaredAndGathered(expected: Set<String>, body: String) {
+        assertDeclared(expected, body)
+        assertEquals(expected, gatheredApps(body))
+    }
+
     private fun assertUnread(body: String) = assertEquals(ProjectKeywords.Reading.Unknown, declared(body))
+
+    /** That [body] is [assertUnread] and the watcher gathers nothing from it. */
+    private fun assertUnreadAndNoneGathered(body: String) {
+        assertUnread(body)
+        assertEmpty(gatheredApps(body))
+    }
 
     private fun declared(body: String): ProjectKeywords.Reading<Set<String>> =
         declaredIn(inModule("\n" + body.trimIndent()))
@@ -687,3 +871,67 @@ class DepsTest : PlatformTestCase() {
         return ReadAction.compute<ProjectKeywords.Reading<Set<String>>, Throwable> { DepGatherer.declared(mixExs) }
     }
 }
+
+/** ecto_sql 3.14.0's `deps/0` and the helpers it calls (`mix.exs:57-113`), beside a `project/0` that reads it. */
+private val ECTO_SQL_DEPS =
+    """
+    def project, do: [app: :ecto_sql, deps: deps()]
+
+    defp deps do
+      [
+        ecto_dep(),
+        {:telemetry, "~> 0.4.0 or ~> 1.0"},
+        {:decimal, "~> 3.0"},
+
+        # Drivers
+        {:db_connection, "~> 2.9"},
+        postgrex_dep(),
+        myxql_dep(),
+        tds_dep(),
+
+        # Bring something in for JSON during tests
+        {:jason, "~> 1.0", only: [:test, :bench, :docs]},
+
+        # Docs
+        {:ex_doc, "~> 0.21", only: :docs, runtime: false, warn_if_outdated: true},
+        {:makeup_sql, ">= 0.1.3", only: :docs, runtime: false},
+
+        # Benchmarks
+        {:benchee, "~> 1.0", only: :bench},
+        {:benchee_html, "~> 1.0", only: :bench},
+        {:benchee_json, "~> 1.0", only: :bench}
+      ]
+    end
+
+    defp ecto_dep do
+      if path = System.get_env("ECTO_PATH") do
+        {:ecto, path: path}
+      else
+        {:ecto, "~> 3.14.0"}
+      end
+    end
+
+    defp postgrex_dep do
+      if path = System.get_env("POSTGREX_PATH") do
+        {:postgrex, path: path}
+      else
+        {:postgrex, "~> 0.19 or ~> 1.0", optional: true}
+      end
+    end
+
+    defp myxql_dep do
+      if path = System.get_env("MYXQL_PATH") do
+        {:myxql, path: path}
+      else
+        {:myxql, "~> 0.8", optional: true}
+      end
+    end
+
+    defp tds_dep do
+      if path = System.get_env("TDS_PATH") do
+        {:tds, path: path}
+      else
+        {:tds, "~> 2.1.1 or ~> 2.2", optional: true}
+      end
+    end
+    """.trimIndent()

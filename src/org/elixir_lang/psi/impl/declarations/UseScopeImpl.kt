@@ -19,6 +19,7 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
 import org.elixir_lang.psi.impl.call.macroDefinitionClauseForArgument
 import org.elixir_lang.psi.impl.moduleWithDependentsScope
+import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
@@ -153,6 +154,13 @@ object UseScopeImpl {
     @RequiresReadLock
     internal fun bodyIsOwnScope(call: Call, level: ElixirLanguageLevel? = null): Boolean =
         hasDoBlockOrKeyword(call) && !callsAFunction(call, level ?: ElixirLanguageLevelResolver.languageLevelFor(call))
+
+    /**
+     * Whether [element] runs in a scope of its own, which neither a variable it binds nor an `alias` it makes outlives:
+     * an `fn`, a capture or a `->` clause.
+     */
+    internal fun runsInOwnScope(element: PsiElement): Boolean =
+        element is ElixirAnonymousFunction || element is NonNumeric || element is ElixirStabOperation
 
     @RequiresReadLock
     @JvmStatic

@@ -6,6 +6,7 @@ import com.intellij.psi.ResolveState
 import com.intellij.psi.util.descendantsOfType
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.declaration.branchCandidates
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.AtomName
@@ -18,14 +19,10 @@ import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.ElixirLine
 import org.elixir_lang.psi.ElixirList
-import org.elixir_lang.psi.ElixirParentheticalStab
-import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.call.blockKeywordPairs
-import org.elixir_lang.psi.impl.keywordAtom
-import org.elixir_lang.psi.impl.keywordPairs
+import org.elixir_lang.psi.impl.completeKeywordEntries
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /** What a `mix.exs` file's `project/0` returns, read from its source. */
@@ -72,36 +69,36 @@ object ProjectKeywords {
     @RequiresReadLock
     fun <T> elixircOption(mixExs: ElixirFile, option: String, read: (PsiElement) -> Reading.Single<T>): Reading<T> =
         keyword(mixExs, "elixirc_options", Reading.Absent) { value ->
-            val pairs = value.keywordPairs()
-            val written = pairs?.lastOrNull { (key, _) -> key == option }?.second
+            val entries = value.completeKeywordEntries()
+            val written = entries?.lastOrNull { it.name == option }?.value
 
             when {
                 written != null -> read(written)
-                pairs != null -> Reading.Absent
+                entries != null -> Reading.Absent
                 else -> null
             }
         }
 
     /**
-     * What `project/0` says of [name]: the reading of each list it may return ([returnedLists]), one of them where they
+     * What `project/0` says of [name]: the reading of each value it may return ([returnedValues]), one of them where they
      * differ ([Reading.of]).
      */
     @RequiresReadLock
     internal fun <T> keyword(mixExs: ElixirFile, name: String, absent: Reading.Single<T>, read: (PsiElement) -> Reading<T>?): Reading<T> {
         val definition = project(mixExs) ?: return Reading.Unknown
 
-        return Reading.of(returnedLists(definition).map { list -> keyword(list, name, absent, read) })
+        return Reading.of(returnedValues(definition).map { value -> keyword(value as? ElixirList, name, absent, read) })
     }
 
     /**
      * What [list], one `project/0` may return, says of [name]: [absent] where the list is `[]` or pairs without it, the
      * [read] of its first value where it has one, as Mix keeps a key given twice and reads the first, and
-     * [Reading.Unknown] where [read] gives none or the list's pairs can't be read ([keywordPairs]).
+     * [Reading.Unknown] where [read] gives none or the list's pairs can't be read ([completeKeywordEntries]).
      */
     @RequiresReadLock
     private fun <T> keyword(list: ElixirList?, name: String, absent: Reading.Single<T>, read: (PsiElement) -> Reading<T>?): Reading<T> {
-        val pairs = list?.keywordPairs() ?: return Reading.Unknown
-        val value = pairs.firstOrNull { (key, _) -> key == name }?.second ?: return absent
+        val entries = list?.completeKeywordEntries() ?: return Reading.Unknown
+        val value = entries.firstOrNull { it.name == name }?.value ?: return absent
 
         return read(value) ?: Reading.Unknown
     }
@@ -223,50 +220,28 @@ object ProjectKeywords {
 
     /** Whether [call] defines `project/0`. */
     @RequiresReadLock
-    internal fun isProject(call: Call): Boolean =
+    private fun isProject(call: Call): Boolean =
         capabilities(call)?.remoteCallable == true &&
             nameArityInterval(call, ResolveState.initial())?.let { (name, arityInterval) ->
                 name == "project" && arityInterval.contains(0)
             } == true
 
     /**
-     * The lists [definition] may return, one for each value it can give: its body's last expression, unless an `else`
-     * replaces it, then the last expression of each `else`, `rescue` and `catch` clause, written as blocks or as keywords.
-     * `after` changes no value. `null` stands for a value that isn't a list as written.
+     * The values [definition] may return, one for each clause that can give one ([branchCandidates]), read through any
+     * branch or parentheses its last expression is. `null` stands for a value that isn't written: `nil`, or a `with`'s
+     * unmatched value.
      */
     @RequiresReadLock
-    internal fun returnedLists(definition: Call): List<ElixirList?> {
-        val doBlock = definition.doBlock
-        val blocks = if (doBlock != null) {
-            listOf(DO to listOf(doBlock.stab?.stabBody?.children?.lastOrNull())) +
-                doBlock.blockList?.blockItemList.orEmpty().map { it.blockIdentifier.text to lastExpressions(it.stab) }
-        } else {
-            definition.blockKeywordPairs()
-                .mapNotNull { pair ->
-                    pair.keywordAtom()?.let { keyword ->
-                        val value = pair.keywordValue
+    internal fun returnedValues(definition: Call): List<PsiElement?> =
+        branchCandidates(definition, definition = true).orEmpty().flatMap(::lastValues)
 
-                        keyword to if (keyword != DO && value is ElixirParentheticalStab) lastExpressions(value.stab) else listOf(value)
-                    }
-                }
-                .ifEmpty { listOf(DO to listOf(null)) }
-        }
-        val replacesBody = blocks.any { (keyword, _) -> keyword == ELSE }
-
-        return blocks
-            .filter { (keyword, _) -> if (keyword == DO) !replacesBody else keyword in HANDLERS }
-            .flatMap { (_, values) -> values }
-            .map { it?.stripAccessExpressionAndParentheses() as? ElixirList }
-    }
-
-    /** The last expression of [stab]'s body, or of each of its clauses' bodies. */
+    /** The values the last of [statements] may give, or `null` where there are no statements to give one. */
     @RequiresReadLock
-    private fun lastExpressions(stab: ElixirStab?): List<PsiElement?> =
-        stab?.stabBody?.let { listOf(it.children.lastOrNull()) }
-            ?: stab?.stabOperationList?.map { it.stabBody?.children?.lastOrNull() }
-            ?: listOf(null)
+    private fun lastValues(statements: List<PsiElement>?): List<PsiElement?> {
+        ProgressManager.checkCanceled()
 
-    private const val DO = "do"
-    private const val ELSE = "else"
-    private val HANDLERS = setOf(ELSE, "rescue", "catch")
+        val last = statements?.lastOrNull()?.stripAccessExpressionAndParentheses()
+
+        return last?.let(::branchCandidates)?.flatMap(::lastValues) ?: listOf(last)
+    }
 }

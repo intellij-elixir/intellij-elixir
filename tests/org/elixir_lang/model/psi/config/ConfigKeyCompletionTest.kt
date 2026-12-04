@@ -149,6 +149,14 @@ class ConfigKeyCompletionTest : PlatformTestCase() {
         assertEquals("import Config\n\nconfig :my_app, [region: , retries: 3]\n", choose("region"))
     }
 
+    fun testConfig2KeyAfterATupleOptionOffersTheOtherKeys() {
+        typing(CONFIG, "import Config\n\nconfig :my_app, [{:retries, 3}, re<caret>]\n")
+
+        val candidates = candidates()
+        assertContainsElements(candidates, "request_timeout", "region")
+        assertDoesntContain(candidates, "retries")
+    }
+
     fun testConfig2KeyRenamedBeforeItsColonKeepsTheValue() {
         typing(CONFIG, "import Config\n\nconfig :my_app, ret<caret>: 3\n")
 
