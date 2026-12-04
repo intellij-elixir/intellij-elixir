@@ -4093,9 +4093,9 @@ internal class Natives(private val evaluation: Evaluation) {
         val elements = flattened(name)
         val characters = characters(elements) ?: noClause(elements) { rest, before ->
             val (root, extension) = Filename.rootname(before, os)
-            val walked = listOf(charactersList(root.reversedArray()), charactersList(extension.reversedArray()))
+            val walked = arrayOf(charactersList(root.reversedArray()), charactersList(extension.reversedArray()))
 
-            functionClause("filename", "rootname", listOf(rest) + walked + osFamily(os))
+            functionClause("filename", "rootname", listOf(rest, *walked, osFamily(os)))
         }
 
         return charactersList(Filename.rootname(characters, os).first)
@@ -4626,59 +4626,270 @@ internal class Natives(private val evaluation: Evaluation) {
     }
 
     /**
-     * `unicode_util:gc/1`: the first grapheme cluster of a binary or a flat list of code points, then the rest. Where
-     * the cluster ends, and whether a code point is a control or a Prepend, come from [Graphemes]; this builds OTP's
-     * term from them. A cluster is its one code point, or a list of them. A binary whose first code point isn't UTF-8
-     * gives `{error, Bin}`; one whose first cluster is followed directly by bytes that aren't, a list that holds
-     * anything but code points, and any other term decline.
+     * `unicode_util:gc/1`: the first grapheme cluster of chardata, then the rest, as OTP builds that term
+     * (`lib/stdlib/uc_spec/gen_unicode_mod.escript`); a cluster is its one code point, or a list of them. A binary whose
+     * first code point isn't UTF-8 gives `{error, Bin}`. Declines on bytes that aren't UTF-8 anywhere else it reads, on
+     * an integer it reads that is no code point, on a term no `cp` clause matches, on CR before anything but LF or a list
+     * headed by a code point, and on any other term.
      */
     private fun gc(term: OtpErlangObject): OtpErlangObject {
         val graphemes = Graphemes.of(level)
-        val cluster = { codePoints: List<Int> -> codePoints.singleOrNull()?.let { integer(it.toLong()) } ?: list(codePoints.map { integer(it.toLong()) }) }
+        val bytes = binaryBytes(term) ?: return gcList(graphemes, term)
 
-        val bytes = binaryBytes(term)
+        if (bytes.isEmpty()) return list(emptyList())
 
-        if (bytes != null) {
-            if (bytes.isEmpty()) return list(emptyList())
+        // `String`'s walks call this once per cluster, so it decodes only as far as the first cluster is seen to end.
+        var decoded = 0
+        var text: String
+        var end: Int
+        do {
+            decoded = maxOf(decoded * 2, 64).coerceAtMost(bytes.size)
+            text = utf8Prefix(bytes, decoded)
+            if (text.isEmpty()) return tuple(atom("error"), term)
+            end = graphemes.clusterEnd(text, 0)
+        } while (end == text.length && decoded < bytes.size)
 
-            // `String`'s walks call this once per cluster, so it decodes only as far as the first cluster is seen to end.
-            var decoded = 0
-            var text: String
-            var end: Int
-            do {
-                decoded = maxOf(decoded * 2, 64).coerceAtMost(bytes.size)
-                text = utf8Prefix(bytes, decoded)
-                if (text.isEmpty()) return tuple(atom("error"), term)
-                end = graphemes.clusterEnd(text, 0)
-            } while (end == text.length && decoded < bytes.size)
+        if (end == text.length && text.toByteArray(Charsets.UTF_8).size < bytes.size) {
+            decline("unicode_util:gc/1 of %s, whose first cluster is followed by bytes that aren't UTF-8", term)
+        }
 
-            if (end == text.length && text.toByteArray(Charsets.UTF_8).size < bytes.size) {
-                decline("unicode_util:gc/1 of %s, whose first cluster is followed by bytes that aren't UTF-8", term)
-            }
+        val cluster = text.substring(0, end)
+        val tail = bytes.copyOfRange(cluster.toByteArray(Charsets.UTF_8).size, bytes.size)
 
-            val codePoints = text.substring(0, end).codePoints().toArray().toList()
-            val tail = bytes.copyOfRange(text.substring(0, end).toByteArray(Charsets.UTF_8).size, bytes.size)
-            val last = codePoints.last()
-            val keepsEmptyTail = graphemes.isControl(last) ||
-                !graphemes.isPrepend(last) && GRAPHEME_CLUSTER_KEEPS_EMPTY_TAIL.isSufficient(level)
+        return clusterThen(graphemes, cluster, OtpErlangBinary(tail), tail.isEmpty())
+    }
 
-            return if (tail.isEmpty() && !keepsEmptyTail) {
-                list(listOf(cluster(codePoints)))
-            } else {
-                cons(listOf(cluster(codePoints)), OtpErlangBinary(tail))
+    /** `gc/1`'s list clauses. */
+    private fun gcList(graphemes: Graphemes, term: OtpErlangObject): OtpErlangObject {
+        val chardata = Chardata()
+        val elements = cells(term)?.first ?: decline("unicode_util:gc/1 of %s", term)
+        // `gc(Str) -> gc(cp(Str))`
+        val string = if (elements.isEmpty() || seen(elements[0]) is OtpErlangLong) term else chardata.cp(term)
+        val first = headCodePoint(string) ?: return string
+        val stringCells = cells(string)!!
+
+        if (isLast(stringCells)) return string
+
+        val rest = tailAfter(stringCells, 1)
+
+        if (first == '\r'.code) {
+            val opened = chardata.cp(rest)
+
+            return when {
+                headCodePoint(opened) == '\n'.code -> clusterThen(graphemes, "\r\n", tailAfter(cells(opened)!!, 1), restIsEmpty = false)
+                headCodePoint(rest) != null -> string
+                else -> decline("unicode_util:gc/1 of %s, whose CR is followed by neither LF nor a code point", string)
             }
         }
 
-        val (elements, tail) = cells(term) ?: decline("unicode_util:gc/1 of %s", term)
-        val codePoints = elements.map { codePoint(seen(it)) ?: decline("unicode_util:gc/1 of a list holding %s", it) }
+        if (!isLatin1(first)) return gcWalk(graphemes, chardata, first, rest)
 
-        if (tail != null) decline("unicode_util:gc/1 of a list whose tail is %s", tail)
-        if (codePoints.isEmpty()) return list(emptyList())
+        if (isLatin1(headCodePoint(rest))) return string
 
-        val text = buildString { codePoints.forEach(::appendCodePoint) }
-        val count = text.codePointCount(0, graphemes.clusterEnd(text, 0))
+        val opened = chardata.cpNoBinary(rest) ?: return gcWalk(graphemes, chardata, first, rest)
 
-        return list(listOf(cluster(codePoints.take(count))) + elements.drop(count))
+        if (!isLatin1(headCodePoint(opened))) return gcWalk(graphemes, chardata, first, opened)
+
+        return cons(listOf(integer(first.toLong())), opened)
+    }
+
+    /** Whether [codePoint], `null` where a list has none at its head, passes `?IS_LATIN1`. */
+    private fun isLatin1(codePoint: Int?): Boolean = codePoint != null && codePoint < 0x100
+
+    /** Whether the list whose [cells] these are is `[Head]`. */
+    private fun isLast(cells: Pair<List<OtpErlangObject>, OtpErlangObject?>): Boolean = cells.first.size == 1 && cells.second == null
+
+    /**
+     * `gc_1/2` and the clauses it hands on to: the cluster that starts with [first], whose followers `cp` opens from
+     * [after], then what was left before the first code point [Graphemes] keeps out of it.
+     */
+    private fun gcWalk(graphemes: Graphemes, chardata: Chardata, first: Int, after: OtpErlangObject): OtpErlangObject {
+        val text = StringBuilder().appendCodePoint(first)
+        var rest = after
+
+        while (true) {
+            // `cp` answers `[]` or a list headed by a code point it has checked.
+            val openedCells = cells(chardata.cp(rest))!!
+
+            if (openedCells.first.isEmpty()) return clusterThen(graphemes, text.toString(), rest, restIsEmpty = true)
+
+            // `cp` answers a list headed by a code point as it stands, so these need no call each.
+            val run = openedCells.first.asSequence().map(::codePoint).takeWhile { it != null }.requireNoNulls().toList()
+            val start = text.length
+            run.forEach(text::appendCodePoint)
+            val end = graphemes.clusterEnd(text, 0)
+
+            if (end < text.length) {
+                // A boundary reads only the text up to just past it, so none falls before `start`.
+                val taken = text.codePointCount(start, end)
+
+                val left = if (taken == 0) rest else tailAfter(openedCells, taken)
+
+                return clusterThen(graphemes, text.substring(0, end), left, restIsEmpty = false)
+            }
+
+            rest = tailAfter(openedCells, run.size)
+        }
+    }
+
+    /** `[Cluster | rest]`, or `[Cluster]` where [restIsEmpty] and OTP drops an empty rest after this cluster. */
+    private fun clusterThen(graphemes: Graphemes, cluster: String, rest: OtpErlangObject, restIsEmpty: Boolean): OtpErlangObject {
+        val codePoints = cluster.codePoints().toArray()
+        val term = codePoints.singleOrNull()?.let { integer(it.toLong()) } ?: charactersList(codePoints)
+        val last = codePoints.last()
+        val keepsEmptyRest = graphemes.isControl(last) ||
+            !graphemes.isPrepend(last) && GRAPHEME_CLUSTER_KEEPS_EMPTY_TAIL.isSufficient(level)
+
+        return if (restIsEmpty && !keepsEmptyRest) list(listOf(term)) else cons(listOf(term), rest)
+    }
+
+    /** The code point that heads the list [term], `null` where [term] is no list headed by an integer. */
+    private fun headCodePoint(term: OtpErlangObject): Int? =
+        (cells(seen(term))?.first?.firstOrNull()?.let(::seen) as? OtpErlangLong)?.let(::gcCodePoint)
+
+    /** [integer] as a code point. OTP's releases guard `gc/1` and `cp` differently against any other integer. */
+    private fun gcCodePoint(integer: OtpErlangLong): Int =
+        codePoint(integer) ?: decline("unicode_util:gc/1 of a list holding %s", integer)
+
+    /** The list whose [cells] these are, after its first [count] elements. */
+    private fun tailAfter(cells: Pair<List<OtpErlangObject>, OtpErlangObject?>, count: Int): OtpErlangObject =
+        cons(cells.first.drop(count), cells.second ?: EMPTY)
+
+    /**
+     * `unicode_util`'s `cp` and `cp_no_bin` families, which open chardata until a code point heads it. A clause that ends
+     * in a call loops. Past [COPY_NODES] clauses it declines, as nested lists may be shared many times over.
+     */
+    private inner class Chardata {
+        private var applied = 0
+
+        /** `cp/1`: [term] with a code point at its head, or `[]`. */
+        fun cp(term: OtpErlangObject): OtpErlangObject = open(term, opensBinaries = true)!!
+
+        /** `cp_no_bin/1`: as [cp], but `null`, its `binary_found`, where it meets something that is no list. */
+        fun cpNoBinary(term: OtpErlangObject): OtpErlangObject? = open(term, opensBinaries = false)
+
+        /** `cp/1` and `cpl/2`, or `cp_no_bin/1` and `cp_no_binl/2`. */
+        private fun open(term: OtpErlangObject, opensBinaries: Boolean): OtpErlangObject? {
+            var current = term
+            // The second argument of `cpl/2` and `cp_no_binl/2`.
+            var after: OtpErlangObject? = null
+
+            while (true) {
+                applyClause()
+
+                val known = seen(current)
+                val list = cells(known)
+
+                if (list == null) {
+                    if (!opensBinaries) return null
+
+                    val bytes = binaryBytes(known) ?: decline("unicode_util:gc/1 of a list holding %s", known)
+
+                    if (bytes.isNotEmpty()) {
+                        val (first, rest) = firstCodePoint(bytes, known)
+
+                        return cons(listOf(first), then(rest, after))
+                    }
+                } else if (list.first.isNotEmpty()) {
+                    val head = seen(list.first[0])
+
+                    if (head is OtpErlangLong) {
+                        gcCodePoint(head)
+
+                        return when {
+                            after == null -> known
+                            isLast(list) -> cons(listOf(head), cont(after, null))
+                            else -> cons(listOf(head), cont(tailAfter(list, 1), after))
+                        }
+                    }
+
+                    after = afterHead(list, after)
+                    current = head
+                    continue
+                }
+
+                // `cp([])` and `cp(<<>>)` are `[]`; `cpl([], R)` and `cpl(<<>>, R)` are `cp(R)`.
+                current = after ?: return EMPTY
+                after = null
+            }
+        }
+
+        /**
+         * `cpl_cont/2` to `cpl_cont3/2` of [term] and [after], or `cpl_1_cont/1` to `cpl_1_cont3/1` where [after] is
+         * `null`: they open up to three more code points.
+         */
+        private fun cont(term: OtpErlangObject, after: OtpErlangObject?): OtpErlangObject {
+            val opened = mutableListOf<OtpErlangObject>()
+            var current = term
+            var pending = after
+
+            while (true) {
+                applyClause()
+
+                val known = seen(current)
+                val list = cells(known) ?: return cons(opened, then(known, pending))
+
+                if (list.first.isEmpty()) {
+                    current = pending ?: return cons(opened, known)
+                    pending = null
+                    continue
+                }
+
+                val head = seen(list.first[0])
+
+                if (head !is OtpErlangLong) {
+                    pending = afterHead(list, pending)
+                    current = head
+                    continue
+                }
+
+                gcCodePoint(head)
+
+                if (opened.size < 2) {
+                    opened += head
+                    current = tailAfter(list, 1)
+                    continue
+                }
+
+                val rest = pending ?: return cons(opened, known)
+                opened += head
+                if (!isLast(list)) opened += tailAfter(list, 1)
+
+                return cons(opened, rest)
+            }
+        }
+
+        /** The second argument once a clause opens the head of [list]: `[T | R]` of its tail `T` and [after]. */
+        private fun afterHead(
+            list: Pair<List<OtpErlangObject>, OtpErlangObject?>,
+            after: OtpErlangObject?,
+        ): OtpErlangObject? {
+            if (isLast(list)) return after
+
+            return then(tailAfter(list, 1), after)
+        }
+
+        /** [term], or `[term | after]` where a clause has [after] pending. */
+        private fun then(term: OtpErlangObject, after: OtpErlangObject?): OtpErlangObject =
+            after?.let { cons(listOf(term), it) } ?: term
+
+        /** `<<C/utf8, Rest/binary>>` of the non-empty [bytes] of [binary]. */
+        private fun firstCodePoint(bytes: ByteArray, binary: OtpErlangObject): Pair<OtpErlangObject, OtpErlangObject> {
+            val text = utf8Prefix(bytes, minOf(4, bytes.size))
+
+            if (text.isEmpty()) decline("unicode_util:gc/1 of a list holding %s, which isn't UTF-8", binary)
+
+            val first = text.codePointAt(0)
+            val width = Character.toString(first).toByteArray(Charsets.UTF_8).size
+
+            return integer(first.toLong()) to OtpErlangBinary(bytes.copyOfRange(width, bytes.size))
+        }
+
+        private fun applyClause() {
+            ProgressManager.checkCanceled()
+
+            if (++applied > COPY_NODES) decline("unicode_util:gc/1 of chardata of over $COPY_NODES elements")
+        }
     }
 
     /** The UTF-8 text of the first [size] of [bytes], up to the first byte that isn't UTF-8 or a code point they cut. */
