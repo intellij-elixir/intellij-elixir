@@ -3,12 +3,12 @@ package org.elixir_lang.heex.xml
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.psi.ResolveState
 import com.intellij.psi.xml.XmlTag
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.xml.XmlTagNameProvider
 import org.elixir_lang.heex.isInHeex
 import org.elixir_lang.psi.CallDefinitionClause
-import org.elixir_lang.psi.impl.headAtomValue
 
 /**
  * Offers the containing view module's arity-1 call definitions as `<.name>` completions. The
@@ -25,7 +25,7 @@ class HeexComponentTagNameProvider : XmlTagNameProvider {
 
         for (definition in HeexComponentResolver.localComponentDefinitions(tag)) {
             ProgressManager.checkCanceled()
-            val name = CallDefinitionClause.head(definition)?.let(::headAtomValue) ?: continue
+            val name = CallDefinitionClause.nameArityInterval(definition, ResolveState.initial())?.name ?: continue
             elements.add(LookupElementBuilder.create(definition, ".$name"))
         }
     }
