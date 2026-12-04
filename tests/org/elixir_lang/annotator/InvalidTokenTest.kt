@@ -8,6 +8,8 @@ import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.IDENTIFIER_LEGS
+import org.elixir_lang.language_level.LEGS_BEFORE_1_14
+import org.elixir_lang.language_level.LEGS_FROM_1_14
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.model.psi.config.withSigilInjection
 
@@ -962,6 +964,70 @@ class InvalidTokenTest : LightTestCase() {
         }
     }
 
+    /** From 1.14 an error names the word as Elixir's tokenizer read it: in NFC, with `µ` as `μ`. */
+    fun testErrorNamesTheWordAsElixirsTokenizerReadIt() {
+        val micro = "\u00B5"
+        val decomposed = "e\u0301"
+
+        for ((languageLevels, mu) in listOf(
+            BEFORE_1_14 to micro,
+            FROM_1_14 to "\u03BC",
+        )) {
+            for (languageLevel in languageLevels) {
+                for (word in listOf("foo$micro@bar", "${micro}foo@bar")) {
+                    val read = word.replace(micro, mu)
+                    assertErrors(languageLevel, "$word = 1", word to invalidCharacter("@", "0040", "identifier", read))
+                }
+                assertErrors(languageLevel, "\u00C9x$micro@y = 1", "\u00C9" to invalidCharacter("@", "0040", "atom", "\u00C9x$mu@y"))
+                assertHasError(languageLevel, "A$micro@b", "A$micro@b" to invalidCharacter("@", "0040", "alias", "A$mu@b"))
+                for (source in listOf("foo$micro:bar", "x.foo$micro:bar")) {
+                    assertErrors(
+                        languageLevel,
+                        source,
+                        "foo$micro:" to "keyword argument must be followed by space after: foo$mu:"
+                    )
+                }
+                assertHasError(languageLevel, "0b1a$micro = 1", "0b1a$micro" to "syntax error before: 'a$mu'")
+                assertHasError(languageLevel, "0b1a$micro: 1", "0b1a$micro:" to "syntax error before: 'a$mu:'")
+                assertHasError(languageLevel, "0x1g$micro = 1", "0x1g$micro" to "syntax error before: 'g$mu'")
+            }
+        }
+
+        for (languageLevel in BEFORE_1_14) {
+            assertErrors(languageLevel, "A${micro}b", "A${micro}b" to invalidCharacter(micro, "00B5", "alias$ASCII_ONLY", "A${micro}b"))
+        }
+
+        for (languageLevel in FROM_1_14) {
+            assertErrors(
+                languageLevel,
+                "A${micro}b",
+                "A${micro}b" to invalidCharacter("\u03BC", "03BC", "alias$WITHOUT_PUNCTUATION", "A\u03BCb")
+            )
+            assertErrors(
+                languageLevel,
+                "foo$decomposed@bar = 1",
+                "foo$decomposed@bar" to invalidCharacter("@", "0040", "identifier", "foo\u00E9@bar")
+            )
+            assertErrors(
+                languageLevel,
+                "\u00C9x$decomposed@y = 1",
+                "\u00C9" to invalidCharacter("@", "0040", "atom", "\u00C9x\u00E9@y")
+            )
+            assertHasError(
+                languageLevel,
+                "A$decomposed@b",
+                "A$decomposed@b" to invalidCharacter("@", "0040", "alias", "A\u00E9@b")
+            )
+            assertErrors(
+                languageLevel,
+                "foo$decomposed:bar",
+                "foo$decomposed:" to "keyword argument must be followed by space after: foo\u00E9:"
+            )
+            assertHasError(languageLevel, "0b1a$decomposed = 1", "0b1a$decomposed" to "syntax error before: a\u00E9")
+            assertHasError(languageLevel, "0b1a$decomposed: 1", "0b1a$decomposed:" to "syntax error before: 'a\u00E9:'")
+        }
+    }
+
     /** Before 1.14 Elixir reads the word through `@` before it checks its first letter. */
     fun testAtAfterALetterThatStartsOnlyAnAtomBefore1_14() {
         for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
@@ -1031,6 +1097,9 @@ class InvalidTokenTest : LightTestCase() {
         /** U+31350, a letter Unicode 15.0 added. */
         const val NEW_LETTER = "\uD884\uDF50"
         const val HAN = "Han, Han with Bopomofo, Japanese or Korean"
+        val BEFORE_1_14 = LEGS_BEFORE_1_14.map(::elixir)
+        val FROM_1_14 = LEGS_FROM_1_14.map(::elixir)
+
         const val NFC_HINT =
             "unexpected token: Elixir expects unquoted Unicode atoms, variables, and calls to use allowed codepoints and to be in NFC form."
         const val WITHOUT_PUNCTUATION = " (only ASCII characters, without punctuation, are allowed)"

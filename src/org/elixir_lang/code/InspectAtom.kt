@@ -187,12 +187,13 @@ object InspectAtom {
             in 'a'.code..'z'.code, '_'.code -> true
             else -> {
                 ascii = false
-                val classes = table.classesOf(first)
+                val read = table.normalizeStart(first)
+                if (read != first) normalized = true
+                val classes = table.classesOf(read)
 
                 when {
                     classes and IdentifierTable.UPPER != 0 -> false
                     classes and IdentifierTable.START != 0 -> true
-                    first == MICRO_SIGN -> true.also { normalized = true }
                     else -> return Class.OTHER
                 }
             }
@@ -216,10 +217,10 @@ object InspectAtom {
                 codePoint <= 127 -> break
                 else -> {
                     ascii = false
+                    val read = table.normalizeStart(codePoint)
+                    if (read != codePoint) normalized = true
 
-                    if (table.classesOf(codePoint) and IDENTIFIER_CLASSES == 0) {
-                        if (codePoint == MICRO_SIGN) normalized = true else return Class.OTHER
-                    }
+                    if (table.classesOf(read) and IDENTIFIER_CLASSES == 0) return Class.OTHER
                 }
             }
 
@@ -246,7 +247,6 @@ object InspectAtom {
 
     /** The release whose `inspect/1` and tokenizer this ports. */
     internal val LANGUAGE_LEVEL = ElixirLanguageLevel.of("1.20.4")
-    private const val MICRO_SIGN = 0x00B5
     private const val IDENTIFIER_CLASSES = IdentifierTable.UPPER or IdentifierTable.START or IdentifierTable.CONTINUE
 
     private val ALIAS = Regex("Elixir(?:\\.${ElixirModulesUtil.elixirAliasSegmentsRegex.pattern})?")

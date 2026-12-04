@@ -19,6 +19,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.NORMALIZED_IDENTIFIE
 import org.elixir_lang.language_level.ElixirLanguageFeature.NUMBER_ERROR_QUOTES_THE_CHARACTER
 import org.elixir_lang.language_level.ElixirLanguageFeature.RESTRICTED_IDENTIFIERS
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.lowering.identifierAtomName
 import org.elixir_lang.parser.isBinaryDigit
 import org.elixir_lang.parser.isDecimalDigit
 import org.elixir_lang.parser.isFollowedByIn
@@ -123,7 +124,7 @@ private fun afterLiteral(
     rejectedWord(text, numberStart, wordStart, languageLevel)?.let { return it }
 
     val wordEnd = wordEnd(text, wordStart) { languageLevel }
-    val word = text.substring(wordStart, wordEnd)
+    val word = identifierAtomName(text.substring(wordStart, wordEnd)) { languageLevel }
 
     return when {
         text.getOrNull(wordEnd) == ':' && text.getOrNull(wordEnd + 1)?.let(::isElixirSpace) == true ->
@@ -185,19 +186,24 @@ internal fun rejectedWordAt(
         when {
             after == null || after == ':' -> Unit
             isElixirSpace(after) -> return null
-            else -> return Problem(TextRange(start, end + 1), "keyword argument must be followed by space after: $word:")
+            else -> return Problem(
+                TextRange(start, end + 1),
+                "keyword argument must be followed by space after: ${identifierAtomName(word, languageLevel)}:",
+            )
         }
     }
 
     // A word read from the text may start with a letter the lexer starts no word with.
-    if (startsOnlyAnAtom(first)) return letterThatStartsOnlyAnAtom(text, start, first, word)
+    if (startsOnlyAnAtom(first)) {
+        return letterThatStartsOnlyAnAtom(text, start, first, identifierAtomName(word, languageLevel))
+    }
 
     val kind = if (word[0] in 'A'..'Z') "alias" else "identifier"
 
     return when {
-        '@' in word -> Problem(range, invalidCharacter('@'.code, kind, word))
+        '@' in word -> Problem(range, invalidCharacter('@'.code, kind, identifierAtomName(word, languageLevel)))
         word == "__aliases__" || word == "__block__" -> Problem(range, "reserved token: $word")
-        kind == "alias" -> aliasProblem(word, languageLevel())?.let { Problem(range, it) }
+        kind == "alias" -> aliasProblem(word, languageLevel)?.let { Problem(range, it) }
         else -> null
     } ?: nextToken(text, start, languageLevel, end)
 }
@@ -255,19 +261,19 @@ internal fun failsNfc(word: CharSequence, languageLevel: () -> ElixirLanguageLev
     !Normalizer.isNormalized(word, Normalizer.Form.NFC) && !NORMALIZED_IDENTIFIERS.isSufficient(languageLevel())
 
 /**
- * Elixir puts a word in NFC before checking it from 1.14; before that `VersionedSyntax` reports it not being in
- * NFC.
+ * [word]'s problem as an alias, checked as Elixir's tokenizer read it; before 1.14 `VersionedSyntax` reports a word not
+ * in NFC.
  */
-private fun aliasProblem(word: String, languageLevel: ElixirLanguageLevel): String? {
+private fun aliasProblem(word: String, languageLevel: () -> ElixirLanguageLevel): String? {
     val inNfc = Normalizer.isNormalized(word, Normalizer.Form.NFC)
-    if (!inNfc && !NORMALIZED_IDENTIFIERS.isSufficient(languageLevel)) return null
-    val alias = if (inNfc) word else Normalizer.normalize(word, Normalizer.Form.NFC)
+    if (!inNfc && !NORMALIZED_IDENTIFIERS.isSufficient(languageLevel())) return null
+    val alias = identifierAtomName(word, languageLevel)
     val nonAscii = alias.codePoints().filter { it > 127 }.findFirst()
     val punctuation = alias.last().takeIf { it == '?' || it == '!' }
 
     return when {
         !nonAscii.isPresent && punctuation == null -> null
-        ALIAS_ERROR_COVERS_PUNCTUATION.isSufficient(languageLevel) ->
+        ALIAS_ERROR_COVERS_PUNCTUATION.isSufficient(languageLevel()) ->
             invalidCharacter(
                 alias.codePoints().filter { it < 'A'.code || it > 127 }.findFirst().asInt,
                 "alias (only ASCII characters, without punctuation, are allowed)",
