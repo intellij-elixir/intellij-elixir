@@ -120,11 +120,7 @@ class DeclarationHighlightingTest : PlatformTestCase() {
         )
     }
 
-    private fun keysAt(offset: Int, length: Int): Set<TextAttributesKey> =
-        myFixture.doHighlighting()
-            .filter { it.forcedTextAttributes != null && it.startOffset == offset && it.endOffset == offset + length }
-            .flatMap { scheme.keys(it.forcedTextAttributes) }
-            .toSet()
+    private fun keysAt(offset: Int, length: Int): Set<TextAttributesKey> = scheme.keysAt(myFixture.doHighlighting(), offset, length)
 
     companion object {
         private val DECLARATION_KEYS = setOf(FUNCTION_DECLARATION, MACRO_DECLARATION, GUARD_DECLARATION)
