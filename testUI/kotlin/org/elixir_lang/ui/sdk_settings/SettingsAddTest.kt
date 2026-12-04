@@ -183,7 +183,9 @@ class SettingsAddTest {
      */
     private fun Driver.preselectedFromTheWelcomeFrame(homes: Homes, erlangB: String) {
         val project = stagePyCharmProject("settings_add_preselected")
-        rows.check(PRESELECTED, "Settings opens over PyCharm's welcome", frameOf(WELCOME).present())
+        // PyCharm names its welcome project's frame seconds after launch, which can be after the first Settings closes.
+        val welcome = appears("PyCharm's welcome", 30.seconds) { frameOf(WELCOME).present() }
+        rows.check(PRESELECTED, "Settings opens over PyCharm's welcome", welcome)
         val elixir = inSettings(SdkPage.ELIXIR) {
             addFromDisk(PRESELECTED, homes.elixir.a)
             checkNeverAsked(rows, PRESELECTED)
