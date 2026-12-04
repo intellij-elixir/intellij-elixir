@@ -354,6 +354,8 @@
 
 ### Bug Fixes
 
+- [#4971](https://github.com/intellij-elixir/intellij-elixir/pull/4971) [@sh41](https://github.com/sh41)
+  - **A whitespace-only line under an indented code example in documentation is part of the example only where a `.md` file reads it so, so Enter and Backspace on the line after an example behave as Markdown.** Refs [#4959](https://github.com/intellij-elixir/intellij-elixir/issues/4959).
 - [#4967](https://github.com/intellij-elixir/intellij-elixir/pull/4967) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, code that tokenizes a name past ASCII, such as `é_ü`, while it compiles no longer stops the expander on Elixir 1.14 and later with OTP 28 or earlier.** Refs [#4955](https://github.com/intellij-elixir/intellij-elixir/issues/4955).
 - [#4969](https://github.com/intellij-elixir/intellij-elixir/pull/4969) [@sh41](https://github.com/sh41)
