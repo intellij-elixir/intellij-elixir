@@ -5,6 +5,7 @@ import org.elixir_lang.annotator.unicode_security.IdentifierTable
 import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck
 import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.parser.isAsciiWordCharacter
 import org.elixir_lang.utils.ElixirModulesUtil
 import java.text.Normalizer
 
@@ -212,8 +213,7 @@ object InspectAtom {
 
             when {
                 codePoint == '@'.code -> at = true
-                codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code || codePoint in '0'.code..'9'.code ||
-                    codePoint == '_'.code -> Unit
+                isAsciiWordCharacter(codePoint) -> Unit
 
                 codePoint <= 127 -> break
                 else -> {

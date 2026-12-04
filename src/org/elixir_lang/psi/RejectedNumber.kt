@@ -299,11 +299,11 @@ private fun failsNfc(word: CharSequence, languageLevel: () -> ElixirLanguageLeve
 
 /** The problem of [alias], an alias as Elixir's tokenizer read it. */
 private fun aliasProblem(alias: String, languageLevel: () -> ElixirLanguageLevel): String? {
-    val nonAscii = alias.codePoints().filter { it > 127 }.findFirst()
     val punctuation = alias.last().takeIf { it == '?' || it == '!' }
+    if (punctuation == null && IOUtil.isAscii(alias)) return null
+    val nonAscii = alias.codePoints().filter { it > 127 }.findFirst()
 
     return when {
-        !nonAscii.isPresent && punctuation == null -> null
         ALIAS_ERROR_COVERS_PUNCTUATION.isSufficient(languageLevel()) ->
             invalidCharacter(
                 alias.codePoints().filter { it < 'A'.code || it > 127 }.findFirst().asInt,

@@ -7,6 +7,7 @@ import org.elixir_lang.annotator.unexpectedToken
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageFeature.*
 import org.elixir_lang.parser.isAsciiLetter
+import org.elixir_lang.parser.isAsciiWordCharacter
 import java.text.Normalizer
 import java.util.BitSet
 
@@ -70,7 +71,7 @@ internal object UnicodeSecurityCheck {
 
             when {
                 isAsciiLetter(codePoint) -> if (table.restricted) scriptSet = intersect(scriptSet, table.latin)
-                codePoint == '_'.code || codePoint in '0'.code..'9'.code || codePoint == '@'.code -> Unit
+                isAsciiWordCharacter(codePoint) || codePoint == '@'.code -> Unit
                 codePoint == '?'.code || codePoint == '!'.code -> {
                     codePoints.add(codePoint)
                     offset++
