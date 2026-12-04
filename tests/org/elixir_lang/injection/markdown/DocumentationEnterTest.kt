@@ -6,6 +6,8 @@ import org.elixir_lang.PlatformTestCase
 import org.intellij.plugins.markdown.settings.MarkdownCodeInsightSettings
 
 class DocumentationEnterTest : PlatformTestCase() {
+    private var enterOnHost = false
+
     fun testEnterAfterATextLine() = assertMarkdownEnter(
         listOf("First paragraph.<caret>", "", "Second."),
         listOf("First paragraph.", "<caret>", "", "Second.")
@@ -275,10 +277,10 @@ class DocumentationEnterTest : PlatformTestCase() {
 
     fun testEnterAfterANestedQuote() = assertQuoteEnter("  > > a", "  > > b<caret>")
 
-    fun testEnterInAFenceInAQuote() = assertQuoteEnter("  > ```", "  > x<caret>", "  > ```")
+    fun testEnterInAFenceInAQuote() = onBothPaths { assertQuoteEnter("  > ```", "  > x<caret>", "  > ```") }
 
     fun testEnterInAFenceInAListItemInAQuote() =
-        assertQuoteEnter("  > * a", "  >", "  >   ```", "  >   x<caret>", "  >   ```")
+        onBothPaths { assertQuoteEnter("  > * a", "  >", "  >   ```", "  >   x<caret>", "  >   ```") }
 
     fun testEnterAfterAQuoteInAListItemsSecondParagraph() =
         assertQuoteEnter("* item", "", "  > a", "  > b<caret>")
@@ -348,7 +350,7 @@ class DocumentationEnterTest : PlatformTestCase() {
         if (isPlatform263OrLater) {
             val before = quoteDocumentation(quote.toList())
 
-            assertQuoteEnter(before, myFixture.textAfterInMarkdown("\n", before).split("\n"))
+            assertEnterInEveryHost(before, myFixture.textAfterInMarkdown("\n", before).split("\n"))
         } else {
             assertQuoteNewLine("  ", quote.toList())
         }
@@ -358,7 +360,7 @@ class DocumentationEnterTest : PlatformTestCase() {
     private fun assertQuoteNewLine(newLine: String, quote: List<String>) {
         val before = quoteDocumentation(quote)
 
-        assertQuoteEnter(before, addingLine(before, newLine))
+        assertEnterInEveryHost(before, addingLine(before, newLine))
     }
 
     /** [lines] with [newLine] after the caret's line, and the caret at its end. */
@@ -366,7 +368,7 @@ class DocumentationEnterTest : PlatformTestCase() {
         if ("<caret>" in it) listOf(it.replace("<caret>", ""), "$newLine<caret>") else listOf(it)
     }
 
-    private fun assertQuoteEnter(before: List<String>, after: List<String>) {
+    private fun assertEnterInEveryHost(before: List<String>, after: List<String>) {
         assertDocumentationEnter(before, after)
         assertEnterKept(
             stringDocumentationSource(before.joinToString("\n")),
@@ -442,6 +444,32 @@ class DocumentationEnterTest : PlatformTestCase() {
         }
     }
 
+    // ---- Enter on a fence's line, in the injected editor and on the host ----
+
+    fun testEnterOnALineOfAFence() = assertFenceEnter(
+        listOf("Text.", "", "```", "aaaa bbbb<caret>", "```"),
+        listOf("Text.", "", "```", "aaaa bbbb", "<caret>", "```")
+    )
+
+    fun testEnterOnAnIndentedLineOfAFenceInAListItem() = assertFenceEnter(
+        listOf("* item", "", "  ```", "  aaaa bbbb<caret>", "  ```"),
+        listOf("* item", "", "  ```", "  aaaa bbbb", "  <caret>", "  ```")
+    )
+
+    private fun assertFenceEnter(before: List<String>, after: List<String>) = onBothPaths {
+        assertEquals(
+            "the same Enter in a `.md` file", after.joinToString("\n"), myFixture.textAfterInMarkdown("\n", before)
+        )
+        assertEnterInEveryHost(before, after)
+    }
+
+    /** [test] with its Enters typed into the injected editor, then performed on the host. */
+    private fun onBothPaths(test: () -> Unit) {
+        test()
+        enterOnHost = true
+        test()
+    }
+
     // ---- Enter that the documentation's indent does not decide, kept as it is ----
 
     fun testEnterInACodeHeredocAtClosingIndentTwo() = assertCodeHeredocEnterKept(2)
@@ -501,13 +529,20 @@ class DocumentationEnterTest : PlatformTestCase() {
 
     /** The host's text with its caret after an Enter in [source], and what was logged on the way. */
     private fun hostAfterEnter(source: String, run: Int): Pair<String, List<String>> {
-        myFixture.configureByText("enter$run.ex", source)
+        val path = if (enterOnHost) "host" else "injected"
+
+        myFixture.configureByText("enter$path$run.ex", source)
         val (_, errors) = captureLoggedErrors {
-            myFixture.type("\n")
+            if (enterOnHost) {
+                myFixture.performOnHost(IdeActions.ACTION_EDITOR_ENTER)
+            } else {
+                myFixture.type("\n")
+            }
+
             PsiDocumentManager.getInstance(project).commitAllDocuments()
         }
 
-        return myFixture.topLevelEditorText() to errors.map { it.message.lineSequence().first() }
+        return myFixture.topLevelEditorText() to errors.map { "$path: ${it.message.lineSequence().first()}" }
     }
 
     private fun dots(text: String): String = text.replace(' ', '.')

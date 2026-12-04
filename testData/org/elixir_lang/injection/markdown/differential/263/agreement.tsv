@@ -21000,7 +21000,7 @@ fence-blank-inside/@doc """/0/first/ending/tab@after/defaults	editing=agree
 fence-blank-inside/@doc """/0/first/ending/wrap@0.end/defaults	editing.documentation=``` dddd<caret>\nx\n\n    y\n```\n\nSecond.\n	editing.md=``` \ndddd<caret>\nx\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/first/ending/wrap@1.end/defaults	editing.documentation=```\nx \nddd<caret>d\n\n    y\n```\n\nSecond.\n	editing.md=```\nx \ndddd<caret>\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/first/ending/wrap@3.end/defaults	editing.documentation=```\nx\n\n    y \n   <caret> dddd\n```\n\nSecond.\n	editing.md=```\nx\n\n    y \n    dddd<caret>\n```\n\nSecond.\n
-fence-blank-inside/@doc """/0/first/ending/wrap@4.end/defaults	editing.documentation=```\nx\n\n    y\n``` \nddd<caret>d\n\nSecond.\n	editing.md=```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
+fence-blank-inside/@doc """/0/first/ending/wrap@4.end/defaults	editing.documentation=```\nx\n\n    y\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
 fence-blank-inside/@doc """/0/first/none	tree=agree	code=agree	folds=agree
 fence-blank-inside/@doc """/0/first/none/backspace@0.end/defaults	editing=agree
 fence-blank-inside/@doc """/0/first/none/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @doc """<caret>```]	editing.md=<caret>```\nx\n\n    y\n```\n\nSecond.\n
@@ -21045,7 +21045,7 @@ fence-blank-inside/@doc """/0/first/none/tab@after/defaults	editing=agree
 fence-blank-inside/@doc """/0/first/none/wrap@0.end/defaults	editing.documentation=``` \nddd<caret>d\nx\n\n    y\n```\n\nSecond.\n	editing.md=``` \ndddd<caret>\nx\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/first/none/wrap@1.end/defaults	editing.documentation=```\nx \nddd<caret>d\n\n    y\n```\n\nSecond.\n	editing.md=```\nx \ndddd<caret>\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/first/none/wrap@3.end/defaults	editing.documentation=```\nx\n\n    y \n   <caret> dddd\n```\n\nSecond.\n	editing.md=```\nx\n\n    y \n    dddd<caret>\n```\n\nSecond.\n
-fence-blank-inside/@doc """/0/first/none/wrap@4.end/defaults	editing.documentation=```\nx\n\n    y\n``` \nddd<caret>d\n\nSecond.\n	editing.md=```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
+fence-blank-inside/@doc """/0/first/none/wrap@4.end/defaults	editing.documentation=```\nx\n\n    y\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
 fence-blank-inside/@doc """/0/first/opening	tree=agree	code=agree	folds=agree
 fence-blank-inside/@doc """/0/first/opening/backspace@0.end/defaults	editing=agree
 fence-blank-inside/@doc """/0/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>```]	editing.md=<caret>```\nx\n\n    y\n```\n\nSecond.\n
@@ -21090,7 +21090,7 @@ fence-blank-inside/@doc """/0/first/opening/tab@after/defaults	editing=agree
 fence-blank-inside/@doc """/0/first/opening/wrap@0.end/defaults	editing.documentation=``` dddd<caret>\nx\n\n    y\n```\n\nSecond.\n	editing.md=``` \ndddd<caret>\nx\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/first/opening/wrap@1.end/defaults	editing.documentation=```\nx \nddd<caret>d\n\n    y\n```\n\nSecond.\n	editing.md=```\nx \ndddd<caret>\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/first/opening/wrap@3.end/defaults	editing.documentation=```\nx\n\n    y \n   <caret> dddd\n```\n\nSecond.\n	editing.md=```\nx\n\n    y \n    dddd<caret>\n```\n\nSecond.\n
-fence-blank-inside/@doc """/0/first/opening/wrap@4.end/defaults	editing.documentation=```\nx\n\n    y\n``` \nddd<caret>d\n\nSecond.\n	editing.md=```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
+fence-blank-inside/@doc """/0/first/opening/wrap@4.end/defaults	editing.documentation=```\nx\n\n    y\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/above	tree=agree	code=agree	folds=agree
 fence-blank-inside/@doc """/0/later/above/backspace@0.end/defaults	editing=agree
 fence-blank-inside/@doc """/0/later/above/backspace@0.start/defaults	editing=agree
@@ -21135,7 +21135,7 @@ fence-blank-inside/@doc """/0/later/above/tab@after/defaults	editing=agree
 fence-blank-inside/@doc """/0/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\n``` \nddd<caret>d\nx\n\n    y\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\nx\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/above/wrap@1.end/defaults	editing.documentation=Text.\n\n```\nx \nddd<caret>d\n\n    y\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx \ndddd<caret>\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/above/wrap@3.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y \n   <caret> dddd\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y \n    dddd<caret>\n```\n\nSecond.\n
-fence-blank-inside/@doc """/0/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
+fence-blank-inside/@doc """/0/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/ending	tree=agree	code=agree	folds=agree
 fence-blank-inside/@doc """/0/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ```#{x<caret>]	editing.md=Text.\n\n``<caret>\nx\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/ending/backspace@0.start/defaults	editing=agree
@@ -21180,7 +21180,7 @@ fence-blank-inside/@doc """/0/later/ending/tab@after/defaults	editing=agree
 fence-blank-inside/@doc """/0/later/ending/wrap@0.end/defaults	editing.documentation=Text.\n\n``` dddd<caret>\nx\n\n    y\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\nx\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/ending/wrap@1.end/defaults	editing.documentation=Text.\n\n```\nx \nddd<caret>d\n\n    y\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx \ndddd<caret>\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/ending/wrap@3.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y \n   <caret> dddd\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y \n    dddd<caret>\n```\n\nSecond.\n
-fence-blank-inside/@doc """/0/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
+fence-blank-inside/@doc """/0/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/none	tree=agree	code=agree	folds=agree
 fence-blank-inside/@doc """/0/later/none/backspace@0.end/defaults	editing=agree
 fence-blank-inside/@doc """/0/later/none/backspace@0.start/defaults	editing=agree
@@ -21225,7 +21225,7 @@ fence-blank-inside/@doc """/0/later/none/tab@after/defaults	editing=agree
 fence-blank-inside/@doc """/0/later/none/wrap@0.end/defaults	editing.documentation=Text.\n\n``` \nddd<caret>d\nx\n\n    y\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\nx\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/none/wrap@1.end/defaults	editing.documentation=Text.\n\n```\nx \nddd<caret>d\n\n    y\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx \ndddd<caret>\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/none/wrap@3.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y \n   <caret> dddd\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y \n    dddd<caret>\n```\n\nSecond.\n
-fence-blank-inside/@doc """/0/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
+fence-blank-inside/@doc """/0/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/opening	tree=agree	code=agree	folds=agree
 fence-blank-inside/@doc """/0/later/opening/backspace@0.end/defaults	editing=agree
 fence-blank-inside/@doc """/0/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>```]	editing.md=Text.\n<caret>```\nx\n\n    y\n```\n\nSecond.\n
@@ -21270,7 +21270,7 @@ fence-blank-inside/@doc """/0/later/opening/tab@after/defaults	editing=agree
 fence-blank-inside/@doc """/0/later/opening/wrap@0.end/defaults	editing.documentation=Text.\n\n``` dddd<caret>\nx\n\n    y\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\nx\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/opening/wrap@1.end/defaults	editing.documentation=Text.\n\n```\nx \nddd<caret>d\n\n    y\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx \ndddd<caret>\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/0/later/opening/wrap@3.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y \n   <caret> dddd\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y \n    dddd<caret>\n```\n\nSecond.\n
-fence-blank-inside/@doc """/0/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
+fence-blank-inside/@doc """/0/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\n```\nx\n\n    y\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\nx\n\n    y\n``` \ndddd<caret>\n\nSecond.\n
 fence-blank-inside/@doc """/1/first/ending	tree=agree	code=agree	folds=agree
 fence-blank-inside/@doc """/1/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ```#{x<caret>]	editing.md=``<caret>\nx\n\n    y\n```\n\nSecond.\n
 fence-blank-inside/@doc """/1/first/ending/backspace@0.start/defaults	editing.documentation=<caret>```\nx\n\n    y\n```\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>```\nx\n\n    y\n```\n\nSecond.\n
@@ -23266,7 +23266,7 @@ fence-in-item/@doc """/0/first/ending/tab@after/defaults	editing=agree
 fence-in-item/@doc """/0/first/ending/wrap@0.end/defaults	editing.documentation=* item dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n	editing.md=* item \n  dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/first/ending/wrap@2.end/defaults	editing.documentation=* item\n\n  ``` \n  d<caret>ddd\n  x = 1\n  ```\n\nSecond.\n	editing.md=* item\n\n  ``` \n  dddd<caret>\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/first/ending/wrap@3.end/defaults	editing.documentation=* item\n\n  ```\n  x = 1 \n  d<caret>ddd\n  ```\n\nSecond.\n	editing.md=* item\n\n  ```\n  x = 1 \n  dddd<caret>\n  ```\n\nSecond.\n
-fence-in-item/@doc """/0/first/ending/wrap@4.end/defaults	editing.documentation=* item\n\n  ```\n  x = 1\n  ``` \n  d<caret>ddd\n\nSecond.\n	editing.md=* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
+fence-in-item/@doc """/0/first/ending/wrap@4.end/defaults	editing.documentation=* item\n\n  ```\n  x = 1\n  ``` \nddd<caret>d\n\nSecond.\n	editing.md=* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
 fence-in-item/@doc """/0/first/none	tree=agree	code=agree	folds=agree
 fence-in-item/@doc """/0/first/none/backspace@0.end/defaults	editing=agree
 fence-in-item/@doc """/0/first/none/backspace@0.inside/defaults	editing=agree
@@ -23315,7 +23315,7 @@ fence-in-item/@doc """/0/first/none/tab@after/defaults	editing=agree
 fence-in-item/@doc """/0/first/none/wrap@0.end/defaults	editing.documentation=* item \n  d<caret>ddd\n\n  ```\n  x = 1\n  ```\n\nSecond.\n	editing.md=* item \n  dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/first/none/wrap@2.end/defaults	editing.documentation=* item\n\n  ``` \n  d<caret>ddd\n  x = 1\n  ```\n\nSecond.\n	editing.md=* item\n\n  ``` \n  dddd<caret>\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/first/none/wrap@3.end/defaults	editing.documentation=* item\n\n  ```\n  x = 1 \n  d<caret>ddd\n  ```\n\nSecond.\n	editing.md=* item\n\n  ```\n  x = 1 \n  dddd<caret>\n  ```\n\nSecond.\n
-fence-in-item/@doc """/0/first/none/wrap@4.end/defaults	editing.documentation=* item\n\n  ```\n  x = 1\n  ``` \n  d<caret>ddd\n\nSecond.\n	editing.md=* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
+fence-in-item/@doc """/0/first/none/wrap@4.end/defaults	editing.documentation=* item\n\n  ```\n  x = 1\n  ``` \nddd<caret>d\n\nSecond.\n	editing.md=* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
 fence-in-item/@doc """/0/first/opening	tree=agree	code=agree	folds=agree
 fence-in-item/@doc """/0/first/opening/backspace@0.end/defaults	editing=agree
 fence-in-item/@doc """/0/first/opening/backspace@0.inside/defaults	editing=agree
@@ -23364,7 +23364,7 @@ fence-in-item/@doc """/0/first/opening/tab@after/defaults	editing=agree
 fence-in-item/@doc """/0/first/opening/wrap@0.end/defaults	editing.documentation=* item dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n	editing.md=* item \n  dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/first/opening/wrap@2.end/defaults	editing.documentation=* item\n\n  ``` \n  d<caret>ddd\n  x = 1\n  ```\n\nSecond.\n	editing.md=* item\n\n  ``` \n  dddd<caret>\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/first/opening/wrap@3.end/defaults	editing.documentation=* item\n\n  ```\n  x = 1 \n  d<caret>ddd\n  ```\n\nSecond.\n	editing.md=* item\n\n  ```\n  x = 1 \n  dddd<caret>\n  ```\n\nSecond.\n
-fence-in-item/@doc """/0/first/opening/wrap@4.end/defaults	editing.documentation=* item\n\n  ```\n  x = 1\n  ``` \n  d<caret>ddd\n\nSecond.\n	editing.md=* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
+fence-in-item/@doc """/0/first/opening/wrap@4.end/defaults	editing.documentation=* item\n\n  ```\n  x = 1\n  ``` \nddd<caret>d\n\nSecond.\n	editing.md=* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
 fence-in-item/@doc """/0/later/above	tree=agree	code=agree	folds=agree
 fence-in-item/@doc """/0/later/above/backspace@0.end/defaults	editing=agree
 fence-in-item/@doc """/0/later/above/backspace@0.inside/defaults	editing=agree
@@ -23413,7 +23413,7 @@ fence-in-item/@doc """/0/later/above/tab@after/defaults	editing=agree
 fence-in-item/@doc """/0/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\n* item \n  d<caret>ddd\n\n  ```\n  x = 1\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item \n  dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n* item\n\n  ``` \n  d<caret>ddd\n  x = 1\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ``` \n  dddd<caret>\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/later/above/wrap@3.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1 \n  d<caret>ddd\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1 \n  dddd<caret>\n  ```\n\nSecond.\n
-fence-in-item/@doc """/0/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
+fence-in-item/@doc """/0/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
 fence-in-item/@doc """/0/later/ending	tree=agree	code=agree	folds=agree
 fence-in-item/@doc """/0/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: * item#{x<caret>]	editing.md=Text.\n\n* ite<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/later/ending/backspace@0.inside/defaults	editing=agree
@@ -23462,7 +23462,7 @@ fence-in-item/@doc """/0/later/ending/tab@after/defaults	editing=agree
 fence-in-item/@doc """/0/later/ending/wrap@0.end/defaults	editing.documentation=Text.\n\n* item dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item \n  dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n* item\n\n  ``` \n  d<caret>ddd\n  x = 1\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ``` \n  dddd<caret>\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/later/ending/wrap@3.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1 \n  d<caret>ddd\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1 \n  dddd<caret>\n  ```\n\nSecond.\n
-fence-in-item/@doc """/0/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
+fence-in-item/@doc """/0/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
 fence-in-item/@doc """/0/later/none	tree=agree	code=agree	folds=agree
 fence-in-item/@doc """/0/later/none/backspace@0.end/defaults	editing=agree
 fence-in-item/@doc """/0/later/none/backspace@0.inside/defaults	editing=agree
@@ -23511,7 +23511,7 @@ fence-in-item/@doc """/0/later/none/tab@after/defaults	editing=agree
 fence-in-item/@doc """/0/later/none/wrap@0.end/defaults	editing.documentation=Text.\n\n* item \n  d<caret>ddd\n\n  ```\n  x = 1\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item \n  dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n* item\n\n  ``` \n  d<caret>ddd\n  x = 1\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ``` \n  dddd<caret>\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/later/none/wrap@3.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1 \n  d<caret>ddd\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1 \n  dddd<caret>\n  ```\n\nSecond.\n
-fence-in-item/@doc """/0/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
+fence-in-item/@doc """/0/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
 fence-in-item/@doc """/0/later/opening	tree=agree	code=agree	folds=agree
 fence-in-item/@doc """/0/later/opening/backspace@0.end/defaults	editing=agree
 fence-in-item/@doc """/0/later/opening/backspace@0.inside/defaults	editing=agree
@@ -23560,7 +23560,7 @@ fence-in-item/@doc """/0/later/opening/tab@after/defaults	editing=agree
 fence-in-item/@doc """/0/later/opening/wrap@0.end/defaults	editing.documentation=Text.\n\n* item dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item \n  dddd<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n* item\n\n  ``` \n  d<caret>ddd\n  x = 1\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ``` \n  dddd<caret>\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/0/later/opening/wrap@3.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1 \n  d<caret>ddd\n  ```\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1 \n  dddd<caret>\n  ```\n\nSecond.\n
-fence-in-item/@doc """/0/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
+fence-in-item/@doc """/0/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n* item\n\n  ```\n  x = 1\n  ``` \n  dddd<caret>\n\nSecond.\n
 fence-in-item/@doc """/1/first/ending	tree=agree	code=agree	folds.documentation=0:0 <unordered list: * item\n\n  ```\n  x =...  ```> <* item\n\n  ```\n  x = 1\n  ```>\n2:2 <```\n  x = 1\n  ```> <```\n  x = 1\n  ```>	folds.md=0:0 <unordered list: * item\n\n  ```\n  x = 1\n  ```> <* item\n\n  ```\n  x = 1\n  ```>\n2:2 <```\n  x = 1\n  ```> <```\n  x = 1\n  ```>
 fence-in-item/@doc """/1/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: * item#{x<caret>]	editing.md=* ite<caret>\n\n  ```\n  x = 1\n  ```\n\nSecond.\n
 fence-in-item/@doc """/1/first/ending/backspace@0.inside/defaults	editing=agree
@@ -27341,7 +27341,7 @@ fence-margin/@doc """/0/first/ending/tab@2.start/defaults	editing=agree
 fence-margin/@doc """/0/first/ending/tab@after/defaults	editing=agree
 fence-margin/@doc """/0/first/ending/wrap@0.end/defaults	editing.documentation=``` dddd<caret>\nx = 1\n```\n\nSecond.\n	editing.md=``` \ndddd<caret>\nx = 1\n```\n\nSecond.\n
 fence-margin/@doc """/0/first/ending/wrap@1.end/defaults	editing.documentation=```\nx = 1 \nddd<caret>d\n```\n\nSecond.\n	editing.md=```\nx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-margin/@doc """/0/first/ending/wrap@2.end/defaults	editing.documentation=```\nx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-margin/@doc """/0/first/ending/wrap@2.end/defaults	editing.documentation=```\nx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-margin/@doc """/0/first/none	tree=agree	code=agree	folds=agree
 fence-margin/@doc """/0/first/none/backspace@0.end/defaults	editing=agree
 fence-margin/@doc """/0/first/none/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @doc """<caret>```]	editing.md=<caret>```\nx = 1\n```\n\nSecond.\n
@@ -27373,7 +27373,7 @@ fence-margin/@doc """/0/first/none/tab@2.start/defaults	editing=agree
 fence-margin/@doc """/0/first/none/tab@after/defaults	editing=agree
 fence-margin/@doc """/0/first/none/wrap@0.end/defaults	editing.documentation=``` \nddd<caret>d\nx = 1\n```\n\nSecond.\n	editing.md=``` \ndddd<caret>\nx = 1\n```\n\nSecond.\n
 fence-margin/@doc """/0/first/none/wrap@1.end/defaults	editing.documentation=```\nx = 1 \nddd<caret>d\n```\n\nSecond.\n	editing.md=```\nx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-margin/@doc """/0/first/none/wrap@2.end/defaults	editing.documentation=```\nx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-margin/@doc """/0/first/none/wrap@2.end/defaults	editing.documentation=```\nx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-margin/@doc """/0/first/opening	tree=agree	code=agree	folds=agree
 fence-margin/@doc """/0/first/opening/backspace@0.end/defaults	editing=agree
 fence-margin/@doc """/0/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>```]	editing.md=<caret>```\nx = 1\n```\n\nSecond.\n
@@ -27405,7 +27405,7 @@ fence-margin/@doc """/0/first/opening/tab@2.start/defaults	editing=agree
 fence-margin/@doc """/0/first/opening/tab@after/defaults	editing=agree
 fence-margin/@doc """/0/first/opening/wrap@0.end/defaults	editing.documentation=``` dddd<caret>\nx = 1\n```\n\nSecond.\n	editing.md=``` \ndddd<caret>\nx = 1\n```\n\nSecond.\n
 fence-margin/@doc """/0/first/opening/wrap@1.end/defaults	editing.documentation=```\nx = 1 \nddd<caret>d\n```\n\nSecond.\n	editing.md=```\nx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-margin/@doc """/0/first/opening/wrap@2.end/defaults	editing.documentation=```\nx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-margin/@doc """/0/first/opening/wrap@2.end/defaults	editing.documentation=```\nx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-margin/@doc """/0/later/above	tree=agree	code=agree	folds=agree
 fence-margin/@doc """/0/later/above/backspace@0.end/defaults	editing=agree
 fence-margin/@doc """/0/later/above/backspace@0.start/defaults	editing=agree
@@ -27437,7 +27437,7 @@ fence-margin/@doc """/0/later/above/tab@2.start/defaults	editing=agree
 fence-margin/@doc """/0/later/above/tab@after/defaults	editing=agree
 fence-margin/@doc """/0/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\n``` \nddd<caret>d\nx = 1\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\nx = 1\n```\n\nSecond.\n
 fence-margin/@doc """/0/later/above/wrap@1.end/defaults	editing.documentation=Text.\n\n```\nx = 1 \nddd<caret>d\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-margin/@doc """/0/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n```\nx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-margin/@doc """/0/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n```\nx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-margin/@doc """/0/later/ending	tree=agree	code=agree	folds=agree
 fence-margin/@doc """/0/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ```#{x<caret>]	editing.md=Text.\n\n``<caret>\nx = 1\n```\n\nSecond.\n
 fence-margin/@doc """/0/later/ending/backspace@0.start/defaults	editing=agree
@@ -27469,7 +27469,7 @@ fence-margin/@doc """/0/later/ending/tab@2.start/defaults	editing=agree
 fence-margin/@doc """/0/later/ending/tab@after/defaults	editing=agree
 fence-margin/@doc """/0/later/ending/wrap@0.end/defaults	editing.documentation=Text.\n\n``` dddd<caret>\nx = 1\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\nx = 1\n```\n\nSecond.\n
 fence-margin/@doc """/0/later/ending/wrap@1.end/defaults	editing.documentation=Text.\n\n```\nx = 1 \nddd<caret>d\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-margin/@doc """/0/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n```\nx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-margin/@doc """/0/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n```\nx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-margin/@doc """/0/later/none	tree=agree	code=agree	folds=agree
 fence-margin/@doc """/0/later/none/backspace@0.end/defaults	editing=agree
 fence-margin/@doc """/0/later/none/backspace@0.start/defaults	editing=agree
@@ -27501,7 +27501,7 @@ fence-margin/@doc """/0/later/none/tab@2.start/defaults	editing=agree
 fence-margin/@doc """/0/later/none/tab@after/defaults	editing=agree
 fence-margin/@doc """/0/later/none/wrap@0.end/defaults	editing.documentation=Text.\n\n``` \nddd<caret>d\nx = 1\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\nx = 1\n```\n\nSecond.\n
 fence-margin/@doc """/0/later/none/wrap@1.end/defaults	editing.documentation=Text.\n\n```\nx = 1 \nddd<caret>d\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-margin/@doc """/0/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n```\nx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-margin/@doc """/0/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n```\nx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-margin/@doc """/0/later/opening	tree=agree	code=agree	folds=agree
 fence-margin/@doc """/0/later/opening/backspace@0.end/defaults	editing=agree
 fence-margin/@doc """/0/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>```]	editing.md=Text.\n<caret>```\nx = 1\n```\n\nSecond.\n
@@ -27533,7 +27533,7 @@ fence-margin/@doc """/0/later/opening/tab@2.start/defaults	editing=agree
 fence-margin/@doc """/0/later/opening/tab@after/defaults	editing=agree
 fence-margin/@doc """/0/later/opening/wrap@0.end/defaults	editing.documentation=Text.\n\n``` dddd<caret>\nx = 1\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\nx = 1\n```\n\nSecond.\n
 fence-margin/@doc """/0/later/opening/wrap@1.end/defaults	editing.documentation=Text.\n\n```\nx = 1 \nddd<caret>d\n```\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-margin/@doc """/0/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n```\nx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-margin/@doc """/0/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n```\nx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\nx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-margin/@doc """/1/first/ending	tree=agree	code=agree	folds=agree
 fence-margin/@doc """/1/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ```#{x<caret>]	editing.md=``<caret>\nx = 1\n```\n\nSecond.\n
 fence-margin/@doc """/1/first/ending/backspace@0.start/defaults	editing.documentation=<caret>```\nx = 1\n```\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>```\nx = 1\n```\n\nSecond.\n
@@ -28979,7 +28979,7 @@ fence-tab-line/@doc """/0/first/ending/tab@2.start/defaults	editing=agree
 fence-tab-line/@doc """/0/first/ending/tab@after/defaults	editing=agree
 fence-tab-line/@doc """/0/first/ending/wrap@0.end/defaults	editing.documentation=``` dddd<caret>\n\tx = 1\n```\n\nSecond.\n	editing.md=``` \ndddd<caret>\n\tx = 1\n```\n\nSecond.\n
 fence-tab-line/@doc """/0/first/ending/wrap@1.end/defaults	editing.documentation=```\n\tx = 1 \n\tdd<caret>dd\n```\n\nSecond.\n	editing.md=```\n\tx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-tab-line/@doc """/0/first/ending/wrap@2.end/defaults	editing.documentation=```\n\tx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-tab-line/@doc """/0/first/ending/wrap@2.end/defaults	editing.documentation=```\n\tx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-tab-line/@doc """/0/first/none	tree=agree	code=agree	folds=agree
 fence-tab-line/@doc """/0/first/none/backspace@0.end/defaults	editing=agree
 fence-tab-line/@doc """/0/first/none/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @doc """<caret>```]	editing.md=<caret>```\n\tx = 1\n```\n\nSecond.\n
@@ -29011,7 +29011,7 @@ fence-tab-line/@doc """/0/first/none/tab@2.start/defaults	editing=agree
 fence-tab-line/@doc """/0/first/none/tab@after/defaults	editing=agree
 fence-tab-line/@doc """/0/first/none/wrap@0.end/defaults	editing.documentation=``` \nddd<caret>d\n\tx = 1\n```\n\nSecond.\n	editing.md=``` \ndddd<caret>\n\tx = 1\n```\n\nSecond.\n
 fence-tab-line/@doc """/0/first/none/wrap@1.end/defaults	editing.documentation=```\n\tx = 1 \n\tdd<caret>dd\n```\n\nSecond.\n	editing.md=```\n\tx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-tab-line/@doc """/0/first/none/wrap@2.end/defaults	editing.documentation=```\n\tx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-tab-line/@doc """/0/first/none/wrap@2.end/defaults	editing.documentation=```\n\tx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-tab-line/@doc """/0/first/opening	tree=agree	code=agree	folds=agree
 fence-tab-line/@doc """/0/first/opening/backspace@0.end/defaults	editing=agree
 fence-tab-line/@doc """/0/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>```]	editing.md=<caret>```\n\tx = 1\n```\n\nSecond.\n
@@ -29043,7 +29043,7 @@ fence-tab-line/@doc """/0/first/opening/tab@2.start/defaults	editing=agree
 fence-tab-line/@doc """/0/first/opening/tab@after/defaults	editing=agree
 fence-tab-line/@doc """/0/first/opening/wrap@0.end/defaults	editing.documentation=``` dddd<caret>\n\tx = 1\n```\n\nSecond.\n	editing.md=``` \ndddd<caret>\n\tx = 1\n```\n\nSecond.\n
 fence-tab-line/@doc """/0/first/opening/wrap@1.end/defaults	editing.documentation=```\n\tx = 1 \n\tdd<caret>dd\n```\n\nSecond.\n	editing.md=```\n\tx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-tab-line/@doc """/0/first/opening/wrap@2.end/defaults	editing.documentation=```\n\tx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-tab-line/@doc """/0/first/opening/wrap@2.end/defaults	editing.documentation=```\n\tx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-tab-line/@doc """/0/later/above	tree=agree	code=agree	folds=agree
 fence-tab-line/@doc """/0/later/above/backspace@0.end/defaults	editing=agree
 fence-tab-line/@doc """/0/later/above/backspace@0.start/defaults	editing=agree
@@ -29075,7 +29075,7 @@ fence-tab-line/@doc """/0/later/above/tab@2.start/defaults	editing=agree
 fence-tab-line/@doc """/0/later/above/tab@after/defaults	editing=agree
 fence-tab-line/@doc """/0/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\n``` \nddd<caret>d\n\tx = 1\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\n\tx = 1\n```\n\nSecond.\n
 fence-tab-line/@doc """/0/later/above/wrap@1.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1 \n\tdd<caret>dd\n```\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-tab-line/@doc """/0/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-tab-line/@doc """/0/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-tab-line/@doc """/0/later/ending	tree=agree	code=agree	folds=agree
 fence-tab-line/@doc """/0/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ```#{x<caret>]	editing.md=Text.\n\n``<caret>\n\tx = 1\n```\n\nSecond.\n
 fence-tab-line/@doc """/0/later/ending/backspace@0.start/defaults	editing=agree
@@ -29107,7 +29107,7 @@ fence-tab-line/@doc """/0/later/ending/tab@2.start/defaults	editing=agree
 fence-tab-line/@doc """/0/later/ending/tab@after/defaults	editing=agree
 fence-tab-line/@doc """/0/later/ending/wrap@0.end/defaults	editing.documentation=Text.\n\n``` dddd<caret>\n\tx = 1\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\n\tx = 1\n```\n\nSecond.\n
 fence-tab-line/@doc """/0/later/ending/wrap@1.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1 \n\tdd<caret>dd\n```\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-tab-line/@doc """/0/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-tab-line/@doc """/0/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-tab-line/@doc """/0/later/none	tree=agree	code=agree	folds=agree
 fence-tab-line/@doc """/0/later/none/backspace@0.end/defaults	editing=agree
 fence-tab-line/@doc """/0/later/none/backspace@0.start/defaults	editing=agree
@@ -29139,7 +29139,7 @@ fence-tab-line/@doc """/0/later/none/tab@2.start/defaults	editing=agree
 fence-tab-line/@doc """/0/later/none/tab@after/defaults	editing=agree
 fence-tab-line/@doc """/0/later/none/wrap@0.end/defaults	editing.documentation=Text.\n\n``` \nddd<caret>d\n\tx = 1\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\n\tx = 1\n```\n\nSecond.\n
 fence-tab-line/@doc """/0/later/none/wrap@1.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1 \n\tdd<caret>dd\n```\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-tab-line/@doc """/0/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-tab-line/@doc """/0/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-tab-line/@doc """/0/later/opening	tree=agree	code=agree	folds=agree
 fence-tab-line/@doc """/0/later/opening/backspace@0.end/defaults	editing=agree
 fence-tab-line/@doc """/0/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>```]	editing.md=Text.\n<caret>```\n\tx = 1\n```\n\nSecond.\n
@@ -29171,7 +29171,7 @@ fence-tab-line/@doc """/0/later/opening/tab@2.start/defaults	editing=agree
 fence-tab-line/@doc """/0/later/opening/tab@after/defaults	editing=agree
 fence-tab-line/@doc """/0/later/opening/wrap@0.end/defaults	editing.documentation=Text.\n\n``` dddd<caret>\n\tx = 1\n```\n\nSecond.\n	editing.md=Text.\n\n``` \ndddd<caret>\n\tx = 1\n```\n\nSecond.\n
 fence-tab-line/@doc """/0/later/opening/wrap@1.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1 \n\tdd<caret>dd\n```\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1 \ndddd<caret>\n```\n\nSecond.\n
-fence-tab-line/@doc """/0/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1\n``` \nddd<caret>d\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
+fence-tab-line/@doc """/0/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n```\n\tx = 1\n``` \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n```\n\tx = 1\n``` \ndddd<caret>\n\nSecond.\n
 fence-tab-line/@doc """/1/first/ending	tree=agree	code=agree	folds=agree
 fence-tab-line/@doc """/1/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ```#{x<caret>]	editing.md=``<caret>\n\tx = 1\n```\n\nSecond.\n
 fence-tab-line/@doc """/1/first/ending/backspace@0.start/defaults	editing.documentation=<caret>```\n\tx = 1\n```\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>```\n\tx = 1\n```\n\nSecond.\n
