@@ -8,6 +8,7 @@ import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.ElixirStructOperation
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 
@@ -49,7 +50,7 @@ private fun isInsideStructArguments(
 private fun namesModuleDirective(call: Call, qualifiedAlias: PsiElement): Boolean =
     call.functionName() in MODULE_NAMING_FUNCTION_NAMES &&
         call.resolvedModuleName() == Module.KERNEL &&
-        call.primaryArguments()?.firstOrNull()
+        SyntacticCall.firstPrimaryArgument(call)
             ?.let { PsiTreeUtil.isAncestor(it, qualifiedAlias, false) } == true
 
 /**

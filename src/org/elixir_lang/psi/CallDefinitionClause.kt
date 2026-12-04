@@ -196,7 +196,7 @@ object CallDefinitionClause {
      */
     @RequiresReadLock
     @JvmStatic
-    fun head(call: Call): PsiElement? = call.primaryArguments()?.firstOrNull()
+    fun head(call: Call): PsiElement? = SyntacticCall.firstPrimaryArgument(call)
 
     @RequiresReadLock
     @JvmStatic

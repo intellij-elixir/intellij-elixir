@@ -13,6 +13,7 @@ import org.elixir_lang.Module.split
 import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
@@ -54,7 +55,7 @@ internal fun declaringModuleCall(name: PsiElement): Call? {
         .filterIsInstance<Call>()
         .firstOrNull { ModuleSymbol.isDeclaration(it) }
         ?: return null
-    val firstPrimaryArgument = moduleCall.primaryArguments()?.firstOrNull() ?: return null
+    val firstPrimaryArgument = SyntacticCall.firstPrimaryArgument(moduleCall) ?: return null
 
     return moduleCall.takeIf { PsiTreeUtil.isAncestor(firstPrimaryArgument, name, false) }
 }

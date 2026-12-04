@@ -21,8 +21,7 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
-import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.structure_view.element.modular.Module as ModuleElement
 import java.util.*
 
 /**
@@ -138,11 +137,7 @@ class ModuleSymbol(
 
         @RequiresReadLock
         fun moduleNameElement(call: Call): PsiElement? {
-            val firstArgument = call.primaryArguments()
-                ?.firstOrNull()
-                ?: call.finalArguments()?.firstOrNull()
-                ?: return null
-            val stripped = firstArgument.stripAccessExpression()
+            val stripped = ModuleElement.nameIdentifier(call) ?: return null
 
             return when (stripped) {
                 is QualifiableAlias -> stripped
@@ -153,11 +148,7 @@ class ModuleSymbol(
 
         @RequiresReadLock
         fun moduleNameText(call: Call): String? {
-            val firstArgument = call.primaryArguments()
-                ?.firstOrNull()
-                ?: call.finalArguments()?.firstOrNull()
-                ?: return null
-            val stripped = firstArgument.stripAccessExpression()
+            val stripped = ModuleElement.nameIdentifier(call) ?: return null
 
             return when (stripped) {
                 is QualifiableAlias -> stripped.fullyQualifiedName()
