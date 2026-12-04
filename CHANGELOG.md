@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4952](https://github.com/intellij-elixir/intellij-elixir/pull/4952) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, the ExUnit run gutter marks the tests the expander finds a module registers, such as a test a macro writes or one in an `ExUnit.Case` module whose name does not end in `Test`, instead of following call names.** Refs [#4905](https://github.com/intellij-elixir/intellij-elixir/issues/4905).
+
 - [#4947](https://github.com/intellij-elixir/intellij-elixir/pull/4947) [@sh41](https://github.com/sh41)
   - **The index now records the modules each `use`, `require`, `import` and `@before_compile` names, so the files that inject a module's `quote` can be found without parsing them; Elixir files are indexed again once after updating.** Refs [#4836](https://github.com/intellij-elixir/intellij-elixir/issues/4836).
 
@@ -348,6 +351,8 @@
 
 ### Bug Fixes
 
+- [#4952](https://github.com/intellij-elixir/intellij-elixir/pull/4952) [@sh41](https://github.com/sh41)
+  - **A `defprotocol` or `defimpl` whose name ends in `Test` is no longer taken for an ExUnit test module, so a `test`, `doctest` or `describe` inside it gets no run marker and Go to Test from inside it looks for its tests, not for a test subject.** Refs [#4905](https://github.com/intellij-elixir/intellij-elixir/issues/4905).
 - [#4944](https://github.com/intellij-elixir/intellij-elixir/pull/4944) [@sh41](https://github.com/sh41)
   - **`mix.exs` and config files are read as Elixir runs them where a value branches or a list holds tuples: a `project/0`, `deps/0` or dependency helper that ends in an `if`, `unless`, `case`, `cond`, `receive`, `try` or `with`, bare or as `Kernel.if`, gives each value its clauses may return, so ecto_sql's `ecto_dep()` helpers name their dependencies; a dependency helper gives only its last expression, and only the clauses a literal argument matches; a dependency written as another module's function, such as `Helpers.a_dep()`, is no longer fetched, as `deps: Other.deps()` already wasn't; a variable bound in one `rescue`, `else` or `->` clause, or inside a `&` capture, no longer hides the function of that name elsewhere, nor does one a `with` clause binds in that `with`'s `else`, nor does one bound in an earlier element of the same list or in a parameter's default value, or named in a `cond` condition, while a `with` or `for` clause's `<-` now hides it as `=` does; `config :my_app, [{:retries, 1}]` sets `retries`, and `:application.set_env/1,2` or `Application.put_all_env/1,2` given `{app, env}` tuples is filed under each app; and a config file that ends in a `try` whose list is only in its `after`, a `try` whose `else` replaces its list, a `with` whose clauses give no list, an `if` with an empty body, a parenthesis whose list follows a `config` call, or a `Kernel.defmodule` is no longer taken as returning its config.** Refs [#4716](https://github.com/intellij-elixir/intellij-elixir/issues/4716).
 - [#4949](https://github.com/intellij-elixir/intellij-elixir/pull/4949) [@sh41](https://github.com/sh41)

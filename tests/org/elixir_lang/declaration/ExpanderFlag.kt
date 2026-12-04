@@ -18,6 +18,7 @@ internal val EXPANDER_FEATURES = setOf(
     Feature.PARAMETER_INFO,
     Feature.REFERENCES_INSPECTION,
     Feature.IMPLEMENTATIONS,
+    Feature.EX_UNIT_TESTS,
 )
 
 /** The value of the expander that answers [feature]: navigation's reads only what is held, the rest the computing value. */

@@ -83,9 +83,8 @@ private fun isConfigurationFromContextImpl(configuration: Configuration, psiElem
             contextConfiguration.workingDirectory == configuration.workingDirectory
 }
 
-fun lineNumber(psiElement: PsiElement): Int = lineNumber(psiElement, psiElement.containingFile)
-
-fun lineNumber(psiElement: PsiElement, containingFile: PsiFile): Int {
+fun lineNumber(psiElement: PsiElement): Int {
+    val containingFile = psiElement.containingFile
     val documentLineNumber = PsiDocumentManager
         .getInstance(containingFile.project)
         .getDocument(containingFile)

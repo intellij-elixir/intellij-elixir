@@ -65,10 +65,9 @@ internal class Provider : BreadcrumbsProvider {
  * These are exactly the elements worth pinning as sticky lines, so breadcrumbs and sticky lines share the same
  * set (the default `acceptStickyElement` delegates to `acceptElement`).
  *
- * `describe` / `test` are matched by name + arity alone (no `use ExUnit.Case` resolution), matching how
- * [org.elixir_lang.exunit.ExUnitLineMarkerProvider] recognises them: the check stays cheap enough for the
- * per-line sticky-lines pass, works even before ExUnit is indexed, and a stray same-arity `describe` / `test`
- * macro pins harmlessly.
+ * `describe` / `test` are matched by name + arity alone (no `use ExUnit.Case` resolution): the check stays cheap
+ * enough for the per-line sticky-lines pass, works even before ExUnit is indexed, and a stray same-arity
+ * `describe` / `test` macro pins harmlessly.
  */
 @RequiresReadLock
 private fun isStructural(call: Call): Boolean =
