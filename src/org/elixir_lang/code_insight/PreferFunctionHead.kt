@@ -37,20 +37,15 @@ import org.elixir_lang.psi.call.Call
  */
 fun preferFunctionHeads(clauses: Iterable<Call>): Map<String, Call> =
     clauses
-        .mapNotNull { call ->
-            CallDefinitionClause.nameArityInterval(call, ResolveState.initial())
-                ?.let { it.name to call }
-        }
-        .groupBy({ it.first }, { it.second })
+        .mapNotNull { call -> CallDefinitionClause.nameArityInterval(call, ResolveState.initial())?.let { call to it } }
+        .groupBy { (_, nameArityInterval) -> nameArityInterval.name }
         .mapValues { (_, group) ->
-            val intervals = group.associateWith { CallDefinitionClause.nameArityInterval(it, ResolveState.initial())?.arityInterval }
-
             preferHead(
                 group,
-                call = { it },
-                definitionOf = { clause -> intervals[clause]?.definition() },
-                defaultsOf = { clause -> intervals[clause]?.defaults() ?: 0 }
-            )
+                call = { (call, _) -> call },
+                definitionOf = { (_, nameArityInterval) -> nameArityInterval.arityInterval.definition() },
+                defaultsOf = { (_, nameArityInterval) -> nameArityInterval.arityInterval.defaults() }
+            ).first
         }
 
 /**
