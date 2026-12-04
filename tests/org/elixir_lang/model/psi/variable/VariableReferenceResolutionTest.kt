@@ -86,6 +86,24 @@ class VariableReferenceResolutionTest : PlatformTestCase() {
     fun testABodyReadInAParenthesizedKeywordAfterClauseResolvesToTheParameter() =
         assertTheLastTimeoutResolvesToTheFirst("usages_after_keyword_parentheses.ex")
 
+    /** A pattern binds a name at its first writing, however often a list in a head writes it. */
+    fun testABodyReadOfANameWrittenTwiceInAHeadListResolvesToItsFirstWriting() {
+        val text = "defmodule M do\n  def same([{:eq, elem}, {:ins, elem} | rest]), do: {<caret>elem, rest}\nend\n"
+        myFixture.configureByText("m.ex", text)
+
+        assertEquals(listOf(text.indexOf("elem")), resolvedOffsets(myFixture.caretOffset))
+    }
+
+    /** A record call in a head is a pattern, so the names in its arguments bind. */
+    fun testABodyReadOfANameBoundByARecordCallInAHeadResolvesToIt() {
+        val text = "defmodule M do\n  require Record\n  Record.defrecordp(:handler, [:module, :id])\n\n" +
+            "  def module_of(handler(module: module)), do: <caret>module\nend\n"
+        myFixture.configureByText("m.ex", text)
+        val binding = text.indexOf("module: module") + "module: ".length
+
+        assertEquals(listOf(binding), resolvedOffsets(myFixture.caretOffset))
+    }
+
     /** The code a `quote` returns binds nothing where it is written, so a read after it is the earlier assignment's. */
     fun testAReadAfterAQuoteResolvesToTheEarlierAssignment() =
         assertResolvesToTheEarlierAssignment("a = 1\n    quote(do: a)\n    <caret>a")

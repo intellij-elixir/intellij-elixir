@@ -318,6 +318,9 @@ class VariableFindUsagesTest : PlatformTestCase() {
     fun testGoToDeclarationFromAnUnquotedNameMatchedInAHeadNavigatesToItsBinding() =
         assertGotoDeclarationNavigatesToTheFirst("var", "goto_declaration_unquoted_name_matched_in_head.ex")
 
+    fun testGoToDeclarationFromBodyReadOfANameWrittenTwiceInAHeadListLandsOnTheFirst() =
+        assertGotoDeclarationNavigatesToTheFirst("elem", "goto_declaration_name_written_twice_in_head_list.ex")
+
     private fun nonDeclarationUsageCount(vararg files: String): Int {
         myFixture.configureByFiles(*files)
         return myFixture.nonDeclarationUsageCountAtCaret(project)

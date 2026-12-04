@@ -88,7 +88,7 @@ object BindingPattern {
                 is ElixirAnonymousFunction -> return true
                 is Call -> {
                     if (Unquote.isInUnquotedArgument(ancestor, element)) return false
-                    if (CallDefinitionClause.`is`(ancestor)) return CallDefinitionClause.head(ancestor).holds(child)
+                    if (CallDefinitionClause.`is`(ancestor)) return CallDefinitionClause.head(ancestor).holds(element)
                 }
             }
             child = ancestor
