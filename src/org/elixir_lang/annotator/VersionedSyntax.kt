@@ -63,6 +63,7 @@ import org.elixir_lang.psi.QualifiedParenthesesCall
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.UnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.UnqualifiedParenthesesCall
+import org.elixir_lang.psi.failsNfc
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.language_level.ElixirLanguageFeature.*
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -257,13 +258,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
 
     private fun notNfc(word: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? {
         val text = word.text
-        if (
-            text.all { it.code < 128 } ||
-            Normalizer.isNormalized(text, Normalizer.Form.NFC) ||
-            NORMALIZED_IDENTIFIERS.isSufficient(languageLevel())
-        ) {
-            return null
-        }
+        if (!failsNfc(text, languageLevel)) return null
 
         val normalized = Normalizer.normalize(text, Normalizer.Form.NFC)
         val tooltip = HtmlBuilder()

@@ -260,15 +260,17 @@ private fun isAbove127At(text: CharSequence, offset: Int): Boolean = (text.getOr
 
 /** Before [NORMALIZED_IDENTIFIERS] Elixir rejects a word not in NFC, which `VersionedSyntax` reports. */
 internal fun failsNfc(word: CharSequence, languageLevel: () -> ElixirLanguageLevel): Boolean =
-    !Normalizer.isNormalized(word, Normalizer.Form.NFC) && !NORMALIZED_IDENTIFIERS.isSufficient(languageLevel())
+    // ASCII is in NFC, and `isNormalized` allocates on every call.
+    !IOUtil.isAscii(word) &&
+        !NORMALIZED_IDENTIFIERS.isSufficient(languageLevel()) &&
+        !Normalizer.isNormalized(word, Normalizer.Form.NFC)
 
 /**
  * [word]'s problem as an alias, checked as Elixir's tokenizer read it; before 1.14 `VersionedSyntax` reports a word not
  * in NFC.
  */
 private fun aliasProblem(word: String, languageLevel: () -> ElixirLanguageLevel): String? {
-    val inNfc = Normalizer.isNormalized(word, Normalizer.Form.NFC)
-    if (!inNfc && !NORMALIZED_IDENTIFIERS.isSufficient(languageLevel())) return null
+    if (failsNfc(word, languageLevel)) return null
     val alias = identifierAtomName(word, languageLevel)
     val nonAscii = alias.codePoints().filter { it > 127 }.findFirst()
     val punctuation = alias.last().takeIf { it == '?' || it == '!' }
