@@ -18,7 +18,6 @@ import org.elixir_lang.model.psi.RenameClosure
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
-import org.elixir_lang.structure_view.element.CallDefinitionHead
 import java.util.*
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
@@ -123,10 +122,8 @@ class Callback(
         @RequiresReadLock
         fun fromModuleAttribute(attr: AtUnqualifiedNoParenthesesCall<*>): List<Callback> {
             if (!CallbackElement.`is`(attr)) return emptyList()
-            // The walk's declaration, which a head with no atom value, such as `unquote(name)`, does not have.
-            if (Declarations.of(Form.CALLBACK, attr, ResolveState.initial()).none { it.declaration != null }) return emptyList()
-            val head = CallbackElement.headCall(attr) ?: return emptyList()
-            val nameArity = CallDefinitionHead.nameArityInterval(head, ResolveState.initial()) ?: return emptyList()
+            val nameArity = Declarations.first(Form.CALLBACK, attr, ResolveState.initial())?.nameArityInterval()
+                ?: return emptyList()
             val nameRange = CallbackElement.nameIdentifier(attr)?.let(UseSymbols::nameRange) ?: return emptyList()
             val modular = org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall(attr) ?: return emptyList()
             val moduleName = CanonicallyNamedImpl.identityOrName(modular) ?: return emptyList()
