@@ -354,6 +354,8 @@
 
 ### Bug Fixes
 
+- [#4974](https://github.com/intellij-elixir/intellij-elixir/pull/4974) [@sh41](https://github.com/sh41)
+  - **Go To Symbol no longer lists a function whose name is computed, such as `def unquote(name)(x)` in a `for` or a `quote`, under `unquote`.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#4970](https://github.com/intellij-elixir/intellij-elixir/pull/4970) [@sh41](https://github.com/sh41)
   - **Names with letters Unicode added after 12.1, such as `𱍐` or `ࢾ`, are read as Elixir reads them, and each Elixir release's own identifier rules decide which letters a name may hold, with Elixir's error given once per name and, from Elixir 1.14, an atom's error column counted from its colon, as Elixir counts it.** Refs [#4085](https://github.com/intellij-elixir/intellij-elixir/issues/4085).
 - [#4971](https://github.com/intellij-elixir/intellij-elixir/pull/4971) [@sh41](https://github.com/sh41)
