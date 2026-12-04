@@ -255,8 +255,21 @@ class DeclarationQuickDocumentationTest : QuickDocumentationTestCase() {
         assertFalse("Expected no module named for the quote, got: $documentation", "quote" in documentation || "<i>module</i>" in documentation)
     }
 
-    /** The expander reads no `quote`'s definitions, and a head one returns is still titled and documented. */
-    fun testAHeadInsideAQuoteIsDocumentedWithTheExpanderOn() = withTheExpanderOn {
+    /** A head in a `quote` is read in the modules that use the quote's module, and none uses `Injector`. */
+    fun testAHeadInsideAQuoteNoModuleUsesIsNotDocumentedWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = quotedHeadDocumentation()
+
+        assertEquals(documentation, emptyList<String>(), definition(documentation))
+        assertFalse("Expected no doc, got: $documentation", "Injected." in documentation)
+    }
+
+    /**
+     * `A` and `B` each use `Injector` and define other arities of `snoc` too, so neither's copy is the head's alone: it
+     * names no module and lists only its own function.
+     */
+    fun testAHeadInsideAQuoteModulesInjectDifferentlyListsOnlyItsOwnFunctionWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.addFileToProject("a.ex", "defmodule A do\n  use Injector\n  @doc \"A two.\"\n  def snoc(q, x), do: {q, x}\nend\n")
+        myFixture.addFileToProject("b.ex", "defmodule B do\n  use Injector\n  @doc \"B three.\"\n  def snoc(q, x, y), do: {q, x, y}\nend\n")
         val documentation = quotedHeadDocumentation()
 
         assertEquals(documentation, listOf("snoc(q)", "  def snoc(q)"), definition(documentation))

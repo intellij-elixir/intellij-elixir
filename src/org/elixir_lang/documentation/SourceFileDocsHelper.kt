@@ -30,7 +30,6 @@ import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.Use as PsiUse
-import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
@@ -38,7 +37,6 @@ import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
-import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
@@ -427,7 +425,21 @@ object SourceFileDocsHelper {
         if (used != null) return used to if (defined.any { it.element == used.element && it.head == used.head }) defined else defined + used
 
         return (own(declaring, listed, defined)?.let { it to defined })
-            ?: atHead(declaring, form, listed)?.let { atHead -> own(declaring, listed, atHead)?.let { it to atHead } }
+            ?: atHead(declaring, form, listed)?.let { atHead -> own(declaring, listed, atHead)?.let { ownAmong(it, atHead) } }
+    }
+
+    /**
+     * [own] with the finds at its head, [atHead]: where [own] is injected and those span several copies, as a head in a
+     * `quote` that modules inject with different definitions beside it, no copy's other definitions are the head's, so
+     * [own] is alone, in no module.
+     */
+    @RequiresReadLock
+    private fun ownAmong(own: Found, atHead: List<Found>): Pair<Found, List<Found>> {
+        val injected = own.head.placedBy.let { it != null && it != own.element }
+        if (!injected || Documented.inCopyOf(own, atHead).size == atHead.size) return own to atHead
+        val alone = own.copy(head = own.head.copy(module = null))
+
+        return alone to listOf(alone)
     }
 
     /** [declaring]'s find as [listed] among [candidates]. */
@@ -437,16 +449,20 @@ object SourceFileDocsHelper {
 
     /**
      * What the documentation source finds the module holds at [declaring]'s own head, the use it is of [listed]'s name:
-     * past a stop the name index finds every module's definitions of that name there too. For a head a `quote` returns,
-     * the walk's finds, as the expander reads no `quote`'s definitions.
+     * past a stop the name index finds every module's definitions of that name there too.
      */
     @RequiresReadLock
     private fun atHead(declaring: Call, form: Form, listed: Declaration): List<Found>? {
         val (_, use) = UseSymbols.headUse(DeclaringForm.head(declaring, form, listed.name, listed.arity)?.let(CallDefinitionHead::strip))
             ?: return null
-        val source = if (enclosingQuote(declaring) != null) LegacyWalkSource else sourceFor(Feature.DOCUMENTATION)
 
-        return Resolved.candidates(use, incompleteCode = true, feature = Feature.DOCUMENTATION, among = { it.candidate.reach.held }, source = source)
+        return Resolved.candidates(
+            use,
+            incompleteCode = true,
+            feature = Feature.DOCUMENTATION,
+            among = { it.candidate.reach.held },
+            source = sourceFor(Feature.DOCUMENTATION),
+        )
     }
 
     /**
