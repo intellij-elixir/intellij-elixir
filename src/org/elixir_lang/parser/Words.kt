@@ -16,10 +16,15 @@ fun isWordCharacterOfAnyRelease(codePoint: Int): Boolean = isWordCharacterIn(cod
 
 private inline fun isWordCharacterIn(codePoint: Int, table: () -> IdentifierTable): Boolean =
     if (codePoint <= 127) {
-        codePoint == '_'.code || codePoint.toChar().let { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
+        codePoint == '_'.code || isAsciiLetter(codePoint) || isDecimalDigit(codePoint.toChar())
     } else {
         table().let { it.classesOf(it.normalizeStart(codePoint)) } != 0
     }
+
+fun isAsciiLetter(codePoint: Int): Boolean = codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code
+
+/** `_` or an ASCII letter. */
+fun isAsciiWordStart(codePoint: Int): Boolean = codePoint == '_'.code || isAsciiLetter(codePoint)
 
 /** Whether the word ending at [end] goes on. From 1.12 a `::` after a reserved word leaves the word as it is. */
 fun continuesWordAfter(text: CharSequence, end: Int, languageLevel: ElixirLanguageLevel): Boolean {

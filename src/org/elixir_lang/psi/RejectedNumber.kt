@@ -20,6 +20,8 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.NUMBER_ERROR_QUOTES_
 import org.elixir_lang.language_level.ElixirLanguageFeature.RESTRICTED_IDENTIFIERS
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.identifierAtomName
+import org.elixir_lang.parser.isAsciiLetter
+import org.elixir_lang.parser.isAsciiWordStart
 import org.elixir_lang.parser.isBinaryDigit
 import org.elixir_lang.parser.isDecimalDigit
 import org.elixir_lang.parser.isFollowedByIn
@@ -63,7 +65,7 @@ internal fun rejectedNumber(number: PsiElement, languageLevel: ElixirLanguageLev
                         syntaxErrorBefore("\"${text.substring(baseEnd, digitsEnd)}\""),
                     )
             }
-            next.isAsciiLetter() || next == '_' -> return afterLiteral(text, start, baseEnd, languageLevel)
+            isAsciiWordStart(next.code) -> return afterLiteral(text, start, baseEnd, languageLevel)
             else -> return rejectedWord(text, start, baseEnd, languageLevel)
         }
     }
@@ -77,7 +79,7 @@ internal fun rejectedNumber(number: PsiElement, languageLevel: ElixirLanguageLev
         return Problem(TextRange(start, end), "invalid float number $decimal")
     }
 
-    if (next != null && (next.isAsciiLetter() || next == '_')) {
+    if (next != null && isAsciiWordStart(next.code)) {
         val wordEnd = wordEnd(text, end) { languageLevel }
         val range = TextRange(start, wordEnd)
 
@@ -168,7 +170,7 @@ internal fun rejectedWordAt(
     if (start >= text.length) return null
     val first = Character.codePointAt(text, start)
     // The lexer, like Elixir's tokenizer, makes `@` before `/` an identifier, as in `&@/1`.
-    if (first <= 127 && !first.toChar().isAsciiLetter() && first != '_'.code) return null
+    if (first <= 127 && !isAsciiLetter(first) && first != '_'.code) return null
 
     val end = wordEnd(text, start, languageLevel)
     // An ASCII word before ASCII passes the Unicode check, so it needs no language level.
@@ -370,5 +372,3 @@ private fun letterThatStartsOnlyAnAtom(text: CharSequence, start: Int, codePoint
 
     return Problem(TextRange(start, start + Character.charCount(codePoint)), message)
 }
-
-private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'

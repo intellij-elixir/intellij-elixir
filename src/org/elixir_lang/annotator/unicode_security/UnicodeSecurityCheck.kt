@@ -6,6 +6,7 @@ import com.intellij.openapi.util.text.HtmlChunk
 import org.elixir_lang.annotator.unexpectedToken
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageFeature.*
+import org.elixir_lang.parser.isAsciiLetter
 import java.text.Normalizer
 import java.util.BitSet
 
@@ -277,8 +278,6 @@ internal object UnicodeSecurityCheck {
     private fun hexadecimal(text: String) = text.codePoints().toArray().joinToString("") { " 0x%05X".format(it) }
 
     private const val UNICODE_SYNTAX = "https://hexdocs.pm/elixir/unicode-syntax.html"
-
-    private fun isAsciiLetter(codePoint: Int) = codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code
 
     private fun isBidi(character: Char) = character.code in 0x202A..0x202E || character.code in 0x2066..0x2069
 
