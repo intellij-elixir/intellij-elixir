@@ -3,6 +3,7 @@ package org.elixir_lang.injection.markdown
 import com.intellij.codeInsight.folding.CodeFoldingManager
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.util.TextRange
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLanguage
@@ -155,6 +156,9 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
     /** The blank line between two code lines of the item's code block does not end it: both lines are one Elixir injection. */
     fun testACodeBlockInAListItemKeepsItsBlankLine() =
         assertElixirTexts(listOf("* item", "", "      a = 1", "", "      b = 2"), 0, "a = 1\nb = 2\n")
+
+    fun testAWhitespaceLineDirectlyAfterAListItemsCodeLineBeforeProseIsNotCode() =
+        assertElixirTexts(listOf("* item", "", "      a = 1", "      ", "", "More."), 0, "a = 1\n")
 
     /** A line indented to the item's content ends the code block: it is the item's paragraph. */
     fun testALineAtTheItemsContentEndsItsCodeBlock() =
@@ -325,9 +329,17 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
     fun testAWhitespaceLineBetweenBlankAndCodeLinesIsCode() =
         assertElixirTexts(indented(listOf("    a", "", "    ", "    b"), 2), 2, "a\n\nb\n")
 
-    // Where the caret is while more of the example is typed
-    fun testAWhitespaceLineDirectlyAfterACodeLineIsCode() =
-        assertElixirTexts(indented(listOf("    a", "    "), 2), 2, "a\n\n")
+    // Markdown ends a code block before its trailing whitespace lines
+    fun testAWhitespaceLineDirectlyAfterACodeLineEndingTheDocumentationIsNotCode() =
+        assertElixirTexts(indented(listOf("    a", "    "), 2), 2, "a\n")
+
+    fun testAWhitespaceLineDirectlyAfterACodeLineBeforeProseIsNotCode() =
+        assertEnumIsTheOnlyCode(listOf("Text.", "", "    Enum.", "    ", "", "More."))
+
+    fun testEnterAtTheEndOfACodeLineLeavesALineThatIsNotCode() =
+        assertEnumIsTheOnlyCode(listOf("Text.", "", "    Enum.<caret>", "", "More.")) { open ->
+            myFixture.textAfter("\n", configure = open)
+        }
 
     fun testATabLedLineAfterABlankLineIsCode() =
         assertCodeAsMarkdown(listOf("Text.", "", "\tx = 1"), isCode = true)
@@ -363,6 +375,18 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
         configure(documentationSource(lines, closeIndent))
 
         assertEquals(expected.toList(), elixirTexts())
+    }
+
+    /** At closing 0 and each of [CLOSINGS], `Enum.` is the one Elixir text once [act] has opened [lines] with `open`. */
+    private fun assertEnumIsTheOnlyCode(
+        lines: List<String>,
+        act: (open: () -> Unit) -> Unit = { it() }
+    ) = assertNoProblems {
+        for (closing in listOf(0) + CLOSINGS) {
+            act { configure(documentationSource(indented(lines, closing), closing), "closing$closing.ex") }
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
+            compare("closing $closing", "[Enum.\n]", elixirTexts().toString())
+        }
     }
 
     /** The `iex>` line after the item in [lines] is the one Elixir injection. */

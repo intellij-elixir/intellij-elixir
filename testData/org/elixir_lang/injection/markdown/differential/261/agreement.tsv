@@ -66928,24 +66928,24 @@ whitespace-after-blank/@typedoc """/2/later/above	tree=agree	code=agree	folds=ag
 whitespace-after-blank/@typedoc """/2/later/ending	tree=agree	code=agree	folds=agree
 whitespace-after-blank/@typedoc """/2/later/none	tree=agree	code=agree	folds=agree
 whitespace-after-blank/@typedoc """/2/later/opening	tree=agree	code=agree	folds=agree
-whitespace-after-code/@doc """/0/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/0/first/ending	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/0/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: Code:#{x<caret>]	editing.md=Code<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/ending/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @doc """<caret>Code:#{x}]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/ending/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/ending/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/ending/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/first/ending/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/ending/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/ending/enter@2.start/defaults	editing.documentation=Code:\n\n    \n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/ending/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/ending/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/enter@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/first/ending/enter@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n\n  <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/ending/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/enter@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/shift-tab@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/shift-tab@0.start/defaults	editing=agree
@@ -66961,31 +66961,31 @@ whitespace-after-code/@doc """/0/first/ending/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/tab@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/tab@2.end/defaults	editing.documentation=Code:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/ending/tab@2.start/defaults	editing.documentation=Code:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/ending/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/ending/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/tab@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/first/ending/tab@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/ending/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/tab@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/ending/wrap@0.end/defaults	editing.documentation=Code: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/ending/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/ending/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \n  d<caret>ddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/0/first/none	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/0/first/none/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @doc """<caret>Code:]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/none/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/none/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/none/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/first/none/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/none/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/none/enter@2.start/defaults	editing.documentation=Code:\n\n    \n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/none/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/none/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/enter@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/first/none/enter@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n\n  <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/none/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/enter@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/shift-tab@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/shift-tab@0.start/defaults	editing=agree
@@ -67001,31 +67001,31 @@ whitespace-after-code/@doc """/0/first/none/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/tab@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/tab@2.end/defaults	editing.documentation=Code:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/none/tab@2.start/defaults	editing.documentation=Code:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/none/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/none/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/tab@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/first/none/tab@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/none/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/tab@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/none/wrap@0.end/defaults	editing.documentation=Code: \n  d<caret>ddd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/none/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/none/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \n  d<caret>ddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/0/first/opening	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/0/first/opening/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/opening/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/opening/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/opening/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/first/opening/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/opening/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/opening/enter@2.start/defaults	editing.documentation=Code:\n\n    \n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/opening/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/opening/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/enter@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/first/opening/enter@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n\n  <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/opening/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/enter@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/shift-tab@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/shift-tab@0.start/defaults	editing=agree
@@ -67041,31 +67041,31 @@ whitespace-after-code/@doc """/0/first/opening/tab@0.start/defaults	editing=agre
 whitespace-after-code/@doc """/0/first/opening/tab@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/tab@2.end/defaults	editing.documentation=Code:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/opening/tab@2.start/defaults	editing.documentation=Code:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/first/opening/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/opening/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/tab@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/first/opening/tab@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/first/opening/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/tab@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/first/opening/wrap@0.end/defaults	editing.documentation=Code: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/opening/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/first/opening/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \n  d<caret>ddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/0/later/above	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/0/later/above/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/above/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/above/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/above/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/above/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/above/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/above/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/above/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/enter@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/above/enter@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n\n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/above/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/enter@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/shift-tab@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/shift-tab@0.start/defaults	editing=agree
@@ -67081,31 +67081,31 @@ whitespace-after-code/@doc """/0/later/above/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/tab@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/above/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/above/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/above/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/tab@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/above/tab@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/above/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/tab@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: \n  d<caret>ddd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/0/later/ending	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/0/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: Code:#{x<caret>]	editing.md=Text.\n\nCode<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/ending/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/ending/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/ending/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/ending/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/ending/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/ending/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/ending/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/ending/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/enter@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/ending/enter@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n\n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/ending/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/enter@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/shift-tab@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/shift-tab@0.start/defaults	editing=agree
@@ -67121,31 +67121,31 @@ whitespace-after-code/@doc """/0/later/ending/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/tab@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/ending/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/ending/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/ending/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/tab@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/ending/tab@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/ending/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/tab@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/ending/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/0/later/none	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/0/later/none/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/none/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/none/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/none/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/none/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/none/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/none/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/none/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/enter@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/none/enter@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n\n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/none/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/enter@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/shift-tab@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/shift-tab@0.start/defaults	editing=agree
@@ -67161,31 +67161,31 @@ whitespace-after-code/@doc """/0/later/none/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/tab@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/none/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/none/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/none/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/tab@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/none/tab@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/none/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/tab@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/none/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: \n  d<caret>ddd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/0/later/opening	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/0/later/opening/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/opening/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/opening/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/opening/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/opening/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/opening/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/opening/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n  <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/opening/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/opening/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/enter@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/opening/enter@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n\n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/opening/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/enter@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/shift-tab@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/shift-tab@0.start/defaults	editing=agree
@@ -67201,29 +67201,29 @@ whitespace-after-code/@doc """/0/later/opening/tab@0.start/defaults	editing=agre
 whitespace-after-code/@doc """/0/later/opening/tab@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/opening/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/0/later/opening/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/opening/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/tab@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/0/later/opening/tab@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/0/later/opening/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/tab@after/defaults	editing=agree
 whitespace-after-code/@doc """/0/later/opening/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/0/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \n  d<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/1/first/ending	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/1/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: Code:#{x<caret>]	editing.md=Code<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/ending/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/ending/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/1/first/ending/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/ending/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/enter@2.start/defaults	editing.documentation=Code:\n\n    \n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/ending/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/ending/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/ending/enter@after/defaults	editing=agree
@@ -67241,29 +67241,29 @@ whitespace-after-code/@doc """/1/first/ending/tab@0.start/defaults	editing.docum
 whitespace-after-code/@doc """/1/first/ending/tab@1.end/defaults	editing.documentation=Code:\n   <caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/tab@2.end/defaults	editing.documentation=Code:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/tab@2.start/defaults	editing.documentation=Code:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/ending/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/ending/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n       <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/tab@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore   <caret>\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore    <caret>\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/tab@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n   <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/tab@after/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore\n   <caret>\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/wrap@0.end/defaults	editing.documentation=Code: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/ending/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \ndd<caret>dd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/1/first/none	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/1/first/none/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/none/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/none/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/1/first/none/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/none/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/enter@2.start/defaults	editing.documentation=Code:\n\n    \n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/none/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/none/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/none/enter@after/defaults	editing=agree
@@ -67281,29 +67281,29 @@ whitespace-after-code/@doc """/1/first/none/tab@0.start/defaults	editing.documen
 whitespace-after-code/@doc """/1/first/none/tab@1.end/defaults	editing.documentation=Code:\n   <caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/tab@2.end/defaults	editing.documentation=Code:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/tab@2.start/defaults	editing.documentation=Code:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/none/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/none/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n       <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/tab@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore   <caret>\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore    <caret>\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/tab@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n   <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/tab@after/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore\n   <caret>\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/wrap@0.end/defaults	editing.documentation=Code: \ndd<caret>dd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/none/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \ndd<caret>dd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/1/first/opening	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/1/first/opening/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/opening/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/opening/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/1/first/opening/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/opening/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/enter@2.start/defaults	editing.documentation=Code:\n\n    \n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/opening/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/opening/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/first/opening/enter@after/defaults	editing=agree
@@ -67321,29 +67321,29 @@ whitespace-after-code/@doc """/1/first/opening/tab@0.start/defaults	editing=agre
 whitespace-after-code/@doc """/1/first/opening/tab@1.end/defaults	editing.documentation=Code:\n   <caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/tab@2.end/defaults	editing.documentation=Code:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/tab@2.start/defaults	editing.documentation=Code:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/first/opening/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/first/opening/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n       <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/tab@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore   <caret>\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore    <caret>\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/tab@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n   <caret>More\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/tab@after/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore\n   <caret>\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/wrap@0.end/defaults	editing.documentation=Code: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/first/opening/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \ndd<caret>dd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/1/later/above	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/1/later/above/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/above/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/above/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/1/later/above/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/above/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/above/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/above/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/above/enter@after/defaults	editing=agree
@@ -67361,29 +67361,29 @@ whitespace-after-code/@doc """/1/later/above/tab@0.start/defaults	editing.docume
 whitespace-after-code/@doc """/1/later/above/tab@1.end/defaults	editing.documentation=Text.\n\nCode:\n   <caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/above/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/above/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n       <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/tab@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore   <caret>\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore    <caret>\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/tab@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n   <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/tab@after/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore\n   <caret>\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: \ndd<caret>dd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndd<caret>dd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/1/later/ending	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/1/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: Code:#{x<caret>]	editing.md=Text.\n\nCode<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/ending/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/ending/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/1/later/ending/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/ending/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/ending/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/ending/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/ending/enter@after/defaults	editing=agree
@@ -67401,29 +67401,29 @@ whitespace-after-code/@doc """/1/later/ending/tab@0.start/defaults	editing.docum
 whitespace-after-code/@doc """/1/later/ending/tab@1.end/defaults	editing.documentation=Text.\n\nCode:\n   <caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/ending/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/ending/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n       <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/tab@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore   <caret>\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore    <caret>\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/tab@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n   <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/tab@after/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore\n   <caret>\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndd<caret>dd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/1/later/none	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/1/later/none/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/none/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/none/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/1/later/none/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/none/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/none/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/none/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/none/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/none/enter@after/defaults	editing=agree
@@ -67441,29 +67441,29 @@ whitespace-after-code/@doc """/1/later/none/tab@0.start/defaults	editing.documen
 whitespace-after-code/@doc """/1/later/none/tab@1.end/defaults	editing.documentation=Text.\n\nCode:\n   <caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/none/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/none/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/none/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/none/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n       <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/none/tab@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore   <caret>\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore    <caret>\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/none/tab@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n   <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/none/tab@after/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore\n   <caret>\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/1/later/none/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: \ndd<caret>dd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndd<caret>dd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/1/later/opening	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/1/later/opening/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/opening/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/opening/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/1/later/opening/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/opening/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/opening/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/opening/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/1/later/opening/enter@after/defaults	editing=agree
@@ -67481,14 +67481,14 @@ whitespace-after-code/@doc """/1/later/opening/tab@0.start/defaults	editing.docu
 whitespace-after-code/@doc """/1/later/opening/tab@1.end/defaults	editing.documentation=Text.\n\nCode:\n   <caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/1/later/opening/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/1/later/opening/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n       <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/tab@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore   <caret>\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore    <caret>\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/tab@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n   <caret>More\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n    <caret>More\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/tab@after/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore\n   <caret>\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/1/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndd<caret>dd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/2/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/2/first/ending	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/2/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: Code:#{x<caret>]	editing.md=Code<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/ending/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/ending/backspace@1.end/defaults	editing=agree
@@ -67496,14 +67496,14 @@ whitespace-after-code/@doc """/2/first/ending/backspace@2.end/defaults	editing=a
 whitespace-after-code/@doc """/2/first/ending/backspace@2.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/2/first/ending/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/2/first/ending/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/ending/enter@2.start/defaults	editing=agree
-whitespace-after-code/@doc """/2/first/ending/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/2/first/ending/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/ending/enter@after/defaults	editing=agree
@@ -67528,7 +67528,7 @@ whitespace-after-code/@doc """/2/first/ending/tab@after/defaults	editing.documen
 whitespace-after-code/@doc """/2/first/ending/wrap@0.end/defaults	editing.documentation=Code: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/ending/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/ending/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/2/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/2/first/none	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/2/first/none/backspace@0.end/adjustListIndentation-off	editing=agree
 whitespace-after-code/@doc """/2/first/none/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/none/backspace@0.end/renumberListsOnType-on	editing=agree
@@ -67557,10 +67557,10 @@ whitespace-after-code/@doc """/2/first/none/backspace@4.end/adjustListIndentatio
 whitespace-after-code/@doc """/2/first/none/backspace@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/none/backspace@4.end/renumberListsOnType-on	editing=agree
 whitespace-after-code/@doc """/2/first/none/backspace@4.end/smartEnterAndBackspace-off	editing=agree
-whitespace-after-code/@doc """/2/first/none/backspace@4.start/adjustListIndentation-off	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
-whitespace-after-code/@doc """/2/first/none/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
-whitespace-after-code/@doc """/2/first/none/backspace@4.start/renumberListsOnType-on	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
-whitespace-after-code/@doc """/2/first/none/backspace@4.start/smartEnterAndBackspace-off	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/2/first/none/backspace@4.start/adjustListIndentation-off	editing=agree
+whitespace-after-code/@doc """/2/first/none/backspace@4.start/defaults	editing=agree
+whitespace-after-code/@doc """/2/first/none/backspace@4.start/renumberListsOnType-on	editing=agree
+whitespace-after-code/@doc """/2/first/none/backspace@4.start/smartEnterAndBackspace-off	editing=agree
 whitespace-after-code/@doc """/2/first/none/backspace@after/adjustListIndentation-off	editing=agree
 whitespace-after-code/@doc """/2/first/none/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/none/backspace@after/renumberListsOnType-on	editing=agree
@@ -67585,10 +67585,10 @@ whitespace-after-code/@doc """/2/first/none/enter@2.start/adjustListIndentation-
 whitespace-after-code/@doc """/2/first/none/enter@2.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/none/enter@2.start/renumberListsOnType-on	editing=agree
 whitespace-after-code/@doc """/2/first/none/enter@2.start/smartEnterAndBackspace-off	editing=agree
-whitespace-after-code/@doc """/2/first/none/enter@3.end/adjustListIndentation-off	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
-whitespace-after-code/@doc """/2/first/none/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
-whitespace-after-code/@doc """/2/first/none/enter@3.end/renumberListsOnType-on	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
-whitespace-after-code/@doc """/2/first/none/enter@3.end/smartEnterAndBackspace-off	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/2/first/none/enter@3.end/adjustListIndentation-off	editing=agree
+whitespace-after-code/@doc """/2/first/none/enter@3.end/defaults	editing=agree
+whitespace-after-code/@doc """/2/first/none/enter@3.end/renumberListsOnType-on	editing=agree
+whitespace-after-code/@doc """/2/first/none/enter@3.end/smartEnterAndBackspace-off	editing=agree
 whitespace-after-code/@doc """/2/first/none/enter@4.end/adjustListIndentation-off	editing=agree
 whitespace-after-code/@doc """/2/first/none/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/none/enter@4.end/renumberListsOnType-on	editing=agree
@@ -67685,7 +67685,7 @@ whitespace-after-code/@doc """/2/first/none/wrap@4.end/adjustListIndentation-off
 whitespace-after-code/@doc """/2/first/none/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/none/wrap@4.end/renumberListsOnType-on	editing.documentation=Code:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/none/wrap@4.end/smartEnterAndBackspace-off	editing.documentation=Code:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/2/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/2/first/opening	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/2/first/opening/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/opening/backspace@1.end/defaults	editing=agree
@@ -67693,14 +67693,14 @@ whitespace-after-code/@doc """/2/first/opening/backspace@2.end/defaults	editing=
 whitespace-after-code/@doc """/2/first/opening/backspace@2.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/2/first/opening/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/2/first/opening/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/opening/enter@2.start/defaults	editing=agree
-whitespace-after-code/@doc """/2/first/opening/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/2/first/opening/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/first/opening/enter@after/defaults	editing=agree
@@ -67725,7 +67725,7 @@ whitespace-after-code/@doc """/2/first/opening/tab@after/defaults	editing.docume
 whitespace-after-code/@doc """/2/first/opening/wrap@0.end/defaults	editing.documentation=Code: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/opening/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/first/opening/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/2/later/above	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/2/later/above/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/above/backspace@1.end/defaults	editing=agree
@@ -67733,14 +67733,14 @@ whitespace-after-code/@doc """/2/later/above/backspace@2.end/defaults	editing=ag
 whitespace-after-code/@doc """/2/later/above/backspace@2.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/2/later/above/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/2/later/above/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/above/enter@2.start/defaults	editing=agree
-whitespace-after-code/@doc """/2/later/above/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/2/later/above/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/above/enter@after/defaults	editing=agree
@@ -67765,7 +67765,7 @@ whitespace-after-code/@doc """/2/later/above/tab@after/defaults	editing.document
 whitespace-after-code/@doc """/2/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: \nd<caret>ddd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/2/later/ending	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/2/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: Code:#{x<caret>]	editing.md=Text.\n\nCode<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/ending/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/backspace@1.end/defaults	editing=agree
@@ -67773,14 +67773,14 @@ whitespace-after-code/@doc """/2/later/ending/backspace@2.end/defaults	editing=a
 whitespace-after-code/@doc """/2/later/ending/backspace@2.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/2/later/ending/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/2/later/ending/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/ending/enter@2.start/defaults	editing=agree
-whitespace-after-code/@doc """/2/later/ending/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/2/later/ending/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/ending/enter@after/defaults	editing=agree
@@ -67805,7 +67805,7 @@ whitespace-after-code/@doc """/2/later/ending/tab@after/defaults	editing.documen
 whitespace-after-code/@doc """/2/later/ending/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/2/later/none	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/2/later/none/backspace@0.end/adjustListIndentation-off	editing=agree
 whitespace-after-code/@doc """/2/later/none/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/none/backspace@0.end/renumberListsOnType-on	editing=agree
@@ -67834,10 +67834,10 @@ whitespace-after-code/@doc """/2/later/none/backspace@4.end/adjustListIndentatio
 whitespace-after-code/@doc """/2/later/none/backspace@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/none/backspace@4.end/renumberListsOnType-on	editing=agree
 whitespace-after-code/@doc """/2/later/none/backspace@4.end/smartEnterAndBackspace-off	editing=agree
-whitespace-after-code/@doc """/2/later/none/backspace@4.start/adjustListIndentation-off	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/none/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/none/backspace@4.start/renumberListsOnType-on	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/none/backspace@4.start/smartEnterAndBackspace-off	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/2/later/none/backspace@4.start/adjustListIndentation-off	editing=agree
+whitespace-after-code/@doc """/2/later/none/backspace@4.start/defaults	editing=agree
+whitespace-after-code/@doc """/2/later/none/backspace@4.start/renumberListsOnType-on	editing=agree
+whitespace-after-code/@doc """/2/later/none/backspace@4.start/smartEnterAndBackspace-off	editing=agree
 whitespace-after-code/@doc """/2/later/none/backspace@after/adjustListIndentation-off	editing=agree
 whitespace-after-code/@doc """/2/later/none/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/none/backspace@after/renumberListsOnType-on	editing=agree
@@ -67862,10 +67862,10 @@ whitespace-after-code/@doc """/2/later/none/enter@2.start/adjustListIndentation-
 whitespace-after-code/@doc """/2/later/none/enter@2.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/none/enter@2.start/renumberListsOnType-on	editing=agree
 whitespace-after-code/@doc """/2/later/none/enter@2.start/smartEnterAndBackspace-off	editing=agree
-whitespace-after-code/@doc """/2/later/none/enter@3.end/adjustListIndentation-off	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/none/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/none/enter@3.end/renumberListsOnType-on	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/none/enter@3.end/smartEnterAndBackspace-off	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/2/later/none/enter@3.end/adjustListIndentation-off	editing=agree
+whitespace-after-code/@doc """/2/later/none/enter@3.end/defaults	editing=agree
+whitespace-after-code/@doc """/2/later/none/enter@3.end/renumberListsOnType-on	editing=agree
+whitespace-after-code/@doc """/2/later/none/enter@3.end/smartEnterAndBackspace-off	editing=agree
 whitespace-after-code/@doc """/2/later/none/enter@4.end/adjustListIndentation-off	editing=agree
 whitespace-after-code/@doc """/2/later/none/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/none/enter@4.end/renumberListsOnType-on	editing=agree
@@ -67962,7 +67962,7 @@ whitespace-after-code/@doc """/2/later/none/wrap@4.end/adjustListIndentation-off
 whitespace-after-code/@doc """/2/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/none/wrap@4.end/renumberListsOnType-on	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/none/wrap@4.end/smartEnterAndBackspace-off	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/2/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/2/later/opening	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/2/later/opening/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/opening/backspace@1.end/defaults	editing=agree
@@ -67970,14 +67970,14 @@ whitespace-after-code/@doc """/2/later/opening/backspace@2.end/defaults	editing=
 whitespace-after-code/@doc """/2/later/opening/backspace@2.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/2/later/opening/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/2/later/opening/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/opening/enter@2.start/defaults	editing=agree
-whitespace-after-code/@doc """/2/later/opening/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/2/later/opening/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/2/later/opening/enter@after/defaults	editing=agree
@@ -68002,22 +68002,22 @@ whitespace-after-code/@doc """/2/later/opening/tab@after/defaults	editing.docume
 whitespace-after-code/@doc """/2/later/opening/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/2/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/4/first/ending	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/4/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: Code:#{x<caret>]	editing.md=Code<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/ending/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/ending/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/first/ending/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/ending/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/enter@2.start/defaults	editing.documentation=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/ending/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/ending/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/enter@after/defaults	editing=agree
@@ -68035,29 +68035,29 @@ whitespace-after-code/@doc """/4/first/ending/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/tab@1.end/defaults	editing.documentation=Code:\n<caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/tab@2.end/defaults	editing.documentation=Code:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/tab@2.start/defaults	editing.documentation=Code:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/ending/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/ending/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/tab@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/ending/tab@after/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore\n<caret>\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/wrap@0.end/defaults	editing.documentation=Code: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/ending/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \n<caret>dddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/4/first/none	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/none/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/none/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/first/none/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/none/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/enter@2.start/defaults	editing.documentation=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/none/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/none/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/enter@after/defaults	editing=agree
@@ -68075,29 +68075,29 @@ whitespace-after-code/@doc """/4/first/none/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/tab@1.end/defaults	editing.documentation=Code:\n<caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/tab@2.end/defaults	editing.documentation=Code:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/tab@2.start/defaults	editing.documentation=Code:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/none/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/none/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/tab@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/none/tab@after/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore\n<caret>\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/wrap@0.end/defaults	editing.documentation=Code: \n<caret>dddd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/none/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \n<caret>dddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
+whitespace-after-code/@doc """/4/first/opening	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/4/first/opening/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/backspace@2.start/defaults	editing.documentation=Code:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/opening/backspace@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/opening/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/first/opening/backspace@4.start/defaults	editing.documentation=Code:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/opening/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/enter@2.end/defaults	editing.documentation=Code:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/enter@2.start/defaults	editing.documentation=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Code:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/opening/enter@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/opening/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/enter@after/defaults	editing=agree
@@ -68115,29 +68115,29 @@ whitespace-after-code/@doc """/4/first/opening/tab@0.start/defaults	editing=agre
 whitespace-after-code/@doc """/4/first/opening/tab@1.end/defaults	editing.documentation=Code:\n<caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/tab@2.end/defaults	editing.documentation=Code:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/tab@2.start/defaults	editing.documentation=Code:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/first/opening/tab@3.end/defaults	editing.documentation=Code:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/first/opening/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/tab@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/first/opening/tab@after/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore\n<caret>\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/wrap@0.end/defaults	editing.documentation=Code: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Code: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/wrap@2.end/defaults	editing.documentation=Code:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Code:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/first/opening/wrap@4.end/defaults	editing.documentation=Code:\n\n    x = 1\n    \nMore \n<caret>dddd\n\nSecond.\n	editing.md=Code:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/4/later/above	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/4/later/above/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/above/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/above/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/later/above/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/above/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/above/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/above/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/enter@after/defaults	editing=agree
@@ -68155,29 +68155,29 @@ whitespace-after-code/@doc """/4/later/above/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/tab@1.end/defaults	editing.documentation=Text.\n\nCode:\n<caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/above/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/above/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/tab@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/above/tab@after/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore\n<caret>\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: \n<caret>dddd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \n<caret>dddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/4/later/ending	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/4/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: Code:#{x<caret>]	editing.md=Text.\n\nCode<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/ending/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/ending/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/ending/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/later/ending/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/ending/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/ending/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/ending/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/ending/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/enter@after/defaults	editing=agree
@@ -68195,29 +68195,29 @@ whitespace-after-code/@doc """/4/later/ending/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/tab@1.end/defaults	editing.documentation=Text.\n\nCode:\n<caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/ending/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/ending/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/ending/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/ending/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/tab@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/ending/tab@after/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore\n<caret>\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/4/later/ending/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \n<caret>dddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/4/later/none	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/backspace@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/none/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/none/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/later/none/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/none/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/none/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/none/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/none/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/enter@after/defaults	editing=agree
@@ -68235,29 +68235,29 @@ whitespace-after-code/@doc """/4/later/none/tab@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/tab@1.end/defaults	editing.documentation=Text.\n\nCode:\n<caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/none/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/none/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/none/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/none/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/tab@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/none/tab@after/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore\n<caret>\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/4/later/none/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: \n<caret>dddd\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \n<caret>dddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc """/4/later/opening	tree=agree	code=agree	folds=agree
 whitespace-after-code/@doc """/4/later/opening/backspace@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>Code:]	editing.md=Text.\n<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/backspace@2.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/backspace@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n   <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/opening/backspace@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n   <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/opening/backspace@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/backspace@4.end/defaults	editing=agree
-whitespace-after-code/@doc """/4/later/opening/backspace@4.start/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n<caret>More\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>More\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/opening/backspace@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/backspace@after/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/enter@0.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/enter@0.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/enter@1.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/enter@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n  <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/enter@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n\nCode:\n\n    \n<caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/opening/enter@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \n  <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \n<caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/opening/enter@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/enter@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/enter@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/enter@after/defaults	editing=agree
@@ -68275,91 +68275,91 @@ whitespace-after-code/@doc """/4/later/opening/tab@0.start/defaults	editing=agre
 whitespace-after-code/@doc """/4/later/opening/tab@1.end/defaults	editing.documentation=Text.\n\nCode:\n<caret>\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n    <caret>\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/tab@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 <caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1   <caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/tab@2.start/defaults	editing.documentation=Text.\n\nCode:\n\n      <caret>x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n        <caret>x = 1\n    \nMore\n\nSecond.\n
-whitespace-after-code/@doc """/4/later/opening/tab@3.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n      <caret>\nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n        <caret>\nMore\n\nSecond.\n
+whitespace-after-code/@doc """/4/later/opening/tab@3.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/tab@4.end/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/tab@4.start/defaults	editing=agree
 whitespace-after-code/@doc """/4/later/opening/tab@after/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore\n<caret>\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore\n    <caret>\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/wrap@0.end/defaults	editing.documentation=Text.\n\nCode: dddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode: \ndddd<caret>\n\n    x = 1\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1 dddd<caret>\n    \nMore\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1 \ndddd<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-code/@doc """/4/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\nCode:\n\n    x = 1\n    \nMore \n<caret>dddd\n\nSecond.\n	editing.md=Text.\n\nCode:\n\n    x = 1\n    \nMore \ndddd<caret>\n\nSecond.\n
-whitespace-after-code/@doc '''/0/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/0/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/0/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/0/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/0/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/0/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/0/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/1/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/1/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/1/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/1/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/1/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/1/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/1/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/2/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/2/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/2/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/2/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/2/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/2/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/2/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/4/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/4/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/4/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc '''/4/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/4/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/4/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc '''/4/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc deprecated: """/2/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc deprecated: """/2/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc deprecated: """/2/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc deprecated: """/2/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc deprecated: """/2/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc deprecated: """/2/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc deprecated: """/2/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~S"""/0/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~S"""/0/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~S"""/1/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~S"""/1/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~S"""/2/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~S"""/2/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~S"""/4/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~S"""/4/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/0/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/0/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/0/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/0/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/0/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/0/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/0/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/1/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/1/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/1/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/1/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/1/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/1/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/1/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/2/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/2/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/2/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/2/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/2/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/2/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/2/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/4/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/4/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/4/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@doc ~s"""/4/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/4/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/4/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@doc ~s"""/4/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@moduledoc """/2/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@moduledoc """/2/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@moduledoc """/2/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@moduledoc """/2/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@moduledoc """/2/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@moduledoc """/2/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@moduledoc """/2/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@doc '''/0/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/0/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/0/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/0/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/0/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/0/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/0/later/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/1/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/1/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/1/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/1/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/1/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/1/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/1/later/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/2/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/2/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/2/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/2/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/2/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/2/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/2/later/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/4/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/4/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/4/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/4/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/4/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/4/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc '''/4/later/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc deprecated: """/2/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc deprecated: """/2/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc deprecated: """/2/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc deprecated: """/2/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc deprecated: """/2/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc deprecated: """/2/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc deprecated: """/2/later/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~S"""/0/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~S"""/0/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~S"""/1/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~S"""/1/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~S"""/2/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~S"""/2/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~S"""/4/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~S"""/4/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/0/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/0/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/0/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/0/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/0/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/0/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/0/later/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/1/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/1/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/1/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/1/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/1/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/1/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/1/later/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/2/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/2/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/2/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/2/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/2/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/2/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/2/later/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/4/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/4/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/4/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/4/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/4/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/4/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@doc ~s"""/4/later/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@moduledoc """/2/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@moduledoc """/2/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@moduledoc """/2/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@moduledoc """/2/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@moduledoc """/2/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@moduledoc """/2/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@moduledoc """/2/later/opening	tree=agree	code=agree	folds=agree
 whitespace-after-code/@moduledoc "..."/0/first/ending	tree=agree	code.documentation=-------	code.md=--C----	folds=agree
 whitespace-after-code/@moduledoc "..."/0/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: @moduledoc "Code:#{x<caret>]	editing.md=Code<caret>\n\n    x = 1\n    \nMore\n\nSecond.
 whitespace-after-code/@moduledoc "..."/0/first/ending/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @moduledoc <caret>Code:#{x}]	editing.md=<caret>Code:\n\n    x = 1\n    \nMore\n\nSecond.
@@ -68943,13 +68943,13 @@ whitespace-after-code/@moduledoc '...'/2/later/above	tree=agree	code.documentati
 whitespace-after-code/@moduledoc '...'/2/later/ending	tree=agree	code.documentation=---------	code.md=----C----	folds=agree
 whitespace-after-code/@moduledoc '...'/2/later/none	tree=agree	code.documentation=---------	code.md=----C----	folds=agree
 whitespace-after-code/@moduledoc '...'/2/later/opening	tree=agree	code.documentation=---------	code.md=----C----	folds=agree
-whitespace-after-code/@typedoc """/2/first/ending	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@typedoc """/2/first/none	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@typedoc """/2/first/opening	tree=agree	code.documentation=--CC---	code.md=--C----	folds=agree
-whitespace-after-code/@typedoc """/2/later/above	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@typedoc """/2/later/ending	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@typedoc """/2/later/none	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
-whitespace-after-code/@typedoc """/2/later/opening	tree=agree	code.documentation=----CC---	code.md=----C----	folds=agree
+whitespace-after-code/@typedoc """/2/first/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@typedoc """/2/first/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@typedoc """/2/first/opening	tree=agree	code=agree	folds=agree
+whitespace-after-code/@typedoc """/2/later/above	tree=agree	code=agree	folds=agree
+whitespace-after-code/@typedoc """/2/later/ending	tree=agree	code=agree	folds=agree
+whitespace-after-code/@typedoc """/2/later/none	tree=agree	code=agree	folds=agree
+whitespace-after-code/@typedoc """/2/later/opening	tree=agree	code=agree	folds=agree
 whitespace-after-paragraph/@doc """/0/first/ending	tree=agree	code=agree	folds=agree
 whitespace-after-paragraph/@doc """/0/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: Text#{x<caret>]	editing.md=Tex<caret>\n    \nMore\n\nSecond.\n
 whitespace-after-paragraph/@doc """/0/first/ending/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @doc """<caret>Text#{x}]	editing.md=<caret>Text\n    \nMore\n\nSecond.\n
