@@ -351,6 +351,8 @@
 
 ### Bug Fixes
 
+- [#4969](https://github.com/intellij-elixir/intellij-elixir/pull/4969) [@sh41](https://github.com/sh41)
+  - **Modules whose names are computed, such as `defmodule unquote(name)` in two macros or `defmodule name` in a `for`, are no longer one module, so renaming or finding a function, type or nested module in one leaves the others, and a piped `defmodule` is named by the value piped into it; a function of `Inner` nested in a computed module is shown in `Inner` rather than `?.Inner`, a module named by a dynamic atom by its written text rather than `?`, a protocol function in a computed module as `P.p/1` rather than `?.P.p/1`, and a type of `B` nested in `A` as `A.B.t/0` rather than `B.t/0`.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#4962](https://github.com/intellij-elixir/intellij-elixir/pull/4962) [@sh41](https://github.com/sh41)
   - **Start New Line on a documentation line, Enter after a quote line and smart Backspace in an indented documentation heredoc keep the closing indent, and so does auto-wrap when it is on.** Refs [#4918](https://github.com/intellij-elixir/intellij-elixir/issues/4918).
 - [#4964](https://github.com/intellij-elixir/intellij-elixir/pull/4964) [@sh41](https://github.com/sh41)
