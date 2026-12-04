@@ -18,8 +18,8 @@ import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
+import org.elixir_lang.psi.impl.call.OwnIdentity
 import org.elixir_lang.structure_view.element.modular.Module as ModuleElement
 import java.util.*
 
@@ -30,12 +30,15 @@ import java.util.*
 class ModuleSymbol(
     override val file: PsiFile,
     override val range: TextRange,
+    /** The module's [CanonicallyNamedImpl.identity], which the Symbol is equal by. */
     val moduleName: String,
+    /** What the module is shown as: [CanonicallyNamedImpl.shownName]. */
+    val shownName: String,
     /**
      * The name as the declaration writes it, which a rename replaces: `Inner` for `A.Inner`. A declaration written
      * as an atom with an alias spelling seeds that spelling: `A.B` for `:"Elixir.A.B"`.
      */
-    override val targetName: String = moduleName
+    override val targetName: String
 ) : ElixirRenameTarget, NavigationTarget, SearchTarget {
     override val searchText: String get() = moduleName.substringAfterLast('.')
 
@@ -54,6 +57,7 @@ class ModuleSymbol(
 
     override fun createPointer(): Pointer<out ModuleSymbol> {
         val moduleName = this.moduleName
+        val shownName = this.shownName
         val targetName = this.targetName
         // Anchor to the enclosing declaring call (a stable ancestor) rather than to the
         // name-identifier element or a bare file range: an in-place (Shift+F6) rename fully replaces
@@ -61,9 +65,7 @@ class ModuleSymbol(
         // it) and collapses a plain range marker to an empty range - either way the subsequent
         // programmatic commit edits the wrong range and applies nothing. The declaring call survives
         // the identifier replacement, so its name-element range is recomputed correctly on restore.
-        val modular = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
-            .filterIsInstance<Call>()
-            .firstOrNull { Module.isDeclaration(it) && moduleNameElement(it)?.textRange == range }
+        val modular = declaring(file, range)
         if (modular != null) {
             val modularPointer = SmartPointerManager.getInstance(file.project)
                 .createSmartPsiElementPointer(modular, file)
@@ -71,11 +73,12 @@ class ModuleSymbol(
                 val restoredModular = modularPointer.dereference() ?: return@Pointer null
                 val restoredRange = moduleNameElement(restoredModular)?.textRange
                     ?: return@Pointer null
-                ModuleSymbol(restoredModular.containingFile, restoredRange, moduleName, targetName)
+
+                restored(restoredModular.containingFile, restoredRange, moduleName, shownName, targetName)
             }
         }
         return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            ModuleSymbol(restoredFile, restoredRange, moduleName, targetName)
+            restored(restoredFile, restoredRange, moduleName, shownName, targetName)
         }
     }
 
@@ -89,10 +92,10 @@ class ModuleSymbol(
     override val maximalSearchScope: SearchScope? get() = null
 
     override val usageHandler: UsageHandler
-        get() = UsageHandler.createEmptyUsageHandler(moduleName)
+        get() = UsageHandler.createEmptyUsageHandler(shownName)
 
     override fun presentation(): TargetPresentation =
-        TargetPresentation.builder(moduleName)
+        TargetPresentation.builder(shownName)
             .icon(AllIcons.Nodes.Module)
             .presentation()
 
@@ -109,11 +112,10 @@ class ModuleSymbol(
             if (!Module.isDeclaration(call)) return null
             val nameElement = moduleNameElement(call) ?: return null
             val written = moduleNameText(call) ?: return null
-            val moduleName = CanonicallyNamedImpl.canonicalName(SyntacticCall.of(call))
-                ?.takeUnless { org.elixir_lang.Module.atom(it) == null }
-                ?: written.removeElixirPrefix()
+            val moduleName = CanonicallyNamedImpl.identity(call) ?: return null
+            val shownName = CanonicallyNamedImpl.shownName(call, moduleName)
             val targetName = if (written.startsWith(":")) {
-                org.elixir_lang.Module.inspect(moduleName).takeIf(::isAlias) ?: written
+                org.elixir_lang.Module.inspect(shownName).takeIf(::isAlias) ?: written
             } else {
                 written.removeElixirPrefix()
             }
@@ -124,8 +126,21 @@ class ModuleSymbol(
             // originalFile is the file itself.
             val declarationFile = call.containingFile.originalFile
 
-            return ModuleSymbol(declarationFile, nameElement.textRange, moduleName, targetName)
+            return ModuleSymbol(declarationFile, nameElement.textRange, moduleName, shownName, targetName)
         }
+
+        /** The declaring call whose name is [range] in [file]. */
+        @RequiresReadLock
+        private fun declaring(file: PsiFile, range: TextRange): Call? =
+            generateSequence(file.findElementAt(range.startOffset)) { it.parent }
+                .filterIsInstance<Call>()
+                .firstOrNull { Module.isDeclaration(it) && moduleNameElement(it)?.textRange == range }
+
+        /** The Symbol a pointer restores at [range] in [file], its [moduleName] as [OwnIdentity.restored] gives it. */
+        @RequiresReadLock
+        private fun restored(file: PsiFile, range: TextRange, moduleName: String, shownName: String, targetName: String): ModuleSymbol? =
+            OwnIdentity.restored(moduleName) { declaring(file, range)?.let(CanonicallyNamedImpl::identity) }
+                ?.let { ModuleSymbol(file, range, it, shownName, targetName) }
 
         @RequiresReadLock
         fun moduleNameElement(call: Call): PsiElement? {

@@ -35,17 +35,23 @@ import org.elixir_lang.psi.scope.call_definition_clause.Declarations
  * via "Go To Implementation" (`Ctrl+Alt+B`) / the gutter marker.
  *
  * NOTE: this is intentionally a regular class, not a `data class` - [equals]/[hashCode] are by
- * semantic identity `(protocolName, name, arity, macro)` and must NOT include [file]/[range].
+ * semantic identity `(protocolName, name, arity, macro)` and must NOT include [file]/[range] or [shownProtocolName].
  */
 @Suppress("UnstableApiUsage")
 class ProtocolFunction(
     override val file: PsiFile,
     override val range: TextRange,
-    val protocolName: String,
+    /** The protocol it is declared in, by its [FunctionSymbol.owner]. */
+    val owner: FunctionSymbol.Owner,
     val name: String,
     val arity: Int,
     val macro: Boolean
 ) : ElixirRenameTarget, NavigationTarget, SearchTarget {
+    /** The protocol's [FunctionSymbol.Owner.moduleName], which the Symbol is equal by. */
+    val protocolName: String get() = owner.moduleName
+
+    /** What the protocol is shown as: [FunctionSymbol.Owner.shownName]. */
+    val shownProtocolName: String get() = owner.shownName
 
     override val searchText: String get() = name
     override val targetName: String get() = name
@@ -54,7 +60,7 @@ class ProtocolFunction(
         get() = UseSymbols.nameTextAt(file, range)
 
     override fun createPointer(): Pointer<out ProtocolFunction> {
-        val protocolName = this.protocolName
+        val owner = this.owner
         val name = this.name
         val arity = this.arity
         val macro = this.macro
@@ -74,11 +80,12 @@ class ProtocolFunction(
                 val restoredClause = clausePointer.dereference() ?: return@Pointer null
                 val restoredRange = CallDefinitionClause.nameIdentifier(restoredClause)?.let(UseSymbols::nameRange)
                     ?: return@Pointer null
-                ProtocolFunction(restoredClause.containingFile, restoredRange, protocolName, name, arity, macro)
+
+                restored(owner, restoredClause.containingFile, restoredRange, name, arity, macro)
             }
         }
         return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            ProtocolFunction(restoredFile, restoredRange, protocolName, name, arity, macro)
+            restored(owner, restoredFile, restoredRange, name, arity, macro)
         }
     }
 
@@ -95,7 +102,7 @@ class ProtocolFunction(
         get() = UsageHandler.createEmptyUsageHandler("$name/$arity")
 
     override fun presentation(): TargetPresentation =
-        TargetPresentation.builder("$protocolName.$name/$arity")
+        TargetPresentation.builder("$shownProtocolName.$name/$arity")
             .icon(AllIcons.Nodes.AbstractMethod)
             .presentation()
 
@@ -132,13 +139,17 @@ class ProtocolFunction(
             if (!Protocol.`is`(defprotocol)) return emptyList()
             // The walk's declaration, which a head with no atom value, such as `unquote(name)`, does not have.
             if (Declarations.of(Form.CLAUSE, clause, ResolveState.initial()).none { it.declaration != null }) return emptyList()
-            val protocolName = FunctionSymbol.owner(defprotocol)?.moduleName ?: return emptyList()
+            val protocol = FunctionSymbol.owner(defprotocol) ?: return emptyList()
             val nameArity = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) ?: return emptyList()
             val nameRange = CallDefinitionClause.nameIdentifier(clause)?.let(UseSymbols::nameRange) ?: return emptyList()
             val macro = CallDefinitionClause.capabilities(clause)?.let(FunctionSymbol::isMacro) == true
             return nameArity.arityInterval.closed().map { arity ->
-                ProtocolFunction(clause.containingFile, nameRange, protocolName, nameArity.name, arity, macro)
+                ProtocolFunction(clause.containingFile, nameRange, protocol, nameArity.name, arity, macro)
             }
         }
+
+        @RequiresReadLock
+        private fun restored(owner: FunctionSymbol.Owner, file: PsiFile, range: TextRange, name: String, arity: Int, macro: Boolean): ProtocolFunction? =
+            FunctionSymbol.restoredOwner(owner, file, range)?.let { ProtocolFunction(file, range, it, name, arity, macro) }
     }
 }

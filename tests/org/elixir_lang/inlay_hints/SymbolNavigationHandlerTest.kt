@@ -51,7 +51,7 @@ class SymbolNavigationHandlerTest : LightTestCase() {
     private fun payload(target: PsiFile): SymbolPointerInlayActionPayload =
         ReadAction.nonBlocking(Callable {
             val start = TARGET.indexOf("Target")
-            SymbolPointerInlayActionPayload(ModuleSymbol(target, TextRange.from(start, "Target".length), "Target").createPointer())
+            SymbolPointerInlayActionPayload(ModuleSymbol(target, TextRange.from(start, "Target".length), "Target", "Target", "Target").createPointer())
         }).executeSynchronously()
 
     private fun navigate(payload: SymbolPointerInlayActionPayload) =

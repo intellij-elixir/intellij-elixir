@@ -6,7 +6,7 @@ import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.SyntacticCall
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 
@@ -41,7 +41,8 @@ object ElixirClausePresentation {
         return if (Implementation.`is`(enclosingModular)) {
             Implementation.forText(enclosingModular) ?: Implementation.protocolName(enclosingModular)
         } else if (Module.`is`(enclosingModular)) {
-            SyntacticCall.of(enclosingModular).canonicalName()?.let { org.elixir_lang.Module.inspect(it) }
+            CanonicallyNamedImpl.identity(enclosingModular)
+                ?.let { CanonicallyNamedImpl.shownName(enclosingModular, it, org.elixir_lang.Module::inspect) }
         } else {
             null
         }

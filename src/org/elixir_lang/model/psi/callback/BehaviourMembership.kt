@@ -15,6 +15,7 @@ import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.indexName
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.moduleName as quotedModuleName
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 
 /**
  * Resolves which behaviour modules a module implements, per Elixir semantics: `@behaviour B` must be
@@ -120,7 +121,15 @@ object BehaviourMembership {
     private fun namesFromAttr(attr: AtUnqualifiedNoParenthesesCall<*>, contextModule: Call): Set<String> {
         val value = attr.argument ?: return emptySet()
         val valueText = value.text.trim()
-        if (valueText.contains("__MODULE__")) return setOfNotNull(org.elixir_lang.psi.Module.name(contextModule))
+        if (valueText.contains("__MODULE__")) {
+            return setOfNotNull(
+                if (CanonicallyNamedImpl.isModuleRelative(valueText)) {
+                    CanonicallyNamedImpl.expandModuleIn(valueText, contextModule)
+                } else {
+                    CanonicallyNamedImpl.identityOrName(contextModule)
+                }
+            )
+        }
 
         val names = when (value) {
             is ElixirAtom -> value.indexName()?.let { linkedSetOf(it) } ?: linkedSetOf()
@@ -128,7 +137,7 @@ object BehaviourMembership {
         }
         value
             .maybeModularNameToModulars(maxScope = value.containingFile, useCall = null, incompleteCode = false)
-            .forEach { modular -> (modular as? Call)?.let { org.elixir_lang.psi.Module.name(it) }?.let { names += it } }
+            .forEach { modular -> (modular as? Call)?.let(CanonicallyNamedImpl::identityOrName)?.let { names += it } }
         return names
     }
 }

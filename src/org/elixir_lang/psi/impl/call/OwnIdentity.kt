@@ -24,6 +24,17 @@ internal object OwnIdentity {
         return "$NO_VALUE$path#${modules(file).indexOf(call)}"
     }
 
+    /**
+     * What a pointer restores for a Symbol keyed by [key]: [captured], unless [key] has a segment with no value. Then it
+     * is an own identity, which names its module by its place, so it is read again by [current] where the Symbol is
+     * restored, and `null` when nothing is read there.
+     */
+    fun <T : Any> restored(key: String, captured: T, current: () -> T?): T? =
+        if (org.elixir_lang.Module.hasValuelessSegment(key)) current() else captured
+
+    /** [restored] for a Symbol whose captured value is [key] itself. */
+    fun restored(key: String, current: () -> String?): String? = restored(key, key, current)
+
     /** [file]'s modules and protocols, in the order of its stub tree. */
     @RequiresReadLock
     private fun modules(file: PsiFile): List<Call> =

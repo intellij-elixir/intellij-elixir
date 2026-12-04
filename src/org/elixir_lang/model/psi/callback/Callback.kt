@@ -23,6 +23,9 @@ import java.util.*
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.Callback as CallbackElement
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
+import org.elixir_lang.psi.impl.call.OwnIdentity
+import org.elixir_lang.model.psi.type.TypeSymbol
 
 /**
  * Symbol for a single `@callback`/`@macrocallback` name/arity declared by a behaviour module.
@@ -37,6 +40,7 @@ import org.elixir_lang.structure_view.element.Callback as CallbackElement
 class Callback(
     override val file: PsiFile,
     override val range: TextRange,
+    /** The [CanonicallyNamedImpl.identityOrName] of the behaviour it is declared in. */
     val moduleName: String,
     val name: String,
     val arity: Int,
@@ -67,11 +71,12 @@ class Callback(
                 val restoredAttribute = attributePointer.dereference() ?: return@Pointer null
                 val restoredRange = CallbackElement.nameIdentifier(restoredAttribute)?.let(UseSymbols::nameRange)
                     ?: return@Pointer null
-                Callback(restoredAttribute.containingFile, restoredRange, moduleName, name, arity, macro)
+
+                restored(restoredAttribute.containingFile, restoredRange, moduleName, name, arity, macro)
             }
         }
         return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            Callback(restoredFile, restoredRange, moduleName, name, arity, macro)
+            restored(restoredFile, restoredRange, moduleName, name, arity, macro)
         }
     }
 
@@ -124,12 +129,17 @@ class Callback(
             val nameArity = CallDefinitionHead.nameArityInterval(head, ResolveState.initial()) ?: return emptyList()
             val nameRange = CallbackElement.nameIdentifier(attr)?.let(UseSymbols::nameRange) ?: return emptyList()
             val modular = org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall(attr) ?: return emptyList()
-            val moduleName = org.elixir_lang.psi.Module.name(modular) ?: return emptyList()
+            val moduleName = CanonicallyNamedImpl.identityOrName(modular) ?: return emptyList()
             val macro = org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName(attr) == "@macrocallback"
 
             return nameArity.arityInterval.closed().map { arity ->
                 Callback(attr.containingFile, nameRange, moduleName, nameArity.name, arity, macro)
             }
         }
+
+        /** The Symbol a pointer restores at [range] in [file], its [moduleName] as [OwnIdentity.restored] gives it. */
+        @RequiresReadLock
+        private fun restored(file: PsiFile, range: TextRange, moduleName: String, name: String, arity: Int, macro: Boolean): Callback? =
+            OwnIdentity.restored(moduleName) { TypeSymbol.moduleNameAt(file, range) }?.let { Callback(file, range, it, name, arity, macro) }
     }
 }

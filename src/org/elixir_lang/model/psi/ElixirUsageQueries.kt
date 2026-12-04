@@ -741,7 +741,7 @@ internal object ElixirUsageQueries {
          * that moves the module out of that qualifier cannot be written there, so the full name is.
          */
         private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol): PsiUsage {
-            val moduleName = symbol.moduleName
+            val moduleName = symbol.shownName
             val declaredPrefix =
                 if (moduleName.endsWith(symbol.targetName)) moduleName.removeSuffix(symbol.targetName) else ""
             val qualifierPrefix = if (moduleName.endsWith(alias.text)) moduleName.removeSuffix(alias.text) else ""
