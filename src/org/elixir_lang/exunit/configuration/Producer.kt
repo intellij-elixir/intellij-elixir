@@ -12,10 +12,10 @@ import org.elixir_lang.exunit.Configuration
 import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.Test
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.run.ContextPath
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.elixir.sdk
-import java.io.File
 
 internal class MixExUnitRunConfigurationProducer :
     LazyRunConfigurationProducer<Configuration>() {
@@ -43,25 +43,7 @@ private fun configurationName(
     file: PsiFileSystemItem,
     workingDirectory: String?,
     basePath: String?
-): String {
-    val filePath = file.virtualFile.path
-    val suffix = if (workingDirectory != null) {
-        val prefix = workingDirectory + File.separator
-        val relativeFilePath = filePath.removePrefix(prefix)
-
-        if (basePath != null && workingDirectory != basePath && workingDirectory.startsWith(basePath)) {
-            val otpAppName = File(workingDirectory).name
-
-            "$otpAppName $relativeFilePath"
-        } else {
-            relativeFilePath
-        }
-    } else {
-        file.name
-    }
-
-    return "Mix ExUnit " + suffix
-}
+): String = "Mix ExUnit " + ContextPath.nameSuffix(file.virtualFile, workingDirectory, basePath)
 
 private fun configurationName(
     file: PsiFileSystemItem,
@@ -106,12 +88,7 @@ private fun programParameters(
     lineNumber: Int,
     workingDirectory: String?
 ): String {
-    val path = item.virtualFile.path
-    val relativePath = if (workingDirectory != null) {
-        path.removePrefix(workingDirectory + File.separator)
-    } else {
-        path
-    }
+    val relativePath = ContextPath.relative(item.virtualFile.path, workingDirectory)
 
     return if (lineNumber != UNKNOWN_LINE) {
         "$relativePath:$lineNumber"
@@ -139,7 +116,7 @@ private fun setupConfigurationFromContextImpl(
                 ProjectRootsUtil.isInTestSource(psiElement.virtualFile, psiElement.project) &&
                 Test.containsTestFile(psiElement)
             ) {
-                val basePath = psiElement.getProject().basePath
+                val basePath = psiElement.project.basePath
                 val workingDirectory = workingDirectory(psiElement, basePath)
 
                 configuration.workingDirectory = workingDirectory

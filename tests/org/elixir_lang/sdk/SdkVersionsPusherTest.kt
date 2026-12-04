@@ -62,7 +62,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
     }
 
     fun testAModuleWithNoElixirSdkIsPushedTheFallback() {
-        assertEquals(PushedVersions.encode(ElixirLanguageLevel.FALLBACK), read { pusher.getImmediateValue(module) })
+        assertEquals(ElixirLanguageLevel.FALLBACK.encode(), read { pusher.getImmediateValue(module) })
     }
 
     /** A scan can reach the pusher before the store has read the module's home. */
@@ -535,7 +535,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         read { PushedFilePropertiesUpdater.getInstance(project).findAndUpdateValue(inner.second, pusher, null) }
 
         assertEquals(
-            PushedVersions.encode(ElixirLanguageLevel.FALLBACK),
+            ElixirLanguageLevel.FALLBACK.encode(),
             PushedVersions.KEY.getPersistentValue(inner.second),
         )
     }

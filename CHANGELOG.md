@@ -357,6 +357,8 @@
   - **A variable used as a `receive`'s `after` timeout is read, not taken as a new one, so Find Usages, Rename and Go to Declaration follow it, also where the clause is written as `receive after: (...)`.** Fixes [#4951](https://github.com/intellij-elixir/intellij-elixir/issues/4951).
   - **A variable inside `unquote` or `unquote_splicing` in a function head is the one bound above it, not a new one, in Find Usages, Rename and Go to Declaration.** Fixes [#4951](https://github.com/intellij-elixir/intellij-elixir/issues/4951).
   - **A name written twice in one list or tuple of a function head resolves to its first writing, which is the one Elixir binds.** Fixes [#4951](https://github.com/intellij-elixir/intellij-elixir/issues/4951).
+- [#4961](https://github.com/intellij-elixir/intellij-elixir/pull/4961) [@sh41](https://github.com/sh41)
+  - **On Windows, an ExUnit or ESpec run configuration made from a file or folder is named and run by its path within the Mix project, no longer by its full path.** Refs [#4893](https://github.com/intellij-elixir/intellij-elixir/issues/4893).
 - [#4952](https://github.com/intellij-elixir/intellij-elixir/pull/4952) [@sh41](https://github.com/sh41)
   - **A `defprotocol` or `defimpl` whose name ends in `Test` is no longer taken for an ExUnit test module, so a `test`, `doctest` or `describe` inside it gets no run marker and Go to Test from inside it looks for its tests, not for a test subject.** Refs [#4905](https://github.com/intellij-elixir/intellij-elixir/issues/4905).
 - [#4944](https://github.com/intellij-elixir/intellij-elixir/pull/4944) [@sh41](https://github.com/sh41)
@@ -1166,6 +1168,8 @@
 
 ### Build / CI
 
+- [#4961](https://github.com/intellij-elixir/intellij-elixir/pull/4961) [@sh41](https://github.com/sh41)
+  - **The compiler now refuses a read of a language level's Elixir or Erlang/OTP release outside the `language_level` package.** Fixes [#4898](https://github.com/intellij-elixir/intellij-elixir/issues/4898).
 - [#4960](https://github.com/intellij-elixir/intellij-elixir/pull/4960) [@sh41](https://github.com/sh41)
   - **`CompiledIdentityTest` no longer fails at random by finding the folder of `.beam` files it wrote empty.** Fixes [#4946](https://github.com/intellij-elixir/intellij-elixir/issues/4946).
 - [#4954](https://github.com/intellij-elixir/intellij-elixir/pull/4954) [@sh41](https://github.com/sh41)

@@ -18,8 +18,8 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 /**
  * Pushes the Elixir and Erlang/OTP versions of each Elixir module's SDK onto the module's directories, where they are
  * persisted, so a file is parsed and indexed at them from the start of a session - before [SdkVersionsStore], which is
- * not persisted, has read anything. Both are one value, written by [PushedVersions], since the platform reads one value
- * per pusher: for a directory with none of its own, and for a file's stub.
+ * not persisted, has read anything. Both are one [ElixirLanguageLevel.encode]d value, since the platform reads one
+ * value per pusher: for a directory with none of its own, and for a file's stub.
  *
  * All but [initExtra] run under a read lock, some inside a VFS write action, so they must not do I/O.
  */
@@ -29,7 +29,7 @@ internal class SdkVersionsPusher : FilePropertyPusher<String> {
 
     override fun pushDirectoriesOnly(): Boolean = true
 
-    override fun getDefaultValue(): String = PushedVersions.encode(ElixirLanguageLevel.FALLBACK)
+    override fun getDefaultValue(): String = ElixirLanguageLevel.FALLBACK.encode()
 
     override fun getImmediateValue(module: Module): String? = PushedVersions.versionsOf(module)
 

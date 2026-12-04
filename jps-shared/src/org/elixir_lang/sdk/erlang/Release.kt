@@ -63,7 +63,7 @@ class Release private constructor(
             return Release(otpVersion, parts, null)
         }
 
-        private val LEADING_PARTS = Regex("""^\d+(?:\.\d+)*""")
+        internal val LEADING_PARTS = Regex("""^\d+(?:\.\d+)*""")
 
         /** Returns `null` for anything that is not an OTP version. */
         fun parse(text: String): Release? {

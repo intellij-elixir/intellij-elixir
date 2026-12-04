@@ -26,7 +26,7 @@ class FacetRemovedLanguageLevelTest : SmallIdeFacetTestCase() {
             val sdk = models.register("Facet Removed Language Level Test", home = SdkFixtures.elixirHome("1.13.0"))
             FacetModelFixtures.assign(module, sdk)
             waitUntil("precondition: the facet's SDK's versions are pushed onto the module's root") {
-                PushedVersions.decode(PushedVersions.KEY.getPersistentValue(root)) == pushed
+                ElixirLanguageLevel.decode(PushedVersions.KEY.getPersistentValue(root)) == pushed
             }
 
             FacetUtil.deleteFacet(FacetModelFixtures.facet(module))

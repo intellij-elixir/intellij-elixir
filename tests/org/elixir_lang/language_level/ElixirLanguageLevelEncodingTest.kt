@@ -1,36 +1,35 @@
-package org.elixir_lang.sdk
+package org.elixir_lang.language_level
 
 import org.elixir_lang.junit.logs.UnexpectedLogsRule
-import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 
-class PushedVersionsTest {
+class ElixirLanguageLevelEncodingTest {
     @get:Rule
     val unexpectedLogs = UnexpectedLogsRule()
 
     @Test
     fun `an unknown OTP version writes the Elixir version alone`() {
-        assertEquals("1.18.4", PushedVersions.encode(ElixirLanguageLevel.of("1.18.4", null)))
+        assertEquals("1.18.4", ElixirLanguageLevel.of("1.18.4", null).encode())
     }
 
     @Test
     fun `both versions are written either side of the delimiter`() {
-        assertEquals("1.18.4|27.3.4", PushedVersions.encode(ElixirLanguageLevel.of("1.18.4", "27.3.4")))
-        assertEquals("1.20.0-rc.0|27.0-rc1", PushedVersions.encode(ElixirLanguageLevel.of("1.20.0-rc.0", "27.0-rc1")))
+        assertEquals("1.18.4|27.3.4", ElixirLanguageLevel.of("1.18.4", "27.3.4").encode())
+        assertEquals("1.20.0-rc.0|27.0-rc1", ElixirLanguageLevel.of("1.20.0-rc.0", "27.0-rc1").encode())
     }
 
     @Test
     fun `a build tag is not written`() {
-        assertEquals("1.13.4|24.3.4.6", PushedVersions.encode(ElixirLanguageLevel.of("1.13.4-otp-24", "24.3.4.6")))
+        assertEquals("1.13.4|24.3.4.6", ElixirLanguageLevel.of("1.13.4-otp-24", "24.3.4.6").encode())
     }
 
     /** A packager can rewrite `OTP_VERSION`; its leading numbers are what the release is ordered by. */
     @Test
     fun `an OTP version a packager rewrote writes its leading numbers`() {
-        assertEquals("1.18.4|25.3.2.7", PushedVersions.encode(ElixirLanguageLevel.of("1.18.4", "25.3.2.7-1")))
+        assertEquals("1.18.4|25.3.2.7", ElixirLanguageLevel.of("1.18.4", "25.3.2.7-1").encode())
     }
 
     @Test
@@ -41,7 +40,7 @@ class PushedVersionsTest {
             ElixirLanguageLevel.of("1.20.0-rc.0", "27.0-rc1"),
             ElixirLanguageLevel.FALLBACK,
         )) {
-            assertEquals("$level", level, PushedVersions.decode(PushedVersions.encode(level)))
+            assertEquals("$level", level, ElixirLanguageLevel.decode(level.encode()))
         }
     }
 
@@ -61,7 +60,7 @@ class PushedVersionsTest {
             "1.18.4|27.0 ",
             "mise Elixir 1.13.4 (OTP 24)",
         )) {
-            assertNull("\"$value\"", PushedVersions.decode(value))
+            assertNull("\"$value\"", ElixirLanguageLevel.decode(value))
         }
     }
 }

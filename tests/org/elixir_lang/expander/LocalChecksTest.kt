@@ -270,9 +270,6 @@ class LocalChecksTest {
             }
         )
 
-    private fun isBefore(version: String, boundary: String) =
-        ElixirLanguageLevel.of(version).elixir < ElixirLanguageLevel.of(boundary).elixir
-
     private companion object {
         val LEGS = listOf("1.14.5", "1.15.8", "1.16.3", "1.17.3", "1.18.4", "1.19.5", "1.20.4")
     }

@@ -4,6 +4,7 @@ import com.intellij.openapi.application.ReadAction
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFSTRUCT_BIND_QUOTED
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.isElixirFrom
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.lowering.Meta
@@ -251,7 +252,7 @@ abstract class ExpanderTestCase : ParsingTestCase() {
 
 /** Whether [version] is a release before [boundary]. */
 internal fun isBefore(version: String, boundary: String) =
-    ElixirLanguageLevel.of(version).elixir < ElixirLanguageLevel.of(boundary).elixir
+    !isElixirFrom(ElixirLanguageLevel.of(version), ElixirLanguageLevel.of(boundary))
 
 /**
  * How many `__struct__/1` clauses a `defstruct` stores at [level] in a module that stopped before its output ran: up to

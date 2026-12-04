@@ -108,7 +108,7 @@ object ElixirLanguageLevelResolver {
         val directory = original.parent ?: return null
         if (!holdsPushedVersions(file.project, directory)) return null
 
-        return PushedVersions.decode(PushedVersions.KEY.getPersistentValue(directory))
+        return ElixirLanguageLevel.decode(PushedVersions.KEY.getPersistentValue(directory))
     }
 
     /**

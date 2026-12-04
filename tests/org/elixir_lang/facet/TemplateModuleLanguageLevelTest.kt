@@ -2,6 +2,7 @@ package org.elixir_lang.facet
 
 import com.intellij.openapi.roots.ModuleRootManager
 import org.elixir_lang.annotator.highlightedErrors
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.parser.BEFORE_STEP
 import org.elixir_lang.parser.STEP
@@ -24,7 +25,7 @@ class TemplateModuleLanguageLevelTest : SmallIdeFacetTestCase() {
                     models.register("Template Module Language Level Test", home = SdkFixtures.elixirHome("1.11.4"))
                 FacetModelFixtures.assign(module, sdk)
                 waitUntil("precondition: the facet's SDK's versions are pushed onto the module's root") {
-                    PushedVersions.decode(PushedVersions.KEY.getPersistentValue(root)) == BEFORE_STEP
+                    ElixirLanguageLevel.decode(PushedVersions.KEY.getPersistentValue(root)) == BEFORE_STEP
                 }
 
                 assertFalse(
