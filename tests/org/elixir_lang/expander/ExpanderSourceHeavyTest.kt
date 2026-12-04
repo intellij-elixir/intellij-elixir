@@ -969,6 +969,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
      */
     fun testALibraryMacrosFunctionIsDeclaredAtTheCallThatMakesIt() {
         val template = File(createTempDir("template"), "page.eex").apply { writeText("<%= a %>") }
+        val templatePath = FileUtil.toSystemIndependentName(template.path)
         val file = file(
             """
             defmodule Templates do
@@ -976,7 +977,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
               require Mix.Generator
 
               EEx.function_from_string(:def, :from_string, "<%= a %>", [:a])
-              EEx.function_from_file(:def, :from_file, "${template.path}", [:a])
+              EEx.function_from_file(:def, :from_file, "$templatePath", [:a])
               Mix.Generator.embed_template(:page, "<%= @a %>")
 
               def calls(a), do: {from_string(a), from_file(a), page_template(a)}
@@ -999,7 +1000,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         assertEquals(
             listOf(
                 "Templates.from_string/1 EEX_FUNCTION_FROM EEx.function_from_string(:def, :from_string, \"<%= a %>\", [:a])",
-                "Templates.from_file/1 EEX_FUNCTION_FROM EEx.function_from_file(:def, :from_file, \"${template.path}\", [:a])",
+                "Templates.from_file/1 EEX_FUNCTION_FROM EEx.function_from_file(:def, :from_file, \"$templatePath\", [:a])",
                 "Templates.page_template/1 GENERATOR_EMBED Mix.Generator.embed_template(:page, \"<%= @a %>\")",
                 "Imported.imported/1 EEX_FUNCTION_FROM function_from_string(:def, :imported, \"<%= a %>\", [:a])",
                 "Templates.from_string/1 EEX_FUNCTION_FROM EEx.function_from_string(:def, :from_string, \"<%= a %>\", [:a])",
