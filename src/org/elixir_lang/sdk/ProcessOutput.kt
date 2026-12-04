@@ -12,6 +12,19 @@ object ProcessOutput {
     private val LOGGER = Logger.getInstance(ProcessOutput::class.java)
 
     /**
+     * Test-only override for [isSmallIde]. Tests run on the full IntelliJ platform (product code
+     * `IC`/`IU`), so small-IDE-gated behavior cannot otherwise be exercised. When non-null, [isSmallIde]
+     * returns this value. Set it in a test and reset to null in teardown.
+     *
+     * Only the setter is [org.jetbrains.annotations.TestOnly] - the getter is read by the
+     * production [isSmallIde] accessor, so annotating it would be a TestOnly-API-in-production
+     * violation.
+     */
+    @Volatile
+    @set:org.jetbrains.annotations.TestOnly
+    var isSmallIdeOverride: Boolean? = null
+
+    /**
      * Indicates whether the current IntelliJ Platform-based IDE is a "small IDE."
      *
      * A "small IDE" is determined by comparing the product code of the running application
@@ -37,19 +50,6 @@ object ProcessOutput {
      * {@link com.intellij.openapi.updateSettings.UpdateStrategyCustomization} _for example)."_
      *
      */
-    /**
-     * Test-only override for [isSmallIde]. Tests run on the full IntelliJ platform (product code
-     * `IC`/`IU`), so small-IDE-gated behavior cannot otherwise be exercised. When non-null, [isSmallIde]
-     * returns this value. Set it in a test and reset to null in teardown.
-     *
-     * Only the setter is [org.jetbrains.annotations.TestOnly] - the getter is read by the
-     * production [isSmallIde] accessor, so annotating it would be a TestOnly-API-in-production
-     * violation.
-     */
-    @Volatile
-    @set:org.jetbrains.annotations.TestOnly
-    var isSmallIdeOverride: Boolean? = null
-
     @JvmStatic
     val isSmallIde: Boolean
         get() {
