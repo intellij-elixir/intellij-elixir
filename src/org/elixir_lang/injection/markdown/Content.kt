@@ -206,10 +206,6 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
         result.add(line.classified(kind))
     }
 
-    // Whether the indented line at [index] is code. One directly after a code line is, whatever follows: Markdown ends a
-    // block before its trailing whitespace lines, which is where more of the example is typed
-    fun readsAsCode(index: Int) = result.lastOrNull()?.kind == LineKind.CODE || isCodeInMarkdown[index]
-
     for ((index, whole) in wholeLines.withIndex()) {
         val lineMarkdownText = whole.text
         // Markdown's blank line holds only spaces and tabs, so a no-break space is text
@@ -248,7 +244,7 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
                     items.clear()
                 }
 
-                inListCode = items.isNotEmpty() && !continuesList(indent) && readsAsCode(index)
+                inListCode = items.isNotEmpty() && !continuesList(indent) && isCodeInMarkdown[index]
             }
         }
 
@@ -262,13 +258,9 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
             offsetAtColumn(lineMarkdownText, items.last().codeColumn)
         } else {
             offsetAtColumn(lineMarkdownText.takeWhile { it == ' ' || it == '\t' }, CODE_BLOCK_INDENT_LENGTH)
-                ?.takeIf { readsAsCode(index) }
-        }
+        }?.takeIf { isCodeInMarkdown[index] }
 
         if (codeStart == null) {
-            // A line that is not code-indented, but still blank, is not prose - it is a blank line *inside* a
-            // code block (CommonMark allows one between two indented-code paragraphs) and must not end an
-            // open Elixir code block, the way a real prose line does.
             addWhole(whole, if (blank) LineKind.BLANK else LineKind.PROSE)
             continue
         }
