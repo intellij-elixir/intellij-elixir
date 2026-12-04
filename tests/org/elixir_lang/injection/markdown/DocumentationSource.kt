@@ -120,7 +120,7 @@ internal fun assertNoProblemsInEveryDocumentationHost(problems: (indent: Int, op
     val all = mutableListOf<String>()
     var run = 0
 
-    for (indent in listOf(2, 4)) {
+    for (indent in CLOSINGS) {
         for (open in DOCUMENTATION_OPENS) {
             all += problems(indent, open, ++run).map { "closing indent $indent, $open: $it" }
         }

@@ -201,7 +201,7 @@ class DocumentationEnterTest : PlatformTestCase() {
     // ---- Backspace and undo after Enter ----
 
     fun testBackspaceInAFenceRightAfterAnEnter() {
-        for (indent in listOf(2, 4)) {
+        for (indent in CLOSINGS) {
             val lines = listOf("Text.", "", "```", "  deeper<caret>", "```")
             val source = documentationSource(indented(lines, indent), indent)
 
@@ -302,7 +302,7 @@ class DocumentationEnterTest : PlatformTestCase() {
     fun testEnterAfterAMoreIndentedLazyLine() {
         val before = quoteDocumentation(listOf("> a", "    lazy<caret>"))
 
-        for (indent in listOf(2, 4)) {
+        for (indent in CLOSINGS) {
             val newLine = " ".repeat(if (isPlatform263OrLater) 4 else indent + 2)
 
             assertEnterKept(
@@ -431,6 +431,7 @@ class DocumentationEnterTest : PlatformTestCase() {
         }
     }
 
+    @Suppress("UnstableApiUsage") // Markdown's own settings, which these tests vary
     private fun withMarkdownSettings(smartEnter: Boolean = true, adjustIndentation: Boolean = true, test: () -> Unit) {
         val settings = MarkdownCodeInsightSettings.getInstance()
 
@@ -544,8 +545,6 @@ class DocumentationEnterTest : PlatformTestCase() {
 
         return myFixture.topLevelEditorText() to errors.map { "$path: ${it.message.lineSequence().first()}" }
     }
-
-    private fun dots(text: String): String = text.replace(' ', '.')
 
     private companion object {
         const val COMMENTED_DOC = "# language=eex\n  @doc"
