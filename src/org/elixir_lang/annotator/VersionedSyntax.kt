@@ -14,6 +14,7 @@ import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLexer
+import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck.Problem
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.parser.isWordCharacterOfAnyRelease
 import org.elixir_lang.psi.DotCall
@@ -88,8 +89,6 @@ internal class VersionedSyntax : Annotator, DumbAware {
 
         holder.error(problem.range, problem.message, problem.tooltip)
     }
-
-    private class Problem(val range: TextRange, val message: String, val tooltip: String? = null)
 
     private fun problem(element: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? =
         when (element) {
