@@ -14,14 +14,14 @@ import com.intellij.util.system.OS
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironment
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.mix.runner.MixTaskRunner
-import org.elixir_lang.run.WslAwareCommandLine
-import org.elixir_lang.run.WslAwarePtyCommandLine
+import org.elixir_lang.run.ProcessEnvironments
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE_LINE
 import org.elixir_lang.sdk.choice.replaceToolManagerEnvironments
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResult
 import org.elixir_lang.sdk.erlang_dependent.MissingErlangSdkReason
+import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.toolManagerEnvironment
 import java.io.File
@@ -97,6 +97,7 @@ class MixTest : PlatformTestCase() {
                 elixirSdk = elixirSdk,
                 erlArgumentList = emptyList(),
                 iexArgumentList = emptyList(),
+                project = project,
             )
         }
 
@@ -173,7 +174,7 @@ class MixTest : PlatformTestCase() {
         replaceToolManagerEnvironments(testRootDisposable, mapOf("fake" to ToolManagerEnvironmentResolver { _, _ -> ToolManagerEnvironment.Variables(TOOL_MANAGER_PROBE) }))
         val environment = toolManagerEnvironment(null, ToolManagerOptIns("fake", environment = true))
 
-        MixTaskRunner.runImportTasks(environment, workDir, elixirSdk)
+        MixTaskRunner.runImportTasks(environment, workDir, elixirSdk, ProcessStart.InFolder(Path.of(workDir)))
 
         val lines = if (Files.exists(recorded)) Files.readAllLines(recorded) else emptyList()
         // One `env` for each of `local.hex`, `local.rebar` and `deps.get`.
@@ -199,8 +200,7 @@ class MixTest : PlatformTestCase() {
         val toolManager = toolManagerVariables?.let {
             ToolManagerEnvironmentResolver { _, _ -> ToolManagerEnvironment.Variables(it) }
         }
-        (commandLine as? WslAwareCommandLine)?.toolManagerEnvironment = toolManager
-        (commandLine as? WslAwarePtyCommandLine)?.toolManagerEnvironment = toolManager
+        (commandLine as ProcessEnvironments).toolManagerEnvironment = toolManager
         commandLine.parametersList.clearAll()
         if (OS.CURRENT == OS.Windows) {
             commandLine.exePath = "cmd.exe"
@@ -227,6 +227,8 @@ class MixTest : PlatformTestCase() {
                 environment = environment,
                 workingDirectory = null,
                 elixirSdk = mockSdk(ElixirSdkType.instance, ELIXIR_VERSION, elixirHome, erlangSdk),
+                project = null,
+                start = ProcessStart.InFolder(elixirHome),
             )
         }
 

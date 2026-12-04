@@ -12,7 +12,7 @@ object ESpec {
                     erlArgumentList: kotlin.collections.List<String> = emptyList(),
                     elixirArgumentList: kotlin.collections.List<String> = emptyList(),
                     mixArgumentList: kotlin.collections.List<String> = emptyList(),
-                    project: Project? = null
+                    project: Project
     ): GeneralCommandLine {
         val commandLine = org.elixir_lang.Mix.commandLine(
                 environment,

@@ -10,6 +10,8 @@ import com.intellij.openapi.util.io.toNioPathOrNull
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.sdk.SdkDetectionContext
 import org.elixir_lang.sdk.SdkEnvironment
+import org.elixir_lang.trust.ProcessStart
+import java.nio.file.Path
 import java.util.function.Consumer
 import java.util.function.Supplier
 import javax.swing.Icon
@@ -21,14 +23,25 @@ import javax.swing.JComponent
  * Erlang SDK, then hands [onNext] the pick, null included. The step writes nothing: the modules don't exist yet, so
  * whoever [onNext] hands the pick to writes it once they do.
  */
-class SdkChoiceStep @RequiresEdt constructor(
+class SdkChoiceStep private constructor(
     private val context: WizardContext,
     private val onNext: Consumer<SdkChoicePick?>,
     private val imported: Supplier<String?>,
+    withNoProject: (Path) -> ProcessStart,
 ) : ModuleWizardStep() {
+    /** The step of a wizard that imports the existing folder [imported] gives. */
+    @RequiresEdt
+    constructor(context: WizardContext, onNext: Consumer<SdkChoicePick?>, imported: Supplier<String?>) :
+        this(context, onNext, imported, ProcessStart::InFolder)
+
+    /** The step of a wizard that makes its modules where it creates them. */
+    @RequiresEdt
+    constructor(context: WizardContext, onNext: Consumer<SdkChoicePick?>) :
+        this(context, onNext, { null }, ProcessStart::NewLocation)
+
     private val disposable = Disposer.newDisposable(context.disposable, javaClass.simpleName)
 
-    internal val panel: SdkChoicePanel = wizardChooserPanel(context, disposable, directory()) {}
+    internal val panel: SdkChoicePanel = wizardChooserPanel(context, disposable, directory(), withNoProject) {}
 
     private fun directory(): String? = wizardFolder(context, imported.get())
 
@@ -64,17 +77,22 @@ fun wizardFolder(context: WizardContext, imported: String?): String? =
 
 /**
  * The chooser's panel in [context]'s wizard, over the table's Elixir SDKs that run where [directory] is, telling [onPick]
- * each pick. It goes with [parentDisposable], and so does the [SdkDetectionContext] [follow] publishes.
+ * each pick. Its tool managers start in the wizard's project, or, with none open, as [withNoProject] says the wizard
+ * starts them in a folder. It goes with [parentDisposable], and so does the [SdkDetectionContext] [follow] publishes.
  */
 @RequiresEdt
 internal fun wizardChooserPanel(
     context: WizardContext,
     parentDisposable: Disposable,
     directory: String?,
+    withNoProject: (Path) -> ProcessStart,
     onPick: (SdkChoicePick?) -> Unit,
 ): SdkChoicePanel {
-    val project = context.project ?: ProjectManager.getInstance().defaultProject
-    val state = SdkChoiceState(project, targetOf(directory), foldersOf(directory), takesOptIns(context))
+    val open = context.project
+    val project = open ?: ProjectManager.getInstance().defaultProject
+    val state = SdkChoiceState(project, targetOf(directory), foldersOf(directory), takesOptIns(context)) {
+        ProcessStart.of(open, it, withNoProject)
+    }
     Disposer.register(parentDisposable, state)
     Disposer.register(parentDisposable) { SdkDetectionContext.clear() }
     return SdkChoicePanel(state, parentDisposable, onPick)

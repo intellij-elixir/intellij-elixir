@@ -1,8 +1,7 @@
 package org.elixir_lang.notification.setup_sdk
 
-import com.intellij.notification.Notification
-import com.intellij.notification.Notifications
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.junit.capturedNotifications
 
 class NotifierMixDepsTest : PlatformTestCase() {
     override fun tearDown() {
@@ -16,10 +15,10 @@ class NotifierMixDepsTest : PlatformTestCase() {
     fun testMixDepsOutdated_sameRootDoesNotCreateAnotherNotification() {
         val root = myFixture.tempDirFixture.findOrCreateDir("project_a")
 
-        capturedNotifications {
+        capturedNotifications(project) {
             Notifier.mixDepsOutdated(project, root)
         }
-        val notifications = capturedNotifications {
+        val notifications = capturedNotifications(project) {
             Notifier.mixDepsOutdated(project, root)
         }
 
@@ -35,10 +34,10 @@ class NotifierMixDepsTest : PlatformTestCase() {
         val rootA = myFixture.tempDirFixture.findOrCreateDir("project_a")
         val rootB = myFixture.tempDirFixture.findOrCreateDir("project_b")
 
-        capturedNotifications {
+        capturedNotifications(project) {
             Notifier.mixDepsOutdated(project, rootA)
         }
-        val notifications = capturedNotifications {
+        val notifications = capturedNotifications(project) {
             Notifier.mixDepsOutdated(project, rootB)
         }
 
@@ -48,22 +47,5 @@ class NotifierMixDepsTest : PlatformTestCase() {
         val outdated = notifications.lastOrNull { it.title.startsWith(Notifier.MIX_DEPS_OUTDATED_TITLE) }
         assertNotNull("expected rebound outdated notification", outdated)
         assertEquals("${Notifier.MIX_DEPS_OUTDATED_TITLE} (${rootB.name})", outdated!!.title)
-    }
-
-    private fun capturedNotifications(block: () -> Unit): List<Notification> {
-        val captured = java.util.Collections.synchronizedList(mutableListOf<Notification>())
-        val connection = project.messageBus.connect()
-        try {
-            connection.subscribe(Notifications.TOPIC, object : Notifications {
-                override fun notify(notification: Notification) {
-                    captured.add(notification)
-                }
-            })
-            block()
-        } finally {
-            connection.disconnect()
-        }
-
-        return ArrayList(captured)
     }
 }

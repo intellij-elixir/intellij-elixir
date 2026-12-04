@@ -1211,7 +1211,7 @@ class SdkChoiceTest : HeavyTestCase() {
         target: EelDescriptor? = project.getEelDescriptor(),
         folders: List<Path> = emptyList(),
     ): SdkChoiceState =
-        SdkChoiceState(project, target, folders, hostCommits = true).also { Disposer.register(testRootDisposable, it) }
+        inProjectState(project, target, folders).also { Disposer.register(testRootDisposable, it) }
 
     /** An environment no Eel resolver knows, so every SDK is visible for it. */
     private object Elsewhere : EelDescriptor {

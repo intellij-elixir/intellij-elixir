@@ -1,7 +1,5 @@
 package org.elixir_lang.mix
 
-import com.intellij.notification.Notification
-import com.intellij.notification.Notifications
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
@@ -11,12 +9,14 @@ import com.intellij.openapi.projectRoots.SimpleJavaSdkType
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.testFramework.PlatformTestUtil
+import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.mix.sync.MixTestFixtures
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.package_manager.DepsStatusResult
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
+import org.elixir_lang.trust.untrusted
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
@@ -128,7 +128,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         statusByRootUrl[rootA.url] = depsStatus(DepState.OK)
         statusByRootUrl[rootB.url] = depsStatus(DepState.OUTDATED)
         service.setPendingRoots(setOf(rootA, rootB))
-        val notifications = capturedNotifications {
+        val notifications = capturedNotifications(project) {
             withMixDepsCheckEnabled { runSuspendOnPooledThread { service.runCheck("rebind outdated") } }
         }
 
@@ -147,7 +147,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         statusByRootUrl[root.url] = DepsStatusResult.Error("boom from mix")
         service.setPendingRoots(setOf(root))
 
-        val notifications = capturedNotifications {
+        val notifications = capturedNotifications(project) {
             withMixDepsCheckEnabled { runSuspendOnPooledThread { service.runCheck("error") } }
         }
 
@@ -169,7 +169,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         val service = project.service<DepsCheckerService>()
 
         service.setPendingRoots(setOf(root))
-        val notifications = capturedNotifications {
+        val notifications = capturedNotifications(project) {
             withMixDepsCheckEnabled { runSuspendOnPooledThread { service.runCheck("unsupported") } }
         }
         assertTrue(
@@ -177,6 +177,44 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
             notifications.none { it.title.contains("Mix deps") },
         )
         assertFalse(Notifier.hasActiveMixDepsOutdatedNotification(project))
+    }
+
+    // ── Trust ─────────────────────────────────────────────────────────────────
+
+    fun testCheckDepsStatus_inSafeModeAnswersUntrustedAndQueriesNoRoot() {
+        val root = MixTestFixtures.createMixRoot(myFixture, "project_a")
+        statusByRootUrl[root.url] = depsStatus(DepState.OUTDATED)
+        val service = project.service<DepsCheckerService>()
+
+        val result = untrusted(project) { runSuspendOnPooledThread { service.checkDepsStatus("safe mode") } }
+
+        assertEquals(DepsCheckResult.Untrusted, result)
+        assertEquals(0, depsStatusCallCount(root))
+    }
+
+    fun testRunCheck_inSafeModePostsNothing() {
+        val root = MixTestFixtures.createMixRoot(myFixture, "project_a")
+        statusByRootUrl[root.url] = DepsStatusResult.Error("boom from mix")
+        val service = project.service<DepsCheckerService>()
+        service.setPendingRoots(setOf(root))
+
+        val notifications = capturedNotifications(project) {
+            untrusted(project) { withMixDepsCheckEnabled { runSuspendOnPooledThread { service.runCheck("safe mode") } } }
+        }
+
+        assertEquals(emptyList<String>(), notifications.map { it.title }.filter { "Mix deps" in it })
+        assertEquals(0, depsStatusCallCount(root))
+    }
+
+    fun testTrustingTheProjectChecksItsRoots() {
+        val root = MixTestFixtures.createMixRoot(myFixture, "project_a")
+        statusByRootUrl[root.url] = depsStatus(DepState.OUTDATED)
+
+        withMixDepsCheckEnabled {
+            // Trusted again as the block ends.
+            untrusted(project) {}
+            waitUntil("trusting the project checked nothing") { depsStatusCallCount(root) == 1 }
+        }
     }
 
     // ── SDK topology: targeted re-check ──────────────────────────────────────
@@ -593,28 +631,6 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
             ProjectJdkTable.getInstance().addJdk(sdk, testRootDisposable)
         }
         return sdk
-    }
-
-    /**
-     * Subscribes to [Notifications.TOPIC] on the project bus for the duration of [block] and
-     * returns every [Notification] that was published. In unit-test mode notifications are
-     * delivered synchronously on the publishing thread, so all notifications fired while [block]
-     * runs are captured.
-     */
-    private fun capturedNotifications(block: () -> Unit): List<Notification> {
-        val captured = java.util.Collections.synchronizedList(mutableListOf<Notification>())
-        val connection = project.messageBus.connect()
-        try {
-            connection.subscribe(Notifications.TOPIC, object : Notifications {
-                override fun notify(notification: Notification) {
-                    captured.add(notification)
-                }
-            })
-            block()
-        } finally {
-            connection.disconnect()
-        }
-        return ArrayList(captured)
     }
 
     /**

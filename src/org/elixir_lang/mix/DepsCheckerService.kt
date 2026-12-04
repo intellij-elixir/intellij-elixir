@@ -29,6 +29,8 @@ import org.elixir_lang.sdk.elixir.findElixirSdkForRoot
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.sdk.isElixirOrErlangSdk
 import org.elixir_lang.settings.ElixirExperimentalSettings
+import org.elixir_lang.trust.ProjectProcesses
+import org.elixir_lang.trust.onTrustChange
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -44,6 +46,8 @@ internal sealed interface DepsCheckResult {
     data class NonOk(val root: VirtualFile) : DepsCheckResult
     data object AllOk : DepsCheckResult
     data class Error(val rootName: String, val message: String) : DepsCheckResult
+    /** The project is untrusted, so no root was queried. */
+    data object Untrusted : DepsCheckResult
 }
 
 internal fun mixDepsCheckOn(): Boolean = ElixirExperimentalSettings.instance.state.enableMixDepsCheck
@@ -160,6 +164,11 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
             }
         })
 
+        // Untrusted, every check answers `Untrusted` and queries nothing, so trusting checks every root.
+        onTrustChange(project, cs) { trusted ->
+            if (trusted) checkAllRoots("trusted")
+        }
+
         @OptIn(FlowPreview::class)
         cs.launch {
             checkFlow
@@ -264,7 +273,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
                 is DepsCheckResult.Error -> Notifier.mixDepsCheckFailed(project, result.rootName, result.message)
                 is DepsCheckResult.NonOk -> Notifier.mixDepsOutdated(project, result.root)
                 DepsCheckResult.AllOk -> Notifier.clearMixDepsOutdated(project)
-                DepsCheckResult.NoSupported -> Unit
+                DepsCheckResult.NoSupported, DepsCheckResult.Untrusted -> Unit
             }
         }
     }
@@ -285,6 +294,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
      */
     internal suspend fun checkDepsStatus(reason: String, full: Boolean = false): DepsCheckResult? = checkMutex.withLock {
         if (project.isDisposed) return@withLock null
+        if (!ProjectProcesses.mayStart(project)) return@withLock DepsCheckResult.Untrusted
 
         val pendingSet = pendingRoots.getAndSet(emptySet()).takeUnless { full }.orEmpty()
         val cachedOnlyWhenNoPending = useCachedOnlyWhenNoPending.getAndSet(false) && !full

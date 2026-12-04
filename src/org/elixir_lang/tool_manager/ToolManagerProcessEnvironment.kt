@@ -58,9 +58,8 @@ fun providesEnvironment(manager: ElixirToolManager): Boolean = manager.name in T
 
 /**
  * The environment of the tool manager [project] chose, as its settings stand now, with the opt-ins in [pending]
- * on top, and none while the project is untrusted, which is asked again as each process starts. With nothing pending,
- * only a registered tool manager's applies. A wizard starts `mix` before it adopts what its chooser ticked, and nothing
- * pending is saved here.
+ * on top, and none while the project is untrusted. With nothing pending, only a registered tool manager's applies. A
+ * wizard starts `mix` before it adopts what its chooser ticked, and nothing pending is saved here.
  *
  * The tool manager is asked about [folder] when it is given, and otherwise about each process's working directory.
  */
@@ -87,7 +86,7 @@ fun toolManagerEnvironment(
     val resolvers = ToolManagerEnvironments.getInstance().resolvers
 
     return ToolManagerEnvironmentResolver { workDir, launchVariables ->
-        if (project != null && (project.isDisposed || ToolManagerUse.of(project) is ToolManagerUse.Untrusted)) {
+        if (project?.isDisposed == true) {
             null
         } else {
             resolveToolManagerEnvironment(settings, resolvers, folder ?: workDir, launchVariables)

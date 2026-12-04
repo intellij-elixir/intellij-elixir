@@ -12,6 +12,7 @@ import org.elixir_lang.erl.configuration.Editor
 import org.elixir_lang.run.WslAwareCommandLine
 import org.elixir_lang.run.fromArguments
 import org.elixir_lang.run.toArguments
+import org.elixir_lang.trust.ProcessStart
 
 class Configuration(name: String, project: Project, configurationFactory: ConfigurationFactory) :
         org.elixir_lang.run.Configuration(name, project, configurationFactory) {
@@ -22,7 +23,7 @@ class Configuration(name: String, project: Project, configurationFactory: Config
     }
 
     override fun commandLine(): GeneralCommandLine {
-        return WslAwareCommandLine()
+        return WslAwareCommandLine(ProcessStart.InProject(project))
     }
 
     private var erlArgumentList: MutableList<String> = mutableListOf()

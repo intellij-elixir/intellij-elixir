@@ -20,6 +20,8 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.SdkChoicePanel
+import org.elixir_lang.sdk.choice.ToolManagerCheck
+import org.elixir_lang.sdk.choice.checked
 import org.elixir_lang.sdk.erlang_dependent.Asked
 import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
@@ -28,6 +30,8 @@ import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.tool_manager.ToolManagerOptIns
+import org.elixir_lang.trust.untrusted
+import java.io.File
 import java.nio.file.Path
 
 /** The New Project and New Module wizards' "Elixir SDK:" row, asked as the wizard asks it, with no project. */
@@ -39,12 +43,13 @@ class SdkChoiceRowTest : PlatformTestCase() {
     private lateinit var wizardDisposable: com.intellij.openapi.Disposable
     private lateinit var dialogPanel: DialogPanel
     private lateinit var chooser: SdkChoicePanel
+    private val toolManager = FakeToolManager()
 
     override fun setUp() {
         super.setUp()
         table = SdkFixtures.TableSnapshot()
         // The row asks the tool managers about its location, and a real mise there answers from this machine's config.
-        FakeToolManager().install(testRootDisposable)
+        toolManager.install(testRootDisposable)
     }
 
     override fun tearDown() = runAll(
@@ -147,6 +152,18 @@ class SdkChoiceRowTest : PlatformTestCase() {
 
         // Off WSL every location is local, so the list cannot show the move; the lookup the list follows can.
         assertContainsElements(lookedUp.map(FileUtil::toSystemIndependentName), FileUtil.toSystemIndependentName(moved))
+    }
+
+    fun testAtAnUntrustedLocationThePinsAreListed() {
+        toolManager.pinsTheOffer()
+        val parent = FileUtil.createTempDirectory("newProject", null)
+
+        untrusted(parent.toPath()) {
+            // `mix new` makes the project's folder, so it doesn't exist yet.
+            row(propertyGraph.property(File(parent, "hello").path))
+
+            assertTrue(chooser.checked() is ToolManagerCheck.Offer)
+        }
     }
 
     private fun erlang(name: String): Sdk = SdkFixtures.register(SdkFixtures.erlangSdk(name, install("27", "27.3.4")), testRootDisposable)

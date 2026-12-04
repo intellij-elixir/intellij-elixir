@@ -17,16 +17,18 @@ import com.intellij.xml.util.XmlStringUtil
 import org.elixir_lang.dialyzer.service.DialyzerService
 import org.elixir_lang.dialyzer.service.DialyzerWarn
 import org.elixir_lang.psi.impl.document
+import org.elixir_lang.trust.ProjectProcesses
 import java.util.concurrent.Callable
 
 /**
  * Implements an inspection showing dialyzer warnings.
  *
- * Uses [isReadActionNeeded] = false because [dialyzerWarnsByModule] runs external processes
+ * Uses [isReadActionNeeded] = false because [runInspection] runs external processes
  * (mix dialyzer) which must NOT execute under a read lock (2026.1: waitFor() under read lock
  * logs an error). PSI and model access is wrapped in explicit runReadAction blocks instead.
  */
 internal class Global : GlobalInspectionTool() {
+    override fun initialize(context: GlobalInspectionContext) = ProjectProcesses.newInspectionRun(context)
 
     override fun runInspection(
         scope: AnalysisScope,
@@ -49,7 +51,11 @@ internal class Global : GlobalInspectionTool() {
         )
 
         val moduleSet = moduleSet(scope)
-        val dialyzerWarnsByModule = dialyzerWarnsByModule(moduleSet)
+        val service = scope.project.getService(DialyzerService::class.java)
+        // On this background thread, holding no lock.
+        val dialyzed = ReadAction.nonBlocking(Callable { moduleSet.filter(service::runsDialyzer) }).executeSynchronously()
+        if (dialyzed.isNotEmpty() && !ProjectProcesses.askOncePerRun(globalContext)) return
+        val dialyzerWarnsByModule = dialyzed.associateWith { service.dialyzerWarnings(it).toMutableList() }
 
         scope.accept(object : PsiElementVisitor() {
             override fun visitFile(file: PsiFile) {
@@ -88,13 +94,6 @@ internal class Global : GlobalInspectionTool() {
 
         return moduleSet
     }
-
-    private fun dialyzerWarnsByModule(moduleSet: Set<Module>): Map<Module, MutableList<DialyzerWarn>> =
-            moduleSet.associateWith { module ->
-                module.project.getService(DialyzerService::class.java)
-                    .dialyzerWarnings(module)
-                    .toMutableList()
-            }
 
     fun checkFile(
         file: PsiFile,

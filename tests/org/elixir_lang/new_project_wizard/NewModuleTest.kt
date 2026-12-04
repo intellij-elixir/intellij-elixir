@@ -39,6 +39,8 @@ import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
+import org.elixir_lang.trust.TrustQuestion
+import org.elixir_lang.trust.untrusted
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -92,6 +94,22 @@ class NewModuleTest : HeavyTestCase() {
 
     fun testOnNewProjectMixNewGetsTheTickedEnvironmentOfTheToolManagerAskedAboutTheLocation() =
         assertMixNewGetsTheTickedEnvironment { Wizard(WizardContext(null, Disposer.newDisposable(testRootDisposable))) }
+
+    fun testInAnUntrustedProjectStayingInSafeModeStartsNothing() {
+        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk("New module Elixir", fakeHome("elixir/new-module")), testRootDisposable)
+        val question = TrustQuestion(TrustQuestion.STAY, testRootDisposable)
+        val wizard = Wizard()
+        wizard.step.sdk = sdk
+        val directory = Path.of(wizard.location, "extra").also(Files::createDirectories)
+        wizard.step.context.setProjectFileDirectory(directory.toString())
+
+        val failure = untrusted(project) { runCatching { wizard.step.setupProject(project) }.exceptionOrNull() }
+
+        assertEquals("asked", 1, question.asked)
+        assertNull(failure)
+        assertTrue("the location mix new replaces was deleted", Files.isDirectory(directory))
+        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
+    }
 
     fun testProjectStructuresNewModuleShowsTheBoxesDisabledAndLeavesTheToolManagerAlone() {
         val elixirHome = elixirInstall("1.18.4", "27")

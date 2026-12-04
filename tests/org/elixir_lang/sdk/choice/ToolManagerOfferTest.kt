@@ -174,14 +174,8 @@ class ToolManagerOfferTest : HeavyTestCase() {
     private fun folder(name: String): Path = Files.createDirectories(root.resolve(name))
 
     private fun state(vararg folders: Path): SdkChoiceState =
-        SdkChoiceState(project, null, folders.toList(), hostCommits = true).also { Disposer.register(testRootDisposable, it) }
+        inProjectState(project, null, folders.toList()).also { Disposer.register(testRootDisposable, it) }
 
     /** The answer a state over [folders] hears, once it comes. */
-    private fun check(vararg folders: Path): ToolManagerCheck? {
-        val state = state(*folders)
-        val answers = mutableListOf<ToolManagerCheck?>()
-        state.check(JPanel()) { answers += it }
-        PlatformTestUtil.waitWithEventsDispatching("the check answers", { answers.isNotEmpty() }, 10)
-        return answers.single()
-    }
+    private fun check(vararg folders: Path): ToolManagerCheck? = state(*folders).checked()
 }

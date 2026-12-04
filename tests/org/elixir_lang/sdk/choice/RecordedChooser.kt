@@ -34,7 +34,7 @@ internal class RecordedChooser(disposable: Disposable, answer: (SdkChoiceState) 
         val chooser = SdkChoice { project, modules, _, focus ->
             chooserAsked += modules
             chooserFocused += focus
-            val state = SdkChoiceState(project, project.getEelDescriptor(), emptyList(), hostCommits = true)
+            val state = inProjectState(project, project.getEelDescriptor(), emptyList())
             try {
                 answer(state)?.let { entry -> SdkRowsAnswer(null, modules.associateWith { RowPick.Own(entry.sdk) }, null) }
             } finally {

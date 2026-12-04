@@ -11,7 +11,7 @@ object Distillery {
         environment: Map<String, String>,
         workingDirectory: String?,
         exePath: String?,
-        project: Project?,
+        project: Project,
     ): GeneralCommandLine {
         val commandLine = org.elixir_lang.run.baseCommandLine(pty, environment, workingDirectory, project)
         commandLine.exePath = exePath ?: throw FileNotFoundException("Distillery release CLI path is not set")

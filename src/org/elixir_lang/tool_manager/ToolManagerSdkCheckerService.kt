@@ -1,7 +1,5 @@
 package org.elixir_lang.tool_manager
 
-import com.intellij.ide.trustedProjects.TrustedProjectsListener
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.Disposable
@@ -18,6 +16,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.elixir_lang.trust.onTrustChange
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import com.intellij.util.messages.Topic
@@ -81,7 +80,7 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
         )
 
         // Untrusted, the project's triggers go and the scan runs no tool manager; trusted, it scans.
-        followTrust()
+        onTrustChange(project, this) { rescan("Trust changed") }
 
         // Re-scan when module roots change - new modules may introduce new content roots.
         connection.subscribe(ModuleRootListener.TOPIC, object : ModuleRootListener {
@@ -150,22 +149,6 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
             LOG.debug("Trigger lifetime disposed during install for '${manager.name}', disposing trigger")
             Disposer.dispose(triggerDisposable)
         }
-    }
-
-    @Suppress("UnstableApiUsage") // `TrustedProjectsListener` is `@Experimental`
-    private fun followTrust() {
-        ApplicationManager.getApplication().messageBus.connect(this).subscribe(
-            TrustedProjectsListener.TOPIC,
-            object : TrustedProjectsListener {
-                override fun onProjectTrusted(project: Project) = trustChanged(project)
-
-                override fun onProjectUntrusted(project: Project) = trustChanged(project)
-            }
-        )
-    }
-
-    private fun trustChanged(changed: Project) {
-        if (changed == project) rescan("Trust changed")
     }
 
     /** Stops watching for the tool manager that ran until now, and scans again, after [reason]. */

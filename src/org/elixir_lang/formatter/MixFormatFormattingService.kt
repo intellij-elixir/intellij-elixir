@@ -8,17 +8,21 @@ import com.intellij.execution.process.ProcessEvent
 import com.intellij.formatting.service.AsyncDocumentFormattingService
 import com.intellij.formatting.service.AsyncFormattingRequest
 import com.intellij.formatting.service.FormattingService.Feature
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiFile
+import com.intellij.psi.codeStyle.CodeStyleManager
 import org.elixir_lang.Mix
 import org.elixir_lang.code_style.CodeStyleSettings
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
+import org.elixir_lang.trust.ProjectProcesses
 import java.io.FileNotFoundException
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Callable
@@ -42,6 +46,12 @@ internal class MixFormatFormattingService : AsyncDocumentFormattingService() {
 
         val workingDirectory = workingDirectory(psiFile) ?: return null
         val sdk = ReadAction.nonBlocking(Callable { ElixirSdkLookup.resolveWithErlang(psiFile).sdk }).executeSynchronously() ?: return null
+
+        if (!ProjectProcesses.mayStart(project)) {
+            // This runs inside the reformat's write command, so the question waits for the command to end.
+            ApplicationManager.getApplication().invokeLater({ askThenReformat(psiFile) }, project.disposed)
+            return null
+        }
 
         // Build the command line in createFormattingTask() (must be fast and EDT-safe;
         // in sync/headless mode may still run on caller thread). Defer OSProcessHandler
@@ -80,7 +90,7 @@ internal class MixFormatFormattingService : AsyncDocumentFormattingService() {
                             val error = extractFormatError(output.stderr, psiFile.name)
                             val htmlMessage = error.message.toNotificationHtml()
                             if (error.line != null) {
-                                // onError(title, message, offset) calls reportErrorAndNavigate —
+                                // onError(title, message, offset) calls reportErrorAndNavigate -
                                 // the platform shows the balloon and moves the caret.
                                 val offset = textOffset(request.documentText, error.line, error.column ?: 1)
                                 request.onError("Mix format", htmlMessage, offset)
@@ -115,6 +125,14 @@ internal class MixFormatFormattingService : AsyncDocumentFormattingService() {
 
     companion object {
         private val LOGGER = Logger.getInstance(MixFormatFormattingService::class.java)
+    }
+}
+
+/** Asks whether [psiFile]'s untrusted project may run `mix format`, once per trust state, and reformats it on Trust. */
+private fun askThenReformat(psiFile: PsiFile) {
+    val project = psiFile.project
+    if (ProjectProcesses.askOncePerTrust(project) && psiFile.isValid) {
+        WriteCommandAction.runWriteCommandAction(project) { CodeStyleManager.getInstance(project).reformat(psiFile) }
     }
 }
 

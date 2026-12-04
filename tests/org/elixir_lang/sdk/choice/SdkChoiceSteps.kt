@@ -5,6 +5,8 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.platform.eel.EelDescriptor
+import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project._import.Provider
 import org.elixir_lang.sdk.SdkFixtures
@@ -12,6 +14,14 @@ import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.ToolManagerSettingsListener
+import org.elixir_lang.trust.ProcessStart
+import java.awt.Component
+import java.nio.file.Path
+import javax.swing.JPanel
+
+/** A chooser's state in the open [project], over [folders], whose host writes its pick. */
+internal fun inProjectState(project: Project, target: EelDescriptor?, folders: List<Path>): SdkChoiceState =
+    SdkChoiceState(project, target, folders, hostCommits = true) { ProcessStart.InProject(project) }
 
 /** The Mix import's first step in [context], as `Provider` builds it over [builder]. */
 internal fun mixImportStep(context: WizardContext, builder: Builder): SdkChoiceStep =
@@ -60,4 +70,19 @@ internal fun erlangForNext(name: String, disposable: Disposable): Sdk {
 internal fun pairedForNext(elixirName: String, erlangName: String, disposable: Disposable): Sdk {
     val elixir = SdkFixtures.register(SdkFixtures.elixirSdk(elixirName, elixirInstall("1.18.4", "27")), disposable)
     return SdkFixtures.commitPairing(elixir, erlangForNext(erlangName, disposable))
+}
+
+/** What the chooser's tool manager check answers once it has run again over the chooser's folders. */
+internal fun SdkChoicePanel.checked(): ToolManagerCheck? = state.checked(this)
+
+/** What [SdkChoiceState.check] answers at [component]'s modality once it has run over the state's folders. */
+internal fun SdkChoiceState.checked(component: Component = JPanel()): ToolManagerCheck? {
+    var answered = false
+    var answer: ToolManagerCheck? = null
+    check(component) {
+        answer = it
+        answered = true
+    }
+    PlatformTestUtil.waitWithEventsDispatching("the tool manager check did not answer", { answered }, 60)
+    return answer
 }

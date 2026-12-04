@@ -9,8 +9,10 @@ import org.elixir_lang.jps.shared.cli.CliTool
 import org.elixir_lang.jps.shared.sdk.SdkPaths
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.run.baseCommandLine
+import org.elixir_lang.run.startIn
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.tool_manager.toolManagerEnvironment
+import org.elixir_lang.trust.ProcessStart
 
 object Mix {
     @JvmStatic
@@ -21,9 +23,10 @@ object Mix {
         erlParameters: List<String> = emptyList(),
         elixirParameters: List<String> = emptyList(),
         pty: Boolean = false,
-        project: Project? = null,
+        project: Project?,
         ansiEnabled: Boolean = true,
         toolManagerEnvironment: ToolManagerEnvironmentResolver? = toolManagerEnvironment(project),
+        start: ProcessStart = startIn(project),
     ): GeneralCommandLine =
         commandLine(
             environment,
@@ -35,8 +38,10 @@ object Mix {
             project,
             ansiEnabled,
             toolManagerEnvironment,
+            start,
         )
 
+    /** `mix` at [start], in [project] unless a caller with no project names another. */
     @JvmStatic
     fun commandLine(
         environment: Map<String, String>,
@@ -45,9 +50,10 @@ object Mix {
         erlParameters: List<String> = emptyList(),
         elixirParameters: List<String> = emptyList(),
         pty: Boolean = false,
-        project: Project? = null,
+        project: Project?,
         ansiEnabled: Boolean = true,
         toolManagerEnvironment: ToolManagerEnvironmentResolver? = toolManagerEnvironment(project),
+        start: ProcessStart = startIn(project),
     ): GeneralCommandLine {
         val args: CliArgs =
             CliArguments.argsOrThrow(
@@ -65,6 +71,7 @@ object Mix {
             project,
             SdkPaths.mixHomeEnvironment(snapshot.elixirHome),
             toolManagerEnvironment,
+            start,
         )
         commandLine.exePath = args.exePath
         commandLine.addParameters(args.arguments)

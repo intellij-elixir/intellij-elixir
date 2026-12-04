@@ -39,9 +39,12 @@ internal class DialyzerServiceImpl : DialyzerService {
 
     private val log = Logger.getInstance(DialyzerServiceImpl::class.java)
 
+    /** Only a Mix module runs `mix dialyzer`. */
+    override fun runsDialyzer(module: Module): Boolean = module.isElixirMixModule()
+
     override fun dialyzerWarnings(module: Module): List<DialyzerWarn> {
         val (workingDirectory, sdk, project) = ReadAction.nonBlocking(Callable {
-            if (!module.isElixirMixModule()) return@Callable null
+            if (!runsDialyzer(module)) return@Callable null
             val sdk = ElixirSdkLookup.resolveWithErlang(module).sdkOrNotify(module) ?: return@Callable null
             Triple(ensureWorkingDirectory(module), sdk, module.project)
         }).executeSynchronously() ?: return emptyList()

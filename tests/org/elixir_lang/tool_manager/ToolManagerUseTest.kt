@@ -1,10 +1,8 @@
 package org.elixir_lang.tool_manager
 
-import com.intellij.openapi.project.ProjectManager
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.toolManagerState
-import org.elixir_lang.trust.ProjectTrust
 import org.elixir_lang.trust.untrusted
 
 /** Which tool managers may run for a project: none untrusted, the chosen one, or before a choice, each for an offer. */
@@ -54,9 +52,5 @@ class ToolManagerUseTest : HeavyTestCase() {
         val use = ToolManagerUse.of(project)
 
         assertEquals(listOf(null, listOf(a, b)), listOf(use.chosen, use.pinReaders))
-    }
-
-    fun testTheDefaultProjectIsTrusted() {
-        assertTrue(ProjectTrust.isTrusted(ProjectManager.getInstance().defaultProject))
     }
 }

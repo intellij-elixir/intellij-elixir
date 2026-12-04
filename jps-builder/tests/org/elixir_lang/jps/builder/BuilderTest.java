@@ -2,10 +2,12 @@ package org.elixir_lang.jps.builder;
 
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.util.PathUtilRt;
+import com.intellij.util.SystemProperties;
 import org.elixir_lang.jps.builder.compiler_options.Extension;
 import org.elixir_lang.jps.builder.model.SdkProperties;
 import org.elixir_lang.jps.builder.sdk_type.Elixir;
 import org.elixir_lang.jps.builder.sdk_type.Erlang;
+import org.elixir_lang.jps.shared.BuildTrust;
 import org.elixir_lang.jps.shared.CompilerOptions;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.jps.incremental.messages.BuildMessage;
@@ -22,6 +24,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.function.Consumer;
 
 
@@ -32,6 +35,7 @@ public class BuilderTest extends JpsBuildTestCase {
     private static final String TEST_MODULE_NAME = "m";
     private JpsSdk<SdkProperties> elixirSdk;
     private static String otpReleaseVersion = null;
+    private String trustedBefore;
 
 
     /**
@@ -176,17 +180,7 @@ public class BuilderTest extends JpsBuildTestCase {
     }
 
     public void testElixirc() {
-        CompilerOptions compilerOptions = Extension.getOrCreateExtension(myModel.getProject()).getOptions();
-        compilerOptions.useMixCompiler = false;
-
-        String depFile = createFile("lib/simple.ex", "defmodule Simple do def foo() do :ok end end");
-        addModule(
-                TEST_MODULE_NAME,
-                new String[]{PathUtilRt.getParentPath(depFile)},
-                getAbsolutePath("_build/dev"),
-                getAbsolutePath("_build/test"),
-                elixirSdk
-        );
+        addElixircModule("lib/simple.ex", "defmodule Simple do def foo() do :ok end end");
         BuildResult rebuildResult = doBuild(CompileScopeTestBuilder.rebuild().all());
         assertSuccessfulWithLogs(rebuildResult);
         assertCompiled("lib/simple.ex");
@@ -218,7 +212,7 @@ public class BuilderTest extends JpsBuildTestCase {
     }
 
     /**
-     * DISABLED - not named {@code test…}, so JUnit does not collect it. There is no skip on a JUnit 3
+     * DISABLED - not named {@code test...}, so JUnit does not collect it. There is no skip on a JUnit 3
      * {@code TestCase}: an {@code Assume} is reported as a failure here, and
      * {@code UsefulTestCase.shouldRunTest} would report a pass for assertions never made. Absent from
      * the count is the least misleading of the three.
@@ -249,18 +243,9 @@ public class BuilderTest extends JpsBuildTestCase {
      * start with the builder's warning classification, not with Elixir.
      */
     public void _testElixircWarningsAsErrors() {
+        String depFile = addElixircModule("lib/warn.ex", warningModuleSource());
         CompilerOptions compilerOptions = Extension.getOrCreateExtension(myModel.getProject()).getOptions();
-        compilerOptions.useMixCompiler = false;
         compilerOptions.warningsAsErrorsEnabled = false;
-
-        String depFile = createFile("lib/warn.ex", warningModuleSource());
-        addModule(
-                TEST_MODULE_NAME,
-                new String[]{PathUtilRt.getParentPath(depFile)},
-                getAbsolutePath("_build/dev"),
-                getAbsolutePath("_build/test"),
-                elixirSdk
-        );
         BuildResult warningResult = doBuild(CompileScopeTestBuilder.rebuild().all());
         assertSuccessfulWithLogs(warningResult);
         assertTrue("Expected warnings from unused variable", hasWarningMessage(warningResult));
@@ -292,17 +277,7 @@ public class BuilderTest extends JpsBuildTestCase {
     }
 
     public void testElixircDeletesSource() {
-        CompilerOptions compilerOptions = Extension.getOrCreateExtension(myModel.getProject()).getOptions();
-        compilerOptions.useMixCompiler = false;
-
-        String depFile = createFile("lib/delete_me.ex", "defmodule DeleteMe do def foo() do :ok end end");
-        addModule(
-                TEST_MODULE_NAME,
-                new String[]{PathUtilRt.getParentPath(depFile)},
-                getAbsolutePath("_build/dev"),
-                getAbsolutePath("_build/test"),
-                elixirSdk
-        );
+        String depFile = addElixircModule("lib/delete_me.ex", "defmodule DeleteMe do def foo() do :ok end end");
         BuildResult rebuildResult = doBuild(CompileScopeTestBuilder.rebuild().all());
         assertSuccessfulWithLogs(rebuildResult);
 
@@ -441,11 +416,59 @@ public class BuilderTest extends JpsBuildTestCase {
         }
     }
 
+    public void testAnUntrustedProjectIsNotBuilt() {
+        System.setProperty(BuildTrust.PROPERTY, "false");
+
+        assertRefused();
+    }
+
+    public void testAProjectWithNoTrustPassedIsNotBuilt() {
+        System.clearProperty(BuildTrust.PROPERTY);
+
+        assertRefused();
+    }
+
+    /** An `elixirc` build of one module fails with the refusal and compiles nothing. */
+    private void assertRefused() {
+        addElixircModule("lib/simple.ex", "defmodule Simple do def foo() do :ok end end");
+
+        BuildResult result = doBuild(CompileScopeTestBuilder.rebuild().all());
+
+        result.assertFailed();
+        List<BuildMessage> errors = result.getMessages(BuildMessage.Kind.ERROR);
+        assertTrue(String.valueOf(errors), errors.stream().anyMatch(message -> message.getMessageText().contains(BuildTrust.REFUSAL)));
+        assertNull(FileUtil.findFileInProvidedPath(getAbsolutePath("_build/dev/"), "Elixir.Simple.beam"));
+    }
+
+    /** Adds a module that `elixirc` builds, of one file at [relativePath] holding [source]; answers the file's path. */
+    private String addElixircModule(String relativePath, String source) {
+        Extension.getOrCreateExtension(myModel.getProject()).getOptions().useMixCompiler = false;
+        String file = createFile(relativePath, source);
+        addModule(
+                TEST_MODULE_NAME,
+                new String[]{PathUtilRt.getParentPath(file)},
+                getAbsolutePath("_build/dev"),
+                getAbsolutePath("_build/test"),
+                elixirSdk
+        );
+        return file;
+    }
+
     @Override
     protected void setUp() throws Exception {
         super.setUp();
+        trustedBefore = SystemProperties.setProperty(BuildTrust.PROPERTY, "true");
 
         JpsSdk<JpsDummyElement> erlangSdk = addErlangSdk();
         elixirSdk = addElixirSdk(erlangSdk);
+    }
+
+    @Override
+    protected void tearDown() throws Exception {
+        try {
+            SystemProperties.setProperty(BuildTrust.PROPERTY, trustedBefore);
+        } finally {
+            super.tearDown();
+        }
     }
 }

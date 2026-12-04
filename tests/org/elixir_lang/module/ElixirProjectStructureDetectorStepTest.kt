@@ -31,6 +31,8 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FOLDER_OFFER
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.SdkChoiceStep
+import org.elixir_lang.sdk.choice.ToolManagerCheck
+import org.elixir_lang.sdk.choice.checked
 import org.elixir_lang.sdk.choice.pairedForNext
 import org.elixir_lang.sdk.choice.pickAndNext
 import org.elixir_lang.sdk.choice.settingsChanges
@@ -40,7 +42,11 @@ import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import org.elixir_lang.tool_manager.elixirSdksAt
+import org.elixir_lang.trust.trustFolder
+import org.elixir_lang.trust.untrusted
+import org.elixir_lang.trust.withTrustCheck
 import java.io.File
+import java.nio.file.Path
 
 /** "Create project from existing sources": the Elixir detector's step, and what committing the sources gives its modules. */
 class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
@@ -122,6 +128,24 @@ class ElixirProjectStructureDetectorStepTest : HeavyTestCase() {
         step.updateStep()
 
         step.component.waitFor(FOLDER_OFFER)
+    }
+
+    fun testWithNoProjectOverUntrustedSourcesNoToolManagerIsAsked() = untrusted(sources.toPath()) {
+        toolManager.pinsTheOffer()
+        val step = step(builder(null, ModulesProvider.EMPTY_MODULES_PROVIDER))
+        step.updateStep()
+
+        assertNull(step.panel.checked())
+        assertEquals(emptyList<Path>(), toolManager.asked)
+    }
+
+    fun testWithNoProjectOverTrustedSourcesThePinsAreListed() = withTrustCheck {
+        toolManager.pinsTheOffer()
+        trustFolder(sources.toPath())
+        val step = step(builder(null, ModulesProvider.EMPTY_MODULES_PROVIDER))
+        step.updateStep()
+
+        assertTrue(step.panel.checked() is ToolManagerCheck.Offer)
     }
 
     /** The import of [sources] in a wizard for [project] under [modulesProvider], working in [directory], with the detector's root found there. */

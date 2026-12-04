@@ -81,6 +81,7 @@ class MixTest : PlatformTestCase() {
                 elixirSdk = mockSdk(ElixirSdkType.instance, "1.18.4-otp-27", elixirHome, erlangSdk),
                 erlArgumentList = emptyList(),
                 iexArgumentList = emptyList(),
+                project = project,
             )
         }
 
