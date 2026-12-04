@@ -124,7 +124,7 @@ private fun setupConfigurationFromContextImpl(
                 ProjectRootsUtil.isInTestSource(psiElement.virtualFile, psiElement.project) &&
                 containsFileWithSuffix(psiElement, SUFFIX)
             ) {
-                val basePath = psiElement.getProject().basePath
+                val basePath = psiElement.project.basePath
                 val workingDirectory = workingDirectory(psiElement, basePath)
 
                 configuration.workingDirectory = workingDirectory
