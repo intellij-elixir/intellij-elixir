@@ -248,7 +248,12 @@ object Expander {
         ProgressManager.checkCanceled()
         // A built node shares its source node's origin, so an observer would take it for that node.
         val observed = !ast.meta.built
-        if (observed) run.observer.entering(ast, state, env) else run.observer.builtIn(ast, env)
+        if (observed) {
+            run.observer.entering(ast, state, env)
+            if (ast is ElixirAst.Call) (run.placedAt[ast] as? Place.Written)?.let { run.observer.placed(ast, run.inFile(it), env) }
+        } else {
+            run.observer.builtIn(ast, env)
+        }
 
         val expansion = run.supplied(ast, body())
 
@@ -1206,8 +1211,11 @@ internal class Run(
         if (!buildsThreeTuple(node)) return
         val place = placedAt[from] ?: return
 
-        places.put(node, if (place is Place.Written && place.file == null) Place.Written(virtualFile, place.origin) else place)
+        places.put(node, if (place is Place.Written) inFile(place) else place)
     }
+
+    /** [place], where it is in the file the run expands, with that file named, as a reader may read another's places. */
+    fun inFile(place: Place.Written): Place.Written = if (place.file == null) Place.Written(virtualFile, place.origin) else place
 
     /** Whether [env]'s code is a body's: outside a definition, or [evaluatedInBody]. */
     private fun inBody(env: Env): Boolean = env.function == null || evaluatedInBody(env)
