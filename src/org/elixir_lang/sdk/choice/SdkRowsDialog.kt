@@ -6,6 +6,7 @@ import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.asContextElement
+import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -23,6 +24,8 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.platform.ide.progress.ModalTaskOwner
+import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
@@ -33,9 +36,11 @@ import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.text.VersionComparatorUtil
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.UIUtil
 import com.intellij.xml.util.XmlStringUtil
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.isElixirModule
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 import org.elixir_lang.sdk.elixir.AddsPairedOnTheirPage
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
@@ -75,10 +80,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * The chooser as one SDK field per row: on IntelliJ IDEA a Project SDK row, then a row for each Elixir module of
- * [project] and each of [modules], [focus]'s first, else in module order. The fields read one [ProjectSdksModel], whose
- * project SDK is the Project SDK row's Elixir pick, so a module row on "Project SDK" shows that row's unsaved value. A
- * tool manager's pins for a row's folder are offered in the row, and made into an SDK at OK. OK answers the rows that
- * differ from what they opened on.
+ * [project] and each of [modules], an umbrella's apps under its root's, [focus]'s first, else in module order. The
+ * fields read one [ProjectSdksModel], whose project SDK is the Project SDK row's Elixir pick, so a module row on
+ * "Project SDK" shows that row's unsaved value. A tool manager's pins for a row's folder are offered in the row, and
+ * made into an SDK at OK. OK answers the rows that differ from what they opened on.
  */
 class SdkRowsDialog(
     private val project: Project,
@@ -114,6 +119,12 @@ class SdkRowsDialog(
         val folder: Path? = null,
         val reopen: () -> Unit,
     ) {
+        /** The umbrella apps whose pick is made in the row, a root's. */
+        val apps: List<Module> get() = module?.let(appsByRoot::get).orEmpty()
+
+        /** Each of [apps] whose entry differs from the root's, which OK makes whole. */
+        val splits: Map<Module, ElixirSdkAssignment.Entry> get() = appSplits.filterKeys(apps::contains)
+
         /** The tool manager's pins the row offers, and their entry in its list. */
         private var pins: ToolManagerVersions? = null
         private var entry: SdkListItem? = null
@@ -145,7 +156,16 @@ class SdkRowsDialog(
         /** Whether OK sets the module's own entry to inherit: only while the Project SDK row gives an SDK to inherit. */
         private val clearsOwnEntry: Boolean get() = ownEntry && projectRow?.sdk != null
 
-        val changed: Boolean get() = clearsOwnEntry || combo.selectedItem != initial
+        val changed: Boolean get() = clearsOwnEntry || splits.isNotEmpty() || combo.selectedItem != initial
+
+        /** The lines under an umbrella root's field: its apps, then each split. */
+        val appsLines: List<String>
+            get() {
+                if (apps.isEmpty()) return emptyList()
+                val verb = if (apps.size == 1) "uses" else "use"
+                return listOf("umbrella: ${apps.joinToString { it.name }} $verb $name's SDK") +
+                    splits.map { (app, entry) -> "${app.name} uses ${said(entry)}; OK gives it $name's" }
+            }
 
         /** Whether the row opened on "Project SDK" and shows it, or none without one, so it reads the project SDK. */
         val followsProjectSdk: Boolean
@@ -168,6 +188,9 @@ class SdkRowsDialog(
          * SDK row's.
          */
         val given: Sdk? get() = if (module != null && inherits) projectRow?.sdk else sdk
+
+        /** What OK writes to the row's module, or nothing; an entry the row holds gives its SDK once OK made it. */
+        val pick: RowPick? get() = if (inherits) RowPick.Inherit else sdk?.let(RowPick::Own)
 
         val name: String get() = module?.name ?: "Project SDK"
 
@@ -242,9 +265,31 @@ class SdkRowsDialog(
     }
 
     internal val projectRow: Row? = if (isSmallIde) null else projectRow()
-    internal val moduleRows: List<Row> = ModuleManager.getInstance(project).modules
-        .filter { it.isElixirModule() || it in modules || it == focus }
-        .sortedBy { it != focus }
+
+    /** The modules with a row or an umbrella's: each Elixir module, each asked for, and the banner's. */
+    private val rowModules = ModuleManager.getInstance(project).modules.filter { it.isElixirModule() || it in modules || it == focus }
+
+    /**
+     * Each umbrella app among [rowModules] that [ElixirSdkAssignment.takesRootEntry], to its root, which has the row the
+     * app's pick is made in.
+     */
+    private val roots: Map<Module, Module> = rootsUnderProgress(parent)
+
+    /** Each app in [roots] whose entry differs from its root's, to its entry ([ElixirSdkAssignment.splitFrom]). */
+    private val appSplits: Map<Module, ElixirSdkAssignment.Entry> =
+        ReadAction.computeBlocking<Map<Module, ElixirSdkAssignment.Entry>, Throwable> {
+            roots.mapNotNull { (app, root) -> ElixirSdkAssignment.splitFrom(app, root)?.let { app to it } }.toMap()
+        }
+
+    /** Each umbrella root's apps in [roots], in module order. */
+    private val appsByRoot: Map<Module, List<Module>> = roots.keys.groupBy(roots::getValue)
+
+    /** The module whose row [focus]'s pick is made in. */
+    private val focusRowModule: Module? = focus?.let { roots[it] ?: it }
+
+    internal val moduleRows: List<Row> = rowModules
+        .filter { it !in roots }
+        .sortedBy { it != focusRowModule }
         .map(::moduleRow)
     /** The module rows whose folder the tool managers are asked about: those with a folder. */
     private val askedRows: List<Row> = moduleRows.filter { it.folder != null }
@@ -275,12 +320,17 @@ class SdkRowsDialog(
     var answer: SdkRowsAnswer? = null
         private set
 
-    /** Each row's field, labelled with its name. */
+    /** Each row's field, labelled with its name, and under an umbrella root's its apps' lines. */
     private fun fields(): JComponent = panel {
         for (row in rows) {
             row("${row.name}:") {
                 cell(row.combo).accessibleName(row.name)
                 cell(row.editPlace)
+            }
+            for (line in row.appsLines) {
+                row("") {
+                    cell(JBLabel(line, UIUtil.ComponentStyle.SMALL, UIUtil.FontColor.BRIGHTER))
+                }
             }
         }
     }
@@ -383,6 +433,16 @@ class SdkRowsDialog(
         return SdkComboBox(SdkComboBoxModel.createSdkComboBoxModel(project, sdks, elixirOnly, creates))
     }
 
+    /** [roots], read from each `mix.exs` off the EDT under modal progress over [parent], else the project. */
+    private fun rootsUnderProgress(parent: Component?): Map<Module, Module> {
+        // An app and its root are two modules, so one module reads no `mix.exs`.
+        if (rowModules.size < 2) return emptyMap()
+        val owner = parent?.let(ModalTaskOwner::component) ?: ModalTaskOwner.project(project)
+        return runWithModalProgressBlocking(owner, "Reading Mix projects") {
+            readAction { Umbrellas.rootsOf(rowModules).filterKeys(ElixirSdkAssignment::takesRootEntry) }
+        }
+    }
+
     /** [module]'s row, opening on what [openModuleRow] selects. */
     private fun moduleRow(module: Module): Row {
         val facetOnly = ElixirSdkAssignment.target(module) == Target.PROJECT_SDK
@@ -397,6 +457,13 @@ class SdkRowsDialog(
         // A module naming no SDK of its own reads the project SDK, which only IntelliJ IDEA has.
         val initial = if (own == null && projectRow != null) SdkListItem.ProjectSdkItem() else combo.selectedItem!!
         return Row(module, combo, initial, facetOnly, ownEntry = facetOnly && entry != null, folder = folder, reopen = open)
+    }
+
+    /** What an app's [entry] gives it, as a split umbrella's line says. */
+    private fun said(entry: ElixirSdkAssignment.Entry): String = when (entry) {
+        ElixirSdkAssignment.Entry.Inherited -> "the project SDK"
+        is ElixirSdkAssignment.Entry.Named -> entry.name
+        ElixirSdkAssignment.Entry.None -> "no SDK"
     }
 
     /**
@@ -581,7 +648,7 @@ class SdkRowsDialog(
 
     /** The row whose pick reaches [focus], else the first module row with a pick of its own, else the Project SDK row. */
     override fun getPreferredFocusedComponent(): JComponent? {
-        val row = moduleRows.find { it.module == focus } ?: moduleRows.firstOrNull { !it.facetOnly }
+        val row = moduleRows.find { it.module == focusRowModule } ?: moduleRows.firstOrNull { !it.facetOnly }
         return (row?.takeUnless { it.facetOnly } ?: projectRow)?.combo
     }
 
@@ -591,9 +658,9 @@ class SdkRowsDialog(
     override fun postponeValidation(): Boolean = false
 
     /**
-     * Each row whose module OK would give an SDK a pick refuses, or set to inherit no Elixir SDK, saying why: refused at
-     * OK once the user changed it, outlined but allowed while unchanged. Each row giving a refused SDK shows its
-     * Edit SDK....
+     * Each row whose module OK would give an SDK a pick refuses, or set to inherit no Elixir SDK, or whose split apps OK
+     * would give no SDK, saying why: refused at OK once the user changed it, outlined but allowed while unchanged. Each
+     * row giving a refused SDK shows its Edit SDK....
      */
     @VisibleForTesting
     public override fun doValidateAll(): List<ValidationInfo> = rows.mapNotNull { row ->
@@ -604,6 +671,8 @@ class SdkRowsDialog(
             given != null -> refused
             // "Project SDK" stays listed once shown, as the platform can't take it away, and draws red with none.
             row.module != null && row.inherits && model.projectSdk == null -> "No Elixir project SDK to inherit."
+            // OK makes an entry the row holds before it reads the pick, and says itself when it makes none.
+            row.splits.isNotEmpty() && row.pick == null && !row.holdsEntry -> "No Elixir SDK to give ${row.splits.keys.joinToString { it.name }}."
             else -> null
         } ?: return@mapNotNull null
         ValidationInfo(reason, row.combo).let { if (row.changed) it else it.withOKEnabled() }
@@ -634,12 +703,12 @@ class SdkRowsDialog(
 
     override fun doOKAction() {
         if (!makeEntries()) return
+        val changed = moduleRows.filter { it.changed }
         answer = SdkRowsAnswer(
             projectRow?.takeIf { it.changed }?.sdk,
-            moduleRows.filter { it.changed }.mapNotNull { row ->
-                (if (row.inherits) RowPick.Inherit else row.sdk?.let(RowPick::Own))?.let { row.module!! to it }
-            }.toMap(),
+            changed.mapNotNull { row -> row.pick?.let { row.module!! to it } }.toMap(),
             optIns(),
+            changed.filter { it.apps.isNotEmpty() }.associate { it.module!! to it.apps },
         )
         super.doOKAction()
     }
