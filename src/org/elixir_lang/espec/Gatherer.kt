@@ -4,7 +4,7 @@ import com.intellij.psi.PsiDirectory
 import com.intellij.psi.PsiFileSystemItem
 import com.intellij.psi.search.PsiElementProcessor
 import org.elixir_lang.psi.ElixirFile
-import java.io.File
+import org.elixir_lang.run.ContextPath
 
 class Gatherer(val workingDirectory: String?) : PsiElementProcessor<PsiFileSystemItem> {
     val programParameters
@@ -19,18 +19,11 @@ class Gatherer(val workingDirectory: String?) : PsiElementProcessor<PsiFileSyste
                 val path = element.virtualFile.path
 
                 if (path.endsWith("_spec.exs")) {
-                    relativePaths.add(relativePath(path))
+                    relativePaths.add(ContextPath.relative(path, workingDirectory))
                 }
             }
         }
 
         return true
     }
-
-    private fun relativePath(path: String): String =
-            if (workingDirectory != null) {
-                path.removePrefix(workingDirectory + File.separator)
-            } else {
-                path
-            }
 }
