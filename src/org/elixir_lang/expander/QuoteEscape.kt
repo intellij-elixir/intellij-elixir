@@ -1186,8 +1186,7 @@ internal fun quotedElements(node: ElixirAst): List<ElixirAst>? =
     }
 
 /**
- * An [ElixirAst] node as the term it quotes, its metadata as [parsed]. A node's tuple is placed at the node, but for a
- * variable.
+ * An [ElixirAst] node as the term it quotes, its metadata as [parsed].
  */
 internal class AstEscapeView(private val s: Synthetic, private val parsed: ParsedMeta) : EscapeView<AstTerm> {
     override fun shape(input: AstTerm): Shape<AstTerm> =
@@ -1239,18 +1238,17 @@ internal class AstEscapeView(private val s: Synthetic, private val parsed: Parse
             is ElixirAst.Block -> named(node, "__block__", node.expressions)
             is ElixirAst.Call -> {
                 val meta = AstTerm.Value(Meta.Value.Keywords(node.meta.keys))
-
-                when (val arguments = quotedElements(node)) {
-                    null -> {
-                        val context = when (val context = node.context) {
+                val last = when (val arguments = quotedElements(node)) {
+                    null -> s.atom(
+                        when (val context = node.context) {
                             ElixirAst.VariableContext.Nil -> "nil"
                             is ElixirAst.VariableContext.Atom -> context.name
-                        }
-
-                        Shape.Tuple(listOf(AstTerm.Node(node.callee), meta, AstTerm.Node(s.atom(context))))
-                    }
-                    else -> Shape.Tuple(listOf(AstTerm.Node(node.callee), meta, AstTerm.Node(s.list(arguments))), node)
+                        },
+                    )
+                    else -> s.list(arguments)
                 }
+
+                Shape.Tuple(listOf(AstTerm.Node(node.callee), meta, AstTerm.Node(last)), node)
             }
             is ElixirAst.Placeholder -> if (node.stopsExpansion) Shape.Unknown(node) else Shape.Verbatim
             is ElixirAst.Value -> valueShape(node)

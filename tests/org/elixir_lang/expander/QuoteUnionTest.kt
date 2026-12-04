@@ -180,6 +180,11 @@ class QuoteUnionTest : LegSdkFixtureTestCase() {
         )
     }
 
+    /** `|>` rebuilds the bare `y` as `y(z)`, which `A29` dispatches to the `import T29` the quote runs there. */
+    fun testACallPipedIntoABareNameTheQuotesOwnImportBringsInIsItsDefinition() {
+        assertTheQuotesImportOfY(29, "def run_import(z), do: z |> y", "z |> <caret>y")
+    }
+
     /** `|>` rebuilds `y()` as `y(z)`, a local call of `A27`'s `y/1`. */
     fun testAPipedLocalCallIsTheDefinitionOfTheModuleThatUsesTheQuote() {
         add("u27.ex", using("U27", "def run(z), do: z |> y()"))
