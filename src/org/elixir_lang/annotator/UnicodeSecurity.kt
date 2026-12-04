@@ -12,6 +12,9 @@ import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirInterpolation
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck.Problem
+import org.elixir_lang.psi.rejectedAtomNameAt
 
 /**
  * Reports, as errors, the Unicode that the module's Elixir rejects for security reasons.
@@ -27,33 +30,13 @@ internal class UnicodeSecurity : Annotator, DumbAware {
         if (injection == Injection.UNCOMPILED) return
 
         val text = element.node?.chars ?: return
-        val elementType = element.node.elementType
+
+        if (element.node.elementType == ElixirTypes.ATOM_FRAGMENT) {
+            if (text.any { it.code > 127 }) atomName(element, holder)
+            return
+        }
 
         val problems = when {
-            elementType == ElixirTypes.IDENTIFIER_TOKEN || elementType == ElixirTypes.ATOM_FRAGMENT ->
-                if (text.all { it.code <= 127 }) {
-                    return
-                } else {
-                    val contents = element.containingFile.viewProvider.contents
-                    val problem = UnicodeSecurityCheck.inIdentifier(
-                        text,
-                        ElixirLanguageLevelResolver.languageLevelFor(element),
-                        column(contents, element.textRange.startOffset),
-                    )
-
-                    // [atomColon] reports a first letter on its atom's colon, and [InvalidToken] one that starts only
-                    // an atom.
-                    listOfNotNull(
-                        problem?.takeUnless {
-                            it.firstLetter && (
-                                atomColonOf(element) != null ||
-                                    elementType == ElixirTypes.IDENTIFIER_TOKEN &&
-                                    startsOnlyAnAtom(Character.codePointAt(text, 0))
-                                )
-                        }
-                    )
-                }
-
             // A template's characters are also the text of its host sigil, which reports them.
             injection == Injection.TEMPLATE || !UnicodeSecurityCheck.hasBidiOrLineBreak(text) -> return
 
@@ -68,9 +51,22 @@ internal class UnicodeSecurity : Annotator, DumbAware {
 
         val offset = element.textRange.startOffset
 
-        for (problem in problems) {
-            holder.error(problem.range.shiftRight(offset), problem.message, problem.tooltip)
+        for ((range, message, tooltip) in problems) {
+            holder.error(range.shiftRight(offset), message, tooltip)
         }
+    }
+
+    private fun atomName(fragment: PsiElement, holder: AnnotationHolder) {
+        val languageLevel = ElixirLanguageLevelResolver.languageLevelFor(fragment)
+        // A problem past the name is that of the bad character after it, which `InvalidToken` reports.
+        val (range, message, tooltip, firstLetter) = atomNameProblem(fragment) { languageLevel }
+            ?.takeIf { it.range.endOffset <= fragment.textRange.endOffset }
+            ?: return
+
+        // [atomColon] reports a first letter on its atom's colon.
+        if (firstLetter && atomColonOf(fragment) != null) return
+
+        holder.error(range, message, tooltip)
     }
 
     /** An atom whose name cannot start with its first code point fails at its colon, which Elixir names. */
@@ -87,6 +83,15 @@ internal class UnicodeSecurity : Annotator, DumbAware {
         holder.error(colon.textRange, unexpectedToken(':'.code, column(contents, colon.textRange.startOffset)))
     }
 
-    private fun atomColonOf(fragment: PsiElement): PsiElement? =
-        fragment.prevSibling?.takeIf { it.node.elementType == ElixirTypes.COLON && fragment.parent is ElixirAtom }
 }
+
+/** The problem of the atom's or keyword key's name [fragment] starts, in the file. */
+internal fun atomNameProblem(fragment: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? {
+    val contents = fragment.containingFile.viewProvider.contents
+    val column = column(contents, fragment.textRange.startOffset)
+
+    return rejectedAtomNameAt(contents, fragment.textRange.startOffset, column, languageLevel)
+}
+
+private fun atomColonOf(fragment: PsiElement): PsiElement? =
+    fragment.prevSibling?.takeIf { it.node.elementType == ElixirTypes.COLON && fragment.parent is ElixirAtom }

@@ -469,6 +469,29 @@ class UnicodeSecurityTest : LightTestCase() {
         }
     }
 
+    /** Before 1.14 an atom's name ends at a code point its release has no class for, where Elixir's next token starts. */
+    fun testAtomNameEndsAtACodePointItsReleaseHasNoClassFor() {
+        val letter = cp(0x31350)
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertErrors(languageLevel, ":a$letter", letter to unexpectedToken(letter, 3))
+            assertErrors(languageLevel, "[a$letter: 1]", letter to unexpectedToken(letter, 3))
+            assertErrors(languageLevel, ":a$letter@b", letter to unexpectedToken(letter, 3))
+            assertErrors(languageLevel, "x = :a$letter", letter to unexpectedToken(letter, 7))
+        }
+
+        assertErrors(elixir("1.11.4"), ":aࢾ", "ࢾ" to unexpectedToken("ࢾ", 3))
+        assertErrors(elixir("1.11.4"), "[aࢾ: 1]", "ࢾ" to unexpectedToken("ࢾ", 3))
+        for (languageLevel in listOf(elixir("1.12.3"), elixir("1.13.4"))) {
+            assertNoErrors(languageLevel, ":aࢾ")
+            assertNoErrors(languageLevel, "[aࢾ: 1]")
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "[a$letter: 1]", letter to unexpectedToken(letter, 3))
+        }
+    }
+
     /** JFlex's Unicode 12.1 letters leave out what Unicode's identifier rules add, such as letter numbers. */
     fun testIdentifierStartThatIsNoLetter() {
         for (source in listOf("℘ = 1", "ᛮ = 1", "ᚁ = 1", "〇 = 1")) {

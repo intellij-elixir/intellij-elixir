@@ -2,6 +2,8 @@ package org.elixir_lang.psi
 
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
+import com.intellij.util.io.IOUtil
+import com.intellij.util.text.CharSequenceSubSequence
 import org.elixir_lang.annotator.codePointHexadecimal
 import org.elixir_lang.annotator.column
 import org.elixir_lang.annotator.erlangAtom
@@ -9,11 +11,13 @@ import org.elixir_lang.annotator.startsOnlyAnAtom
 import org.elixir_lang.annotator.syntaxErrorBefore
 import org.elixir_lang.annotator.unexpectedToken
 import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck
+import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck.Problem
 import org.elixir_lang.language_level.ElixirLanguageFeature.ALIAS_ERROR_COVERS_PUNCTUATION
 import org.elixir_lang.language_level.ElixirLanguageFeature.BASED_NUMBER_CONTINUES_INTO_DIGITS
 import org.elixir_lang.language_level.ElixirLanguageFeature.DECIMAL_NUMBER_ENDS_BEFORE_WORD
 import org.elixir_lang.language_level.ElixirLanguageFeature.NORMALIZED_IDENTIFIERS
 import org.elixir_lang.language_level.ElixirLanguageFeature.NUMBER_ERROR_QUOTES_THE_CHARACTER
+import org.elixir_lang.language_level.ElixirLanguageFeature.RESTRICTED_IDENTIFIERS
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.parser.isBinaryDigit
 import org.elixir_lang.parser.isDecimalDigit
@@ -37,7 +41,7 @@ private fun isInFloat(wholeNumber: PsiElement): Boolean =
  * Elixir reads a number's literal and then looks at the next character; the plugin's lexer instead folds letters
  * into the number, and reads `0o9` as octal where Elixir reads `0` followed by `o9`.
  */
-internal fun rejectedNumber(number: PsiElement, languageLevel: ElixirLanguageLevel): Pair<TextRange, String>? {
+internal fun rejectedNumber(number: PsiElement, languageLevel: ElixirLanguageLevel): Problem? {
     val text = number.containingFile.viewProvider.contents
     val start = number.textRange.startOffset
     val baseEnd = baseEnd(text, start)
@@ -53,11 +57,13 @@ internal fun rejectedNumber(number: PsiElement, languageLevel: ElixirLanguageLev
                 val digitsEnd = decimalEnd(text, baseEnd)
 
                 return rejectedWord(text, start, digitsEnd, languageLevel)
-                    ?: (TextRange(start, wordEnd(text, digitsEnd) { languageLevel }) to
-                        syntaxErrorBefore("\"${text.substring(baseEnd, digitsEnd)}\""))
+                    ?: Problem(
+                        TextRange(start, wordEnd(text, digitsEnd) { languageLevel }),
+                        syntaxErrorBefore("\"${text.substring(baseEnd, digitsEnd)}\""),
+                    )
             }
             next.isAsciiLetter() || next == '_' -> return afterLiteral(text, start, baseEnd, languageLevel)
-            else -> return null
+            else -> return rejectedWord(text, start, baseEnd, languageLevel)
         }
     }
 
@@ -67,7 +73,7 @@ internal fun rejectedNumber(number: PsiElement, languageLevel: ElixirLanguageLev
 
     // Elixir casts the float before it looks at what follows, and `list_to_float` refuses one past a double's range.
     if (decimalStart == start && '.' in decimal && floatValue(decimal).isInfinite()) {
-        return TextRange(start, end) to "invalid float number $decimal"
+        return Problem(TextRange(start, end), "invalid float number $decimal")
     }
 
     if (next != null && (next.isAsciiLetter() || next == '_')) {
@@ -76,21 +82,30 @@ internal fun rejectedNumber(number: PsiElement, languageLevel: ElixirLanguageLev
 
         return when {
             NUMBER_ERROR_QUOTES_THE_CHARACTER.isSufficient(languageLevel) ->
-                range to "invalid character \"$next\" after number $decimal. If you intended to write a number, make " +
-                    "sure to separate the number from the character (using comma, space, etc). If you meant to write " +
-                    "a function name or a variable, note that identifiers in Elixir cannot start with numbers. " +
-                    "Unexpected token: $next"
+                Problem(
+                    range,
+                    "invalid character \"$next\" after number $decimal. If you intended to write a number, make sure " +
+                        "to separate the number from the character (using comma, space, etc). If you meant to write " +
+                        "a function name or a variable, note that identifiers in Elixir cannot start with numbers. " +
+                        "Unexpected token: $next",
+                )
             !DECIMAL_NUMBER_ENDS_BEFORE_WORD.isSufficient(languageLevel) ->
-                range to "invalid character $next after number $decimal. If you intended to write a number, make sure " +
-                    "to add the proper punctuation character after the number (space, comma, etc). If you meant to " +
-                    "write an identifier, note that identifiers in Elixir cannot start with numbers. Unexpected " +
-                    "token: $next"
+                Problem(
+                    range,
+                    "invalid character $next after number $decimal. If you intended to write a number, make sure to " +
+                        "add the proper punctuation character after the number (space, comma, etc). If you meant to " +
+                        "write an identifier, note that identifiers in Elixir cannot start with numbers. Unexpected " +
+                        "token: $next",
+                )
             else -> afterLiteral(text, start, end, languageLevel)
         }
     }
 
+    // Elixir's next token starts at a code point above 127 right after the literal.
+    rejectedWord(text, start, end, languageLevel)?.let { return it }
+
     return if (decimalStart != start) {
-        TextRange(start, end) to syntaxErrorBefore("\"$decimal\"")
+        Problem(TextRange(start, end), syntaxErrorBefore("\"$decimal\""))
     } else {
         null
     }
@@ -104,7 +119,7 @@ private fun afterLiteral(
     numberStart: Int,
     wordStart: Int,
     languageLevel: ElixirLanguageLevel
-): Pair<TextRange, String>? {
+): Problem? {
     rejectedWord(text, numberStart, wordStart, languageLevel)?.let { return it }
 
     val wordEnd = wordEnd(text, wordStart) { languageLevel }
@@ -112,15 +127,17 @@ private fun afterLiteral(
 
     return when {
         text.getOrNull(wordEnd) == ':' && text.getOrNull(wordEnd + 1)?.let(::isElixirSpace) == true ->
-            TextRange(numberStart, wordEnd + 1) to
+            Problem(
+                TextRange(numberStart, wordEnd + 1),
                 if (word == "do") {
                     "unexpected keyword: do:. In case you wanted to write a \"do\" expression, you must either use " +
                         "do-blocks or separate the keyword argument with comma."
                 } else {
                     syntaxErrorBefore("'$word:'")
-                }
+                },
+            )
         word in KEYWORDS || (word == "not" && isFollowedByIn(text, wordEnd, languageLevel)) -> null
-        else -> TextRange(numberStart, wordEnd) to syntaxErrorBefore(erlangAtom(word, languageLevel))
+        else -> Problem(TextRange(numberStart, wordEnd), syntaxErrorBefore(erlangAtom(word, languageLevel)))
     }
 }
 
@@ -130,31 +147,36 @@ private fun rejectedWord(
     numberStart: Int,
     wordStart: Int,
     languageLevel: ElixirLanguageLevel
-): Pair<TextRange, String>? {
-    val first = text.getOrNull(wordStart) ?: return null
-    if (!first.isAsciiLetter() && first != '_') return null
+): Problem? =
+    rejectedWordAt(text, wordStart) { languageLevel }?.let { problem ->
+        val end = maxOf(problem.range.endOffset, wordEnd(text, wordStart) { languageLevel })
 
-    return rejectedWordAt(text, wordStart) { languageLevel }?.let { (range, message) ->
-        TextRange(numberStart, maxOf(range.endOffset, wordEnd(text, wordStart) { languageLevel })) to message
+        problem.copy(range = TextRange(numberStart, end))
     }
-}
 
 /**
- * The checks of Elixir's tokenizer on a word, in its order: a keyword with a space after the colon is left alone,
- * so `[foo@bar: 1]` is valid while `foo@bar:1` is only a missing space.
+ * The checks of Elixir's tokenizer on a word, in its order: its code points and scripts, from the word's start to
+ * wherever Elixir's check stops; then a keyword with a space after the colon is left alone, so `[foo@bar: 1]` is valid
+ * while `foo@bar:1` is only a missing space.
  */
 internal fun rejectedWordAt(
     text: CharSequence,
     start: Int,
     languageLevel: () -> ElixirLanguageLevel,
-): Pair<TextRange, String>? {
+): Problem? {
+    if (start >= text.length) return null
+    val first = Character.codePointAt(text, start)
+    // The lexer, like Elixir's tokenizer, makes `@` before `/` an identifier, as in `&@/1`.
+    if (first <= 127 && !first.toChar().isAsciiLetter() && first != '_'.code) return null
+
     val end = wordEnd(text, start, languageLevel)
+    // An ASCII word before ASCII passes the Unicode check, so it needs no language level.
+    if (isAbove127At(text, end) || !IOUtil.isAscii(CharSequenceSubSequence(text, start, end))) {
+        unicodeProblem(text, start, languageLevel)?.let { return it }
+    }
     if (end == start) return null
 
     val word = text.substring(start, end)
-    // The lexer, like Elixir's tokenizer, makes `@` before `/` an identifier, as in `&@/1`.
-    if (!Character.isLetter(word.codePointAt(0)) && word[0] != '_') return null
-
     val range = TextRange(start, end)
 
     if (text.getOrNull(end) == ':') {
@@ -163,23 +185,74 @@ internal fun rejectedWordAt(
         when {
             after == null || after == ':' -> Unit
             isElixirSpace(after) -> return null
-            else -> return TextRange(start, end + 1) to "keyword argument must be followed by space after: $word:"
+            else -> return Problem(TextRange(start, end + 1), "keyword argument must be followed by space after: $word:")
         }
     }
 
-    val first = word.codePointAt(0)
-    // The lexer rejects the uppercase ones itself, but not the titlecase ones.
-    if (startsOnlyAnAtom(first)) return letterThatStartsOnlyAnAtom(text, start, languageLevel)
+    // A word read from the text may start with a letter the lexer starts no word with.
+    if (startsOnlyAnAtom(first)) return letterThatStartsOnlyAnAtom(text, start, first, word)
 
     val kind = if (word[0] in 'A'..'Z') "alias" else "identifier"
 
     return when {
-        '@' in word -> range to invalidCharacter('@'.code, kind, word)
-        word == "__aliases__" || word == "__block__" -> range to "reserved token: $word"
-        kind == "alias" -> aliasProblem(word, languageLevel())?.let { range to it }
+        '@' in word -> Problem(range, invalidCharacter('@'.code, kind, word))
+        word == "__aliases__" || word == "__block__" -> Problem(range, "reserved token: $word")
+        kind == "alias" -> aliasProblem(word, languageLevel())?.let { Problem(range, it) }
         else -> null
-    }
+    } ?: nextToken(text, start, languageLevel, end)
 }
+
+/**
+ * Elixir's check of the code points of the word or name at [start], whose first code point is at Elixir's
+ * [firstColumn].
+ */
+private fun unicodeProblem(
+    text: CharSequence,
+    start: Int,
+    languageLevel: () -> ElixirLanguageLevel,
+    firstColumn: Int = column(text, start),
+): Problem? =
+    UnicodeSecurityCheck.inIdentifier(CharSequenceSubSequence(text, start, text.length), languageLevel(), firstColumn)
+        ?.let { it.copy(range = it.range.shiftRight(start)) }
+
+/**
+ * The problem of the atom's name at [start], whose first code point is at Elixir's [column]: Elixir checks only its
+ * code points, then the token after it.
+ */
+internal fun rejectedAtomNameAt(
+    text: CharSequence,
+    start: Int,
+    column: Int,
+    languageLevel: () -> ElixirLanguageLevel,
+): Problem? =
+    unicodeProblem(text, start, languageLevel, column)
+        ?: nextToken(text, start, languageLevel)?.copy(firstLetter = false)
+
+/**
+ * Before [RESTRICTED_IDENTIFIERS] a word or an atom's name at [start] ends before a code point above 127 outside its
+ * release's classes, where Elixir's next token starts, so that token's problem is the word's. A word ending in `?` or
+ * `!` ended there on its own, and a word not in NFC fails first.
+ */
+private fun nextToken(
+    text: CharSequence,
+    start: Int,
+    languageLevel: () -> ElixirLanguageLevel,
+    end: Int = wordEnd(text, start, languageLevel),
+): Problem? {
+    if (end == start || !isAbove127At(text, end) || text[end - 1] == '?' || text[end - 1] == '!') return null
+
+    if (failsNfc(text.subSequence(start, end), languageLevel)) return null
+
+    // From [RESTRICTED_IDENTIFIERS] this is the error `inIdentifier` already gave for the word.
+    return unicodeProblem(text, end, languageLevel)
+}
+
+/** Whether [text] has a character above 127 at [offset]. */
+private fun isAbove127At(text: CharSequence, offset: Int): Boolean = (text.getOrNull(offset)?.code ?: 0) > 127
+
+/** Before [NORMALIZED_IDENTIFIERS] Elixir rejects a word not in NFC, which `VersionedSyntax` reports. */
+internal fun failsNfc(word: CharSequence, languageLevel: () -> ElixirLanguageLevel): Boolean =
+    !Normalizer.isNormalized(word, Normalizer.Form.NFC) && !NORMALIZED_IDENTIFIERS.isSufficient(languageLevel())
 
 /**
  * Elixir puts a word in NFC before checking it from 1.14; before that `VersionedSyntax` reports it not being in
@@ -281,21 +354,15 @@ private fun invalidCharacter(codePoint: Int, kind: String, word: String): String
     return "invalid character \"$character\" (code point U+${codePointHexadecimal(codePoint)}) in $kind: $word"
 }
 
-/** Elixir reads the word through `@` and reports that first, unless the letter is one no word may start with. */
-internal fun letterThatStartsOnlyAnAtom(
-    text: CharSequence,
-    start: Int,
-    languageLevel: () -> ElixirLanguageLevel,
-): Pair<TextRange, String> {
-    val codePoint = Character.codePointAt(text, start)
-    val word = text.substring(start, wordEnd(text, start, languageLevel))
-    val message = if ('@' in word && !UnicodeSecurityCheck.rejectsFirst(codePoint, languageLevel())) {
+/** Elixir reads the [word] starting with [codePoint] through `@` and reports that first. */
+private fun letterThatStartsOnlyAnAtom(text: CharSequence, start: Int, codePoint: Int, word: String): Problem {
+    val message = if ('@' in word) {
         invalidCharacter('@'.code, "atom", word)
     } else {
         unexpectedToken(codePoint, column(text, start))
     }
 
-    return TextRange(start, start + Character.charCount(codePoint)) to message
+    return Problem(TextRange(start, start + Character.charCount(codePoint)), message)
 }
 
 private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'

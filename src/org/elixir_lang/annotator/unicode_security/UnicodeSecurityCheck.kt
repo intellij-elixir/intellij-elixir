@@ -19,7 +19,7 @@ internal object UnicodeSecurityCheck {
      * [tooltip] is HTML carrying the rest of Elixir's error, where the plugin can reproduce it. [firstLetter] marks a
      * code point that cannot start an identifier, which in an atom Elixir reports on the colon.
      */
-    class Problem(
+    data class Problem(
         val range: TextRange,
         val message: String,
         val tooltip: String? = null,
@@ -51,10 +51,6 @@ internal object UnicodeSecurityCheck {
         }
 
     fun hasBidiOrLineBreak(text: CharSequence): Boolean = text.any { isBidi(it) || isLineBreak(it) }
-
-    /** Whether no word may start with [codePoint] above 127 in [languageLevel]'s release. */
-    fun rejectsFirst(codePoint: Int, languageLevel: ElixirLanguageLevel): Boolean =
-        (IdentifierTable.classesFor(languageLevel).classesOf(codePoint) and (IdentifierTable.UPPER or IdentifierTable.START)) == 0
 
     /**
      * [column] is Elixir's column of [text]'s first code point. Before [RESTRICTED_IDENTIFIERS] Elixir checks only the

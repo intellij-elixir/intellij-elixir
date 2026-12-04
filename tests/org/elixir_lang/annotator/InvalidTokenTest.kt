@@ -1,10 +1,13 @@
 package org.elixir_lang.annotator
 
 import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.psi.PsiErrorElement
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.language_level.IDENTIFIER_LEGS
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.model.psi.config.withSigilInjection
 
@@ -615,6 +618,47 @@ class InvalidTokenTest : LightTestCase() {
         }
     }
 
+    /** `〇` is no letter, but every release's start class holds it. */
+    fun testAtInAWordWithAStartCodePointThatIsNoLetter() {
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.17.3"))) {
+            assertErrors(languageLevel, "〇@a = 1", "〇@a" to invalidCharacter("@", "0040", "identifier", "〇@a"))
+        }
+
+        for (languageLevel in listOf(elixir("1.18.4"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "〇@a = 1", "〇@a" to mixedScript("〇@a", "U+0061 a is Latin; the rest is Han"))
+            assertErrors(languageLevel, "a@b〇 = 1", "a@b〇" to mixedScript("a@b〇", "U+3007 〇 is $HAN; the rest is Latin"))
+        }
+    }
+
+    /** From 1.14 Elixir checks a word's scripts through `@` before it reports the `@`. */
+    fun testAtInAMixedScriptWord() {
+        val rows = listOf(
+            Triple("a@bя = 1", "a@bя", "U+044F я is Cyrillic; the rest is Latin"),
+            Triple("я@a = 1", "я@a", "U+0061 a is Latin; the rest is Cyrillic"),
+            Triple("aя@b = 1", "aя@b", "U+044F я is Cyrillic; the rest is Latin"),
+            Triple("я@a(1)", "я@a", "U+0061 a is Latin; the rest is Cyrillic"),
+        )
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            for ((source, word, _) in rows) {
+                assertErrors(languageLevel, source, word to invalidCharacter("@", "0040", "identifier", word))
+            }
+            assertHasError(languageLevel, "A@bя = 1", "A@bя" to invalidCharacter("@", "0040", "alias", "A@bя"))
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.15.8"), elixir("1.18.4"), elixir("1.20.4"))) {
+            for ((source, word, culprits) in rows) {
+                assertErrors(languageLevel, source, word to mixedScript(word, culprits))
+            }
+            assertHasError(languageLevel, "A@bя = 1", "A@bя" to mixedScript("A@bя", "U+044F я is Cyrillic; the rest is Latin"))
+        }
+
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertErrors(languageLevel, "я@я = 1", "я@я" to invalidCharacter("@", "0040", "identifier", "я@я"))
+            assertErrors(languageLevel, "a@b = 1", "a@b" to invalidCharacter("@", "0040", "identifier", "a@b"))
+        }
+    }
+
     /** A keyword key and an atom are checked on their own path; these rows guard it. */
     fun testKeywordKeysAndAtomsThroughAnAt() {
         for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
@@ -628,6 +672,258 @@ class InvalidTokenTest : LightTestCase() {
             assertErrors(languageLevel, "[a@bя: 1]", "a@bя" to mixedScript("a@bя", "U+044F я is Cyrillic; the rest is Latin"))
             assertErrors(languageLevel, ":я@a", "я@a" to mixedScript("я@a", "U+0061 a is Latin; the rest is Cyrillic"))
             assertErrors(languageLevel, "[a@b𝒳: 1]", "𝒳" to NFC_HINT)
+        }
+    }
+
+    /** From 1.14 an alias's scripts and code points are checked before it is checked for being ASCII. */
+    fun testIdentifierCheckBeforeTheAliasCheck() {
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertErrors(languageLevel, "Aя = 1", "Aя" to invalidCharacter("я", "044F", "alias$ASCII_ONLY", "Aя"))
+            assertErrors(
+                languageLevel,
+                "A𝒳 = 1",
+                "A𝒳" to invalidCharacter("𝒳", hexadecimal("𝒳"), "alias$ASCII_ONLY", "A𝒳")
+            )
+            assertNoErrors(languageLevel, "doя = 1")
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.15.8"), elixir("1.18.4"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "Aя = 1", "Aя" to mixedScript("Aя", "U+044F я is Cyrillic; the rest is Latin"))
+            assertErrors(languageLevel, "A𝒳 = 1", "𝒳" to NFC_HINT)
+            assertErrors(languageLevel, "doя = 1", "doя" to mixedScript("doя", "U+044F я is Cyrillic; the rest is Latin"))
+        }
+    }
+
+    /** From 1.14 a code point after an `@` is checked before the `@`. */
+    fun testCodePointAfterAnAt() {
+        val letter = NEW_LETTER
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertHasError(languageLevel, "a@b𝒳 = 1", "a@b𝒳" to invalidCharacter("@", "0040", "identifier", "a@b𝒳"))
+            assertHasError(languageLevel, "a@bⸯ = 1", "a@b" to invalidCharacter("@", "0040", "identifier", "a@b"))
+            assertHasError(languageLevel, "a@b$letter = 1", "a@b" to invalidCharacter("@", "0040", "identifier", "a@b"))
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.15.8"), elixir("1.18.4"), elixir("1.20.4"))) {
+            assertHasError(languageLevel, "a@b𝒳 = 1", "𝒳" to NFC_HINT)
+            assertHasError(languageLevel, "a@bⸯ = 1", "ⸯ" to unexpectedToken("ⸯ", 4, "2E2F"))
+        }
+
+        assertHasError(elixir("1.14.5"), "a@b$letter = 1", letter to unexpectedToken(letter, 4))
+        assertHasError(elixir("1.15.8"), "a@b$letter = 1", "a@b$letter" to invalidCharacter("@", "0040", "identifier", "a@b$letter"))
+        assertHasError(elixir("1.18.4"), "a@b$letter = 1", "a@b$letter" to mixedScript("a@b$letter", "U+31350 $letter is $HAN; the rest is Latin"))
+        assertHasError(elixir("1.20.4"), "a@b$letter = 1", letter to unexpectedToken(letter, 4))
+    }
+
+    /** Before 1.14 a word ends before a code point outside its release's classes, where Elixir's next token fails. */
+    fun testCodePointOutsideTheClassesAfterAWord() {
+        val letter = NEW_LETTER
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "a$letter = 1", letter to unexpectedToken(letter, 2))
+            assertErrors(languageLevel, "a${letter}b = 1", letter to unexpectedToken(letter, 2))
+        }
+        assertNoErrors(elixir("1.15.8"), "a${letter}b = 1")
+        assertErrors(elixir("1.18.4"), "a$letter = 1", "a$letter" to mixedScript("a$letter", "U+31350 $letter is $HAN; the rest is Latin"))
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "A$letter = 1", letter to unexpectedToken(letter, 2))
+        }
+        assertErrors(
+            elixir("1.15.8"),
+            "A$letter = 1",
+            "A$letter" to invalidCharacter(letter, hexadecimal(letter), "alias$WITHOUT_PUNCTUATION", "A$letter")
+        )
+        assertErrors(elixir("1.18.4"), "A$letter = 1", "A$letter" to mixedScript("A$letter", "U+31350 $letter is $HAN; the rest is Latin"))
+
+        assertErrors(elixir("1.11.4"), "aࢾ = 1", "ࢾ" to unexpectedToken("ࢾ", 2, "08BE"))
+        assertNoErrors(elixir("1.13.4"), "aࢾ = 1")
+        assertErrors(elixir("1.14.5"), "aࢾ = 1", "aࢾ" to mixedScript("aࢾ", "U+08BE ࢾ is Arabic; the rest is Latin"))
+    }
+
+    /** Elixir reads no code point in no class as a letter; the parser's own error at it is hidden. */
+    fun testCodePointInNoClassAfterAWordOrANumber() {
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertErrors(languageLevel, "aⸯ = 1", "ⸯ" to unexpectedToken("ⸯ", 2, "2E2F"))
+            assertErrors(languageLevel, "1ⸯ", "1ⸯ" to unexpectedToken("ⸯ", 2, "2E2F"))
+            assertErrors(languageLevel, "fooµⸯ = 1", "ⸯ" to unexpectedToken("ⸯ", 5, "2E2F"))
+        }
+
+        // A word ends at a letter its release has no class for, so the code point after it starts one of its own.
+        val letter = NEW_LETTER
+        val noClass = "ⸯ" to unexpectedToken("ⸯ", 2, "2E2F")
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "${letter}ⸯ = 1", letter to unexpectedToken(letter, 1), noClass)
+        }
+        for (languageLevel in listOf(elixir("1.15.8"), elixir("1.18.4"))) {
+            assertErrors(languageLevel, "${letter}ⸯ = 1", noClass)
+        }
+    }
+
+    /** A code point in no class after an atom's name gets Elixir's unexpected token. */
+    fun testCodePointInNoClassAfterAnAtomName() {
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertErrors(languageLevel, ":aⸯ", "ⸯ" to unexpectedToken("ⸯ", 3, "2E2F"))
+            assertErrors(languageLevel, "x = :aⸯ", "ⸯ" to unexpectedToken("ⸯ", 7, "2E2F"))
+            assertErrors(languageLevel, ":a@ⸯ", "ⸯ" to unexpectedToken("ⸯ", 4, "2E2F"))
+            assertErrors(languageLevel, "x = :a@bⸯ", "ⸯ" to unexpectedToken("ⸯ", 9, "2E2F"))
+        }
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertHasError(languageLevel, "[aⸯ: 1]", "ⸯ" to unexpectedToken("ⸯ", 3, "2E2F"))
+        }
+    }
+
+    /** A bad character after a name that is no word, such as a sigil's, gets no word's error. */
+    fun testBadCharacterAfterANameThatIsNoWord() {
+        for (languageLevel in IDENTIFIER_LEGS) {
+            for (source in listOf("~aⸯ", "x = ~aⸯ", "\"\"\"aⸯ", "~MÁT()", "x = ~MÁT()")) {
+                val errors = myFixture.highlightedErrors(languageLevel, source)
+
+                assertTrue(
+                    "no unexpected token among the errors in ${escaped(source)} on $languageLevel: $errors",
+                    errors.none { (_, description) -> description.orEmpty().startsWith("unexpected token") },
+                )
+            }
+        }
+    }
+
+    /** Elixir's next token starts at a code point above 127 right after a number's literal. */
+    fun testCodePointAbove127RightAfterANumber() {
+        val italic = "𝑥"
+        val letter = NEW_LETTER
+
+        for ((source, column) in listOf("1$italic" to 2, "1.0$italic" to 4, "0x1$italic" to 4)) {
+            assertNoInvalidTokenErrors(elixir("1.13.4"), source)
+
+            for (languageLevel in listOf(elixir("1.14.5"), elixir("1.15.8"), elixir("1.18.4"), elixir("1.20.4"))) {
+                assertHasError(languageLevel, source, source to unexpectedToken(italic, column))
+            }
+        }
+
+        for (languageLevel in listOf(elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertHasError(languageLevel, "1$letter", "1$letter" to unexpectedToken(letter, 2))
+        }
+        for (languageLevel in listOf(elixir("1.15.8"), elixir("1.18.4"))) {
+            assertNoInvalidTokenErrors(languageLevel, "1$letter")
+        }
+
+        assertHasError(elixir("1.13.4"), "1я@a", "1я@a" to invalidCharacter("@", "0040", "identifier", "я@a"))
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertHasError(languageLevel, "1я@a", "1я@a" to mixedScript("я@a", "U+0061 a is Latin; the rest is Cyrillic"))
+        }
+
+        assertHasError(elixir("1.11.4"), "0b12$letter", "0b12$letter" to unexpectedToken(letter, 5))
+    }
+
+    /** A letter that starts only an atom, right after a number's literal, is Elixir's next token. */
+    fun testLetterThatStartsOnlyAnAtomRightAfterANumber() {
+        for (languageLevel in IDENTIFIER_LEGS) {
+            for ((source, column) in listOf("1Ó" to 2, "1Óa" to 2, "1.0Ó" to 4, "0x1Ó" to 4, "0b12Ó" to 5)) {
+                assertErrors(languageLevel, source, source to unexpectedToken("Ó", column, "00D3"))
+            }
+            assertErrors(languageLevel, "1ǅ", "1ǅ" to unexpectedToken("ǅ", 2, "01C5"))
+            assertErrors(languageLevel, "1Ó@a", "1Ó@a" to invalidCharacter("@", "0040", "atom", "Ó@a"))
+        }
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertErrors(languageLevel, "1ǅ@a", "1ǅ@a" to invalidCharacter("@", "0040", "atom", "ǅ@a"))
+        }
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "1ǅ@a", "1ǅ" to unexpectedToken("ǅ", 2, "01C5"))
+        }
+    }
+
+    /** A word ends after its `?` or `!`, so the code point after it starts a word read once, as its own. */
+    fun testWordAfterAQuestionOrExclamationMark() {
+        val letter = NEW_LETTER
+
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertHasError(languageLevel, "a?Ĳ = 1", "Ĳ" to unexpectedToken("Ĳ", 3, "0132"))
+            assertHasError(languageLevel, "a!Ĳ = 1", "Ĳ" to unexpectedToken("Ĳ", 3, "0132"))
+            assertHasError(languageLevel, "x?é@b = 1", "é@b" to invalidCharacter("@", "0040", "identifier", "é@b"))
+            assertErrors(languageLevel, ":foo?Ó", "Ó" to unexpectedToken("Ó", 6, "00D3"))
+            assertErrors(languageLevel, ":foo!Ó", "Ó" to unexpectedToken("Ó", 6, "00D3"))
+            assertErrors(languageLevel, "x = :foo?Ó", "Ó" to unexpectedToken("Ó", 10, "00D3"))
+        }
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertHasError(languageLevel, "a?$letter = 1", letter to unexpectedToken(letter, 3))
+        }
+        for (languageLevel in listOf(elixir("1.15.8"), elixir("1.18.4"))) {
+            assertNoInvalidTokenErrors(languageLevel, "a?$letter = 1")
+        }
+    }
+
+    /** From 1.14 a word starting with a letter that starts only an atom fails Elixir's Unicode check first. */
+    fun testWordStartingWithALetterThatStartsOnlyAnAtom() {
+        val mixed = "U+044F я is Cyrillic; the rest is Latin"
+
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertErrors(languageLevel, "Óa = 1", "Ó" to unexpectedToken("Ó", 1, "00D3"))
+            assertErrors(languageLevel, "ǅя = 1", "ǅ" to unexpectedToken("ǅ", 1, "01C5"))
+        }
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertErrors(languageLevel, "Óя = 1", "Ó" to unexpectedToken("Ó", 1, "00D3"))
+            assertErrors(languageLevel, "x = Óя", "Ó" to unexpectedToken("Ó", 5, "00D3"))
+            assertErrors(languageLevel, "1Óя", "1Óя" to unexpectedToken("Ó", 2, "00D3"))
+            assertErrors(languageLevel, "Ó@я = 1", "Ó" to invalidCharacter("@", "0040", "atom", "Ó@я"))
+        }
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.18.4"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "Óя = 1", "Óя" to mixedScript("Óя", mixed))
+            assertErrors(languageLevel, "x = Óя", "Óя" to mixedScript("Óя", mixed))
+            assertErrors(languageLevel, "1Óя", "1Óя" to mixedScript("Óя", mixed))
+            assertErrors(languageLevel, "Ó@я = 1", "Ó@я" to mixedScript("Ó@я", mixed))
+        }
+    }
+
+    /** A word after a number's letter is read by its release's classes, and checked before the letter is. */
+    fun testWordAfterANumbersLetterByItsReleasesClasses() {
+        val letter = NEW_LETTER
+
+        assertHasError(elixir("1.11.4"), "1a$letter", "1a$letter" to unexpectedToken(letter, 3))
+        assertHasError(elixir("1.13.4"), "1a$letter", "1a" to afterNumber1_12("a", "1"))
+        assertHasError(elixir("1.20.4"), "1a$letter", "1a" to afterNumber("a", "1"))
+
+        assertHasError(elixir("1.11.4"), "1a·b", "1a·b" to "syntax error before: 'a·b'")
+        assertHasError(elixir("1.13.4"), "1a·b", "1a·b" to afterNumber1_12("a", "1"))
+
+        assertHasError(elixir("1.11.4"), "1aя", "1aя" to "syntax error before: 'aя'")
+        assertHasError(elixir("1.11.4"), "1a𝒳", "1a𝒳" to "syntax error before: 'a𝒳'")
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertHasError(languageLevel, "0b1aя", "0b1aя" to "syntax error before: 'aя'")
+            assertHasError(languageLevel, "0b1a𝒳", "0b1a𝒳" to "syntax error before: 'a𝒳'")
+            assertHasError(languageLevel, "0b1a@я", "0b1a@я" to invalidCharacter("@", "0040", "identifier", "a@я"))
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertHasError(languageLevel, "0b1aя", "0b1aя" to mixedScript("aя", "U+044F я is Cyrillic; the rest is Latin"))
+            assertHasError(languageLevel, "0b1a𝒳", "0b1a𝒳" to NFC_HINT)
+            assertHasError(languageLevel, "0b1a@я", "0b1a@я" to mixedScript("a@я", "U+044F я is Cyrillic; the rest is Latin"))
+        }
+    }
+
+    /** What follows a `not` is a `not in` only when the `in` ends where Elixir's word does. */
+    fun testCodePointAfterNotIn() {
+        val letter = NEW_LETTER
+
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertHasError(languageLevel, "0b1not inⸯ", "ⸯ" to unexpectedToken("ⸯ", 10, "2E2F"))
+            assertHasError(languageLevel, "0b1not in·", "0b1not" to "syntax error before: 'not'")
+        }
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertHasError(languageLevel, "0b1not in$letter", letter to unexpectedToken(letter, 10))
+        }
+        assertHasError(elixir("1.15.8"), "0b1not in$letter", "0b1not" to "syntax error before: 'not'")
+        assertHasError(elixir("1.18.4"), "0b1not in$letter", "in$letter" to mixedScript("in$letter", "U+31350 $letter is $HAN; the rest is Latin"))
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertHasError(languageLevel, "0b1not inя", "0b1not" to "syntax error before: 'not'")
+        }
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.15.8"), elixir("1.18.4"), elixir("1.20.4"))) {
+            assertHasError(languageLevel, "0b1not inя", "inя" to mixedScript("inя", "U+044F я is Cyrillic; the rest is Latin"))
         }
     }
 
@@ -694,13 +990,19 @@ class InvalidTokenTest : LightTestCase() {
         )
     }
 
-    /** For valid source the plugin's parser still reports an error in, such as `0b1and 2`. */
+    /**
+     * For valid source the plugin's parser still reports an error in, such as `0b1and 2`: no error but the parser's
+     * remains.
+     */
     private fun assertNoInvalidTokenErrors(languageLevel: ElixirLanguageLevel, source: String) {
+        val errors = myFixture.highlightedErrors(languageLevel, source)
+        val parserErrors = PsiTreeUtil.collectElementsOfType(myFixture.file, PsiErrorElement::class.java)
+            .map { it.errorDescription }
+
         assertEquals(
             "errors in ${escaped(source)} on $languageLevel",
             emptyList<Pair<String, String?>>(),
-            myFixture.highlightedErrors(languageLevel, source)
-                .filter { (_, description) -> INVALID_TOKEN_MESSAGE.containsMatchIn(description.orEmpty()) }
+            errors.filter { (_, description) -> description !in parserErrors }
         )
     }
 
@@ -728,13 +1030,12 @@ class InvalidTokenTest : LightTestCase() {
 
         /** U+31350, a letter Unicode 15.0 added. */
         const val NEW_LETTER = "\uD884\uDF50"
+        const val HAN = "Han, Han with Bopomofo, Japanese or Korean"
         const val NFC_HINT =
             "unexpected token: Elixir expects unquoted Unicode atoms, variables, and calls to use allowed codepoints and to be in NFC form."
         const val WITHOUT_PUNCTUATION = " (only ASCII characters, without punctuation, are allowed)"
         const val DO_KEYWORD =
             "unexpected keyword: do:. In case you wanted to write a \"do\" expression, you must either use do-blocks or " +
                 "separate the keyword argument with comma."
-        val INVALID_TOKEN_MESSAGE =
-            Regex("^(syntax error before: |invalid character |reserved token: |keyword argument must be followed)")
     }
 }
