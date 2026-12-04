@@ -95,11 +95,17 @@
                                       implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownFileViewProviderFactory"/>
         <lang.foldingBuilder language="ElixirDocumentationMarkdown"
                              implementationClass="org.elixir_lang.injection.markdown.ElixirDocumentationMarkdownFoldingBuilder"/>
-        <!-- After Markdown's, whose fence indent this writes over -->
+        <!-- Before Markdown's, which from 2026.3 would write a fence's indent over the line's -->
+        <enterHandlerDelegate
+                implementation="org.elixir_lang.injection.markdown.DocumentationUnquotedFenceEnterHandler"
+                order="before MarkdownEnterHandler"/>
+        <!-- After Markdown's, whose quote prefix this removes the indent after -->
         <enterHandlerDelegate implementation="org.elixir_lang.injection.markdown.DocumentationFenceEnterHandler"
                               order="after MarkdownEnterHandler"/>
         <!-- Before Markdown's list provider, which claims the dialect from 2026.3 -->
         <lineIndentProvider implementation="org.elixir_lang.injection.markdown.DocumentationLineIndentProvider"
+                            order="first"/>
+        <lineIndentProvider implementation="org.elixir_lang.injection.markdown.DocumentationHostLineIndentProvider"
                             order="first"/>
         <!--<lang.psiStructureViewFactory language="EEx" implementationClass="org.elixir_lang.eex.PsiStructureViewFactory"/>-->
 

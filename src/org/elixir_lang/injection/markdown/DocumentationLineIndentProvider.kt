@@ -7,11 +7,13 @@ import com.intellij.injected.editor.DocumentWindow
 import com.intellij.lang.Language
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.codeStyle.lineIndent.LineIndentProvider
 import com.intellij.psi.impl.source.codeStyle.lineIndent.FormatterBasedLineIndentProvider
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.psi.util.PsiUtilCore
@@ -31,50 +33,70 @@ private fun isAutoWrapping(editor: Editor): Boolean =
 
 private fun isQuoted(fence: PsiElement): Boolean = fence.parentOfType<MarkdownBlockQuote>() != null
 
+/** The column [documentation] closes at. A `"..."` string strips no indent, so it closes at column 0. */
+internal fun closingIndent(documentation: PsiElement): Int =
+    (documentation as? HeredocLiteral)?.heredocPrefix?.textLength ?: 0
+
+/**
+ * The platform's [answer] for the line at [offset] of [document], or [LineIndentProvider.DO_NOT_ADJUST], which keeps
+ * the line's indent, where the line is indented at least as far as the answer, is in [documentation] and the answer is
+ * left of its closing indent. [documentation] is looked up only once the line's indent allows it.
+ */
+internal inline fun platformIndent(
+    answer: String,
+    document: Document,
+    offset: Int,
+    documentation: () -> PsiElement?
+): String =
+    if (DocumentUtil.getIndentLength(document, offset) >= answer.length &&
+        documentation()?.let { answer.length < closingIndent(it) } == true
+    ) {
+        LineIndentProvider.DO_NOT_ADJUST
+    } else {
+        answer
+    }
+
+/**
+ * The fenced code block of documentation holding the last text above the line [editor]'s caret is on, where a quote's
+ * prefix may already be, or `null` where there is none or the new line is auto-wrap's.
+ */
+private fun fenceAbove(file: PsiFile, editor: Editor): MarkdownCodeFence? {
+    val window = editor.document as? DocumentWindow
+
+    if (window == null || file.language !== ElixirDocumentationMarkdownLanguage || isAutoWrapping(editor)) return null
+
+    val above = window.getLineStartOffset(window.getLineNumber(editor.caretModel.offset)) - 1
+    val last = CharArrayUtil.shiftBackward(window.charsSequence, above, " \t\n")
+
+    return if (last < 0) null else MarkdownCodeFenceUtils.getCodeFence(PsiUtilCore.getElementAtOffset(file, last))
+}
+
 /**
  * From 2026.3, Markdown's Enter handler adds a fence's column to an injected file's new line after the line indent
- * provider has answered, looking back past blank lines for the fence. Ordered after it, this writes that answer over
- * what the line then has. For a fence in a block quote the provider has no answer, and what Markdown adds is the whole
- * prefix, so the platform's indent left after it goes.
+ * provider has answered, looking back past blank lines for the fence. Ordered before it, this stops Enter's delegates
+ * on a line after a fence outside a block quote, so the provider's answer is the line's only indent.
+ */
+internal class DocumentationUnquotedFenceEnterHandler : EnterHandlerDelegateAdapter() {
+    override fun postProcessEnter(file: PsiFile, editor: Editor, dataContext: DataContext): EnterHandlerDelegate.Result =
+        if (fenceAbove(file, editor)?.let(::isQuoted) == false) {
+            EnterHandlerDelegate.Result.Stop
+        } else {
+            EnterHandlerDelegate.Result.Continue
+        }
+}
+
+/**
+ * After a fence in a block quote, what Markdown's Enter handler adds from 2026.3 is the whole prefix. Ordered after it,
+ * this removes the platform's indent left after that prefix.
  */
 internal class DocumentationFenceEnterHandler : EnterHandlerDelegateAdapter() {
-    private val lineIndent = DocumentationLineIndentProvider()
-
     override fun postProcessEnter(file: PsiFile, editor: Editor, dataContext: DataContext): EnterHandlerDelegate.Result {
-        val window = editor.document as? DocumentWindow
-
-        if (window != null && file.language === ElixirDocumentationMarkdownLanguage && !isAutoWrapping(editor)) {
-            val fence = fenceAbove(file, window, editor.caretModel.offset)
-
-            if (fence != null) {
-                val topLevelEditor = InjectedLanguageEditorUtil.getTopLevelEditor(editor)
-
-                if (isQuoted(fence)) {
-                    MarkdownCodeFenceUtils.getIndent(fence)?.let { removeIndentAfter(topLevelEditor, it) }
-                } else {
-                    lineIndent.claimedIndent(file, editor, editor.caretModel.offset)
-                        ?.let { writeIndent(topLevelEditor, it) }
-                }
-            }
-        }
+        fenceAbove(file, editor)
+            ?.takeIf(::isQuoted)
+            ?.let { MarkdownCodeFenceUtils.getIndent(it) }
+            ?.let { removeIndentAfter(InjectedLanguageEditorUtil.getTopLevelEditor(editor), it) }
 
         return EnterHandlerDelegate.Result.Continue
-    }
-
-    /** The fenced code block holding the last text above [offset]'s line, where a quote's prefix may already be. */
-    private fun fenceAbove(file: PsiFile, window: DocumentWindow, offset: Int): MarkdownCodeFence? {
-        val above = window.getLineStartOffset(window.getLineNumber(offset)) - 1
-        val last = CharArrayUtil.shiftBackward(window.charsSequence, above, " \t\n")
-
-        return if (last < 0) null else MarkdownCodeFenceUtils.getCodeFence(PsiUtilCore.getElementAtOffset(file, last))
-    }
-
-    private fun writeIndent(editor: Editor, indent: String) {
-        val start = DocumentUtil.getLineStartOffset(editor.caretModel.offset, editor.document)
-
-        editor.document
-            .replaceString(start, CharArrayUtil.shiftForward(editor.document.charsSequence, start, " \t"), indent)
-        editor.caretModel.moveToOffset(start + indent.length)
     }
 
     private fun removeIndentAfter(editor: Editor, prefix: String) {
@@ -91,25 +113,28 @@ internal class DocumentationFenceEnterHandler : EnterHandlerDelegateAdapter() {
 
 internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvider() {
     override fun getLineIndent(project: Project, editor: Editor, language: Language?, offset: Int): String? {
-        val file = PsiDocumentManager.getInstance(project).getPsiFile(editor.document)
+        val documentManager = PsiDocumentManager.getInstance(project)
 
-        return file?.let { claimedIndent(it, editor, offset) }
-            ?: super.getLineIndent(project, editor, language, offset)
+        return documentManager.getPsiFile(editor.document)?.let { claimedIndent(it, editor, offset) }
+            ?: super.getLineIndent(project, editor, language, offset)?.let { answer ->
+                platformIndent(answer, editor.document, offset) {
+                    // `super` has committed the document, so its file is read again
+                    documentManager.getPsiFile(editor.document)
+                        ?.let(InjectedLanguageManager.getInstance(project)::getInjectionHost)
+                }
+            }
     }
 
     override fun isSuitableFor(language: Language?): Boolean = language === ElixirDocumentationMarkdownLanguage
 
     /** Documentation's own indent for the line at [offset], or `null` where the platform's answer stands. */
-    fun claimedIndent(file: PsiFile, editor: Editor, offset: Int): String? {
+    private fun claimedIndent(file: PsiFile, editor: Editor, offset: Int): String? {
         val host = InjectedLanguageManager.getInstance(file.project).getInjectionHost(file)
         val window = editor.document as? DocumentWindow
 
         // Auto-wrap, which `MarkdownListEnterHandlerDelegate` marks on the editor, keeps the platform's indent
         return if (window != null && host != null && !isAutoWrapping(editor)) {
-            // A `"..."` string strips no indent, so its closing column is 0
-            val closing = (host as? HeredocLiteral)?.heredocPrefix?.textLength ?: 0
-
-            indent(file, window, window.getLineNumber(offset), closing)
+            indent(file, window, window.getLineNumber(offset), closingIndent(host))
         } else {
             null
         }

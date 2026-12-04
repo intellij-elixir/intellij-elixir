@@ -19,6 +19,42 @@ import org.intellij.plugins.markdown.lang.MarkdownLanguage
 internal val isPlatform263OrLater: Boolean
     get() = ApplicationInfo.getInstance().build.baselineVersion >= 263
 
+/** When a row is compared with the `.md` file instead of its pinned text. */
+internal enum class AsMarkdown {
+    NEVER, ALWAYS, BEFORE_263, FROM_263;
+
+    val applies: Boolean
+        get() = when (this) {
+            NEVER -> false
+            ALWAYS -> true
+            BEFORE_263 -> !isPlatform263OrLater
+            FROM_263 -> isPlatform263OrLater
+        }
+}
+
+/** The closing indents a documentation heredoc is tested at. */
+internal val CLOSINGS = listOf(2, 4)
+
+/** [text] with its spaces as dots, so a failure shows its indents. */
+internal fun dots(text: String): String = text.replace(' ', '.')
+
+/** Adds a problem named [name] where [actual] is not [wanted]. */
+internal fun MutableList<String>.compare(name: String, wanted: String, actual: String) {
+    if (actual != wanted) add("$name: got:\n${dots(actual)}\nwanted:\n${dots(wanted)}")
+}
+
+/** Asserts that [rows] adds no problem. */
+internal fun assertNoProblems(rows: MutableList<String>.() -> Unit) {
+    val problems = mutableListOf<String>().apply(rows)
+
+    UsefulTestCase.assertEmpty(problems.joinToString("\n"), problems)
+}
+
+/** Performs the action [actionId] on the top-level editor, as the host editor's own gesture. */
+internal fun CodeInsightTestFixture.performOnHost(actionId: String) {
+    EditorTestUtil.executeAction(InjectedLanguageEditorUtil.getTopLevelEditor(editor), actionId, true)
+}
+
 /** Each documentation heredoc's opening delimiter; it closes with its last three characters. */
 internal val DOCUMENTATION_OPENS = listOf("\"\"\"", "'''", "~S\"\"\"", "~s\"\"\"")
 
@@ -54,6 +90,24 @@ internal fun indented(lines: List<String>, indent: Int): List<String> =
 internal fun indentedInEditor(lines: List<String>, indent: Int): List<String> =
     lines.map { if (it.isEmpty()) it else " ".repeat(indent) + it }
 
+/**
+ * Adds a problem named [name] for each documentation line of [source], a heredoc closed at column [closing], that holds
+ * text or the caret left of it.
+ */
+internal fun MutableList<String>.addLinesLeftOfClosing(name: String, source: String, closing: Int) {
+    val lines = source.split("\n")
+    val opener = lines.indexOfFirst { it.replace("<caret>", "").endsWith("\"\"\"") }
+    val closer = lines.indexOfLast { it == " ".repeat(closing) + "\"\"\"" }
+
+    lines.subList(opener + 1, closer)
+        .filter { line ->
+            val text = line.replace("<caret>", "x")
+
+            text.isNotBlank() && text.indexOfFirst { it != ' ' } < closing
+        }
+        .mapTo(this) { "$name: left of the closing indent: ${dots(it)}" }
+}
+
 /** The elements that hold the start of [text] in [file], innermost first, below the file. */
 internal fun ancestorsAt(file: PsiFile, text: String): Sequence<PsiElement> =
     file.findElementAt(file.text.indexOf(text))?.parents(withSelf = true).orEmpty().takeWhile { it !is PsiFile }
@@ -62,18 +116,16 @@ internal fun ancestorsAt(file: PsiFile, text: String): Sequence<PsiElement> =
  * Asserts that no documentation host, at closing indents 2 and 4 with each opener, has [problems]. [problems] is given
  * the closing indent, the opener and a run number to name its file by.
  */
-internal fun assertNoProblemsInEveryDocumentationHost(problems: (indent: Int, open: String, run: Int) -> List<String>) {
-    val all = mutableListOf<String>()
-    var run = 0
+internal fun assertNoProblemsInEveryDocumentationHost(problems: (indent: Int, open: String, run: Int) -> List<String>) =
+    assertNoProblems {
+        var run = 0
 
-    for (indent in listOf(2, 4)) {
-        for (open in DOCUMENTATION_OPENS) {
-            all += problems(indent, open, ++run).map { "closing indent $indent, $open: $it" }
+        for (indent in CLOSINGS) {
+            for (open in DOCUMENTATION_OPENS) {
+                problems(indent, open, ++run).mapTo(this) { "closing indent $indent, $open: $it" }
+            }
         }
     }
-
-    UsefulTestCase.assertEmpty(all.joinToString("\n"), all)
-}
 
 /** A `.md` file of [lines], the oracle documentation's Markdown is compared with. */
 internal fun CodeInsightTestFixture.configureMarkdownOracle(lines: List<String>): PsiFile =
@@ -86,13 +138,8 @@ internal const val SHIFT_TAB = "Shift+Tab"
  * The top-level editor's text and caret after [typed] in the file [configure] opens, wrapping at [margin] when it is
  * given.
  */
-internal fun CodeInsightTestFixture.textAfter(typed: String, margin: Int? = null, configure: () -> Unit): String {
-    CodeStyle.doWithTemporarySettings(project, CodeStyle.getSettings(project)) { settings ->
-        if (margin != null) {
-            settings.WRAP_WHEN_TYPING_REACHES_RIGHT_MARGIN = true
-            settings.defaultRightMargin = margin
-        }
-
+internal fun CodeInsightTestFixture.textAfter(typed: String, margin: Int? = null, configure: () -> Unit): String =
+    withWrapMargin(margin) {
         configure()
 
         if (typed == SHIFT_TAB) {
@@ -100,22 +147,33 @@ internal fun CodeInsightTestFixture.textAfter(typed: String, margin: Int? = null
         } else {
             typed.forEach { type(it) }
         }
+
+        topLevelEditorText()
     }
 
-    return topLevelEditorText()
+/** What [text] returns with auto-wrap on at [margin], when it is given. */
+internal fun CodeInsightTestFixture.withWrapMargin(margin: Int?, text: () -> String): String {
+    var result = ""
+
+    CodeStyle.doWithTemporarySettings(project, CodeStyle.getSettings(project)) { settings ->
+        if (margin != null) {
+            settings.WRAP_WHEN_TYPING_REACHES_RIGHT_MARGIN = true
+            settings.defaultRightMargin = margin
+        }
+
+        result = text()
+    }
+
+    return result
 }
 
 /** The top-level editor's text, with its caret. */
 internal fun CodeInsightTestFixture.topLevelEditorText(): String =
     EditorTestUtil.getTextWithCaretsAndSelections(InjectedLanguageEditorUtil.getTopLevelEditor(editor), true, false)
 
-/** The text and caret of a `.md` file of [lines] after [typed], wrapping at [margin] when it is given. */
-internal fun CodeInsightTestFixture.textAfterInMarkdown(
-    typed: String,
-    lines: List<String>,
-    margin: Int? = null
-): String =
-    textAfter(typed, margin) { configureByText("oracle.md", lines.joinToString("\n")) }
+/** The text and caret of a `.md` file of [lines] after [typed]. */
+internal fun CodeInsightTestFixture.textAfterInMarkdown(typed: String, lines: List<String>): String =
+    textAfter(typed) { configureByText("oracle.md", lines.joinToString("\n")) }
 
 /** The language id of each document the platform keeps injected in [file], with documentation's dialect as `Markdown`. */
 internal fun cachedInjectedLanguageIds(file: PsiFile): List<String> {

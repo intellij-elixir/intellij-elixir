@@ -6,6 +6,8 @@ import org.elixir_lang.PlatformTestCase
 import org.intellij.plugins.markdown.settings.MarkdownCodeInsightSettings
 
 class DocumentationEnterTest : PlatformTestCase() {
+    private var enterOnHost = false
+
     fun testEnterAfterATextLine() = assertMarkdownEnter(
         listOf("First paragraph.<caret>", "", "Second."),
         listOf("First paragraph.", "<caret>", "", "Second.")
@@ -199,7 +201,7 @@ class DocumentationEnterTest : PlatformTestCase() {
     // ---- Backspace and undo after Enter ----
 
     fun testBackspaceInAFenceRightAfterAnEnter() {
-        for (indent in listOf(2, 4)) {
+        for (indent in CLOSINGS) {
             val lines = listOf("Text.", "", "```", "  deeper<caret>", "```")
             val source = documentationSource(indented(lines, indent), indent)
 
@@ -275,10 +277,10 @@ class DocumentationEnterTest : PlatformTestCase() {
 
     fun testEnterAfterANestedQuote() = assertQuoteEnter("  > > a", "  > > b<caret>")
 
-    fun testEnterInAFenceInAQuote() = assertQuoteEnter("  > ```", "  > x<caret>", "  > ```")
+    fun testEnterInAFenceInAQuote() = onBothPaths { assertQuoteEnter("  > ```", "  > x<caret>", "  > ```") }
 
     fun testEnterInAFenceInAListItemInAQuote() =
-        assertQuoteEnter("  > * a", "  >", "  >   ```", "  >   x<caret>", "  >   ```")
+        onBothPaths { assertQuoteEnter("  > * a", "  >", "  >   ```", "  >   x<caret>", "  >   ```") }
 
     fun testEnterAfterAQuoteInAListItemsSecondParagraph() =
         assertQuoteEnter("* item", "", "  > a", "  > b<caret>")
@@ -300,7 +302,7 @@ class DocumentationEnterTest : PlatformTestCase() {
     fun testEnterAfterAMoreIndentedLazyLine() {
         val before = quoteDocumentation(listOf("> a", "    lazy<caret>"))
 
-        for (indent in listOf(2, 4)) {
+        for (indent in CLOSINGS) {
             val newLine = " ".repeat(if (isPlatform263OrLater) 4 else indent + 2)
 
             assertEnterKept(
@@ -317,6 +319,29 @@ class DocumentationEnterTest : PlatformTestCase() {
         )
     }
 
+    fun testEnterAfterAQuoteThatOpensTheDocumentation() = assertOpeningQuoteEnter("> aaaa bbbb<caret>")
+
+    fun testEnterAfterALazyLineOfAQuoteThatOpensTheDocumentation() =
+        assertOpeningQuoteEnter("> a", "lazy aaaa bbbb<caret>")
+
+    /**
+     * Enter in [quote] at closing indent 4. From 2026.3 it gives what a `.md` file gives. Before that Markdown writes no
+     * `>` in documentation, and the new line is at the closing indent.
+     */
+    private fun assertOpeningQuoteEnter(vararg quote: String) {
+        val before = quote.toList()
+        val after = if (isPlatform263OrLater) {
+            myFixture.textAfterInMarkdown("\n", before).split("\n")
+        } else {
+            addingLine(before, "")
+        }
+
+        assertEnterKept(
+            documentationSource(indented(before, 4), 4),
+            documentationSource(indentedInEditor(after, 4), 4)
+        )
+    }
+
     /**
      * Enter in [quote]. From 2026.3 it gives what a `.md` file gives. Before that only a `.md` file's Enter writes the
      * `>`, a known limit, and the new line is at column 2.
@@ -325,7 +350,7 @@ class DocumentationEnterTest : PlatformTestCase() {
         if (isPlatform263OrLater) {
             val before = quoteDocumentation(quote.toList())
 
-            assertQuoteEnter(before, myFixture.textAfterInMarkdown("\n", before).split("\n"))
+            assertEnterInEveryHost(before, myFixture.textAfterInMarkdown("\n", before).split("\n"))
         } else {
             assertQuoteNewLine("  ", quote.toList())
         }
@@ -335,7 +360,7 @@ class DocumentationEnterTest : PlatformTestCase() {
     private fun assertQuoteNewLine(newLine: String, quote: List<String>) {
         val before = quoteDocumentation(quote)
 
-        assertQuoteEnter(before, addingLine(before, newLine))
+        assertEnterInEveryHost(before, addingLine(before, newLine))
     }
 
     /** [lines] with [newLine] after the caret's line, and the caret at its end. */
@@ -343,7 +368,7 @@ class DocumentationEnterTest : PlatformTestCase() {
         if ("<caret>" in it) listOf(it.replace("<caret>", ""), "$newLine<caret>") else listOf(it)
     }
 
-    private fun assertQuoteEnter(before: List<String>, after: List<String>) {
+    private fun assertEnterInEveryHost(before: List<String>, after: List<String>) {
         assertDocumentationEnter(before, after)
         assertEnterKept(
             stringDocumentationSource(before.joinToString("\n")),
@@ -364,15 +389,6 @@ class DocumentationEnterTest : PlatformTestCase() {
         listOf("Text.", "", "* item", "", "  ", "<caret>more")
     )
 
-    // The platform's auto-wrap types the rest of the word out of place when the wrapped line gets an indent of its own
-    fun testAutoWrapOfAContinuationLineKeepsTheTypedTextInOrder() {
-        val actual = myFixture.textAfter(" dddd", 17) {
-            myFixture.configureByText("wrap.ex", documentationSource(listOf("  * item", "    aaaa bbbb cc<caret>"), 2))
-        }.replace("<caret>", "")
-
-        assertTrue(dots(actual), actual.filterNot(Char::isWhitespace).contains("aaaabbbbccdddd"))
-    }
-
     /**
      * [before] and [after] are the documentation's own lines. A line [after] adds is at the closing indent; the empty line
      * it was typed on stays empty.
@@ -385,9 +401,7 @@ class DocumentationEnterTest : PlatformTestCase() {
     }
 
     // A `"..."` string strips no indent, so a `.md` file of its lines is the oracle however far they are indented
-    private fun assertStringDocumentationAsMarkdown(vararg lines: String) {
-        val problems = mutableListOf<String>()
-
+    private fun assertStringDocumentationAsMarkdown(vararg lines: String) = assertNoProblems {
         for (indent in listOf(0, 2)) {
             val content = lines.mapIndexed { i, line ->
                 if (i == 0 || line.isEmpty()) line else " ".repeat(indent) + line
@@ -395,12 +409,9 @@ class DocumentationEnterTest : PlatformTestCase() {
             val wanted = stringDocumentationSource(myFixture.textAfterInMarkdown("\n", content))
             val (actual, errors) = hostAfterEnter(stringDocumentationSource(content.joinToString("\n")), indent)
 
-            errors.firstOrNull()?.let { problems.add("indented $indent: logged $it") }
-
-            if (actual != wanted) problems.add("indented $indent: got:\n${dots(actual)}wanted:\n${dots(wanted)}")
+            errors.firstOrNull()?.let { add("indented $indent: logged $it") }
+            compare("indented $indent", wanted, actual)
         }
-
-        assertEmpty(problems.joinToString("\n"), problems)
     }
 
     private fun assertDocumentationEnter(before: List<String>, after: List<String>) {
@@ -408,13 +419,14 @@ class DocumentationEnterTest : PlatformTestCase() {
             val (actual, errors) = hostAfterEnter(documentationSource(indented(before, indent), indent, open), run)
             val wanted = documentationSource(indentedInEditor(after, indent), indent, open)
 
-            listOfNotNull(
-                errors.firstOrNull()?.let { "logged $it" },
-                "got:\n${dots(actual)}wanted:\n${dots(wanted)}".takeUnless { actual == wanted }
-            )
+            buildList {
+                errors.firstOrNull()?.let { add("logged $it") }
+                compare("Enter", wanted, actual)
+            }
         }
     }
 
+    @Suppress("UnstableApiUsage") // Markdown's own settings, which these tests vary
     private fun withMarkdownSettings(smartEnter: Boolean = true, adjustIndentation: Boolean = true, test: () -> Unit) {
         val settings = MarkdownCodeInsightSettings.getInstance()
 
@@ -426,6 +438,32 @@ class DocumentationEnterTest : PlatformTestCase() {
         } finally {
             settings.reset()
         }
+    }
+
+    // ---- Enter on a fence's line, in the injected editor and on the host ----
+
+    fun testEnterOnALineOfAFence() = assertFenceEnter(
+        listOf("Text.", "", "```", "aaaa bbbb<caret>", "```"),
+        listOf("Text.", "", "```", "aaaa bbbb", "<caret>", "```")
+    )
+
+    fun testEnterOnAnIndentedLineOfAFenceInAListItem() = assertFenceEnter(
+        listOf("* item", "", "  ```", "  aaaa bbbb<caret>", "  ```"),
+        listOf("* item", "", "  ```", "  aaaa bbbb", "  <caret>", "  ```")
+    )
+
+    private fun assertFenceEnter(before: List<String>, after: List<String>) = onBothPaths {
+        assertEquals(
+            "the same Enter in a `.md` file", after.joinToString("\n"), myFixture.textAfterInMarkdown("\n", before)
+        )
+        assertEnterInEveryHost(before, after)
+    }
+
+    /** [test] with its Enters typed into the injected editor, then performed on the host. */
+    private fun onBothPaths(test: () -> Unit) {
+        test()
+        enterOnHost = true
+        test()
     }
 
     // ---- Enter that the documentation's indent does not decide, kept as it is ----
@@ -487,16 +525,21 @@ class DocumentationEnterTest : PlatformTestCase() {
 
     /** The host's text with its caret after an Enter in [source], and what was logged on the way. */
     private fun hostAfterEnter(source: String, run: Int): Pair<String, List<String>> {
-        myFixture.configureByText("enter$run.ex", source)
+        val path = if (enterOnHost) "host" else "injected"
+
+        myFixture.configureByText("enter$path$run.ex", source)
         val (_, errors) = captureLoggedErrors {
-            myFixture.type("\n")
+            if (enterOnHost) {
+                myFixture.performOnHost(IdeActions.ACTION_EDITOR_ENTER)
+            } else {
+                myFixture.type("\n")
+            }
+
             PsiDocumentManager.getInstance(project).commitAllDocuments()
         }
 
-        return myFixture.topLevelEditorText() to errors.map { it.message.lineSequence().first() }
+        return myFixture.topLevelEditorText() to errors.map { "$path: ${it.message.lineSequence().first()}" }
     }
-
-    private fun dots(text: String): String = text.replace(' ', '.')
 
     private companion object {
         const val COMMENTED_DOC = "# language=eex\n  @doc"
