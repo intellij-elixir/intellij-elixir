@@ -9,11 +9,13 @@ import com.intellij.psi.TokenType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.parser.isWordCharacter
+import org.elixir_lang.parser.isWordCharacterOfAnyRelease
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.isNumber
 import org.elixir_lang.psi.letterThatStartsOnlyAnAtom
 import org.elixir_lang.psi.rejectedNumber
 import org.elixir_lang.psi.rejectedWordAt
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 
 /**
@@ -55,7 +57,7 @@ internal class InvalidToken : Annotator, DumbAware {
         val text = child.containingFile.viewProvider.contents
         if (boundary >= text.length || text[boundary].isWhitespace()) return null
 
-        val wordStart = wordStartBefore(text, boundary)
+        val wordStart = wordStartBefore(text, boundary) { ElixirLanguageLevelResolver.languageLevelFor(child) }
         val word = if (wordStart in childRange.startOffset until boundary) {
             child.findElementAt(wordStart - childRange.startOffset)
                 ?.takeIf { it.textRange.startOffset == wordStart && it.node.elementType in WORDS }
@@ -87,7 +89,6 @@ internal class InvalidToken : Annotator, DumbAware {
     private fun word(leaf: PsiElement): Pair<TextRange, String>? {
         val text = leaf.containingFile.viewProvider.contents
         val start = leaf.textRange.startOffset
-
         if (continuesWord(text, start)) return null
 
         return rejectedWordAt(text, start) { ElixirLanguageLevelResolver.languageLevelFor(leaf) }
@@ -114,14 +115,14 @@ private val WORDS = TokenSet.create(
     ElixirTypes.WHEN_OPERATOR,
 )
 
-private fun wordStartBefore(text: CharSequence, end: Int): Int {
+private fun wordStartBefore(text: CharSequence, end: Int, languageLevel: () -> ElixirLanguageLevel): Int {
     var start = end
 
     if (start > 0 && (text[start - 1] == '?' || text[start - 1] == '!')) start--
 
     while (start > 0) {
         val codePoint = Character.codePointBefore(text, start)
-        if (codePoint != '@'.code && !isWordCharacter(codePoint)) break
+        if (codePoint != '@'.code && !isWordCharacter(codePoint, languageLevel)) break
         start -= Character.charCount(codePoint)
     }
 
@@ -131,13 +132,16 @@ private fun wordStartBefore(text: CharSequence, end: Int): Int {
     return start
 }
 
-/** The lexer splits `foo@bar` into `foo`, `@` and `bar`, so `bar` is not the start of a word. */
+/**
+ * The lexer splits `foo@bar` into `foo`, `@` and `bar`, so `bar` is not the start of a word. The lexer reads every
+ * release's classes, so this does too.
+ */
 private fun continuesWord(text: CharSequence, start: Int): Boolean {
     var offset = start
 
     while (offset > 0 && text[offset - 1] == '@') offset--
 
-    return offset > 0 && isWordCharacter(Character.codePointBefore(text, offset))
+    return offset > 0 && isWordCharacterOfAnyRelease(Character.codePointBefore(text, offset))
 }
 
 /**

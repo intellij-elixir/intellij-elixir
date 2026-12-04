@@ -396,11 +396,17 @@ class InvalidTokenTest : LightTestCase() {
         }
     }
 
-    /** A letter outside the Basic Multilingual Plane continues `in`, so what follows the `not` is no `not in`. */
+    /**
+     * A letter outside the Basic Multilingual Plane continues `in` where its release's classes hold it, so what follows
+     * the `not` is no `not in`. 1.20's classes restrict it, so the word is `in` and the letter its own error.
+     */
     fun testLetterOutsideTheBmpContinuesIn() {
-        for (languageLevel in listOf(elixir("1.11.0"), elixir("1.20.0"))) {
-            assertHasError(languageLevel, "0b1not in\uD835\uDCB3", "0b1not" to "syntax error before: 'not'")
-        }
+        val source = "0b1not in\uD835\uDCB3"
+        assertHasError(elixir("1.11.0"), source, "0b1not" to "syntax error before: 'not'")
+
+        val errors = myFixture.highlightedErrors(elixir("1.20.0"), source)
+        assertEquals("$errors", 1, errors.count { it == "\uD835\uDCB3" to NFC_HINT })
+        assertTrue("$errors", errors.none { (_, description) -> description == "syntax error before: 'not'" })
     }
 
     fun testWordsThatCanFollowANumber() {
@@ -598,7 +604,66 @@ class InvalidTokenTest : LightTestCase() {
             "proper punctuation character after the number (space, comma, etc). If you meant to write an identifier, note " +
             "that identifiers in Elixir cannot start with numbers. Unexpected token: $character"
 
-    private fun unexpectedToken(character: String, column: Int, codePoint: String): String =
+    /** A word continues with every code point its release's classes accept, through `@`. */
+    fun testAtInAWordOfIdentifierClassesThatAreNoLetters() {
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.17.3"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "a@b·c = 1", "a@b·c" to invalidCharacter("@", "0040", "identifier", "a@b·c"))
+        }
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.17.3"))) {
+            assertErrors(languageLevel, "a@b〇 = 1", "a@b〇" to invalidCharacter("@", "0040", "identifier", "a@b〇"))
+        }
+    }
+
+    /** A keyword key and an atom are checked on their own path; these rows guard it. */
+    fun testKeywordKeysAndAtomsThroughAnAt() {
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            for (source in listOf("[я@a: 1]", "[a@bя: 1]", ":я@a", "[a@b𝒳: 1]")) {
+                assertNoErrors(languageLevel, source)
+            }
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "[я@a: 1]", "я@a" to mixedScript("я@a", "U+0061 a is Latin; the rest is Cyrillic"))
+            assertErrors(languageLevel, "[a@bя: 1]", "a@bя" to mixedScript("a@bя", "U+044F я is Cyrillic; the rest is Latin"))
+            assertErrors(languageLevel, ":я@a", "я@a" to mixedScript("я@a", "U+0061 a is Latin; the rest is Cyrillic"))
+            assertErrors(languageLevel, "[a@b𝒳: 1]", "𝒳" to NFC_HINT)
+        }
+    }
+
+    /** From 1.14 no table holds `µ`, which Elixir's tokenizer reads as `μ`, so it still continues a word. */
+    fun testMicroSignContinuesAWord() {
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertNoErrors(languageLevel, "aµb = 1")
+        }
+
+        for (languageLevel in listOf(elixir("1.12.3"), elixir("1.13.4"))) {
+            assertHasError(languageLevel, "1aµb", "1aµb" to afterNumber1_12("a", "1"))
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.15.8"), elixir("1.18.4"), elixir("1.20.4"))) {
+            assertHasError(languageLevel, "1aµb", "1aµb" to afterNumber("a", "1"))
+        }
+    }
+
+    /** Before 1.14 Elixir reads the word through `@` before it checks its first letter. */
+    fun testAtAfterALetterThatStartsOnlyAnAtomBefore1_14() {
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertErrors(languageLevel, "Ĳ@a = 1", "Ĳ" to invalidCharacter("@", "0040", "atom", "Ĳ@a"))
+        }
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "Ĳ@a = 1", "Ĳ" to unexpectedToken("Ĳ", 1, "0132"))
+        }
+    }
+
+    /** As Elixir prints it: `~4.16.0B` overflows to `****` above U+FFFF. */
+    private fun hexadecimal(character: String): String =
+        character.codePointAt(0).let { if (it > 0xFFFF) "****" else "%04X".format(it) }
+
+    private fun mixedScript(word: String, culprits: String): String =
+        "invalid mixed-script identifier found: $word ($culprits)"
+
+    private fun unexpectedToken(character: String, column: Int, codePoint: String = hexadecimal(character)): String =
         "unexpected token: \"$character\" (column $column, code point U+$codePoint)"
 
     private fun assertNoErrors(languageLevel: ElixirLanguageLevel, source: String) {
@@ -640,6 +705,9 @@ class InvalidTokenTest : LightTestCase() {
 
     private companion object {
         const val ASCII_ONLY = " (only ASCII characters are allowed)"
+
+        const val NFC_HINT =
+            "unexpected token: Elixir expects unquoted Unicode atoms, variables, and calls to use allowed codepoints and to be in NFC form."
         const val WITHOUT_PUNCTUATION = " (only ASCII characters, without punctuation, are allowed)"
         const val DO_KEYWORD =
             "unexpected keyword: do:. In case you wanted to write a \"do\" expression, you must either use do-blocks or " +

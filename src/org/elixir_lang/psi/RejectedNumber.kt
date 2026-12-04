@@ -53,7 +53,7 @@ internal fun rejectedNumber(number: PsiElement, languageLevel: ElixirLanguageLev
                 val digitsEnd = decimalEnd(text, baseEnd)
 
                 return rejectedWord(text, start, digitsEnd, languageLevel)
-                    ?: (TextRange(start, wordEnd(text, digitsEnd)) to
+                    ?: (TextRange(start, wordEnd(text, digitsEnd) { languageLevel }) to
                         syntaxErrorBefore("\"${text.substring(baseEnd, digitsEnd)}\""))
             }
             next.isAsciiLetter() || next == '_' -> return afterLiteral(text, start, baseEnd, languageLevel)
@@ -71,7 +71,7 @@ internal fun rejectedNumber(number: PsiElement, languageLevel: ElixirLanguageLev
     }
 
     if (next != null && (next.isAsciiLetter() || next == '_')) {
-        val wordEnd = wordEnd(text, end)
+        val wordEnd = wordEnd(text, end) { languageLevel }
         val range = TextRange(start, wordEnd)
 
         return when {
@@ -107,7 +107,7 @@ private fun afterLiteral(
 ): Pair<TextRange, String>? {
     rejectedWord(text, numberStart, wordStart, languageLevel)?.let { return it }
 
-    val wordEnd = wordEnd(text, wordStart)
+    val wordEnd = wordEnd(text, wordStart) { languageLevel }
     val word = text.substring(wordStart, wordEnd)
 
     return when {
@@ -135,7 +135,7 @@ private fun rejectedWord(
     if (!first.isAsciiLetter() && first != '_') return null
 
     return rejectedWordAt(text, wordStart) { languageLevel }?.let { (range, message) ->
-        TextRange(numberStart, maxOf(range.endOffset, wordEnd(text, wordStart))) to message
+        TextRange(numberStart, maxOf(range.endOffset, wordEnd(text, wordStart) { languageLevel })) to message
     }
 }
 
@@ -148,7 +148,7 @@ internal fun rejectedWordAt(
     start: Int,
     languageLevel: () -> ElixirLanguageLevel,
 ): Pair<TextRange, String>? {
-    val end = wordEnd(text, start)
+    val end = wordEnd(text, start, languageLevel)
     if (end == start) return null
 
     val word = text.substring(start, end)
@@ -259,7 +259,7 @@ private fun digitsEnd(text: CharSequence, start: Int, isDigit: (Char) -> Boolean
 }
 
 /** Elixir keeps reading a word through `@`, and ends it after a `?` or `!`. */
-private fun wordEnd(text: CharSequence, start: Int): Int {
+private fun wordEnd(text: CharSequence, start: Int, languageLevel: () -> ElixirLanguageLevel): Int {
     var end = start
 
     while (end < text.length) {
@@ -267,7 +267,7 @@ private fun wordEnd(text: CharSequence, start: Int): Int {
 
         end = when {
             codePoint == '?'.code || codePoint == '!'.code -> return end + 1
-            codePoint == '@'.code || isWordCharacter(codePoint) -> end + Character.charCount(codePoint)
+            codePoint == '@'.code || isWordCharacter(codePoint, languageLevel) -> end + Character.charCount(codePoint)
             else -> return end
         }
     }
@@ -288,7 +288,7 @@ internal fun letterThatStartsOnlyAnAtom(
     languageLevel: () -> ElixirLanguageLevel,
 ): Pair<TextRange, String> {
     val codePoint = Character.codePointAt(text, start)
-    val word = text.substring(start, wordEnd(text, start))
+    val word = text.substring(start, wordEnd(text, start, languageLevel))
     val message = if ('@' in word && !UnicodeSecurityCheck.rejectsFirst(codePoint, languageLevel())) {
         invalidCharacter('@'.code, "atom", word)
     } else {
