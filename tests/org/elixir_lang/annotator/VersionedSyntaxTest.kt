@@ -12,6 +12,7 @@ import org.elixir_lang.junit.SharedFixture
 import org.elixir_lang.junit.SharedFixtureHost
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.language_level.IDENTIFIER_LEGS
 import org.elixir_lang.language_level.elixir
 
 /**
@@ -147,6 +148,18 @@ class VersionedSyntaxTest private constructor(
                 listOf("in" to before("in")),
                 myFixture.highlightedErrors(languageLevel, "x.** in\\\n/2").filter { it.second in ARITY_ERRORS }
             )
+        }
+    }
+
+    /** A name before a line-continued `/` is a word when any release's identifier classes make it one. */
+    fun testNameOfIdentifierClassesBeforeALineContinuedSlash() {
+        assertNoErrors(elixir("1.13.4"), "𝑥 \\\n/ 1")
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.18.4"))) {
+            assertErrors(languageLevel, "𝑥 \\\n/ 1", "𝑥" to "unexpected token: \"𝑥\" (column 1, code point U+****)")
+        }
+
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertNoErrors(languageLevel, "〇 \\\n/ 1")
         }
     }
 

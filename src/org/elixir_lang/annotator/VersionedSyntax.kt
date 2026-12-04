@@ -15,6 +15,7 @@ import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLexer
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.parser.isWordCharacterOfAnyRelease
 import org.elixir_lang.psi.DotCall
 import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirAssociationsBase
@@ -436,7 +437,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
         val operator = operation.children.firstOrNull { it is ElixirMultiplicationInfixOperator && it.text == "/" } ?: return null
         val operand = operation.firstChild as? UnqualifiedNoArgumentsCall<*> ?: return null
         val name = operand.text
-        val word = name.any { it.isLetterOrDigit() || it == '_' }
+        val word = name.codePoints().anyMatch(::isWordCharacterOfAnyRelease)
         if (name == "..." || name in SAME_ON_EVERY_RELEASE || (word && name !in InspectAtom.TEXTUAL_OPERATORS)) {
             return null
         }
