@@ -6,11 +6,10 @@ import java.util.BitSet
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The code points above 127 that Elixir's tokenizer accepts in an identifier, for one Unicode version, read from the
- * `identifiers-<name>.tsv` resource that `generate.exs` builds from that release's own Unicode files.
+ * The code points above 127 that Elixir's tokenizer accepts in an identifier, read from the `identifiers-<name>.tsv`
+ * resource that `generate.exs` builds.
  */
 internal class IdentifierTable private constructor(
-    /** The resource's `<version>` or `<version>-unrestricted`. */
     val name: String,
     private val firsts: IntArray,
     private val lasts: IntArray,
@@ -61,6 +60,9 @@ internal class IdentifierTable private constructor(
         const val CONTINUE = 4
 
         private val tables = ConcurrentHashMap<String, IdentifierTable>()
+
+        /** Each code point with every class any release's table gives it, as the lexer reads them. */
+        val union: IdentifierTable by lazy { load("union") }
 
         /**
          * The table whose classes [languageLevel]'s tokenizer reads: the Unicode version that release was built with,
