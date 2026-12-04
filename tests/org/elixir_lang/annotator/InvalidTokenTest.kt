@@ -762,13 +762,22 @@ class InvalidTokenTest : LightTestCase() {
         }
     }
 
-    /** A code point in no class after an atom's name gets Elixir's unexpected token. */
+    /**
+     * A code point in no class after an atom's name gets Elixir's unexpected token, whose column Elixir counts from
+     * the atom's colon from 1.14.
+     */
     fun testCodePointInNoClassAfterAnAtomName() {
         for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
             assertErrors(languageLevel, ":aⸯ", "ⸯ" to unexpectedToken("ⸯ", 3, "2E2F"))
             assertErrors(languageLevel, "x = :aⸯ", "ⸯ" to unexpectedToken("ⸯ", 7, "2E2F"))
             assertErrors(languageLevel, ":a@ⸯ", "ⸯ" to unexpectedToken("ⸯ", 4, "2E2F"))
             assertErrors(languageLevel, "x = :a@bⸯ", "ⸯ" to unexpectedToken("ⸯ", 9, "2E2F"))
+        }
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.18.4"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, ":aⸯ", "ⸯ" to unexpectedToken("ⸯ", 2, "2E2F"))
+            assertErrors(languageLevel, "x = :aⸯ", "ⸯ" to unexpectedToken("ⸯ", 6, "2E2F"))
+            assertErrors(languageLevel, ":a@ⸯ", "ⸯ" to unexpectedToken("ⸯ", 3, "2E2F"))
+            assertErrors(languageLevel, "x = :a@bⸯ", "ⸯ" to unexpectedToken("ⸯ", 8, "2E2F"))
         }
         for (languageLevel in IDENTIFIER_LEGS) {
             assertHasError(languageLevel, "[aⸯ: 1]", "ⸯ" to unexpectedToken("ⸯ", 3, "2E2F"))

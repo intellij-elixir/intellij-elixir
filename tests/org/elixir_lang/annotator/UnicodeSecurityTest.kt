@@ -363,7 +363,9 @@ class UnicodeSecurityTest : LightTestCase() {
         val source = ":foo\u01DC"
 
         assertNoErrors(elixir("1.18.0"), source)
-        assertErrors(elixir("1.19.0"), source, "\u01DC" to "unexpected token: \"\u01DC\" (column 5, code point U+01DC)")
+        assertErrors(elixir("1.19.0"), source, "\u01DC" to unexpectedToken("\u01DC", 4))
+        // Elixir counts an atom's columns from its colon.
+        assertErrors(elixir("1.20.0"), "x = $source", "\u01DC" to unexpectedToken("\u01DC", 8))
     }
 
     fun testRestrictionIsCheckedBeforeNormalization() {
@@ -488,6 +490,7 @@ class UnicodeSecurityTest : LightTestCase() {
         }
 
         for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, ":a$letter", letter to unexpectedToken(letter, 2))
             assertErrors(languageLevel, "[a$letter: 1]", letter to unexpectedToken(letter, 3))
         }
     }

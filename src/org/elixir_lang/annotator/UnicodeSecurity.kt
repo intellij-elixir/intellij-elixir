@@ -88,7 +88,8 @@ internal class UnicodeSecurity : Annotator, DumbAware {
 /** The problem of the atom's or keyword key's name [fragment] starts, in the file. */
 internal fun atomNameProblem(fragment: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? {
     val contents = fragment.containingFile.viewProvider.contents
-    val column = column(contents, fragment.textRange.startOffset)
+    // Elixir counts an atom's columns from its colon.
+    val column = column(contents, (atomColonOf(fragment) ?: fragment).textRange.startOffset)
 
     return rejectedAtomNameAt(contents, fragment.textRange.startOffset, column, languageLevel)
 }
