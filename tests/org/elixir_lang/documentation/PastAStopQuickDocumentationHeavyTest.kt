@@ -221,6 +221,18 @@ class PastAStopQuickDocumentationHeavyTest : LegSdkFixtureTestCase() {
         )
     }
 
+    /**
+     * A local call in a `quote` past a stop is read only in the modules that use the quote's module, never as `E`'s
+     * `run/2`, which the name index finds for a call past a stop.
+     */
+    fun testPastAStopAQuotedLocalCallOffersNoOtherModulesDefinitionsOfItsName() {
+        myFixture.addFileToProject("lib/a.ex", "defmodule A do\n  use Caller\n  @doc \"A runs.\"\n  def run(s), do: s\nend\n")
+        myFixture.addFileToProject("lib/e.ex", "defmodule E do\n  @doc \"E runs.\"\n  def run(s, t), do: {s, t}\nend\n")
+        pastAStop("defmacro __using__(_) do\n    quote do\n      def f(s), do: run(s)\n    end\n  end")
+
+        assertEquals("", documentation("do: r<caret>un(s)"))
+    }
+
     /** Parameter Info reads no location: past a stop it shows what the `.beam` records, as it did. */
     fun testPastAStopParameterInfoShowsTheBeamsSignatures() {
         pastAStop("import String\n  def f(s), do: pad_leading(s, 3)")

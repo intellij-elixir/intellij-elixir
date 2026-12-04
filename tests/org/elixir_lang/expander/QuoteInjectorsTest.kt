@@ -190,9 +190,6 @@ class QuoteInjectorsTest : PlatformTestCase() {
 
         fun module(name: String, body: String): String = "defmodule $name do\n  $body\nend\n"
 
-        fun using(module: String, quoted: String): String =
-            "defmodule $module do\n  defmacro __using__(_) do\n    quote do\n      $quoted\n    end\n  end\nend\n"
-
         fun beforeCompile(module: String): String =
             "defmodule $module do\n" +
                 "  defmacro __before_compile__(_env) do\n" +
@@ -203,6 +200,10 @@ class QuoteInjectorsTest : PlatformTestCase() {
                 "end\n"
     }
 }
+
+/** [module], whose `__using__` quotes [quoted]. */
+internal fun using(module: String, quoted: String): String =
+    "defmodule $module do\n  defmacro __using__(_) do\n    quote do\n      $quoted\n    end\n  end\nend\n"
 
 /** The names of the files [QuoteInjectors.files] gives for [module], sorted. */
 internal fun quoteInjectorFileNames(project: Project, module: String): List<String> =
