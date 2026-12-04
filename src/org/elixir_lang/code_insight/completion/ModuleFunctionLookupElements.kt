@@ -60,9 +60,9 @@ private fun offers(scope: PsiElement, arity: Arity? = null): List<Offer> = when 
     else -> emptyList()
 }
 
-/** Whether [arity] is unconstrained or within [nameArityInterval]'s arities; an unknown interval is kept. */
-private fun ofArity(nameArityInterval: NameArityInterval?, arity: Arity?): Boolean =
-    arity == null || nameArityInterval == null || arity in nameArityInterval.arityInterval
+/** Whether [arity] is unconstrained or within [nameArityInterval]'s arities. */
+private fun ofArity(nameArityInterval: NameArityInterval, arity: Arity?): Boolean =
+    arity == null || arity in nameArityInterval.arityInterval
 
 private fun offers(scope: Call, arity: Arity?): List<Offer> {
     val childCalls = CallDefinitionClausePsi.modularChildCalls(scope)
@@ -70,7 +70,10 @@ private fun offers(scope: Call, arity: Arity?): List<Offer> {
     val publicClauses = childCalls
         .filter { CallDefinitionClausePsi.`is`(it) }
         .filter { CallDefinitionClausePsi.capabilities(it)?.public == true }
-        .filter { ofArity(CallDefinitionClausePsi.nameArityInterval(it, ResolveState.initial()), arity) }
+        .filter { clause ->
+            val nameArityInterval = CallDefinitionClausePsi.nameArityInterval(clause, ResolveState.initial())
+            nameArityInterval != null && ofArity(nameArityInterval, arity)
+        }
 
     return eachNameOnce(publicClauses, delegationOffers(childCalls, arity)) { name, clause -> Offer(name, clause, Form.CLAUSE) }
 }
