@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4976](https://github.com/intellij-elixir/intellij-elixir/pull/4976) [@sh41](https://github.com/sh41)
+  - **The Elixir SDK chooser shows an umbrella project as one row, named for the umbrella and listing its apps under it, and OK gives those apps the umbrella's SDK; opening the chooser from an app's file focuses the umbrella's row.** Refs [#4859](https://github.com/intellij-elixir/intellij-elixir/issues/4859).
+
 - [#4968](https://github.com/intellij-elixir/intellij-elixir/pull/4968) [@sh41](https://github.com/sh41)
   - **In a project you have not trusted, the plugin no longer starts `mix`, `elixir`, `iex` or a tool manager by itself, and asks you to trust the project before a run, debug session, build, `mix format`, Credo, Dialyzer or New Module starts one, while importing with no project open fetches dependencies only into a folder you trust.** Refs [#4934](https://github.com/intellij-elixir/intellij-elixir/issues/4934).
 
