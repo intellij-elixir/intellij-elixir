@@ -129,9 +129,9 @@ object Implementation {
     fun forNameElement(call: Call): PsiElement? =
         call.finalArguments()?.lastOrNull()?.let { it as? QuotableKeywordList }?.keywordValue(Function.FOR)
 
-    /** The argument naming [call]'s protocol. */
+    /** The argument naming [call]'s protocol: its [SyntacticCall.firstPrimaryArgument]. */
     @RequiresReadLock
-    fun protocolNameElement(call: Call): PsiElement? = call.finalArguments()?.firstOrNull()
+    fun protocolNameElement(call: Call): PsiElement? = SyntacticCall.firstPrimaryArgument(call)
 
     /** The protocols [defimpl] implements, as the source for [Feature.IMPLEMENTATIONS] pairs them. */
     @RequiresReadLock
