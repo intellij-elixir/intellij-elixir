@@ -10,6 +10,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.language_level.IDENTIFIER_LEGS
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.psi.SigilLine
@@ -447,6 +448,38 @@ class UnicodeSecurityTest : LightTestCase() {
             "\u0436a" to "invalid mixed-script identifier found: \u0436a (U+0061 a is Latin; the rest is Cyrillic)"
         )
     }
+
+    /** Unicode 15.0 added U+31350; Elixir accepts it from 1.15, until 1.20's Unicode 17.0 tables restrict it. */
+    fun testLetterUnicodeAddedAfter12_1() {
+        val letter = cp(0x31350)
+
+        for (languageLevel in listOf(elixir("1.15.8"), elixir("1.18.4"))) {
+            assertNoErrors(languageLevel, "$letter = 1")
+        }
+        assertNoErrors(elixir("1.18.4"), "${cp(0x2EBF0)} = 1")
+    }
+
+    /** JFlex's Unicode 12.1 letters leave out what Unicode's identifier rules add, such as letter numbers. */
+    fun testIdentifierStartThatIsNoLetter() {
+        for (source in listOf("℘ = 1", "ᛮ = 1", "ᚁ = 1", "〇 = 1")) {
+            assertNoErrors(elixir("1.13.4"), source)
+        }
+
+        assertErrors(elixir("1.14.5"), "℘ = 1", "℘" to unexpectedToken("℘", 1))
+    }
+
+    fun testIdentifiersEveryReleaseAccepts() {
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertNoErrors(languageLevel, "一 = 1")
+            assertNoErrors(languageLevel, "a·b = 1")
+        }
+    }
+
+    private fun unexpectedToken(character: String, column: Int): String =
+        "unexpected token: \"$character\" (column $column, code point U+${hexadecimal(character)})"
+
+    private fun hexadecimal(character: String): String =
+        character.codePointAt(0).let { if (it > 0xFFFF) "****" else "%04X".format(it) }
 
     private fun cp(codePoint: Int): String = String(Character.toChars(codePoint))
 
