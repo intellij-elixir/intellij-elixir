@@ -17,7 +17,9 @@ import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.DEFOVERRIDABLE
 import org.elixir_lang.psi.call.name.Function.IMPORT
+import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.keywordAtom
 
 /**
@@ -125,7 +127,8 @@ object FunctionArityKeywordPair {
 
     private fun isImport(call: Call): Boolean = call.functionName() == IMPORT
 
-    private fun isDefoverridable(call: Call): Boolean = call.functionName() == DEFOVERRIDABLE
+    private fun isDefoverridable(call: Call): Boolean =
+        call.functionName() == DEFOVERRIDABLE && confirms(call, KERNEL, DEFOVERRIDABLE, 1)
 
     private fun attributeName(call: Call): String? =
         (call as? AtUnqualifiedNoParenthesesCall<*>)?.let { moduleAttributeName(it) }

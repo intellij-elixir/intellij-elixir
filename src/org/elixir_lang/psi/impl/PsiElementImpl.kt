@@ -22,6 +22,7 @@ import org.elixir_lang.psi.call.name.Function.ALIAS
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.blockCall
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
@@ -56,7 +57,7 @@ tailrec fun PsiElement.selfOrEnclosingMacroCall(): Call? =
                     grandParent.parent.let { it as? ElixirMatchedParenthesesArguments }?.parent
                         .let { it as? Call }?.let { call ->
                             if (call.resolvedModuleName() == "Enum" &&
-                                call.functionName() in arrayOf("each", "map", "reduce")
+                                call.functionName()?.let { it in arrayOf("each", "map", "reduce") && confirms(call, "Enum", it) } == true
                             ) {
                                 call
                             } else {
