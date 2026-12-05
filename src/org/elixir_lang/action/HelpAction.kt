@@ -1,15 +1,13 @@
 package org.elixir_lang.action
 
-import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
-import org.elixir_lang.Plugin
+import com.intellij.openapi.help.HelpManager
+import org.elixir_lang.help.HelpTopic
 
 class HelpAction : AnAction() {
     override fun actionPerformed(e: AnActionEvent) {
-        val ref = Plugin.version?.let { "v$it" } ?: "main"
-
-        BrowserUtil.browse("https://github.com/intellij-elixir/intellij-elixir/blob/$ref/README.md")
+        HelpManager.getInstance().invokeHelp(HelpTopic.README.id)
     }
 
     override fun isDumbAware(): Boolean = true

@@ -360,6 +360,8 @@
 
 ### Bug Fixes
 
+- [#4981](https://github.com/intellij-elixir/intellij-elixir/pull/4981) [@sh41](https://github.com/sh41)
+  - **The ? button on each of the plugin's Settings pages opens that page's section of the README for the installed version instead of JetBrains' help, and Settings > Editor > File and Code Templates now lists the ExUnit.Case and ESpec templates.** Refs [#4908](https://github.com/intellij-elixir/intellij-elixir/issues/4908).
 - [#4986](https://github.com/intellij-elixir/intellij-elixir/pull/4986) [@sh41](https://github.com/sh41)
   - **Completion after `Kernel.` offers `@`, the module attribute macro.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#4978](https://github.com/intellij-elixir/intellij-elixir/pull/4978) [@sh41](https://github.com/sh41)

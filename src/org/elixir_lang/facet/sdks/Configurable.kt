@@ -17,6 +17,7 @@ import com.intellij.ui.navigation.Place
 import com.intellij.util.ui.JBUI
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdk.Editor
+import org.elixir_lang.help.HelpTopic
 import javax.swing.JComponent
 import javax.swing.JPanel
 
@@ -88,7 +89,7 @@ abstract class Configurable: SearchableConfigurable, com.intellij.openapi.option
         return rootSplitter
     }
 
-    override fun getHelpTopic(): String? = null
+    override fun getHelpTopic(): String = helpTopic().id
 
     override fun isModified(): Boolean =
         removedCopies.isNotEmpty() || unappliedAdds().isNotEmpty() || editorByProjectJdkImpl.values.any(Editor::isModified)
@@ -119,6 +120,8 @@ abstract class Configurable: SearchableConfigurable, com.intellij.openapi.option
     }
 
     abstract fun sdkType(): SdkType
+
+    protected abstract fun helpTopic(): HelpTopic
 
     /** Selects [copy], a copy in the shared model, counted as this page's add when [made], so Cancel takes it out again. */
     internal fun open(copy: Sdk, made: Boolean) {

@@ -42,6 +42,7 @@
 
         <!--        <errorHandler implementation="org.elixir_lang.errorreport.Submitter"/>-->
         <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
+        <webHelpProvider implementation="org.elixir_lang.help.WebHelpProvider"/>
 
         <!-- `openProjectProcessor` for Small IDEs -->
         <directoryProjectConfigurator implementation="org.elixir_lang.mix.project.DirectoryConfigurator"/>
@@ -248,6 +249,8 @@
         <internalFileTemplate name="Elixir Supervisor"/>
         <internalFileTemplate name="Elixir GenServer"/>
         <internalFileTemplate name="Elixir GenEvent"/>
+        <internalFileTemplate name="ExUnit.Case"/>
+        <internalFileTemplate name="ESpec"/>
 
         <!-- for liveTemplates -->
         <defaultLiveTemplates file="liveTemplates/Elixir"/>
