@@ -11,6 +11,7 @@ import com.intellij.psi.xml.XmlTag
 import com.intellij.util.Processor
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Module as ElixirModule
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.FileType as BeamFileType
@@ -152,8 +153,11 @@ interface CandidateSource {
             in NAMED_TESTS -> inTestModule(call) { ifExUnits(call, name) { ExUnitPart.Test(startLine(call)) } }
             DESCRIBE -> inTestModule(call) { ifExUnits(call, name) { ExUnitPart.Describe(namedTestLines(call)) } }
             else ->
-                if (DefModule.`is`(call)) inTestModule(call) { ExUnitPart.TestModule(namedTestLines(call)) }
-                else ExUnitPart.None
+                if (DefModule.`is`(call)) {
+                    inTestModule(call) { names -> testModule(namedTestLines(call), names.mapNotNull(ElixirModule::atom)) }
+                } else {
+                    ExUnitPart.None
+                }
         }
 }
 
@@ -173,13 +177,16 @@ private fun isExUnits(call: Call, name: String): Boolean = confirms(call, EX_UNI
 private fun ifExUnits(call: Call, name: String, part: () -> ExUnitPart): ExUnitPart =
     if (isExUnits(call, name)) part() else ExUnitPart.None
 
-/** [part] where the modular call [call] is in, or is, is a `defmodule` with a name that ends in `Test`. */
+/**
+ * [part] of the index names of the modular call [call] is in, or is, where that is a `defmodule` with a name that ends
+ * in `Test`.
+ */
 @RequiresReadLock
-private fun inTestModule(call: Call, part: () -> ExUnitPart): ExUnitPart {
+private fun inTestModule(call: Call, part: (names: Set<String>) -> ExUnitPart): ExUnitPart {
     val modular = TestFinder.sourceElement(call)?.takeIf { DefModule.`is`(it) }
-    val named = (modular as? StubBased<*>)?.canonicalNameSet()?.any { it.endsWith(TestFinder.TEST_SUFFIX) } == true
+    val names = (modular as? StubBased<*>)?.canonicalNameSet().orEmpty()
 
-    return if (named) part() else ExUnitPart.None
+    return if (names.any { it.endsWith(TestFinder.TEST_SUFFIX) }) part(names) else ExUnitPart.None
 }
 
 @RequiresReadLock

@@ -5,13 +5,21 @@ import com.intellij.execution.actions.LazyRunConfigurationProducer
 import com.intellij.execution.configurations.ConfigurationFactory
 import com.intellij.ide.projectView.impl.ProjectRootsUtil
 import com.intellij.openapi.module.ModuleUtilCore
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.Ref
 import com.intellij.psi.*
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.declaration.ExUnitPart
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.exunit.Configuration
+import org.elixir_lang.exunit.runPart
 import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.Test
+import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.call.Call
 import org.elixir_lang.run.ContextPath
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.Type
@@ -149,11 +157,24 @@ private fun setupConfigurationFromContextImpl(
             if (containingFile is ElixirFile && Test.isTestFile(containingFile)) {
                 val basePath = psiElement.project.basePath
                 val workingDirectory = workingDirectory(psiElement, basePath)
-                val lineNumber = lineNumber(psiElement)
+                val modules = modulesToRun(psiElement, containingFile)
 
                 configuration.workingDirectory = workingDirectory
-                configuration.name = configurationName(containingFile, lineNumber, workingDirectory, basePath)
-                configuration.programParameters = programParameters(containingFile, lineNumber, workingDirectory)
+
+                if (modules == null) {
+                    val lineNumber = lineNumber(psiElement)
+
+                    configuration.name = configurationName(containingFile, lineNumber, workingDirectory, basePath)
+                    configuration.programParameters = programParameters(containingFile, lineNumber, workingDirectory)
+                } else {
+                    val fileName = configurationName(containingFile, workingDirectory, basePath)
+                    val only = modules.flatMap { listOf("--only", "module:$it") }
+
+                    configuration.name = if (modules.isEmpty()) fileName else "$fileName ${modules.joinToString(", ")}"
+                    // Set as a list, as a module's name can hold a space.
+                    configuration.mixTestArgumentList =
+                        (listOf(programParameters(containingFile, workingDirectory)) + only).toMutableList()
+                }
 
                 true
             } else {
@@ -161,6 +182,46 @@ private fun setupConfigurationFromContextImpl(
             }
         }
     }
+
+/**
+ * The modules the run marker on [leaf], in [file], runs by name, sorted: none where it runs the whole file, and `null`
+ * where [leaf] runs as its line.
+ */
+@RequiresReadLock
+private fun modulesToRun(leaf: PsiElement, file: PsiFile): List<String>? {
+    val (call, part) = runPart(leaf) ?: return null
+
+    return when {
+        part !is ExUnitPart.TestModule -> null
+        otherTestModules(file, call).none { it.lines.isNotEmpty() } || onlyWrapsTestModules(call, part) -> emptyList()
+        // ExUnit filters each module on its own, so a line would run a test of each module above it.
+        else -> part.modules.sorted().ifEmpty { null }
+    }
+}
+
+/** Whether a test module is nested in [call], and each line of [part], [call]'s, is one of such a module's. */
+@RequiresReadLock
+private fun onlyWrapsTestModules(call: Call, part: ExUnitPart.TestModule): Boolean {
+    val nested = otherTestModules(call, call).toList()
+
+    return nested.isNotEmpty() && nested.flatMapTo(HashSet()) { it.lines }.containsAll(part.lines)
+}
+
+/** The test modules that the modular calls in [root], other than [call], are. */
+@RequiresReadLock
+private fun otherTestModules(root: PsiElement, call: Call): Sequence<ExUnitPart.TestModule> {
+    val source = sourceFor(Feature.EX_UNIT_TESTS)
+
+    return SyntaxTraverser.psiTraverser(root).filter(Call::class.java).asSequence().mapNotNull { other ->
+        ProgressManager.checkCanceled()
+
+        if (other != call && TestFinder.isModular(other)) {
+            source.exUnitPart(other) as? ExUnitPart.TestModule
+        } else {
+            null
+        }
+    }
+}
 
 private fun workingDirectory(directory: PsiDirectory, basePath: String?): String? =
     if (directory.findFile(Project.MIX_EXS) != null) {
