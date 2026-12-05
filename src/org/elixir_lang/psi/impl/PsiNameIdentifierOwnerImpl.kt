@@ -15,36 +15,17 @@ import org.elixir_lang.structure_view.element.modular.Module
 
 object PsiNameIdentifierOwnerImpl {
     @JvmStatic
-    fun getNameIdentifier(alias: ElixirAlias): PsiElement? {
-        val parent = alias.parent
-
-        return when (parent) {
-            is ElixirAccessExpression -> {
-                val grandParent = parent.parent
-
-                // alias is first alias in chain of qualifiers
-                if (grandParent is QualifiableAlias) {
-                    grandParent.nameIdentifier
-                } else {
-                    /* NamedStubbedPsiElementBase#getTextOffset assumes getNameIdentifier is null when the NameIdentifier is
-                       the element itself. */
-                    // alias is single, unqualified alias
-                    null
-                }
-            }
-            // alias is last in chain of qualifiers
-            is QualifiableAlias -> parent.nameIdentifier
-            else -> null
-        }
+    fun getNameIdentifier(alias: ElixirAlias): PsiElement? = when (val parent = alias.parent) {
+        // alias is first alias in chain of qualifiers, else a single, unqualified alias, whose name identifier is null
+        // because NamedStubbedPsiElementBase#getTextOffset assumes it is when the NameIdentifier is the element itself
+        is ElixirAccessExpression -> (parent.parent as? QualifiableAlias)?.nameIdentifier
+        // alias is last in chain of qualifiers
+        is QualifiableAlias -> parent.nameIdentifier
+        else -> null
     }
 
     @JvmStatic
-    fun getNameIdentifier(keywordKey: ElixirKeywordKey): PsiElement? =
-            if (keywordKey.line != null) {
-                null
-            } else {
-                keywordKey
-            }
+    fun getNameIdentifier(keywordKey: ElixirKeywordKey): PsiElement? = keywordKey.takeIf { it.line == null }
 
     @JvmStatic
     fun getNameIdentifier(variable: ElixirVariable): PsiElement = variable
@@ -54,7 +35,7 @@ object PsiNameIdentifierOwnerImpl {
     fun getNameIdentifier(named: org.elixir_lang.psi.call.Named): PsiElement? =
             /* can't be a {@code public static PsiElement getNameIdentifier(@NotNull Operation operation)} because
                it leads to "reference to getNameIdentifier is ambiguous" */
-            if (named is Operation) named.operator() else nameIdentifier(SyntacticCall.of(named), named)
+            if (named is Operation) named.operator() else nameIdentifier(SyntacticCall.stubBuild(named), named)
 
     /** [named]'s name identifier, with what it declares asked through [view], so stub build's view stays its own. */
     @RequiresReadLock

@@ -1326,8 +1326,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The names the module index keys [modular] under, where it is a `defmodule`, `defimpl` or `defprotocol`. */
-    private fun indexNames(modular: Call): Collection<String> =
-        Named.modularNames(definition(modular)) { SyntacticCall.of(modular).canonicalNameSet() }
+    private fun indexNames(modular: Call): Collection<String> {
+        val view = SyntacticCall.stubBuild(modular)
+
+        return Named.modularNames(definition(view)) { view.canonicalNameSet() }
+    }
 
     /**
      * [indexed]'s definitions that [found] doesn't answer already, each [Reach.INDEXED], reached by a [remote] call or a

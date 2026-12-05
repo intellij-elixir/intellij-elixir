@@ -1079,6 +1079,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#4980](https://github.com/intellij-elixir/intellij-elixir/pull/4980) [@sh41](https://github.com/sh41)
+  - **The shared check of whether a call reaches the definition its name suggests answers from the name alone while indexes are being updated, in a `mix.exs` read outside any open project, in a decompiled `.beam`, and wherever the plugin finds or renames a declaration's name or works out a module's full name or a file's module names; it still answers yes everywhere, so nothing changes yet.** Refs [#4953](https://github.com/intellij-elixir/intellij-elixir/issues/4953).
 - [#4977](https://github.com/intellij-elixir/intellij-elixir/pull/4977) [@sh41](https://github.com/sh41)
   - **Each place the plugin decides what a call is by its name, such as `defmodule`, `test` or `assign`, now also asks one shared check whether the call reaches that definition; the check answers yes for now, so nothing changes yet.** Refs [#4953](https://github.com/intellij-elixir/intellij-elixir/issues/4953).
 - [#4906](https://github.com/intellij-elixir/intellij-elixir/pull/4906) [@sh41](https://github.com/sh41)
