@@ -60,7 +60,6 @@ public interface ElixirUnqualifiedNoParenthesesManyArgumentsCall extends PsiElem
   @RequiresReadLock
   @Nullable PsiElement getNameIdentifier();
 
-  @RequiresReadLock
   @NotNull ItemPresentation getPresentation();
 
   @Nullable PsiReference getReference();

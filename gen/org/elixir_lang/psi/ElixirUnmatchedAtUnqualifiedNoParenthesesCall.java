@@ -50,7 +50,6 @@ public interface ElixirUnmatchedAtUnqualifiedNoParenthesesCall extends ElixirUnm
   @RequiresReadLock
   @Nullable PsiElement getNameIdentifier();
 
-  @RequiresReadLock
   @NotNull ItemPresentation getPresentation();
 
   @Nullable PsiReference getReference();

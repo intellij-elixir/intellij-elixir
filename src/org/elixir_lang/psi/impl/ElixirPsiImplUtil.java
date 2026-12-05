@@ -983,7 +983,6 @@ public class ElixirPsiImplUtil {
         return PsiNameIdentifierOwnerImpl.getNameIdentifier(qualifiableAlias);
     }
 
-    @RequiresReadLock
     @Contract(pure = true)
     @NotNull
     public static ItemPresentation getPresentation(@NotNull final Call call) {
