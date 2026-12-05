@@ -24,6 +24,7 @@ import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
@@ -284,8 +285,10 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
     private fun clauseContainerText(file: String, prefix: String, files: Map<String, String>): String? {
         configure(file, "<caret>$prefix", files)
 
-        return read {
-            ElixirGotoTargetPresentationProvider().getTargetPresentation(clause(myFixture.file, prefix), false)?.containerText
+        val psiFile = myFixture.file
+
+        return readOnPooledThread {
+            ElixirGotoTargetPresentationProvider().getTargetPresentation(clause(psiFile, prefix), false)?.containerText
         }
     }
 

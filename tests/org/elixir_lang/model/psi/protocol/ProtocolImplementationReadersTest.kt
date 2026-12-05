@@ -16,6 +16,7 @@ import org.elixir_lang.code_insight.line_marker_provider.Implementation as Imple
 import org.elixir_lang.code_insight.line_marker_provider.Protocol as ProtocolMarker
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.navigation.ElixirGotoTargetPresentationProvider
 import org.elixir_lang.navigation.ElixirImplementationCellRenderer
 import org.elixir_lang.psi.CallDefinitionClause
@@ -195,9 +196,13 @@ class ProtocolImplementationReadersTest : PlatformTestCase() {
         val source = TargetElementUtil.getInstance()
             .findTargetElement(myFixture.editor, ImplementationSearcher.getFlags(), myFixture.caretOffset)!!
 
-        return DefinitionsScopedSearch.search(source).findAll().associate { implementation ->
-            implementingModule(implementation)!! to
-                ElixirGotoTargetPresentationProvider().getTargetPresentation(implementation, false)?.presentableText
+        val implementations = DefinitionsScopedSearch.search(source).findAll()
+
+        return readOnPooledThread {
+            implementations.associate { implementation ->
+                implementingModule(implementation)!! to
+                    ElixirGotoTargetPresentationProvider().getTargetPresentation(implementation, false)?.presentableText
+            }
         }
     }
 

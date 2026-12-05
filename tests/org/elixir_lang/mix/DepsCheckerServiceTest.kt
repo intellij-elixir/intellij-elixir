@@ -233,9 +233,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
 
         val triggerSdk = ProjectJdkImpl("Elixir trigger", ElixirSdkType.instance)
         withMixDepsCheckEnabled {
-            ApplicationManager.getApplication().messageBus
-                .syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC)
-                .jdkAdded(triggerSdk)
+            publishJdkTableEvent { it.jdkAdded(triggerSdk) }
         }
 
         waitUntil("expected only rootB to be marked pending after SDK topic event") {
@@ -260,9 +258,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         service.lastSnapshotByRootUrl = mapOf(rootA.url to named("stale-sdk-name"), rootB.url to null)
         val triggerSdk = ProjectJdkImpl("Elixir trigger", ElixirSdkType.instance)
         withMixDepsCheckEnabled {
-            ApplicationManager.getApplication().messageBus
-                .syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC)
-                .jdkRemoved(triggerSdk)
+            publishJdkTableEvent { it.jdkRemoved(triggerSdk) }
         }
 
         waitUntil("expected only rootA to be marked pending after jdkRemoved") {
@@ -275,9 +271,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         resetDepsStatusCallCounts()
         service.lastSnapshotByRootUrl = mapOf(rootA.url to null, rootB.url to named("stale-sdk-name"))
         withMixDepsCheckEnabled {
-            ApplicationManager.getApplication().messageBus
-                .syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC)
-                .jdkNameChanged(triggerSdk, "old-name")
+            publishJdkTableEvent { it.jdkNameChanged(triggerSdk, "old-name") }
         }
 
         waitUntil("expected only rootB to be marked pending after jdkNameChanged") {
@@ -301,9 +295,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
 
         val triggerSdk = ProjectJdkImpl("Elixir trigger", ElixirSdkType.instance)
         withMixDepsCheckEnabled {
-            ApplicationManager.getApplication().messageBus
-                .syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC)
-                .jdkAdded(triggerSdk)
+            publishJdkTableEvent { it.jdkAdded(triggerSdk) }
         }
 
         spinEventQueue()
@@ -325,9 +317,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
 
         val javaSdk = ProjectJdkImpl("Java Mock", SimpleJavaSdkType())
         withMixDepsCheckEnabled {
-            ApplicationManager.getApplication().messageBus
-                .syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC)
-                .jdkAdded(javaSdk)
+            publishJdkTableEvent { it.jdkAdded(javaSdk) }
         }
 
         spinEventQueue()
@@ -349,9 +339,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
 
         val erlangSdk = ProjectJdkImpl("Erlang trigger", ErlangSdkType.instance)
         withMixDepsCheckEnabled {
-            ApplicationManager.getApplication().messageBus
-                .syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC)
-                .jdkAdded(erlangSdk)
+            publishJdkTableEvent { it.jdkAdded(erlangSdk) }
         }
 
         waitUntil("expected an Erlang SDK event to queue the changed root") {
@@ -457,9 +445,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
 
         val triggerSdk = ProjectJdkImpl("Elixir trigger", ElixirSdkType.instance)
         withMixDepsCheckEnabled {
-            ApplicationManager.getApplication().messageBus
-                .syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC)
-                .jdkAdded(triggerSdk)
+            publishJdkTableEvent { it.jdkAdded(triggerSdk) }
         }
 
         waitUntil("expected all roots to be queued for broad SDK-impact recheck") {
@@ -541,9 +527,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
             service.lastSnapshotByRootUrl = sentinelSnapshotByRootUrl
 
             val triggerSdk = ProjectJdkImpl("Elixir trigger", ElixirSdkType.instance)
-            ApplicationManager.getApplication().messageBus
-                .syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC)
-                .jdkAdded(triggerSdk)
+            publishJdkTableEvent { it.jdkAdded(triggerSdk) }
 
             spinEventQueue()
 
@@ -622,6 +606,13 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
             "defmodule ${rootPath.replaceFirstChar(Char::uppercase)}.MixProject do\n  use Mix.Project\nend\n",
         )
         return root
+    }
+
+    /** Publishes as `ProjectJdkTable` does: inside a write action. */
+    private fun publishJdkTableEvent(event: (ProjectJdkTable.Listener) -> Unit) {
+        WriteAction.run<Throwable> {
+            event(ApplicationManager.getApplication().messageBus.syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC))
+        }
     }
 
     private fun createAndRegisterElixirSdk(): Sdk {
