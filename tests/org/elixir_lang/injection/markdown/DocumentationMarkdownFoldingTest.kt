@@ -13,9 +13,10 @@ class DocumentationMarkdownFoldingTest : PlatformTestCase() {
         "## Three", "", "text three"
     )
 
-    fun testSectionHeadersFoldAtClosingIndentTwo() = assertSectionsFoldAsMarkdown(2)
-
-    fun testSectionHeadersFoldAtClosingIndentFour() = assertSectionsFoldAsMarkdown(4)
+    fun testSectionHeadersFoldAsMarkdown() =
+        assertFoldsAsMarkdown(sectionLines, CLOSINGS) { expected ->
+            assertEquals("one fold for each of the four headers", 4, expected.count { it.contains("## ") })
+        }
 
     fun testAListThatStartsTheDocumentationFoldsAsInMarkdown() =
         assertFoldsAsMarkdown(listOf("* item one", "* item two"))
@@ -36,35 +37,28 @@ class DocumentationMarkdownFoldingTest : PlatformTestCase() {
     fun testAParagraphThatFollowsACodeLineFoldsAsInMarkdown() =
         assertFoldsAsMarkdown(listOf("Code:", "", "    x = 1", "Some text", "more."))
 
-    private fun assertSectionsFoldAsMarkdown(indent: Int) {
-        assertFoldsAsMarkdown(sectionLines, indent) { expected ->
-            assertEquals("one fold for each of the four headers", 4, expected.count { it.contains("## ") })
-        }
-    }
+    // At 1 the indent is as long as the space inside a placeholder's name, such as `unordered list`
+    private fun assertFoldsAsMarkdown(lines: List<String>) =
+        assertFoldsAsMarkdown(lines, listOf(1) + CLOSINGS) { assertFalse("the `.md` file folds nothing", it.isEmpty()) }
 
-    private fun assertFoldsAsMarkdown(lines: List<String>) {
-        // At 1 the indent is as long as the space inside a placeholder's name, such as `unordered list`
-        for (indent in listOf(1, 2, 4)) {
-            assertFoldsAsMarkdown(lines, indent) { assertFalse("the `.md` file folds nothing", it.isEmpty()) }
-        }
-    }
-
-    private fun assertFoldsAsMarkdown(lines: List<String>, indent: Int, checkExpected: (List<String>) -> Unit) {
+    private fun assertFoldsAsMarkdown(lines: List<String>, indents: List<Int>, checkExpected: (List<String>) -> Unit) {
         myFixture.configureMarkdownOracle(lines)
         val expected = folds(lines, firstLine = 0, indent = 0)
         checkExpected(expected)
 
-        for ((run, open) in DOCUMENTATION_OPENS.withIndex()) {
-            myFixture.configureByText(
-                "folded${indent}_$run.ex",
-                documentationSource(indented(lines, indent), indent, open)
-            )
+        for (indent in indents) {
+            for ((run, open) in DOCUMENTATION_OPENS.withIndex()) {
+                myFixture.configureByText(
+                    "folded${indent}_$run.ex",
+                    documentationSource(indented(lines, indent), indent, open)
+                )
 
-            assertEquals(
-                "closing indent $indent, $open",
-                expected.joinToString("\n"),
-                folds(lines, firstLine = 2, indent = indent).joinToString("\n")
-            )
+                assertEquals(
+                    "closing indent $indent, $open",
+                    expected.joinToString("\n"),
+                    folds(lines, firstLine = 2, indent = indent).joinToString("\n")
+                )
+            }
         }
     }
 
