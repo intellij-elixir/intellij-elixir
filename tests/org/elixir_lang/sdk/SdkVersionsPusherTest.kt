@@ -345,6 +345,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
     /** A push merged or re-queued behind the clearing task keeps the project dumb until it has run. */
     fun testThePendingFlagWaitsForTheProjectToBeSmart() {
         val properties = PropertiesComponent.getInstance(project)
+        pushesSettle()
         properties.setValue(ElixirLanguageLevelPushes.PUSH_PENDING, true)
 
         DumbModeTestUtils.runInDumbModeSynchronously(project) {
@@ -670,11 +671,14 @@ class SdkVersionsPusherTest : HeavyTestCase() {
     private fun <T> read(block: () -> T): T =
         ReadAction.nonBlocking(Callable { block() }).executeSynchronously()
 
-    /** Waits out this session's own pushes, so a flag the test sets afterwards stands only for an earlier session. */
-    private fun pushesSettle() =
-        SdkFixtures.waitUntil("precondition: the pushes above clear their own flag", 30_000) {
-            !PropertiesComponent.getInstance(project).getBoolean(ElixirLanguageLevelPushes.PUSH_PENDING)
+    /** Waits out this session's own requests and pushes, so a flag set afterwards stands only for an earlier session. */
+    private fun pushesSettle() {
+        val pushes = project.service<ElixirLanguageLevelPushes>()
+        val properties = PropertiesComponent.getInstance(project)
+        SdkFixtures.waitUntil("precondition: the requests and pushes above finish and clear the flag", 30_000) {
+            pushes.isIdle && !properties.getBoolean(ElixirLanguageLevelPushes.PUSH_PENDING)
         }
+    }
 
     private fun contentDirectory(module: Module, name: String): VirtualFile {
         val directory = createTempDir(name)
