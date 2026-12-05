@@ -4,6 +4,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.text.HtmlBuilder
 import com.intellij.openapi.util.text.HtmlChunk
 import org.elixir_lang.annotator.unexpectedToken
+import org.elixir_lang.help.HelpTopic
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageFeature.*
 import org.elixir_lang.parser.isAsciiLetter
@@ -149,7 +150,7 @@ internal object UnicodeSecurityCheck {
                     "Hint: You could write the above in a compatible format that is accepted by Elixir: " +
                         "\"$compatible\" (code points${hexadecimal(compatible)})"
                 ),
-                links("r4-equivalent-normalized-identifiers" to "R4. Equivalent Normalized Identifiers"),
+                links(HelpTopic.UNICODE_EQUIVALENT_NORMALIZED_IDENTIFIERS to "R4. Equivalent Normalized Identifiers"),
             )
         } else {
             tooltip(
@@ -159,8 +160,8 @@ internal object UnicodeSecurityCheck {
                         "rules exclude it, or its security profile restricts it."
                 ),
                 links(
-                    "r1-default-identifiers" to "R1. Default Identifiers",
-                    "c1-general-security-profile-for-identifiers" to "C1. General Security Profile for Identifiers",
+                    HelpTopic.UNICODE_DEFAULT_IDENTIFIERS to "R1. Default Identifiers",
+                    HelpTopic.UNICODE_SECURITY_PROFILE to "C1. General Security Profile for Identifiers",
                 ),
             )
         }
@@ -198,7 +199,7 @@ internal object UnicodeSecurityCheck {
                 ),
                 HtmlChunk.p().children(rows),
                 HtmlChunk.p().addText(guidance),
-                links("c3-mixed-script-detection" to "C3. Mixed Script Detection"),
+                links(HelpTopic.UNICODE_MIXED_SCRIPT_DETECTION to "C3. Mixed Script Detection"),
             )
         )
     }
@@ -263,10 +264,10 @@ internal object UnicodeSecurityCheck {
             .wrapWithHtmlBody()
             .toString()
 
-    private fun links(vararg sections: Pair<String, String>): HtmlChunk =
+    private fun links(vararg sections: Pair<HelpTopic, String>): HtmlChunk =
         HtmlChunk.p().children(
-            sections.flatMapIndexed { index, (anchor, title) ->
-                val link = HtmlChunk.link("$UNICODE_SYNTAX#$anchor", "Unicode syntax: $title")
+            sections.flatMapIndexed { index, (topic, title) ->
+                val link = HtmlChunk.link(topic.url, "Unicode syntax: $title")
                 if (index == 0) listOf(link) else listOf(HtmlChunk.br(), link)
             }
         )
@@ -277,8 +278,6 @@ internal object UnicodeSecurityCheck {
         if (names.size == 1) names.single() else names.dropLast(1).joinToString(", ") + " or " + names.last()
 
     private fun hexadecimal(text: String) = text.codePoints().toArray().joinToString("") { " 0x%05X".format(it) }
-
-    private const val UNICODE_SYNTAX = "https://hexdocs.pm/elixir/unicode-syntax.html"
 
     private fun isBidi(character: Char) = character.code in 0x202A..0x202E || character.code in 0x2066..0x2069
 
