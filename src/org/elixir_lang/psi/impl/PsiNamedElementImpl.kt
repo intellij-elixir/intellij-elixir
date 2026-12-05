@@ -114,11 +114,7 @@ object PsiNamedElementImpl {
         val project = named.project
 
         return when (nameIdentifier) {
-            is QualifiableAlias ->
-                PsiTreeUtil.findChildOfType(
-                    ElementFactory.createFile(project, moduleText(nameIdentifier, newName)),
-                    QualifiableAlias::class.java
-                ) ?: throw IncorrectOperationException("Unable to parse module alias name: $newName")
+            is QualifiableAlias -> ElementFactory.createAlias(project, moduleText(nameIdentifier, newName))
 
             is ElixirAtIdentifier ->
                 ElementFactory.createModuleAttributeDeclaration(project, newName, "dummy_value").atIdentifier
