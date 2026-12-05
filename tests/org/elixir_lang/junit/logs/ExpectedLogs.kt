@@ -1,6 +1,8 @@
 package org.elixir_lang.junit.logs
 
 import com.intellij.testFramework.LoggedErrorProcessor
+import com.intellij.util.concurrency.ThreadingAssertions
+import org.elixir_lang.junit.onPooledThread
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -25,6 +27,12 @@ fun expectWarnings(category: String, message: Regex, block: () -> Unit): List<St
  */
 fun expectErrors(logger: Class<*>, message: Regex, block: () -> Unit): List<String> =
     expectErrors("#${logger.name}", message, block)
+
+/** Runs [block] on a pooled thread with no read action, which must make the read-lock check log its error. */
+fun expectReadAccessErrorOffLock(block: () -> Unit): List<String> =
+    expectErrors(ThreadingAssertions::class.java, Regex("^Read access is allowed from inside read-action only")) {
+        onPooledThread(block = block)
+    }
 
 /** For a logger named by a string rather than a class. */
 fun expectErrors(category: String, message: Regex, block: () -> Unit): List<String> =

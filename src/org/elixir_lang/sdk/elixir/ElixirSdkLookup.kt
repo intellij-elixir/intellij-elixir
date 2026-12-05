@@ -65,7 +65,6 @@ object ElixirSdkLookup {
     /** Resolves to [ElixirSdkResolution.Ready] or [ElixirSdkResolution.MissingElixirSdk]. */
     @RequiresReadLock
     fun resolve(module: Module): ElixirSdkResolution {
-        ThreadingAssertions.assertReadAccess()
         ownSdk(module)?.let { own ->
             LOG.trace { "ElixirSdkLookup.resolve(module='${module.name}'): own SDK '${own.name}' -> '${own.sdk?.name}'" }
             return own.sdk?.let(ElixirSdkResolution::Ready) ?: ElixirSdkResolution.MissingElixirSdk
@@ -142,7 +141,6 @@ object ElixirSdkLookup {
     /** Resolves to [ElixirSdkResolution.Ready] or [ElixirSdkResolution.MissingElixirSdk]. */
     @RequiresReadLock
     fun resolve(project: Project): ElixirSdkResolution {
-        ThreadingAssertions.assertReadAccess()
         val sdk = projectSdk(project)
         return if (sdk != null) ElixirSdkResolution.Ready(sdk) else ElixirSdkResolution.MissingElixirSdk
     }

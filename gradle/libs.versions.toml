@@ -35,6 +35,10 @@ kodein = "7.33.0"
 kotlinx-coroutines = "1.11.0"
 # buildSrc only: available memory for sizing the test forks. Never on the plugin or test runtime classpath.
 oshi = "7.8.1"
+# Build only: the platform's threading-model instrumenter, which turns the threading annotations into checks, and the
+# ASM it is built against. Loaded only in an isolated worker class loader, never on the plugin or test classpath.
+threading-instrumenter = "261.27258.169"
+threading-instrumenter-asm = "9.6.1"
 
 # See https://plugins.jetbrains.com/docs/intellij/build-number-ranges.html#platformVersions
 # 2026.1 (261.x) requires Java 21.
@@ -43,6 +47,11 @@ java = "21"
 [libraries]
 commons-io = { module = "commons-io:commons-io", version.ref = "commons-io" }
 oshi-core = { module = "com.github.oshi:oshi-core", version.ref = "oshi" }
+threading-instrumenter-devkit-jps = { module = "com.jetbrains.intellij.devkit:devkit-jps", version.ref = "threading-instrumenter" }
+threading-instrumenter-util = { module = "com.jetbrains.intellij.java:java-compiler-instrumentation-util", version.ref = "threading-instrumenter" }
+# The class finder reads the JDK's `jrt:` image only through this jar's `JrtLoader`.
+threading-instrumenter-util8 = { module = "com.jetbrains.intellij.java:java-compiler-instrumentation-util-java8", version.ref = "threading-instrumenter" }
+threading-instrumenter-asm = { module = "org.jetbrains.intellij.deps:asm-all", version.ref = "threading-instrumenter-asm" }
 junit = { module = "junit:junit", version.ref = "junit" }
 # No version: resolves to whatever the IntelliJ test-framework-junit5/ide-starter artifacts request,
 # so the Jupiter API/engine always matches what JetBrains compiled the Starter framework against.
