@@ -59,8 +59,17 @@ object CommittedGolden {
         if (committed.substring(from, to) == actual) return
 
         val replaced = committed.replaceRange(from, to, actual)
+        val message = buildString {
+            append("$path differs from row ${start + 1}.")
+            firstMovedRow(committed, replaced)?.let { row ->
+                append(" First moved row ${row.number}: committed=[${escaped(row.committed ?: "<absent>")}]")
+                append(" actual=[${escaped(row.actual ?: "<absent>")}].")
+            }
+            append(" Review each moved line, then regenerate with $regenerate; ")
+            append("this command rewrites the whole file, not only this test's rows.")
+        }
         val error = FileComparisonFailedError(
-            "$path differs from row ${start + 1}. Review each moved line, then regenerate with $regenerate",
+            message,
             committed,
             replaced,
             path,
@@ -87,6 +96,19 @@ object CommittedGolden {
 
     /** [row]'s key: its text up to its first tab. */
     fun key(row: String): String = row.substringBefore('\t')
+
+    private data class MovedRow(val number: Int, val committed: String?, val actual: String?)
+
+    /** The first positional row that differs; a final-newline-only change has no moved row. */
+    private fun firstMovedRow(committed: String, replaced: String): MovedRow? {
+        val expectedRows = rowsOf(committed)
+        val actualRows = rowsOf(replaced)
+        val index = expectedRows.indices.firstOrNull { index ->
+            index >= actualRows.size || expectedRows[index] != actualRows[index]
+        } ?: expectedRows.size.takeIf { actualRows.size > expectedRows.size } ?: return null
+
+        return MovedRow(index + 1, expectedRows.getOrNull(index), actualRows.getOrNull(index))
+    }
 
     /** The rows of the golden at [path], without their newlines, each at the 0-based row [assertRowsMatch] counts. */
     fun rows(path: String): List<String> = rowsOf(committed(path))
