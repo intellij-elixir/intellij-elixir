@@ -53,11 +53,13 @@ class MacroRoleSurfaceTest : UnitTestCase() {
     }
 
     fun testAnUnlistedMacroWithABlockDependsOnItsExpansion() {
-        assertEquals(MacroRole(Modelling.OPAQUE, Block.EXPANSION_DEPENDENT), MacroRole.of("describe", hasDoBlock = true))
+        assertNull(MacroRole.listed("describe"))
+        assertEquals(MacroRole(Modelling.OPAQUE, Block.EXPANSION_DEPENDENT), MacroRole.unlisted(hasDoBlock = true))
     }
 
     fun testAnUnlistedMacroWithoutABlockIsOpaque() {
-        assertEquals(MacroRole(Modelling.OPAQUE, Block.NOT_A_BLOCK), MacroRole.of("describe", hasDoBlock = false))
+        assertNull(MacroRole.listed("describe"))
+        assertEquals(MacroRole(Modelling.OPAQUE, Block.NOT_A_BLOCK), MacroRole.unlisted(hasDoBlock = false))
     }
 
     companion object {

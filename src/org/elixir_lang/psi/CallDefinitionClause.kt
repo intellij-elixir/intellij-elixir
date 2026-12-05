@@ -165,14 +165,16 @@ object CallDefinitionClause {
     }
 
     private fun macroRole(call: SyntacticCall): MacroRole {
-        val name = call.functionName()
+        val listed = call.functionName()
+            ?.takeIf { call.resolvedModuleName() in KERNEL_MODULES }
+            ?.let { name -> MacroRole.listed(name)?.takeIf { isKernels(call, name, it) } }
 
-        return if (name != null && call.resolvedModuleName() in KERNEL_MODULES) {
-            MacroRole.of(name, call.hasDoBlockOrKeyword())
-        } else {
-            MacroRole.unlisted(call.hasDoBlockOrKeyword())
-        }
+        return listed ?: MacroRole.unlisted(call.hasDoBlockOrKeyword())
     }
+
+    /** Whether [call], named [name] and listed as [role], is `Kernel`'s; a special form is taken as written. */
+    private fun isKernels(call: SyntacticCall, name: String, role: MacroRole): Boolean =
+        role.modelling == MacroRole.Modelling.SPECIAL_FORM || call.confirms(KERNEL, name)
 
     private val KERNEL_MODULES = setOf(KERNEL, KERNEL_SPECIAL_FORMS)
 

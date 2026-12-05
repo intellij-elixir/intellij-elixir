@@ -126,8 +126,6 @@ data class MacroRole(val modelling: Modelling, val block: Block, val value: Valu
         @RequiresReadLock
         fun value(call: Call): Value = CallDefinitionClause.macroRole(call).value
 
-        fun of(name: String, hasDoBlock: Boolean): MacroRole = listed(name) ?: unlisted(hasDoBlock)
-
         /** The role of a macro that is not one of `Kernel`'s or `Kernel.SpecialForms`'s. */
         fun unlisted(hasDoBlock: Boolean): MacroRole =
             MacroRole(Modelling.OPAQUE, if (hasDoBlock) Block.EXPANSION_DEPENDENT else Block.NOT_A_BLOCK)
