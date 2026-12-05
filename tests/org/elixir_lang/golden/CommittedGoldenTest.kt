@@ -130,6 +130,9 @@ class CommittedGoldenTest : UnitTestCase() {
         assertEquals("a\nB\nc\n", error.actualStringPresentation)
         assertEquals(golden.path, error.filePath)
         assertTrue(error.message, error.message!!.contains(REGENERATE))
+        assertTrue(error.message, error.message!!.contains("First moved row 2"))
+        assertTrue(error.message, error.message!!.contains("committed=[b] actual=[B]"))
+        assertTrue(error.message, error.message!!.contains("rewrites the whole file, not only this test's rows"))
     }
 
     fun testRowsWithoutTheFileFinalNewlineDiffer() {
@@ -139,6 +142,16 @@ class CommittedGoldenTest : UnitTestCase() {
 
         assertEquals("a\nb", error.expectedStringPresentation)
         assertEquals("a\nb\n", error.actualStringPresentation)
+        assertFalse(error.message, error.message!!.contains("First moved row"))
+    }
+
+    fun testRowsMismatchNamesAnAddedRowAndItsMissingCommittedText() {
+        golden.writeText("a\nb\n")
+
+        val error = rowsMismatch("b\nc\n")
+
+        assertTrue(error.message, error.message!!.contains("First moved row 3"))
+        assertTrue(error.message, error.message!!.contains("committed=[<absent>] actual=[c]"))
     }
 
     fun testRowsPastTheFileEndDiffer() {
