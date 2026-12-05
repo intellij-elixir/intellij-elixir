@@ -11,6 +11,7 @@ import com.intellij.refactoring.rename.impl.RenameOptions
 import com.intellij.refactoring.rename.impl.TextOptions
 import com.intellij.refactoring.rename.impl.buildQuery
 import org.elixir_lang.beam.Decompiler
+import org.elixir_lang.code_insight.GtduTarget
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.declaration.CandidateSource
@@ -100,6 +101,21 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
         val (cold, runs) = cold(use)
 
         assertEquals(rows("cold" to "absence MODULE", "runs" to ""), rows("cold" to cold, "runs" to runs))
+    }
+
+    /** Highlighting the quote's file holds the using module's expansion, so the first Go to Declaration needs no warm-up. */
+    fun testTheFirstGoToAtACallInAQuoteAfterItsFileIsHighlightedLandsOnTheUsingModulesDefinitionWithNoWarmUp() {
+        add("a.ex", USES_U)
+        add("u.ex", QUOTES_X)
+        myFixture.caret("lib/u.ex", "do: <caret>x(1)")
+        myFixture.doHighlighting()
+
+        val (landed, runs, started) = firstGoTo()
+
+        assertEquals(
+            rows("landed" to "a.ex:3", "runs" to "", "warm-up started" to "false"),
+            rows("landed" to landed, "runs" to runs, "warm-up started" to started),
+        )
     }
 
     /** A module in two source copies runs neither's expansion, and once warmed, each copy's definition is offered. */
@@ -412,8 +428,21 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
         }
 
     /** Go to Declaration's targets at the caret, each as `file:line`. */
-    private fun goTo(): List<String?>? =
-        myFixture.gotoDeclarationTargetsAtCaret()?.map { target -> target.destination?.let { "${it.containingFile.name}:${lineOf(it)}" } }
+    private fun goTo(): List<String?>? = myFixture.gotoDeclarationTargetsAtCaret()?.map(::landing)
+
+    /**
+     * [goTo]'s targets with each warm-up left to the background, `, `-separated, the runs the thread that resolved them
+     * made, `, `-separated, and whether it started a warm-up.
+     */
+    private fun firstGoTo(): Triple<String, String, String> {
+        val before = warmUp.pending
+        val (targets, runs) = withWarmUpsInTheBackground { myFixture.gotoDeclarationTargetsAtCaret(holder::runs) }
+
+        return Triple(targets?.map(::landing).orEmpty().joinToString(), runs.joinToString(), (warmUp.pending !== before).toString())
+    }
+
+    /** Where [target] lands, as `file:line`. */
+    private fun landing(target: GtduTarget): String? = target.destination?.let { "${it.containingFile.name}:${lineOf(it)}" }
 
     /** The line [beam]'s decompiled text writes `defmacro __using__` on, which moves with the Elixir that compiled it. */
     private fun usingLine(beam: VirtualFile): Int =

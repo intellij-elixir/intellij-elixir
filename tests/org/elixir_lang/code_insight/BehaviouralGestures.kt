@@ -233,14 +233,19 @@ private fun fromGtdProviders(project: Project, editor: Editor, offset: Int): Any
  * [gtduNavigationAtCaret]; a `GTDActionData.result()` is the `NavigationActionResult` directly (no GTD/SU
  * branch wrapper).
  */
-fun CodeInsightTestFixture.gotoDeclarationTargetsAtCaret(): List<GtduTarget>? {
+fun CodeInsightTestFixture.gotoDeclarationTargetsAtCaret(): List<GtduTarget>? = gotoDeclarationTargetsAtCaret { it() }
+
+/** [gotoDeclarationTargetsAtCaret], with [onTheResolvingThread] wrapped around the resolve on the pooled thread it runs on. */
+fun <T> CodeInsightTestFixture.gotoDeclarationTargetsAtCaret(onTheResolvingThread: (resolve: () -> List<GtduTarget>?) -> T): T {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
     val targetFile = file
     val offset = caretOffset
     val project = project
     val editor = editor
     return onPooledThread {
-        ReadAction.nonBlocking(Callable { resolveGotoDeclarationTargets(project, editor, targetFile, offset) }).executeSynchronously()
+        onTheResolvingThread {
+            ReadAction.nonBlocking(Callable { resolveGotoDeclarationTargets(project, editor, targetFile, offset) }).executeSynchronously()
+        }
     }
 }
 
