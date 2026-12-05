@@ -53,7 +53,10 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
 
     /** A macro is not "this function". */
     fun testAHiddenMacroIsNotCalledAFunction() {
-        val documentation = documentationOf(caller("Mac.<caret>hidden_mac()"), "defmodule Mac do\n  @doc false\n  defmacro hidden_mac(), do: 1\nend\n")
+        val documentation = documentationOf(
+            caller("Mac.<caret>hidden_mac()", required = "Mac"),
+            "defmodule Mac do\n  @doc false\n  defmacro hidden_mac(), do: 1\nend\n",
+        )
 
         assertTrue("Expected the line, got: $documentation", NOT_PUBLIC in documentation)
         assertFalse("Expected the line not to call a macro a function, got: $documentation", "This function" in documentation)
@@ -323,8 +326,9 @@ class HiddenFunctionQuickDocumentationTest : ExpanderSettingBeamLibraryTestCase(
         assertEquals("Expected the line exactly where hidden, got: $documentation", hidden, NOT_PUBLIC in documentation)
     }
 
-    /** A module whose `run`, with [parameters], is [call]. */
-    private fun caller(call: String, parameters: String = ""): String = "defmodule Caller do\n  def run$parameters, do: $call\nend\n"
+    /** A module whose `run`, with [parameters], is [call], after a `require` of [required] where it is given. */
+    private fun caller(call: String, parameters: String = "", required: String? = null): String =
+        "defmodule Caller do\n${required?.let { "  require $it\n" }.orEmpty()}  def run$parameters, do: $call\nend\n"
 
     /** Quick Documentation at the caret in [caller], with [definitions] in the project. */
     private fun documentationOf(caller: String, definitions: String? = null): String {

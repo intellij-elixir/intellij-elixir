@@ -76,7 +76,6 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.currentModularAt
-import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
@@ -122,7 +121,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is Use.OfCall -> answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> called(at, use) }
             is Use.Specified -> answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> specified(at, use) }
             is Use.Remote ->
-                answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> qualified(at, use.module, use.name, use.arity) }
+                answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> qualified(at, use.module, use.name, use.arity, use = null) }
             is Use.Link ->
                 answerAt(use, readAt, readsEnv = false, withoutInputs = { indexFound(use, readAt) }) { at -> linked(at, use) }
             is Use.Tag -> Answer(emptyList(), Uncertain.NO_EXPANSION)
@@ -363,7 +362,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val quoted = isQuoted(at, call)
 
         return if (call is Qualified) {
-            if (quoted) unionWhereQuoted(at, call, name, use.arity) else qualified(at, call.qualifier(), name, use.arity)
+            if (quoted) unionWhereQuoted(at, call, name, use.arity) else qualified(at, call.qualifier(), name, use.arity, use)
         } else {
             val isOwn = isOwn(at)
             val reached = buildList {
@@ -482,7 +481,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * returns: it then runs in, or under, the module that code is injected into, which may define its name itself.
      */
     private fun isQuoted(at: At, call: Call): Boolean =
-        if (call is Qualified) isOpenQuoted(at, call.qualifier()) else enclosingQuote(call) != null
+        if (call is Qualified) isOpenQuoted(at, call.qualifier()) else QuoteMacro.encloses(call)
 
     /**
      * Whether [qualifier] is code a `quote` returns that names a module the `quote` doesn't say. Elixir expands an alias
@@ -546,15 +545,35 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * The module [qualifier] names, else a [Uncertain.MODULE] gap, and its definitions of [name], as a remote call
      * reaches them, with the index's ([withIndexed]): past where the env is known, also in each module [qualifier] may
-     * name as written ([aliasNames]), as an `alias` written after that point is missing from the env.
+     * name as written ([aliasNames]), as an `alias` written after that point is missing from the env. Each definition
+     * the use [calls itself][Reach.calledByTheUse] is [unrequired][Reached.unrequired] where [use] doesn't
+     * [require][requires] the module.
      */
-    private fun qualified(at: At, qualifier: PsiElement, name: String?, arity: Int?): List<Reached> {
+    private fun qualified(at: At, qualifier: PsiElement, name: String?, arity: Int?, use: Use.OfCall?): List<Reached> {
         val (module, located) = located(at, qualifier) ?: return at.gap(Uncertain.MODULE)
         val found = inModule(at, module, name, arity, imports = false, emptySet(), located = located)
         val aliased = if (at.uncertain == null) null else aliasNames(qualifier)
+        val reached = withIndexed(at, module, found, name, arity, remote = true, located = located, aliased = aliased)
 
-        return withIndexed(at, module, found, name, arity, remote = true, located = located, aliased = aliased)
+        return if (use == null || requires(at, module, use)) {
+            reached
+        } else {
+            reached.map { if (it.reach.calledByTheUse) it.copy(unrequired = true) else it }
+        }
     }
+
+    /**
+     * Whether [use] at [at] may call [module]'s macros, by the rule the expansion applies to its kind; past where the
+     * env is known a `require` may be missing from it, and code a `quote` returns is decided where it is injected, so
+     * it may.
+     */
+    private fun requires(at: At, module: String, use: Use.OfCall): Boolean =
+        at.uncertain != null ||
+            when (use.kind) {
+                Use.OfCall.Kind.CALL -> callRequires(module, at.env, requiredMeta = false)
+                Use.OfCall.Kind.CAPTURE -> captureRequires(module, at.env)
+            } ||
+            QuoteMacro.encloses(use.entrance)
 
     /**
      * [found], [module]'s definitions of [name], and where the use names [every clause][everyClause] or none of them
@@ -1063,6 +1082,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      *   the arity reaching it, which a use with no name needs as well
      * @property remote whether a remote call reaches it, which a private definition refuses
      * @property arities the arities of [defined] that the `import` crossed brings in, `null` where none was crossed
+     * @property unrequired whether a remote call reaches it from where its module isn't required, which a macro refuses
      */
     private data class Reached(
         val defined: Defined,
@@ -1076,6 +1096,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val imported: Boolean,
         val remote: Boolean,
         val arities: Set<Int>? = null,
+        val unrequired: Boolean = false,
     ) {
         /** A copy with its definition marked [uncertain] unless it already is. */
         fun marked(uncertain: Uncertain): Reached = copy(defined = defined.marked(uncertain))
@@ -1814,7 +1835,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * It is reached remotely where the use is remote or the step to it is, as to what a delegation calls.
      */
     private fun named(reached: Reached, name: String, arity: Int?): Applicability? =
-        Applicability.of(reached.defined.declaration, reached.searched ?: name, reached.named, arity, reached.heads, reached.remote)
+        Applicability.of(
+            reached.defined.declaration,
+            reached.searched ?: name,
+            reached.named,
+            arity,
+            reached.heads,
+            reached.remote,
+            reached.unrequired,
+        )
 
     /**
      * [element]'s `def*` where it is a call of [name] at [arity], a macro where [macro] is: not the macro clause that

@@ -1,6 +1,7 @@
 package org.elixir_lang.declaration
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -55,31 +56,53 @@ class ApplicabilityTest {
 
     @Test
     fun aRemoteUseOfAPrivateDeclarationIsPrivate() {
-        assertEquals(Applicability.PRIVATE, remotely(declaration("f", ArityKnowledge.Exact(1), Definer.DEFP)))
+        assertEquals(Applicability.PRIVATE, used(Definer.DEFP))
     }
 
     @Test
     fun aRemoteUseOfAPublicDeclarationIsValid() {
-        assertEquals(Applicability.VALID, remotely(declaration("f", ArityKnowledge.Exact(1))))
+        assertEquals(Applicability.VALID, used())
     }
 
     /** An undecided visibility may be public, so a remote use may reach it. */
     @Test
     fun aRemoteUseOfAnUndecidedDeclarationIsValid() {
-        assertEquals(Applicability.VALID, remotely(declaration("f", ArityKnowledge.Exact(1), capabilities = UNDECIDED_FUNCTION)))
+        assertEquals(Applicability.VALID, used(capabilities = UNDECIDED_FUNCTION))
     }
 
     @Test
     fun aRemoteUseOfAPrivateDeclarationAtAWrongArityStaysWrongArity() {
-        assertEquals(Applicability.WRONG_ARITY, remotely(declaration("f", ArityKnowledge.Exact(1), Definer.DEFP), arity = 2))
+        assertEquals(Applicability.WRONG_ARITY, used(Definer.DEFP, arity = 2))
     }
 
     @Test
     fun aLocalUseOfAPrivateDeclarationIsValid() {
-        assertEquals(
-            Applicability.VALID,
-            Applicability.of(declaration("f", ArityKnowledge.Exact(1), Definer.DEFP), "f", true, 1, emptyList(), remote = false),
-        )
+        assertEquals(Applicability.VALID, used(Definer.DEFP, remote = false))
+    }
+
+    @Test
+    fun anUnrequiredUseOfAMacroIsUnrequired() {
+        assertEquals(Applicability.UNREQUIRED, used(Definer.DEFMACRO, unrequired = true))
+    }
+
+    @Test
+    fun anUnrequiredUseOfAFunctionIsValid() {
+        assertEquals(Applicability.VALID, used(unrequired = true))
+    }
+
+    @Test
+    fun anUnrequiredUseOfAPrivateMacroIsPrivate() {
+        assertEquals(Applicability.PRIVATE, used(Definer.DEFMACROP, unrequired = true))
+    }
+
+    @Test
+    fun anUnrequiredUseOfAMacroAtAWrongArityStaysWrongArity() {
+        assertEquals(Applicability.WRONG_ARITY, used(Definer.DEFMACRO, arity = 2, unrequired = true))
+    }
+
+    @Test
+    fun anUnrequiredMacroIsNotAdmitted() {
+        assertFalse(Applicability.UNREQUIRED.admitted)
     }
 
     @Test
@@ -95,6 +118,16 @@ class ApplicabilityTest {
         assertEquals(expected, expected.keys.associateWith(Applicability::remotelyCallable))
     }
 
-    private fun remotely(declaration: Declaration, arity: Int = 1): Applicability? =
-        Applicability.of(declaration, declaration.name, true, arity, emptyList(), remote = true)
+    /** A use of `f/1`, declared by [definer] with [capabilities], at [arity] arguments. */
+    private fun used(
+        definer: Definer = Definer.DEF,
+        capabilities: Capabilities = definer.capabilities,
+        arity: Int = 1,
+        remote: Boolean = true,
+        unrequired: Boolean = false,
+    ): Applicability? {
+        val declaration = declaration("f", ArityKnowledge.Exact(1), capabilities = capabilities)
+
+        return Applicability.of(declaration, "f", true, arity, emptyList(), remote, unrequired)
+    }
 }
