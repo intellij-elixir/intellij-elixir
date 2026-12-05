@@ -3,6 +3,7 @@ package org.elixir_lang.facet.configurable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.project.Project
+import org.elixir_lang.help.HelpTopic
 import javax.swing.JComponent
 
 interface TopLevelElixirConfigurableFactory {
@@ -22,6 +23,7 @@ class SmallIdeTopLevelElixirConfigurableFactory : TopLevelElixirConfigurableFact
 class RichPlatformTopLevelElixirConfigurableFactory : TopLevelElixirConfigurableFactory {
     override fun create(project: Project): Configurable = object : Configurable {
         override fun getDisplayName(): String = "Elixir"
+        override fun getHelpTopic(): String = HelpTopic.README.id
         override fun createComponent(): JComponent? = null
         override fun isModified(): Boolean = false
         override fun apply() {}

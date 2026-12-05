@@ -12,7 +12,16 @@ private fun readme(section: String? = null): String =
 
 /** The plugin's only table from help topic to URL: a feature names a topic, never a URL. */
 enum class HelpTopic(val url: String) {
-    README(readme());
+    README(readme()),
+    SMALL_IDES(readme("small-ides")),
+    ELIXIR_SDKS(readme("elixir-sdks")),
+    INTERNAL_ERLANG_SDK(readme("internal-erlang-sdk")),
+    EXPERIMENTAL_FEATURES(readme("experimental-features")),
+    TOOL_MANAGERS(readme("configure-from-a-tool-manager-mise")),
+    CREDO(readme("credo")),
+    DIALYZER(readme("dialyzer")),
+    ELIXIR_COMPILER(readme("buildingcompiling")),
+    FORMATTING(readme("formatting"));
 
     /** The platform hands a plugin's `WebHelpProvider` only the ids that start with the plugin's id. */
     val id: String = "${Plugin.ID.idString}.${name.lowercase()}"

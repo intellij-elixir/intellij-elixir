@@ -1357,6 +1357,11 @@ tasks.named<Test>("test") {
     inputs.property("elixirVersion", expectedElixirVersion)
     inputs.property("otpVersion", expectedOtpVersion)
 
+    // `HelpTopicTest` reads the README's headings.
+    inputs.file("README.md")
+        .withPropertyName("readme")
+        .withPathSensitivity(PathSensitivity.NONE)
+
     // The test JVM has to dial the same node the daemon registered, and register its own node under a
     // name no other checkout is using either - two test JVMs collide exactly as two daemons do.
     // Declared as inputs so a rename invalidates the task rather than reporting the old run's results.

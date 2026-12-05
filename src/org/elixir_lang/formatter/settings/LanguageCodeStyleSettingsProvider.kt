@@ -10,6 +10,7 @@ import com.intellij.psi.codeStyle.LanguageCodeStyleSettingsProvider
 import com.intellij.psi.codeStyle.CodeStyleSettingsCustomizable.*
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.code_style.CodeStyleSettings
+import org.elixir_lang.help.HelpTopic
 
 class LanguageCodeStyleSettingsProvider : LanguageCodeStyleSettingsProvider() {
     override fun createCustomSettings(settings: com.intellij.psi.codeStyle.CodeStyleSettings): CustomCodeStyleSettings =
@@ -21,6 +22,8 @@ class LanguageCodeStyleSettingsProvider : LanguageCodeStyleSettingsProvider() {
     ): CodeStyleConfigurable = object : CodeStyleAbstractConfigurable(baseSettings, modelSettings, "Elixir") {
         override fun createPanel(settings: com.intellij.psi.codeStyle.CodeStyleSettings): CodeStyleAbstractPanel =
             ElixirCodeStyleMainPanel(currentSettings, settings)
+
+        override fun getHelpTopic(): String = HelpTopic.FORMATTING.id
     }
 
     override fun customizeSettings(consumer: CodeStyleSettingsCustomizable, settingsType: SettingsType) {
