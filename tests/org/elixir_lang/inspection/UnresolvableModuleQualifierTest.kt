@@ -75,6 +75,12 @@ class UnresolvableModuleQualifierTest : ExpanderSettingTestCase() {
         myFixture.checkHighlighting()
     }
 
+    /** `(__MODULE__).Sub` in a `quote` names `Sub` in the module the `quote` is injected into, as `__MODULE__.Sub` does. */
+    fun testParenthesizedModuleAliasQualifierInAQuoteNotFlagged() {
+        myFixture.configureByFiles("parenthesized_module_alias_qualifier_in_quote.ex")
+        myFixture.checkHighlighting()
+    }
+
     /** A module a `quote` writes is nested in the module the `quote` is injected into, here `U.Inner`. */
     fun testModuleAliasQualifierInAModuleAQuoteWritesNotFlagged() {
         myFixture.configureByFiles("module_alias_qualifier_in_quoted_module.ex")

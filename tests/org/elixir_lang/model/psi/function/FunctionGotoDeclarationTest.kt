@@ -153,6 +153,16 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
                 "      def run, do: <caret>f()\n    end\n  end\nend\n"
         )
 
+    /** `__MODULE__` in a module a `quote` defines by its full name is that module, so the macro's own `helper/0` is no target. */
+    fun testGoToDeclarationFromAModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
+        assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule()
+
+    fun testWithTheExpanderOnGoToDeclarationFromAModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
+        withTheExpanderOn(::assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule)
+
+    private fun assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
+        assertLandsOn("def helper, do: 1", MODULE_QUALIFIED_CALL_IN_A_MODULE_A_QUOTE_DEFINES)
+
     /** The head's parameters are still parameters, so a use of one in the body lands on it. */
     fun testGoToDeclarationFromAParameterInAOneLineBodyLandsOnTheParameter() =
         assertLandsOn("name(x", "defmodule M do\n  def name(x), do: <caret>x\nend\n", "name(".length)
@@ -361,3 +371,8 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
         )
     }
 }
+
+private const val MODULE_QUALIFIED_CALL_IN_A_MODULE_A_QUOTE_DEFINES =
+    "defmodule L do\n  def helper, do: 0\n\n  defmacro m do\n    quote do\n      defmodule Elixir.Generated do\n" +
+        "        def helper, do: 1\n        def run, do: __MODULE__.hel<caret>per()\n      end\n    end\n  end\nend\n\n" +
+        "defmodule U do\n  require L\n  L.m()\nend\n"
