@@ -13,10 +13,22 @@ class DocumentationMarkdownFoldingTest : PlatformTestCase() {
         "## Three", "", "text three"
     )
 
+    // lib/iex/lib/iex.ex:6
+    private val proseThenSections = listOf("Elixir's interactive shell.", "", "## One", "", "One.", "", "## Two", "", "Two.")
+
     fun testSectionHeadersFoldAsMarkdown() =
         assertFoldsAsMarkdown(sectionLines, CLOSINGS) { expected ->
             assertEquals("one fold for each of the four headers", 4, expected.count { it.contains("## ") })
         }
+
+    fun testASectionEndsBeforeTheBlankLinesAheadOfTheNextHeader() =
+        assertFoldsAsMarkdown(proseThenSections, CLOSING_INDENTS, ::assertOneSection)
+
+    fun testASectionInALineHostEndsBeforeTheBlankLinesAheadOfTheNextHeader() {
+        myFixture.configureByText("folded_line.ex", stringDocumentationSource(proseThenSections.joinToString("\n")))
+
+        assertOneSection(folds(proseThenSections, firstLine = 1, indent = 0))
+    }
 
     fun testAListThatStartsTheDocumentationFoldsAsInMarkdown() =
         assertFoldsAsMarkdown(listOf("* item one", "* item two"))
@@ -36,6 +48,9 @@ class DocumentationMarkdownFoldingTest : PlatformTestCase() {
     // The line after a code line starts a run of its own
     fun testAParagraphThatFollowsACodeLineFoldsAsInMarkdown() =
         assertFoldsAsMarkdown(listOf("Code:", "", "    x = 1", "Some text", "more."))
+
+    private fun assertOneSection(folds: List<String>) =
+        assertEquals("line 2 column 0 <h2: ## One> <## One\n\nOne.>", folds.single { "<h2: ## One>" in it })
 
     // At 1 the indent is as long as the space inside a placeholder's name, such as `unordered list`
     private fun assertFoldsAsMarkdown(lines: List<String>) =
@@ -83,7 +98,7 @@ class DocumentationMarkdownFoldingTest : PlatformTestCase() {
                 // Later lines keep their indent: the injected file holds the host's text
                 fun unindented(text: String) = text.replace("\n" + " ".repeat(indent), "\n")
 
-                val text = unindented(document.getText(TextRange(it.startOffset, it.endOffset))).trimEnd()
+                val text = unindented(document.getText(TextRange(it.startOffset, it.endOffset)))
 
                 val line = document.getLineNumber(it.startOffset)
                 val column = it.startOffset - document.getLineStartOffset(line) - indent
