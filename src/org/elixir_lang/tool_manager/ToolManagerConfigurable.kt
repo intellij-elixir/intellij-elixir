@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.elixir_lang.help.HelpTopic
 import org.elixir_lang.sdk.choice.environmentText
 import org.elixir_lang.sdk.choice.modalityOf
 import org.elixir_lang.util.ElixirCoroutineService
@@ -41,6 +42,8 @@ internal class ToolManagerConfigurable(private val project: Project) : Configura
     private var scope: CoroutineScope? = null
 
     override fun getDisplayName(): String = "Tool Managers"
+
+    override fun getHelpTopic(): String = HelpTopic.TOOL_MANAGERS.id
 
     override fun createComponent(): JComponent {
         val touch = ItemListener { touched = true }

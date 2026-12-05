@@ -6,6 +6,7 @@ import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.ui.DialogPanel
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.panel
+import org.elixir_lang.help.HelpTopic
 import javax.swing.JComponent
 
 private val LOG = logger<ElixirExperimentalSettingsConfigurable>()
@@ -17,12 +18,14 @@ internal class ElixirExperimentalSettingsConfigurable : Configurable, Configurab
 
     override fun getDisplayName(): String = "Experimental Settings"
 
+    override fun getHelpTopic(): String = HelpTopic.EXPERIMENTAL_FEATURES.id
+
     override fun createComponent(): JComponent {
         settingsPanel = panel {
             group("HEEx Injection in ~H Sigils Code Blocks") {
                 row {
                     checkBox("Enable ~H Sigil HEEx language injection")
-                        .comment("Provides HEEx (HTML + Elixir) syntax highlighting and code completion within <a href='https://hexdocs.pm/phoenix_live_view/1.0.3/Phoenix.Component.html#sigil_H/2'>~H Sigils code blocks</a>, when working with Phoenix Live View HEEx templates, otherwise you'll see this as a string.<br/><br/><a href='https://github.com/intellij-elixir/intellij-elixir#h-sigil-heex-language-injection-support'>Documentation for ~H Sigil HEEx Language Injection Support.</a>")
+                        .comment("Provides HEEx (HTML + Elixir) syntax highlighting and code completion within <a href='${HelpTopic.SIGIL_H.url}'>~H Sigils code blocks</a>, when working with Phoenix Live View HEEx templates, otherwise you'll see this as a string.<br/><br/><a href='${HelpTopic.HEEX_INJECTION.url}'>Documentation for ~H Sigil HEEx Language Injection Support.</a>")
                         .bindSelected(
                             getter = { settings.state.enableHtmlInjection },
                             setter = { settings.state.enableHtmlInjection = it }
