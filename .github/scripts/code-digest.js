@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const NON_CODE = [
   /^CHANGELOG\.md$/,
   /^changelog\.d\//,
-  /^[^/]*\.md$/,
+  /^(?!README\.md$)[^/]*\.md$/, // `HelpTopicTest` reads README.md
   /^docs\//,
   /^screenshots\//,
   /^\.github\/ISSUE_TEMPLATE\//,
