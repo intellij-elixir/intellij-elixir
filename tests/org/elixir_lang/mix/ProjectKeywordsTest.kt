@@ -725,6 +725,29 @@ class ProjectKeywordsTest : PlatformTestCase() {
     fun testAForIsUnknown() =
         assertEquals(ProjectKeywords.Reading.Unknown, appReturning("for _ <- [1], do: [app: :a]"))
 
+    fun testAppsPathWritten() =
+        assertEquals(ProjectKeywords.Reading.Written("components"), ProjectKeywords.appsPath(keywordsProject("[apps_path: \"components\"]")))
+
+    fun testAppsPathAbsent() =
+        assertEquals(ProjectKeywords.Reading.Absent, ProjectKeywords.appsPath(keywordsProject("[app: :my_app]")))
+
+    fun testAppsPathComputedIsUnknown() =
+        assertEquals(ProjectKeywords.Reading.Unknown, ProjectKeywords.appsPath(keywordsProject("[apps_path: Path.join(\"a\", \"b\")]")))
+
+    fun testAppsList() =
+        assertEquals(
+            ProjectKeywords.Reading.Written(listOf("alpha", "beta")),
+            ProjectKeywords.apps(keywordsProject("[apps_path: \"apps\", apps: [:alpha, :beta]]")),
+        )
+
+    /** Mix reads `apps: nil` as no `apps:`, listing every folder. */
+    fun testAppsNilIsAbsent() =
+        assertEquals(ProjectKeywords.Reading.Absent, ProjectKeywords.apps(keywordsProject("[apps_path: \"apps\", apps: nil]")))
+
+    /** `Mix.Project` raises on an `apps:` element that isn't an atom, so the umbrella's apps aren't known. */
+    fun testAppsListWithANonAtomIsUnknown() =
+        assertEquals(ProjectKeywords.Reading.Unknown, ProjectKeywords.apps(keywordsProject("[apps_path: \"apps\", apps: [:alpha, \"beta\"]]")))
+
     private fun ambiguousApps(vararg apps: String): ProjectKeywords.Reading<String> =
         ProjectKeywords.Reading.Ambiguous(apps.map { ProjectKeywords.Reading.Written(it) })
 

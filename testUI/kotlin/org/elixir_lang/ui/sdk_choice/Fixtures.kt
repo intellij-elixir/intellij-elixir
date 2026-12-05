@@ -76,13 +76,13 @@ internal fun projectSdkXml(sdk: String, type: String): String = """
     </project>
 """.trimIndent()
 
-/** A `mix.exs` of one app, [app]. */
-internal fun mixExs(app: String): String = """
+/** A `mix.exs` of one app, [app], whose `project/0` returns [project]. */
+internal fun mixExs(app: String, project: String = "[app: :$app, version: \"0.1.0\"]"): String = """
     defmodule ${app.replaceFirstChar(Char::uppercase)}.MixProject do
       use Mix.Project
 
       def project do
-        [app: :$app, version: "0.1.0"]
+        $project
       end
     end
 """.trimIndent()
@@ -148,18 +148,25 @@ internal class StagedModule(val name: String, val dir: String, val iml: String =
 
 /**
  * The project [name] under the private home, with its own `.idea` listing [modules], each with a `mix.exs` and a source
- * file in its folder, and the project SDK [projectSdk], a name and an SDK type, or none; its folder.
+ * file in its folder, the project SDK [projectSdk], a name and an SDK type, or none, and [files], by path from its
+ * folder, over those; its folder.
  */
-internal fun stageModules(name: String, modules: List<StagedModule>, projectSdk: Pair<String, String>? = null): Path {
-    val files = buildMap {
+internal fun stageModules(
+    name: String,
+    modules: List<StagedModule>,
+    projectSdk: Pair<String, String>? = null,
+    files: Map<String, String> = emptyMap(),
+): Path {
+    val staged = buildMap {
         put(".idea/modules.xml", modulesXml(modules.map(StagedModule::imlPath)))
         projectSdk?.let { (sdk, type) -> put(".idea/misc.xml", projectSdkXml(sdk, type)) }
         for (module in modules) {
             put(module.imlPath, module.iml)
             putAll(mixAppFiles(module.name, module.folder))
         }
+        putAll(files)
     }
-    return stageSources(name, files)
+    return stageSources(name, staged)
 }
 
 /** An Erlang SDK and an Elixir SDK paired with it, added from the welcome screen; their names. */

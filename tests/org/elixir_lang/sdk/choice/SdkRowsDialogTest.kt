@@ -31,6 +31,7 @@ import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.mix.project.found.stageUmbrella
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.elixir.ProjectStructureSdkPage
@@ -1657,6 +1658,133 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertEquals(listOf(module, alpha), rows.moduleRows.map { it.module })
         assertSame(rows.projectRow!!.combo, rows.preferredFocusedComponent)
     }
+
+    /** [hub], an umbrella, and its [apps], each made by [app], by default inheriting the project SDK. */
+    private fun umbrella(
+        hub: Module = inheriting("hub"),
+        apps: List<String> = listOf("alpha", "beta"),
+        app: (String) -> Module = ::inheriting,
+    ): List<Module> = listOf(hub) + apps.map(app).also { stageUmbrella(tempDir.createVirtualDir(), hub, it) }
+
+    fun testOneAppUmbrellaRowSaysUses() {
+        umbrella(apps = listOf("alpha"))
+
+        rows().rowsPanel.waitForLine("umbrella: alpha uses hub's SDK")
+    }
+
+    /** Only the Project SDK row reaches an app that isn't an `ELIXIR_MODULE`, so it keeps its own row. */
+    fun testFacetOnlyAppKeepsItsRow() {
+        val own = working("Rows own")
+        val hub = owning("hub", own)
+        umbrella(hub) { name ->
+            if (name == "alpha") SdkFixtures.inheritingFacetModule(createModule(name)) else owning(name, own)
+        }
+
+        val rows = rows()
+
+        assertEquals(setOf("hub", "alpha"), rows.moduleRows.map { it.module!!.name }.toSet())
+        assertFalse(rows.row(hub).changed)
+        rows.rowsPanel.waitForLine("umbrella: beta uses hub's SDK")
+    }
+
+    /** A root whose own entry is a JDK reads the project SDK, as its inheriting apps do, so the row isn't split. */
+    fun testJdkRootIsNotSplit() {
+        projectSdk(working("Rows Elixir"))
+        val (hub) = umbrella(owning("hub", SdkFixtures.jdk("JDK 21", testRootDisposable)))
+
+        val rows = rows()
+
+        assertFalse(rows.row(hub).changed)
+        rows.rowsPanel.waitForLine("umbrella: alpha, beta use hub's SDK")
+        assertNull(rows.row(hub).appsLines.find { "OK gives" in it })
+    }
+
+    fun testUmbrellaHasOneRow() {
+        val (hub) = umbrella()
+
+        val rows = rows()
+
+        assertEquals(listOf(hub), rows.moduleRows.map { it.module })
+        rows.rowsPanel.waitForLine("umbrella: alpha, beta use hub's SDK")
+    }
+
+    fun testUmbrellaOkWritesEveryApp() {
+        val pick = working("Rows pick")
+        val (hub, alpha, beta) = umbrella()
+
+        val answer = ask { row(hub).pick("Rows pick") }
+
+        assertEquals(mapOf(hub to RowPick.Own(pick)), answer!!.rows)
+        assertEquals(mapOf(hub to listOf(alpha, beta)), answer.apps)
+        for (module in listOf(hub, alpha, beta)) {
+            assertFalse(module.name, ModuleRootManager.getInstance(module).isSdkInherited)
+            assertSame(module.name, pick, ModuleRootManager.getInstance(module).sdk)
+        }
+    }
+
+    fun testAppBannerFocusesUmbrellaRow() {
+        val gamma = inheriting("gamma")
+        val (hub, alpha, _) = umbrella()
+
+        val rows = rows(focus = alpha)
+
+        assertEquals(listOf(hub, gamma), rows.moduleRows.map { it.module })
+        assertSame(rows.row(hub).combo, rows.preferredFocusedComponent)
+    }
+
+    fun testSplitUmbrellaRowIsChanged() {
+        projectSdk(working("Rows Elixir"))
+        val own = working("Elixir 1.19.5", "1.19.5")
+        val (hub, alpha, beta) = umbrella()
+        ModuleRootModificationUtil.setModuleSdk(alpha, own)
+
+        val answer = ask {
+            assertTrue(row(hub).changed)
+            rowsPanel.waitForLine("alpha uses Elixir 1.19.5; OK gives it hub's")
+        }
+
+        assertEquals(mapOf(hub to RowPick.Inherit), answer!!.rows)
+        assertEquals(mapOf(hub to listOf(alpha, beta)), answer.apps)
+        assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
+    /** A split umbrella's root row holding its folder's pins is made whole at OK, which makes their SDK for every app. */
+    fun testSplitUmbrellaTakesItsRootsPins() {
+        projectSdk(working("Rows Elixir"))
+        val own = working("Rows own")
+        val (hub, alpha, beta) = umbrella()
+        ModuleRootModificationUtil.setModuleSdk(alpha, own)
+        val offer = toolManager.pinsTheOffer()
+
+        val answer = ask {
+            waitForEntry(row(hub))
+            assertNull(doValidateAll().find { it.component === row(hub).combo })
+        }
+
+        val made = elixirSdksAt(offer.elixir!!.installPath).single()
+        assertEquals(RowPick.Own(made), answer!!.rows[hub])
+        for (module in listOf(hub, alpha, beta)) assertSame(module.name, made, ModuleRootManager.getInstance(module).sdk)
+    }
+
+    /** A root naming an SDK the table lost gives its apps none, so OK refuses rather than copy that name over theirs. */
+    fun testGoneRootRefusesOkForItsSplitApps() {
+        projectSdk(working("Rows Elixir"))
+        val gone = working("Rows gone")
+        val own = working("Rows own")
+        val (hub, alpha, beta) = umbrella(owning("hub", gone))
+        ModuleRootModificationUtil.setModuleSdk(alpha, own)
+        removeFromTable(gone)
+        val rows = rows()
+
+        rows.clickOk()
+
+        val refusal = rows.doValidateAll().singleOrNull { it.component === rows.row(hub).combo }
+        assertEquals("No Elixir SDK to give alpha, beta.", refusal?.message)
+        assertFalse(refusal!!.okEnabled)
+        assertNull(rows.answer)
+        assertSame(own, ModuleRootManager.getInstance(alpha).sdk)
+        assertTrue(ModuleRootManager.getInstance(beta).isSdkInherited)
+    }
 }
 
 /** A small IDE: a row per Elixir module, each writing its facet, and no Project SDK row. */
@@ -1723,6 +1851,22 @@ class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
 
         assertEquals(Facet.sdks().single().name, FacetModelFixtures.storedName(module))
         assertFalse("no Erlang dialog", "erlang" in asked.events)
+    }
+
+    /** A root whose facet names no SDK gives its app none, so OK refuses rather than clear the app's. */
+    fun testRootWithNoSdkRefusesOkForItsSplitApp() {
+        rowsPick()
+        val alpha = createModule("alpha").also { FacetModelFixtures.assign(it, Facet.sdkNamed("Rows pick")!!) }
+        stageUmbrella(tempDir.createVirtualDir(), module, listOf(alpha))
+        val rows = rowsDialog(project, testRootDisposable, listOf(module, alpha), null)
+
+        rows.clickOk()
+
+        val refusal = rows.doValidateAll().singleOrNull { it.component === rows.row(module).combo }
+        assertEquals("No Elixir SDK to give alpha.", refusal?.message)
+        assertFalse(refusal!!.okEnabled)
+        assertNull(rows.answer)
+        assertEquals("Rows pick", FacetModelFixtures.storedName(alpha))
     }
 
     /** "Rows pick", an Elixir SDK paired with an installed Erlang SDK. */

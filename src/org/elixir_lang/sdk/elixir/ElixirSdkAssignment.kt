@@ -10,6 +10,7 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.ui.EditorNotifications
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.Type as ElixirFacetType
@@ -36,12 +37,7 @@ object ElixirSdkAssignment {
     @RequiresWriteLock
     fun assign(module: Module, sdk: Sdk) {
         when (target(module)) {
-            Target.FACET -> {
-                val facetManager = FacetManager.getInstance(module)
-                val facet = facetManager.getFacetByType(Facet.ID)
-                    ?: facetManager.addFacet(FacetType.findInstance(ElixirFacetType::class.java), "Elixir facet", null)
-                facet.sdk = sdk
-            }
+            Target.FACET -> facet(module).sdk = sdk
             Target.MODULE_SDK -> ModuleRootModificationUtil.setModuleSdk(module, tableSdk(sdk))
             Target.PROJECT_SDK -> {
                 assignProjectSdk(module.project, sdk)
@@ -76,6 +72,62 @@ object ElixirSdkAssignment {
         projectRootManager.projectSdk?.takeIf { it.sdkType !== Type.instance }?.let { keepForInheritors(project, it) }
         projectRootManager.projectSdk = tableSdk(sdk)
         EditorNotifications.getInstance(project).updateAllNotifications()
+    }
+
+    /** A module's Elixir SDK entry as [ElixirSdkLookup.resolve] reads it. */
+    sealed interface Entry {
+        /** On IntelliJ IDEA, it names no Elixir SDK of its own, so reads the project SDK. */
+        data object Inherited : Entry
+
+        /** It names an Elixir SDK of its own, which the table may or may not have. */
+        data class Named(val name: String) : Entry
+
+        /** On a small IDE, its facet names no SDK. */
+        data object None : Entry
+    }
+
+    /** [module]'s [Entry]: the Elixir SDK it names for itself ([ElixirSdkLookup.ownSdk]), else what it reads without one. */
+    @RequiresReadLock
+    fun entry(module: Module): Entry =
+        ElixirSdkLookup.ownSdk(module)?.let { Entry.Named(it.name) } ?: if (isSmallIde) Entry.None else Entry.Inherited
+
+    /**
+     * Whether the umbrella app [app] can be given its root's [Entry] by [copyRoot]: not when its [target] is the project
+     * SDK, which only the Project SDK row's pick reaches.
+     */
+    fun takesRootEntry(app: Module): Boolean = target(app) != Target.PROJECT_SDK
+
+    /** The [Entry] of [app], an umbrella app that [takesRootEntry], where it differs from its root [root]'s. */
+    @RequiresReadLock
+    fun splitFrom(app: Module, root: Module): Entry? = entry(app).takeIf { it != entry(root) }
+
+    /**
+     * Gives the umbrella app [app], which [takesRootEntry], [entry], its root's [Entry], as the root holds it: an SDK by
+     * name, whether or not the table has it, else none of its own.
+     */
+    @RequiresWriteLock
+    fun copyRoot(app: Module, entry: Entry) {
+        val name = (entry as? Entry.Named)?.name
+        when (target(app)) {
+            Target.FACET -> {
+                val facet = facet(app)
+                facet.configuration.sdkName = name
+                FacetManager.getInstance(app).facetConfigurationChanged(facet)
+            }
+            Target.MODULE_SDK -> ModuleRootModificationUtil.updateModel(app) { model ->
+                if (name != null) model.setInvalidSdk(name, Type.instance.name) else model.inheritSdk()
+            }
+            Target.PROJECT_SDK -> error("Only the project SDK reaches '${app.name}', which takes no umbrella root's entry")
+        }
+        EditorNotifications.getInstance(app.project).updateAllNotifications()
+    }
+
+    /** [module]'s Elixir facet, added as "Elixir facet" when absent. */
+    @RequiresWriteLock
+    private fun facet(module: Module): Facet {
+        val facetManager = FacetManager.getInstance(module)
+        return facetManager.getFacetByType(Facet.ID)
+            ?: facetManager.addFacet(FacetType.findInstance(ElixirFacetType::class.java), "Elixir facet", null)
     }
 
     @RequiresWriteLock

@@ -16,6 +16,7 @@ import org.elixir_lang.psi.CallDefinitionClause.capabilities
 import org.elixir_lang.psi.CallDefinitionClause.modularChildCalls
 import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
 import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.ElixirAtomKeyword
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.ElixirLine
 import org.elixir_lang.psi.ElixirList
@@ -23,6 +24,7 @@ import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.completeKeywordEntries
+import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /** What a `mix.exs` file's `project/0` returns, read from its source. */
@@ -44,6 +46,31 @@ object ProjectKeywords {
     fun configPath(mixExs: ElixirFile): Reading<String> =
         keyword(mixExs, "config_path", Reading.Written(DEFAULT_CONFIG_PATH)) { value ->
             stringText(value)?.let { Reading.Written(it) }
+        }
+
+    /**
+     * The umbrella's `apps_path:`, relative to its folder: [Reading.Absent] where the project is no umbrella;
+     * [Reading.Unknown] where it is no literal string or charlist, as `apps_path: false`, which names no folder.
+     */
+    @RequiresReadLock
+    fun appsPath(mixExs: ElixirFile): Reading<String> =
+        keyword(mixExs, "apps_path", Reading.Absent) { value -> literalText(value)?.let { Reading.Written(it) } }
+
+    /**
+     * The names of the umbrella's `apps:`, which limit its apps to those folders: [Reading.Absent] where it gives none
+     * or `nil`, Mix's default; [Reading.Unknown] where it is no literal list of atoms, on which Mix raises.
+     */
+    @RequiresReadLock
+    fun apps(mixExs: ElixirFile): Reading<List<String>> =
+        keyword(mixExs, "apps", Reading.Absent) { value ->
+            if (value is ElixirAtomKeyword && AtomName.of(value) == "nil") {
+                Reading.Absent
+            } else {
+                (value as? ElixirList)
+                    ?.elements()
+                    ?.map { element -> (element as? ElixirAtom)?.let(AtomName::of) ?: return@keyword null }
+                    ?.let { Reading.Written(it) }
+            }
         }
 
     /**

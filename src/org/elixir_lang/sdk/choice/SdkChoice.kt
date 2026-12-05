@@ -67,8 +67,9 @@ internal fun writePick(project: Project, modules: List<Module>, sdk: Sdk, optIns
     writeAnswer(project, SdkRowsAnswer(null, modules.associateWith { RowPick.Own(sdk) }, optIns))
 
 /**
- * Writes [answer] through [ElixirSdkAssignment] in one write action, the project SDK first, then each module's pick;
- * then its tool manager opt-ins, if any, through [ToolManagerSettings.adopt].
+ * Writes [answer] through [ElixirSdkAssignment] in one write action, the project SDK first, then each module's pick,
+ * then each umbrella root's entry to each of its apps split from it; then its tool manager opt-ins, if any, through
+ * [ToolManagerSettings.adopt].
  */
 @RequiresEdt
 internal fun writeAnswer(project: Project, answer: SdkRowsAnswer) {
@@ -79,6 +80,10 @@ internal fun writeAnswer(project: Project, answer: SdkRowsAnswer) {
                 is RowPick.Own -> ElixirSdkAssignment.assign(module, pick.sdk)
                 RowPick.Inherit -> ElixirSdkAssignment.inherit(module)
             }
+        }
+        for ((root, apps) in answer.apps) {
+            val entry = ElixirSdkAssignment.entry(root)
+            for (app in apps) if (ElixirSdkAssignment.splitFrom(app, root) != null) ElixirSdkAssignment.copyRoot(app, entry)
         }
     }
     answer.optIns?.let { ToolManagerSettings.adopt(project, it) }
@@ -416,8 +421,16 @@ class SdkChoiceState @RequiresEdt constructor(
     }
 }
 
-/** What the chooser's OK answers: the Project SDK row's SDK and each module row's pick, only where changed, and the boxes. */
-data class SdkRowsAnswer(val projectSdk: Sdk?, val rows: Map<Module, RowPick>, val optIns: ToolManagerOptIns?)
+/**
+ * What the chooser's OK answers: the Project SDK row's SDK and each module row's pick, only where changed, the boxes, and
+ * each changed umbrella root's apps, which take the root's entry.
+ */
+data class SdkRowsAnswer(
+    val projectSdk: Sdk?,
+    val rows: Map<Module, RowPick>,
+    val optIns: ToolManagerOptIns?,
+    val apps: Map<Module, List<Module>> = emptyMap(),
+)
 
 /** A module row's pick: an Elixir SDK of its own, or the project SDK. */
 sealed interface RowPick {

@@ -22,6 +22,15 @@ import org.elixir_lang.sdk.SdkFixtures.fakeHome
 private fun jdkEntries(module: Module): List<JdkOrderEntry> =
     ModuleRootManager.getInstance(module).orderEntries.filterIsInstance<JdkOrderEntry>()
 
+private fun copyRoot(app: Module, root: Module) =
+    WriteAction.runAndWait<Throwable> { ElixirSdkAssignment.copyRoot(app, ElixirSdkAssignment.entry(root)) }
+
+private fun entry(module: Module): ElixirSdkAssignment.Entry =
+    ReadAction.computeBlocking<ElixirSdkAssignment.Entry, Throwable> { ElixirSdkAssignment.entry(module) }
+
+private fun splitFrom(app: Module, root: Module): ElixirSdkAssignment.Entry? =
+    ReadAction.computeBlocking<ElixirSdkAssignment.Entry?, Throwable> { ElixirSdkAssignment.splitFrom(app, root) }
+
 /** IntelliJ IDEA: an `ELIXIR_MODULE` gets the pick as its module SDK, any other module as the project SDK. */
 class ElixirSdkAssignmentTest : HeavyTestCase() {
     private fun sdk(name: String): Sdk =
@@ -187,6 +196,71 @@ class ElixirSdkAssignmentTest : HeavyTestCase() {
         assertSame(jdk, ownEntry(other)?.jdk)
     }
 
+    private fun inheriting(name: String): Module = elixirModule(name).also { ModuleRootModificationUtil.setSdkInherited(it) }
+
+    private fun owning(name: String, sdk: Sdk): Module = elixirModule(name).also { ModuleRootModificationUtil.setModuleSdk(it, sdk) }
+
+    /** An `ELIXIR_MODULE` "hub" whose own entry names the Elixir SDK "deleted", which the table doesn't have. */
+    private fun namingDeleted(): Module =
+        elixirModule("hub").also { module -> ModuleRootModificationUtil.updateModel(module) { it.setInvalidSdk("deleted", Type.instance.name) } }
+
+    /** An app owning an SDK of its own inherits once given [root]'s entry. */
+    private fun assertAppInheritsFrom(root: Module) {
+        val app = owning("alpha", sdk("own"))
+
+        copyRoot(app, root)
+
+        assertTrue(ModuleRootManager.getInstance(app).isSdkInherited)
+    }
+
+    fun testCopyRootInherit() = assertAppInheritsFrom(inheriting("hub"))
+
+    fun testCopyRootOwn() {
+        val hubSdk = sdk("hub's")
+        val root = owning("hub", hubSdk)
+        val app = inheriting("alpha")
+
+        copyRoot(app, root)
+
+        assertSame(hubSdk, ownEntry(app)?.jdk)
+    }
+
+    fun testCopyRootUnresolvedName() {
+        val root = namingDeleted()
+        val app = owning("alpha", sdk("own"))
+
+        copyRoot(app, root)
+
+        val entry = ownEntry(app)!!
+        assertNull(entry.jdk)
+        assertEquals("deleted", entry.jdkName)
+        assertEquals(Type.instance.name, entry.jdkTypeName)
+    }
+
+    /** A root with no SDK entry reads the project SDK, so its app inherits. */
+    fun testCopyRootOfNoSdkInherits() = assertAppInheritsFrom(elixirModule("hub"))
+
+    /** A root whose own entry is a JDK reads the project SDK, as [ElixirSdkLookup.resolve] reads it, so its app inherits. */
+    fun testCopyRootOfAJdkInherits() = assertAppInheritsFrom(owning("hub", jdk("JDK 21")))
+
+    fun testEntryOfAnUnresolvedElixirNameIsItsName() =
+        assertEquals(ElixirSdkAssignment.Entry.Named("deleted"), entry(namingDeleted()))
+
+    fun testEntryOfAJdkIsInherited() =
+        assertEquals(ElixirSdkAssignment.Entry.Inherited, entry(owning("hub", jdk("JDK 21"))))
+
+    fun testAnAppNamingAnotherSdkIsSplit() =
+        assertEquals(ElixirSdkAssignment.Entry.Named("own"), splitFrom(owning("alpha", sdk("own")), inheriting("hub")))
+
+    /** A root whose own entry is a JDK reads the project SDK, as its inheriting app does. */
+    fun testAnInheritingAppOfAJdkRootIsNotSplit() = assertNull(splitFrom(inheriting("alpha"), owning("hub", jdk("JDK 21"))))
+
+    /** Only the project SDK reaches a module that isn't an `ELIXIR_MODULE`, so it takes no umbrella root's entry. */
+    fun testOnlyAnElixirModuleTakesItsRootsEntry() {
+        assertTrue(ElixirSdkAssignment.takesRootEntry(elixirModule("alpha")))
+        assertFalse(ElixirSdkAssignment.takesRootEntry(module))
+    }
+
     private fun copyOf(sdk: Sdk): Sdk {
         val model = ProjectSdksModel().apply { reset(project) }
         val copy = model.findSdk(sdk.name)!!
@@ -223,6 +297,31 @@ class ElixirSdkAssignmentSmallIdeTest : SmallIdeFacetHeavyTestCase() {
         assign(ProjectJdkImpl("not yet applied", Type.instance))
 
         assertEquals("not yet applied", FacetModelFixtures.storedName(module))
+    }
+
+    fun testCopyRootFacet() {
+        FacetModelFixtures.assign(module, models.register("hub's"))
+        val app = createModule("alpha")
+
+        copyRoot(app, module)
+
+        assertEquals("hub's", FacetModelFixtures.storedName(app))
+    }
+
+    fun testCopyRootFacetUnresolvedName() {
+        FacetModelFixtures.nameFacet(module, "deleted")
+        val app = createModule("alpha").also { FacetModelFixtures.assign(it, models.register("own")) }
+
+        copyRoot(app, module)
+
+        assertEquals("deleted", FacetModelFixtures.storedName(app))
+    }
+
+    /** A facet naming no SDK names none, as [ElixirSdkLookup.ownSdk] reads it. */
+    fun testEntryOfAnEmptyFacetNameIsNone() {
+        FacetModelFixtures.nameFacet(module, "")
+
+        assertEquals(ElixirSdkAssignment.Entry.None, entry(module))
     }
 
     fun testNoModuleOrProjectSdkIsWritten() {
