@@ -17,7 +17,7 @@ public class Configurable implements SearchableConfigurable {
     private JTextField elixirArguments;
     private JTextField erlArguments;
     private EnvironmentVariablesComponent environmentVariablesComponent;
-    private Service service;
+    private final Service service;
 
     public Configurable(@NotNull Project project) {
         service = Service.getInstance(project);

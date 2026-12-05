@@ -7,7 +7,6 @@ import com.intellij.application.options.SmartIndentOptionsEditor
 import com.intellij.lang.Language
 import com.intellij.psi.codeStyle.*
 import com.intellij.psi.codeStyle.LanguageCodeStyleSettingsProvider
-import com.intellij.psi.codeStyle.CodeStyleSettingsCustomizable.*
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.code_style.CodeStyleSettings
 import org.elixir_lang.help.HelpTopic
