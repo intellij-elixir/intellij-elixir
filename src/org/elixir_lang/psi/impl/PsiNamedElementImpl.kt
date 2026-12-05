@@ -58,25 +58,18 @@ object PsiNamedElementImpl {
     @Contract(pure = true)
     @JvmStatic
     fun name(call: SyntacticCall): String? =
-        if (RegisterAttribute.`is`(call)) {
-            RegisterAttribute.name(call)
-        } else if (PutAttribute.`is`(call)) {
-            PutAttribute.name(call)
-        } else if (Module.isDeclaration(call)) {
-            Module.name(call)
-        } else {
-            call.nameIdentifierName() ?:
+        when {
+            RegisterAttribute.`is`(call) -> RegisterAttribute.name(call)
+            PutAttribute.`is`(call) -> PutAttribute.name(call)
+            Module.isDeclaration(call) -> Module.name(call)
+            else -> call.nameIdentifierName()
                 /* The name of the module defined by {@code defimpl PROTOCOL[ for: MODULE]} is derived by combining the
-               PROTOCOL and MODULE name into PROTOCOL.MODULE.  Neither piece is really the "name" or
-               "nameIdentifier" element of the implementation because changing the PROTOCOL make the implementation
-               just for that different Protocol and changing the MODULE makes the implementation for a different
-               MODULE.  If `for:` isn't given, it's really the enclosing {@code defmodule MODULE} whose name should
-               be changed. */
-                if (Implementation.`is`(call)) {
-                    Implementation.name(call)
-                } else {
-                    null
-                }
+                   PROTOCOL and MODULE name into PROTOCOL.MODULE.  Neither piece is really the "name" or
+                   "nameIdentifier" element of the implementation because changing the PROTOCOL make the implementation
+                   just for that different Protocol and changing the MODULE makes the implementation for a different
+                   MODULE.  If `for:` isn't given, it's really the enclosing {@code defmodule MODULE} whose name should
+                   be changed. */
+                ?: if (Implementation.`is`(call)) Implementation.name(call) else null
         }
 
     @JvmStatic
