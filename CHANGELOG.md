@@ -1193,6 +1193,8 @@
 
 ### Build / CI
 
+- [#4984](https://github.com/intellij-elixir/intellij-elixir/pull/4984) [@sh41](https://github.com/sh41)
+  - **A test that compares rows of a golden file now names the first row that moved, committed and actual, in its failure message.** Fixes [#4982](https://github.com/intellij-elixir/intellij-elixir/issues/4982).
 - [#4979](https://github.com/intellij-elixir/intellij-elixir/pull/4979) [@sh41](https://github.com/sh41)
   - **A full test run, such as the nightly one, now allows each leg 90 minutes of tests instead of 40, which the heavy Windows leg outgrew with the exhaustive tests.** Fixes [#4957](https://github.com/intellij-elixir/intellij-elixir/issues/4957).
 - [#4972](https://github.com/intellij-elixir/intellij-elixir/pull/4972) [@sh41](https://github.com/sh41)
