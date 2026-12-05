@@ -24,6 +24,8 @@ enum class HelpTopic(val url: String) {
     DIALYZER(readme("dialyzer")),
     ELIXIR_COMPILER(readme("buildingcompiling")),
     FORMATTING(readme("formatting")),
+    HEEX_INJECTION(readme("h-sigil-heex-language-injection-support")),
+    SIGIL_H("https://hexdocs.pm/phoenix_live_view/1.0.3/Phoenix.Component.html#sigil_H/2"),
     UNICODE_DEFAULT_IDENTIFIERS("$UNICODE_SYNTAX#r1-default-identifiers"),
     UNICODE_EQUIVALENT_NORMALIZED_IDENTIFIERS("$UNICODE_SYNTAX#r4-equivalent-normalized-identifiers"),
     UNICODE_SECURITY_PROFILE("$UNICODE_SYNTAX#c1-general-security-profile-for-identifiers"),
