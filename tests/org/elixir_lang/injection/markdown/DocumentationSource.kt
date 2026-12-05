@@ -14,6 +14,7 @@ import com.intellij.testFramework.EditorTestUtil
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
+import org.intellij.plugins.markdown.settings.MarkdownCodeInsightSettings
 
 /** Whether the platform, and so its Markdown plugin, is 2026.3 or later. */
 internal val isPlatform263OrLater: Boolean
@@ -53,6 +54,21 @@ internal fun assertNoProblems(rows: MutableList<String>.() -> Unit) {
     UsefulTestCase.assertEmpty(problems.joinToString("\n"), problems)
 }
 
+/** Runs [test] with Markdown's own settings as given, and resets them after. */
+@Suppress("UnstableApiUsage") // Markdown's own settings, which the tests vary
+internal fun withMarkdownSettings(smartEnter: Boolean = true, adjustIndentation: Boolean = true, test: () -> Unit) {
+    val settings = MarkdownCodeInsightSettings.getInstance()
+
+    settings.state.smartEnterAndBackspace = smartEnter
+    settings.state.adjustListIndentation = adjustIndentation
+
+    try {
+        test()
+    } finally {
+        settings.reset()
+    }
+}
+
 /** Performs the action [actionId] on the top-level editor, as the host editor's own gesture. */
 internal fun CodeInsightTestFixture.performOnHost(actionId: String) {
     EditorTestUtil.executeAction(InjectedLanguageEditorUtil.getTopLevelEditor(editor), actionId, true)
@@ -71,6 +87,9 @@ internal fun documentationSource(
     "defmodule Doc do\n  $attribute $open\n" +
         lines.joinToString("") { "$it\n" } +
         " ".repeat(closeIndent) + open.takeLast(3) + "\n\n  def f(x), do: 1\nend\n"
+
+/** A [documentationSource] attribute: `@doc` under a `# language=eex` comment, which makes it an EEx template. */
+internal const val COMMENTED_DOC = "# language=eex\n  @doc"
 
 internal fun stringDocumentationSource(content: String): String =
     "defmodule Doc do\n  @moduledoc \"$content\"\n\n  def f(x), do: 1\nend\n"

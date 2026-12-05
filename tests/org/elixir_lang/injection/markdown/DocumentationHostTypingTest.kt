@@ -267,6 +267,18 @@ class DocumentationHostTypingTest : PlatformTestCase() {
         }
     }
 
+    // A line inside an interpolation is Elixir's, whose indent the heredoc doesn't strip, as
+    // `timex/lib/interval/interval.ex:312-314`
+    fun testEnterOnALineInsideAnInterpolationOfDocumentation() = assertNoProblems {
+        for (closing in CLOSINGS) {
+            val i = " ".repeat(closing)
+            val source = documentationSource(listOf("${i}Text #{", "$i  __MODULE__<caret>", "$i}."), closing)
+            val wanted = documentationSource(listOf("${i}Text #{", "$i  __MODULE__", "$i  <caret>", "$i}."), closing)
+
+            compare("closing indent $closing", wanted, afterOnHost(Gesture.ENTER, source))
+        }
+    }
+
     // ---- Enter between braces in documentation's code, kept as it is ----
 
     fun testEnterBetweenBracesInAFence() = assertBracesKept(
