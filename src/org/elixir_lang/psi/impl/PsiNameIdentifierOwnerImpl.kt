@@ -5,6 +5,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.module.PutAttribute
 import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.Callback
@@ -51,26 +52,27 @@ object PsiNameIdentifierOwnerImpl {
     @RequiresReadLock
     @JvmStatic
     fun getNameIdentifier(named: org.elixir_lang.psi.call.Named): PsiElement? =
+            /* can't be a {@code public static PsiElement getNameIdentifier(@NotNull Operation operation)} because
+               it leads to "reference to getNameIdentifier is ambiguous" */
+            if (named is Operation) named.operator() else nameIdentifier(SyntacticCall.of(named), named)
+
+    /** [named]'s name identifier, with what it declares asked through [view], so stub build's view stays its own. */
+    @RequiresReadLock
+    fun nameIdentifier(view: SyntacticCall, named: org.elixir_lang.psi.call.Named): PsiElement? =
             when {
-                /* can't be a {@code public static PsiElement getNameIdentifier(@NotNull Operation operation)} because
-                   it leads to "reference to getNameIdentifier is ambiguous" */
-                named is Operation -> {
-                    val operation = named as Operation
-                    operation.operator()
-                }
-                CallDefinitionClause.`is`(named) -> CallDefinitionClause.nameIdentifier(named)
-                CallDefinitionSpecification.`is`(named) -> CallDefinitionSpecification.nameIdentifier(named)
-                Callback.`is`(named) -> Callback.nameIdentifier(named)
-                Delegation.`is`(named) -> Delegation.nameIdentifier(named)
+                CallDefinitionClause.`is`(view) -> CallDefinitionClause.nameIdentifier(named)
+                CallDefinitionSpecification.`is`(view) -> CallDefinitionSpecification.nameIdentifier(named)
+                Callback.`is`(view) -> Callback.nameIdentifier(named)
+                Delegation.`is`(view) -> Delegation.nameIdentifier(named)
                 /* have to set to null so that {@code else} clause doesn't return the {@code defimpl} element as the
                    name identifier */
-                Implementation.`is`(named) -> null
-                org.elixir_lang.psi.Module.isDeclaration(named) -> Module.nameIdentifier(named)
+                Implementation.`is`(view) -> null
+                org.elixir_lang.psi.Module.isDeclaration(view) -> Module.nameIdentifier(named)
                 Type.`is`(named) -> Type.nameIdentifier(named)
 
                 // module attributes
-                RegisterAttribute.`is`(named) -> RegisterAttribute.nameIdentifier(named)
-                PutAttribute.`is`(named) -> PutAttribute.nameIdentifier(named)
+                RegisterAttribute.`is`(view) -> RegisterAttribute.nameIdentifier(named)
+                PutAttribute.`is`(view) -> PutAttribute.nameIdentifier(named)
                 named is AtUnqualifiedNoParenthesesCall<*> ->  named.atIdentifier
 
                 else -> named.functionNameElement()

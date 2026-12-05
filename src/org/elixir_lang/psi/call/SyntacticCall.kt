@@ -11,8 +11,10 @@ import org.elixir_lang.psi.__module__.enclosingQuoteOrModular as enclosingQuoteO
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.ModuleName
+import org.elixir_lang.psi.impl.PsiNameIdentifierOwnerImpl
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.call.CallImpl
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.blockCall
 import org.elixir_lang.psi.impl.call.finalArity
@@ -24,6 +26,7 @@ import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
+import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
@@ -49,6 +52,9 @@ interface SyntacticCall {
     fun isCalling(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int): Boolean
     fun isCallingMacro(resolvedModuleName: String, functionName: String): Boolean
     fun isCallingMacro(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int): Boolean
+
+    /** Whether the call dispatches to `resolvedModuleName.functionName`, true where the source has no answer. */
+    fun confirms(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int? = null): Boolean
 
     /** `@name` for `@name value`, and `null` for any other shape. */
     fun moduleAttributeName(): String?
@@ -124,6 +130,10 @@ interface SyntacticCall {
         @JvmStatic
         fun of(call: Call): SyntacticCall = PsiBacked(call)
 
+        /** Stub build's view of [call], which every call reached through it shares: its `confirms` is the name pass. */
+        @JvmStatic
+        fun stubBuild(call: Call): SyntacticCall = StubBuildView(call)
+
         /**
          * The call behind [syntacticCall], only for a `Call` overload handing back a call its implementation found.
          * Stub code must never use it: it reopens every question the view leaves out.
@@ -139,7 +149,10 @@ interface SyntacticCall {
     }
 }
 
-private class PsiBacked(val call: Call) : SyntacticCall {
+private open class PsiBacked(val call: Call) : SyntacticCall {
+    /** The view of a call this view reached. */
+    protected open fun wrap(found: Call): PsiBacked = PsiBacked(found)
+
     override val shape: SyntacticCall.Shape
         get() = when (call) {
             is AtUnqualifiedNoParenthesesCall<*> -> SyntacticCall.Shape.AT_UNQUALIFIED_NO_PARENTHESES
@@ -166,25 +179,28 @@ private class PsiBacked(val call: Call) : SyntacticCall {
     override fun isCallingMacro(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int): Boolean =
         call.isCallingMacro(resolvedModuleName, functionName, resolvedFinalArity)
 
+    override fun confirms(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int?): Boolean =
+        confirms(call, resolvedModuleName, functionName, resolvedFinalArity)
+
     override fun moduleAttributeName(): String? =
         (call as? AtUnqualifiedNoParenthesesCall<*>)?.let { ElixirPsiImplUtil.moduleAttributeName(it) }
 
-    override fun enclosingMacroCall(): SyntacticCall? = call.enclosingMacroCall()?.let(::PsiBacked)
+    override fun enclosingMacroCall(): SyntacticCall? = call.enclosingMacroCall()?.let(::wrap)
 
-    override fun enclosingQuoteOrModular(): SyntacticCall? = enclosingQuoteOrModularOf(call)?.let(::PsiBacked)
+    override fun enclosingQuoteOrModular(): SyntacticCall? = enclosingQuoteOrModularOf(call, ::wrap)?.let(::wrap)
 
-    override fun enclosingQuote(): SyntacticCall? = enclosingQuoteOf(call)?.let(::PsiBacked)
+    override fun enclosingQuote(): SyntacticCall? = enclosingQuoteOf(call, ::wrap)?.let(::wrap)
 
     override fun argumentOf(): SyntacticCall? =
         (call.parent as? Arguments)?.parent
             ?.let { if (it is ElixirMatchedParenthesesArguments) it.parent else it }
             ?.let { it as? Call }
-            ?.let(::PsiBacked)
+            ?.let(::wrap)
 
     override fun isMatchOperand(): Boolean = call.parent is Match
 
     override fun guardOf(): SyntacticCall? =
-        (call.parent as? When)?.takeIf { it.leftOperand() === call }?.let(::PsiBacked)
+        (call.parent as? When)?.takeIf { it.leftOperand() === call }?.let(::wrap)
 
     override fun bareArgumentOf(): SyntacticCall? {
         var element: PsiElement? = call.parent
@@ -197,8 +213,8 @@ private class PsiBacked(val call: Call) : SyntacticCall {
                 is QuotableKeywordPair ->
                     return element.blockCall()
                         ?.takeIf { it.oneLinerDoValue() === element.keywordValue }
-                        ?.let(::PsiBacked)
-                is Call -> return PsiBacked(element)
+                        ?.let(::wrap)
+                is Call -> return wrap(element)
                 else -> return null
             }
         }
@@ -212,7 +228,7 @@ private class PsiBacked(val call: Call) : SyntacticCall {
             parent
         }
 
-        return (arguments as? ElixirNoParenthesesOneArgument)?.parent?.let { it as? Call }?.let(::PsiBacked)
+        return (arguments as? ElixirNoParenthesesOneArgument)?.parent?.let { it as? Call }?.let(::wrap)
     }
 
     override fun firstPrimaryArgumentText(): String? = SyntacticCall.firstPrimaryArgument(call)?.text
@@ -238,19 +254,22 @@ private class PsiBacked(val call: Call) : SyntacticCall {
     override fun firstPrimaryArgumentUnquote(): SyntacticCall.Unquoted? {
         val unquote = SyntacticCall.firstPrimaryArgument(call)?.stripAccessExpression() as? Call ?: return null
         val unquoted = unquote.takeIf { Unquote.`is`(it) }?.let { Unquote.unquotedArgument(it) } ?: return null
-        val quote = Unquote.escaped(unquoted) ?: return null
+        val quote = Unquote.escaped(unquoted, ::wrap) ?: return null
 
-        return SyntacticCall.Unquoted(PsiBacked(quote).enclosingQuoteOrModular(), moduleName(unquoted)?.name)
+        return SyntacticCall.Unquoted(wrap(quote).enclosingQuoteOrModular(), moduleName(unquoted)?.name)
     }
 
     override fun protocolModuleName(): ModuleName? = Implementation.protocolNameElement(call)?.let { moduleName(it) }
 
     override fun forModuleNames(): Collection<ModuleName>? =
-        Implementation.forNameElement(call)?.let { Implementation.forModuleNameCollection(it) }
+        Implementation.forNameElement(call)?.let { Implementation.forModuleNameCollection(it, ::wrap) }
 
     override fun nameIdentifierName(): String? =
-        (call as? NamedElement)
-            ?.nameIdentifier
+        if (call is Named && call !is Operation) {
+            PsiNameIdentifierOwnerImpl.nameIdentifier(this, call)
+        } else {
+            (call as? NamedElement)?.nameIdentifier
+        }
             ?.let { nameIdentifier ->
                 definitionHeadAtomValue(nameIdentifier) ?: PsiNamedElementImpl.unquoteName(call, PsiNamedElementImpl.identifierAtom(nameIdentifier))
             }
@@ -281,6 +300,12 @@ private class PsiBacked(val call: Call) : SyntacticCall {
     override fun canonicalName(): String? = CanonicallyNamedImpl.canonicalName(this)
     override fun canonicalNameSet(): Set<String> = CanonicallyNamedImpl.canonicalNameSet(this)
     override fun implementedProtocolName(): String? = Implementation.implementedProtocolName(this)
+}
+
+private class StubBuildView(call: Call) : PsiBacked(call) {
+    override fun wrap(found: Call): PsiBacked = StubBuildView(found)
+
+    override fun confirms(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int?): Boolean = true
 }
 
 private val MODULE_VARIABLE = ModuleName(Function.__MODULE__, absolute = false)

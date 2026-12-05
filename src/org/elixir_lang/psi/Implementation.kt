@@ -104,11 +104,13 @@ object Implementation {
             null
         }
 
+    /** The modules [forNameElement] names, a call among them asked through [view]. */
     @RequiresReadLock
-    fun forModuleNameCollection(forNameElement: PsiElement): Collection<ModuleName>? = when (forNameElement) {
-        is ElixirAccessExpression, is ElixirList -> forNameLeaves(forNameElement).mapNotNull(::forModuleName)
-        else -> forModuleName(forNameElement)?.let(::listOf)
-    }
+    fun forModuleNameCollection(forNameElement: PsiElement, view: (Call) -> SyntacticCall): Collection<ModuleName>? =
+        when (forNameElement) {
+            is ElixirAccessExpression, is ElixirList -> forNameLeaves(forNameElement).mapNotNull { forModuleName(it, view) }
+            else -> forModuleName(forNameElement, view)?.let(::listOf)
+        }
 
     /** The elements a `for:` value names one module each with, past access expressions and lists. */
     private fun forNameLeaves(forNameElement: PsiElement): List<PsiElement> = when (forNameElement) {
@@ -116,14 +118,18 @@ object Implementation {
         else -> listOf(forNameElement)
     }
 
-    private fun forModuleName(forNameElement: PsiElement): ModuleName? = when (forNameElement) {
+    private fun forModuleName(forNameElement: PsiElement, view: (Call) -> SyntacticCall): ModuleName? = when (forNameElement) {
         is QualifiableAlias -> moduleName(forNameElement) ?: forNameElement.name?.let { ModuleName(it, absolute = false) }
         // The module the atom names: `:"Elixir.String"` is `String`, and `:foo` is `:foo`.
         is ElixirAtom -> moduleName(forNameElement)
-        // `__MODULE__`, which `forModuleNames` expands; any other name, such as a variable's, has no value here.
-        is PsiNamedElement -> ModuleName(forNameElement.name.takeIf { it == Function.__MODULE__ } ?: NO_VALUE, absolute = false)
+        is Call -> moduleVariableName(view(forNameElement).name())
+        is PsiNamedElement -> moduleVariableName(forNameElement.name)
         else -> ModuleName(NO_VALUE, absolute = false)
     }
+
+    /** `__MODULE__`, which `forModuleNames` expands; any other name, such as a variable's, has no value here. */
+    private fun moduleVariableName(name: String?): ModuleName =
+        ModuleName(name.takeIf { it == Function.__MODULE__ } ?: NO_VALUE, absolute = false)
 
     @RequiresReadLock
     fun forNameElement(call: Call): PsiElement? =

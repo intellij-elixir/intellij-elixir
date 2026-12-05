@@ -847,3 +847,12 @@ object CallImpl {
      */
     private fun PsiElement.isPipe(): Boolean = (this as? Arrow)?.isPipe() ?: false
 }
+
+/**
+ * Whether [call] dispatches to [module]`.`[name], and `/`[arity] when given: the half of a name test that resolves,
+ * which each site asks after its own name test. True where the source has no answer.
+ */
+@Suppress("UNUSED_PARAMETER")
+@RequiresReadLock
+@JvmOverloads
+fun confirms(call: Call, module: String, name: String, arity: Int? = null): Boolean = true

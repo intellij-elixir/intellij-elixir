@@ -86,14 +86,14 @@ public abstract class Stub<Stub extends org.elixir_lang.psi.stub.call.Stub<Psi>,
 
     @Override
     public final boolean shouldCreateStub(ASTNode node) {
-        SyntacticCall call = SyntacticCall.of((Call) node.getPsi());
+        SyntacticCall call = SyntacticCall.stubBuild((Call) node.getPsi());
 
         return isNameableWithName(call) || !InjectingCall.targets(call).isEmpty();
     }
 
     @Override
     public final @NotNull Stub createStub(@NotNull Psi psi, StubElement<? extends PsiElement> parentStub) {
-        SyntacticCall call = SyntacticCall.of(psi);
+        SyntacticCall call = SyntacticCall.stubBuild(psi);
         Set<String> injectorTargets = InjectingCall.targets(call);
         // `shouldCreateStub` held, so a call with no targets is nameable.
         boolean nameable = injectorTargets.isEmpty() || isNameableWithName(call);
