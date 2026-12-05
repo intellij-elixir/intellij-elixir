@@ -15,6 +15,7 @@ internal data class Written(val at: ElixirAst, val declined: String?, val module
  * Elixir reported, and how the module ended.
  *
  * @property module the module's name as atom text, or, where it isn't an atom, as `inspect/1` shows it
+ * @property origin the origin of the node that defined the module
  * @property units the module body, then each definition's body in the order Elixir expands them
  * @property errors the errors reported in this module and by the checks once its body ran, in Elixir's order; a nested
  *   module's are its own
@@ -39,6 +40,7 @@ internal data class Written(val at: ElixirAst, val declined: String?, val module
  */
 internal data class ExpansionResult(
     val module: String,
+    val origin: TextRange,
     val table: DefinitionTable,
     val units: List<Unit>,
     val errors: List<Reported>,

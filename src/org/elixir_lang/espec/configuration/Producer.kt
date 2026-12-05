@@ -63,7 +63,7 @@ private fun isConfigurationFromContextImpl(configuration: Configuration, psiElem
     val contextConfiguration = Configuration(configuration.name, configuration.project)
 
     return setupConfigurationFromContextImpl(contextConfiguration, psiElement) &&
-            contextConfiguration.programParameters == configuration.programParameters &&
+            contextConfiguration.mixESpecArgumentList == configuration.mixESpecArgumentList &&
             contextConfiguration.workingDirectory == configuration.workingDirectory
 }
 
@@ -82,28 +82,15 @@ private fun lineNumber(psiElement: PsiElement): Int {
     }
 }
 
-private fun programParameters(item: PsiFileSystemItem, workingDirectory: String?): String =
-    programParameters(item, UNKNOWN_LINE, workingDirectory)
+/** The `mix espec` arguments that run [directory]: each of its spec files. */
+private fun testArguments(directory: PsiDirectory, workingDirectory: String?): MutableList<String> =
+    Gatherer(workingDirectory).also { directory.processChildren(it) }.relativePaths
 
-private fun programParameters(
-    item: PsiFileSystemItem,
-    lineNumber: Int,
-    workingDirectory: String?
-): String {
-    return if (item.isDirectory) {
-        val specFileGatherer = Gatherer(workingDirectory)
-        item.processChildren(specFileGatherer)
+/** The `mix espec` argument that runs [file], or its line [lineNumber]. */
+private fun testArgument(file: PsiFile, lineNumber: Int, workingDirectory: String?): String {
+    val relativePath = ContextPath.relative(file.virtualFile.path, workingDirectory)
 
-        specFileGatherer.programParameters
-    } else {
-        val relativePath = ContextPath.relative(item.virtualFile.path, workingDirectory)
-
-        if (lineNumber != UNKNOWN_LINE) {
-            "$relativePath:$lineNumber"
-        } else {
-            relativePath
-        }
-    }
+    return if (lineNumber != UNKNOWN_LINE) "$relativePath:$lineNumber" else relativePath
 }
 
 private fun setupConfigurationFromContextImpl(
@@ -129,7 +116,7 @@ private fun setupConfigurationFromContextImpl(
 
                 configuration.workingDirectory = workingDirectory
                 configuration.name = configurationName(psiElement, workingDirectory, basePath)
-                configuration.programParameters = programParameters(psiElement, workingDirectory)
+                configuration.mixESpecArgumentList = testArguments(psiElement, workingDirectory)
 
                 true
             } else {
@@ -144,7 +131,8 @@ private fun setupConfigurationFromContextImpl(
 
                 configuration.workingDirectory = workingDirectory
                 configuration.name = configurationName(psiElement, lineNumber, workingDirectory, basePath)
-                configuration.programParameters = programParameters(psiElement, lineNumber, workingDirectory)
+                configuration.mixESpecArgumentList =
+                    mutableListOf(testArgument(psiElement, lineNumber, workingDirectory))
 
                 true
             } else {
@@ -161,7 +149,8 @@ private fun setupConfigurationFromContextImpl(
 
                 configuration.workingDirectory = workingDirectory
                 configuration.name = configurationName(containingFile, lineNumber, workingDirectory, basePath)
-                configuration.programParameters = programParameters(containingFile, lineNumber, workingDirectory)
+                configuration.mixESpecArgumentList =
+                    mutableListOf(testArgument(containingFile, lineNumber, workingDirectory))
 
                 true
             } else {

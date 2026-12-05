@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
+import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.call.qualification.Qualified
 
 /** What a call is to ExUnit: the tests it runs, by their lines, 1-based as ExUnit's `line` tag is. */
@@ -19,11 +20,18 @@ sealed interface ExUnitPart {
     /** A `describe` block, whose tests are registered at [lines]. */
     data class Describe(override val lines: Set<Int>) : Group
 
-    /** A test module, whose tests are registered at [lines]. */
-    data class TestModule(override val lines: Set<Int>) : Group
+    /**
+     * A test module call, whose tests are registered at [lines]. [modules] holds each module it defines, as atom text
+     * without a leading `Elixir.`.
+     */
+    data class TestModule(override val lines: Set<Int>, val modules: Set<String>) : Group
 
     data object None : ExUnitPart
 }
+
+/** The [ExUnitPart.TestModule] of a call whose tests are at [lines] and which defines the modules [atoms]. */
+internal fun testModule(lines: Set<Int>, atoms: List<String>): ExUnitPart.TestModule =
+    ExUnitPart.TestModule(lines, atoms.mapTo(LinkedHashSet()) { it.removePrefix(ELIXIR_PREFIX) })
 
 /** Whether [call] is written with its name first. */
 @RequiresReadLock

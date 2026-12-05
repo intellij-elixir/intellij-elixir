@@ -11,9 +11,11 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.expander.LegSdkHeavyTestCase
+import org.elixir_lang.expander.MixProcess
 import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.exunit.configuration.MixExUnitRunConfigurationProducer
 import org.elixir_lang.mix.TestFinder
@@ -62,6 +64,12 @@ class ExUnitTestsHeavyTest : LegSdkHeavyTestCase() {
                 "test/raise_test.exs",
             ),
         )
+    }
+
+    fun testWithTheSettingOffRunMarkersRunTheirLines() {
+        disableExpander(testRootDisposable)
+
+        assertEquals(NAMED_RUNS, runs(fixture()))
     }
 
     fun testWithTheSettingOnRunMarkersRunTheLinesThatRegisterATest() {
@@ -148,14 +156,131 @@ class ExUnitTestsHeavyTest : LegSdkHeavyTestCase() {
         )
     }
 
+    fun testWithTheSettingOnEachModuleRunMarkerRunsItsModule() {
+        enableExpander(testRootDisposable)
+
+        assertEquals(MODULE_RUNS, moduleRuns(fixture()))
+    }
+
+    fun testWithTheSettingOffEachModuleRunMarkerRunsItsModule() {
+        disableExpander(testRootDisposable)
+
+        assertEquals(MODULE_RUNS, moduleRuns(fixture()))
+    }
+
+    fun testWithTheSettingOnANestedOnlyTestModuleRunsTheFile() {
+        enableExpander(testRootDisposable)
+
+        assertEquals(
+            """
+            2 test/nested_test.exs
+            5 test/nested_test.exs:5
+            """.trimIndent(),
+            runs(fixture(), "test/nested_test.exs"),
+        )
+    }
+
+    fun testWithTheSettingOffAModuleWrappingOnlyATestModuleHasNoRunMarker() {
+        disableExpander(testRootDisposable)
+
+        assertEquals("test/nested_test.exs []", markers(fixture(), "test/nested_test.exs"))
+    }
+
+    fun testAModuleRunMarkerRunsInMixOnlyItsModulesTests() {
+        val root = fixture()
+        val mixProject = linesCopy("mix")
+
+        val ran = underEachSetting {
+            MODULE_MARKERS.joinToString("\n") { (path, line) ->
+                val arguments = read { configurationAt(root, path, line).mixTestArgumentList.toList() }
+                "$path:$line ${testsRunBy(mixProject, arguments)}"
+            }
+        }
+
+        assertEquals(underBothSettings(MODULE_TESTS), ran)
+    }
+
+    fun testAModuleRunsByNameUnlessItOnlyWrapsATestModuleWhoseTestsAMacroWrites() {
+        val root = fixture()
+        val mixProject = linesCopy("mix")
+
+        val ran = underEachSetting {
+            listOf(1, 12).joinToString("\n") { line ->
+                val arguments =
+                    read { configurationAt(root, "test/generated_wrapper_test.exs", line).mixTestArgumentList.toList() }
+
+                "${arguments.joinToString(" ")}: ${testsRunBy(mixProject, arguments)}"
+            }
+        }
+
+        assertEquals(
+            underBothSettings(
+                """
+                test/generated_wrapper_test.exs: beside, generated, unwrapped
+                test/generated_wrapper_test.exs --only module:UnwrappedGeneratedTest: unwrapped
+                """.trimIndent()
+            ),
+            ran,
+        )
+    }
+
+    fun testAModuleRunMarkerDoesNotFindTheOldLineRun() {
+        val root = fixture()
+
+        val found = underEachSetting {
+            read {
+                val context = contextAt(root, "test/two_test.exs", 9)
+                val configuration = producer.createConfigurationFromContext(context)!!.configuration as Configuration
+                configuration.mixTestArgumentList = mutableListOf("test/two_test.exs:9")
+
+                producer.isConfigurationFromContext(configuration, context).toString()
+            }
+        }
+
+        assertEquals(underBothSettings("false"), found)
+    }
+
+    fun testARunIsFoundAgainFromItsMarker() {
+        val root = fixture()
+
+        val found = underEachSetting {
+            read {
+                val configuration = configurationAt(root, "test/two_test.exs", 9)
+
+                listOf(9, 1, 12).joinToString(" ") { line ->
+                    "$line:${producer.isConfigurationFromContext(configuration, contextAt(root, "test/two_test.exs", line))}"
+                }
+            }
+        }
+
+        assertEquals(underBothSettings("9:true 1:false 12:false"), found)
+    }
+
+    fun testADefimplHoldingTestModulesHasNoRunMarkerOnItsOwnLine() {
+        val root = fixture()
+
+        val marked = underEachSetting { markers(root, "test/pair_impl_test.exs") }
+
+        assertEquals(underBothSettings("test/pair_impl_test.exs [8, 11, 16, 19]"), marked)
+    }
+
+    fun testAModuleWhoseBeforeCompileDefinesAModuleKeepsItsRunMarker() {
+        val root = fixture()
+
+        val ran = underEachSetting { runs(root, "test/hooked_test.exs") }
+
+        assertEquals(underBothSettings("11 test/hooked_test.exs\n15 test/hooked_test.exs:15"), ran)
+    }
+
     private fun fixture(): VirtualFile {
-        val directory = createTempDir("lines")
-        FileUtil.copyDir(File("testData/org/elixir_lang/exunit/lines"), directory)
-        val root = rooted(directory)
+        val root = rooted(linesCopy("lines"))
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         return root
     }
+
+    /** A new temporary directory, named from [prefix], holding a copy of [LINES]. */
+    private fun linesCopy(prefix: String): File = createTempDir(prefix).also { FileUtil.copyDir(File(LINES), it) }
 
     /** Each of [paths] with the lines of its run markers. */
     private fun markers(root: VirtualFile, vararg paths: String): String =
@@ -168,17 +293,64 @@ class ExUnitTestsHeavyTest : LegSdkHeavyTestCase() {
         return PsiTreeUtil.collectElements(file) { it.firstChild == null }.filter { provider.getInfo(it) != null }
     }
 
-    /** The line of each run marker of `test/lines_test.exs` and what the run configuration made there runs. */
-    private fun runs(root: VirtualFile): String = read {
-        val producer = RunConfigurationProducer.getInstance(MixExUnitRunConfigurationProducer::class.java)
-
-        markedLeaves(psi(root, "test/lines_test.exs")).joinToString("\n") { leaf ->
-            val context = ConfigurationContext.createEmptyContextForLocation(PsiLocation(leaf))
-            val configuration = producer.createConfigurationFromContext(context)?.configuration as Configuration?
+    /** The line of each run marker of [path] and what the run configuration made there runs. */
+    private fun runs(root: VirtualFile, path: String = "test/lines_test.exs"): String = read {
+        markedLeaves(psi(root, path)).joinToString("\n") { leaf ->
+            val configuration =
+                producer.createConfigurationFromContext(contextOf(leaf))?.configuration as Configuration?
 
             "${lineOf(leaf)} ${configuration?.programParameters}"
         }
     }
+
+    /** Each fixture's [runs], and the names of the configurations of two of its module markers. */
+    private fun moduleRuns(root: VirtualFile): String {
+        val runs = MODULE_MARKERS.map { it.first }.distinct().joinToString("\n") { "$it\n${runs(root, it)}" }
+        val names = listOf("test/two_test.exs" to 9, "test/impl_test.exs" to 8).joinToString("\n") { (path, line) ->
+            read { configurationAt(root, path, line).name }.replace(" ${root.name}", "")
+        }
+
+        return "$runs\n$names"
+    }
+
+    private val producer: MixExUnitRunConfigurationProducer
+        get() = RunConfigurationProducer.getInstance(MixExUnitRunConfigurationProducer::class.java)
+
+    /** The context the run marker on line [line] of [path] gives its actions. */
+    private fun contextAt(root: VirtualFile, path: String, line: Int): ConfigurationContext =
+        contextOf(markedLeaves(psi(root, path)).first { lineOf(it) == line })
+
+    /** The context the run marker on [leaf] gives its actions. */
+    private fun contextOf(leaf: PsiElement): ConfigurationContext =
+        ConfigurationContext.createEmptyContextForLocation(PsiLocation(leaf))
+
+    /** The run configuration made from the run marker on line [line] of [path]. */
+    private fun configurationAt(root: VirtualFile, path: String, line: Int): Configuration =
+        producer.createConfigurationFromContext(contextAt(root, path, line))!!.configuration as Configuration
+
+    /** The names of the tests `mix test` with [arguments] runs in [project], sorted. */
+    private fun testsRunBy(project: File, arguments: List<String>): String {
+        val environment = System.getenv().filterKeys { !it.startsWith("MIX_") } + ("MIX_ENV" to "test")
+        val command = buildList {
+            add("test")
+            addAll(arguments)
+            add("--trace")
+        }
+        val output = MixProcess.run(project, environment, command).stdout
+
+        return TEST_RAN.findAll(output).map { it.groupValues[1] }.sorted().joinToString(", ")
+    }
+
+    /** What [actual] gives with the setting off, then on, each under a line naming the setting. */
+    private fun underEachSetting(actual: () -> String): String {
+        val got = ArrayList<String>()
+        eachExpanderSetting(testRootDisposable) { setting -> got += "$setting\n${actual()}" }
+
+        return got.joinToString("\n")
+    }
+
+    /** [underEachSetting]'s answer when both settings give [expected]. */
+    private fun underBothSettings(expected: String): String = "off\n$expected\non\n$expected"
 
     private fun testChecks(root: VirtualFile, vararg asks: Pair<String, String>): String =
         asks.joinToString("\n") { (path, text) ->
@@ -208,5 +380,93 @@ class ExUnitTestsHeavyTest : LegSdkHeavyTestCase() {
             28 test/lines_test.exs:28
             32 test/lines_test.exs:32
             """.trimIndent()
+
+        /** The runs of `test/lines_test.exs` with the setting off, one run marker on each call named as a test's. */
+        val NAMED_RUNS =
+            """
+            1 test/lines_test.exs
+            5 test/lines_test.exs:5
+            9 test/lines_test.exs:9
+            10 test/lines_test.exs:10
+            15 test/lines_test.exs:15
+            19 test/lines_test.exs:19
+            32 test/lines_test.exs:32
+            32 test/lines_test.exs:32
+            """.trimIndent()
+
+        const val LINES = "testData/org/elixir_lang/exunit/lines"
+
+        /** The run markers on a module in the fixtures that hold more than one test module. */
+        val MODULE_MARKERS = listOf(
+            "test/two_test.exs" to 1,
+            "test/two_test.exs" to 9,
+            "test/interleaved_test.exs" to 1,
+            "test/interleaved_test.exs" to 8,
+            "test/atom_test.exs" to 1,
+            "test/atom_test.exs" to 9,
+            "test/impl_test.exs" to 8,
+            "test/impl_test.exs" to 17,
+            "test/spaced_test.exs" to 1,
+            "test/spaced_test.exs" to 9,
+            "test/wrapper_test.exs" to 1,
+            "test/wrapper_test.exs" to 2,
+        )
+
+        /** The tests `mix test` runs from each of [MODULE_MARKERS]. */
+        val MODULE_TESTS =
+            """
+            test/two_test.exs:1 first a
+            test/two_test.exs:9 second a, second b
+            test/interleaved_test.exs:1 outer after, outer before
+            test/interleaved_test.exs:8 inner
+            test/atom_test.exs:1 atom a
+            test/atom_test.exs:9 atom other
+            test/impl_test.exs:8 impl inner, impl inner
+            test/impl_test.exs:17 impl other
+            test/spaced_test.exs:1 spaced
+            test/spaced_test.exs:9 unspaced
+            test/wrapper_test.exs:1 wrapped
+            test/wrapper_test.exs:2 wrapped
+            """.trimIndent()
+
+        val MODULE_RUNS =
+            """
+            test/two_test.exs
+            1 test/two_test.exs --only module:FirstTest
+            4 test/two_test.exs:4
+            9 test/two_test.exs --only module:SecondTest
+            12 test/two_test.exs:12
+            16 test/two_test.exs:16
+            test/interleaved_test.exs
+            1 test/interleaved_test.exs --only module:OuterTest
+            4 test/interleaved_test.exs:4
+            8 test/interleaved_test.exs --only module:OuterTest.InnerTest
+            11 test/interleaved_test.exs:11
+            16 test/interleaved_test.exs:16
+            test/atom_test.exs
+            1 test/atom_test.exs --only module:my_Test
+            4 test/atom_test.exs:4
+            9 test/atom_test.exs --only module:AtomOtherTest
+            12 test/atom_test.exs:12
+            test/impl_test.exs
+            8 test/impl_test.exs --only module:ImplProto.Atom.InnerTest --only module:ImplProto.Integer.InnerTest
+            11 test/impl_test.exs:11
+            17 test/impl_test.exs --only module:ImplOtherTest
+            20 test/impl_test.exs:20
+            test/spaced_test.exs
+            1 test/spaced_test.exs --only "module:Spaced Name Test"
+            4 test/spaced_test.exs:4
+            9 test/spaced_test.exs --only module:UnspacedTest
+            12 test/spaced_test.exs:12
+            test/wrapper_test.exs
+            1 test/wrapper_test.exs
+            2 test/wrapper_test.exs --only module:WrapperTest.InnerTest
+            5 test/wrapper_test.exs:5
+            Mix ExUnit test/two_test.exs SecondTest
+            Mix ExUnit test/impl_test.exs ImplProto.Atom.InnerTest, ImplProto.Integer.InnerTest
+            """.trimIndent()
+
+        /** A test `mix test --trace` ran: one it excluded or skipped has no time. */
+        val TEST_RAN = Regex("""\* (?:test )?([^\r\n]+?) \(\d+\.\d+ms\)""")
     }
 }

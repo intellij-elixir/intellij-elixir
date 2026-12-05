@@ -7,10 +7,7 @@ import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.run.ContextPath
 
 class Gatherer(val workingDirectory: String?) : PsiElementProcessor<PsiFileSystemItem> {
-    val programParameters
-        get() = relativePaths.joinToString(" ")
-
-    private val relativePaths = mutableListOf<String>()
+    val relativePaths = mutableListOf<String>()
 
     override fun execute(element: PsiFileSystemItem): Boolean {
         when (element) {

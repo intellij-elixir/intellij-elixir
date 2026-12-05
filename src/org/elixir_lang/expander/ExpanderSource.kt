@@ -57,6 +57,7 @@ import org.elixir_lang.declaration.atHeadsWriting
 import org.elixir_lang.declaration.implementationsNamed
 import org.elixir_lang.declaration.canHaveRunMarker
 import org.elixir_lang.declaration.startLine
+import org.elixir_lang.declaration.testModule
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -1660,31 +1661,35 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     @RequiresReadLock
     override fun exUnitPart(call: Call): ExUnitPart = registeredPart(call) ?: super.exUnitPart(call)
 
-    /**
-     * [call]'s part by the tests its file registers in `@ex_unit_tests`: a modular call's by the module it defines, any
-     * other by the module whose body holds it; `null` where the expansion can't say what that module registered.
-     */
+    /** [call]'s part by the tests its file registers in `@ex_unit_tests`; `null` where the expansion can't say. */
     @RequiresReadLock
     private fun registeredPart(call: Call): ExUnitPart? {
         val at = at(call, readsEnv = false) ?: return null
         val modular = TestFinder.isModular(call)
-        val result = (
+        val results =
             if (modular) definedAt(at)
-            else at.env.module?.let { at.expansion.resultAt(it, at.range) }
-        ) ?: return null
+            else listOfNotNull(at.env.module?.let { at.expansion.resultAt(it, at.range) })
 
-        when (result.ended) {
-            ExpansionResult.Ended.Compiled, ExpansionResult.Ended.Tainted -> Unit
-            // The attribute holds only the tests registered before the body ended.
-            is ExpansionResult.Ended.Raised, is ExpansionResult.Ended.Crashed, is ExpansionResult.Ended.Stopped ->
-                return null
+        if (results.isEmpty()) return null
+
+        for (result in results) {
+            ProgressManager.checkCanceled()
+
+            when (result.ended) {
+                ExpansionResult.Ended.Compiled, ExpansionResult.Ended.Tainted -> Unit
+                // The attribute holds only the tests registered before the body ended.
+                is ExpansionResult.Ended.Raised, is ExpansionResult.Ended.Crashed, is ExpansionResult.Ended.Stopped ->
+                    return null
+            }
         }
 
-        if (EX_UNIT_TESTS_ATTRIBUTE !in result.attributes.final) return ExUnitPart.None
-        val path = ProjectModules.runPath(at.file.virtualFile, at.inputs.os, OS.CURRENT) ?: return null
-        val tests = result.exUnitTests ?: return null
+        val (registering, other) = results.partition { EX_UNIT_TESTS_ATTRIBUTE in it.attributes.final }
+        val tests = registering.flatMap { it.exUnitTests ?: return null }
 
-        if (modular) return ExUnitPart.TestModule(tests.filter { it.file == path }.lines())
+        if (other.isNotEmpty()) return ExUnitPart.None
+        val path = ProjectModules.runPath(at.file.virtualFile, at.inputs.os, OS.CURRENT) ?: return null
+
+        if (modular) return testModule(tests.filter { it.file == path }.lines(), results.map { it.module })
 
         val line = startLine(call)
         // This runs for each call asked: the line is compared first, as it rules out most tests and costs least.
@@ -1698,17 +1703,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return if (isFirstMarkableCallOnLine(call, line)) part else ExUnitPart.None
     }
 
-    /** The module the modular call at [at] defines. */
-    private fun definedAt(at: At): ExpansionResult? =
-        // `results` gives a module before those nested in it.
-        ProjectModules.results(at.expansion).firstOrNull { result ->
-            result.units.any {
-                val body = it.node.meta.origin
+    /** The modules the modular call at [at] defines. */
+    private fun definedAt(at: At): List<ExpansionResult> {
+        val atCall = ProjectModules.results(at.expansion).filter { it.origin == at.range }.toList()
 
-                // A module body that is one `defmodule` spans just that call.
-                it.owner == ExpansionResult.Owner.ModuleBody && body != at.range && at.range.contains(body)
-            }
-        }
+        // A module that `@before_compile` output defines has the origin of the module it is nested in.
+        return atCall.filter { result -> atCall.none { outer -> outer.nested.any { it === result } } }
+    }
 
     /**
      * Whether [call] is the first to start on its [line] of the calls in its module that can have the line's test marker,

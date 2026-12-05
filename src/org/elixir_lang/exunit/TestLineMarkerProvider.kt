@@ -4,16 +4,9 @@ import com.intellij.execution.TestStateStorage
 import com.intellij.execution.lineMarker.RunLineMarkerContributor
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.impl.source.tree.LeafPsiElement
 import com.intellij.util.system.OS
 import org.elixir_lang.declaration.ExUnitPart
-import org.elixir_lang.declaration.Feature
-import org.elixir_lang.declaration.canHaveRunMarker
-import org.elixir_lang.declaration.isWrittenNameFirst
-import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.expander.interpreter.Filename
-import org.elixir_lang.mix.Test
-import org.elixir_lang.psi.call.Call
 import org.elixir_lang.sdk.wsl.wslCompat
 
 /**
@@ -21,37 +14,8 @@ import org.elixir_lang.sdk.wsl.wslCompat
  */
 internal class ExUnitLineMarkerProvider : RunLineMarkerContributor() {
     override fun getInfo(element: PsiElement): Info? {
-
-        // The platform calls getInfo for every element (leaf and composite) and recommends returning null as fast
-        // as possible, marking leaf elements only.
-        if (element !is LeafPsiElement) {
-            return null
-        }
-
-        val parent = element.parent?.parent
-
-        if (parent !is Call) {
-            return null
-        }
-
-        if (parent.functionNameElement() != element.parent || !canHaveRunMarker(parent)) {
-            return null
-        }
-
-        val containingFile = element.containingFile ?: return null
-
-        if (!Test.isUnderTestSources(containingFile)) {
-            return null
-        }
-
-        val part = sourceFor(Feature.EX_UNIT_TESTS).exUnitPart(parent)
-
-        // A qualified module definition, such as `Module.create`, gets no marker.
-        if (part is ExUnitPart.TestModule && !isWrittenNameFirst(parent)) {
-            return null
-        }
-
-        val fileUrl by lazy(LazyThreadSafetyMode.NONE) { fileUrlAsExUnitSeesIt(containingFile) }
+        val (_, part) = runPart(element) ?: return null
+        val fileUrl by lazy(LazyThreadSafetyMode.NONE) { fileUrlAsExUnitSeesIt(element.containingFile) }
         val storage = TestStateStorage.getInstance(element.project)
         // ExUnit never emits describe-level TC events with a locationHint, so TestStateStorage has no entry for a
         // describe or a module.
