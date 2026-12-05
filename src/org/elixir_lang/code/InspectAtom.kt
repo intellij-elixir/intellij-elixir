@@ -1,9 +1,11 @@
 package org.elixir_lang.code
 
+import com.intellij.util.io.IOUtil
 import org.elixir_lang.annotator.unicode_security.IdentifierTable
 import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck
 import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.parser.isAsciiWordCharacter
 import org.elixir_lang.utils.ElixirModulesUtil
 import java.text.Normalizer
 
@@ -29,7 +31,7 @@ object InspectAtom {
      */
     fun classify(atom: String, level: ElixirLanguageLevel = LANGUAGE_LEVEL): Class =
         when {
-            !parsedAt(atom, level) -> Class.OTHER
+            !parsedAt(atom) { level } -> Class.OTHER
             atom in NOT_CALLABLE -> Class.NOT_CALLABLE
             atom in QUOTED_OPERATORS -> Class.QUOTED_OPERATOR
             isOperator(atom) -> Class.UNQUOTED_OPERATOR
@@ -83,7 +85,7 @@ object InspectAtom {
      */
     fun literal(atom: String, level: ElixirLanguageLevel): String? {
         val changed = when {
-            atom.any { it.code > 127 } -> ElixirLanguageFeature.UNICODE_17_ATOMS_INSPECTED
+            !IOUtil.isAscii(atom) -> ElixirLanguageFeature.UNICODE_17_ATOMS_INSPECTED
             atom in DEPRECATED_OPERATORS -> ElixirLanguageFeature.DEPRECATED_OPERATORS_INSPECTED_QUOTED
             else -> null
         }
@@ -187,12 +189,13 @@ object InspectAtom {
             in 'a'.code..'z'.code, '_'.code -> true
             else -> {
                 ascii = false
-                val classes = table.classesOf(first)
+                val read = table.normalizeStart(first)
+                if (read != first) normalized = true
+                val classes = table.classesOf(read)
 
                 when {
                     classes and IdentifierTable.UPPER != 0 -> false
                     classes and IdentifierTable.START != 0 -> true
-                    first == MICRO_SIGN -> true.also { normalized = true }
                     else -> return Class.OTHER
                 }
             }
@@ -210,16 +213,15 @@ object InspectAtom {
 
             when {
                 codePoint == '@'.code -> at = true
-                codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code || codePoint in '0'.code..'9'.code ||
-                    codePoint == '_'.code -> Unit
+                isAsciiWordCharacter(codePoint) -> Unit
 
                 codePoint <= 127 -> break
                 else -> {
                     ascii = false
+                    val read = table.normalizeStart(codePoint)
+                    if (read != codePoint) normalized = true
 
-                    if (table.classesOf(codePoint) and IDENTIFIER_CLASSES == 0) {
-                        if (codePoint == MICRO_SIGN) normalized = true else return Class.OTHER
-                    }
+                    if (table.classesOf(read) and IDENTIFIER_CLASSES == 0) return Class.OTHER
                 }
             }
 
@@ -246,18 +248,21 @@ object InspectAtom {
 
     /** The release whose `inspect/1` and tokenizer this ports. */
     internal val LANGUAGE_LEVEL = ElixirLanguageLevel.of("1.20.4")
-    private const val MICRO_SIGN = 0x00B5
     private const val IDENTIFIER_CLASSES = IdentifierTable.UPPER or IdentifierTable.START or IdentifierTable.CONTINUE
 
     private val ALIAS = Regex("Elixir(?:\\.${ElixirModulesUtil.elixirAliasSegmentsRegex.pattern})?")
     private val NOT_CALLABLE = setOf("%", "%{}", "{}", "<<>>", "...", "..", ".", "..//", "->")
 
     /** The atoms an earlier release's tokenizer reads only quoted, by the feature that reads them bare. */
-    internal val PARSED_FROM =
+    private val PARSED_FROM =
         mapOf("..//" to ElixirLanguageFeature.STEP_ATOM, "**" to ElixirLanguageFeature.POWER_OPERATOR)
 
-    /** Whether [level]'s tokenizer reads [atom] bare, as far as [PARSED_FROM] says. */
-    private fun parsedAt(atom: String, level: ElixirLanguageLevel): Boolean = PARSED_FROM[atom]?.isSufficient(level) != false
+    /**
+     * Whether [level]'s tokenizer reads [atom] bare, as far as [PARSED_FROM] says. [level] is read only for an atom it
+     * names.
+     */
+    internal fun parsedAt(atom: String, level: () -> ElixirLanguageLevel): Boolean =
+        PARSED_FROM[atom]?.isSufficient(level()) != false
 
     /** The keyword keys an earlier release's tokenizer reads only quoted, by the feature that reads them bare. */
     private val KEY_PARSED_FROM = mapOf("." to ElixirLanguageFeature.DOT_KEYWORD_KEY)
@@ -293,7 +298,7 @@ object InspectAtom {
 
     /** [INFIX_OPERATORS] that [level]'s Elixir parses, in their order. */
     fun infixOperators(level: ElixirLanguageLevel): Set<String> =
-        INFIX_OPERATORS.filterTo(LinkedHashSet()) { parsedAt(it, level) }
+        INFIX_OPERATORS.filterTo(LinkedHashSet()) { parsedAt(it) { level } }
 
     /** The operators spelt as words. */
     internal val TEXTUAL_OPERATORS: Set<String> = (UNARY_OPERATORS + BINARY_OPERATORS).filterTo(mutableSetOf()) { it.all(Char::isLetter) }

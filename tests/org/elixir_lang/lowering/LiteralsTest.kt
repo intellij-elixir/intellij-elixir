@@ -1,6 +1,8 @@
 package org.elixir_lang.lowering
 
 import com.intellij.psi.util.PsiTreeUtil
+import org.elixir_lang.language_level.LEGS_BEFORE_1_14
+import org.elixir_lang.language_level.LEGS_FROM_1_14
 import org.elixir_lang.psi.Digits
 
 /** Each expected term is `Code.string_to_quoted(code, columns: true, token_metadata: true)` on that version's Elixir. */
@@ -11,11 +13,17 @@ class LiteralsTest : LoweringTestCase() {
     fun testAtomsHaveNoMetadata() =
         assertLowers("""[:a, :"a b", :'a', true, false, nil]""", """[:a, :"a b", :a, true, false, nil]""")
 
-    fun testAnUnquotedIdentifierIsNormalisedFrom114() = assertLowers(
-        "[:\u00B5, :\"\u00B5 b\", [\u00B5: 1]]",
-        "1.13.4" to "[:\u00B5, :\"\u00B5 b\", [\u00B5: 1]]",
-        "1.14.5" to "[:\u03BC, :\"\u00B5 b\", [\u03BC: 1]]",
-    )
+    fun testAnUnquotedIdentifierIsNormalisedFrom114() {
+        assertLowers(
+            "[:\u00B5, :\"\u00B5 b\", [\u00B5: 1], \u00B5]",
+            *(
+                LEGS_BEFORE_1_14.map { it to "[:\u00B5, :\"\u00B5 b\", [\u00B5: 1], {:\u00B5, [line: 1, column: 22], nil}]" } +
+                    LEGS_FROM_1_14.map { it to "[:\u03BC, :\"\u00B5 b\", [\u03BC: 1], {:\u03BC, [line: 1, column: 22], nil}]" }
+                ).toTypedArray(),
+        )
+        // Before 1.14 a word not in NFC is an error.
+        assertLowers("[:e\u0301, [e\u0301: 1]]", *LEGS_FROM_1_14.map { it to "[:\u00E9, [\u00E9: 1]]" }.toTypedArray())
+    }
 
     fun testAnInterpolatedAtomIsABinaryToAtomCall() = assertLowers(
         """:"a#{1}"""",

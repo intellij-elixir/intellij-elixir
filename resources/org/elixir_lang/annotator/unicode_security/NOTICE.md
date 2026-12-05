@@ -3,7 +3,8 @@
 Each `identifiers-<Unicode version>.tsv` beside this file lists the code points above 127 that Elixir's tokenizer
 accepts in an identifier, with their script sets, for one Unicode version. Each
 `identifiers-<Unicode version>-unrestricted.tsv` lists them without UTS #39's restriction or script sets, as releases
-before 1.14 accept them. They were derived by
+before 1.14 accept them. `identifiers-union.tsv` gives each code point every class any of those tables gives it,
+without script sets, for the lexer. They were derived by
 `src/org/elixir_lang/annotator/unicode_security/generate.exs`, which also writes this file, from the Unicode
 Character Database files in `lib/elixir/unicode/` of
 https://github.com/elixir-lang/elixir,

@@ -126,6 +126,12 @@ import org.jetbrains.annotations.Nullable;
   }
 %}
 
+// IDENTIFIER_UPPER, IDENTIFIER_START and IDENTIFIER_CONTINUE: the code points above 127 each class of any release's
+// identifier tables holds, in place of JFlex's own Unicode version.
+%include ../../../gen/org/elixir_lang/annotator/unicode_security/IdentifierClasses.flex
+
+UNICODE_WORD_CHARACTER = [{IDENTIFIER_UPPER}{IDENTIFIER_START}{IDENTIFIER_CONTINUE}]
+
 /*
  * Curly / Tuple
  */
@@ -286,7 +292,7 @@ NEGATE_OPERATOR = {ONE_TOKEN_NEGATE_OPERATOR}
 NUMBER_OR_BADARITH_OPERATOR = {ONE_TOKEN_NUMBER_OR_BADARITH_OPERATOR}
 NOT_OPERATOR = {THREE_TOKEN_NOT_OPERATOR}
 // The trailing character keeps `not input` from matching.
-NOT_IN_OPERATOR = {NOT_OPERATOR}{WHITE_SPACE}+{IN_OPERATOR}[^[:letter:][:digit:]_?!]
+NOT_IN_OPERATOR = {NOT_OPERATOR}{WHITE_SPACE}+{IN_OPERATOR}[^a-zA-Z0-9_?!{UNICODE_WORD_CHARACTER}]
 OR_WORD_OPERATOR = {TWO_TOKEN_OR_WORD_OPERATOR}
 OR_SYMBOL_OPERATOR = {THREE_TOKEN_OR_SYMBOL_OPERATOR} |
                      {TWO_TOKEN_OR_SYMBOL_OPERATOR}
@@ -327,10 +333,9 @@ OPERATOR = {FOUR_TOKEN_OPERATOR} |
 
 ATOM_END = [?!]
 ATOM_MIDDLE = [0-9a-zA-Z@_]
-UNICODE_ATOM_MIDDLE = [[:letter:][:digit:]\p{Mn}\p{Mc}]
 ATOM_START = [a-zA-Z_]
-UNICODE_ATOM_START = [[:letter:]]
-ATOM = ({ATOM_START} | {UNICODE_ATOM_START}) ({ATOM_MIDDLE} | {UNICODE_ATOM_MIDDLE})* {ATOM_END}? | "..."
+UNICODE_ATOM_START = [{IDENTIFIER_UPPER}{IDENTIFIER_START}]
+ATOM = ({ATOM_START} | {UNICODE_ATOM_START}) ({ATOM_MIDDLE} | {UNICODE_WORD_CHARACTER})* {ATOM_END}? | "..."
 COLON = :
 
 /*
@@ -439,14 +444,9 @@ INVALID_UNKNOWN_BASE_DIGITS = [A-Za-z0-9]+
 IDENTIFIER_TOKEN_END = [?!]
 IDENTIFIER_TOKEN_MIDDLE = [0-9a-zA-Z_]
 IDENTIFIER_TOKEN_START = [a-z_]
-// Unicode identifier start: all Unicode letters EXCEPT uppercase (CJK ideographs are Lo "Letter, Other").
 // ASCII uppercase is handled by {ALIAS} rules; non-ASCII uppercase is atoms in Elixir, not identifiers.
-// Uses JFlex character class subtraction (--) to exclude [:uppercase:] from [:letter:].
-UNICODE_IDENTIFIER_START = [[:letter:]--[:uppercase:]]
-// Unicode identifier continue: all Unicode letters, digits and combining marks.
-UNICODE_IDENTIFIER_CONTINUE = [[:letter:][:digit:]\p{Mn}\p{Mc}]
-IDENTIFIER_TOKEN_HEAD = {IDENTIFIER_TOKEN_START} | {UNICODE_IDENTIFIER_START}
-IDENTIFIER_TOKEN_TAIL = ({IDENTIFIER_TOKEN_MIDDLE} | {UNICODE_IDENTIFIER_CONTINUE})* {IDENTIFIER_TOKEN_END}?
+IDENTIFIER_TOKEN_HEAD = {IDENTIFIER_TOKEN_START} | {IDENTIFIER_START}
+IDENTIFIER_TOKEN_TAIL = ({IDENTIFIER_TOKEN_MIDDLE} | {UNICODE_WORD_CHARACTER})* {IDENTIFIER_TOKEN_END}?
 IDENTIFIER_TOKEN = ({IDENTIFIER_TOKEN_HEAD} {IDENTIFIER_TOKEN_TAIL}  | "...")
 
 /*

@@ -30,7 +30,7 @@ internal class SpellingsIndex : ScalarIndexExtension<String>() {
          * Bumped when [Spellings.isFoundLiterally]'s global case or the marker changes, or the level a template's Elixir
          * is parsed at.
          */
-        const val VERSION = 4
+        const val VERSION = 5
 
         const val SIGIL_MARKER = "~H"
     }

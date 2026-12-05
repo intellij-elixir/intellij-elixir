@@ -10,6 +10,8 @@ import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.impl.source.tree.TreeUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import com.intellij.util.io.IOUtil
+import org.elixir_lang.annotator.unicode_security.IdentifierTable
 import org.elixir_lang.language_level.ElixirLanguageFeature
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.psi.ElixirFile
@@ -340,9 +342,12 @@ private fun ElixirAst.withMeta(keys: List<Meta.Key>): ElixirAst {
 }
 
 /** An identifier's atom name: from 1.14, normalized as Elixir normalizes identifiers. */
-fun identifierAtomName(text: String, languageLevel: () -> ElixirLanguageLevel): String =
-    if (text.any { it.code > 0x7F } && ElixirLanguageFeature.NORMALIZED_IDENTIFIERS.isSufficient(languageLevel())) {
-        Normalizer.normalize(text, Normalizer.Form.NFC).replace('µ', 'μ')
-    } else {
-        text
-    }
+fun identifierAtomName(text: String, languageLevel: () -> ElixirLanguageLevel): String {
+    if (IOUtil.isAscii(text)) return text
+    val level = languageLevel()
+    if (!ElixirLanguageFeature.NORMALIZED_IDENTIFIERS.isSufficient(level)) return text
+    val table = IdentifierTable.classesFor(level)
+    val codePoints = text.codePoints().map { table.normalizeStart(it) }.toArray()
+
+    return Normalizer.normalize(String(codePoints, 0, codePoints.size), Normalizer.Form.NFC)
+}

@@ -10,6 +10,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.language_level.IDENTIFIER_LEGS
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.psi.SigilLine
@@ -320,17 +321,18 @@ class UnicodeSecurityTest : LightTestCase() {
         val source = "\u3164 = 1"
 
         assertNoErrors(elixir("1.13.0"), source)
-        assertErrors(elixir("1.14.0"), source, "\u3164" to "unexpected token: \"\u3164\" (column 1, code point U+3164)")
+        assertErrors(elixir("1.14.0"), source, "\u3164" to unexpectedToken("\u3164", 1))
     }
 
     /** From 1.14 a restricted letter starts no atom or keyword key either; in an atom Elixir names the colon. */
     fun testRestrictedFirstLetterOfAnAtomOrKeywordKeyFrom1_14() {
         for (languageLevel in listOf(elixir("1.14.0"), elixir("1.20.0"))) {
-            assertErrors(languageLevel, ":\uD835\uDCB3", ":" to "unexpected token: \":\" (column 1, code point U+003A)")
+            assertErrors(languageLevel, ":\uD835\uDCB3", ":" to unexpectedToken(":", 1))
+            assertErrors(languageLevel, "x = :\uD835\uDCB3 + 1", ":" to unexpectedToken(":", 5))
             assertErrors(
                 languageLevel,
                 "[\uD835\uDCB3: 1]",
-                "\uD835\uDCB3" to "unexpected token: \"\uD835\uDCB3\" (column 2, code point U+****)"
+                "\uD835\uDCB3" to unexpectedToken("\uD835\uDCB3", 2)
             )
         }
     }
@@ -339,7 +341,7 @@ class UnicodeSecurityTest : LightTestCase() {
         assertErrors(
             elixir("1.14.0"),
             "_shib\u3164 = 1",
-            "\u3164" to "unexpected token: \"\u3164\" (column 6, code point U+3164)"
+            "\u3164" to unexpectedToken("\u3164", 6)
         )
 
         val boldMu = cp(0x1D6B3)
@@ -347,7 +349,7 @@ class UnicodeSecurityTest : LightTestCase() {
         assertErrors(
             elixir("1.14.0"),
             "foO$boldMu",
-            boldMu to "unexpected token: \"$boldMu\" (column 4, code point U+****)"
+            boldMu to unexpectedToken(boldMu, 4)
         )
     }
 
@@ -355,14 +357,16 @@ class UnicodeSecurityTest : LightTestCase() {
         val source = "\u5E7B\u3112\u3127\u3124 = 1"
 
         assertNoErrors(elixir("1.18.0"), source)
-        assertErrors(elixir("1.19.0"), source, "\u3112" to "unexpected token: \"\u3112\" (column 2, code point U+3112)")
+        assertErrors(elixir("1.19.0"), source, "\u3112" to unexpectedToken("\u3112", 2))
     }
 
     fun testUnicode17RestrictsLatinSmallLetterUWithDiaeresisAndGraveFrom1_19() {
         val source = ":foo\u01DC"
 
         assertNoErrors(elixir("1.18.0"), source)
-        assertErrors(elixir("1.19.0"), source, "\u01DC" to "unexpected token: \"\u01DC\" (column 5, code point U+01DC)")
+        assertErrors(elixir("1.19.0"), source, "\u01DC" to unexpectedToken("\u01DC", 4))
+        // Elixir counts an atom's columns from its colon.
+        assertErrors(elixir("1.20.0"), "x = $source", "\u01DC" to unexpectedToken("\u01DC", 8))
     }
 
     fun testRestrictionIsCheckedBeforeNormalization() {
@@ -373,7 +377,7 @@ class UnicodeSecurityTest : LightTestCase() {
         val source = "foo\uA7AE = 1"
 
         assertNoErrors(elixir("1.14.0"), source)
-        assertErrors(elixir("1.15.0"), source, "\uA7AE" to "unexpected token: \"\uA7AE\" (column 4, code point U+A7AE)")
+        assertErrors(elixir("1.15.0"), source, "\uA7AE" to unexpectedToken("\uA7AE", 4))
     }
 
     fun testUnicode16GivesCombiningMarksScriptsFrom1_18() {
@@ -393,7 +397,7 @@ class UnicodeSecurityTest : LightTestCase() {
         val source = "\u0115 = 1"
 
         assertNoErrors(elixir("1.18.0"), source)
-        assertErrors(elixir("1.19.0"), source, "\u0115" to "unexpected token: \"\u0115\" (column 1, code point U+0115)")
+        assertErrors(elixir("1.19.0"), source, "\u0115" to unexpectedToken("\u0115", 1))
     }
 
     /** A script shared by most characters is taken as the one meant, so overlapping scripts are not blamed. */
@@ -447,6 +451,99 @@ class UnicodeSecurityTest : LightTestCase() {
             "\u0436a" to "invalid mixed-script identifier found: \u0436a (U+0061 a is Latin; the rest is Cyrillic)"
         )
     }
+
+    /** Unicode 15.0 added U+31350; Elixir accepts it from 1.15, until 1.20's Unicode 17.0 tables restrict it. */
+    fun testLetterUnicodeAddedAfter12_1() {
+        val letter = cp(0x31350)
+
+        for (languageLevel in listOf(elixir("1.15.8"), elixir("1.18.4"))) {
+            assertNoErrors(languageLevel, "$letter = 1")
+        }
+        assertNoErrors(elixir("1.18.4"), "${cp(0x2EBF0)} = 1")
+    }
+
+    fun testLetterUnicodeAddedAfter12_1OutsideTheReleasesThatAcceptIt() {
+        val letter = cp(0x31350)
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"), elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "$letter = 1", letter to unexpectedToken(letter, 1))
+            assertErrors(languageLevel, "[$letter: 1]", letter to unexpectedToken(letter, 2))
+            assertErrors(languageLevel, ":$letter", ":" to unexpectedToken(":", 1))
+        }
+    }
+
+    /** Before 1.14 an atom's name ends at a code point its release has no class for, where Elixir's next token starts. */
+    fun testAtomNameEndsAtACodePointItsReleaseHasNoClassFor() {
+        val letter = cp(0x31350)
+
+        for (languageLevel in listOf(elixir("1.11.4"), elixir("1.13.4"))) {
+            assertErrors(languageLevel, ":a$letter", letter to unexpectedToken(letter, 3))
+            assertErrors(languageLevel, "[a$letter: 1]", letter to unexpectedToken(letter, 3))
+            assertErrors(languageLevel, ":a$letter@b", letter to unexpectedToken(letter, 3))
+            assertErrors(languageLevel, "x = :a$letter", letter to unexpectedToken(letter, 7))
+        }
+
+        assertErrors(elixir("1.11.4"), ":aࢾ", "ࢾ" to unexpectedToken("ࢾ", 3))
+        assertErrors(elixir("1.11.4"), "[aࢾ: 1]", "ࢾ" to unexpectedToken("ࢾ", 3))
+        for (languageLevel in listOf(elixir("1.12.3"), elixir("1.13.4"))) {
+            assertNoErrors(languageLevel, ":aࢾ")
+            assertNoErrors(languageLevel, "[aࢾ: 1]")
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, ":a$letter", letter to unexpectedToken(letter, 2))
+            assertErrors(languageLevel, "[a$letter: 1]", letter to unexpectedToken(letter, 3))
+        }
+    }
+
+    /** JFlex's Unicode 12.1 letters leave out what Unicode's identifier rules add, such as letter numbers. */
+    fun testIdentifierStartThatIsNoLetter() {
+        for (source in listOf("℘ = 1", "ᛮ = 1", "ᚁ = 1", "〇 = 1")) {
+            assertNoErrors(elixir("1.13.4"), source)
+        }
+
+        assertErrors(elixir("1.14.5"), "℘ = 1", "℘" to unexpectedToken("℘", 1))
+    }
+
+    /** Before 1.14 each release reads the classes of the Unicode version it was built with. */
+    fun testEachReleaseBefore1_14ReadsItsOwnUnicodeVersion() {
+        val unicode14 = cp(0x1E7E0)
+
+        assertErrors(elixir("1.12.3"), "$unicode14 = 1", unicode14 to unexpectedToken(unicode14, 1))
+        assertNoErrors(elixir("1.13.4"), "$unicode14 = 1")
+
+        assertErrors(elixir("1.11.4"), "ࢾ = 1", "ࢾ" to unexpectedToken("ࢾ", 1))
+        for (languageLevel in listOf(elixir("1.12.3"), elixir("1.13.4"))) {
+            assertNoErrors(languageLevel, "ࢾ = 1")
+        }
+    }
+
+    /** Unicode 13.0 moved U+1CF2 from the marks that continue a word to the letters that start one. */
+    fun testCodePointThatMovedFromContinueToStart() {
+        assertErrors(elixir("1.11.4"), "ᳲ = 1", "ᳲ" to unexpectedToken("ᳲ", 1))
+        assertNoErrors(elixir("1.11.4"), "aᳲ = 1")
+
+        for (languageLevel in listOf(elixir("1.12.3"), elixir("1.13.4"))) {
+            assertNoErrors(languageLevel, "ᳲ = 1")
+        }
+
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.20.4"))) {
+            assertErrors(languageLevel, "ᳲ = 1", "ᳲ" to unexpectedToken("ᳲ", 1))
+        }
+    }
+
+    fun testIdentifiersEveryReleaseAccepts() {
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertNoErrors(languageLevel, "一 = 1")
+            assertNoErrors(languageLevel, "a·b = 1")
+        }
+    }
+
+    private fun unexpectedToken(character: String, column: Int): String =
+        "unexpected token: \"$character\" (column $column, code point U+${hexadecimal(character)})"
+
+    private fun hexadecimal(character: String): String =
+        character.codePointAt(0).let { if (it > 0xFFFF) "****" else "%04X".format(it) }
 
     private fun cp(codePoint: Int): String = String(Character.toChars(codePoint))
 

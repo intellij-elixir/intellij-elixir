@@ -12,6 +12,7 @@ import org.elixir_lang.junit.SharedFixture
 import org.elixir_lang.junit.SharedFixtureHost
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.language_level.IDENTIFIER_LEGS
 import org.elixir_lang.language_level.elixir
 
 /**
@@ -108,6 +109,31 @@ class VersionedSyntaxTest private constructor(
         }
     }
 
+    /**
+     * The tooltip names the word as Elixir's tokenizer read it: before 1.14 a word reads on through `@`, and ends at a
+     * letter its release has no class for, as U+31350 before Unicode 15.0.
+     */
+    fun testIdentifierNotInNfcTooltipNamesTheWordItsReleaseReads() {
+        ElixirLanguageLevelResolver.overrideLanguageLevel(project, elixir("1.13.4"))
+
+        for ((source, codePoints) in listOf(
+            "fooe\u0301@bar = 1" to "(code points 0x0066 0x006F 0x006F 0x0065 0x0301 0x0040 0x0062 0x0061 0x0072)",
+            "ae\u0301\uD884\uDF50 = 1" to "(code points 0x0061 0x0065 0x0301)",
+            // Elixir starts a new token after a character literal.
+            "?ae\u0301 = 1" to "(code points 0x0065 0x0301)",
+            "?ae\u0301@b = 1" to "(code points 0x0065 0x0301 0x0040 0x0062)",
+        )) {
+            myFixture.configureByText("nfc.ex", source)
+
+            val tooltip = myFixture.doHighlighting(HighlightSeverity.ERROR)
+                .single { it.description == NFC }
+                .toolTip
+                .orEmpty()
+
+            assertTrue("$codePoints in $tooltip", codePoints in tooltip)
+        }
+    }
+
     fun testEscapedNewlineBeforeArityBefore1_20() {
         // Before `..//` was a token, 1.11 read the `/` after the break as the one out of place.
         assertErrors(elixir("1.11.4"), "&..//\\\n/3", "/" to before("'/'"))
@@ -147,6 +173,18 @@ class VersionedSyntaxTest private constructor(
                 listOf("in" to before("in")),
                 myFixture.highlightedErrors(languageLevel, "x.** in\\\n/2").filter { it.second in ARITY_ERRORS }
             )
+        }
+    }
+
+    /** A name before a line-continued `/` is a word when any release's identifier classes make it one. */
+    fun testNameOfIdentifierClassesBeforeALineContinuedSlash() {
+        assertNoErrors(elixir("1.13.4"), "𝑥 \\\n/ 1")
+        for (languageLevel in listOf(elixir("1.14.5"), elixir("1.18.4"))) {
+            assertErrors(languageLevel, "𝑥 \\\n/ 1", "𝑥" to "unexpected token: \"𝑥\" (column 1, code point U+****)")
+        }
+
+        for (languageLevel in IDENTIFIER_LEGS) {
+            assertNoErrors(languageLevel, "〇 \\\n/ 1")
         }
     }
 

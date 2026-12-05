@@ -13,6 +13,10 @@ internal fun nextCodeLeaf(element: PsiElement): PsiElement? =
 internal fun previousCodeLeaf(element: PsiElement): PsiElement? =
     generateSequence(PsiTreeUtil.prevLeaf(element)) { PsiTreeUtil.prevLeaf(it) }.firstOrNull(::isCode)
 
+/** [leaf] and the non-empty leaves before it, nearest first. */
+internal fun leavesBackFrom(leaf: PsiElement?): Sequence<PsiElement> =
+    generateSequence(leaf) { PsiTreeUtil.prevLeaf(it, true) }
+
 /** Whether a leaf after [start] and before [end] holds a newline that is not a line continuation. */
 internal fun hasNewlineBetween(start: PsiElement, end: PsiElement): Boolean =
     generateSequence(PsiTreeUtil.nextLeaf(start)) { PsiTreeUtil.nextLeaf(it) }

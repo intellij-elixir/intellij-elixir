@@ -28,7 +28,18 @@ f72da046b47ad4f3	1.12.3,1.13.4,1.14.5,1.15.8,1.16.3,1.17.3,1.18.4,1.19.5,1.20.4
 46809c3605df3ee3	1.11.4
 81e2542c419e6685	1.11.4
 79af4cffb4d149e8	1.11.4
-fdb4d3a690fb8483	1.14.5,1.15.8,1.16.3,1.17.3,1.18.4,1.19.5,1.20.4
-3e60f71dd21a7087	1.14.5,1.15.8,1.16.3,1.17.3,1.18.4,1.19.5,1.20.4
 # `do:` after a number: the annotation keeps the first sentence of Elixir's message, whose first line runs into its example.
 7b1c3b944b9e6eeb	1.11.4,1.12.3,1.13.4,1.14.5,1.15.8,1.16.3,1.17.3,1.18.4,1.19.5,1.20.4
+# A mixed-script identifier (`аdmin_`, `http_cервер`, `аdmin`): the annotation adds the code points at fault and their
+# scripts after Elixir's first line.
+1119e4c96c9a53a8	1.14.5,1.15.8,1.16.3,1.17.3,1.18.4,1.19.5,1.20.4
+7f553f8c79d87b2c	1.14.5,1.15.8,1.16.3,1.17.3,1.18.4,1.19.5,1.20.4
+ce492319a7865087	1.14.5,1.15.8,1.16.3,1.17.3,1.18.4,1.19.5,1.20.4
+# `http_сервер` and `сервер_http`, which Elixir accepts from 1.18.
+80120de6c7dd4699	1.14.5,1.15.8,1.16.3,1.17.3
+d76b5ed5d35bb5f2	1.14.5,1.15.8,1.16.3,1.17.3
+# `fooی𝚳`: Elixir's hint with the compatible form of the last code point alone comes after a try of the identifier's
+# confusable skeleton, which needs confusable data the plugin does not ship.
+28a4647e8ba64610	1.14.5,1.15.8,1.16.3,1.17.3,1.18.4,1.19.5,1.20.4
+# `foO𝚳`: Elixir's hint with the simpler form its confusable skeleton finds needs confusable data the plugin does not ship.
+d78f4a6fccb04917	1.14.5,1.15.8,1.16.3,1.17.3,1.18.4,1.19.5,1.20.4
