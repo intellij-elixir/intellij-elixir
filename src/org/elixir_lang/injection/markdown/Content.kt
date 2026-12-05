@@ -84,16 +84,26 @@ internal class ClassifiedLine(
     val markdownLength: Int
 ) {
     /**
-     * The Elixir a code block owns on this line, relative to the host documentation heredoc - `null`
-     * when Markdown keeps the whole line. The one place this is computed, so the Markdown and Elixir
-     * injections can never disagree about where a code line's split falls.
+     * The Elixir a code block owns on this line before its newline, relative to the host documentation heredoc - `null`
+     * when Markdown keeps the whole line, and empty when the Elixir owns only the newline. The one place this is
+     * computed, so the Markdown and Elixir injections can never disagree about where a code line's split falls.
      */
     val elixirRangeRelativeToQuote: TextRange?
-        get() = if (markdownLength < lineMarkdownText.length) {
-            TextRange.from(markdownOffsetRelativeToQuote + markdownLength, lineMarkdownText.length - markdownLength)
+        get() = if (ownsElixir) {
+            TextRange(
+                markdownOffsetRelativeToQuote + markdownLength,
+                markdownOffsetRelativeToQuote + lineMarkdownText.length - (if (elixirOwnsNewline) 1 else 0)
+            )
         } else {
             null
         }
+
+    /** Whether the line's newline is the Elixir's: a code line's, but for an unterminated heredoc's last line. */
+    val elixirOwnsNewline: Boolean
+        get() = ownsElixir && lineMarkdownText.endsWith('\n')
+
+    private val ownsElixir: Boolean
+        get() = markdownLength < lineMarkdownText.length
 }
 
 private const val TAB_WIDTH = 4
@@ -324,7 +334,7 @@ private fun markdownParts(documentation: HeredocLiteral, line: ClassifiedLine): 
 private fun markdownText(documentation: HeredocLiteral, line: ClassifiedLine): String =
     if (line.elixirRangeRelativeToQuote != null) {
         // The line's newline is the Elixir's, so Markdown is owed one, or the next line joins this one
-        line.lineMarkdownText.substring(0, line.markdownLength) + "\n"
+        line.lineMarkdownText.substring(0, line.markdownLength) + if (line.elixirOwnsNewline) "\n" else ""
     } else {
         markdownParts(documentation, line).joinToString("") {
             it.shiftLeft(line.markdownOffsetRelativeToQuote).substring(line.lineMarkdownText)

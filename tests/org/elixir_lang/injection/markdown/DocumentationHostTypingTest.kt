@@ -273,10 +273,14 @@ class DocumentationHostTypingTest : PlatformTestCase() {
         listOf("Text.", "", "```elixir", "x = %{<caret>}", "```")
     ) { i -> listOf("${i}Text.", "", "$i```elixir", "${i}x = %{", "$i<caret>}", "$i```") }
 
-    // The `}` is at column 2, left of closing indent 4: it is placed by a formatter call that asks no line indent
-    // provider
+    // Before 2026.3 the `}` is at column 2, left of closing indent 4: it is placed by a formatter call that asks no line
+    // indent provider. From 2026.3 the caret's line counts the closing indent twice
     fun testEnterBetweenBracesInACodeBlock() = assertBracesKept(listOf("Text.", "", "    x = %{<caret>}")) { i ->
-        listOf("${i}Text.", "", "$i    x = %{", "$i  <caret>", "  }")
+        if (isPlatform263OrLater) {
+            listOf("${i}Text.", "", "$i    x = %{", "$i$i      <caret>", "$i    }")
+        } else {
+            listOf("${i}Text.", "", "$i    x = %{", "$i  <caret>", "  }")
+        }
     }
 
     fun testEnterBetweenBracketsInAFenceInAListItem() = assertBracesKept(
