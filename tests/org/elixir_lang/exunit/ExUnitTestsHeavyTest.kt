@@ -11,6 +11,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.expander.LegSdkHeavyTestCase
@@ -153,6 +154,25 @@ class ExUnitTestsHeavyTest : LegSdkHeavyTestCase() {
             testChecks(root, "test/qualified_test.exs" to "Module.create"),
         )
     }
+
+    fun testADefimplHoldingTestModulesHasNoRunMarkerOnItsOwnLine() {
+        val root = fixture()
+
+        val marked = underEachSetting { markers(root, "test/pair_impl_test.exs") }
+
+        assertEquals(underBothSettings("test/pair_impl_test.exs [8, 11, 16, 19]"), marked)
+    }
+
+    /** What [actual] gives with the setting off, then on, each under a line naming the setting. */
+    private fun underEachSetting(actual: () -> String): String {
+        val got = ArrayList<String>()
+        eachExpanderSetting(testRootDisposable) { setting -> got += "$setting\n${actual()}" }
+
+        return got.joinToString("\n")
+    }
+
+    /** [underEachSetting]'s answer when both settings give [expected]. */
+    private fun underBothSettings(expected: String): String = "off\n$expected\non\n$expected"
 
     private fun fixture(): VirtualFile {
         val directory = createTempDir("lines")

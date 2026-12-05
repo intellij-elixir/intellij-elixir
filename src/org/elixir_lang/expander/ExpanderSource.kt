@@ -1700,15 +1700,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The module the modular call at [at] defines. */
     private fun definedAt(at: At): ExpansionResult? =
-        // `results` gives a module before those nested in it.
-        ProjectModules.results(at.expansion).firstOrNull { result ->
-            result.units.any {
-                val body = it.node.meta.origin
-
-                // A module body that is one `defmodule` spans just that call.
-                it.owner == ExpansionResult.Owner.ModuleBody && body != at.range && at.range.contains(body)
-            }
-        }
+        ProjectModules.results(at.expansion).firstOrNull { it.origin == at.range }
 
     /**
      * Whether [call] is the first to start on its [line] of the calls in its module that can have the line's test marker,

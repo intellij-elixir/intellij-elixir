@@ -1757,7 +1757,7 @@ private fun compile(
 
     nameError(name, module.isAtom, run)?.let { kind ->
         return ExpansionResult(
-            name, compiling.table, emptyList(), emptyList(), emptyList(),
+            name, module.node.meta.origin, compiling.table, emptyList(), emptyList(), emptyList(),
             ended(Expansion.Error(kind, module.node), values.expansionCertain, compiling, run)!!,
             emptyList(), emptySet(), emptyList(), AttributeLog.EMPTY, null, certain = false,
             definitionsKnown = false,
@@ -2058,6 +2058,7 @@ private fun compile(
 
     val result = ExpansionResult(
         name,
+        module.node.meta.origin,
         compiling.table,
         units,
         errors,
