@@ -1264,9 +1264,9 @@ tasks.named<Test>("test") {
     // output.
     dependsOn("prepareTestSandbox", resolveElixirErlangSdks, startQuoter, getExpanderFixtureDeps)
     usesService(quoterService)
-    // Backstop for local runs, which have no step limit of CI's: a full run took 5m54s locally on 9 forks,
-    // and a stuck test fork otherwise runs until someone notices.
-    timeout.set(Duration.ofMinutes(45))
+    // Backstop for local runs, which have no step limit of CI's: a stuck test fork otherwise runs until someone
+    // notices. Keep it above the workflow's longest `Run tests` limit.
+    timeout.set(Duration.ofMinutes(100))
     // Keeps the other bundled plugins' platform noise out of the tests. The list also keeps IJent out; see
     // `testLoadedPlugins` in gradle.properties.
     systemProperty("idea.load.plugins.id", providers.gradleProperty("testLoadedPlugins").get())
