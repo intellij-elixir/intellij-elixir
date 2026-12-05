@@ -46,7 +46,9 @@ internal class ElixirLanguageLevelPushes(private val project: Project, private v
 
     /** Until this session's own push settles, the flag it set says only that the push is still running. */
     fun unfinishedPushPending(): Boolean =
-        settled.get() == pushes.get() && PropertiesComponent.getInstance(project).getBoolean(PUSH_PENDING)
+        ownPushesSettled() && PropertiesComponent.getInstance(project).getBoolean(PUSH_PENDING)
+
+    private fun ownPushesSettled(): Boolean = settled.get() == pushes.get()
 
     fun push() {
         val push = pushes.incrementAndGet()
