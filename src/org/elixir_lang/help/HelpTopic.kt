@@ -2,6 +2,8 @@ package org.elixir_lang.help
 
 import org.elixir_lang.Plugin
 
+private const val UNICODE_SYNTAX = "https://hexdocs.pm/elixir/unicode-syntax.html"
+
 /** A version with `+` build metadata has no tag. */
 internal fun readmeRef(version: String?): String = version?.takeUnless { '+' in it }?.let { "v$it" } ?: "main"
 
@@ -21,7 +23,11 @@ enum class HelpTopic(val url: String) {
     CREDO(readme("credo")),
     DIALYZER(readme("dialyzer")),
     ELIXIR_COMPILER(readme("buildingcompiling")),
-    FORMATTING(readme("formatting"));
+    FORMATTING(readme("formatting")),
+    UNICODE_DEFAULT_IDENTIFIERS("$UNICODE_SYNTAX#r1-default-identifiers"),
+    UNICODE_EQUIVALENT_NORMALIZED_IDENTIFIERS("$UNICODE_SYNTAX#r4-equivalent-normalized-identifiers"),
+    UNICODE_SECURITY_PROFILE("$UNICODE_SYNTAX#c1-general-security-profile-for-identifiers"),
+    UNICODE_MIXED_SCRIPT_DETECTION("$UNICODE_SYNTAX#c3-mixed-script-detection");
 
     /** The platform hands a plugin's `WebHelpProvider` only the ids that start with the plugin's id. */
     val id: String = "${Plugin.ID.idString}.${name.lowercase()}"
