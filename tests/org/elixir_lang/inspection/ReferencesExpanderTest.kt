@@ -12,6 +12,8 @@ import org.elixir_lang.expander.legBeam
 import org.elixir_lang.expander.legLevel
 import org.elixir_lang.language_level.ElixirLanguageFeature.FUNCTION_ERRORS_CONTINUE
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNDEFINED_FUNCTION_HINT_READS_MODULE_EXPORTS
+import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_CALLED_AS_FUNCTION
+import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_NAMED_IN_UNDEFINED_FUNCTION_HINT
 import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.psi.QualifiableAlias
 
@@ -203,6 +205,74 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
             listOf("P.priv(1, 2): $INVALID. Did you mean: prim/1?"),
             reports("defmodule Caller do\n  def run, do: P.priv(1, 2)\nend"),
         )
+    }
+
+    fun testAnUnrequiredRemoteMacroCallNamesTheRequireItNeeds() =
+        assertNamesTheRequire("Mod.mac(1)", "defmodule Caller do\n  def run, do: Mod.mac(1)\nend")
+
+    /** In the module body Elixir raises where in a function it warns, with the same hint. */
+    fun testAnUnrequiredRemoteMacroCallInTheModuleBodyNamesTheRequireItNeeds() =
+        assertNamesTheRequire("Mod.mac(1)", "defmodule Caller do\n  Mod.mac(1)\nend")
+
+    /** Before 1.13 Elixir reads an unrequired module's macros only where it is loaded, so the capture is a miss. */
+    fun testAnUnrequiredCaptureOfARemoteMacroNamesTheRequireItNeedsFromElixir113() =
+        assertNamesTheRequire("&Mod.mac/1", "defmodule Caller do\n  def run, do: &Mod.mac/1\nend", ::reportedFromElixir113)
+
+    /** A capture of `&1` to `&N` in order is the capture at that arity, so before 1.13 it too is a miss. */
+    fun testAnUnrequiredSequentialCaptureOfARemoteMacroNamesTheRequireItNeedsFromElixir113() =
+        assertNamesTheRequire("Mod.mac(&1)", "defmodule Caller do\n  def run, do: &Mod.mac(&1)\nend", ::reportedFromElixir113)
+
+    /** A capture requires even the module it is in, which isn't loaded while it compiles, so before 1.13 too. */
+    fun testACaptureOfTheModulesOwnMacroNamesTheRequireItNeeds() =
+        assertEquals(
+            listOf("&__MODULE__.mac/1: $INVALID${requireHint("Caller")}"),
+            reports("defmodule Caller do\n  defmacro mac(x), do: x\n  def run, do: &__MODULE__.mac/1\nend"),
+        )
+
+    /**
+     * A capture whose arguments aren't `&1` to `&N` in order is an `fn` whose body calls the macro, and a call needs no
+     * `require` of its own module.
+     */
+    fun testANonSequentialCaptureOfTheModulesOwnMacroIsNotReported() =
+        assertEquals(
+            emptyList<String>(),
+            reports("defmodule Caller do\n  defmacro mac(x, y), do: {x, y}\n  def run, do: &Caller.mac(&2, &1)\nend"),
+        )
+
+    fun testARequiredRemoteMacroCallIsNotReported() =
+        assertEquals(emptyList<String>(), reportsWithMod("defmodule Caller do\n  require Mod\n  def run, do: Mod.mac(1)\nend"))
+
+    /** Elixir decides the `require` of code a `quote` returns where the `quote` is injected. */
+    fun testARemoteMacroCallAQuoteReturnsIsNotReported() =
+        assertEquals(emptyList<String>(), reportsWithMod(inQuote("Mod.mac(1)")))
+
+    /** Elixir dispatches a remote call in the env its receiver leaves, so a `require` in the receiver counts. */
+    fun testARemoteMacroCallWhoseReceiverRequiresItsModuleIsNotReported() =
+        assertEquals(emptyList<String>(), reportsWithMod("defmodule Caller do\n  def run, do: (require Mod).mac(1)\nend"))
+
+    /** A receiver that is a macro call leaves the env its expansion leaves, so a `require` the macro returns counts. */
+    fun testARemoteMacroCallWhoseReceiverIsAMacroReturningTheRequireIsNotReported() =
+        assertEquals(
+            emptyList<String>(),
+            reportsWithMod(
+                "defmodule Provider do\n  defmacro receiver, do: quote(do: require Mod)\nend\n\n" +
+                    "defmodule Caller do\n  require Provider\n  def run, do: (Provider.receiver()).mac(1)\nend"
+            ),
+        )
+
+    /** What a `quote` unquotes runs where the `quote` is written, so it needs its `require` there. */
+    fun testAnUnrequiredRemoteMacroCallAQuoteUnquotesNamesTheRequireItNeeds() =
+        assertNamesTheRequire("Mod.mac(1)", "defmodule Caller do\n  def run, do: quote(do: unquote(Mod.mac(1)))\nend")
+
+    /** [source], with [MOD] in the project, reports [call] with the hint to `require Mod`, as [expected] has it. */
+    private fun assertNamesTheRequire(call: String, source: String, expected: (String) -> List<String> = { listOf(it) }) =
+        assertEquals(expected("$call: $INVALID${requireHint("Mod")}"), reportsWithMod(source))
+
+    /** [source]'s reports with [MOD] in the project. */
+    private fun reportsWithMod(source: String): List<String> {
+        myFixture.addFileToProject("lib/mod.ex", MOD)
+
+        return reports(source)
     }
 
     /** A `@callback` is no function, so the compiler names the functions near it instead. */
@@ -823,6 +893,18 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
     private fun inQuote(body: String, module: String = "Caller", parameters: String = ""): String =
         "defmodule $module do\n  defmacro m$parameters do\n    quote do\n      ${body.replace("\n", "\n      ")}\n    end\n  end\nend"
 
+    /** What the leg's compiler adds to an undefined function's message when [module] has a macro `mac/1`. */
+    private fun requireHint(module: String): String =
+        if (UNREQUIRED_MACRO_NAMED_IN_UNDEFINED_FUNCTION_HINT.isSufficient(legLevel())) {
+            ". However, there is a macro with the same name and arity. Be sure to require $module if you intend to invoke this macro"
+        } else {
+            "; you must require $module before invoking the macro $module.mac/1"
+        }
+
+    /** [report] on a leg whose compiler reads an unrequired module's macros for a capture, else nothing. */
+    private fun reportedFromElixir113(report: String): List<String> =
+        listOfNotNull(report.takeIf { UNREQUIRED_MACRO_CALLED_AS_FUNCTION.isSufficient(legLevel()) })
+
     private fun isAlias(report: HighlightInfo): Boolean =
         PsiTreeUtil.findElementOfClassAtRange(myFixture.file, report.startOffset, report.endOffset, QualifiableAlias::class.java)
             ?.textRange == TextRange(report.startOffset, report.endOffset)
@@ -830,6 +912,7 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
     private companion object {
         /** A macro whose output the expander can't tell, so a call of it is opaque. */
         const val OPAQUE = "defmodule Opaque do\n  defmacro m, do: Code.string_to_quoted!(System.get_env(\"OPAQUE\") || \"nil\")\nend\n"
+        const val MOD = "defmodule Mod do\n  defmacro mac(x), do: x\nend\n"
         const val TEST_ONLY = "if Mix.env() == :test do\n  defmodule TestOnly do\n    def f, do: 1\n  end\nend\n"
         const val UNRESOLVED = "Does not resolve to anything"
         const val INVALID = "Only resolves to invalid results"

@@ -8,13 +8,18 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.PsiReference
+import org.elixir_lang.Module
 import org.elixir_lang.annotator.Injection
+import org.elixir_lang.declaration.Applicability
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.RejectedCall
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.language_level.ElixirLanguageFeature
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.*
@@ -144,14 +149,18 @@ class References : LocalInspectionTool() {
                 }
 
             /**
-             * What the compiler's hint says for a call it rejects: the arities its name is defined at, else for a
-             * remote call the names its module exports that are near.
+             * What the compiler's hint says for a call it rejects: the `require` a macro needs, else the arities its
+             * name is defined at, else for a remote call the names its module exports that are near.
              */
             private fun hint(element: PsiElement, answer: CallableResolver.Answer?): String {
                 val use = answer?.use ?: return ""
+                val level = ElixirLanguageLevelResolver.languageLevelFor(element)
+
+                answer.projection.firstOrNull { it.candidate.applicability == Applicability.UNREQUIRED }
+                    ?.let { return requireHint(it, use, level) }
+
                 val remote = UseSymbols.remote(use)
                 val named = RejectedCall.named(answer.projection, Found::candidate, remote, UseSymbols::admits) ?: return ""
-                val level = ElixirLanguageLevelResolver.languageLevelFor(element)
                 val arities = DidYouMean.arities(named, remote, level)
 
                 return when {
@@ -163,6 +172,19 @@ class References : LocalInspectionTool() {
                             .orEmpty()
 
                     else -> ""
+                }
+            }
+
+            /** The compiler's hint for [use] of the macro [found] where its module isn't required, as [level] words it. */
+            private fun requireHint(found: Found, use: Use, level: ElixirLanguageLevel): String {
+                if (use !is Use.Named) return ""
+                val module = found.declaringModuleName()?.let(Module::inspect) ?: return ""
+
+                return if (ElixirLanguageFeature.UNREQUIRED_MACRO_NAMED_IN_UNDEFINED_FUNCTION_HINT.isSufficient(level)) {
+                    ". However, there is a macro with the same name and arity. Be sure to require $module if you intend " +
+                        "to invoke this macro"
+                } else {
+                    "; you must require $module before invoking the macro $module.${DidYouMean.Entry(use.name, use.arity).written(level)}"
                 }
             }
 
