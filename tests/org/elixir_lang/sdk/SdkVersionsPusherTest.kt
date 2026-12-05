@@ -305,7 +305,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         }
         val subdirectory = WriteAction.computeAndWait<VirtualFile, Throwable> { root.createChildDirectory(this, "lib") }
         PushedVersions.KEY.setPersistentValue(subdirectory, "1.20.4")
-        pushesSettle()
+        SdkFixtures.pushesSettle(project)
         PropertiesComponent.getInstance(project).setValue(ElixirLanguageLevelPushes.PUSH_PENDING, true)
 
         runSuspendOnPooledThread { pusher.initExtra(project) }
@@ -329,7 +329,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         SdkFixtures.waitUntil("precondition: the store and roots changes above push their own version", 30_000) {
             PushedVersions.KEY.getPersistentValue(root) == "1.12.3|24"
         }
-        pushesSettle()
+        SdkFixtures.pushesSettle(project)
         PropertiesComponent.getInstance(project).setValue(ElixirLanguageLevelPushes.PUSH_PENDING, true)
 
         runSuspendOnPooledThread { pusher.initExtra(project) }
@@ -345,7 +345,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
     /** A push merged or re-queued behind the clearing task keeps the project dumb until it has run. */
     fun testThePendingFlagWaitsForTheProjectToBeSmart() {
         val properties = PropertiesComponent.getInstance(project)
-        pushesSettle()
+        SdkFixtures.pushesSettle(project)
         properties.setValue(ElixirLanguageLevelPushes.PUSH_PENDING, true)
 
         DumbModeTestUtils.runInDumbModeSynchronously(project) {
@@ -365,7 +365,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
     fun testAnEarlierPushLeavesTheFlagOfALaterOne() {
         val properties = PropertiesComponent.getInstance(project)
         val pushes = project.service<ElixirLanguageLevelPushes>()
-        pushesSettle()
+        SdkFixtures.pushesSettle(project)
         properties.setValue(ElixirLanguageLevelPushes.PUSH_PENDING, true)
 
         pushes.clearPendingOnceSmart(pushes.lastPush - 1)
@@ -379,7 +379,7 @@ class SdkVersionsPusherTest : HeavyTestCase() {
 
     /** Were it read as unfinished, a change landing mid-push would walk the whole project again for nothing. */
     fun testThisSessionsOwnRunningPushIsNotAnUnfinishedOne() {
-        pushesSettle()
+        SdkFixtures.pushesSettle(project)
         val pushes = project.service<ElixirLanguageLevelPushes>()
 
         DumbModeTestUtils.runInDumbModeSynchronously(project) {
@@ -670,15 +670,6 @@ class SdkVersionsPusherTest : HeavyTestCase() {
 
     private fun <T> read(block: () -> T): T =
         ReadAction.nonBlocking(Callable { block() }).executeSynchronously()
-
-    /** Waits out this session's own requests and pushes, so a flag set afterwards stands only for an earlier session. */
-    private fun pushesSettle() {
-        val pushes = project.service<ElixirLanguageLevelPushes>()
-        val properties = PropertiesComponent.getInstance(project)
-        SdkFixtures.waitUntil("precondition: the requests and pushes above finish and clear the flag", 30_000) {
-            pushes.isIdle && !properties.getBoolean(ElixirLanguageLevelPushes.PUSH_PENDING)
-        }
-    }
 
     private fun contentDirectory(module: Module, name: String): VirtualFile {
         val directory = createTempDir(name)
