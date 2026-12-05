@@ -251,10 +251,9 @@ private fun requireFunction(
 
     checkDeprecated(CalledKind.FUNCTION, call, receiver, name, arity, env, run)
 
-    val (inlinedReceiver, inlinedName) = inline(receiver, name, arity, run.level) ?: (receiver to name)
-
     run.observer.capturing(amp)
-    run.observer.dispatched(call, Dispatch(Dispatch.Kind.REMOTE_FUNCTION, inlinedReceiver, inlinedName, arity))
+    val (inlinedReceiver, inlinedName) = importedFunction(call, receiver, name, arity, Dispatch.Kind.REMOTE_FUNCTION, run)
+
     recordDispatch(amp, ModuleClauses.Dispatched.Remote(inlinedReceiver, inlinedName), env, run)
 
     return Expansion.Expanded(state, env, NODE, run.ast { amp })
