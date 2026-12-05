@@ -302,24 +302,25 @@ fun Call.maybeModularNameToModulars(useCall: Call? = null): Set<PsiNamedElement>
     }
 
 /**
- * Whether this qualifier is rooted on a `__MODULE__` whose name can't be known here, read through `unquote(x)` and the
- * qualifiers of an alias: in a `quote`'s body it is the caller's module, in a module the `quote` writes one in it.
+ * Whether this qualifier is rooted on a `__MODULE__` whose name can't be known here: in a `quote`'s body it is the
+ * caller's module, in a module the `quote` writes one in it.
  */
 @RequiresReadLock
-fun PsiElement.isRootedOnUnknownModule(): Boolean {
-    val root = generateSequence(stripAccessExpression(), ::towardRoot).last()
+fun PsiElement.isRootedOnUnknownModule(): Boolean =
+    moduleRoot()?.let { root ->
+        CanonicallyNamedImpl.enclosingModuleNames(SyntacticCall.of(root))?.any { org.elixir_lang.Module.atom(it) == null }
+    } == true
 
-    return root is Call &&
-        __MODULE__.`is`(root) &&
-        CanonicallyNamedImpl.enclosingModuleNames(SyntacticCall.of(root))
-            ?.any { org.elixir_lang.Module.atom(it) == null } == true
-}
+/** The `__MODULE__` this qualifier is rooted on, read through `unquote(x)` and the qualifiers of an alias, else null. */
+@RequiresReadLock
+fun PsiElement.moduleRoot(): Call? =
+    (generateSequence(stripAccessExpressionAndParentheses(), ::towardRoot).last() as? Call)?.takeIf { __MODULE__.`is`(it) }
 
 /** What [qualifier]'s module is named from: `x` of `unquote(x)`, `Outer` of `Outer.Inner`, `Foo` of `Foo.{A}`; null at the root. */
 private fun towardRoot(qualifier: PsiElement): PsiElement? =
     when (qualifier) {
-        is QualifiableAlias -> qualifier.nameQualifier()
-        is Call if Unquote.`is`(qualifier) -> Unquote.unquotedArgument(qualifier)?.stripAccessExpression()
+        is QualifiableAlias -> qualifier.nameQualifier()?.stripAccessExpressionAndParentheses()
+        is Call if Unquote.`is`(qualifier) -> Unquote.unquotedArgument(qualifier)?.stripAccessExpressionAndParentheses()
         else -> null
     }
 

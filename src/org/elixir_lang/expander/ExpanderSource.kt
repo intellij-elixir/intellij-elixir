@@ -73,6 +73,7 @@ import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.currentModularAt
 import org.elixir_lang.psi.__module__.enclosingQuote
@@ -80,13 +81,13 @@ import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
-import org.elixir_lang.psi.call.name.Function.__MODULE__
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.definition
 import org.elixir_lang.psi.impl.MultipleAliasesMember
 import org.elixir_lang.psi.impl.indexName
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.impl.nameQualifier
+import org.elixir_lang.psi.impl.call.moduleRoot
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
@@ -489,7 +490,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * `Elixir.`-rooted name is literal. Any other alias is looked up in the aliases the macro's output writes, so it is
      * the literal module unless an `alias`, a `require` with `as:`, a `defmodule` or a `defprotocol` in the `quote` names
      * its head first in a scope that reaches it, a call there may store an alias ([aliasStore]), or a name there can't be
-     * read. Anything under `__MODULE__` is the module the code is injected into.
+     * read. Anything rooted on a quoted `__MODULE__` names a module the env here can't: the one the code is injected
+     * into, or one the `quote` writes.
      */
     private fun isOpenQuoted(at: At, qualifier: PsiElement): Boolean {
         val quote = outermostQuote(qualifier) ?: return false
@@ -505,7 +507,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                     null -> true
                 }
             }
-            else -> isModuleRelative(head)
+            else -> qualifier.moduleRoot()?.let { QuoteMacro.encloses(it) } == true
         }
     }
 
@@ -536,10 +538,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         generateSequence(qualifier.stripAccessExpressionAndParentheses()) {
             (it as? QualifiableAlias)?.nameQualifier()?.stripAccessExpressionAndParentheses()
         }.last()
-
-    /** Whether [head] is `__MODULE__`. */
-    private fun isModuleRelative(head: PsiElement): Boolean =
-        (head as? Call)?.let { it !is Qualified && it.functionName() == __MODULE__ && it.resolvedFinalArity() == 0 } == true
 
     /** [reached], what the module [isOwn] takes defines first, as a local call of an arity it defines calls its own. */
     private fun ownFirst(reached: List<Reached>, isOwn: (String) -> Boolean): List<Reached> =
