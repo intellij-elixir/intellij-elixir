@@ -34,6 +34,7 @@ internal val ATTRIBUTE = Summary { _, node, state, env, run ->
             val compiling = run.compiling[env.module!!]
             val linified = linifiedOutput(node, KERNEL, counter, returned.node, run) { original, copy ->
                 run.carrySupplied(original, copy)
+                run.inherits(original, copy)
                 compiling?.built(copy, original)
             }
 

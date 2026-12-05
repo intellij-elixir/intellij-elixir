@@ -205,20 +205,33 @@ class PastAStopQuickDocumentationHeavyTest : LegSdkFixtureTestCase() {
     }
 
     /**
-     * A head in a `quote` past a stop is its own module's, so documenting it locates none of the definitions of its name
-     * other modules hold, which the name index finds for a call of it.
+     * A head in a `quote` past a stop is read only in the modules that use the quote's module, and none does, so
+     * documenting it shows nothing and locates none of the definitions of its name other modules hold, which the name
+     * index finds for a call of it.
      */
     fun testPastAStopAQuotedHeadLocatesNoOtherModulesDefinitionsOfItsName() {
         pastAStop("defmacro __using__(_) do\n    quote do\n      def split(s), do: s\n    end\n  end")
         ExpanderSource.Probe.reset()
         val documentation = ExpanderSource.Probe.counting { documentation("def sp<caret>lit(s)") }
 
-        assertTrue("Expected the head's title, got: $documentation", documentation.startsWith("split(s)\n  def split(s)"))
+        assertEquals("Expected no docs", "", documentation)
         assertEquals(
             "Expected no `.beam` find located, documenting: $documentation",
             0L,
             ExpanderSource.Probe.snapshot().getValue(ExpanderSource.Probe.Counter.LOCATED)
         )
+    }
+
+    /**
+     * A local call in a `quote` past a stop is read only in the modules that use the quote's module, never as `E`'s
+     * `run/2`, which the name index finds for a call past a stop.
+     */
+    fun testPastAStopAQuotedLocalCallOffersNoOtherModulesDefinitionsOfItsName() {
+        myFixture.addFileToProject("lib/a.ex", "defmodule A do\n  use Caller\n  @doc \"A runs.\"\n  def run(s), do: s\nend\n")
+        myFixture.addFileToProject("lib/e.ex", "defmodule E do\n  @doc \"E runs.\"\n  def run(s, t), do: {s, t}\nend\n")
+        pastAStop("defmacro __using__(_) do\n    quote do\n      def f(s), do: run(s)\n    end\n  end")
+
+        assertEquals("", documentation("do: r<caret>un(s)"))
     }
 
     /** Parameter Info reads no location: past a stop it shows what the `.beam` records, as it did. */

@@ -6,6 +6,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.search.LocalSearchScope
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.refactoring.rename.impl.RenameOptions
 import com.intellij.refactoring.rename.impl.TextOptions
 import com.intellij.refactoring.rename.impl.buildQuery
@@ -22,6 +23,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.use
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.config.caret
+import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -59,6 +61,45 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
             ),
             rows("cold" to cold, "runs" to runs, "warm" to ask(use)),
         )
+    }
+
+    /**
+     * A call in a `quote` whose using module's expansion isn't held runs no expansion of it: nothing is known, and once
+     * the warm-up the ask started has run, Go to Declaration lands on the using module's definition.
+     */
+    fun testAColdCallInAQuoteRunsNoExpansionOfTheUsingModuleAndGoToAfterTheWarmUpLandsOnItsDefinition() {
+        add("a.ex", USES_U)
+        val use = heldUse(QUOTES_X, "do: x(1)", "x(1)", "u.ex")
+
+        val (cold, runs) = cold(use)
+        myFixture.caret("lib/u.ex", "do: <caret>x(1)")
+
+        assertEquals(
+            rows("cold" to "absence MODULE", "runs" to "", "warm" to "a.ex:3"),
+            rows("cold" to cold, "runs" to runs, "warm" to goTo().orEmpty().joinToString()),
+        )
+    }
+
+    /**
+     * A `@spec` in a `quote` whose using module's expansion isn't held finds nothing, though the quote's own module
+     * defines the name it specifies: that module's definition is not where the injected `@spec` is read.
+     */
+    fun testAColdSpecInAQuoteFindsNothingOfTheQuotesOwnModule() {
+        add("a.ex", USES_U)
+        val file = add(
+            "u.ex",
+            "defmodule U do\n  def x(a), do: {:u, a}\n\n  defmacro __using__(_) do\n    quote do\n" +
+                "      @spec x(integer) :: integer\n      def run, do: x(1)\n    end\n  end\nend\n",
+        )
+        held(file)
+        val use = read {
+            val head = ExpanderSourceRows.call(file, "@spec x(integer)", "x(integer)")
+            Use.specification(head, PsiTreeUtil.getParentOfType(head, AtUnqualifiedNoParenthesesCall::class.java)!!)!!
+        }
+
+        val (cold, runs) = cold(use)
+
+        assertEquals(rows("cold" to "absence MODULE", "runs" to ""), rows("cold" to cold, "runs" to runs))
     }
 
     /** A module in two source copies runs neither's expansion, and once warmed, each copy's definition is offered. */
@@ -392,5 +433,11 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
         const val TYPE_OF_PLACED = "defmodule A do\n  @type p :: Placed.t()\nend\n"
 
         const val B = "defmodule B do\n  def f(x), do: x\nend\n"
+
+        /** `U`, whose `__using__` quotes a call of `x/1`. */
+        val QUOTES_X = using("U", "def run, do: x(1)")
+
+        /** `A`, which uses `U` and defines `x/1`. */
+        const val USES_U = "defmodule A do\n  use U\n  def x(a), do: {:a, a}\nend\n"
     }
 }

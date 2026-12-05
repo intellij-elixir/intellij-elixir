@@ -22,12 +22,19 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
         assertFalse("Expected no plain line, got: $documentation", PLAIN_LINE in documentation)
     }
 
-    /** A local call in a `quote` runs in the module the quote's code is injected into, which may define the name itself. */
-    fun testALocalCallInAQuoteCarriesThePlainLine() {
+    /** A local call in a `quote` runs in the module the quote's code is injected into, and no module injects it here. */
+    fun testALocalCallInAQuoteNoModuleUsesIsNotDocumented() {
         val documentation = documentationInUsing("quote do\n      def f(y), do: hel<caret>per(y)\n    end")
 
-        assertTrue("Expected helper's docs, got: $documentation", "Helps." in documentation)
-        assertPlainLineOnce(documentation)
+        assertEquals("Expected no docs, got: $documentation", "", documentation)
+    }
+
+    /** `A` uses `U`, so the call is `A`'s `helper/1`, not `U`'s. */
+    fun testALocalCallInAQuoteIsTheUsingModulesDefinitionWithNoLine() {
+        myFixture.addFileToProject("a.ex", USES_U)
+        val documentation = documentationInUsing("quote do\n      def f(y), do: hel<caret>per(y)\n    end")
+
+        assertUsingModulesHelper(documentation)
     }
 
     /** A `quote` records the import a call in it reaches where it is written, so the call reaches it wherever it is injected. */
@@ -47,12 +54,14 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
         assertFalse("Expected no plain line, got: $documentation", PLAIN_LINE in documentation)
     }
 
-    /** `unquote: false` keeps `unquote` as code, so the call in it runs in the module the code is injected into. */
-    fun testALocalCallInAnUnquoteAQuoteKeepsAsCodeCarriesThePlainLine() {
+    /**
+     * `unquote: false` keeps `unquote` as code, so the call in it runs in the module the code is injected into, and no
+     * module injects it here.
+     */
+    fun testALocalCallInAnUnquoteAQuoteKeepsAsCodeIsNotDocumented() {
         val documentation = documentationInUsing("quote unquote: false do\n      unquote(hel<caret>per(1))\n    end")
 
-        assertTrue("Expected helper's docs, got: $documentation", "Helps." in documentation)
-        assertPlainLineOnce(documentation)
+        assertEquals("Expected no docs, got: $documentation", "", documentation)
     }
 
     /** The outer `quote` quotes a nested `quote`'s options as its own code, so it unquotes the call there. */
@@ -78,21 +87,27 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
         assertEquals("Expected no docs, got: $expanded", "", expanded)
     }
 
-    /** `__MODULE__` in a `quote` is the module the code is injected into, which may define the name itself. */
-    fun testACallOnTheQuotesModuleCarriesThePlainLine() {
+    /** `__MODULE__` in a `quote` is the module the code is injected into, and no module injects it here. */
+    fun testACallOnTheQuotesModuleNoModuleUsesIsNotDocumented() {
         val documentation = documentationInUsing("quote do\n      def f(y), do: __MODULE__.hel<caret>per(y)\n    end")
 
-        assertTrue("Expected helper's docs, got: $documentation", "Helps." in documentation)
-        assertPlainLineOnce(documentation)
+        assertEquals("Expected no docs, got: $documentation", "", documentation)
     }
 
-    /** A module under `__MODULE__` in a `quote` is under the module the code is injected into. */
-    fun testACallOnAModuleUnderTheQuotesModuleCarriesThePlainLine() {
+    /** `A` uses `U`, so `__MODULE__.helper/1` in the quote is `A`'s. */
+    fun testACallOnTheQuotesModuleIsTheUsingModulesDefinitionWithNoLine() {
+        myFixture.addFileToProject("a.ex", USES_U)
+        val documentation = documentationInUsing("quote do\n      def f(y), do: __MODULE__.hel<caret>per(y)\n    end")
+
+        assertUsingModulesHelper(documentation)
+    }
+
+    /** A module under `__MODULE__` in a `quote` is under the module the code is injected into, and none injects it here. */
+    fun testACallOnAModuleUnderTheQuotesModuleNoModuleUsesIsNotDocumented() {
         myFixture.addFileToProject("sub.ex", "defmodule U.Sub do\n  @doc \"Subs.\"\n  def f(x), do: x\nend\n")
         val documentation = documentationInUsing("quote do\n      def g(y), do: __MODULE__.Sub.<caret>f(y)\n    end")
 
-        assertTrue("Expected f's docs, got: $documentation", "Subs." in documentation)
-        assertPlainLineOnce(documentation)
+        assertEquals("Expected no docs, got: $documentation", "", documentation)
     }
 
     fun testEachCopyOfAModuleIsItsOwnEntry() {
@@ -184,6 +199,13 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
     private fun assertPlainLineOnce(documentation: String) =
         assertEquals("Expected the plain line once, got: $documentation", 1, StringUtil.getOccurrenceCount(documentation, PLAIN_LINE))
 
+    /** [documentation] is [USES_U]'s `helper/1`'s, not `U`'s, with no plain line. */
+    private fun assertUsingModulesHelper(documentation: String) {
+        assertTrue("Expected A's helper docs, got: $documentation", "A helps." in documentation)
+        assertFalse("Expected no docs of U's helper, got: $documentation", "Helps." in documentation)
+        assertFalse("Expected no plain line, got: $documentation", PLAIN_LINE in documentation)
+    }
+
     /** `Twice`, making `g` with `EEx` from the bindings in `@args`, documented as [doc]. */
     private fun eexTwice(doc: String): String =
         "defmodule Twice do\n  require EEx\n  @args [:a]\n  @doc \"$doc\"\n  EEx.function_from_string(:def, :g, \"x\", @args)\nend\n"
@@ -214,5 +236,10 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
         expanderOn()
         myFixture.addFileToProject("foo.ex", "defmodule Foo do\n  @doc \"Gs.\"\n  def g(x), do: x\nend\n")
         return quickDocumentationIn("bar.ex", "defmodule Bar do\n  $import\n  def h, do: <caret>g(1)\nend\n")
+    }
+
+    private companion object {
+        /** `A`, which uses `U` and defines its own `helper/1`. */
+        const val USES_U = "defmodule A do\n  use U\n  @doc \"A helps.\"\n  def helper(x), do: x\nend\n"
     }
 }

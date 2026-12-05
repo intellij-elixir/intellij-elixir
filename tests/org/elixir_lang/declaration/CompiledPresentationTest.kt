@@ -120,11 +120,7 @@ class CompiledPresentationTest : ExpanderSettingBeamLibraryTestCase() {
         )
     }
 
-    private fun keysAt(offset: Int, length: Int): Set<TextAttributesKey> =
-        myFixture.doHighlighting()
-            .filter { it.forcedTextAttributes != null && it.startOffset == offset && it.endOffset == offset + length }
-            .flatMap { scheme.keys(it.forcedTextAttributes) }
-            .toSet()
+    private fun keysAt(offset: Int, length: Int): Set<TextAttributesKey> = scheme.keysAt(myFixture.doHighlighting(), offset, length)
 
     companion object {
         private val EBIN = File("testData/org/elixir_lang/beam/parser/elixir-1.19.5-otp-28").absoluteFile

@@ -240,10 +240,7 @@ class CallableHighlightingTest : BeamLibraryTestCase() {
     private fun keysAt(marker: String, name: String): Set<TextAttributesKey> {
         val offset = text.indexOf(marker) + marker.lastIndexOf(name)
 
-        return myFixture.doHighlighting()
-            .filter { it.forcedTextAttributes != null && it.startOffset == offset && it.endOffset == offset + name.length }
-            .flatMap { scheme.keys(it.forcedTextAttributes) }
-            .toSet()
+        return scheme.keysAt(myFixture.doHighlighting(), offset, name.length)
     }
 
     companion object {

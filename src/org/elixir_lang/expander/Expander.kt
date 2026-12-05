@@ -248,7 +248,12 @@ object Expander {
         ProgressManager.checkCanceled()
         // A built node shares its source node's origin, so an observer would take it for that node.
         val observed = !ast.meta.built
-        if (observed) run.observer.entering(ast, state, env) else run.observer.builtIn(ast, env)
+        if (observed) {
+            run.observer.entering(ast, state, env)
+            if (ast is ElixirAst.Call) (run.placedAt[ast] as? Place.Written)?.let { run.observer.placed(ast, run.inFile(it), env) }
+        } else {
+            run.observer.builtIn(ast, env)
+        }
 
         val expansion = run.supplied(ast, body())
 
@@ -272,7 +277,7 @@ internal class Watched(val node: ElixirAst) {
 /** Where a node of a macro's output is written. */
 internal sealed interface Place {
     /** At [origin] in the macro's source [file], as [ProjectModules] chose it, or in the file the run expands where it is `null`. */
-    class Written(val file: VirtualFile?, val origin: TextRange) : Place
+    data class Written(val file: VirtualFile?, val origin: TextRange) : Place
 
     /** In a `.beam`'s debug info [clause], which [ProjectModules.placed] finds in the `.beam`'s decompiled mirror. */
     class Compiled(val clause: CompiledClause) : Place
@@ -740,9 +745,11 @@ internal class Run(
      * [copy], a node rebuilt from [original], stands where the original stands: a port built it where one built the
      * original ([ported]), and it has the original's place ([placedAt]).
      */
-    fun inherits(original: ElixirAst, copy: ElixirAst) {
+    fun <T : ElixirAst> inherits(original: ElixirAst, copy: T): T {
         if (original in ported) ported += copy
         placedAt[original]?.let { placedAt[copy] = it }
+
+        return copy
     }
 
     /**
@@ -1206,8 +1213,11 @@ internal class Run(
         if (!buildsThreeTuple(node)) return
         val place = placedAt[from] ?: return
 
-        places.put(node, if (place is Place.Written && place.file == null) Place.Written(virtualFile, place.origin) else place)
+        places.put(node, if (place is Place.Written) inFile(place) else place)
     }
+
+    /** [place], where it is in the file the run expands, with that file named, as a reader may read another's places. */
+    fun inFile(place: Place.Written): Place.Written = if (place.file == null) Place.Written(virtualFile, place.origin) else place
 
     /** Whether [env]'s code is a body's: outside a definition, or [evaluatedInBody]. */
     private fun inBody(env: Env): Boolean = env.function == null || evaluatedInBody(env)

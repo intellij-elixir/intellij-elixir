@@ -163,11 +163,7 @@ class SourcePresentationTest : PlatformTestCase() {
 
     private fun callOffset(name: String): Int = CODE.indexOf("    $name(b)") + "    ".length
 
-    private fun keysAt(offset: Int, length: Int): Set<TextAttributesKey> =
-        myFixture.doHighlighting()
-            .filter { it.forcedTextAttributes != null && it.startOffset == offset && it.endOffset == offset + length }
-            .flatMap { scheme.keys(it.forcedTextAttributes) }
-            .toSet()
+    private fun keysAt(offset: Int, length: Int): Set<TextAttributesKey> = scheme.keysAt(myFixture.doHighlighting(), offset, length)
 
     private fun nameIdentifier(name: String): ElixirIdentifier =
         PsiTreeUtil.getParentOfType(
