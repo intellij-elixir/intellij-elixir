@@ -22,13 +22,10 @@ object RejectedCall {
         if (candidates.any { candidate(it).applicability.admitted }) return null
 
         return candidates.mapNotNull { element ->
-            val (declaration, reach, applicability) = candidate(element)
+            val rejected = candidate(element)
+            val declaration = rejected.declaration
 
-            if (applicability != Applicability.WRONG_ARITY ||
-                isContract(declaration) ||
-                reach.delegationTarget ||
-                (remote && !reach.remotelyReaches(declaration.capabilities))
-            ) {
+            if (!nearMiss(rejected, remote) || isContract(declaration) || rejected.reach.delegationTarget) {
                 return@mapNotNull null
             }
 
@@ -42,4 +39,12 @@ object RejectedCall {
                 ?.let { Named(element, it) }
         }
     }
+
+    /**
+     * Whether [candidate] is a near miss for a use: a declaration at the wrong arity, which for a [remote] use is only
+     * what the module exports or the name index finds in it.
+     */
+    fun nearMiss(candidate: Candidate, remote: Boolean): Boolean =
+        candidate.applicability == Applicability.WRONG_ARITY &&
+            (!remote || candidate.reach.remotelyReaches(candidate.declaration.capabilities))
 }

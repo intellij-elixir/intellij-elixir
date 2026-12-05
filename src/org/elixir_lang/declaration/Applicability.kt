@@ -1,5 +1,6 @@
 package org.elixir_lang.declaration
 
+import org.elixir_lang.call.Visibility
 import org.elixir_lang.psi.arityInterval
 
 /** Whether a declaration applies at a use. */
@@ -32,15 +33,30 @@ enum class Applicability {
          * How [declaration] applies at a use of [arity] arguments that reached it as [reachedAs] through the
          * `defdelegate` heads of arities [crossed], from the use outward; a `null` [arity] is any arity ([ofAnyArity])
          * of the name [reachedAs]. [named] is whether everything but the arity fits: the names along the way, and each
-         * `import` crossed bringing in what it reaches.
+         * `import` crossed bringing in what it reaches. A [remote] use, from outside the module, reaches only what
+         * [remotelyCallable] allows, so it finds any other definition [PRIVATE].
          */
-        fun of(declaration: Declaration, reachedAs: String, named: Boolean, arity: Int?, crossed: List<ArityKnowledge>): Applicability? {
+        fun of(
+            declaration: Declaration,
+            reachedAs: String,
+            named: Boolean,
+            arity: Int?,
+            crossed: List<ArityKnowledge>,
+            remote: Boolean,
+        ): Applicability? {
             if (arity == null) return ofAnyArity(declaration, named, crossed)
 
             val fits = fits(declaration, arity, crossed)
+            val applicability = if (named && fits == null) OPAQUE else of(declaration, reachedAs, named && fits == true)
 
-            return if (named && fits == null) OPAQUE else of(declaration, reachedAs, named && fits == true)
+            return if (applicability == VALID && remote && !remotelyCallable(declaration.capabilities)) PRIVATE else applicability
         }
+
+        /**
+         * Whether a use from outside its module may call a declaration with [capabilities]: any but a private one. An
+         * undecided visibility counts as callable, so that the near misses of a call it may serve are still reported.
+         */
+        fun remotelyCallable(capabilities: Capabilities): Boolean = capabilities.visibility != Visibility.PRIVATE
 
         /**
          * How [declaration] applies at a use with no name yet and [arity] arguments, reached as [searched] through

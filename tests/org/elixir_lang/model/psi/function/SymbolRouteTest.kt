@@ -153,18 +153,18 @@ class SymbolRouteTest : ExpanderSettingTestCase() {
         assertEquals(listOf("t.ex:3: EEx.function_from_string(:def, :hello, \"<%= a %>\", [:a])"), goToAtCaret())
     }
 
+    /** `embed_template` defines a private function, so its use is a call in its own module. */
     fun testEmbeddedTemplate() {
         addMixGenerator()
-        myFixture.addFileToProject("t.ex", embedded)
-        myFixture.configureByText("use.ex", "defmodule U do\n  def run, do: T.<caret>log_template(a: 1)\nend\n")
+        myFixture.configureByText("t.ex", embedded("def run, do: <caret>log_template(a: 1)"))
 
         assertEquals(listOf("FunctionSymbol(T.log_template/1, macro=false) t.ex:4 \"T.log_template/1\""), callSymbols())
     }
 
+    /** `embed_text` defines a private function, so its use is a call in its own module. */
     fun testEmbeddedText() {
         addMixGenerator()
-        myFixture.addFileToProject("t.ex", embedded)
-        myFixture.configureByText("use.ex", "defmodule U do\n  def run, do: T.<caret>error_text()\nend\n")
+        myFixture.configureByText("t.ex", embedded("def run, do: <caret>error_text()"))
 
         assertEquals(listOf("FunctionSymbol(T.error_text/0, macro=false) t.ex:5 \"T.error_text/0\""), callSymbols())
     }
@@ -284,9 +284,10 @@ class SymbolRouteTest : ExpanderSettingTestCase() {
 
     private val eexFunction = "defmodule T do\n  require EEx\n  EEx.function_from_string(:def, :hello, \"<%= a %>\", [:a])\nend\n"
 
-    private val embedded =
+    /** `T`, embedding a template and a text, with [use] after them. */
+    private fun embedded(use: String) =
         "defmodule T do\n  require Mix.Generator\n\n  Mix.Generator.embed_template(:log, \"Log\")\n" +
-            "  Mix.Generator.embed_text(:error, \"Error\")\nend\n"
+            "  Mix.Generator.embed_text(:error, \"Error\")\n  $use\nend\n"
 
     private fun addEEx() {
         myFixture.addFileToProject(

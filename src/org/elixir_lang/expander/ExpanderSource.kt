@@ -24,7 +24,6 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.system.OS
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.stubs.ModuleStub
-import org.elixir_lang.call.Visibility
 import org.elixir_lang.code_insight.eachNameOnce
 import org.elixir_lang.declaration.Answer
 import org.elixir_lang.declaration.Applicability
@@ -669,7 +668,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val module = position.module?.let { receiver(at, it) } ?: return emptyList()
 
         return eachNameOnce(
-            ofModule(at, module, null).filter { it.declaration.visibility != Visibility.PRIVATE && it.admits(arity) },
+            ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) && it.admits(arity) },
         ).mapNotNull { visible(it, null) }
     }
 
@@ -1323,7 +1322,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         indexed(file, name).filter { defined ->
             defined.declaration.name == name &&
                 wanted(defined.module) &&
-                (defined.declaration.visibility != Visibility.PRIVATE || own(defined.module))
+                (Applicability.remotelyCallable(defined.declaration.capabilities) || own(defined.module))
         }
 
     /**
@@ -1800,32 +1799,24 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             )
         }
 
-    /**
-     * As the walk decides it, where behind a delegation the name it calls is the name looked up, but a private
-     * definition a remote call reaches is [Applicability.PRIVATE].
-     */
-    private fun applicability(reached: Reached, use: Use): Applicability? {
-        val declaration = reached.defined.declaration
-        val applicability = when (use) {
+    /** As the walk decides it, where behind a delegation the name it calls is the name looked up. */
+    private fun applicability(reached: Reached, use: Use): Applicability? =
+        when (use) {
             is Use.Named -> named(reached, use.name, use.arity)
             is Use.AnyName ->
-                Applicability.ofAnyName(declaration, reached.searched, reached.imported, use.arity, reached.heads)
+                Applicability.ofAnyName(reached.defined.declaration, reached.searched, reached.imported, use.arity, reached.heads)
             is Use.Specified -> named(reached, use.name, use.arity)
             is Use.Remote -> named(reached, use.name, use.arity)
             is Use.Tag -> named(reached, use.name, use.arity)
             is Use.Link -> named(reached, use.name, use.arity)
         }
 
-        return if (applicability == Applicability.VALID && reached.remote && declaration.visibility == Visibility.PRIVATE) {
-            Applicability.PRIVATE
-        } else {
-            applicability
-        }
-    }
-
-    /** How [reached] applies at a use of [name]; a `null` [arity] is any arity, which leaves every definition undecided. */
+    /**
+     * How [reached] applies at a use of [name]; a `null` [arity] is any arity, which leaves every definition undecided.
+     * It is reached remotely where the use is remote or the step to it is, as to what a delegation calls.
+     */
     private fun named(reached: Reached, name: String, arity: Int?): Applicability? =
-        Applicability.of(reached.defined.declaration, reached.searched ?: name, reached.named, arity, reached.heads)
+        Applicability.of(reached.defined.declaration, reached.searched ?: name, reached.named, arity, reached.heads, reached.remote)
 
     /**
      * [element]'s `def*` where it is a call of [name] at [arity], a macro where [macro] is: not the macro clause that

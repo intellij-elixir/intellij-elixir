@@ -96,6 +96,14 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
         myFixture.assertGotoDeclarationLandsIn("perform", "a defp clause") { CallDefinitionClause.`is`(it) }
     }
 
+    /** A private function is no function a remote call reaches, so Go To from one lands nowhere. */
+    fun testGoToDeclarationFromARemoteCallOfAPrivateFunctionLandsNowhere() {
+        myFixture.addFileToProject("p.ex", "defmodule P do\n  defp priv(a, b), do: {a, b}\nend\n")
+        myFixture.configureByText("caller.ex", "defmodule Caller do\n  def run, do: P.pr<caret>iv(1, 2)\nend\n")
+
+        myFixture.assertNoNavigationAtCaret()
+    }
+
     fun testGoToDeclarationNavigatesToMacroDef() {
         myFixture.configureByFiles("goto_declaration_macro.ex")
         myFixture.assertGotoDeclarationLandsIn("perform", "a defmacro clause") { CallDefinitionClause.`is`(it) }
