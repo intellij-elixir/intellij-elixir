@@ -166,12 +166,13 @@ fun headAtomValue(head: PsiElement): String? {
 
 /** The element [headAtomValue] reads for [head]. */
 @RequiresReadLock
-internal fun headAtomQuotable(head: PsiElement): Quotable? =
-    (CallDefinitionHead.strip(head) as? Call)?.let { stripped ->
-        if (stripped.functionName() == UNQUOTE) {
-            stripped.primaryArguments()?.singleOrNull()?.stripAccessExpression()
-                ?.takeIf { it is ElixirAtom || it is ElixirAtomKeyword }
-        } else {
-            stripped.functionNameElement()
-        }
+internal fun headAtomQuotable(head: PsiElement): Quotable? {
+    val stripped = CallDefinitionHead.strip(head)
+
+    return if (stripped is Call && stripped.functionName() == UNQUOTE) {
+        stripped.primaryArguments()?.singleOrNull()?.stripAccessExpression()
+            ?.takeIf { it is ElixirAtom || it is ElixirAtomKeyword }
+    } else {
+        CallDefinitionHead.nameIdentifier(head)
     } as? Quotable
+}
