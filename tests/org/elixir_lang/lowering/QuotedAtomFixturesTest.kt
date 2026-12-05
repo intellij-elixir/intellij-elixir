@@ -33,7 +33,7 @@ class QuotedAtomFixturesTest : ParsingTestCase() {
         val file = fixture("DecomposedDef")
 
         ReadAction.computeBlocking<Unit, Throwable> {
-            val def = PsiTreeUtil.findChildrenOfType(file, Call::class.java).single { CallDefinitionClause.`is`(it) }
+            val def = PsiTreeUtil.findChildrenOfType(file, Call::class.java).single { it.functionName() == "def" }
             assertEquals(cafe(file), headAtomValue(CallDefinitionClause.head(def)!!))
         }
     }

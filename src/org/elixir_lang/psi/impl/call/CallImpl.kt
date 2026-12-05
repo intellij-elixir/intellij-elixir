@@ -1,5 +1,6 @@
 package org.elixir_lang.psi.impl.call
 
+import com.intellij.openapi.project.DumbService
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.PsiReference
@@ -8,8 +9,10 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import com.intellij.util.indexing.FileBasedIndex
 import org.elixir_lang.Macro.KEYWORD_BLOCK_KEYWORDS
 import org.elixir_lang.errorreport.Logger
+import org.elixir_lang.navigation.isDecompiled
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.StubBased
@@ -850,9 +853,25 @@ object CallImpl {
 
 /**
  * Whether [call] dispatches to [module]`.`[name], and `/`[arity] when given: the half of a name test that resolves,
- * which each site asks after its own name test. True where the source has no answer.
+ * which each site asks after its own name test. True where [nameOnly] holds, and where the source has no answer.
  */
-@Suppress("UNUSED_PARAMETER")
+@Suppress("UNUSED_PARAMETER", "SameReturnValue")
 @RequiresReadLock
 @JvmOverloads
-fun confirms(call: Call, module: String, name: String, arity: Int? = null): Boolean = true
+fun confirms(call: Call, module: String, name: String, arity: Int? = null): Boolean {
+    if (nameOnly(call)) return true
+
+    return true
+}
+
+/** Whether [call] is read where what it dispatches to can't be asked, so its name test alone decides. */
+@RequiresReadLock
+internal fun nameOnly(call: Call): Boolean {
+    val file = call.containingFile
+    val project = file.project
+
+    return project.isDefault ||
+        DumbService.isDumb(project) ||
+        FileBasedIndex.getInstance().fileBeingCurrentlyIndexed != null ||
+        file.isDecompiled()
+}
