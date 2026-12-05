@@ -35,6 +35,7 @@ import org.elixir_lang.Module
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.StubBased
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.definition
 import org.elixir_lang.psi.stub.call.Stubbic
 import org.elixir_lang.psi.stub.type.Named
@@ -358,7 +359,8 @@ internal class ModuleNamesTracker @JvmOverloads constructor(
                 override fun visitElement(element: PsiElement) {
                     if (element is StubBased<*>) {
                         ProgressManager.checkCanceled()
-                        names += Named.modularNames(definition(element)) { element.canonicalNameSet() }
+                        val view = SyntacticCall.stubBuild(element)
+                        names += Named.modularNames(definition(view)) { view.canonicalNameSet() }
                     }
 
                     super.visitElement(element)

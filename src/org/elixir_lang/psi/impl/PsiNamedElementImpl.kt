@@ -37,7 +37,7 @@ object PsiNamedElementImpl {
     @JvmStatic
     fun getName(namedElement: NamedElement): String? =
         if (namedElement is Call) {
-            name(SyntacticCall.of(namedElement))
+            name(SyntacticCall.stubBuild(namedElement))
         } else {
             namedElement.nameIdentifier?.let { unquoteName(namedElement, identifierAtom(it)) }
                 // a quoted key has no name identifier (renaming it is not supported), but it is named by its atom
@@ -121,7 +121,9 @@ object PsiNamedElementImpl {
         named: org.elixir_lang.psi.call.Named,
         newName: String
     ): PsiElement {
-        if (Module.`is`(named)) {
+        val view = SyntacticCall.stubBuild(named)
+
+        if (Module.`is`(view)) {
             val moduleNameElement = org.elixir_lang.model.psi.module.ModuleSymbol.moduleNameElement(named)
                 ?: throw IncorrectOperationException("Cannot rename module declaration without a module name element")
             val replacementAlias = PsiTreeUtil.findChildOfType(
@@ -129,7 +131,7 @@ object PsiNamedElementImpl {
                 QualifiableAlias::class.java
             ) ?: throw IncorrectOperationException("Unable to parse module alias name: $newName")
             moduleNameElement.replace(replacementAlias)
-        } else if (CallDefinitionClause.`is`(named)) {
+        } else if (CallDefinitionClause.`is`(view)) {
             CallDefinitionClause.head(named)?.let { it as? org.elixir_lang.psi.call.Named }?.setName(newName)
         } else {
             val functionNameElement = named.functionNameElement()

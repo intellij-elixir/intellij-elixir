@@ -54,7 +54,7 @@ object PsiNameIdentifierOwnerImpl {
     fun getNameIdentifier(named: org.elixir_lang.psi.call.Named): PsiElement? =
             /* can't be a {@code public static PsiElement getNameIdentifier(@NotNull Operation operation)} because
                it leads to "reference to getNameIdentifier is ambiguous" */
-            if (named is Operation) named.operator() else nameIdentifier(SyntacticCall.of(named), named)
+            if (named is Operation) named.operator() else nameIdentifier(SyntacticCall.stubBuild(named), named)
 
     /** [named]'s name identifier, with what it declares asked through [view], so stub build's view stays its own. */
     @RequiresReadLock
