@@ -7,7 +7,6 @@ import com.intellij.find.usages.impl.AllSearchOptions
 import com.intellij.find.usages.impl.buildQuery
 import com.intellij.find.usages.impl.searchTargets
 import com.intellij.model.psi.PsiSymbolReferenceService
-import com.intellij.openapi.application.ReadAction
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.search.GlobalSearchScope
@@ -19,14 +18,13 @@ import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.model.psi.atom.AtomReference
 import org.elixir_lang.model.psi.atom.GeneralAtomReference
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.reference.Module
-import java.util.concurrent.Callable
 
 @Suppress("UnstableApiUsage")
 class MfaTupleReferenceTest : ExpanderSettingTestCase() {
@@ -566,14 +564,12 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
             textSearch = false
         )
 
-        return onPooledThread<List<PsiUsage>> {
-            ReadAction.nonBlocking(Callable {
-                val targets = searchTargets(file, offset)
-                assertTrue("Expected at least one search target at offset $offset", targets.isNotEmpty())
-                targets
-                    .flatMap { buildQuery(project, it, allOptions).findAll() }
-                    .filterIsInstance<PsiUsage>()
-            }).executeSynchronously()
+        return readOnPooledThread {
+            val targets = searchTargets(file, offset)
+            assertTrue("Expected at least one search target at offset $offset", targets.isNotEmpty())
+            targets
+                .flatMap { buildQuery(project, it, allOptions).findAll() }
+                .filterIsInstance<PsiUsage>()
         }
     }
 }

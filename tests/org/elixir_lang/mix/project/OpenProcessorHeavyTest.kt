@@ -1,7 +1,6 @@
 package org.elixir_lang.mix.project
 
 import com.intellij.ide.impl.ProjectUtil
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
@@ -25,6 +24,7 @@ import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.read
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.sdk.SdkFixtures
@@ -35,7 +35,6 @@ import org.elixir_lang.sdk.choice.SdkChoiceState
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
 import java.nio.file.Path
-import java.util.concurrent.Callable
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.writeText
 
@@ -169,6 +168,4 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
 
     private fun assertNoProjectSdk(project: Project) =
         assertEquals("the project SDK", null, ProjectRootManager.getInstance(project).projectSdk?.name)
-
-    private fun <T> read(compute: () -> T): T = ReadAction.nonBlocking(Callable(compute)).executeSynchronously()
 }

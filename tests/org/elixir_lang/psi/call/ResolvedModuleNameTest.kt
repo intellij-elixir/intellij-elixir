@@ -9,13 +9,12 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Definition
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.definition
-import java.util.concurrent.Callable
 
 /** A qualified call's module is the one its qualifier quotes to, and a qualifier with no value names no module. */
 @Suppress("UnstableApiUsage")
@@ -114,12 +113,10 @@ class ResolvedModuleNameTest : PlatformTestCase() {
         val offset = CallDefinitionClause.nameIdentifier(clause)!!.textRange.startOffset
         val allOptions = AllSearchOptions(UsageOptions.createOptions(GlobalSearchScope.allScope(project)), textSearch = false)
 
-        return onPooledThread {
-            ReadAction.nonBlocking(Callable<List<PsiUsage>> {
-                val targets = searchTargets(file, offset)
-                assertTrue("no search target at $offset", targets.isNotEmpty())
-                targets.flatMap { buildQuery(project, it, allOptions).findAll() }.filterIsInstance<PsiUsage>()
-            }).executeSynchronously()
+        return readOnPooledThread {
+            val targets = searchTargets(file, offset)
+            assertTrue("no search target at $offset", targets.isNotEmpty())
+            targets.flatMap { buildQuery(project, it, allOptions).findAll() }.filterIsInstance<PsiUsage>()
         }
     }
 }

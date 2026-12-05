@@ -9,13 +9,11 @@ import com.intellij.find.usages.impl.searchTargets
 import com.intellij.find.usages.impl.symbolSearchTarget
 import com.intellij.model.Symbol
 import com.intellij.model.psi.impl.targetSymbols
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.project.Project
 import com.intellij.psi.search.GlobalSearchScope
 import org.elixir_lang.code_insight.renameTarget
 import org.elixir_lang.declaration.disableExpander
-import org.elixir_lang.junit.onPooledThread
-import java.util.concurrent.Callable
+import org.elixir_lang.junit.readOnPooledThread
 
 /**
  * Records, at every reference in an input directory, where Find Usages and Rename disagree with what the reference
@@ -38,10 +36,7 @@ class ResolveUsagesAgreementTest : SnapshotTestCase() {
         val snapshot = ResolutionSnapshot(root)
         val references = snapshot.rows(files).filterIsInstance<ResolutionSnapshot.Reference>()
         // Off the EDT, as the Find Usages action searches.
-        val disagreements = onPooledThread {
-            ReadAction.nonBlocking(Callable { Agreement(project, snapshot, references).disagreements() })
-                .executeSynchronously()
-        }
+        val disagreements = readOnPooledThread { Agreement(project, snapshot, references).disagreements() }
 
         assertGolden(golden, listOf("# ${disagreements.size} disagreements") + HEADER, disagreements, REGENERATE)
     }

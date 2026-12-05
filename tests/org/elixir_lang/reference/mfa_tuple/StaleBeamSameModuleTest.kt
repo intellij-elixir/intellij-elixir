@@ -13,9 +13,8 @@ import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.junit.HeavyTestCase
-import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.model.psi.function.FunctionSymbol
-import java.util.concurrent.Callable
 
 /**
  * Two IDE modules both define `Dup`, and the one the caller is in depends on the other. A module written as an atom
@@ -68,10 +67,8 @@ class StaleBeamSameModuleTest : HeavyTestCase() {
         val file = ReadAction.computeBlocking<PsiFile, Throwable> { PsiManager.getInstance(project).findFile(caller)!! }
         val offset = file.text.indexOf(":f") + ":f".length
 
-        return onPooledThread {
-            ReadAction.nonBlocking(Callable {
-                targetSymbols(file, offset).filterIsInstance<FunctionSymbol>().map { it.file.virtualFile }.distinct()
-            }).executeSynchronously()
+        return readOnPooledThread {
+            targetSymbols(file, offset).filterIsInstance<FunctionSymbol>().map { it.file.virtualFile }.distinct()
         }
     }
 }
