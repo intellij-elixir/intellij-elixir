@@ -1,5 +1,6 @@
 package org.elixir_lang.facet
 
+import com.intellij.navigation.ItemPresentation
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.search.GlobalSearchScope
@@ -8,6 +9,7 @@ import org.elixir_lang.facet.FacetModelFixtures.Companion.addClassesRoot
 import org.elixir_lang.facet.FacetModelFixtures.Companion.facet
 import org.elixir_lang.facet.FacetModelFixtures.Companion.nameFacet
 import org.elixir_lang.facet.FacetModelFixtures.Companion.storedName
+import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.stub.index.AllName
 import org.elixir_lang.sdk.SdkFixtures.renameInTable
@@ -41,6 +43,18 @@ class FacetModelsTest : SmallIdeFacetTestCase() {
             listOf(roots.source),
             declarations(roots.moduleName).map { it.containingFile.virtualFile },
         )
+    }
+
+    /** The platform's indexing asks for the libraries from a background thread with no read action. */
+    fun testAdditionalLibrariesOffLock() {
+        val roots = models.roots("FacetModelsTestOffLock", testRootDisposable)
+        val sdk = models.register("Facet Models Test Off Lock", roots)
+        nameFacet(module, sdk.name)
+        settle()
+
+        val libraries = onPooledThread { FacetModelLibraryProvider().getAdditionalProjectLibraries(project) }
+
+        assertEquals(listOf(sdk.name), libraries.map { (it as ItemPresentation).presentableText })
     }
 
     fun testARootAddedToTheModelIsALibraryRoot() {

@@ -8,13 +8,15 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.SyntheticLibrary
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.Icons
+import org.elixir_lang.util.ReadActions
 import java.util.Objects
 import javax.swing.Icon
 
 /** Each SDK the project's Elixir facets name, as one library under External Libraries. */
 internal class FacetModelLibraryProvider : AdditionalLibraryRootsProvider() {
+    // The platform calls this both under a read action and, from indexing, with none.
     override fun getAdditionalProjectLibraries(project: Project): Collection<SyntheticLibrary> =
-        FacetModels.getInstance(project).named().map(::FacetModelLibrary)
+        ReadActions.compute { FacetModels.getInstance(project).named() }.map(::FacetModelLibrary)
 
     private class FacetModelLibrary(sdk: Sdk) :
         SyntheticLibrary("Elixir facet SDK ${sdk.name}", null),
