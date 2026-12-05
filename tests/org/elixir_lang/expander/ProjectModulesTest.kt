@@ -18,7 +18,6 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiDocumentManager
@@ -38,6 +37,7 @@ import org.elixir_lang.NameArity
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.elixir_surface.LegManifest
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.language_level.ElixirLanguageFeature.BITSTRING_SIZE_EXPANDED_AS_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.COMPILER_PARSES_COLUMNS
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPE_HEADS_NEED_LIST_META
@@ -3503,7 +3503,7 @@ class ProjectModulesTest : PlatformTestCase() {
         fill(directory)
         VfsRootAccess.allowRootAccess(testRootDisposable, directory.path)
 
-        return LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
+        return writtenFolder(directory)
     }
 
     /** An Elixir SDK registered for the test, holding a copy of [beam] as its class root when [beam] is given. */
@@ -3557,10 +3557,9 @@ class ProjectModulesTest : PlatformTestCase() {
 
     /** A library of the `.beam`s in [classes], with [sources] attached when given; its classes root is returned. */
     private fun addLibrary(name: String, classes: File, sources: File? = null): VirtualFile {
-        val fileSystem = LocalFileSystem.getInstance()
         val roots = listOfNotNull(classes, sources).map {
             VfsRootAccess.allowRootAccess(testRootDisposable, it.path)
-            fileSystem.refreshAndFindFileByIoFile(it)!!
+            writtenFolder(it)
         }
         BeamLibraryFixture.addLibrary(project, module, name, roots.take(1), roots.drop(1))
         IndexingTestUtil.waitUntilIndexesAreReady(project)
