@@ -5,13 +5,14 @@ import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Import.Term
 
 /**
- * What each remote call's or remote capture's receiver a file's expansion reached expanded to, by the receiver's
- * origin. A receiver expanded more than once keeps its last: a qualifier that is a macro call reports after the calls
+ * What each remote call's or remote capture's receiver a file's expansion reached expanded to, and the env it left,
+ * by the receiver's origin. A receiver expanded more than once keeps its last: a qualifier that is a macro call reports after the calls
  * its output makes at its origin.
  */
 internal class ReceiverIndex {
     sealed interface Receiver {
-        class Module(val name: String) : Receiver
+        /** [env] is the env the receiver left, which the call's dispatch reads. */
+        class Module(val name: String, val env: Env) : Receiver
 
         /** Reached, and expanded to no atom. */
         data object Unknown : Receiver
@@ -22,8 +23,8 @@ internal class ReceiverIndex {
 
     private val byOrigin = HashMap<TextRange, Receiver>()
 
-    fun expanded(qualifier: ElixirAst, value: Term) {
-        byOrigin[qualifier.meta.origin] = if (value is Term.Atom) Receiver.Module(value.name) else Receiver.Unknown
+    fun expanded(qualifier: ElixirAst, value: Term, env: Env) {
+        byOrigin[qualifier.meta.origin] = if (value is Term.Atom) Receiver.Module(value.name, env) else Receiver.Unknown
     }
 
     fun at(range: TextRange): Receiver = byOrigin[range] ?: Receiver.Unreached

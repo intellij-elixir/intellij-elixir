@@ -18,6 +18,7 @@ import org.elixir_lang.beam.BeamBytes
 import org.elixir_lang.code_insight.Signature
 import org.elixir_lang.code_insight.signatures
 import org.elixir_lang.declaration.Answer
+import org.elixir_lang.declaration.Applicability
 import org.elixir_lang.documentation.MarkdownFlavourDescriptor
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Declared
@@ -49,6 +50,7 @@ import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFMODULE_FAST_PATH
 import org.elixir_lang.language_level.ElixirLanguageFeature.FUNCTION_ERRORS_CONTINUE
+import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_CALLED_AS_FUNCTION
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirAtom
@@ -144,6 +146,31 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
             Map.keys/1 UNHELD_DELEGATION_TARGET VALID via [import D | defdelegate keys(m), to: Map]
             """.trimIndent(),
             candidates(file, "do: keys(m)", "keys(m)"),
+        )
+    }
+
+    /** The delegating module calls a delegation's target, so a caller's missing `require` leaves the target callable. */
+    fun testADelegationsMacroTargetIsRequiredWhereTheDelegatingModuleRequiresIt() {
+        val file = file(
+            """
+            defmodule Mod do
+              defmacro mac(x), do: x
+            end
+
+            defmodule D do
+              require Mod
+              defdelegate f(x), to: Mod, as: :mac
+            end
+
+            defmodule User do
+              def go, do: D.f(1)
+            end
+            """
+        )
+
+        assertEquals(
+            "Mod.mac/1 DELEGATION_TARGET VALID via [defdelegate f(x), to: Mod, as: :mac] line 2",
+            candidates(file, "D.f(1)", "D.f(1)").lines().single { it.startsWith("Mod.mac/1") },
         )
     }
 
@@ -2590,6 +2617,104 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         assertEquals(Feature.entries.associateWith { if (it in EXPANDER_FEATURES) 1 else 0 }, taken)
     }
 
+    /**
+     * A remote macro is callable only where its module is required, by the rule the expansion applies to the use's
+     * kind. Code a `quote` returns is decided where it is injected, so there it counts as required.
+     */
+    fun testARemoteMacroIsUnrequiredWhereItsModuleIsNotRequired() {
+        data class Row(val id: String, val body: String, val call: String, val expected: String)
+
+        val unrequiredCapture = if (UNREQUIRED_MACRO_CALLED_AS_FUNCTION.isSufficient(legLevel())) "UNREQUIRED" else "VALID"
+        val rows = listOf(
+            Row("body", "  Mod.mac(1)", "Mod.mac(1)", "UNREQUIRED"),
+            Row("def", "  def r, do: Mod.mac(1)", "Mod.mac(1)", "UNREQUIRED"),
+            Row("require after", "  def r, do: Mod.mac(1)\n  require Mod", "Mod.mac(1)", "UNREQUIRED"),
+            Row("require before", "  require Mod\n  def r, do: Mod.mac(1)", "Mod.mac(1)", "VALID"),
+            Row("require as", "  require Mod, as: M\n  def r, do: M.mac(1)", "M.mac(1)", "VALID"),
+            Row("import", "  import Mod\n  def r, do: Mod.mac(1)", "Mod.mac(1)", "VALID"),
+            Row("import only", "  import Mod, only: [f: 1]\n  def r, do: Mod.mac(1)", "Mod.mac(1)", "VALID"),
+            Row("default require", "  @v Application.compile_env(:app, :key)", "Application.compile_env(:app, :key)", "VALID"),
+            Row("capture", "  def r, do: &Mod.mac/1", "&Mod.mac", unrequiredCapture),
+            Row("capture required", "  require Mod\n  def r, do: &Mod.mac/1", "&Mod.mac", "VALID"),
+            Row("capture self", "  defmacro mac(x), do: x\n  def r, do: &__MODULE__.mac/1", "&__MODULE__.mac", "UNREQUIRED"),
+            // Elixir raises: a module can't call a macro it defines. A miss, never a false report.
+            Row("self", "  defmacro mac(x), do: x\n  def r, do: __MODULE__.mac(1)", "__MODULE__.mac(1)", "VALID"),
+            // Elixir raises where `Q.q()` injects `Mod.mac(1)`, which nothing written there names. A miss.
+            Row("quote injected", "  require Q\n  def r, do: Q.q()", "Q.q()", "VALID"),
+            Row("quoted", "  defmacro q, do: quote(do: Mod.mac(1))", "Mod.mac(1)", "VALID"),
+            Row("quoted require inside", "  defmacro q, do: quote(do: (require Mod; Mod.mac(1)))", "Mod.mac(1)", "VALID"),
+            Row("quoted in def", "  def r, do: quote(do: Mod.mac(1))", "Mod.mac(1)", "VALID"),
+            Row("quoted logger", "  defmacro q, do: quote(do: (require Logger; Logger.debug(\"x\")))", "Logger.debug(\"x\")", "VALID"),
+            Row("quoted, callers require", "  defmacro q, do: quote(do: Mod.mac(1))", "Mod.mac(1)", "VALID"),
+        )
+        val called = rows.indexOfFirst { it.id == "quoted, callers require" }
+        val callers = "defmodule D do\n  require Mod\n  require C$called\n  def r, do: C$called.q()\nend\n"
+        val files = files(
+            listOf(UNREQUIRED_MACROS) +
+                rows.mapIndexed { i, row -> "defmodule C$i do\n${row.body}\nend\n" + if (i == called) callers else "" },
+        )
+        val quoteInjected = ExpanderSourceRows.use(files[0], "quote(do: Mod.mac(1))", "Mod.mac(1)")
+
+        val answers = read {
+            rows.withIndex().associate { (i, row) ->
+                val call = row.call
+                val use = if (call.startsWith("&")) {
+                    Use.capture(ExpanderSourceRows.call(files[i + 1], call, call.drop(1)), 1)!!
+                } else {
+                    ExpanderSourceRows.use(files[i + 1], call, call)
+                }
+
+                row.id to applicabilities(use)
+            } + ("quote injected, at the quote" to applicabilities(quoteInjected))
+        }
+
+        assertEquals(
+            rows.associate { it.id to it.expected } + ("quote injected, at the quote" to "VALID"),
+            answers,
+        )
+    }
+
+    /**
+     * With the setting on, the features that walk keep their own applicability, the walk knowing nothing of `require`:
+     * an unrequired macro is valid to them.
+     */
+    fun testWithTheSettingOnOnlyTheExpandersFeaturesKnowAMacroIsUnrequired() {
+        enableExpander(testRootDisposable)
+        val file = file(
+            UNREQUIRED_MACROS +
+                "defmodule Unrequired do\n  def r, do: Mod.mac(1)\nend\n" +
+                "defmodule RequiredAs do\n  require Mod, as: M\n  def r, do: M.mac(1)\nend\n",
+        )
+        val unrequired = ExpanderSourceRows.use(file, "def r, do: Mod.mac(1)", "Mod.mac(1)")
+        val requiredAs = ExpanderSourceRows.use(file, "def r, do: M.mac(1)", "M.mac(1)")
+
+        val answers = ExpanderSourceRows.withoutExpanderSwitch {
+            read {
+                listOf(unrequired, requiredAs).map { use ->
+                    Feature.entries.associateWith { feature ->
+                        Resolved.step(use, false, feature = feature).joinToString { it.found.candidate.applicability.name }
+                    }
+                }
+            }
+        }
+
+        assertEquals(
+            listOf(
+                Feature.entries.associateWith { if (it in EXPANDER_FEATURES) "UNREQUIRED" else "VALID" },
+                Feature.entries.associateWith { "VALID" },
+            ),
+            answers,
+        )
+    }
+
+    /** The applicabilities [ExpanderSource] answers at [use], each once, leaving out the clauses at other arities. */
+    private fun applicabilities(use: Use): String =
+        ExpanderSource.candidates(use, false)
+            .map { it.candidate.applicability }
+            .filter { it != Applicability.WRONG_ARITY }
+            .distinct()
+            .joinToString { it.name }
+
     /** A `.beam`'s definition is declared by its module as the module index names it, without `inspect`'s quotes. */
     fun testABeamsDefinitionIsDeclaredByItsModulesIndexName() {
         val ebin = File("testData/org/elixir_lang/beam/elixir_prefixed_atom_module/ebin").absoluteFile
@@ -3689,6 +3814,11 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
     }
 
     companion object {
+        /** `Mod`'s macro `mac/1` and function `f/1`, and `Q`, whose macro `q` returns a call of `mac/1`. */
+        private const val UNREQUIRED_MACROS =
+            "defmodule Mod do\n  defmacro mac(x), do: x\n  def f(x), do: x\nend\n\n" +
+                "defmodule Q do\n  require Mod\n  defmacro q, do: quote(do: Mod.mac(1))\nend\n"
+
         /** The module-level branches by name, each as the lines that open it, closed by an `end`. */
         private val BRANCHES = mapOf(
             "Case" to listOf("case Code.ensure_loaded?(Kernel) do", "  _ ->"),

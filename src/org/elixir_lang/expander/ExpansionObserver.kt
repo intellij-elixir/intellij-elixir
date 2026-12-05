@@ -26,8 +26,8 @@ internal fun interface ExpansionObserver {
      */
     fun dispatched(node: ElixirAst, dispatch: Dispatch) {}
 
-    /** [qualifier], the receiver of a remote call or a remote capture, expanded to [value]. */
-    fun receiver(qualifier: ElixirAst, value: Term) {}
+    /** [qualifier], the receiver of a remote call or a remote capture, expanded to [value], leaving [env]. */
+    fun receiver(qualifier: ElixirAst, value: Term, env: Env) {}
 
     /** [capture], a capture of a named function, dispatches next: the `&`, which a built capture is not entered as. */
     fun capturing(capture: ElixirAst) {}

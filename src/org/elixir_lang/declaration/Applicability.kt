@@ -9,6 +9,9 @@ enum class Applicability {
     WRONG_ARITY,
     PRIVATE,
 
+    /** A macro called from where its module isn't required, which Elixir calls as a function. */
+    UNREQUIRED,
+
     /** Not decidable yet, as for [ArityKnowledge.Unknown]. */
     OPAQUE;
 
@@ -18,8 +21,7 @@ enum class Applicability {
     companion object {
         /**
          * How [declaration] applies at a use that resolution reached it by the name [reachedAs] and found [valid] or
-         * not. `null` means the declaration is not a candidate for the use, as a name the use only starts is not; it
-         * is not a fifth state.
+         * not. `null` means the declaration is not a candidate for the use, as a name the use only starts is not.
          */
         fun of(declaration: Declaration, reachedAs: String, valid: Boolean): Applicability? =
             when {
@@ -34,7 +36,8 @@ enum class Applicability {
          * `defdelegate` heads of arities [crossed], from the use outward; a `null` [arity] is any arity ([ofAnyArity])
          * of the name [reachedAs]. [named] is whether everything but the arity fits: the names along the way, and each
          * `import` crossed bringing in what it reaches. A [remote] use, from outside the module, reaches only what
-         * [remotelyCallable] allows, so it finds any other definition [PRIVATE].
+         * [remotelyCallable] allows, so it finds any other definition [PRIVATE]; an [unrequired] one, from where the
+         * module isn't required, finds a macro [UNREQUIRED].
          */
         fun of(
             declaration: Declaration,
@@ -43,14 +46,23 @@ enum class Applicability {
             arity: Int?,
             crossed: List<ArityKnowledge>,
             remote: Boolean,
+            unrequired: Boolean = false,
         ): Applicability? {
             if (arity == null) return ofAnyArity(declaration, named, crossed)
 
             val fits = fits(declaration, arity, crossed)
             val applicability = if (named && fits == null) OPAQUE else of(declaration, reachedAs, named && fits == true)
 
-            return if (applicability == VALID && remote && !remotelyCallable(declaration.capabilities)) PRIVATE else applicability
+            return when {
+                applicability != VALID -> applicability
+                remote && !remotelyCallable(declaration.capabilities) -> PRIVATE
+                unrequired && needsRequire(declaration.capabilities) -> UNREQUIRED
+                else -> applicability
+            }
         }
+
+        /** Whether a use where the module isn't required may not call a declaration with [capabilities]: a macro. */
+        fun needsRequire(capabilities: Capabilities): Boolean = capabilities.compileTime
 
         /**
          * Whether a use from outside its module may call a declaration with [capabilities]: any but a private one. An
