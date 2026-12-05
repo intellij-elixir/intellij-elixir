@@ -3,9 +3,14 @@ package org.elixir_lang.run
 import com.intellij.execution.PsiLocation
 import com.intellij.execution.actions.ConfigurationContext
 import com.intellij.execution.actions.RunConfigurationProducer
+import com.intellij.execution.configurations.RunConfiguration
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.psi.PsiElement
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.espec.configuration.MixESpecRunConfigurationProducer
 import org.elixir_lang.exunit.configuration.MixExUnitRunConfigurationProducer
+import org.elixir_lang.espec.Configuration as ESpecConfiguration
+import org.elixir_lang.exunit.Configuration as ExUnitConfiguration
 
 class TestProducerTest : PlatformTestCase() {
     fun testTheExUnitProducerNamesAndRunsATestFileByItsPathFromTheProject() {
@@ -16,15 +21,54 @@ class TestProducerTest : PlatformTestCase() {
         assertRun(MixESpecRunConfigurationProducer::class.java, "spec/a_spec.exs", "Mix ESpec spec/a_spec.exs")
     }
 
-    private fun assertRun(producerClass: Class<out RunConfigurationProducer<*>>, path: String, name: String) {
-        myFixture.addFileToProject("mix.exs", "")
-        val file = myFixture.addFileToProject(path, "")
-        val context = ConfigurationContext.createEmptyContextForLocation(PsiLocation(file))
+    fun testTheExUnitProducerRunsAFileUnderAFolderWithASpaceAsOneArgument() {
+        assertEquals(listOf("test/a dir/a_test.exs"), exUnitArguments(line = null))
+    }
 
-        val configuration =
-            RunConfigurationProducer.getInstance(producerClass).createConfigurationFromContext(context)!!.configuration
-                    as Configuration
+    fun testTheExUnitProducerRunsALineOfAFileUnderAFolderWithASpaceAsOneArgument() {
+        assertEquals(listOf("test/a dir/a_test.exs:3"), exUnitArguments(line = 3))
+    }
+
+    fun testTheESpecProducerRunsAFileUnderAFolderWithASpaceAsOneArgument() {
+        assertEquals(listOf("spec/a dir/a_spec.exs"), eSpecArguments(line = null))
+    }
+
+    fun testTheESpecProducerRunsALineOfAFileUnderAFolderWithASpaceAsOneArgument() {
+        assertEquals(listOf("spec/a dir/a_spec.exs:3"), eSpecArguments(line = 3))
+    }
+
+    private fun assertRun(producerClass: Class<out RunConfigurationProducer<*>>, path: String, name: String) {
+        val configuration = configuration(producerClass, path, line = null) as Configuration
 
         assertEquals("$name with arguments $path", "${configuration.name} with arguments ${configuration.programParameters}")
+    }
+
+    /** The arguments of an ExUnit run of a test file under a folder with a space. */
+    private fun exUnitArguments(line: Int?): List<String> {
+        val configuration = configuration(MixExUnitRunConfigurationProducer::class.java, "test/a dir/a_test.exs", line)
+
+        return (configuration as ExUnitConfiguration).mixTestArgumentList
+    }
+
+    /** The arguments of an ESpec run of a spec file under a folder with a space. */
+    private fun eSpecArguments(line: Int?): List<String> {
+        val configuration = configuration(MixESpecRunConfigurationProducer::class.java, "spec/a dir/a_spec.exs", line)
+
+        return (configuration as ESpecConfiguration).mixESpecArgumentList
+    }
+
+    /** The configuration [producerClass] makes for the file at [path], or for the call on its line [line]. */
+    private fun configuration(
+        producerClass: Class<out RunConfigurationProducer<*>>,
+        path: String,
+        line: Int?,
+    ): RunConfiguration {
+        myFixture.addFileToProject("mix.exs", "")
+        val file = myFixture.addFileToProject(path, "defmodule A do\n  def a do\n    :ok\n  end\nend\n")
+        val element: PsiElement =
+            if (line == null) file else file.findElementAt(StringUtil.lineColToOffset(file.text, line - 1, 4))!!
+        val context = ConfigurationContext.createEmptyContextForLocation(PsiLocation(element))
+
+        return RunConfigurationProducer.getInstance(producerClass).createConfigurationFromContext(context)!!.configuration
     }
 }

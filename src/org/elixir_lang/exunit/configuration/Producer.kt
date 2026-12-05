@@ -88,10 +88,8 @@ fun lineNumber(psiElement: PsiElement): Int {
     }
 }
 
-private fun programParameters(item: PsiFileSystemItem, workingDirectory: String?): String =
-    programParameters(item, UNKNOWN_LINE, workingDirectory)
-
-private fun programParameters(
+/** The `mix test` argument that runs [item], or its line [lineNumber]. */
+private fun testArgument(
     item: PsiFileSystemItem,
     lineNumber: Int,
     workingDirectory: String?
@@ -129,7 +127,8 @@ private fun setupConfigurationFromContextImpl(
 
                 configuration.workingDirectory = workingDirectory
                 configuration.name = configurationName(psiElement, workingDirectory, basePath)
-                configuration.programParameters = programParameters(psiElement, workingDirectory)
+                configuration.mixTestArgumentList =
+                    mutableListOf(testArgument(psiElement, UNKNOWN_LINE, workingDirectory))
 
                 true
             } else {
@@ -144,7 +143,8 @@ private fun setupConfigurationFromContextImpl(
 
                 configuration.workingDirectory = workingDirectory
                 configuration.name = configurationName(psiElement, lineNumber, workingDirectory, basePath)
-                configuration.programParameters = programParameters(psiElement, lineNumber, workingDirectory)
+                configuration.mixTestArgumentList =
+                    mutableListOf(testArgument(psiElement, lineNumber, workingDirectory))
 
                 true
             } else {
@@ -158,23 +158,14 @@ private fun setupConfigurationFromContextImpl(
                 val basePath = psiElement.project.basePath
                 val workingDirectory = workingDirectory(psiElement, basePath)
                 val modules = modulesToRun(psiElement, containingFile)
+                val lineNumber = if (modules == null) lineNumber(psiElement) else UNKNOWN_LINE
+                val name = configurationName(containingFile, lineNumber, workingDirectory, basePath)
 
                 configuration.workingDirectory = workingDirectory
-
-                if (modules == null) {
-                    val lineNumber = lineNumber(psiElement)
-
-                    configuration.name = configurationName(containingFile, lineNumber, workingDirectory, basePath)
-                    configuration.programParameters = programParameters(containingFile, lineNumber, workingDirectory)
-                } else {
-                    val fileName = configurationName(containingFile, workingDirectory, basePath)
-                    val only = modules.flatMap { listOf("--only", "module:$it") }
-
-                    configuration.name = if (modules.isEmpty()) fileName else "$fileName ${modules.joinToString(", ")}"
-                    // Set as a list, as a module's name can hold a space.
-                    configuration.mixTestArgumentList =
-                        (listOf(programParameters(containingFile, workingDirectory)) + only).toMutableList()
-                }
+                configuration.name = if (modules.isNullOrEmpty()) name else "$name ${modules.joinToString(", ")}"
+                configuration.mixTestArgumentList =
+                    mutableListOf(testArgument(containingFile, lineNumber, workingDirectory))
+                        .apply { modules?.forEach { addAll(listOf("--only", "module:$it")) } }
 
                 true
             } else {
