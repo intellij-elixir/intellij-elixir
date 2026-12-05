@@ -19,6 +19,7 @@ import org.elixir_lang.psi.QualifiedMultipleAliases
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.enclosingMultipleAliases
 import org.elixir_lang.psi.impl.stripAccessExpression
 import java.util.concurrent.ConcurrentHashMap
@@ -140,7 +141,11 @@ internal object LexicalAliases {
     /** Whether [name] is the argument of the call nearest around it, and that call is `alias!/1`. */
     private fun isGivenToAliasBang(name: PsiElement): Boolean =
         Alias.positionIn(name) { call ->
-            MacroKey.ALIAS_BANG.let { call.isCalling(Module.partial(it.receiver), it.macroName, it.arity) }
+            MacroKey.ALIAS_BANG.let {
+                val module = Module.partial(it.receiver)
+
+                call.isCalling(module, it.macroName, it.arity) && confirms(call, module, it.macroName, it.arity)
+            }
         } is Alias.Position.InFirstArgument
 
     /** The member at [index] of the multi-alias [multi], `Sub` in `Inner.{Sub}`. */

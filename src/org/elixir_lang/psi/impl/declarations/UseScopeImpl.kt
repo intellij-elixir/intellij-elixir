@@ -17,6 +17,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.*
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.macroDefinitionClauseForArgument
 import org.elixir_lang.psi.impl.moduleWithDependentsScope
 import org.elixir_lang.psi.operation.capture.NonNumeric
@@ -175,10 +176,10 @@ object UseScopeImpl {
         } else if (element is Call) {
             if (element.isCalling(KERNEL, CASE) ||
                     element.isCalling(KERNEL, COND) ||
-                    element.isCalling(KERNEL, IF) ||
+                    (element.isCalling(KERNEL, IF) && confirms(element, KERNEL, IF)) ||
                     element.isCalling(KERNEL, RECEIVE) ||
-                    element.isCalling(KERNEL, UNLESS) ||
-                    element.isCalling(KERNEL, VAR_BANG)) {
+                    (element.isCalling(KERNEL, UNLESS) && confirms(element, KERNEL, UNLESS)) ||
+                    (element.isCalling(KERNEL, VAR_BANG) && confirms(element, KERNEL, VAR_BANG))) {
                 useScopeSelector = UseScopeSelector.SELF_AND_FOLLOWING_SIBLINGS
             } else if (DeclaringForm.syntacticForm(element) == Form.CLAUSE || isModular(element) || bodyIsOwnScope(element)) {
                 useScopeSelector = UseScopeSelector.SELF

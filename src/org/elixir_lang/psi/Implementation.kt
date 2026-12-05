@@ -16,6 +16,7 @@ import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
+import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.finalArguments
@@ -31,9 +32,10 @@ object Implementation {
     @RequiresReadLock
     @JvmStatic
     fun `is`(call: SyntacticCall): Boolean =
-        (call.isCalling(org.elixir_lang.psi.call.name.Module.KERNEL, Function.DEFIMPL, 2) ||
-            call.isCalling(org.elixir_lang.psi.call.name.Module.KERNEL, Function.DEFIMPL, 3)) &&
-            Module.isDefiningClause(call)
+        call.isCalling(KERNEL, Function.DEFIMPL) &&
+            call.resolvedFinalArity().let { arity ->
+                arity in 2..3 && Module.isDefiningClause(call) && call.confirms(KERNEL, Function.DEFIMPL, arity)
+            }
 
     /**
      * @return `null` if protocol or module for the implementation cannot be derived or if the `for` argument is a

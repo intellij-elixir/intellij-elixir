@@ -16,6 +16,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.siblingExpression
 import org.elixir_lang.psi.operation.Type
@@ -123,12 +124,12 @@ internal class Builder : FoldingBuilderEx() {
 
                                         private fun isFirstInGroup(call: Call, resolvedFunctionName: String): Boolean =
                                             (ElixirPsiImplUtil.previousSiblingExpression(call) as? Call)
-                                                ?.isCalling(Module.KERNEL, resolvedFunctionName) != true
+                                                ?.let { isDirective(it, resolvedFunctionName) } != true
 
                                         private fun lastInGroup(first: Call, resolvedFunctionName: String): Call =
                                             generateSequence(first) { last ->
                                                 (last.siblingExpression(ElixirPsiImplUtil.NEXT_SIBLING) as? Call)
-                                                    ?.takeIf { it.isCalling(Module.KERNEL, resolvedFunctionName) }
+                                                    ?.takeIf { isDirective(it, resolvedFunctionName) }
                                             }.last()
                                     }
         )
@@ -153,8 +154,16 @@ internal class Builder : FoldingBuilderEx() {
     override fun isCollapsedByDefault(node: ASTNode): Boolean = false
 }
 
-private val RESOLVED_FUNCTION_NAMES = arrayOf(Function.ALIAS, Function.IMPORT, Function.REQUIRE, Function.USE)
+/** Each module directive's name, and the module Elixir defines it in. */
+private val DIRECTIVE_MODULES = mapOf(
+    Function.ALIAS to Module.KERNEL_SPECIAL_FORMS,
+    Function.IMPORT to Module.KERNEL_SPECIAL_FORMS,
+    Function.REQUIRE to Module.KERNEL_SPECIAL_FORMS,
+    Function.USE to Module.KERNEL
+)
 
 /** The module directive, `alias`, `import`, `require` or `use`, [call] is, or `null` when it is none. */
-private fun directiveName(call: Call): String? =
-    RESOLVED_FUNCTION_NAMES.firstOrNull { call.isCalling(Module.KERNEL, it) }
+private fun directiveName(call: Call): String? = DIRECTIVE_MODULES.keys.firstOrNull { isDirective(call, it) }
+
+private fun isDirective(call: Call, name: String): Boolean =
+    call.isCalling(Module.KERNEL, name) && confirms(call, DIRECTIVE_MODULES.getValue(name), name)

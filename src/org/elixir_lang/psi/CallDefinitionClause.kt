@@ -176,6 +176,8 @@ object CallDefinitionClause {
 
     private val KERNEL_MODULES = setOf(KERNEL, KERNEL_SPECIAL_FORMS)
 
+    private const val MEMOIZE = "Memoize"
+
     /**
      * Description of element used in find-usages and element-description presentation.
      *
@@ -215,7 +217,7 @@ object CallDefinitionClause {
     @RequiresReadLock
     @JvmStatic
     fun definer(call: SyntacticCall): Definer? =
-        call.functionName()?.let { Definer.of(it) }?.takeIf { isCallingKernelMacroOrHead(call, it.keyword) }
+        call.functionName()?.let { Definer.of(it) }?.takeIf { isCallingKernelMacroOrHead(call, it) }
 
     @RequiresReadLock
     @JvmStatic
@@ -326,7 +328,18 @@ object CallDefinitionClause {
                 null
             }
 
-    private fun isCallingKernelMacroOrHead(call: SyntacticCall, resolvedName: String): Boolean =
-            call.isCallingMacro(KERNEL, resolvedName, 2) ||
-                    call.isCalling(KERNEL, resolvedName, 1)
+    private fun isCallingKernelMacroOrHead(call: SyntacticCall, definer: Definer): Boolean {
+        val name = definer.keyword
+        val module = definedIn(definer)
+
+        return (call.isCallingMacro(KERNEL, name, 2) && call.confirms(module, name, 2)) ||
+                (call.isCalling(KERNEL, name, 1) && call.confirms(module, name, 1))
+    }
+
+    /** The module Elixir, or the library, defines [definer] in. */
+    private fun definedIn(definer: Definer): String =
+            when (definer) {
+                Definer.DEFMEMO, Definer.DEFMEMOP -> MEMOIZE
+                Definer.DEF, Definer.DEFP, Definer.DEFMACRO, Definer.DEFMACROP, Definer.DEFGUARD, Definer.DEFGUARDP -> KERNEL
+            }
 }

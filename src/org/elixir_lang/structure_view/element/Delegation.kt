@@ -140,7 +140,8 @@ class Delegation(private val modular: Modular, call: Call) : Element<Call?>(call
         // finalArity, not resolvedFinalArity via isCalling(..., 2) - callDefinitionHeadCallList() reads
         // finalArguments() and indexes it.
         fun `is`(call: SyntacticCall): Boolean =
-            call.isCalling(Module.KERNEL, Function.DEFDELEGATE) && call.finalArity() == 2
+            call.isCalling(Module.KERNEL, Function.DEFDELEGATE) && call.finalArity() == 2 &&
+                call.confirms(Module.KERNEL, Function.DEFDELEGATE)
 
         /** The head [call] defines, `name(arguments)` in `defdelegate name(arguments), to: Module`. */
         @RequiresReadLock

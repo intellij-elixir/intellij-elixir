@@ -17,6 +17,7 @@ import org.elixir_lang.psi.ModuleAttribute.isTypeSpecName
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.whileInStabBodyChildExpressions
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.whileInChildExpressions
@@ -169,7 +170,7 @@ abstract class Type : PsiScopeProcessor {
     private fun executeOnDefprotocolDefinitionExpression(expression: PsiElement, state: ResolveState): Boolean =
         when (expression) {
             is Qualified ->
-                if (expression.isCalling("Protocol", "__protocol__", 2)) {
+                if (expression.isCalling("Protocol", "__protocol__", 2) && confirms(expression, "Protocol", "__protocol__", 2)) {
                     expression.reference?.let { it as PsiPolyVariantReference }?.multiResolve(false)
                         ?.let { resolveResults ->
                             whileIn(resolveResults) { resolveResult ->

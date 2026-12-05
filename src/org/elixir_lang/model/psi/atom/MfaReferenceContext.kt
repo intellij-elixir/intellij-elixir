@@ -15,6 +15,7 @@ import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.KERNEL
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.quotedAtomValue
@@ -101,7 +102,7 @@ private fun tupleContext(tuple: ElixirTuple, atomWrapper: PsiElement): MfaRefere
 private fun ElixirAtom.applyContext(): MfaReferenceContext? {
     val applyCall = generateSequence(parent) { it.parent }
         .filterIsInstance<Call>()
-        .firstOrNull { it.isCalling(KERNEL, Function.APPLY) }
+        .firstOrNull { it.isCalling(KERNEL, Function.APPLY) && confirms(it, KERNEL, Function.APPLY) }
         ?: return null
     val finalArguments = applyCall.finalArguments() ?: return null
     if (finalArguments.size != 3) return null

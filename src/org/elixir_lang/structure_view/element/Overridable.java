@@ -4,6 +4,7 @@ import com.intellij.ide.util.treeView.smartTree.TreeElement;
 import com.intellij.navigation.ItemPresentation;
 import com.intellij.psi.ElementDescriptionLocation;
 import com.intellij.usageView.UsageViewTypeLocation;
+import com.intellij.util.concurrency.annotations.RequiresReadLock;
 import org.elixir_lang.model.psi.FunctionArityKeywordPair;
 import org.elixir_lang.navigation.item_presentation.Parent;
 import org.elixir_lang.psi.QuotableKeywordList;
@@ -17,6 +18,7 @@ import java.util.List;
 
 import static org.elixir_lang.psi.call.name.Function.DEFOVERRIDABLE;
 import static org.elixir_lang.psi.call.name.Module.KERNEL;
+import static org.elixir_lang.psi.impl.call.CallImplKt.confirms;
 import static org.elixir_lang.psi.impl.call.CallImplKt.keywordArguments;
 
 public class Overridable extends Element<Call> {
@@ -41,8 +43,9 @@ public class Overridable extends Element<Call> {
         return elementDescription;
     }
 
+    @RequiresReadLock
     public static boolean is(Call call) {
-        return call.isCalling(KERNEL, DEFOVERRIDABLE, 1);
+        return call.isCalling(KERNEL, DEFOVERRIDABLE, 1) && confirms(call, KERNEL, DEFOVERRIDABLE, 1);
     }
 
     /*
