@@ -59,6 +59,7 @@ import org.elixir_lang.declaration.canHaveRunMarker
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
@@ -173,12 +174,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * What the module a `@spec` is in holds of the name it specifies, not what its delegations reach, unconfirmed where
-     * a `quote` returns it ([unconfirmedWhereQuoted]), with the index's ([withIndexed]).
+     * What the module a `@spec` is in holds of the name it specifies, not what its delegations reach, with the index's
+     * ([withIndexed]); where a `quote` returns it, the union's ([unionWhereQuoted]).
      */
     private fun specified(at: At, use: Use.Specified): List<Reached> {
-        val defined = ownDefined(at, use.name).map { heldOnly(it, use.name, use.arity, remote = false) }
-        val found = unconfirmedWhereQuoted(at, use.head, defined)
+        if (isQuoted(at, use.head)) return unionWhereQuoted(at, use.head, use.name, use.arity)
+        val found = ownDefined(at, use.name).map { heldOnly(it, use.name, use.arity, remote = false) }
         val module = at.env.module ?: return found
 
         return withIndexed(at, module, found, use.name, use.arity, remote = false)
@@ -362,24 +363,31 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val call = use.entrance
         val name = (use as? Use.Named)?.name
 
+        val quoted = isQuoted(at, call)
+
         return if (call is Qualified) {
-            unconfirmedWhereQuoted(at, call, qualified(at, call.qualifier(), name, use.arity))
+            if (quoted) unionWhereQuoted(at, call, name, use.arity) else qualified(at, call.qualifier(), name, use.arity)
         } else {
             val isOwn = isOwn(at)
             val reached = buildList {
-                val defined = ownDefined(at, name)
-                // This lookup is the use's first, so a MODULE gap is one it met: what its module defines isn't known.
-                val ownUnknown = Uncertain.MODULE in at.gaps
-                addAll(unconfirmedWhereQuoted(at, call, defined.flatMap { held(at, it, name, use.arity, remote = false, emptySet()) }))
-                addAll(imported(at, at.file, at.env, name, use.arity, emptySet()))
-                addAll(specialForms(at, name, use.arity))
                 // Past where the env is known, what the code after it brings in may be any definition of the name; on
-                // reached code in a module not known to its end, any the module defines.
-                val wanted: ((String) -> Boolean)? = when {
-                    at.uncertain != null -> { _ -> true }
-                    ownUnknown -> isOwn
-                    else -> null
+                // reached code in a module not known to its end, any the module defines. Quoted code runs in neither.
+                val wanted: ((String) -> Boolean)? = if (quoted) {
+                    addAll(unionWhereQuoted(at, call, name, use.arity))
+                    null
+                } else {
+                    val defined = ownDefined(at, name)
+                    // This lookup is the use's first, so a MODULE gap is one it met: what its module defines isn't known.
+                    val ownUnknown = Uncertain.MODULE in at.gaps
+                    addAll(defined.flatMap { held(at, it, name, use.arity, remote = false, emptySet()) })
+                    when {
+                        at.uncertain != null -> { _ -> true }
+                        ownUnknown -> isOwn
+                        else -> null
+                    }
                 }
+                addAll(imported(at, at.file, at.env.imports, name, use.arity, emptySet()))
+                addAll(specialForms(at, name, use.arity))
                 if (name != null && wanted != null) {
                     val indexed = indexed(at.file, name, isOwn, wanted)
                     addAll(beside(at, this, indexed, name, use.arity, remote = false))
@@ -391,16 +399,86 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * [reached], what [use] reaches in the module its qualifier names, or its own: where a `quote` returns it
-     * ([isQuoted]), unconfirmed, and nothing found there is no known absence.
+     * What [use], code a `quote` returns ([isQuoted]), reaches in each module the quote's code is expanded in, read
+     * from the [QuotedIndex] of each file [QuoteInjectors] finds injecting the quote's module; never the quote's own
+     * module. A file whose pass [Reads] doesn't hold yet is a [Uncertain.MODULE] gap. Injectors that reach the same
+     * definitions give them plainly, and ones that differ each [Uncertain.OPAQUE], as does a remote dispatch that more than
+     * one module's function is inlined to ([calledModules]); none placing [use] is no known absence, an [Uncertain.OPAQUE]
+     * gap.
      */
-    private fun unconfirmedWhereQuoted(at: At, use: Call, reached: List<Reached>): List<Reached> =
-        if (isQuoted(at, use)) {
-            at.gap(Uncertain.OPAQUE)
-            reached.map { it.marked(Uncertain.OPAQUE) }
-        } else {
-            reached
+    private fun unionWhereQuoted(at: At, use: Call, name: String?, arity: Int?): List<Reached> {
+        val module = at.env.module ?: return at.gap(Uncertain.OPAQUE)
+        val quoteFile = at.file.virtualFile ?: return at.gap(Uncertain.OPAQUE)
+        val range = use.textRange
+        val level = at.inputs.level
+
+        // What [target]'s body, as [injector]'s file holds it, defines.
+        fun inBody(injector: At, target: String?): List<Reached>? =
+            target?.let { injectedIn(injector, it, name) }?.flatMap { held(injector, it, name, arity, remote = false, emptySet()) }
+
+        // What [modules] define, each marked where the dispatch may be a call of more than one of them.
+        fun inModules(injector: At, modules: List<String>): List<Reached> {
+            val reached = modules.flatMap { inModule(injector, it, name, arity, imports = false, emptySet()) }
+
+            return if (modules.size > 1) opaque(at, reached) else reached
         }
+
+        val perEntry = ArrayList<List<Reached>>()
+        var placed = false
+        for (file in QuoteInjectors.files(at.file.project, Module.indexName(module))) {
+            val indexed = at.reads.indexed(file, at.inputs)
+            if (indexed == null) {
+                at.gap(Uncertain.MODULE)
+                continue
+            }
+            val index = lazyOf(indexed)
+            for (entry in indexed.quoted.placing(quoteFile, range)) {
+                placed = true
+                val dispatch = entry.dispatch
+                val injector = At(file, entry.injectedAt, at.inputs, at.holder, index, readsEnv = false, at.reads)
+                // A remote dispatch of a local call is an import `quote` recorded where it is written, which [called]
+                // reads as the quote's own; one dispatched to an import is the injector's, which the quote's env doesn't hold.
+                perEntry += when (dispatch?.kind) {
+                    null -> inBody(injector, entry.module)
+                    Dispatch.Kind.LOCAL_FUNCTION, Dispatch.Kind.LOCAL_MACRO -> inBody(injector, dispatch.receiver)
+                    Dispatch.Kind.REMOTE_FUNCTION, Dispatch.Kind.REMOTE_MACRO ->
+                        if (use is Qualified) inModules(injector, calledModules(dispatch, name, level)) else null
+                    Dispatch.Kind.IMPORTED_FUNCTION, Dispatch.Kind.IMPORTED_MACRO ->
+                        imported(injector, file, entry.imports, name, arity, emptySet())
+                } ?: continue
+                at.gaps.addAll(injector.gaps)
+            }
+        }
+        if (!placed) return at.gap(Uncertain.OPAQUE)
+        val all = perEntry.flatten()
+        // Injectors agree where each reaches the same written definitions, as the one head a quote writes for them all.
+        val agree = perEntry.map { reached -> reached.mapTo(HashSet()) { it.defined.element } }.distinct().size <= 1
+        if (agree) return all.distinctBy { it.defined.element }
+
+        return opaque(at, all.distinctBy { it.defined.declaredAt })
+    }
+
+    /** [reached], each [Uncertain.OPAQUE], with that gap in [at]: what may or may not be what the code runs. */
+    private fun opaque(at: At, reached: List<Reached>): List<Reached> {
+        at.gap(Uncertain.OPAQUE)
+
+        return reached.map { it.marked(Uncertain.OPAQUE) }
+    }
+
+    /**
+     * The modules [dispatch], to another module, calls [name] of: a dispatch names the function a call is inlined to, so
+     * the modules whose [name] [inline] compiles to it, else its receiver.
+     */
+    private fun calledModules(dispatch: Dispatch, name: String?, level: ElixirLanguageLevel): List<String> =
+        name?.let { inlinedFrom(dispatch.receiver, dispatch.name, it, dispatch.arity, level) }.orEmpty().ifEmpty { listOf(dispatch.receiver) }
+
+    /** The definitions of [name] in [module]'s body as [at]'s file's expansion holds it at [at]. */
+    private fun injectedIn(at: At, module: String, name: String?): List<Defined> {
+        // `@before_compile`'s output is placed at no node of the module's body.
+        val body = at.expansion.resultAt(module, at.range) ?: ProjectModules.results(at.expansion).singleOrNull { it.module == module }
+
+        return definedInBody(at, body, name)
+    }
 
     /**
      * Whether [call], a local call or one on a module [isOpenQuoted] says, or a `@spec`'s head, is code a `quote`
@@ -603,7 +681,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         return buildList {
             ownDefined(at, null).mapNotNullTo(this) { visible(it, null) }
-            importedDefined(at, at.file, at.env, null).mapNotNullTo(this) { (defined, _, _, arities) ->
+            importedDefined(at, at.file, at.env.imports, null).mapNotNullTo(this) { (defined, _, _, arities) ->
                 visible(defined, importedArities(defined.declaration.arity) { it in arities })
             }
             specialFormsDefined(at, null).mapNotNullTo(this) { visible(it, null) }
@@ -925,8 +1003,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val holder = ProjectModules.getInstance(file.project)
 
         val (index, through) =
-            if (ExpanderThreads.mayExpand()) lazy(LazyThreadSafetyMode.NONE) { holder.indexed(file, inputs) } to reads
-            else lazyOf(ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs) ?: return null) to HeldOnly
+            if (ExpanderThreads.mayExpand()) lazy(LazyThreadSafetyMode.NONE) { Computing.indexed(file, inputs) } to reads
+            else lazyOf(HeldOnly.indexed(file, inputs) ?: return null) to HeldOnly
 
         return At(file, element.textRange, inputs, holder, index, readsEnv, through)
     }
@@ -1026,22 +1104,24 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /** The definitions of [name], or of every name when it is `null`, in the module body [at] is in. */
     private fun ownDefined(at: At, name: String?): List<Defined> {
         val module = at.env.module ?: return emptyList()
-        val body = at.expansion.resultAt(module, at.range)
-        val result = known(at, body, ExpansionResult::ownDefinitionsKnown) ?: return emptyList()
 
-        return defined(at, at.file, result, name)
+        return definedInBody(at, at.expansion.resultAt(module, at.range), name)
     }
 
-    /** What [env]'s imports of [name] reach, each through its `import` call in [file]. */
+    /** The definitions of [name] in [body], a module's, where what it defines is known. */
+    private fun definedInBody(at: At, body: ExpansionResult?, name: String?): List<Defined> =
+        known(at, body, ExpansionResult::ownDefinitionsKnown)?.let { defined(at, at.file, it, name) }.orEmpty()
+
+    /** What [imports] of [name] reach, each through its `import` call in [file]. */
     private fun imported(
         at: At,
         file: ElixirFile,
-        env: Env,
+        imports: List<Env.Imports>,
         name: String?,
         arity: Int?,
         crossed: Set<Head>,
     ): List<Reached> =
-        importedDefined(at, file, env, name).flatMap { (defined, reach, call, arities) ->
+        importedDefined(at, file, imports, name).flatMap { (defined, reach, call, arities) ->
             val reached = reached(defined, reach, listOfNotNull(call), name, arity, remote = false, arities)
 
             andDelegated(at, reached, arity, crossed)
@@ -1053,18 +1133,18 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private data class Imported(val defined: Defined, val reach: Reach, val call: Call?, val arities: Set<Int>)
 
-    /** The definitions [env]'s imports bring in of [name], or of every name when it is `null`. */
-    private fun importedDefined(at: At, file: ElixirFile, env: Env, name: String?): List<Imported> =
-        (env.functions + env.macros).flatMap { imports ->
-            val aritiesByName = NameIndex.of(imports).named(name).groupBy({ it.name }, { it.arity })
+    /** The definitions [imports] bring in of [name], or of every name when it is `null`. */
+    private fun importedDefined(at: At, file: ElixirFile, imports: List<Env.Imports>, name: String?): List<Imported> =
+        imports.flatMap { entry ->
+            val aritiesByName = NameIndex.of(entry).named(name).groupBy({ it.name }, { it.arity })
             if (aritiesByName.isEmpty()) return@flatMap emptyList()
             // An `import` a macro's output added is reached through the call that injected it.
-            val call = imports.injectedBy?.let { injectingCall(file, it) } ?: imports.origin?.let { importCall(file, it) }
+            val call = entry.injectedBy?.let { injectingCall(file, it) } ?: entry.origin?.let { importCall(file, it) }
             // The `Kernel` import a `defprotocol` builds has the `defprotocol`'s origin, and no `import` call names it.
-            val reach = if (call == null && imports.module == KERNEL) Reach.IMPLICIT_IMPORT else Reach.IMPORT
+            val reach = if (call == null && entry.module == KERNEL) Reach.IMPLICIT_IMPORT else Reach.IMPORT
 
             aritiesByName.flatMap { (imported, arities) ->
-                ofModule(at, imports.module, imported)
+                ofModule(at, entry.module, imported)
                     .filter { bringsIn(it, arities) }
                     .map { Imported(it, reach, call, arities.toSet()) }
             }
@@ -1108,7 +1188,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val result = source.result?.takeIf { imports } ?: return own
         val body = bodyEnv(result) ?: return own.also { at.gap(Uncertain.MODULE) }
 
-        return own + imported(at, source.file, body, name, arity, crossed)
+        return own + imported(at, source.file, body.imports, name, arity, crossed)
     }
 
     /**
@@ -1894,6 +1974,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         /** Where [clause] is in its `.beam`'s mirror. */
         fun placed(project: Project, clause: CompiledClause): Mirrored
+
+        /** [file]'s expansion's indexes; `null` where it isn't held yet. */
+        fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed?
     }
 
     /** Where a compiled clause is in its `.beam`'s mirror, as a value reads it. */
@@ -1922,6 +2005,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         override fun placed(project: Project, clause: CompiledClause): Mirrored =
             ProjectModules.getInstance(project).placed(clause)?.let { (mirror, range) -> Mirrored.At(mirror, range) } ?: Mirrored.Nowhere
+
+        override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed =
+            ProjectModules.getInstance(file.project).indexed(file, inputs)
     }
 
     /** Only what is held, and only mirrors already built; the rest is warmed by [ExpanderWarmUp] for the ask after. */
@@ -1944,6 +2030,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
             return placed?.let { (mirror, range) -> Mirrored.At(mirror, range) } ?: if (built) Mirrored.Nowhere else Mirrored.NotBuilt
         }
+
+        override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed? =
+            ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs)
     }
 
     /** The computing value, which every feature but navigation reads: it expands each copy and builds each mirror it reaches. */

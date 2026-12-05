@@ -273,15 +273,14 @@ internal class ProjectModules(private val project: Project) {
      * [Lowering] it read [file] through, held with it.
      */
     @RequiresReadLock
-    fun indexed(file: ElixirFile, inputs: Inputs): Indexed = indexed(held(file, inputs))
+    fun indexed(file: ElixirFile, inputs: Inputs): Indexed = held(file, inputs).indexed!!
 
     /** [indexed] where [file]'s expansion is held and what it read is unchanged, else `null`; this expands nothing. */
     @RequiresReadLock
-    fun indexedHeld(file: ElixirFile, inputs: Inputs): Indexed? = current(file, inputs)?.let(::indexed)
+    fun indexedHeld(file: ElixirFile, inputs: Inputs): Indexed? = current(file, inputs)?.let { it.indexed!! }
 
-    private fun indexed(held: Held): Indexed = Indexed(held.expansion, held.envs!!, held.receivers!!, held.lowering)
-
-    class Indexed(val expansion: FileExpansion, val envs: EnvIndex, val receivers: ReceiverIndex, val lowering: Lowering)
+    /** @property quoted each call of a macro's output the expansion entered, by where it is written */
+    class Indexed(val expansion: FileExpansion, val envs: EnvIndex, val receivers: ReceiverIndex, val lowering: Lowering, val quoted: QuotedIndex)
 
     /** [file] expanded afresh, with [observer] told what the expansion reaches. Nothing is held. */
     @TestOnly
@@ -692,11 +691,7 @@ internal class ProjectModules(private val project: Project) {
         val modules: Map<String, ModuleClauses> get() = clauses.modules
     }
 
-    /**
-     * Only a computation that completes is stored, so a cancelled one leaves nothing behind.
-     *
-     * @param records whether the env each node is entered in is recorded, which only the file asked about needs
-     */
+    /** Only a computation that completes is stored, so a cancelled one leaves nothing behind. */
     private fun compute(
         file: ElixirFile,
         inputs: Inputs,
@@ -769,6 +764,7 @@ internal class ProjectModules(private val project: Project) {
         val top = Env.empty(inputs.level, inputs.kernel)
         val envs = if (records) EnvIndex(top) else null
         val receivers = if (records) ReceiverIndex() else null
+        val quoted = if (records) QuotedIndex() else null
         val lowering = Lowering.of(file, inputs.level)
         val expansion = Expander.expandFile(
             lowering.lower(file).let { if (file.isDecompiled()) compilerOutput(it) { writtenDefinitions(file) } else it },
@@ -781,6 +777,21 @@ internal class ProjectModules(private val project: Project) {
                 override fun entering(node: ElixirAst, state: ExState, env: Env) {
                     envs?.entering(node, env)
                     observer.entering(node, state, env)
+                }
+
+                override fun placed(node: ElixirAst.Call, place: Place.Written, env: Env) {
+                    quoted?.placed(node, place, env)
+                    observer.placed(node, place, env)
+                }
+
+                override fun capturing(capture: ElixirAst) {
+                    quoted?.capturing(capture)
+                    observer.capturing(capture)
+                }
+
+                override fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+                    quoted?.dispatched(node, dispatch)
+                    observer.dispatched(node, dispatch)
                 }
 
                 override fun left(node: ElixirAst, expansion: Expansion) {
@@ -854,7 +865,9 @@ internal class ProjectModules(private val project: Project) {
 
         val loaded = Loaded(inputs, modules, uncompiled, expansion.unfollowedRan, stamps, followedBy(expansion, modules))
 
-        return Held(loaded, expansion, results, lowering, transient, envs, receivers)
+        val indexed = if (records) Indexed(expansion, envs!!, receivers!!, lowering, quoted!!.apply { seal() }) else null
+
+        return Held(loaded, expansion, results, transient, indexed)
     }
 
     /** The modules [expansion]'s follows loaded, of those its run [loaded]: each that isn't its own, at its top or nested. */
@@ -1522,15 +1535,16 @@ internal class ProjectModules(private val project: Project) {
         fun holdsWhile(inProgress: Map<VirtualFile, Map<String, Answer>>): Boolean = inProgress.keys.none(stamps::reads)
     }
 
-    /** @property results each module [expansion] loaded, as its last definition in the file */
+    /**
+     * @property results each module [expansion] loaded, as its last definition in the file
+     * @property indexed [expansion]'s indexes, where its run recorded them
+     */
     private class Held(
         val loaded: Loaded,
         val expansion: FileExpansion,
         val results: Map<String, ExpansionResult>,
-        val lowering: Lowering,
         val transient: Transient,
-        val envs: EnvIndex?,
-        val receivers: ReceiverIndex?,
+        val indexed: Indexed?,
     )
 
     /**

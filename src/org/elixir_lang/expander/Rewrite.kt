@@ -24,9 +24,16 @@ import java.math.BigInteger
  * name, or `null` where it isn't inlined.
  */
 internal fun inline(module: String, name: String, arity: Int, level: ElixirLanguageLevel): Pair<String, String>? =
-    INLINED[Triple(module, name, arity)]
-        ?.takeIf { (it.since?.isSufficient(level) ?: true) && it.removedBy?.isSufficient(level) != true }
-        ?.let { it.erlangModule to it.erlangName }
+    INLINED[Triple(module, name, arity)]?.takeIf { it.isIn(level) }?.let { it.erlangModule to it.erlangName }
+
+/**
+ * The modules whose [name]/[arity] [inline] compiles to [receiver].[inlinedName] at [level]: what a call of [name]
+ * dispatched there was a call of. `Port.demonitor` and `Process.demonitor` compile to the same function.
+ */
+internal fun inlinedFrom(receiver: String, inlinedName: String, name: String, arity: Int, level: ElixirLanguageLevel): List<String> =
+    INLINED.values
+        .filter { it.name == name && it.arity == arity && it.erlangModule == receiver && it.erlangName == inlinedName && it.isIn(level) }
+        .map(Inlined::module)
 
 /**
  * `elixir_rewrite:rewrite/5`'s receiver and name change: the call [module].[name]/[arity] becomes at [level], or `null`
@@ -117,7 +124,10 @@ internal class Inlined(
     val erlangName: String,
     val since: ElixirLanguageFeature? = null,
     val removedBy: ElixirLanguageFeature? = null,
-)
+) {
+    /** Whether the row is in `inline/3`'s table at [level]. */
+    fun isIn(level: ElixirLanguageLevel): Boolean = (since?.isSufficient(level) ?: true) && removedBy?.isSufficient(level) != true
+}
 
 /** `inline/3`'s table: the `?inline` rows, and the hand-written rows for Bitwise's operators and `Port.demonitor`. */
 internal val INLINED = listOf(

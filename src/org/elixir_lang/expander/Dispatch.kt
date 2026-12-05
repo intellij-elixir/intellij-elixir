@@ -49,7 +49,7 @@ sealed class NameImports {
 fun findImports(name: String, env: Env): NameImports {
     val found = sortedMapOf<Int, String>()
 
-    for ((module, nameArities) in env.functions + env.macros) {
+    for ((module, nameArities) in env.imports) {
         for ((importedName, arity) in nameArities) {
             if (importedName != name) continue
 
