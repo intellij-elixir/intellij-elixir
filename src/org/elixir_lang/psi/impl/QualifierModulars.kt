@@ -11,6 +11,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
+import org.elixir_lang.psi.impl.call.confirms
 
 /** The modulars whose functions a call qualified by this name can reach, or `null` where the name qualifies no call. */
 @RequiresReadLock
@@ -47,24 +48,28 @@ private fun isInsideStructArguments(
  * their names' references: `declaringModuleCall` recognises them by their `do` block, which a name still
  * being typed has not got yet.
  */
-private fun namesModuleDirective(call: Call, qualifiedAlias: PsiElement): Boolean =
-    call.functionName() in MODULE_NAMING_FUNCTION_NAMES &&
-        call.resolvedModuleName() == Module.KERNEL &&
-        SyntacticCall.firstPrimaryArgument(call)
-            ?.let { PsiTreeUtil.isAncestor(it, qualifiedAlias, false) } == true
+private fun namesModuleDirective(call: Call, qualifiedAlias: PsiElement): Boolean {
+    val name = call.functionName() ?: return false
+    val module = MODULE_NAMING_FUNCTIONS[name] ?: return false
+
+    return call.resolvedModuleName() == Module.KERNEL &&
+        SyntacticCall.firstPrimaryArgument(call)?.let { PsiTreeUtil.isAncestor(it, qualifiedAlias, false) } == true &&
+        confirms(call, module, name)
+}
 
 /**
- * `Kernel` calls whose first argument is a module name rather than an expression.
+ * `Kernel` calls whose first argument is a module name rather than an expression, each with the module Elixir defines
+ * it in.
  *
  * The other module-name positions this does not reach are listed in
  * [#4051](https://github.com/intellij-elixir/intellij-elixir/issues/4051).
  */
-private val MODULE_NAMING_FUNCTION_NAMES = setOf(
-    Function.ALIAS,
-    Function.DEFIMPL,
-    Function.DEFMODULE,
-    Function.DEFPROTOCOL,
-    Function.IMPORT,
-    Function.REQUIRE,
-    Function.USE
+private val MODULE_NAMING_FUNCTIONS = mapOf(
+    Function.ALIAS to Module.KERNEL_SPECIAL_FORMS,
+    Function.DEFIMPL to Module.KERNEL,
+    Function.DEFMODULE to Module.KERNEL,
+    Function.DEFPROTOCOL to Module.KERNEL,
+    Function.IMPORT to Module.KERNEL_SPECIAL_FORMS,
+    Function.REQUIRE to Module.KERNEL_SPECIAL_FORMS,
+    Function.USE to Module.KERNEL
 )

@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
+import org.elixir_lang.psi.call.name.Module.MODULE
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.stripAccessExpression
 
@@ -19,7 +20,8 @@ object RegisterAttribute {
             call.functionName()?.let { functionName ->
                 functionName == "register_attribute" &&
                         call.resolvedFinalArity() == 3 &&
-                        call.resolvedModuleName() == "Module"
+                        call.resolvedModuleName() == MODULE &&
+                        call.confirms(MODULE, functionName, 3)
             } ?: false
 
     @RequiresReadLock

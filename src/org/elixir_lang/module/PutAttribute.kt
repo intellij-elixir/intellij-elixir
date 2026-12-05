@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
+import org.elixir_lang.psi.call.name.Module.MODULE
 
 object PutAttribute {
     fun `is`(element: PsiElement): Boolean =
@@ -17,7 +18,8 @@ object PutAttribute {
             call.functionName()?.let { functionName ->
                 functionName == "put_attribute" &&
                         call.resolvedFinalArity() == 3 &&
-                        call.resolvedModuleName() == "Module"
+                        call.resolvedModuleName() == MODULE &&
+                        call.confirms(MODULE, functionName, 3)
             } ?: false
 
     @RequiresReadLock

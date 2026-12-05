@@ -15,6 +15,7 @@ import org.elixir_lang.file.containsFileWithSuffix
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
@@ -135,7 +136,7 @@ object Test {
         val capture = entry as? NonNumeric ?: return null
         val call = capture.operand()?.stripAccessExpressionAndParentheses() as? Call ?: return null
 
-        if (!call.isCalling("String", "ends_with?")) return null
+        if (!(call.isCalling("String", "ends_with?") && confirms(call, "String", "ends_with?"))) return null
 
         val arguments = call.finalArguments() ?: return null
         if (arguments.size != 2) return null

@@ -23,7 +23,8 @@ object Exception {
 
     @JvmStatic
     fun `is`(call: SyntacticCall): Boolean =
-        call.isCalling(Module.KERNEL, Function.DEFEXCEPTION) && call.finalArity() == 1
+        call.isCalling(Module.KERNEL, Function.DEFEXCEPTION) && call.finalArity() == 1 &&
+            call.confirms(Module.KERNEL, Function.DEFEXCEPTION)
 
     fun isCallback(nameArity: Pair<String, Int>): Boolean =
             NAME_ARITY_LIST.any { callbackNameArity ->

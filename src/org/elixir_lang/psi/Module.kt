@@ -35,7 +35,8 @@ object Module {
     /** Whether [call] is `Kernel.defmodule/2`, the one of [is]'s calls that aliases its name's first segment. */
     @RequiresReadLock
     fun isDefmodule(call: SyntacticCall): Boolean =
-            call.isCalling(Module.KERNEL, Function.DEFMODULE, 2) && isDefiningClause(call)
+            call.isCalling(Module.KERNEL, Function.DEFMODULE, 2) && isDefiningClause(call) &&
+                    call.confirms(Module.KERNEL, Function.DEFMODULE, 2)
 
     /**
      * Whether [call], a `defmodule/2`, `defprotocol/2` or `defimpl`, defines its module: it has a `do`, as Elixir's one
@@ -57,7 +58,8 @@ object Module {
     fun enclosing(element: PsiElement): Call? = element.parents(true).filterIsInstance<Call>().firstOrNull { `is`(it) }
 
     @RequiresReadLock
-    fun isCreate(call: SyntacticCall): Boolean = call.isCalling(Module.MODULE, Function.CREATE, 3)
+    fun isCreate(call: SyntacticCall): Boolean =
+            call.isCalling(Module.MODULE, Function.CREATE, 3) && call.confirms(Module.MODULE, Function.CREATE, 3)
 
     @RequiresReadLock
     @Contract(pure = true)

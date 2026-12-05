@@ -34,6 +34,8 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
 import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.ex_unit.EX_UNIT_CASE
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.qualification.Qualified as QualifiedPsi
 import org.elixir_lang.psi.impl.functionNameAtomValue
 import org.elixir_lang.psi.impl.quotedAtomValue
@@ -146,16 +148,30 @@ interface CandidateSource {
      */
     @RequiresReadLock
     fun exUnitPart(call: Call): ExUnitPart =
-        when (call.functionName().takeIf { isWrittenNameFirst(call) }) {
-            in NAMED_TESTS -> inTestModule(call) { ExUnitPart.Test(startLine(call)) }
-            "describe" -> inTestModule(call) { ExUnitPart.Describe(namedTestLines(call)) }
+        when (val name = call.functionName()?.takeIf { isWrittenNameFirst(call) }.orEmpty()) {
+            in NAMED_TESTS -> inTestModule(call) { ifExUnits(call, name) { ExUnitPart.Test(startLine(call)) } }
+            DESCRIBE -> inTestModule(call) { ifExUnits(call, name) { ExUnitPart.Describe(namedTestLines(call)) } }
             else ->
                 if (DefModule.`is`(call)) inTestModule(call) { ExUnitPart.TestModule(namedTestLines(call)) }
                 else ExUnitPart.None
         }
 }
 
+private const val DESCRIBE = "describe"
+
+/** The module that defines each ExUnit macro a run marker is put on. */
+private val EX_UNIT_MODULES = mapOf("test" to EX_UNIT_CASE, DESCRIBE to EX_UNIT_CASE, "doctest" to "ExUnit.DocTest")
+
 private val NAMED_TESTS = setOf("test", "doctest")
+
+/** Whether [call], named [name], one of [EX_UNIT_MODULES], is ExUnit's. */
+@RequiresReadLock
+private fun isExUnits(call: Call, name: String): Boolean = confirms(call, EX_UNIT_MODULES.getValue(name), name)
+
+/** [part] where [call], named [name], is ExUnit's. */
+@RequiresReadLock
+private fun ifExUnits(call: Call, name: String, part: () -> ExUnitPart): ExUnitPart =
+    if (isExUnits(call, name)) part() else ExUnitPart.None
 
 /** [part] where the modular call [call] is in, or is, is a `defmodule` with a name that ends in `Test`. */
 @RequiresReadLock
@@ -169,7 +185,7 @@ private fun inTestModule(call: Call, part: () -> ExUnitPart): ExUnitPart {
 @RequiresReadLock
 private fun namedTestLines(call: Call): Set<Int> =
     PsiTreeUtil.findChildrenOfType(call, Call::class.java)
-        .filter { it.functionName() in NAMED_TESTS }
+        .filter { test -> test.functionName()?.let { it in NAMED_TESTS && isExUnits(test, it) } == true }
         .mapTo(LinkedHashSet(), ::startLine)
 
 /**

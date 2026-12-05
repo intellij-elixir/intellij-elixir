@@ -165,16 +165,20 @@ object CallDefinitionClause {
     }
 
     private fun macroRole(call: SyntacticCall): MacroRole {
-        val name = call.functionName()
+        val listed = call.functionName()
+            ?.takeIf { call.resolvedModuleName() in KERNEL_MODULES }
+            ?.let { name -> MacroRole.listed(name)?.takeIf { isKernels(call, name, it) } }
 
-        return if (name != null && call.resolvedModuleName() in KERNEL_MODULES) {
-            MacroRole.of(name, call.hasDoBlockOrKeyword())
-        } else {
-            MacroRole.unlisted(call.hasDoBlockOrKeyword())
-        }
+        return listed ?: MacroRole.unlisted(call.hasDoBlockOrKeyword())
     }
 
+    /** Whether [call], named [name] and listed as [role], is `Kernel`'s; a special form is taken as written. */
+    private fun isKernels(call: SyntacticCall, name: String, role: MacroRole): Boolean =
+        role.modelling == MacroRole.Modelling.SPECIAL_FORM || call.confirms(KERNEL, name)
+
     private val KERNEL_MODULES = setOf(KERNEL, KERNEL_SPECIAL_FORMS)
+
+    private const val MEMOIZE = "Memoize"
 
     /**
      * Description of element used in find-usages and element-description presentation.
@@ -215,7 +219,7 @@ object CallDefinitionClause {
     @RequiresReadLock
     @JvmStatic
     fun definer(call: SyntacticCall): Definer? =
-        call.functionName()?.let { Definer.of(it) }?.takeIf { isCallingKernelMacroOrHead(call, it.keyword) }
+        call.functionName()?.let { Definer.of(it) }?.takeIf { isCallingKernelMacroOrHead(call, it) }
 
     @RequiresReadLock
     @JvmStatic
@@ -326,7 +330,18 @@ object CallDefinitionClause {
                 null
             }
 
-    private fun isCallingKernelMacroOrHead(call: SyntacticCall, resolvedName: String): Boolean =
-            call.isCallingMacro(KERNEL, resolvedName, 2) ||
-                    call.isCalling(KERNEL, resolvedName, 1)
+    private fun isCallingKernelMacroOrHead(call: SyntacticCall, definer: Definer): Boolean {
+        val name = definer.keyword
+        val module = definedIn(definer)
+
+        return (call.isCallingMacro(KERNEL, name, 2) && call.confirms(module, name, 2)) ||
+                (call.isCalling(KERNEL, name, 1) && call.confirms(module, name, 1))
+    }
+
+    /** The module Elixir, or the library, defines [definer] in. */
+    private fun definedIn(definer: Definer): String =
+            when (definer) {
+                Definer.DEFMEMO, Definer.DEFMEMOP -> MEMOIZE
+                Definer.DEF, Definer.DEFP, Definer.DEFMACRO, Definer.DEFMACROP, Definer.DEFGUARD, Definer.DEFGUARDP -> KERNEL
+            }
 }

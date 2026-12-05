@@ -2,11 +2,21 @@ package org.elixir_lang.psi
 
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.resolvesToModularName
 
 open class ModuleWalker(val name: String, vararg nameArityRangeWalkers: NameArityRangeWalker) {
     private val nameArityRangeWalkerByName = nameArityRangeWalkers.associateBy { it.nameArityRange.name }
+
+    /** Whether [call] has [walker]'s name and arity, and dispatches to this module's. */
+    @RequiresReadLock
+    fun hasNameArity(walker: NameArityRangeWalker, call: Call): Boolean {
+        val walkerName = walker.nameArityRange.name
+
+        return call.functionName() == walkerName && walker.hasArity(call) && confirms(call, name, walkerName)
+    }
 
     fun isChild(call: Call, state: ResolveState): Boolean =
             hasChildNameArityRange(call) && resolvesTo(call, state)

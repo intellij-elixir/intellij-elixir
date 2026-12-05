@@ -5,6 +5,7 @@ import com.intellij.navigation.ItemPresentation;
 import com.intellij.psi.ElementDescriptionLocation;
 import com.intellij.psi.PsiElement;
 import com.intellij.usageView.UsageViewTypeLocation;
+import com.intellij.util.concurrency.annotations.RequiresReadLock;
 import org.elixir_lang.psi.*;
 import org.elixir_lang.psi.call.Call;
 import org.elixir_lang.structure_view.element.Element;
@@ -17,6 +18,7 @@ import java.util.List;
 import static org.elixir_lang.psi.call.name.Function.DEFSTRUCT;
 import static org.elixir_lang.psi.call.name.Module.KERNEL;
 import static org.elixir_lang.psi.impl.PsiElementImplKt.stripAccessExpression;
+import static org.elixir_lang.psi.impl.call.CallImplKt.confirms;
 import static org.elixir_lang.psi.impl.call.CallImplKt.finalArguments;
 import static org.elixir_lang.psi.impl.call.CallImplKt.finalArity;
 
@@ -40,8 +42,10 @@ public class Structure extends Element<Call> {
     }
 
     // finalArity, not resolvedFinalArity via isCalling(..., 1) - getChildren() reads finalArguments().
+    @RequiresReadLock
     public static boolean is(Call call) {
-        return call.isCalling(KERNEL, DEFSTRUCT) && Integer.valueOf(1).equals(finalArity(call));
+        return call.isCalling(KERNEL, DEFSTRUCT) && Integer.valueOf(1).equals(finalArity(call)) &&
+                confirms(call, KERNEL, DEFSTRUCT);
     }
 
     /*

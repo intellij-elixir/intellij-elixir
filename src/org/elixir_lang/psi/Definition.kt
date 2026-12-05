@@ -33,9 +33,15 @@ enum class Definition(val type: Type) {
 fun definition(call: Call): Definition? = definition(SyntacticCall.of(call))
 
 @RequiresReadLock
-fun definition(call: SyntacticCall): Definition? =
-        definition(call.resolvedModuleName(), call.functionName(), call.resolvedFinalArity(), call.hasDoBlockOrKeyword())
-            ?.takeUnless { it.type == Definition.Type.MODULAR && !Module.isDefiningClause(call) }
+fun definition(call: SyntacticCall): Definition? {
+    val module = call.resolvedModuleName() ?: return null
+    val name = call.functionName() ?: return null
+    val arity = call.resolvedFinalArity()
+
+    return definition(module, name, arity, call.hasDoBlockOrKeyword())
+        ?.takeUnless { it.type == Definition.Type.MODULAR && !Module.isDefiningClause(call) }
+        ?.takeIf { call.confirms(module, name, arity) }
+}
 
 /**
  * What an `@` [call] declares: a module attribute, except for a callback or spec, whose name is a function's

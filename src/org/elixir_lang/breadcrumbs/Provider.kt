@@ -12,6 +12,7 @@ import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.ex_unit.Case
 import org.elixir_lang.psi.ex_unit.Describe
 import org.elixir_lang.psi.ex_unit.Test
 import org.elixir_lang.psi.impl.call.finalArguments
@@ -51,8 +52,8 @@ internal class Provider : BreadcrumbsProvider {
                 Module.isDeclaration(call) -> Module.name(call)
                 Implementation.`is`(call) -> Implementation.name(call) ?: DEFIMPL
                 CallDefinitionClause.`is`(call) -> callDefinitionInfo(call)
-                Describe.hasNameArity(call) -> exUnitInfo("describe", call)
-                Test.hasNameArity(call) -> exUnitInfo("test", call)
+                Case.hasNameArity(Describe, call) -> exUnitInfo("describe", call)
+                Case.hasNameArity(Test, call) -> exUnitInfo("test", call)
                 else -> null
             } ?: call.text.substringBefore('\n')
         }
@@ -75,8 +76,8 @@ private fun isStructural(call: Call): Boolean =
                 Protocol.`is`(call) ||
                 Implementation.`is`(call) ||
                 CallDefinitionClause.`is`(call) ||
-                Describe.hasNameArity(call) ||
-                Test.hasNameArity(call)
+                Case.hasNameArity(Describe, call) ||
+                Case.hasNameArity(Test, call)
 
 @RequiresReadLock
 private fun callDefinitionInfo(call: Call): String {

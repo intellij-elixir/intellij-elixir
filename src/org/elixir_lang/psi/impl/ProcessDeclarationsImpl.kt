@@ -21,6 +21,7 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.ex_unit.Assertions
 import org.elixir_lang.psi.ex_unit.Case
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
 import org.elixir_lang.psi.mix.Generator
@@ -156,12 +157,12 @@ object ProcessDeclarationsImpl {
                         Module.`is`(call) ||
                         Protocol.`is`(call) ||
                         Use.`is`(call) ||
-                        call.isCalling(KERNEL, DESTRUCTURE) || // left operand
-                        call.isCallingMacro(KERNEL, IF) || // match in condition
+                        (call.isCalling(KERNEL, DESTRUCTURE) && confirms(call, KERNEL, DESTRUCTURE)) || // left operand
+                        (call.isCallingMacro(KERNEL, IF) && confirms(call, KERNEL, IF)) || // match in condition
                         call.isCallingMacro(KERNEL, FOR) || // comprehension match variable
-                        call.isCalling(KERNEL, MATCH_QUESTION_MARK) ||
+                        (call.isCalling(KERNEL, MATCH_QUESTION_MARK) && confirms(call, KERNEL, MATCH_QUESTION_MARK)) ||
                         call.isCalling(KERNEL, REQUIRE) ||
-                        call.isCallingMacro(KERNEL, UNLESS) || // match in condition
+                        (call.isCallingMacro(KERNEL, UNLESS) && confirms(call, KERNEL, UNLESS)) || // match in condition
                         call.isCallingMacro(KERNEL, "with") || // <- or = variable
                         QuoteMacro.`is`(call) || // quote :bind_quoted keys for Variable resolver OR call definitions for Callable resolver
                         Generator.isEmbed(call, state) ||

@@ -15,9 +15,6 @@ open class NameArityRangeWalker(name: String, arityRange: ArityRange) {
 
     val nameArityRange = NameArityRange(name, arityRange)
 
-    fun hasNameArity(call: Call) =
-            call.functionName() == nameArityRange.name && hasArity(call)
-
     fun hasArity(call: Call) =
             call.resolvedFinalArity() in nameArityRange.arityRange
 

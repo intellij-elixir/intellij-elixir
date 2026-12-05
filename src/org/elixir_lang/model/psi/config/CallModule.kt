@@ -8,7 +8,12 @@ import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.name.Function.IMPORT
+import org.elixir_lang.psi.call.name.Function.USE
+import org.elixir_lang.psi.call.name.Module.KERNEL
+import org.elixir_lang.psi.call.name.Module.KERNEL_SPECIAL_FORMS
 import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.utils.ElixirModulesUtil
@@ -108,9 +113,10 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
         private fun imports(file: PsiFile, modules: Collection<String>): Boolean =
             file.children.any { child ->
                 child is Call && child !is Qualified &&
-                    when (child.functionName()) {
-                        "import" -> namesOneOf(child, modules)
-                        "use" -> MIX_CONFIG in modules && namesOneOf(child, listOf(MIX_CONFIG))
+                    when (val name = child.functionName()) {
+                        IMPORT -> namesOneOf(child, modules) && confirms(child, KERNEL_SPECIAL_FORMS, name)
+                        USE -> MIX_CONFIG in modules && namesOneOf(child, listOf(MIX_CONFIG)) &&
+                            confirms(child, KERNEL, name)
                         else -> false
                     }
             }

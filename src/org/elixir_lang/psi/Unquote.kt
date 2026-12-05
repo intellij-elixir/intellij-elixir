@@ -11,6 +11,7 @@ import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.psi.__module__.innermostQuoteOrModular
 import org.elixir_lang.psi.__module__.isInBody
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function.UNQUOTE
 import org.elixir_lang.psi.call.name.Function.UNQUOTE_SPLICING
 import org.elixir_lang.psi.call.name.Module.KERNEL
@@ -75,13 +76,14 @@ object Unquote {
      * the `quote` is: the receiver and the arguments of `Left.unquote(x)(y)` stay quoted. One in a nested `quote`'s last
      * argument, its body or, when it has only one, its options too, belongs to that (`elixir_quote.erl:328-346`). A
      * `quote` unquotes as a literal `unquote:` option says, else unless it has `bind_quoted:` (`elixir_expand.erl:255-266`).
+     * Each nested `quote` is asked through [view].
      */
     @RequiresReadLock
-    fun isUnquotedIn(quote: Call, entrance: PsiElement): Boolean {
+    fun isUnquotedIn(quote: Call, entrance: PsiElement, view: (Call) -> SyntacticCall = SyntacticCall::of): Boolean {
         if (!unquotes(quote)) return false
 
         return generateSequence(entrance) { it.parent }.takeWhile { it != quote }.toList()
-                .takeLastWhile { !(it is Call && QuoteMacro.`is`(it) && isInLastArgument(it, entrance)) }
+                .takeLastWhile { !(it is Call && QuoteMacro.`is`(view(it)) && isInLastArgument(it, entrance)) }
                 .any { call -> call is Call && isInUnquotedArgument(call, entrance, quoted = true) }
     }
 
@@ -160,24 +162,28 @@ object Unquote {
     /**
      * The `quote` where [entrance] runs, as code in an `unquote` that escapes it ([isUnquotedIn]), past any module
      * written around that `unquote`, and past the `quote` that one escapes in turn; `null` where [entrance] escapes
-     * none. A module written inside the `unquote` is where [entrance] runs, so it escapes nothing.
+     * none. A module written inside the `unquote` is where [entrance] runs, so it escapes nothing. Each call on the way
+     * is asked through [view].
      */
     @RequiresReadLock
-    fun escaped(entrance: PsiElement): Call? = generateSequence(escapedOnce(entrance), ::escapedOnce).lastOrNull()
+    fun escaped(entrance: PsiElement, view: (Call) -> SyntacticCall = SyntacticCall::of): Call? =
+            generateSequence(escapedOnce(entrance, view)) { escapedOnce(it, view) }.lastOrNull()
 
-    private fun escapedOnce(entrance: PsiElement): Call? =
-            bodyQuotes(entrance).firstOrNull()?.takeIf { isUnquotedIn(it, entrance) && !runsInAModule(it, entrance) }
+    private fun escapedOnce(entrance: PsiElement, view: (Call) -> SyntacticCall): Call? =
+            bodyQuotes(entrance, view).firstOrNull()
+                    ?.takeIf { isUnquotedIn(it, entrance, view) && !runsInAModule(it, entrance, view) }
 
     /**
      * Whether [entrance] runs in a module written inside the `unquote` that escapes [quote], the innermost `quote`
      * around it. Any module inside the `unquote` holds the innermost one between them, so the innermost one decides.
      */
-    private fun runsInAModule(quote: Call, entrance: PsiElement): Boolean =
-            innermostQuoteOrModular(entrance)?.let { Stub.isModular(it) && isUnquotedIn(quote, it) } == true
+    private fun runsInAModule(quote: Call, entrance: PsiElement, view: (Call) -> SyntacticCall): Boolean =
+            innermostQuoteOrModular(entrance, view)
+                    ?.let { Stub.isModular(view(it)) && isUnquotedIn(quote, it, view) } == true
 
     /** The `quote` calls whose bodies hold [entrance], innermost first. */
-    private fun bodyQuotes(entrance: PsiElement): Sequence<Call> =
-            entrance.parentsOfType<Call>(withSelf = false).filter { QuoteMacro.`is`(it) && isInBody(it, entrance) }
+    private fun bodyQuotes(entrance: PsiElement, view: (Call) -> SyntacticCall): Sequence<Call> =
+            entrance.parentsOfType<Call>(withSelf = false).filter { QuoteMacro.`is`(view(it)) && isInBody(it, entrance) }
 
     private fun unquotes(quote: Call): Boolean =
             when (QuoteMacro.option(quote, "unquote")?.let { AtomName.of(it.stripAccessExpressionAndParentheses()) }) {

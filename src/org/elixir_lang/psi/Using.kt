@@ -11,6 +11,7 @@ import org.elixir_lang.psi.CallDefinitionClause.nameArityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.*
 import org.elixir_lang.psi.call.name.Module.KERNEL
+import org.elixir_lang.psi.ex_unit.EX_UNIT_CASE
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.stabBodyChildExpressions
 import org.elixir_lang.psi.impl.childExpressions
@@ -350,11 +351,10 @@ object Using {
     @RequiresReadLock
     fun exUnitCaseDefiners(context: PsiElement): Sequence<PsiElement> =
         ModuleResolver
-            .resolvePreferred(context, EXUNIT_CASE, incompleteCode = false, inScope = false)
+            .resolvePreferred(context, EX_UNIT_CASE, incompleteCode = false, inScope = false)
             .asSequence()
             .flatMap { definers(it.element) }
 
-    private const val EXUNIT_CASE = "ExUnit.Case"
     private const val EXUNIT_CASE_TEMPLATE = "ExUnit.CaseTemplate"
     private const val ARITY = 1
     private const val USING = "__using__"

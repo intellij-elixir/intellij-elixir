@@ -17,6 +17,7 @@ import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.DECLARING_SCOPE
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl.isDeclaringScope
 import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.body
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.call.keywordList
@@ -126,7 +127,8 @@ abstract class Variable : PsiScopeProcessor {
                 Delegation.`is`(match) -> whileIn(callDefinitionHeadCallList(match)) {
                     executeStrippedCallDefinitionHead(it, state)
                 }
-                match.isCalling(Module.KERNEL, Function.DESTRUCTURE, 2) -> {
+                match.isCalling(Module.KERNEL, Function.DESTRUCTURE, 2) &&
+                        confirms(match, Module.KERNEL, Function.DESTRUCTURE, 2) -> {
                     match.finalArguments()?.first()?.let { pattern ->
                         execute(pattern, state.put(DECLARING_SCOPE, true))
                     }
@@ -167,7 +169,10 @@ abstract class Variable : PsiScopeProcessor {
                         keepProcessing
                     }
                 }
-                match.isCallingMacro(Module.KERNEL, Function.CASE) || match.isCallingMacro(Module.KERNEL, Function.COND) || match.isCallingMacro(Module.KERNEL, Function.IF) || match.isCallingMacro(Module.KERNEL, Function.UNLESS) -> {
+                match.isCallingMacro(Module.KERNEL, Function.CASE) ||
+                        match.isCallingMacro(Module.KERNEL, Function.COND) ||
+                        (match.isCallingMacro(Module.KERNEL, Function.IF) && confirms(match, Module.KERNEL, Function.IF)) ||
+                        (match.isCallingMacro(Module.KERNEL, Function.UNLESS) && confirms(match, Module.KERNEL, Function.UNLESS)) -> {
                     match.finalArguments()?.firstOrNull()?.let {
                         execute(
                                 it,
@@ -500,6 +505,8 @@ abstract class Variable : PsiScopeProcessor {
                 ((call as? Infix)?.rightOperand() as? Call)?.takeIf { CallImpl.isPipedInto(it) && isMatchQuestion(it) }
 
         @RequiresReadLock
-        private fun isMatchQuestion(call: Call): Boolean = call.isCalling(Module.KERNEL, Function.MATCH_QUESTION_MARK, 2)
+        private fun isMatchQuestion(call: Call): Boolean =
+            call.isCalling(Module.KERNEL, Function.MATCH_QUESTION_MARK, 2) &&
+                confirms(call, Module.KERNEL, Function.MATCH_QUESTION_MARK, 2)
     }
 }

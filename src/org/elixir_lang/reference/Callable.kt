@@ -32,6 +32,7 @@ import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.DEFAULT_OPERATOR
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.selector
 import org.elixir_lang.psi.impl.declarations.selfAndFollowingSiblingsSearchScope
@@ -465,9 +466,9 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
                 }
                 // module attribute, so original may be a unqualified no argument type name
                 call is AtUnqualifiedNoParenthesesCall<*> -> false
-                call.isCalling(Module.KERNEL, Function.DESTRUCTURE) -> true
+                call.isCalling(Module.KERNEL, Function.DESTRUCTURE) && confirms(call, Module.KERNEL, Function.DESTRUCTURE) -> true
                 call.isCallingMacro(Module.KERNEL, Function.FOR) -> true
-                call.isCalling(Module.KERNEL, Function.VAR_BANG) -> true
+                call.isCalling(Module.KERNEL, Function.VAR_BANG) && confirms(call, Module.KERNEL, Function.VAR_BANG) -> true
                 /* A `def`'s arguments are values, so they cannot be declarations; a `defmacro`'s
                    are quoted and may well be bound - the three `Kernel` names above are the built-in
                    cases of exactly that. Which kind this is cannot be told from the syntax, so

@@ -487,5 +487,5 @@ object Query : ModuleWalker(
     /**
      * Whether the `call` is a `join(...)` macro call
      */
-    private fun isJoin(call: Call, state: ResolveState): Boolean = Join.hasNameArity(call) && resolvesTo(call, state)
+    private fun isJoin(call: Call, state: ResolveState): Boolean = hasNameArity(Join, call) && resolvesTo(call, state)
 }

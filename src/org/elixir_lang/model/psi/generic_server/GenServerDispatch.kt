@@ -12,6 +12,7 @@ import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.Modular
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
@@ -73,12 +74,15 @@ internal object GenServerDispatch {
 
     @RequiresReadLock
     private fun dispatchFor(call: Call): Dispatch? = when {
-        call.isCalling(GEN_SERVER, "call", 2) -> Dispatch("handle_call", 3)
-        call.isCalling(GEN_SERVER, "cast", 2) -> Dispatch("handle_cast", 2)
-        call.isCalling(PROCESS, "send", 3) -> Dispatch("handle_info", 2)
-        call.isCalling(PROCESS, "send_after", 3) -> Dispatch("handle_info", 2)
+        calls(call, GEN_SERVER, "call", 2) -> Dispatch("handle_call", 3)
+        calls(call, GEN_SERVER, "cast", 2) -> Dispatch("handle_cast", 2)
+        calls(call, PROCESS, "send", 3) -> Dispatch("handle_info", 2)
+        calls(call, PROCESS, "send_after", 3) -> Dispatch("handle_info", 2)
         else -> null
     }
+
+    private fun calls(call: Call, module: String, name: String, arity: Int): Boolean =
+        call.isCalling(module, name, arity) && confirms(call, module, name, arity)
 
     @RequiresReadLock
     private fun clauseMatches(clause: Call, dispatch: Dispatch, messageName: String): Boolean {

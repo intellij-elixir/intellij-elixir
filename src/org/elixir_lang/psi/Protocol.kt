@@ -10,6 +10,7 @@ import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
+import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.jetbrains.annotations.Contract
 
@@ -21,7 +22,8 @@ object Protocol {
     @RequiresReadLock
     @JvmStatic
     fun `is`(call: SyntacticCall): Boolean =
-        call.isCalling(org.elixir_lang.psi.call.name.Module.KERNEL, Function.DEFPROTOCOL, 2) && Module.isDefiningClause(call)
+        call.isCalling(KERNEL, Function.DEFPROTOCOL, 2) && Module.isDefiningClause(call) &&
+            call.confirms(KERNEL, Function.DEFPROTOCOL, 2)
 
     fun `is`(moduleImpl: BeamModule): Boolean =
         moduleImpl.callDefinitions().any { callDefinitionImpl ->

@@ -17,6 +17,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.ProcessDeclarationsImpl
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.moduleName
@@ -120,7 +121,7 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
             CallDefinitionClause.modularChildCalls(module).filterIsInstance<Qualified>().any { call ->
                 // `function_from_file(kind, name, file, args \\ [], options \\ [])`
                 if (moduleName(call.qualifier())?.name == "EEx" && call.functionName() == "function_from_file" &&
-                        call.resolvedFinalArity() in 3..5) {
+                        call.resolvedFinalArity() in 3..5 && confirms(call, "EEx", "function_from_file")) {
                     eexFunctionFromFileUsesEExFile(call)
                 } else {
                     false
@@ -138,6 +139,7 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
                moduleName(argument.qualifier())?.name == "Path" &&
                        argument.functionName() == "expand" &&
                        argument.resolvedFinalArity() == 2 &&
+                       confirms(argument, "Path", "expand", 2) &&
                        pathExpandUsesEExFile(argument)
            }
            else -> {

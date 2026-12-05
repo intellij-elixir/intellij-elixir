@@ -19,6 +19,8 @@ import org.elixir_lang.psi.*
 import org.elixir_lang.psi.Modular.callDefinitionClauseCallFoldWhile
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.StubBased
+import org.elixir_lang.psi.call.name.Module.KERNEL
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressionsFoldWhile
 import org.elixir_lang.psi.impl.quotedAtomValue
@@ -82,6 +84,14 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
 
     private const val FLASH = "flash"
     private const val SOCKET = "socket"
+    private const val LIVE_VIEW_HELPERS = "Phoenix.LiveView.Helpers"
+    private const val PHOENIX_COMPONENT = "Phoenix.Component"
+    private const val PHOENIX_LIVE_VIEW = "Phoenix.LiveView"
+
+    /** Whether [call], named [name], is `Phoenix.Component`'s, or `Phoenix.LiveView`'s from before 0.18 moved it. */
+    @RequiresReadLock
+    private fun isComponents(call: Call, name: String): Boolean =
+        confirms(call, PHOENIX_COMPONENT, name) || confirms(call, PHOENIX_LIVE_VIEW, name)
 
     private fun resolveInCallDefinitionClauseExpression(
         assign: Assign,
@@ -136,8 +146,8 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
             // After `None` as `assign/2` and `assign/3` have options
             // After `Match` because it is a more specific `Call`
             is Call ->
-                when (expression.functionName()) {
-                    "assign" ->
+                when (val name = expression.functionName()) {
+                    "assign" if isComponents(expression, name) ->
                         when (expression.resolvedFinalArity()) {
                             2 -> expression
                                 .finalArguments()
@@ -200,7 +210,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
                             else -> null
                         } ?: AccumulatorContinue(initial, true)
 
-                    "assign_new" ->
+                    "assign_new" if isComponents(expression, name) ->
                         when (expression.resolvedFinalArity()) {
                             3 -> expression
                                 .finalArguments()
@@ -234,7 +244,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
                             else -> null
                         } ?: AccumulatorContinue(initial, true)
 
-                    "put_flash" ->
+                    "put_flash" if confirms(expression, PHOENIX_LIVE_VIEW, name) ->
                         if (expression.resolvedFinalArity() == 3 && FLASH.startsWith(assign.name)) {
                             val validResult = assign.name == FLASH
                             val accumulator = initial + listOf(PsiElementResolveResult(expression, validResult))
@@ -451,13 +461,12 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
      * that declares it may not be indexed.
      */
     private fun isLiveComponentCall(call: Call): Boolean {
-        val owns: (ModuleSymbol) -> Boolean = when (call.functionName()) {
-            "live_component" -> { owner -> owner.moduleName == "Phoenix.LiveView.Helpers" }
-            "live_modal" -> { owner -> !owner.declaredInLibrary }
+        val owns: (ModuleSymbol) -> Boolean = when (val name = call.functionName()) {
+            "live_component" if call.resolvedFinalArity() == 3 && confirms(call, LIVE_VIEW_HELPERS, name, 3) ->
+                { owner -> owner.moduleName == LIVE_VIEW_HELPERS }
+            "live_modal" if call.resolvedFinalArity() == 3 -> { owner -> !owner.declaredInLibrary }
             else -> return false
         }
-
-        if (call.resolvedFinalArity() != 3) return false
 
         val target = (call.reference as? PsiPolyVariantReference)?.let(Resolved::target) ?: return true
 
@@ -647,8 +656,8 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
                 }
             }
 
-            is Call -> when (expression.functionName()) {
-                "put_in" -> when (expression.resolvedFinalArity()) {
+            is Call -> when (val name = expression.functionName()) {
+                "put_in" if confirms(expression, KERNEL, name) -> when (expression.resolvedFinalArity()) {
                     2 -> {
                         expression.finalArguments()?.let { arguments ->
                             val path = arguments[0]
