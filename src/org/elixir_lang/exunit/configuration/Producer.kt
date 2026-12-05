@@ -69,7 +69,7 @@ private fun isConfigurationFromContextImpl(configuration: Configuration, psiElem
     val contextConfiguration = Configuration(configuration.name, configuration.project)
 
     return setupConfigurationFromContextImpl(contextConfiguration, psiElement) &&
-            contextConfiguration.programParameters == configuration.programParameters &&
+            contextConfiguration.mixTestArgumentList == configuration.mixTestArgumentList &&
             contextConfiguration.workingDirectory == configuration.workingDirectory
 }
 
