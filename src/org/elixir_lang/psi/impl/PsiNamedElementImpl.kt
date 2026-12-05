@@ -116,7 +116,7 @@ object PsiNamedElementImpl {
     ): PsiElement {
         val view = SyntacticCall.stubBuild(named)
 
-        if (Module.`is`(view)) {
+        if (Module.isDeclaration(view)) {
             val moduleNameElement = org.elixir_lang.model.psi.module.ModuleSymbol.moduleNameElement(named)
                 ?: throw IncorrectOperationException("Cannot rename module declaration without a module name element")
             val replacementAlias = PsiTreeUtil.findChildOfType(
