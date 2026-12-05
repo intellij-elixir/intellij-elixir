@@ -64,6 +64,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
+import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
@@ -180,10 +181,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun specified(at: At, use: Use.Specified): List<Reached> {
         if (isQuoted(at, use.head)) return unionWhereQuoted(at, use.head, use.name, use.arity)
-        val found = ownDefined(at, use.name).map { heldOnly(it, use.name, use.arity, remote = false) }
+        val remote = UseSymbols.remote(use)
+        val found = ownDefined(at, use.name).map { heldOnly(it, use.name, use.arity, remote) }
         val module = at.env.module ?: return found
 
-        return withIndexed(at, module, found, use.name, use.arity, remote = false)
+        return withIndexed(at, module, found, use.name, use.arity, remote)
     }
 
     /**
@@ -193,14 +195,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * names.
      */
     private fun linked(at: At, use: Use.Link): List<Reached> {
-        val own = writtenIn(use)
+        val remote = UseSymbols.remote(use)
 
         return modules(use.entrance).flatMap { module ->
             val located = at.locate(module)
-            val found = inModule(at, module, use.name, use.arity, imports = own, emptySet(), remote = !own, located)
+            val found = inModule(at, module, use.name, use.arity, imports = !remote, emptySet(), remote, located)
 
-            withIndexed(at, module, found, use.name, use.arity, remote = !own, located = located, ownModule = { own }, everyClause = true) +
-                callbacks(at, located, module, use.name).map { heldOnly(it, use.name, use.arity, remote = !own) }
+            withIndexed(at, module, found, use.name, use.arity, remote, located = located, ownModule = { !remote }, everyClause = true) +
+                callbacks(at, located, module, use.name).map { heldOnly(it, use.name, use.arity, remote) }
         }
     }
 
@@ -262,13 +264,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
     }
 
-    /** Whether [use] is written in the module it names, so it reaches that module's definitions as a local call does. */
-    private fun writtenIn(use: Use.Link): Boolean {
-        val context = use.context as? Call
-
-        return use.entrance == context || use.entrance == context?.let(CallDefinitionClause::enclosingModularMacroCall)
-    }
-
     /** The modules [entrance] is, as atoms: a source module's names, or a `.beam`'s. */
     private fun modules(entrance: PsiElement): List<String> =
         when (entrance) {
@@ -289,7 +284,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             if (call is Qualified) writtenModule(call.qualifier()) ?: return emptyList() else { _ -> true }
         val own by lazy { currentModularAt(call)?.let(::indexNames).orEmpty() }
 
-        return indexFound(use, call, name, use.arity, remote = call is Qualified, { module -> module in own }, wanted)
+        return indexFound(use, call, name, use.arity, UseSymbols.remote(use), { module -> module in own }, wanted)
     }
 
     /**
@@ -299,7 +294,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun indexFound(use: Use.Specified): List<Found> {
         val own = indexNames(use.modular)
 
-        return indexFound(use, use.head, use.name, use.arity, remote = false, own::contains, own::contains)
+        return indexFound(use, use.head, use.name, use.arity, UseSymbols.remote(use), own::contains, own::contains)
     }
 
     /**
@@ -309,18 +304,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun indexFound(use: Use.Remote): List<Found> {
         val wanted = writtenModule(use.module) ?: return emptyList()
 
-        return indexFound(use, use.atom, use.name, use.arity, remote = true, { false }, wanted)
+        return indexFound(use, use.atom, use.name, use.arity, UseSymbols.remote(use), { false }, wanted)
     }
 
     /**
      * With no SDK inputs, a link's finds are what the name index defines its name as in each module it names
-     * ([modules]), a private one only where the link is written in that module ([writtenIn]), as [linked] reads them.
+     * ([modules]), a private one only where the link is written in that module ([UseSymbols.remote]), as [linked]
+     * reads them.
      */
     private fun indexFound(use: Use.Link, readAt: PsiElement): List<Found> {
         val named = modules(use.entrance).mapTo(HashSet(), Module::indexName)
-        val own = writtenIn(use)
+        val remote = UseSymbols.remote(use)
 
-        return indexFound(use, readAt, use.name, use.arity, remote = !own, { own }, named::contains)
+        return indexFound(use, readAt, use.name, use.arity, remote, { !remote }, named::contains)
     }
 
     /**

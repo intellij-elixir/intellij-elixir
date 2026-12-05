@@ -8,9 +8,7 @@ import org.elixir_lang.declaration.Preferred
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.isContract
-import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
-import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.stub.type.call.Stub.isModular
+import org.elixir_lang.model.psi.function.UseSymbols
 
 /**
  * The one reader of the definitions a plain or `c:` function link names. A `null` module is a link within the
@@ -46,11 +44,7 @@ internal object FunctionLink {
         if (module != null) {
             MarkdownFlavourDescriptor.modulars(context, module)
         } else {
-            context
-                .let { it as? Call }
-                ?.let { call -> call.takeIf(::isModular) ?: enclosingModularMacroCall(call) }
-                ?.let(::listOf)
-                .orEmpty()
+            listOfNotNull(UseSymbols.linkModule(context))
         }
 
     /**
