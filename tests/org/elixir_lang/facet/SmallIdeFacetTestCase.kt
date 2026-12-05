@@ -21,6 +21,5 @@ abstract class SmallIdeFacetTestCase : PlatformTestCase() {
         )
     }
 
-    /** Lets the deferred roots change run, and the indexing it starts finish. */
     protected fun settle() = FacetModelFixtures.settle(project)
 }

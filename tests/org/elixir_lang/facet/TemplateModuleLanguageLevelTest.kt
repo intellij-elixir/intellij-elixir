@@ -27,6 +27,7 @@ class TemplateModuleLanguageLevelTest : SmallIdeFacetTestCase() {
                 waitUntil("precondition: the facet's SDK's versions are pushed onto the module's root") {
                     ElixirLanguageLevel.decode(PushedVersions.KEY.getPersistentValue(root)) == BEFORE_STEP
                 }
+                settle()
 
                 assertFalse(
                     "precondition: $STEP is an error in an .ex file of the module",
@@ -45,7 +46,8 @@ class TemplateModuleLanguageLevelTest : SmallIdeFacetTestCase() {
     }
 
     private fun errors(name: String, source: String): List<Pair<String, String?>> {
-        myFixture.configureByText(name, source)
+        // Not `configureByText`, which reports each facet of the module as changed, so a scan starts during highlighting.
+        myFixture.openFileInEditor(myFixture.addFileToProject(name, source).virtualFile)
 
         return myFixture.highlightedErrors()
     }

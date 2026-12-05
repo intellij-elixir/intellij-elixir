@@ -6,7 +6,9 @@ import com.intellij.facet.impl.FacetUtil
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
@@ -25,8 +27,10 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.Facet
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.sdk.ElixirLanguageLevelPushes
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionWatchService
 import org.jdom.Element
 import java.io.File
 import java.util.concurrent.Callable
@@ -136,13 +140,32 @@ internal class FacetModelFixtures {
     }
 
     companion object {
+        private const val SETTLE_PASSES = 10
+
         private val BEAM =
             File("testData/org/elixir_lang/mockSdk-1.0.4/lib/elixir/ebin/Elixir.Kernel.beam").absoluteFile
 
-        /** Lets the deferred roots change run, and the indexing it starts finish. */
+        /**
+         * Lets the deferred roots change run, and the language-level pushes, version fills and indexing it starts finish:
+         * passes until one ends with the pushes and fills idle and no push started during it, at most [SETTLE_PASSES].
+         */
         fun settle(project: Project) {
-            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-            IndexingTestUtil.waitUntilIndexesAreReady(project)
+            val pushes = project.service<ElixirLanguageLevelPushes>()
+            val lastPushes = mutableListOf(pushes.lastPush)
+            repeat(SETTLE_PASSES) {
+                val atPassStart = pushes.lastPush
+                SdkFixtures.pushesSettle(project)
+                SdkFixtures.waitForRegistrationFills()
+                PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+                IndexingTestUtil.waitUntilIndexesAreReady(project)
+                lastPushes += pushes.lastPush
+                if (pushes.isIdle && SdkVersionWatchService.isIdleForTests() && pushes.lastPush == atPassStart) return
+            }
+            throw AssertionError(
+                "the SDK change did not settle: lastPush before the first pass and after each $lastPushes, " +
+                    "isIdle=${pushes.isIdle}, isIdleForTests=${SdkVersionWatchService.isIdleForTests()}, " +
+                    "isDumb=${DumbService.isDumb(project)}",
+            )
         }
 
         fun isInLibraryClasses(project: Project, file: VirtualFile): Boolean =
