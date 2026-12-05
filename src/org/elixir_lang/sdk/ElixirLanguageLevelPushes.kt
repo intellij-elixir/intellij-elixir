@@ -15,6 +15,7 @@ import com.intellij.openapi.roots.impl.PushedFilePropertiesUpdater
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.elixir_lang.isElixirModule
 import org.jetbrains.annotations.TestOnly
@@ -46,7 +47,9 @@ internal class ElixirLanguageLevelPushes(private val project: Project, private v
 
     /** Until this session's own push settles, the flag it set says only that the push is still running. */
     fun unfinishedPushPending(): Boolean =
-        settled.get() == pushes.get() && PropertiesComponent.getInstance(project).getBoolean(PUSH_PENDING)
+        ownPushesSettled() && PropertiesComponent.getInstance(project).getBoolean(PUSH_PENDING)
+
+    private fun ownPushesSettled(): Boolean = settled.get() == pushes.get()
 
     fun push() {
         val push = pushes.incrementAndGet()
@@ -65,6 +68,11 @@ internal class ElixirLanguageLevelPushes(private val project: Project, private v
 
     @get:TestOnly
     val lastPush: Int get() = pushes.get()
+
+    /** Keep the reads in the order a request passes through them, or one that moves on between two of them is missed. */
+    @get:TestOnly
+    val isIdle: Boolean
+        get() = !requested.get() && scope.coroutineContext.job.children.none() && ownPushesSettled()
 
     /** A later push can set the flag before smart mode reaches this one's callback, and has not run yet. */
     fun clearPendingOnceSmart(push: Int) {

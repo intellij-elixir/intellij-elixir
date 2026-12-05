@@ -1195,6 +1195,8 @@
 
 ### Build / CI
 
+- [#4985](https://github.com/intellij-elixir/intellij-elixir/pull/4985) [@sh41](https://github.com/sh41)
+  - **`SdkVersionsPusherTest`'s pending-flag tests wait until every language-level push the test project started has run before they set the flag, so they no longer fail intermittently under load.** Fixes [#4932](https://github.com/intellij-elixir/intellij-elixir/issues/4932).
 - [#4984](https://github.com/intellij-elixir/intellij-elixir/pull/4984) [@sh41](https://github.com/sh41)
   - **A test that compares rows of a golden file now names the first row that moved, committed and actual, in its failure message.** Fixes [#4982](https://github.com/intellij-elixir/intellij-elixir/issues/4982).
 - [#4979](https://github.com/intellij-elixir/intellij-elixir/pull/4979) [@sh41](https://github.com/sh41)
