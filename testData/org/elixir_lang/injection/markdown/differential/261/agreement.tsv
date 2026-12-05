@@ -2020,7 +2020,7 @@ atx-sections/@typedoc """/2/later/above	tree=agree	code=agree	folds=agree
 atx-sections/@typedoc """/2/later/ending	tree=agree	code=agree	folds=agree
 atx-sections/@typedoc """/2/later/none	tree=agree	code=agree	folds=agree
 atx-sections/@typedoc """/2/later/opening	tree=agree	code=agree	folds=agree
-atx-sibling-sections/@doc """/0/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/0/first/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/0/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=## On<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/first/ending/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @doc """<caret>## One#{x}]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/first/ending/backspace@1.end/defaults	editing=agree
@@ -2060,7 +2060,7 @@ atx-sibling-sections/@doc """/0/first/ending/tab@after/defaults	editing=agree
 atx-sibling-sections/@doc """/0/first/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/first/ending/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \n  d<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/first/ending/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@doc """/0/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/0/first/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/0/first/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/first/none/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @doc """<caret>## One]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/first/none/backspace@1.end/defaults	editing=agree
@@ -2100,7 +2100,7 @@ atx-sibling-sections/@doc """/0/first/none/tab@after/defaults	editing=agree
 atx-sibling-sections/@doc """/0/first/none/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/first/none/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \n  d<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/first/none/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@doc """/0/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/0/first/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/0/first/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/first/opening/backspace@1.end/defaults	editing=agree
@@ -2140,7 +2140,7 @@ atx-sibling-sections/@doc """/0/first/opening/tab@after/defaults	editing=agree
 atx-sibling-sections/@doc """/0/first/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/first/opening/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \n  d<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/first/opening/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@doc """/0/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/0/later/above	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/0/later/above/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/above/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/above/backspace@1.end/defaults	editing=agree
@@ -2180,7 +2180,7 @@ atx-sibling-sections/@doc """/0/later/above/tab@after/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/above/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \n  d<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/later/above/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@doc """/0/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/0/later/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/0/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=Text.\n\n## On<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/later/ending/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/ending/backspace@1.end/defaults	editing=agree
@@ -2220,7 +2220,7 @@ atx-sibling-sections/@doc """/0/later/ending/tab@after/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \n  d<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/later/ending/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@doc """/0/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/0/later/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/0/later/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/none/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/none/backspace@1.end/defaults	editing=agree
@@ -2260,7 +2260,7 @@ atx-sibling-sections/@doc """/0/later/none/tab@after/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/none/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \n  d<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/later/none/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@doc """/0/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/0/later/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/0/later/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=Text.\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/later/opening/backspace@1.end/defaults	editing=agree
@@ -2300,7 +2300,7 @@ atx-sibling-sections/@doc """/0/later/opening/tab@after/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/0/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \n  d<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/0/later/opening/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@doc """/1/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/1/first/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/1/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=## On<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/first/ending/backspace@0.start/defaults	editing.documentation=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/first/ending/backspace@1.end/defaults	editing=agree
@@ -2340,7 +2340,7 @@ atx-sibling-sections/@doc """/1/first/ending/tab@after/defaults	editing.document
 atx-sibling-sections/@doc """/1/first/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/first/ending/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \ndd<caret>dd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/first/ending/wrap@4.end/defaults	editing.documentation=## One\n\nOne.\n\n## Two \ndd<caret>dd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/1/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/1/first/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/1/first/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/first/none/backspace@0.start/defaults	editing.documentation=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/first/none/backspace@1.end/defaults	editing=agree
@@ -2380,7 +2380,7 @@ atx-sibling-sections/@doc """/1/first/none/tab@after/defaults	editing.documentat
 atx-sibling-sections/@doc """/1/first/none/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/first/none/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \ndd<caret>dd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/first/none/wrap@4.end/defaults	editing.documentation=## One\n\nOne.\n\n## Two \ndd<caret>dd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/1/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/1/first/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/1/first/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/first/opening/backspace@1.end/defaults	editing=agree
@@ -2420,7 +2420,7 @@ atx-sibling-sections/@doc """/1/first/opening/tab@after/defaults	editing.documen
 atx-sibling-sections/@doc """/1/first/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/first/opening/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \ndd<caret>dd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/first/opening/wrap@4.end/defaults	editing.documentation=## One\n\nOne.\n\n## Two \ndd<caret>dd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/1/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/1/later/above	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/1/later/above/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/later/above/backspace@1.end/defaults	editing=agree
@@ -2460,7 +2460,7 @@ atx-sibling-sections/@doc """/1/later/above/tab@after/defaults	editing.documenta
 atx-sibling-sections/@doc """/1/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\n## One \ndd<caret>dd\n\nOne.\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One dddd<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \ndd<caret>dd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \ndd<caret>dd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/1/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/1/later/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/1/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=Text.\n\n## On<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/later/ending/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@doc """/1/later/ending/backspace@1.end/defaults	editing=agree
@@ -2500,7 +2500,7 @@ atx-sibling-sections/@doc """/1/later/ending/tab@after/defaults	editing.document
 atx-sibling-sections/@doc """/1/later/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \ndd<caret>dd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \ndd<caret>dd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/1/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/1/later/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/1/later/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/later/none/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@doc """/1/later/none/backspace@1.end/defaults	editing=agree
@@ -2540,7 +2540,7 @@ atx-sibling-sections/@doc """/1/later/none/tab@after/defaults	editing.documentat
 atx-sibling-sections/@doc """/1/later/none/wrap@0.end/defaults	editing.documentation=Text.\n\n## One \ndd<caret>dd\n\nOne.\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One dddd<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \ndd<caret>dd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \ndd<caret>dd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/1/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/1/later/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/1/later/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=Text.\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/later/opening/backspace@1.end/defaults	editing=agree
@@ -2580,7 +2580,7 @@ atx-sibling-sections/@doc """/1/later/opening/tab@after/defaults	editing.documen
 atx-sibling-sections/@doc """/1/later/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/1/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \ndd<caret>dd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/1/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \ndd<caret>dd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/2/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/2/first/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/2/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=## On<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/first/ending/backspace@0.start/defaults	editing.documentation=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/first/ending/backspace@1.end/defaults	editing=agree
@@ -2620,7 +2620,7 @@ atx-sibling-sections/@doc """/2/first/ending/tab@after/defaults	editing.document
 atx-sibling-sections/@doc """/2/first/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/2/first/ending/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \nd<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/first/ending/wrap@4.end/defaults	editing.documentation=## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/2/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/2/first/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/2/first/none/backspace@0.end/adjustListIndentation-off	editing=agree
 atx-sibling-sections/@doc """/2/first/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/2/first/none/backspace@0.end/renumberListsOnType-on	editing=agree
@@ -2777,7 +2777,7 @@ atx-sibling-sections/@doc """/2/first/none/wrap@4.end/adjustListIndentation-off	
 atx-sibling-sections/@doc """/2/first/none/wrap@4.end/defaults	editing.documentation=## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
 atx-sibling-sections/@doc """/2/first/none/wrap@4.end/renumberListsOnType-on	editing.documentation=## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
 atx-sibling-sections/@doc """/2/first/none/wrap@4.end/smartEnterAndBackspace-off	editing.documentation=## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/2/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/2/first/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/2/first/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/2/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/first/opening/backspace@1.end/defaults	editing=agree
@@ -2817,7 +2817,7 @@ atx-sibling-sections/@doc """/2/first/opening/tab@after/defaults	editing.documen
 atx-sibling-sections/@doc """/2/first/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/2/first/opening/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \nd<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/first/opening/wrap@4.end/defaults	editing.documentation=## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/2/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/2/later/above	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/2/later/above/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/2/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/later/above/backspace@1.end/defaults	editing=agree
@@ -2857,7 +2857,7 @@ atx-sibling-sections/@doc """/2/later/above/tab@after/defaults	editing.documenta
 atx-sibling-sections/@doc """/2/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\n## One \nd<caret>ddd\n\nOne.\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One dddd<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \nd<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/2/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/2/later/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/2/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=Text.\n\n## On<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/later/ending/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@doc """/2/later/ending/backspace@1.end/defaults	editing=agree
@@ -2897,7 +2897,7 @@ atx-sibling-sections/@doc """/2/later/ending/tab@after/defaults	editing.document
 atx-sibling-sections/@doc """/2/later/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/2/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \nd<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/2/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/2/later/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/2/later/none/backspace@0.end/adjustListIndentation-off	editing=agree
 atx-sibling-sections/@doc """/2/later/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/2/later/none/backspace@0.end/renumberListsOnType-on	editing=agree
@@ -3054,7 +3054,7 @@ atx-sibling-sections/@doc """/2/later/none/wrap@4.end/adjustListIndentation-off	
 atx-sibling-sections/@doc """/2/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
 atx-sibling-sections/@doc """/2/later/none/wrap@4.end/renumberListsOnType-on	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
 atx-sibling-sections/@doc """/2/later/none/wrap@4.end/smartEnterAndBackspace-off	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/2/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/2/later/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/2/later/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/2/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=Text.\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/later/opening/backspace@1.end/defaults	editing=agree
@@ -3094,7 +3094,7 @@ atx-sibling-sections/@doc """/2/later/opening/tab@after/defaults	editing.documen
 atx-sibling-sections/@doc """/2/later/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/2/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \nd<caret>ddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/2/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \nd<caret>ddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/4/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/4/first/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/4/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=## On<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/first/ending/backspace@0.start/defaults	editing.documentation=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/first/ending/backspace@1.end/defaults	editing=agree
@@ -3134,7 +3134,7 @@ atx-sibling-sections/@doc """/4/first/ending/tab@after/defaults	editing.document
 atx-sibling-sections/@doc """/4/first/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/first/ending/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \n<caret>dddd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/first/ending/wrap@4.end/defaults	editing.documentation=## One\n\nOne.\n\n## Two \n<caret>dddd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/4/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/4/first/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/4/first/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/first/none/backspace@0.start/defaults	editing.documentation=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n [below closing indent: 0->1]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/first/none/backspace@1.end/defaults	editing=agree
@@ -3174,7 +3174,7 @@ atx-sibling-sections/@doc """/4/first/none/tab@after/defaults	editing.documentat
 atx-sibling-sections/@doc """/4/first/none/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/first/none/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \n<caret>dddd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/first/none/wrap@4.end/defaults	editing.documentation=## One\n\nOne.\n\n## Two \n<caret>dddd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/4/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/4/first/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/4/first/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/first/opening/backspace@1.end/defaults	editing=agree
@@ -3214,7 +3214,7 @@ atx-sibling-sections/@doc """/4/first/opening/tab@after/defaults	editing.documen
 atx-sibling-sections/@doc """/4/first/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/first/opening/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \n<caret>dddd\n\n## Two\n\nSecond.\n	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/first/opening/wrap@4.end/defaults	editing.documentation=## One\n\nOne.\n\n## Two \n<caret>dddd\n\nSecond.\n	editing.md=## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/4/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/4/later/above	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/4/later/above/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/later/above/backspace@0.start/defaults	editing.documentation=Text.\n\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n [below closing indent: 0->1]	editing.md=Text.\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/later/above/backspace@1.end/defaults	editing=agree
@@ -3254,7 +3254,7 @@ atx-sibling-sections/@doc """/4/later/above/tab@after/defaults	editing.documenta
 atx-sibling-sections/@doc """/4/later/above/wrap@0.end/defaults	editing.documentation=Text.\n\n## One \n<caret>dddd\n\nOne.\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One dddd<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \n<caret>dddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/later/above/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \n<caret>dddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/4/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/4/later/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/4/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=Text.\n\n## On<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/later/ending/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@doc """/4/later/ending/backspace@1.end/defaults	editing=agree
@@ -3294,7 +3294,7 @@ atx-sibling-sections/@doc """/4/later/ending/tab@after/defaults	editing.document
 atx-sibling-sections/@doc """/4/later/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \n<caret>dddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/later/ending/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \n<caret>dddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/4/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/4/later/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/4/later/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/later/none/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@doc """/4/later/none/backspace@1.end/defaults	editing=agree
@@ -3334,7 +3334,7 @@ atx-sibling-sections/@doc """/4/later/none/tab@after/defaults	editing.documentat
 atx-sibling-sections/@doc """/4/later/none/wrap@0.end/defaults	editing.documentation=Text.\n\n## One \n<caret>dddd\n\nOne.\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One dddd<caret>\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \n<caret>dddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/later/none/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \n<caret>dddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc """/4/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@doc """/4/later/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@doc """/4/later/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=Text.\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/later/opening/backspace@1.end/defaults	editing=agree
@@ -3374,85 +3374,85 @@ atx-sibling-sections/@doc """/4/later/opening/tab@after/defaults	editing.documen
 atx-sibling-sections/@doc """/4/later/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@doc """/4/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \n<caret>dddd\n\n## Two\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.\n
 atx-sibling-sections/@doc """/4/later/opening/wrap@4.end/defaults	editing.documentation=Text.\n\n## One\n\nOne.\n\n## Two \n<caret>dddd\n\nSecond.\n	editing.md=Text.\n\n## One\n\nOne.\n\n## Two dddd<caret>\n\nSecond.\n
-atx-sibling-sections/@doc '''/0/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/0/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/0/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/0/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/0/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/0/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/0/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/1/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/1/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/1/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/1/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/1/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/1/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/1/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/2/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/2/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/2/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/2/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/2/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/2/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/2/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/4/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/4/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/4/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/4/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/4/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/4/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc '''/4/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc deprecated: """/2/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc deprecated: """/2/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc deprecated: """/2/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc deprecated: """/2/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc deprecated: """/2/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc deprecated: """/2/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc deprecated: """/2/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~S"""/0/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~S"""/0/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~S"""/1/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~S"""/1/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~S"""/2/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~S"""/2/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~S"""/4/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~S"""/4/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/0/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/0/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/0/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/0/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/0/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/0/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/0/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/1/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/1/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/1/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/1/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/1/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/1/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/1/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/2/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/2/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/2/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/2/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/2/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/2/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/2/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/4/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/4/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/4/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/4/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/4/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/4/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@doc ~s"""/4/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@moduledoc """/2/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@moduledoc """/2/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@moduledoc """/2/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@moduledoc """/2/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@moduledoc """/2/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@moduledoc """/2/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@moduledoc """/2/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@moduledoc "..."/0/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.>
+atx-sibling-sections/@doc '''/0/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/0/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/0/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/0/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/0/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/0/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/0/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/1/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/1/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/1/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/1/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/1/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/1/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/1/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/2/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/2/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/2/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/2/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/2/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/2/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/2/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/4/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/4/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/4/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/4/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/4/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/4/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc '''/4/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc deprecated: """/2/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc deprecated: """/2/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc deprecated: """/2/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc deprecated: """/2/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc deprecated: """/2/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc deprecated: """/2/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc deprecated: """/2/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~S"""/0/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~S"""/0/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~S"""/1/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~S"""/1/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~S"""/2/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~S"""/2/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~S"""/4/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~S"""/4/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/0/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/0/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/0/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/0/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/0/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/0/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/0/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/1/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/1/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/1/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/1/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/1/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/1/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/1/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/2/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/2/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/2/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/2/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/2/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/2/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/2/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/4/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/4/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/4/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/4/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/4/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/4/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@doc ~s"""/4/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc """/2/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc """/2/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc """/2/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc """/2/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc """/2/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc """/2/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc """/2/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc "..."/0/first/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/0/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: @moduledoc "## One#{x<caret>]	editing.md=## On<caret>\n\nOne.\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/first/ending/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @moduledoc <caret>## One#{x}]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/first/ending/backspace@1.end/defaults	editing=agree
@@ -3492,7 +3492,7 @@ atx-sibling-sections/@moduledoc "..."/0/first/ending/tab@after/defaults	editing=
 atx-sibling-sections/@moduledoc "..."/0/first/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/first/ending/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \nddd<caret>d\n\n## Two\n\nSecond.	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/first/ending/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/0/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.>
+atx-sibling-sections/@moduledoc "..."/0/first/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/0/first/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/first/none/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @moduledoc <caret>## One]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/first/none/backspace@1.end/defaults	editing=agree
@@ -3532,7 +3532,7 @@ atx-sibling-sections/@moduledoc "..."/0/first/none/tab@after/defaults	editing=ag
 atx-sibling-sections/@moduledoc "..."/0/first/none/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/first/none/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \nddd<caret>d\n\n## Two\n\nSecond.	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/first/none/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/0/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.>
+atx-sibling-sections/@moduledoc "..."/0/first/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/0/first/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @moduledoc "#{x<caret>## One]	editing.md=<caret>## One\n\nOne.\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/first/opening/backspace@1.end/defaults	editing=agree
@@ -3572,7 +3572,7 @@ atx-sibling-sections/@moduledoc "..."/0/first/opening/tab@after/defaults	editing
 atx-sibling-sections/@moduledoc "..."/0/first/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/first/opening/wrap@2.end/defaults	editing.documentation=## One\n\nOne. \nddd<caret>d\n\n## Two\n\nSecond.	editing.md=## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/first/opening/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/0/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.>
+atx-sibling-sections/@moduledoc "..."/0/later/above	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/0/later/above/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/above/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/above/backspace@1.end/defaults	editing=agree
@@ -3612,7 +3612,7 @@ atx-sibling-sections/@moduledoc "..."/0/later/above/tab@after/defaults	editing=a
 atx-sibling-sections/@moduledoc "..."/0/later/above/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/above/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \nddd<caret>d\n\n## Two\n\nSecond.	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/later/above/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/0/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.>
+atx-sibling-sections/@moduledoc "..."/0/later/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/0/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=Text.\n\n## On<caret>\n\nOne.\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/later/ending/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/ending/backspace@1.end/defaults	editing=agree
@@ -3652,7 +3652,7 @@ atx-sibling-sections/@moduledoc "..."/0/later/ending/tab@after/defaults	editing=
 atx-sibling-sections/@moduledoc "..."/0/later/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \nddd<caret>d\n\n## Two\n\nSecond.	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/later/ending/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/0/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.>
+atx-sibling-sections/@moduledoc "..."/0/later/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/0/later/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/none/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/none/backspace@1.end/defaults	editing=agree
@@ -3692,7 +3692,7 @@ atx-sibling-sections/@moduledoc "..."/0/later/none/tab@after/defaults	editing=ag
 atx-sibling-sections/@moduledoc "..."/0/later/none/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \nddd<caret>d\n\n## Two\n\nSecond.	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/later/none/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/0/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.>
+atx-sibling-sections/@moduledoc "..."/0/later/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/0/later/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=Text.\n<caret>## One\n\nOne.\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/later/opening/backspace@1.end/defaults	editing=agree
@@ -3732,7 +3732,7 @@ atx-sibling-sections/@moduledoc "..."/0/later/opening/tab@after/defaults	editing
 atx-sibling-sections/@moduledoc "..."/0/later/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/0/later/opening/wrap@2.end/defaults	editing.documentation=Text.\n\n## One\n\nOne. \nddd<caret>d\n\n## Two\n\nSecond.	editing.md=Text.\n\n## One\n\nOne. \ndddd<caret>\n\n## Two\n\nSecond.
 atx-sibling-sections/@moduledoc "..."/0/later/opening/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/2/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\n  One.\n\n>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=0:0 <h2: ## One> <## One\n\n  One.>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>
+atx-sibling-sections/@moduledoc "..."/2/first/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/2/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: @moduledoc "## One#{x<caret>]	editing.md=## On<caret>\n\n  One.\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/first/ending/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @moduledoc <caret>## One#{x}]	editing.md=<caret>## One\n\n  One.\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/first/ending/backspace@1.end/defaults	editing=agree
@@ -3772,7 +3772,7 @@ atx-sibling-sections/@moduledoc "..."/2/first/ending/tab@after/defaults	editing=
 atx-sibling-sections/@moduledoc "..."/2/first/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/first/ending/wrap@2.end/defaults	editing.documentation=## One\n\n  One. \n  d<caret>ddd\n\n  ## Two\n\n  Second.	editing.md=## One\n\n  One. \n  dddd<caret>\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/first/ending/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/2/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\n  One.\n\n>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=0:0 <h2: ## One> <## One\n\n  One.>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>
+atx-sibling-sections/@moduledoc "..."/2/first/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/2/first/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/first/none/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @moduledoc <caret>## One]	editing.md=<caret>## One\n\n  One.\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/first/none/backspace@1.end/defaults	editing=agree
@@ -3812,7 +3812,7 @@ atx-sibling-sections/@moduledoc "..."/2/first/none/tab@after/defaults	editing=ag
 atx-sibling-sections/@moduledoc "..."/2/first/none/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/first/none/wrap@2.end/defaults	editing.documentation=## One\n\n  One. \n  d<caret>ddd\n\n  ## Two\n\n  Second.	editing.md=## One\n\n  One. \n  dddd<caret>\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/first/none/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/2/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\n  One.\n\n>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=0:0 <h2: ## One> <## One\n\n  One.>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>
+atx-sibling-sections/@moduledoc "..."/2/first/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/2/first/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/first/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @moduledoc "#{x<caret>## One]	editing.md=<caret>## One\n\n  One.\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/first/opening/backspace@1.end/defaults	editing=agree
@@ -3852,7 +3852,7 @@ atx-sibling-sections/@moduledoc "..."/2/first/opening/tab@after/defaults	editing
 atx-sibling-sections/@moduledoc "..."/2/first/opening/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/first/opening/wrap@2.end/defaults	editing.documentation=## One\n\n  One. \n  d<caret>ddd\n\n  ## Two\n\n  Second.	editing.md=## One\n\n  One. \n  dddd<caret>\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/first/opening/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/2/later/above	tree=agree	code=agree	folds.documentation=1:0 <h2:   \n  ## One> <  \n  ## One\n\n  One.\n\n>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=1:0 <h2:   \n  ## One> <  \n  ## One\n\n  One.>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>
+atx-sibling-sections/@moduledoc "..."/2/later/above	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/2/later/above/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/later/above/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/later/above/backspace@1.end/defaults	editing=agree
@@ -3892,7 +3892,7 @@ atx-sibling-sections/@moduledoc "..."/2/later/above/tab@after/defaults	editing=a
 atx-sibling-sections/@moduledoc "..."/2/later/above/wrap@0.end/defaults	editing.documentation=Text.\n  \n  ## One \n  d<caret>ddd\n\n  One.\n\n  ## Two\n\n  Second.	editing.md=Text.\n  \n  ## One \ndddd<caret>\n\n  One.\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/later/above/wrap@2.end/defaults	editing.documentation=Text.\n  \n  ## One\n\n  One. \n  d<caret>ddd\n\n  ## Two\n\n  Second.	editing.md=Text.\n  \n  ## One\n\n  One. \n  dddd<caret>\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/later/above/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/2/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2:   ## One> <  ## One\n\n  One.\n\n>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=2:0 <h2:   ## One> <  ## One\n\n  One.>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>
+atx-sibling-sections/@moduledoc "..."/2/later/ending	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/2/later/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: ## One#{x<caret>]	editing.md=Text.\n\n  ## On<caret>\n\n  One.\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/later/ending/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/later/ending/backspace@1.end/defaults	editing=agree
@@ -3932,7 +3932,7 @@ atx-sibling-sections/@moduledoc "..."/2/later/ending/tab@after/defaults	editing=
 atx-sibling-sections/@moduledoc "..."/2/later/ending/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/later/ending/wrap@2.end/defaults	editing.documentation=Text.\n\n  ## One\n\n  One. \n  d<caret>ddd\n\n  ## Two\n\n  Second.	editing.md=Text.\n\n  ## One\n\n  One. \n  dddd<caret>\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/later/ending/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/2/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2:   ## One> <  ## One\n\n  One.\n\n>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=2:0 <h2:   ## One> <  ## One\n\n  One.>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>
+atx-sibling-sections/@moduledoc "..."/2/later/none	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/2/later/none/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/later/none/backspace@0.start/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/later/none/backspace@1.end/defaults	editing=agree
@@ -3972,7 +3972,7 @@ atx-sibling-sections/@moduledoc "..."/2/later/none/tab@after/defaults	editing=ag
 atx-sibling-sections/@moduledoc "..."/2/later/none/wrap@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/later/none/wrap@2.end/defaults	editing.documentation=Text.\n\n  ## One\n\n  One. \n  d<caret>ddd\n\n  ## Two\n\n  Second.	editing.md=Text.\n\n  ## One\n\n  One. \n  dddd<caret>\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/later/none/wrap@4.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc "..."/2/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2:   ## One> <  ## One\n\n  One.\n\n>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=2:0 <h2:   ## One> <  ## One\n\n  One.>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>
+atx-sibling-sections/@moduledoc "..."/2/later/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "..."/2/later/opening/backspace@0.end/defaults	editing=agree
 atx-sibling-sections/@moduledoc "..."/2/later/opening/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: #{x<caret>## One]	editing.md=Text.\n\n<caret>## One\n\n  One.\n\n  ## Two\n\n  Second.
 atx-sibling-sections/@moduledoc "..."/2/later/opening/backspace@1.end/defaults	editing=agree
@@ -4021,27 +4021,27 @@ atx-sibling-sections/@moduledoc "line"/0/first/none/enter@0.end/renumberListsOnT
 atx-sibling-sections/@moduledoc "line"/0/first/none/enter@0.end/smartEnterAndBackspace-off	editing=agree
 atx-sibling-sections/@moduledoc "line"/0/first/opening	tree=agree	code=agree	folds=agree
 atx-sibling-sections/@moduledoc "line"/0/first/opening/enter@0.end/defaults	editing=agree
-atx-sibling-sections/@moduledoc '...'/0/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.>
-atx-sibling-sections/@moduledoc '...'/0/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.>
-atx-sibling-sections/@moduledoc '...'/0/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.>
-atx-sibling-sections/@moduledoc '...'/0/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.>
-atx-sibling-sections/@moduledoc '...'/0/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.>
-atx-sibling-sections/@moduledoc '...'/0/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.>
-atx-sibling-sections/@moduledoc '...'/0/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.>
-atx-sibling-sections/@moduledoc '...'/2/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\n  One.\n\n>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=0:0 <h2: ## One> <## One\n\n  One.>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>
-atx-sibling-sections/@moduledoc '...'/2/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\n  One.\n\n>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=0:0 <h2: ## One> <## One\n\n  One.>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>
-atx-sibling-sections/@moduledoc '...'/2/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\n  One.\n\n>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=0:0 <h2: ## One> <## One\n\n  One.>\n4:0 <h2:   ## Two> <  ## Two\n\n  Second.>
-atx-sibling-sections/@moduledoc '...'/2/later/above	tree=agree	code=agree	folds.documentation=1:0 <h2:   \n  ## One> <  \n  ## One\n\n  One.\n\n>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=1:0 <h2:   \n  ## One> <  \n  ## One\n\n  One.>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>
-atx-sibling-sections/@moduledoc '...'/2/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2:   ## One> <  ## One\n\n  One.\n\n>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=2:0 <h2:   ## One> <  ## One\n\n  One.>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>
-atx-sibling-sections/@moduledoc '...'/2/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2:   ## One> <  ## One\n\n  One.\n\n>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=2:0 <h2:   ## One> <  ## One\n\n  One.>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>
-atx-sibling-sections/@moduledoc '...'/2/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2:   ## One> <  ## One\n\n  One.\n\n>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>	folds.md=2:0 <h2:   ## One> <  ## One\n\n  One.>\n6:0 <h2:   ## Two> <  ## Two\n\n  Second.>
-atx-sibling-sections/@typedoc """/2/first/ending	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@typedoc """/2/first/none	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@typedoc """/2/first/opening	tree=agree	code=agree	folds.documentation=0:0 <h2: ## One> <## One\n\nOne.\n\n>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=0:0 <h2: ## One> <## One\n\nOne.>\n4:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@typedoc """/2/later/above	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@typedoc """/2/later/ending	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@typedoc """/2/later/none	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
-atx-sibling-sections/@typedoc """/2/later/opening	tree=agree	code=agree	folds.documentation=2:0 <h2: ## One> <## One\n\nOne.\n\n>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>	folds.md=2:0 <h2: ## One> <## One\n\nOne.>\n6:0 <h2: ## Two> <## Two\n\nSecond.\n>
+atx-sibling-sections/@moduledoc '...'/0/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/0/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/0/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/0/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/0/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/0/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/0/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/2/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/2/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/2/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/2/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/2/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/2/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@moduledoc '...'/2/later/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@typedoc """/2/first/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@typedoc """/2/first/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@typedoc """/2/first/opening	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@typedoc """/2/later/above	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@typedoc """/2/later/ending	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@typedoc """/2/later/none	tree=agree	code=agree	folds=agree
+atx-sibling-sections/@typedoc """/2/later/opening	tree=agree	code=agree	folds=agree
 backslash-escape/@doc """/0/first/ending	tree.documentation=Markdown:PARAGRAPH\n  Markdown:Markdown:TEXT('\\\\*not emphasis\\\\*')\nMarkdown:PARAGRAPH\n  Markdown:Markdown:TEXT('Second.')	tree.md=Markdown:PARAGRAPH\n  Markdown:Markdown:EMPH\n    Markdown:Markdown:EMPH('*')\n    Markdown:Markdown:TEXT('not emphasis')\n    Markdown:Markdown:EMPH('*')\nMarkdown:PARAGRAPH\n  Markdown:Markdown:TEXT('Second.')	code=agree	folds=agree
 backslash-escape/@doc """/0/first/ending/backspace@0.end/defaults	editing.documentation=[edited Elixir's text: \\*not emphasis\\*#{x<caret>]	editing.md=*not emphasis<caret>\n\nSecond.\n
 backslash-escape/@doc """/0/first/ending/backspace@0.start/defaults	editing.documentation=[edited Elixir's text: @doc """<caret>\\*not emphasis\\*#{x}]	editing.md=<caret>*not emphasis*\n\nSecond.\n

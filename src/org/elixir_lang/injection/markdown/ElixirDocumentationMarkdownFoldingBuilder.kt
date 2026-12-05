@@ -11,19 +11,19 @@ import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.childrenOfType
-import com.intellij.psi.util.elementType
-import com.intellij.psi.util.siblings
 import org.elixir_lang.psi.HeredocLineable
 import org.elixir_lang.psi.HeredocLiteral
 import org.elixir_lang.psi.decodedTextStart
 import org.intellij.plugins.markdown.lang.MarkdownLanguage
-import org.intellij.plugins.markdown.lang.MarkdownTokenTypes
 import org.intellij.plugins.markdown.lang.psi.impl.MarkdownHeader
 
 /**
- * Markdown's folding, with the header sections its builder does not give this dialect: before 2026.3 it looks for a
- * section inside the header's container, and the only file it knows as one is Markdown's own.
+ * Markdown's folding, with the sections that a later header ends built here in place of Markdown's. Before 2026.3 its
+ * builder looks for a section inside the header's container, and the only file it knows as one is Markdown's own; from
+ * 2026.3 it skips back only over leaves that are exactly `\n`, and here the leaf before a header also holds that line's
+ * indent.
  */
 internal class ElixirDocumentationMarkdownFoldingBuilder : FoldingBuilderEx(), DumbAware {
     // Not `forLanguage`, whose composite holds every language's builders too and answers with none of their placeholders
@@ -35,10 +35,10 @@ internal class ElixirDocumentationMarkdownFoldingBuilder : FoldingBuilderEx(), D
         val markdowns = LanguageFolding.buildFoldingDescriptors(
             LanguageFolding.INSTANCE.forLanguage(MarkdownLanguage.INSTANCE), root, document, quick
         )
-        val folded = markdowns.mapTo(HashSet()) { it.element.psi }
-        val descriptors = markdowns + sections(root, document).filterNot { it.element.psi in folded }
+        val sections = sections(root, document)
+        val descriptors = markdowns.filterNot { it.element.psi in sections } + sections.values.filterNotNull()
         val manager = InjectedLanguageManager.getInstance(root.project)
-        val host = manager.getInjectionHost(root) as? HeredocLiteral ?: return descriptors
+        val host = manager.getInjectionHost(root) as? HeredocLiteral ?: return descriptors.toTypedArray()
 
         val linesByStart = host.heredocLineList.associateBy { it.textRange.startOffset }
         val indentation = host.heredocPrefix.textLength
@@ -79,25 +79,24 @@ internal class ElixirDocumentationMarkdownFoldingBuilder : FoldingBuilderEx(), D
     override fun isCollapsedByDefault(node: ASTNode): Boolean = markdown?.isCollapsedByDefault(node) == true
 
     /**
-     * The sections of [root]'s own headers that a later header of the same or a higher level ends. Markdown's builder
-     * gives the others, which end with the file.
+     * The section of each of [root]'s own headers that a later header of the same or a higher level ends, or null where
+     * it fits on one line. Markdown's builder gives the others, which end with the file.
      */
-    private fun sections(root: PsiElement, document: Document): List<FoldingDescriptor> {
+    private fun sections(root: PsiElement, document: Document): Map<MarkdownHeader, FoldingDescriptor?> {
         val headers = root.childrenOfType<MarkdownHeader>()
         val builder = markdown
 
         return headers.mapIndexedNotNull { index, header ->
             val next = headers.subList(index + 1, headers.size).firstOrNull { it.level <= header.level }
                 ?: return@mapIndexedNotNull null
-            val last = next.siblings(forward = false, withSelf = false)
-                .first { it.elementType != MarkdownTokenTypes.EOL }
+            val last = PsiTreeUtil.skipWhitespacesBackward(next)!!
             val range = TextRange(header.textRange.startOffset, last.textRange.endOffset)
 
-            if (document.getLineNumber(range.startOffset) == document.getLineNumber(range.endOffset - 1)) {
+            header to if (document.getLineNumber(range.startOffset) == document.getLineNumber(range.endOffset - 1)) {
                 null
             } else {
                 FoldingDescriptor(header.node, range, null, builder?.getPlaceholderText(header.node, range) ?: "...")
             }
-        }
+        }.toMap()
     }
 }
