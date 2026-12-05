@@ -1,7 +1,5 @@
 package org.elixir_lang.declaration
 
-import com.intellij.openapi.util.TextRange
-import com.intellij.testFramework.LightVirtualFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -39,7 +37,7 @@ class ApplicabilityTest {
     }
 
     @Test
-    fun aPrivateDeclarationIsNeverPrivateYet() {
+    fun aPrivateDeclarationIsNeverPrivateToAUseNotKnownRemote() {
         assertEquals(
             listOf(Applicability.VALID, Applicability.WRONG_ARITY),
             listOf(true, false).map {
@@ -55,11 +53,48 @@ class ApplicabilityTest {
         }
     }
 
-    private fun declaration(name: String, arity: ArityKnowledge, definer: Definer = Definer.DEF): Declaration =
-        Declaration(
-            name,
-            arity,
-            definer.capabilities,
-            Declared.Source(Form.CLAUSE, SourceOrigin(LightVirtualFile("m.ex"), 0, TextRange(0, 0)))
+    @Test
+    fun aRemoteUseOfAPrivateDeclarationIsPrivate() {
+        assertEquals(Applicability.PRIVATE, remotely(declaration("f", ArityKnowledge.Exact(1), Definer.DEFP)))
+    }
+
+    @Test
+    fun aRemoteUseOfAPublicDeclarationIsValid() {
+        assertEquals(Applicability.VALID, remotely(declaration("f", ArityKnowledge.Exact(1))))
+    }
+
+    /** An undecided visibility may be public, so a remote use may reach it. */
+    @Test
+    fun aRemoteUseOfAnUndecidedDeclarationIsValid() {
+        assertEquals(Applicability.VALID, remotely(declaration("f", ArityKnowledge.Exact(1), capabilities = UNDECIDED_FUNCTION)))
+    }
+
+    @Test
+    fun aRemoteUseOfAPrivateDeclarationAtAWrongArityStaysWrongArity() {
+        assertEquals(Applicability.WRONG_ARITY, remotely(declaration("f", ArityKnowledge.Exact(1), Definer.DEFP), arity = 2))
+    }
+
+    @Test
+    fun aLocalUseOfAPrivateDeclarationIsValid() {
+        assertEquals(
+            Applicability.VALID,
+            Applicability.of(declaration("f", ArityKnowledge.Exact(1), Definer.DEFP), "f", true, 1, emptyList(), remote = false),
         )
+    }
+
+    @Test
+    fun remotelyCallableIsEverythingButPrivate() {
+        val expected = mapOf(
+            Definer.DEF.capabilities to true,
+            Definer.DEFP.capabilities to false,
+            UNDECIDED_FUNCTION to true,
+            Definer.DEFMACRO.capabilities to true,
+            Definer.DEFMACROP.capabilities to false,
+        )
+
+        assertEquals(expected, expected.keys.associateWith(Applicability::remotelyCallable))
+    }
+
+    private fun remotely(declaration: Declaration, arity: Int = 1): Applicability? =
+        Applicability.of(declaration, declaration.name, true, arity, emptyList(), remote = true)
 }

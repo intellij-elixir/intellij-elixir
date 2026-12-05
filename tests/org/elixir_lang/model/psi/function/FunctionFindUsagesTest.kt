@@ -9,6 +9,7 @@ import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.expander.ExpanderSourceRows
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
 
@@ -226,6 +227,45 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         assertTrue("the f/1 capture: $lines", "def c, do: &M.f/1" in lines)
         assertFalse("the f/3 key: $lines", "import M, only: [f: 3]" in lines)
         assertFalse("the f/3 capture: $lines", "def b, do: &M.f/3" in lines)
+    }
+
+    /** A private function is no function a remote call reaches, so Find Usages lists its local call and not the remote one. */
+    fun testRemoteCallOfAPrivateFunctionIsNotFound() = ExpanderSourceRows.withoutExpanderSwitch(::assertPrivateFunctionUsages)
+
+    fun testWithTheExpanderOnRemoteCallOfAPrivateFunctionIsNotFound() = withTheExpanderOn(::assertPrivateFunctionUsages)
+
+    private fun assertPrivateFunctionUsages() = assertOnlyTheLocalCallOfPriv("caller.ex", "Caller", "def run, do: P.priv(1, 2)")
+
+    /** A `defdelegate` calls its target remotely, so one to another module's private function is no use of it. */
+    fun testADelegationToAPrivateFunctionIsNotFound() = ExpanderSourceRows.withoutExpanderSwitch(::assertPrivateDelegationTargetUsages)
+
+    fun testWithTheExpanderOnADelegationToAPrivateFunctionIsNotFound() = withTheExpanderOn(::assertPrivateDelegationTargetUsages)
+
+    private fun assertPrivateDelegationTargetUsages() = assertOnlyTheLocalCallOfPriv("w.ex", "W", "defdelegate priv(a, b), to: P")
+
+    /** Find Usages at `P`'s `defp priv` lists its local call, and not [remoteUse], the one line of [module] in [path]. */
+    private fun assertOnlyTheLocalCallOfPriv(path: String, module: String, remoteUse: String) {
+        myFixture.addFileToProject(path, "defmodule $module do\n  $remoteUse\nend\n")
+        myFixture.configureByText("p.ex", "defmodule P do\n  defp pr<caret>iv(a, b), do: {a, b}\n  def run, do: priv(1, 2)\nend\n")
+
+        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+
+        assertTrue("the local call: $lines", "def run, do: priv(1, 2)" in lines)
+        assertFalse("the remote use: $lines", remoteUse in lines)
+    }
+
+    /** The same delegation to a public function is a use of it. */
+    fun testADelegationToAPublicFunctionIsFound() = ExpanderSourceRows.withoutExpanderSwitch(::assertPublicDelegationTargetUsages)
+
+    fun testWithTheExpanderOnADelegationToAPublicFunctionIsFound() = withTheExpanderOn(::assertPublicDelegationTargetUsages)
+
+    private fun assertPublicDelegationTargetUsages() {
+        myFixture.addFileToProject("w.ex", "defmodule W do\n  defdelegate pub(a, b), to: P\nend\n")
+        myFixture.configureByText("p.ex", "defmodule P do\n  def pu<caret>b(a, b), do: {a, b}\nend\n")
+
+        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+
+        assertTrue("the delegation: $lines", "defdelegate pub(a, b), to: P" in lines)
     }
 
     /** A bare name a variable binds reads the variable, so it is no use of the function that shares its name. */

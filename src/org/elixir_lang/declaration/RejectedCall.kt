@@ -22,12 +22,13 @@ object RejectedCall {
         if (candidates.any { candidate(it).applicability.admitted }) return null
 
         return candidates.mapNotNull { element ->
-            val (declaration, reach, applicability) = candidate(element)
+            val rejected = candidate(element)
+            val (declaration, reach, applicability) = rejected
 
             if (applicability != Applicability.WRONG_ARITY ||
                 isContract(declaration) ||
                 reach.delegationTarget ||
-                (remote && !reach.remotelyReaches(declaration.capabilities))
+                !reaches(rejected, remote)
             ) {
                 return@mapNotNull null
             }
@@ -42,4 +43,8 @@ object RejectedCall {
                 ?.let { Named(element, it) }
         }
     }
+
+    /** Whether a [remote] use may name [candidate]: only what the module exports or the name index finds in it. */
+    fun reaches(candidate: Candidate, remote: Boolean): Boolean =
+        !remote || candidate.reach.remotelyReaches(candidate.declaration.capabilities)
 }

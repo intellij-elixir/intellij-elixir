@@ -34,6 +34,18 @@ class UnresolvedLinkQuickDocumentationTest : QuickDocumentationTestCase() {
         assertNull(myFixture.followedLinkAtCaret(project, "psi_element://Docs.missing/1"))
     }
 
+    /** A private function is no function another module reaches, so a link to it from another module opens nothing. */
+    fun testALinkToAnotherModulesPrivateFunction() = assertNull(followedToPrivate("psi_element://P.priv/2"))
+
+    fun testALinkToAnotherModulesPrivateFunctionAtAnotherArity() = assertNull(followedToPrivate("psi_element://P.priv/3"))
+
+    /** What [link] opens from another module, with `P` defining `defp priv(a, b)`. */
+    private fun followedToPrivate(link: String): String? {
+        myFixture.addFileToProject("p.ex", "defmodule P do\n  @doc false\n  defp priv(a, b), do: {a, b}\nend\n")
+
+        return myFixture.followedLinkAtCaret(project, link)
+    }
+
     fun testAnArityTooBigForAnInteger() {
         assertNull(myFixture.followedLinkAtCaret(project, "psi_element://Docs.missing/99999999999"))
     }

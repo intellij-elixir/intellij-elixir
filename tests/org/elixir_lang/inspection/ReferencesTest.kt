@@ -228,6 +228,16 @@ class ReferencesTest : ExpanderSettingBeamLibraryTestCase() {
         )
     }
 
+    /** A private function is no function a remote call reaches, so the walk names the public ones near it instead. */
+    fun testAPrivateFunctionCalledRemotelyNamesTheNearPublicOnes() {
+        myFixture.addFileToProject("lib/p.ex", "defmodule P do\n  def prim(a), do: a\n  defp priv(a, b), do: {a, b}\nend\n")
+
+        assertEquals(
+            listOf("P.priv(1, 2) => $INVALID. Did you mean: prim/1?"),
+            walkReports("defmodule Caller do\n  def run, do: P.priv(1, 2)\nend\n"),
+        )
+    }
+
     fun testAnUndefinedModuleAliasQualifierInAModuleBodyDoesNotResolve() {
         assertEquals(
             listOf("__MODULE__.Nope => $UNRESOLVED", "__MODULE__.Nope.f() => $UNRESOLVED"),
