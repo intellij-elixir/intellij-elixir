@@ -64,6 +64,12 @@ class ExUnitTestsHeavyTest : LegSdkHeavyTestCase() {
         )
     }
 
+    fun testWithTheSettingOffRunMarkersRunTheirLines() {
+        disableExpander(testRootDisposable)
+
+        assertEquals(NAMED_RUNS, runs(fixture()))
+    }
+
     fun testWithTheSettingOnRunMarkersRunTheLinesThatRegisterATest() {
         enableExpander(testRootDisposable)
 
@@ -206,6 +212,19 @@ class ExUnitTestsHeavyTest : LegSdkHeavyTestCase() {
             19 test/lines_test.exs:19
             24 test/lines_test.exs:24
             28 test/lines_test.exs:28
+            32 test/lines_test.exs:32
+            """.trimIndent()
+
+        /** The runs of `test/lines_test.exs` with the setting off, one run marker on each call named as a test's. */
+        val NAMED_RUNS =
+            """
+            1 test/lines_test.exs
+            5 test/lines_test.exs:5
+            9 test/lines_test.exs:9
+            10 test/lines_test.exs:10
+            15 test/lines_test.exs:15
+            19 test/lines_test.exs:19
+            32 test/lines_test.exs:32
             32 test/lines_test.exs:32
             """.trimIndent()
     }
