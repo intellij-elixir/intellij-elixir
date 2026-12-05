@@ -27,9 +27,8 @@ import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.name.Function.__MODULE__
-import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.sdk.PARSED_AS_ELIXIR
 import java.io.DataInput
@@ -266,12 +265,7 @@ sealed interface WrittenKey {
             when (element) {
                 is ElixirAtom -> AtomName.of(element)?.let(::Atom) ?: Unknown
                 is QualifiableAlias -> Alias
-                is Call ->
-                    if (element !is Qualified && element.functionName() == __MODULE__ && element.resolvedFinalArity() == 0) {
-                        Module
-                    } else {
-                        Unknown
-                    }
+                is Call -> if (__MODULE__.`is`(element)) Module else Unknown
                 else -> Unknown
             }
     }
