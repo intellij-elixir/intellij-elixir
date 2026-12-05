@@ -14,6 +14,7 @@ defmodule Heads do
   def plain!(x), do: x
   defp private(x, y \\ 1), do: {x, y}
   defmacro macro(x), do: x
+  defmacro @expr
   @callback cb(term) :: term
   @macrocallback mcb(term) :: term
   @callback unquote(:cb_literal)(term) :: term

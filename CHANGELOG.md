@@ -360,6 +360,8 @@
 
 ### Bug Fixes
 
+- [#4986](https://github.com/intellij-elixir/intellij-elixir/pull/4986) [@sh41](https://github.com/sh41)
+  - **Completion after `Kernel.` offers `@`, the module attribute macro.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#4978](https://github.com/intellij-elixir/intellij-elixir/pull/4978) [@sh41](https://github.com/sh41)
   - **Folding a documentation section header hides only that section's text, as in a `.md` file, leaving the blank lines before the next header visible.** Refs [#4959](https://github.com/intellij-elixir/intellij-elixir/issues/4959).
 - [#4975](https://github.com/intellij-elixir/intellij-elixir/pull/4975) [@sh41](https://github.com/sh41)

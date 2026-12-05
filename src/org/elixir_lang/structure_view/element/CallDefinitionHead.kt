@@ -102,10 +102,7 @@ class CallDefinitionHead(val callDefinition: CallDefinition, private val visibil
         @RequiresReadLock
         fun nameArityInterval(head: PsiElement, state: ResolveState): NameArityInterval? =
             if (head is ElixirMatchedAtOperation) {
-                val name = head.operator().text.trim { it <= ' ' }
-                val arityInterval = ArityInterval(1, 1)
-
-                NameArityInterval(name, arityInterval)
+                headAtomValue(head)?.let { NameArityInterval(it, ArityInterval(1, 1)) }
             } else {
                 (strip(head) as? Call)?.let { stripped ->
                     val functionName = stripped.functionName()
