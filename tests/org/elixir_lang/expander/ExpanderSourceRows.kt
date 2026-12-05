@@ -90,6 +90,9 @@ internal object ExpanderSourceRows {
     /** The 1-based line of [element] in its own file. */
     fun lineOf(element: PsiElement): Int = StringUtil.offsetToLineNumber(element.containingFile.text, element.textRange.startOffset) + 1
 
+    /** Where [element] starts, as `file:line`. */
+    fun locationOf(element: PsiElement): String = "${element.containingFile.name}:${lineOf(element)}"
+
     /** The expander's candidates for the call [call], which occurs once in [file], rendered one per line. */
     fun candidates(file: PsiFile, call: String): String = candidates(use(file, call, call))
 

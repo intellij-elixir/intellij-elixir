@@ -17,7 +17,7 @@ import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.enableExpander
-import org.elixir_lang.expander.ExpanderSourceRows.lineOf
+import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.ExpanderSourceRows.use
@@ -423,7 +423,7 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
     private fun resolved(reference: PsiPolyVariantReference): String =
         read {
             reference.multiResolve(false).joinToString("\n") { result ->
-                result.element!!.let { "${it.containingFile.name}:${lineOf(it)} ${it.text.lineSequence().first()}" }
+                result.element!!.let { "${locationOf(it)} ${it.text.lineSequence().first()}" }
             }
         }
 
@@ -442,7 +442,7 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
     }
 
     /** Where [target] lands, as `file:line`. */
-    private fun landing(target: GtduTarget): String? = target.destination?.let { "${it.containingFile.name}:${lineOf(it)}" }
+    private fun landing(target: GtduTarget): String? = target.destination?.let(::locationOf)
 
     /** The line [beam]'s decompiled text writes `defmacro __using__` on, which moves with the Elixir that compiled it. */
     private fun usingLine(beam: VirtualFile): Int =

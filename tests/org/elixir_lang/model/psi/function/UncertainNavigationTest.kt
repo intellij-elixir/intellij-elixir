@@ -6,7 +6,7 @@ import org.elixir_lang.code_insight.highlightUsagesInFile
 import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.expander.ExpanderSourceRows.lineOf
+import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.model.psi.config.caret
 
 /**
@@ -68,7 +68,7 @@ class UncertainNavigationTest : ExpanderSettingTestCase() {
     /** Go To's targets at the caret, each as `file:line`. */
     private fun goTo(): List<String?>? =
         myFixture.gotoDeclarationTargetsAtCaret()
-            ?.map { target -> target.destination?.let { "${it.containingFile.name}:${lineOf(it)}" } }
+            ?.map { target -> target.destination?.let(::locationOf) }
             ?.sortedBy { it.orEmpty() }
 
     /** The rename and Find Usages targets at the caret. */
