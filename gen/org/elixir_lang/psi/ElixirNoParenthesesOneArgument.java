@@ -4,6 +4,7 @@ package org.elixir_lang.psi;
 import java.util.List;
 import org.jetbrains.annotations.*;
 import com.intellij.psi.PsiElement;
+import com.intellij.util.concurrency.annotations.RequiresReadLock;
 
 public interface ElixirNoParenthesesOneArgument extends Arguments, MaybeModuleName, QuotableArguments {
 
@@ -27,6 +28,7 @@ public interface ElixirNoParenthesesOneArgument extends Arguments, MaybeModuleNa
 
   @NotNull PsiElement[] arguments();
 
+  @RequiresReadLock
   boolean isModuleName();
 
 }
