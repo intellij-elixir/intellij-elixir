@@ -158,10 +158,24 @@ internal object UseSymbols {
         if (found.head.placed) listOf(Placed(found.element)) else emptyList()
 
     /**
-     * Whether [use] reaches a module from outside it, as a qualified call or an MFA atom does: it then reaches only
-     * what the module exports, where a local call or a `@spec` reaches every function it holds.
+     * Whether [use] reaches a module from outside it, as a qualified call, an MFA atom or a link to another module
+     * does: it then reaches only what the module exports, where a local call or a `@spec` reaches every function it
+     * holds.
      */
-    internal fun remote(use: Use): Boolean = use is Use.Remote || (use as? Use.OfCall)?.entrance is Qualified
+    fun remote(use: Use): Boolean =
+        when (use) {
+            is Use.OfCall -> use.entrance is Qualified
+            is Use.Remote -> true
+            is Use.Link -> !writtenIn(use)
+            is Use.Specified, is Use.Tag -> false
+        }
+
+    /** Whether [use] is written in the module it names, so it reaches that module's definitions as a local call does. */
+    private fun writtenIn(use: Use.Link): Boolean {
+        val context = use.context as? Call
+
+        return use.entrance == context || use.entrance == context?.let(CallDefinitionClause::enclosingModularMacroCall)
+    }
 
     @RequiresReadLock
     private fun admitted(found: List<Found>, bound: Boolean, arity: (Found) -> Int?): List<Symbol> =
