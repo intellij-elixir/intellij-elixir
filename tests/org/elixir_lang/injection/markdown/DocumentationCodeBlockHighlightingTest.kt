@@ -40,6 +40,7 @@ class DocumentationCodeBlockHighlightingTest : PlatformTestCase() {
     fun testBitwise() = highlightCorpusFile("lib/elixir/lib/bitwise.ex")
     fun testCode() = highlightCorpusFile("lib/elixir/lib/code.ex")
     fun testCollectable() = highlightCorpusFile("lib/elixir/lib/collectable.ex")
+    fun testIEx() = highlightCorpusFile("lib/iex/lib/iex.ex")
 
     // Under test/, not lib/: a doc sample here can itself contain `describe`/`test`/`defmodule` text, in
     // a file the project file index marks as test source content - the shape TestLineMarkerProvider sees

@@ -74,6 +74,61 @@ class DocumentationEnterTest : PlatformTestCase() {
         listOf("Text.", "", "    Enum.", "    ", "<caret>", "", "More.")
     )
 
+    // ---- Enter on the line after a code line, which is Markdown's ----
+
+    fun testEnterOnTheBlankLineAfterAnIncompleteCodeLine() =
+        assertEnterAfterCode(listOf("Text.", "", "    Enum.", "<caret>", "More."))
+
+    fun testEnterOnTheBlankLineAfterACodeBlock() =
+        assertEnterAfterCode(listOf("Code:", "", "    x = 1", "<caret>", "Second."))
+
+    fun testEnterOnTheBlankLineBetweenTwoCodeParagraphs() =
+        assertEnterAfterCode(listOf("Code:", "", "    x = 1", "<caret>", "    y = 2", "", "Second."))
+
+    fun testEnterOnTheBlankLineAfterTwoCodeParagraphs() =
+        assertEnterAfterCode(listOf("Code:", "", "    x = 1", "", "    y = 2", "<caret>", "Second."))
+
+    fun testEnterOnTheBlankLineAfterAListItemsCodeBlock() =
+        assertEnterAfterCode(listOf("* item", "", "      x = 1", "<caret>", "Second."))
+
+    fun testEnterOnTheBlankLineAfterASpaceAndTabLedCodeLine() =
+        assertEnterAfterCode(listOf("Code:", "", "  \tx = 1", "<caret>", "Second."))
+
+    fun testEnterOnTheBlankLineAfterATabLedCodeLineInAListItem() =
+        assertEnterAfterCode(listOf("* item", "", "\t\tx = 1", "<caret>", "Second."))
+
+    fun testEnterOnTheBlankLineAfterATabLedCodeLine() =
+        assertEnterAfterCode(listOf("Code:", "", "\tx = 1", "<caret>", "Second."))
+
+    fun testEnterOnTheBlankLineAfterADbgDoctest() =
+        assertEnterAfterCode(listOf("    iex> dbg(1)", "    *DBG* 1", "    1", "<caret>", "Second."))
+
+    fun testEnterOnTheBlankLineAfterADoctest() =
+        assertEnterAfterCode(listOf("    iex> 1 +", "    ...> 1", "    2", "<caret>", "Second."))
+
+    fun testEnterAtTheStartOfAProseLineDirectlyAfterACodeLine() =
+        assertEnterAfterCode(listOf("Code:", "", "    x = 1", "<caret>after", "", "Second."))
+
+    /**
+     * Enter at the start of the caret's line in [before], directly after a code line, gives what a `.md` file does. The
+     * line it splits off keeps what was left of the caret, the host's indent where the caret's line has text.
+     */
+    private fun assertEnterAfterCode(before: List<String>) = onBothPaths {
+        assertMarkdownEnter(
+            before,
+            before.flatMap { if ("<caret>" in it) listOf("", it) else listOf(it) },
+            CLOSING_INDENTS
+        ) { indent ->
+            before.zip(indented(before, indent)).flatMap { (line, source) ->
+                if ("<caret>" in line) {
+                    listOf(source.substringBefore("<caret>"), " ".repeat(indent) + line)
+                } else {
+                    listOf(source)
+                }
+            }
+        }
+    }
+
     fun testEnterAfterAListItemDirectlyAfterACodeLine() = assertMarkdownEnter(
         listOf("Text.", "", "    x = 1", "* next<caret>", "", "Second."),
         listOf("Text.", "", "    x = 1", "* next", "* <caret>", "", "Second.")
@@ -396,13 +451,18 @@ class DocumentationEnterTest : PlatformTestCase() {
 
     /**
      * [before] and [after] are the documentation's own lines. A line [after] adds is at the closing indent; the empty line
-     * it was typed on stays empty.
+     * it was typed on stays empty. [wanted], the host's lines per closing indent, overrides that.
      */
-    private fun assertMarkdownEnter(before: List<String>, after: List<String>) {
+    private fun assertMarkdownEnter(
+        before: List<String>,
+        after: List<String>,
+        closings: List<Int> = CLOSINGS,
+        wanted: (indent: Int) -> List<String> = { indentedInEditor(after, it) }
+    ) {
         assertEquals(
             "the same Enter in a `.md` file", after.joinToString("\n"), myFixture.textAfterInMarkdown("\n", before)
         )
-        assertDocumentationEnter(before, after)
+        assertDocumentationEnter(before, after, closings, wanted)
     }
 
     // A `"..."` string strips no indent, so a `.md` file of its lines is the oracle however far they are indented
@@ -419,14 +479,19 @@ class DocumentationEnterTest : PlatformTestCase() {
         }
     }
 
-    private fun assertDocumentationEnter(before: List<String>, after: List<String>) {
-        assertNoProblemsInEveryDocumentationHost { indent, open, run ->
+    /** Enter in [before], at each of [closings], gives the host's lines [wanted], by default [after] in an editor. */
+    private fun assertDocumentationEnter(
+        before: List<String>,
+        after: List<String>,
+        closings: List<Int> = CLOSINGS,
+        wanted: (indent: Int) -> List<String> = { indentedInEditor(after, it) }
+    ) {
+        assertNoProblemsInEveryDocumentationHost(closings) { indent, open, run ->
             val (actual, errors) = hostAfterEnter(documentationSource(indented(before, indent), indent, open), run)
-            val wanted = documentationSource(indentedInEditor(after, indent), indent, open)
 
             buildList {
                 errors.firstOrNull()?.let { add("logged $it") }
-                compare("Enter", wanted, actual)
+                compare("Enter", documentationSource(wanted(indent), indent, open), actual)
             }
         }
     }
