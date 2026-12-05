@@ -1074,6 +1074,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#4977](https://github.com/intellij-elixir/intellij-elixir/pull/4977) [@sh41](https://github.com/sh41)
+  - **Each place the plugin decides what a call is by its name, such as `defmodule`, `test` or `assign`, now also asks one shared check whether the call reaches that definition; the check answers yes for now, so nothing changes yet.** Refs [#4953](https://github.com/intellij-elixir/intellij-elixir/issues/4953).
 - [#4906](https://github.com/intellij-elixir/intellij-elixir/pull/4906) [@sh41](https://github.com/sh41)
   - **Stop interrupts a running Elixir process through public platform and Java APIs instead of reflection, and two unused deprecated APIs are removed.** Refs [#4898](https://github.com/intellij-elixir/intellij-elixir/issues/4898).
 - [#4656](https://github.com/intellij-elixir/intellij-elixir/pull/4656) [@sh41](https://github.com/sh41)
