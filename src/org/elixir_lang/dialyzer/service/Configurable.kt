@@ -9,18 +9,15 @@ import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JTextField
 
-class Configurable(project: Project) : SearchableConfigurable {
-    companion object {
-        private val ID = SettingsPageId.DIALYZER.id
-        private const val DISPLAY_NAME = "Dialyzer"
-    }
+private const val DISPLAY_NAME = "Dialyzer"
 
+class Configurable(project: Project) : SearchableConfigurable {
     private val service: DialyzerService = project.getService(DialyzerService::class.java)
     private var mixArguments: JTextField? = null
     private var elixirArguments: JTextField? = null
     private var erlArguments: JTextField? = null
     private var panel: JPanel? = null
-    override fun getId() = ID
+    override fun getId() = SettingsPageId.DIALYZER.id
 
     @Nls(capitalization = Nls.Capitalization.Title)
     override fun getDisplayName(): String = DISPLAY_NAME

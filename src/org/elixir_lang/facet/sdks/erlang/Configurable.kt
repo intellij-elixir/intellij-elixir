@@ -1,6 +1,5 @@
 package org.elixir_lang.facet.sdks.erlang
 
-import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.SdkType
 import org.elixir_lang.facet.sdks.Configurable
 import org.elixir_lang.help.HelpTopic
