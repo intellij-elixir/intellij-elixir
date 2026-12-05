@@ -4,6 +4,7 @@ import com.intellij.codeInsight.editorActions.AutoHardWrapHandler
 import com.intellij.codeInsight.editorActions.enter.EnterHandlerDelegate
 import com.intellij.codeInsight.editorActions.enter.EnterHandlerDelegateAdapter
 import com.intellij.injected.editor.DocumentWindow
+import com.intellij.injected.editor.EditorWindow
 import com.intellij.lang.Language
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.DataContext
@@ -16,11 +17,13 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.codeStyle.lineIndent.LineIndentProvider
 import com.intellij.psi.impl.source.codeStyle.lineIndent.FormatterBasedLineIndentProvider
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
+import com.intellij.psi.impl.source.tree.injected.InjectedLanguageUtil
 import com.intellij.psi.util.PsiUtilCore
 import com.intellij.psi.util.parentOfType
 import com.intellij.psi.util.parentOfTypes
 import com.intellij.util.DocumentUtil
 import com.intellij.util.text.CharArrayUtil
+import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.HeredocLiteral
 import org.intellij.plugins.markdown.injection.MarkdownCodeFenceUtils
 import org.intellij.plugins.markdown.lang.psi.impl.MarkdownBlockQuote
@@ -55,6 +58,63 @@ internal inline fun platformIndent(
     } else {
         answer
     }
+
+/**
+ * The documentation heredoc at [offset] of [editor], which may be injected into the file holding it, committing the
+ * file first.
+ */
+internal fun documentationHeredocAt(project: Project, editor: Editor, offset: Int): HeredocLiteral? {
+    val hostDocument = InjectedLanguageEditorUtil.getTopLevelEditor(editor).document
+    val hostOffset = (editor.document as? DocumentWindow)?.injectedToHost(offset) ?: offset
+    val documentManager = PsiDocumentManager.getInstance(project)
+    val file = documentManager.getCachedPsiFile(hostDocument) as? ElixirFile ?: return null
+
+    documentManager.commitDocument(hostDocument)
+
+    return file
+        .findElementAt(hostOffset)
+        ?.parentOfType<HeredocLiteral>(withSelf = true)
+        ?.takeIf { prose(it) == it }
+}
+
+/**
+ * The documentation heredoc whose closing indent binds the line at [offset] of [editor], which may be injected into the
+ * file holding it: [documentationHeredocAt] where that line starts one of the heredoc's lines, whose indent Elixir
+ * strips, or is its closing line. A line inside an interpolation is Elixir's, with nothing stripped.
+ */
+internal fun closingIndentHeredocAt(project: Project, editor: Editor, offset: Int): HeredocLiteral? {
+    val document = InjectedLanguageEditorUtil.getTopLevelEditor(editor).document
+    val hostOffset = (editor.document as? DocumentWindow)?.injectedToHost(offset) ?: offset
+    val lineStart = DocumentUtil.getLineStartOffset(hostOffset, document)
+
+    return documentationHeredocAt(project, editor, offset)?.takeIf { heredoc ->
+        isClosingLine(heredoc, document, hostOffset) || heredoc.heredocLineList.any { it.textRange.startOffset == lineStart }
+    }
+}
+
+/** A documentation heredoc and the window of the Markdown injected into it, in the top-level editor. */
+internal class DocumentationMarkdown(val heredoc: HeredocLiteral, val window: EditorWindow)
+
+/**
+ * The documentation whose Markdown holds the line at [offset] of the top-level editor [host]: [closingIndentHeredocAt],
+ * less the heredoc's closing line, where Markdown is injected, which it isn't where another language is.
+ */
+internal fun documentationMarkdownAt(project: Project, host: Editor, offset: Int): DocumentationMarkdown? {
+    val heredoc = closingIndentHeredocAt(project, host, offset)?.takeUnless { isClosingLine(it, host.document, offset) }
+        ?: return null
+    val markdown = InjectedLanguageManager.getInstance(project)
+        .getInjectedPsiFiles(heredoc)
+        ?.map { it.first }
+        ?.filterIsInstance<PsiFile>()
+        ?.find { it.language === ElixirDocumentationMarkdownLanguage }
+        ?: return null
+    val window = InjectedLanguageUtil.getInjectedEditorForInjectedFile(host, markdown) as? EditorWindow ?: return null
+
+    return DocumentationMarkdown(heredoc, window)
+}
+
+private fun isClosingLine(heredoc: HeredocLiteral, document: Document, offset: Int): Boolean =
+    document.getLineNumber(heredoc.textRange.endOffset) == document.getLineNumber(offset)
 
 /**
  * The fenced code block of documentation holding the last text above the line [editor]'s caret is on, where a quote's
@@ -112,18 +172,11 @@ internal class DocumentationFenceEnterHandler : EnterHandlerDelegateAdapter() {
 }
 
 internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvider() {
-    override fun getLineIndent(project: Project, editor: Editor, language: Language?, offset: Int): String? {
-        val documentManager = PsiDocumentManager.getInstance(project)
-
-        return documentManager.getPsiFile(editor.document)?.let { claimedIndent(it, editor, offset) }
+    override fun getLineIndent(project: Project, editor: Editor, language: Language?, offset: Int): String? =
+        PsiDocumentManager.getInstance(project).getCachedPsiFile(editor.document)?.let { claimedIndent(it, editor, offset) }
             ?: super.getLineIndent(project, editor, language, offset)?.let { answer ->
-                platformIndent(answer, editor.document, offset) {
-                    // `super` has committed the document, so its file is read again
-                    documentManager.getPsiFile(editor.document)
-                        ?.let(InjectedLanguageManager.getInstance(project)::getInjectionHost)
-                }
+                platformIndent(answer, editor.document, offset) { documentationHeredocAt(project, editor, offset) }
             }
-    }
 
     override fun isSuitableFor(language: Language?): Boolean = language === ElixirDocumentationMarkdownLanguage
 

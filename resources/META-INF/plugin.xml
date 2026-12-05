@@ -108,6 +108,10 @@
                             order="first"/>
         <lineIndentProvider implementation="org.elixir_lang.injection.markdown.DocumentationHostLineIndentProvider"
                             order="first"/>
+        <!-- After the selection's delete, and before the platform's Backspace, whose delegates write through the window -->
+        <editorActionHandler action="EditorBackSpace"
+                             implementationClass="org.elixir_lang.injection.markdown.DocumentationBackspaceHandler"
+                             order="after backspace.for.selection, before backspace.lang"/>
         <!--<lang.psiStructureViewFactory language="EEx" implementationClass="org.elixir_lang.eex.PsiStructureViewFactory"/>-->
 
         <!-- HEEx -->
