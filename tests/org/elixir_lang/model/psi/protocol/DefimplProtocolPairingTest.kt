@@ -5,6 +5,7 @@ import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.code_insight.lineAt
 import org.elixir_lang.code_insight.line_marker_provider.Implementation as ImplementationMarker
+import org.elixir_lang.code_insight.location
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase

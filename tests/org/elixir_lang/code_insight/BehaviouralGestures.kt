@@ -75,6 +75,9 @@ data class GtduTarget(val destination: PsiElement?)
 /** A line of a file, as a test names where a gesture lands: the file's name, the line's 1-based number and its trimmed text. */
 data class FileLine(val file: String, val number: Int, val text: String)
 
+/** [this] as `file:line`. */
+val FileLine.location: String get() = "$file:$number"
+
 /** The line [offset] is on in [file]. */
 fun lineAt(file: PsiFile, offset: Int): FileLine {
     val document = file.viewProvider.document!!

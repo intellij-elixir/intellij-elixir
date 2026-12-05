@@ -9,13 +9,9 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
-import org.elixir_lang.code_insight.FileLine
 import org.elixir_lang.code_insight.lineAt
+import org.elixir_lang.code_insight.location
 
-/** [this] as `file:line`. */
-internal val FileLine.location: String get() = "$file:$number"
-
-/** The line [this] starts on, as `file:line`. */
 internal fun PsiElement.location(): String = lineAt(containingFile, textOffset).location
 
 /** The line the caret is on in [this]'s selected editor, as `file:line`. */
