@@ -360,6 +360,9 @@
 
 ### Bug Fixes
 
+- [#4987](https://github.com/intellij-elixir/intellij-elixir/pull/4987) [@sh41](https://github.com/sh41)
+  - **The run marker on a test module's `defmodule` runs that module's tests, rather than the whole file or, below line 1, the last test of each module above it.** Refs [#4958](https://github.com/intellij-elixir/intellij-elixir/issues/4958).
+  - **An ExUnit or ESpec run made on a file, line or folder with a space in its path now passes `mix` the path whole.** Refs [#4958](https://github.com/intellij-elixir/intellij-elixir/issues/4958).
 - [#4981](https://github.com/intellij-elixir/intellij-elixir/pull/4981) [@sh41](https://github.com/sh41)
   - **The ? button on each of the plugin's Settings pages opens that page's section of the README for the installed version instead of JetBrains' help, and Settings > Editor > File and Code Templates now lists the ExUnit.Case and ESpec templates.** Refs [#4908](https://github.com/intellij-elixir/intellij-elixir/issues/4908).
 - [#4986](https://github.com/intellij-elixir/intellij-elixir/pull/4986) [@sh41](https://github.com/sh41)
