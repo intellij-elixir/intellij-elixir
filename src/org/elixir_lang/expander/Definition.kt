@@ -517,9 +517,7 @@ private fun copied(node: ElixirAst, run: Run): ElixirAst {
         is ElixirAst.Value -> ElixirAst.Value(node.meta, node.term)
     }
 
-    run.inherits(node, copy)
-
-    return copy
+    return run.inherits(node, copy)
 }
 
 /**
