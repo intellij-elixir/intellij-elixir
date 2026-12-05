@@ -382,7 +382,7 @@ class IndentedDocumentationLinesInjectionTest : PlatformTestCase() {
         lines: List<String>,
         act: (open: () -> Unit) -> Unit = { it() }
     ) = assertNoProblems {
-        for (closing in listOf(0) + CLOSINGS) {
+        for (closing in CLOSING_INDENTS) {
             act { configure(documentationSource(indented(lines, closing), closing), "closing$closing.ex") }
             PsiDocumentManager.getInstance(project).commitAllDocuments()
             compare("closing $closing", "[Enum.\n]", elixirTexts().toString())

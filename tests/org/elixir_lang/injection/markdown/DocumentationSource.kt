@@ -35,6 +35,9 @@ internal enum class AsMarkdown {
 /** The closing indents a documentation heredoc is tested at. */
 internal val CLOSINGS = listOf(2, 4)
 
+/** [CLOSINGS] and closing indent 0, where nothing is stripped. */
+internal val CLOSING_INDENTS = listOf(0) + CLOSINGS
+
 /** [text] with its spaces as dots, so a failure shows its indents. */
 internal fun dots(text: String): String = text.replace(' ', '.')
 
@@ -113,14 +116,17 @@ internal fun ancestorsAt(file: PsiFile, text: String): Sequence<PsiElement> =
     file.findElementAt(file.text.indexOf(text))?.parents(withSelf = true).orEmpty().takeWhile { it !is PsiFile }
 
 /**
- * Asserts that no documentation host, at closing indents 2 and 4 with each opener, has [problems]. [problems] is given
- * the closing indent, the opener and a run number to name its file by.
+ * Asserts that no documentation host, at each of [closings] with each opener, has [problems]. [problems] is given the
+ * closing indent, the opener and a run number to name its file by.
  */
-internal fun assertNoProblemsInEveryDocumentationHost(problems: (indent: Int, open: String, run: Int) -> List<String>) =
+internal fun assertNoProblemsInEveryDocumentationHost(
+    closings: List<Int> = CLOSINGS,
+    problems: (indent: Int, open: String, run: Int) -> List<String>
+) =
     assertNoProblems {
         var run = 0
 
-        for (indent in CLOSINGS) {
+        for (indent in closings) {
             for (open in DOCUMENTATION_OPENS) {
                 problems(indent, open, ++run).mapTo(this) { "closing indent $indent, $open: $it" }
             }

@@ -3,6 +3,7 @@ package org.elixir_lang.injection.markdown
 import com.intellij.lang.injection.MultiHostInjector
 import com.intellij.lang.injection.MultiHostRegistrar
 import com.intellij.openapi.diagnostic.RuntimeExceptionWithAttachments
+import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLanguage
@@ -114,12 +115,9 @@ class Injector : MultiHostInjector {
                     inCodeBlock = false
                 }
             } else if (classifiedLine.kind == LineKind.CODE) {
-                val parts = classifiedLine.elixirRangeRelativeToQuote
-                    ?.let { partsOutsideInterpolations(documentation, it) }
-                    .orEmpty()
+                val places = elixirPlaces(documentation, classifiedLine)
 
-                // A line that is all interpolation adds no place, so a block opens at its first line that has one
-                if (parts.isNotEmpty()) {
+                if (places.isNotEmpty()) {
                     if (!inCodeBlock) {
                         registrar.startInjecting(ElixirLanguage)
                             .frankensteinInjection(true)
@@ -127,7 +125,7 @@ class Injector : MultiHostInjector {
                         inCodeBlock = true
                     }
 
-                    parts.forEach { registrar.addPlace(null, null, documentation, it) }
+                    places.forEach { (range, suffix) -> registrar.addPlace(null, suffix, documentation, range) }
                 }
             }
         }
@@ -135,6 +133,22 @@ class Injector : MultiHostInjector {
         if (inCodeBlock) {
             registrar.doneInjecting()
         }
+    }
+
+    /**
+     * The places, each with its suffix, of [line]'s Elixir. The line's newline is the last place's suffix, not host text,
+     * so a caret at the next line's start is not at the end of the code block's window.
+     */
+    private fun elixirPlaces(documentation: HeredocLiteral, line: ClassifiedLine): List<Pair<TextRange, String?>> {
+        val range = line.elixirRangeRelativeToQuote ?: return emptyList()
+        val parts = partsOutsideInterpolations(documentation, range)
+
+        if (!line.elixirOwnsNewline) return parts.map { it to null }
+
+        // With no part before the newline, a zero-length place at it carries the newline
+        val places = parts.ifEmpty { listOf(TextRange.from(range.endOffset, 0)) }
+
+        return places.mapIndexed { i, place -> place to "\n".takeIf { i == places.lastIndex } }
     }
 
     override fun elementsToInjectIn(): List<Class<out PsiElement>> =

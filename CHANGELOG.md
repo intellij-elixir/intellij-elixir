@@ -354,6 +354,8 @@
 
 ### Bug Fixes
 
+- [#4975](https://github.com/intellij-elixir/intellij-elixir/pull/4975) [@sh41](https://github.com/sh41)
+  - **Enter on the line after an indented code example in documentation puts the caret where a `.md` file does, rather than continuing the example's code.** Refs [#4959](https://github.com/intellij-elixir/intellij-elixir/issues/4959).
 - [#4974](https://github.com/intellij-elixir/intellij-elixir/pull/4974) [@sh41](https://github.com/sh41)
   - **Go To Symbol no longer lists a function whose name is computed, such as `def unquote(name)(x)` in a `for` or a `quote`, under `unquote`.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#4970](https://github.com/intellij-elixir/intellij-elixir/pull/4970) [@sh41](https://github.com/sh41)
