@@ -51,7 +51,6 @@ class Variants internal constructor() : CallDefinitionClause() {
         // BEAM-decompiled call definitions are never the entrance clause (which is always source),
         // so the entrance guard from executeOnCallDefinitionClause does not apply here.
         if (element.isExported()) {
-            // MaybeExported documents exportedName() as null only when isExported() is false.
             element.exportedName()?.let { name ->
                 visibleByPsiElementName.computeIfAbsent(element to name) {
                     val declaration = element.declaration()

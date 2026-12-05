@@ -54,7 +54,7 @@ class CallDefinition(val modular: Modular, private val time: Timed.Time, private
     @RequiresReadLock
     fun clause(clause: Call): CallDefinitionClause {
         val nameArityInterval =
-            org.elixir_lang.psi.CallDefinitionClause.nameArityInterval(clause, ResolveState.initial())!!
+            org.elixir_lang.psi.CallDefinitionClause.writtenNameArityInterval(clause, ResolveState.initial())!!
 
         assert(nameArityInterval.name == name)
         assert(arity in nameArityInterval.arityInterval)
@@ -223,7 +223,7 @@ class CallDefinition(val modular: Modular, private val time: Timed.Time, private
         @RequiresReadLock
         fun fromCall(call: Call): CallDefinition? =
             CallDefinitionClause.enclosingModular(call)?.let { modular ->
-                org.elixir_lang.psi.CallDefinitionClause.nameArityInterval(call, ResolveState.initial())
+                org.elixir_lang.psi.CallDefinitionClause.writtenNameArityInterval(call, ResolveState.initial())
                     ?.let { nameArityInterval ->
                         val name = nameArityInterval.name
                         /* arity is assumed to be max arity in the range because that's how {@code h} and

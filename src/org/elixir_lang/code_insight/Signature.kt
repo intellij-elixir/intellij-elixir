@@ -13,7 +13,6 @@ import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.identity
 import org.elixir_lang.psi.ArityInterval
-import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.structure_view.element.CallDefinitionHead
@@ -40,11 +39,11 @@ data class Signature(
         fun of(found: Found): Signature? {
             val declaration = found.candidate.declaration
             found.head.written?.let { return of(declaration, it) }
-            val arities = declaration.arity.arityInterval() ?: return null
+            val nameArityInterval = declaration.nameArityInterval() ?: return null
             val full = found.identity()?.arity ?: return null
             val recorded = RecordedSignature.of(listOf(found), full) ?: return null
 
-            return Signature(NameArityInterval(declaration.name, arities), recorded.parameters, recorded.namesRecorded)
+            return Signature(nameArityInterval, recorded.parameters, recorded.namesRecorded)
         }
 
         /**
@@ -67,8 +66,7 @@ data class Signature(
             DeclaringForm.written(call, declaration)?.let { of(declaration, it) }
 
         private fun sourceSignature(declaration: Declaration, form: Form, head: PsiElement): Signature? {
-            val nameArityInterval = declaration.arity.arityInterval()?.let { NameArityInterval(declaration.name, it) }
-                ?: return null
+            val nameArityInterval = declaration.nameArityInterval() ?: return null
             val parameters = when (form) {
                 Form.CLAUSE, Form.DELEGATION -> headParameters(head)
                 // No head spells these; their names are the ones Elixir records.

@@ -62,7 +62,7 @@ class ImplicitImportIndex private constructor(
                 ProgressManager.checkCanceled()
                 WalkProbe.cancelPoint(WalkProbe.CancelPoint.KERNEL_INDEX)
 
-                Declarations.of(Form.CLAUSE, clause, ResolveState.initial()).singleOrNull()?.declaration?.name?.let { name ->
+                Declarations.first(Form.CLAUSE, clause, ResolveState.initial())?.name?.let { name ->
                     positionsByName.getOrPut(name) { mutableListOf() }.add(position)
                 }
             }

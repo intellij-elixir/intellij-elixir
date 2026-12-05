@@ -61,6 +61,11 @@ object Declarations {
     fun named(form: Form, call: Call, name: String, state: ResolveState = ResolveState.initial()): Declaration? =
         of(form, call, state).firstOrNull { it.text == name }?.declaration
 
+    /** The first declaration [call] makes whose name has an atom value; `null` where it makes none. */
+    @RequiresReadLock
+    fun first(form: Form, call: Call, state: ResolveState): Declaration? =
+        of(form, call, state).firstNotNullOfOrNull { it.declaration }
+
     private fun clause(call: Call, state: ResolveState): List<Spelled> {
         val declaration = CallDefinitionClause.declaration(call, state) ?: return emptyList()
         val atom = CallDefinitionClause.head(call)?.let(::headAtomValue)

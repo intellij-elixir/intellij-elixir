@@ -80,7 +80,7 @@ private fun isStructural(call: Call): Boolean =
 
 @RequiresReadLock
 private fun callDefinitionInfo(call: Call): String {
-    val nameArityInterval = CallDefinitionClause.nameArityInterval(call, ResolveState.initial())
+    val nameArityInterval = CallDefinitionClause.writtenNameArityInterval(call, ResolveState.initial())
         ?: return CallDefinitionClause.nameIdentifier(call)?.text ?: call.text.substringBefore('\n')
     val arityInterval = nameArityInterval.arityInterval
     val maximum = arityInterval.maximum

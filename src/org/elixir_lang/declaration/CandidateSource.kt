@@ -36,7 +36,6 @@ import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.qualification.Qualified as QualifiedPsi
 import org.elixir_lang.psi.impl.functionNameAtomValue
-import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.qualifier
 import org.elixir_lang.psi.stub.index.ImplementedProtocolName
@@ -443,7 +442,10 @@ internal fun nameUnquotedHead(element: PsiElement): PsiElement? {
     val clause = (element as? Call)?.takeIf { CallDefinitionClause.`is`(it) } ?: return null
     val head = CallDefinitionClause.head(clause) ?: return null
 
-    return head.takeIf { (CallDefinitionHead.strip(it) as? Call)?.let(Unquote::`is`) == true && headAtomValue(it) == null }
+    return head.takeIf {
+        (CallDefinitionHead.strip(it) as? Call)?.let(Unquote::`is`) == true &&
+            CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) == null
+    }
 }
 
 /** The definition [this] is one of, as Elixir keys it: its [identity] in the module that declares it, else [this] alone. */

@@ -22,8 +22,6 @@ import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.call.Call
 import java.util.*
-import org.elixir_lang.declaration.Form
-import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 
 /**
  * Symbol representing a single `def`/`defmacro` clause declared inside a `defprotocol`.
@@ -137,8 +135,6 @@ class ProtocolFunction(
             if (!CallDefinitionClause.`is`(clause)) return emptyList()
             val defprotocol = CallDefinitionClause.enclosingModularMacroCall(clause) ?: return emptyList()
             if (!Protocol.`is`(defprotocol)) return emptyList()
-            // The walk's declaration, which a head with no atom value, such as `unquote(name)`, does not have.
-            if (Declarations.of(Form.CLAUSE, clause, ResolveState.initial()).none { it.declaration != null }) return emptyList()
             val protocol = FunctionSymbol.owner(defprotocol) ?: return emptyList()
             val nameArity = CallDefinitionClause.nameArityInterval(clause, ResolveState.initial()) ?: return emptyList()
             val nameRange = CallDefinitionClause.nameIdentifier(clause)?.let(UseSymbols::nameRange) ?: return emptyList()

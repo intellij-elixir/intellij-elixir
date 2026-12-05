@@ -23,6 +23,7 @@ import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.name.Module.KERNEL_SPECIAL_FORMS
 import org.elixir_lang.psi.impl.call.blockCall
+import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
 object CallDefinitionClause {
@@ -227,7 +228,7 @@ object CallDefinitionClause {
     @RequiresReadLock
     fun declaration(call: Call, state: ResolveState): Declaration? {
         val capabilities = capabilities(call) ?: return null
-        val (name, arityInterval) = nameArityInterval(call, state) ?: return null
+        val (name, arityInterval) = writtenNameArityInterval(call, state) ?: return null
 
         return Declaration(name, arityInterval.arityKnowledge(), capabilities, Declared.Source(Form.CLAUSE, sourceOrigin(call)))
     }
@@ -263,16 +264,20 @@ object CallDefinitionClause {
     }
 
     /**
-     * The name and arity range of the call definition this clause belongs to.
+     * The name and arities of the function this clause belongs to.  Multiple arities occur when default arguments are
+     * used, which produces an arity for each default argument that is turned on and off.  None where the name is known
+     * only when the code runs, as in `def unquote(name)(x)`.
      *
-     * @param call
-     * @return The name and arities of the [org.elixir_lang.structure_view.element.CallDefinition] this clause belongs.  Multiple arities occur when
-     * default arguments are used, which produces an arity for each default argument that is turned on and off.
      * @see Call.resolvedFinalArityInterval
      */
     @RequiresReadLock
     @JvmStatic
     fun nameArityInterval(call: Call, state: ResolveState): NameArityInterval? =
+            Declarations.first(Form.CLAUSE, call, state)?.nameArityInterval()
+
+    /** The name and arity range as written, an `unquote(name)` name included. */
+    @RequiresReadLock
+    fun writtenNameArityInterval(call: Call, state: ResolveState): NameArityInterval? =
             head(call)?.let { CallDefinitionHead.nameArityInterval(it, state) }
 
     /** A [putNameArityInterval] `write` policy that keeps the first clause seen for a repeated `(name, arity)`. */
