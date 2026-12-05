@@ -357,6 +357,8 @@
 
 ### Bug Fixes
 
+- [#PR-TBD](https://github.com/intellij-elixir/intellij-elixir/pull/PR-TBD) [@sh41](https://github.com/sh41)
+  - **The ? button on each of the plugin's Settings pages opens that page's section of the README for the installed version instead of JetBrains' help, and Settings > Editor > File and Code Templates now lists the ExUnit.Case and ESpec templates.** Refs [#4908](https://github.com/intellij-elixir/intellij-elixir/issues/4908).
 - [#4978](https://github.com/intellij-elixir/intellij-elixir/pull/4978) [@sh41](https://github.com/sh41)
   - **Folding a documentation section header hides only that section's text, as in a `.md` file, leaving the blank lines before the next header visible.** Refs [#4959](https://github.com/intellij-elixir/intellij-elixir/issues/4959).
 - [#4975](https://github.com/intellij-elixir/intellij-elixir/pull/4975) [@sh41](https://github.com/sh41)
