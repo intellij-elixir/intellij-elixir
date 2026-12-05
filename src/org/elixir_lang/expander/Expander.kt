@@ -745,9 +745,11 @@ internal class Run(
      * [copy], a node rebuilt from [original], stands where the original stands: a port built it where one built the
      * original ([ported]), and it has the original's place ([placedAt]).
      */
-    fun inherits(original: ElixirAst, copy: ElixirAst) {
+    fun <T : ElixirAst> inherits(original: ElixirAst, copy: T): T {
         if (original in ported) ported += copy
         placedAt[original]?.let { placedAt[copy] = it }
+
+        return copy
     }
 
     /**
