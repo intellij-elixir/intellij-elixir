@@ -19,7 +19,7 @@ import org.elixir_lang.psi.stub.type.call.Stub.isModular
 
 object CanonicallyNamedImpl {
     @RequiresReadLock
-    fun canonicalName(stubBased: StubBased<*>): String? = canonicalName(SyntacticCall.of(stubBased))
+    fun canonicalName(stubBased: StubBased<*>): String? = canonicalName(SyntacticCall.stubBuild(stubBased))
 
     /** Elixir does not nest an implementation in the module around it, as it does a module or protocol. */
     @RequiresReadLock
@@ -96,7 +96,7 @@ object CanonicallyNamedImpl {
         nameOf(call.enclosingQuoteOrModular()) { identity(it) ?: it.canonicalName() }
 
     @RequiresReadLock
-    fun canonicalNameSet(stubBased: StubBased<*>): Set<String> = canonicalNameSet(SyntacticCall.of(stubBased))
+    fun canonicalNameSet(stubBased: StubBased<*>): Set<String> = canonicalNameSet(SyntacticCall.stubBuild(stubBased))
 
     @RequiresReadLock
     fun canonicalNameSet(call: SyntacticCall): Set<String> =
