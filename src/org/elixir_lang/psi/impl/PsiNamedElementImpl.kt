@@ -5,7 +5,9 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.IncorrectOperationException
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Name
+import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.module.PutAttribute
 import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
@@ -82,88 +84,84 @@ object PsiNamedElementImpl {
 
     @JvmStatic
     fun setName(
-        atUnqualifiedNoParenthesesCall: AtUnqualifiedNoParenthesesCall<*>,
-        newName: String
-    ): PsiElement {
-        val newAtUnqualifiedNoParenthesesCall = ElementFactory.createModuleAttributeDeclaration(
-            atUnqualifiedNoParenthesesCall.project,
-            newName,
-            "dummy_value"
-        )
-
-        val nameNode = atUnqualifiedNoParenthesesCall.atIdentifier.node
-        val newNameNode = newAtUnqualifiedNoParenthesesCall.atIdentifier.node
-
-        val node = atUnqualifiedNoParenthesesCall.node
-        node.replaceChild(nameNode, newNameNode)
-
-        return atUnqualifiedNoParenthesesCall
-    }
-
-    @JvmStatic
-    fun setName(
         @Suppress("UNUSED_PARAMETER") variable: ElixirVariable,
         @Suppress("UNUSED_PARAMETER") newName: String
     ): PsiElement {
         TODO("Rename not implemented")
     }
 
+    /** Renames [named] by replacing its name identifier, the element that writes its name, with [newName] written as one. */
     @RequiresReadLock
     @JvmStatic
     fun setName(
         named: org.elixir_lang.psi.call.Named,
         newName: String
     ): PsiElement {
-        val view = SyntacticCall.stubBuild(named)
+        val nameIdentifier = named.nameIdentifier
+            ?: throw IncorrectOperationException("Cannot rename a call that has no name identifier")
 
-        if (Module.isDeclaration(view)) {
-            val moduleNameElement = org.elixir_lang.model.psi.module.ModuleSymbol.moduleNameElement(named)
-                ?: throw IncorrectOperationException("Cannot rename module declaration without a module name element")
-            val replacementAlias = PsiTreeUtil.findChildOfType(
-                ElementFactory.createFile(named.project, newName),
-                QualifiableAlias::class.java
-            ) ?: throw IncorrectOperationException("Unable to parse module alias name: $newName")
-            moduleNameElement.replace(replacementAlias)
-        } else if (CallDefinitionClause.`is`(view)) {
-            CallDefinitionClause.head(named)?.let { it as? org.elixir_lang.psi.call.Named }?.setName(newName)
-        } else {
-            val functionNameElement = named.functionNameElement()
-            val nameNode = functionNameElement!!.node
-            val nameElementType = nameNode.elementType
-
-            val newNameNode = when (functionNameElement) {
-                is ElixirIdentifier -> {
-                    val newFunctionNameElementCall =
-                        ElementFactory.createUnqualifiedNoArgumentsCall(named.project, newName)
-
-                    newFunctionNameElementCall.functionNameElement().node
-                }
-
-                is ElixirRelativeIdentifier -> {
-                    val newFunctionNameElementCall =
-                        ElementFactory.createQualifiedNoArgumentsCall(named.project, "Qualifier", newName)
-
-                    newFunctionNameElementCall.functionNameElement()!!.node
-                }
-
-                else -> throw IncorrectOperationException(
-                    "Cannot rename a call named by ${functionNameElement.node.elementType}"
-                )
-            }
-
-            val newNameElementType = newNameNode.elementType
-
-            if (nameElementType != newNameElementType) {
-                throw IncorrectOperationException(
-                    "New name node elementType ($newNameElementType) does not match old name node elementType ($nameElementType)"
-                )
-            }
-
-            nameNode.treeParent.replaceChild(nameNode, newNameNode)
-        }
+        nameIdentifier.replace(replacement(named, nameIdentifier, newName))
 
         return named
     }
+
+    /** [newName] written as an element of [nameIdentifier]'s type. */
+    private fun replacement(
+        named: org.elixir_lang.psi.call.Named,
+        nameIdentifier: PsiElement,
+        newName: String
+    ): PsiElement {
+        val project = named.project
+
+        return when (nameIdentifier) {
+            is QualifiableAlias ->
+                PsiTreeUtil.findChildOfType(
+                    ElementFactory.createFile(project, moduleText(nameIdentifier, newName)),
+                    QualifiableAlias::class.java
+                ) ?: throw IncorrectOperationException("Unable to parse module alias name: $newName")
+
+            is ElixirAtIdentifier ->
+                ElementFactory.createModuleAttributeDeclaration(project, newName, "dummy_value").atIdentifier
+
+            is ElixirIdentifier -> ElementFactory.createUnqualifiedNoArgumentsCall(project, newName).functionNameElement()
+
+            is ElixirRelativeIdentifier ->
+                ElementFactory.createQualifiedNoArgumentsCall(project, "Qualifier", newName).functionNameElement()!!
+
+            is ElixirAtom -> {
+                val text = atomText(named.name, nameIdentifier, newName)
+                    ?: throw IncorrectOperationException("Cannot rename a call whose atom has no value")
+
+                PsiTreeUtil.findChildOfType(ElementFactory.createFile(project, text), ElixirAtom::class.java)
+                    ?: throw IncorrectOperationException("Unable to write $newName as an atom")
+            }
+
+            else -> throw IncorrectOperationException("Cannot rename a call named by ${nameIdentifier.node.elementType}")
+        }
+    }
+
+    /** [newName] written in place of [written], a module's declared name, as a rename writes it at the module's usages. */
+    private fun moduleText(written: PsiElement, newName: String): String =
+        ModuleSymbol.textAt(written.text, null)?.invoke(newName) ?: newName
+
+    /**
+     * [newName] written as an atom in place of [atom], read back as [name] reads [atom]: a module's name where [name] is
+     * [atom]'s index name, else the atom [newName] names less what [name] writes ahead of [atom], as an attribute's `@`.
+     * `null` where [atom] has no value.
+     */
+    private fun atomText(name: String?, atom: ElixirAtom, newName: String): String? {
+        val value = quotedAtomValue(atom) ?: return null
+
+        return if (name == org.elixir_lang.Module.indexName(value)) {
+            moduleText(atom, newName)
+        } else {
+            atomLiteral(newName.removePrefix(name.orEmpty().removeSuffix(value)))
+        }
+    }
+
+    /** [atom] as `inspect` writes it, quoted where it would write an alias or a bare word instead. */
+    private fun atomLiteral(atom: String): String =
+        InspectAtom.literal(atom).takeIf { it.startsWith(":") } ?: ":\"${InspectAtom.escape(atom)}\""
 
     /**
      * If `name` is `"unquote"` then the [Call.primaryArguments] single argument is added to the

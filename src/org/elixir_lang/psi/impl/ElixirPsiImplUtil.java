@@ -1248,12 +1248,6 @@ public class ElixirPsiImplUtil {
     }
 
     @NotNull
-    public static PsiElement setName(@NotNull final AtUnqualifiedNoParenthesesCall atUnqualifiedNoParenthesesCall,
-                                     @NotNull final String newName) {
-        return PsiNamedElementImpl.setName(atUnqualifiedNoParenthesesCall, newName);
-    }
-
-    @NotNull
     public static PsiElement setName(@NotNull ElixirVariable variable, @NotNull String newName) {
         return PsiNamedElementImpl.setName(variable, newName);
     }
