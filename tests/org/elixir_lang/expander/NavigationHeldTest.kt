@@ -118,6 +118,22 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
         )
     }
 
+    /** The using module's expansion outlives its file's PSI, so the first Go to Declaration after a GC needs no warm-up. */
+    fun testTheFirstGoToAtACallInAQuoteAfterItsFileIsHighlightedAndTheUsingModulesPsiIsCollectedLandsWithNoWarmUp() {
+        val a = add("a.ex", USES_U).virtualFile
+        add("u.ex", QUOTES_X)
+        myFixture.caret("lib/u.ex", "do: <caret>x(1)")
+        myFixture.doHighlighting()
+        val collected = psiLetGo(project, a)
+
+        val (landed, runs, started) = firstGoTo()
+
+        assertEquals(
+            rows("a.ex collected" to "true", "landed" to "a.ex:3", "runs" to "", "warm-up started" to "false"),
+            rows("a.ex collected" to collected.toString(), "landed" to landed, "runs" to runs, "warm-up started" to started),
+        )
+    }
+
     /** A module in two source copies runs neither's expansion, and once warmed, each copy's definition is offered. */
     fun testACallIntoAModuleInTwoCopiesRunsNeithersExpansionAndTheAskAfterTheWarmUpOffersBoth() {
         add("b1.ex", B)
