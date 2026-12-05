@@ -249,6 +249,8 @@
         <internalFileTemplate name="Elixir Supervisor"/>
         <internalFileTemplate name="Elixir GenServer"/>
         <internalFileTemplate name="Elixir GenEvent"/>
+        <internalFileTemplate name="ExUnit.Case"/>
+        <internalFileTemplate name="ESpec"/>
 
         <!-- for liveTemplates -->
         <defaultLiveTemplates file="liveTemplates/Elixir"/>
