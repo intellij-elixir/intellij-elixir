@@ -2,6 +2,7 @@ package org.elixir_lang.dialyzer.service
 
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.project.Project
+import org.elixir_lang.help.HelpTopic
 import org.elixir_lang.settings.SettingsPageId
 import org.jetbrains.annotations.Nls
 import javax.swing.JComponent
@@ -23,6 +24,8 @@ class Configurable(project: Project) : SearchableConfigurable {
 
     @Nls(capitalization = Nls.Capitalization.Title)
     override fun getDisplayName(): String = DISPLAY_NAME
+
+    override fun getHelpTopic(): String = HelpTopic.DIALYZER.id
 
     override fun createComponent(): JComponent? = panel
 

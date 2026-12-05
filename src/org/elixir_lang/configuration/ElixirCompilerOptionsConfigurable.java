@@ -2,6 +2,7 @@ package org.elixir_lang.configuration;
 
 import com.intellij.compiler.options.CompilerConfigurable;
 import com.intellij.openapi.project.Project;
+import org.elixir_lang.help.HelpTopic;
 import org.elixir_lang.utils.AncestorAdapter;
 import org.jetbrains.annotations.NotNull;
 
@@ -48,6 +49,12 @@ public class ElixirCompilerOptionsConfigurable extends CompilerConfigurable {
   @Override
   public String getDisplayName() {
     return "Elixir Compiler";
+  }
+
+  @NotNull
+  @Override
+  public String getHelpTopic() {
+    return HelpTopic.ELIXIR_COMPILER.getId();
   }
 
   @Override

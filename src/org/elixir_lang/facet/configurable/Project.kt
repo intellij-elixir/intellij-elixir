@@ -13,6 +13,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.Configurable
+import org.elixir_lang.help.HelpTopic
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.settings.SettingsPageId
 import java.awt.BorderLayout
@@ -22,7 +23,8 @@ import javax.swing.BoxLayout
 import javax.swing.JComponent
 import javax.swing.JPanel
 
-class Project(project: Project) : ModuleAwareProjectConfigurable<Configurable>(project, "Elixir", null) {
+class Project(project: Project) :
+    ModuleAwareProjectConfigurable<Configurable>(project, "Elixir", HelpTopic.SMALL_IDES.id) {
     override fun isSuitableForModule(module: Module): Boolean =
         ElixirSdkAssignment.target(module) == ElixirSdkAssignment.Target.FACET
 

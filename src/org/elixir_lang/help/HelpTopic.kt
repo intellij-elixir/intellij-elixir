@@ -11,7 +11,16 @@ private sealed interface Page {
 
 /** The plugin's only table from help topic to URL: a feature names a topic, never a URL. */
 enum class HelpTopic(private val page: Page) {
-    README(Page.Readme());
+    README(Page.Readme()),
+    SMALL_IDES(Page.Readme("small-ides")),
+    ELIXIR_SDKS(Page.Readme("elixir-sdks")),
+    INTERNAL_ERLANG_SDK(Page.Readme("internal-erlang-sdk")),
+    EXPERIMENTAL_FEATURES(Page.Readme("experimental-features")),
+    TOOL_MANAGERS(Page.Readme("configure-from-a-tool-manager-mise")),
+    CREDO(Page.Readme("credo")),
+    DIALYZER(Page.Readme("dialyzer")),
+    ELIXIR_COMPILER(Page.Readme("buildingcompiling")),
+    FORMATTING(Page.Readme("formatting"));
 
     /** The platform hands a plugin's `WebHelpProvider` only the ids that start with the plugin's id. */
     val id: String = "${Plugin.ID.idString}.${name.lowercase()}"

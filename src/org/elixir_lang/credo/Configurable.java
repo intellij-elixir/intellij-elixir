@@ -3,6 +3,7 @@ package org.elixir_lang.credo;
 import com.intellij.execution.configuration.EnvironmentVariablesComponent;
 import com.intellij.openapi.options.SearchableConfigurable;
 import com.intellij.openapi.project.Project;
+import org.elixir_lang.help.HelpTopic;
 import org.elixir_lang.settings.SettingsPageId;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -26,6 +27,12 @@ public class Configurable implements SearchableConfigurable {
     @Override
     public String getDisplayName() {
         return DISPLAY_NAME;
+    }
+
+    @NotNull
+    @Override
+    public String getHelpTopic() {
+        return HelpTopic.CREDO.getId();
     }
 
     @Nullable

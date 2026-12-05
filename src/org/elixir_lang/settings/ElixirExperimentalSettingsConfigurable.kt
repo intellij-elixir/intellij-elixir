@@ -6,6 +6,7 @@ import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.ui.DialogPanel
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.panel
+import org.elixir_lang.help.HelpTopic
 import javax.swing.JComponent
 
 private val LOG = logger<ElixirExperimentalSettingsConfigurable>()
@@ -16,6 +17,8 @@ internal class ElixirExperimentalSettingsConfigurable : Configurable, Configurab
     private val settings = ElixirExperimentalSettings.instance
 
     override fun getDisplayName(): String = "Experimental Settings"
+
+    override fun getHelpTopic(): String = HelpTopic.EXPERIMENTAL_FEATURES.id
 
     override fun createComponent(): JComponent {
         settingsPanel = panel {
