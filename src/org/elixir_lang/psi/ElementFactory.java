@@ -5,6 +5,7 @@ import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiFileFactory;
 import com.intellij.psi.util.PsiTreeUtil;
+import com.intellij.util.IncorrectOperationException;
 import org.elixir_lang.ElixirFileType;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
@@ -53,6 +54,18 @@ public class ElementFactory {
 
     public static UnqualifiedNoArgumentsCall<?> createUnqualifiedNoArgumentsCall(Project project, String name) {
         return onlyElementOfType(project, name, UnqualifiedNoArgumentsCall.class);
+    }
+
+    /** The alias {@code name} parses to, as a rename writes a module's name. */
+    @NotNull
+    public static QualifiableAlias createAlias(@NotNull Project project, @NotNull String name) {
+        QualifiableAlias alias = PsiTreeUtil.findChildOfType(createFile(project, name), QualifiableAlias.class);
+
+        if (alias == null) {
+            throw new IncorrectOperationException("Unable to parse module alias name: " + name);
+        }
+
+        return alias;
     }
 
     /*
