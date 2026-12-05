@@ -132,6 +132,18 @@ class CommittedGoldenTest : UnitTestCase() {
         assertTrue(error.message, error.message!!.contains(REGENERATE))
     }
 
+    fun testRowsMismatchNamesTheFirstMovedRow() {
+        golden.writeText("a\t1\nb\t2\nc\t3\nd\t4\n")
+
+        val error = rowsMismatch("b\t2\nc\tX\nd\tY\n")
+
+        assertEquals(
+            "${golden.path} differs from row 2; first moved row 3, expected `c\t3`, actual `c\tX`. " +
+                "Review each moved line, then regenerate the whole file with $REGENERATE",
+            error.message
+        )
+    }
+
     fun testRowsWithoutTheFileFinalNewlineDiffer() {
         golden.writeText("a\nb")
 
@@ -139,6 +151,10 @@ class CommittedGoldenTest : UnitTestCase() {
 
         assertEquals("a\nb", error.expectedStringPresentation)
         assertEquals("a\nb\n", error.actualStringPresentation)
+        assertEquals(
+            "${golden.path} differs from row 2. Review each moved line, then regenerate the whole file with $REGENERATE",
+            error.message
+        )
     }
 
     fun testRowsPastTheFileEndDiffer() {
@@ -147,6 +163,7 @@ class CommittedGoldenTest : UnitTestCase() {
         val error = rowsMismatch("b\n")
 
         assertEquals("a\nb\n", error.actualStringPresentation)
+        assertTrue(error.message, error.message!!.contains("first moved row 2, expected `(none)`, actual `b`"))
     }
 
     fun testRowsMismatchAppendsTheMovedRowsToTheStepSummary() {

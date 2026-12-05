@@ -48,19 +48,23 @@ object CommittedGolden {
     /**
      * [assertMatches] for one test's share of a golden that several tests compare: [actual] is the rows from the 0-based
      * row [start] on, each ending in a newline. A difference fails against the whole file with those rows replaced, so
-     * the failure names the file and accepting it writes the file whole. The step summary is left to the caller unless
-     * [summarize].
+     * the failure names the file and accepting it writes the file whole. Its message also names the first row whose
+     * text moved, and [regenerate] is the command that rewrites the whole golden. The step summary is left to the caller
+     * unless [summarize].
      */
     fun assertRowsMatch(path: String, start: Int, actual: String, regenerate: String, summarize: Boolean = true) {
         val committed = committed(path)
+        val count = StringUtil.countNewLines(actual)
         val from = rowOffset(committed, start)
-        val to = rowOffset(committed, start + StringUtil.countNewLines(actual))
+        val to = rowOffset(committed, start + count)
 
         if (committed.substring(from, to) == actual) return
 
         val replaced = committed.replaceRange(from, to, actual)
+        val moved = firstMovedRow(rowsOf(committed), start, rowsOf(actual).take(count))
         val error = FileComparisonFailedError(
-            "$path differs from row ${start + 1}. Review each moved line, then regenerate with $regenerate",
+            "$path differs from row ${start + 1}$moved. Review each moved line, then regenerate the whole file with " +
+                regenerate,
             committed,
             replaced,
             path,
@@ -72,6 +76,20 @@ object CommittedGolden {
         }
 
         throw error
+    }
+
+    /** The message clause for the first of [actual], the rows from [start] on, that differs from [committed]. */
+    private fun firstMovedRow(committed: List<String>, start: Int, actual: List<String>): String {
+        for ((offset, row) in actual.withIndex()) {
+            val index = start + offset
+            val expected = committed.getOrNull(index)
+
+            if (expected != row) {
+                return "; first moved row ${index + 1}, expected `${expected ?: "(none)"}`, actual `$row`"
+            }
+        }
+
+        return ""
     }
 
     /**
