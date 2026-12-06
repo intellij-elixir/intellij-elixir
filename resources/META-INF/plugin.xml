@@ -182,6 +182,12 @@
         <runConfigurationProducer
                 implementation="org.elixir_lang.exunit.configuration.MixExUnitRunConfigurationProducer"/>
 
+        <!-- Running a script: the order is the order a script's entries are offered in (Mix run first) -->
+        <runConfigurationProducer implementation="org.elixir_lang.mix.configuration.MixScriptProducer"/>
+        <runConfigurationProducer implementation="org.elixir_lang.elixir.configuration.ElixirScriptProducer"/>
+        <runConfigurationProducer implementation="org.elixir_lang.iex.mix.configuration.IExMixScriptProducer"/>
+        <runConfigurationProducer implementation="org.elixir_lang.iex.configuration.IExScriptProducer"/>
+
         <testFinder implementation="org.elixir_lang.mix.TestFinder"/>
 
         <colorSettingsPage implementation="org.elixir_lang.ElixirColorSettingsPage"/>

@@ -9,8 +9,12 @@ import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.elixir.configuration.ElixirScriptProducer
 import org.elixir_lang.espec.configuration.MixESpecRunConfigurationProducer
 import org.elixir_lang.exunit.configuration.MixExUnitRunConfigurationProducer
+import org.elixir_lang.iex.configuration.IExScriptProducer
+import org.elixir_lang.iex.mix.configuration.IExMixScriptProducer
+import org.elixir_lang.mix.configuration.MixScriptProducer
 import org.elixir_lang.psi.call.Call
 
 /**
@@ -33,6 +37,28 @@ class RunConfigurationProducerWithoutVirtualFileTest : PlatformTestCase() {
     fun testExUnitProducerIgnoresAnElementInAFileWithoutAVirtualFile() {
         assertNoConfiguration(MixExUnitRunConfigurationProducer::class.java, call(file("foo_test.exs")))
     }
+
+    fun testScriptProducersIgnoreAFileWithoutAVirtualFile() {
+        for (producer in scriptProducers) {
+            assertNoConfiguration(producer, file("script.exs"))
+            assertNoConfiguration(producer, file(".iex.exs"))
+        }
+    }
+
+    fun testScriptProducersIgnoreAnElementInAFileWithoutAVirtualFile() {
+        for (producer in scriptProducers) {
+            assertNoConfiguration(producer, call(file("script.exs")))
+            assertNoConfiguration(producer, call(file(".iex.exs")))
+        }
+    }
+
+    private val scriptProducers =
+        listOf(
+            MixScriptProducer::class.java,
+            ElixirScriptProducer::class.java,
+            IExMixScriptProducer::class.java,
+            IExScriptProducer::class.java,
+        )
 
     private fun file(name: String): PsiFile =
         PsiFileFactory.getInstance(project)

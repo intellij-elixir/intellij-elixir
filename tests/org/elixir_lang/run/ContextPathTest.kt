@@ -19,6 +19,15 @@ class ContextPathTest : PlatformTestCase() {
         assertEquals("/app/test/a_test.exs", ContextPath.relative("/app/test/a_test.exs", null))
     }
 
+    /** A written path is the user's, who may be on Windows, so it is absolute by either system's rule. */
+    fun testAPathAbsoluteOnWindowsOnlyIsNotJoinedToTheWorkingDirectory() {
+        assertEquals("C:/p/x.exs", ContextPath.resolve("C:\\p\\x.exs", "/work"))
+    }
+
+    fun testARelativePathIsJoinedToTheWorkingDirectoryAndFolded() {
+        assertEquals("/work/a/x.exs", ContextPath.resolve(".\\b\\..\\a/x.exs", "/work"))
+    }
+
     fun testAnUmbrellaChildsNameStartsWithItsFolder() {
         val file = myFixture.addFileToProject("apps/a/test/a_test.exs", "").virtualFile
         val app = file.parent.parent
