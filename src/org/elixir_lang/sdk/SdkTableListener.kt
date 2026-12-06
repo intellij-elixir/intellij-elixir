@@ -1,9 +1,11 @@
 package org.elixir_lang.sdk
 
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.SdkRenames
+import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang_dependent.ErlangDeletionAsk
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
@@ -31,6 +33,9 @@ internal class SdkTableListener : ProjectJdkTable.Listener {
     override fun jdkNameChanged(jdk: Sdk, previousName: String) {
         if (jdk.sdkType is ElixirSdkType && jdk.name != previousName) {
             SdkRenames.getInstance().record(previousName, jdk.name)
+            for (project in ProjectManager.getInstance().openProjects) {
+                SdkRenamesRepair.followRename(project, previousName, jdk)
+            }
         }
     }
 
