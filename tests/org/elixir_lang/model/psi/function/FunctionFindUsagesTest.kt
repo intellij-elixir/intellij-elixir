@@ -193,7 +193,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         defaults()
         myFixture.editor.caretModel.moveToOffset(myFixture.file.text.indexOf("M.f(q, 1)") + "M.".length)
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the capture: $lines", "def b, do: &M.f/1" in lines)
         assertTrue("the key: $lines", "import M, only: [f: 1]" in lines)
@@ -204,7 +204,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         defaults()
         myFixture.editor.caretModel.moveToOffset(myFixture.file.text.indexOf("M.f(q)") + "M.".length)
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the capture: $lines", "def c, do: &M.f/2" in lines)
         assertTrue("the key: $lines", "import M, only: [f: 2]" in lines)
@@ -222,7 +222,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
                 "  def b, do: &M.f/3\n  def c, do: &M.f/1\nend\n"
         )
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the f/1 capture: $lines", "def c, do: &M.f/1" in lines)
         assertFalse("the f/3 key: $lines", "import M, only: [f: 3]" in lines)
@@ -248,7 +248,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         myFixture.addFileToProject(path, "defmodule $module do\n  $remoteUse\nend\n")
         myFixture.configureByText("p.ex", "defmodule P do\n  defp pr<caret>iv(a, b), do: {a, b}\n  def run, do: priv(1, 2)\nend\n")
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the local call: $lines", "def run, do: priv(1, 2)" in lines)
         assertFalse("the remote use: $lines", remoteUse in lines)
@@ -263,7 +263,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         myFixture.addFileToProject("w.ex", "defmodule W do\n  defdelegate pub(a, b), to: P\nend\n")
         myFixture.configureByText("p.ex", "defmodule P do\n  def pu<caret>b(a, b), do: {a, b}\nend\n")
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the delegation: $lines", "defdelegate pub(a, b), to: P" in lines)
     }
@@ -272,7 +272,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
     fun testReadOfAVariableNamedAsTheFunctionIsNotFound() {
         myFixture.configureByText("m.ex", SHADOWED)
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the call: $lines", "def other, do: x()" in lines)
         assertFalse("the parameter read: $lines", "def name(x), do: x" in lines)
@@ -293,7 +293,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
     fun testCallAfterACallOnTheRightOfAMatchIsFound() {
         myFixture.configureByText("m.ex", READ_ON_THE_RIGHT)
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the call on the right: $lines", "x = f" in lines)
         assertTrue("the call after it: $lines", "f" in lines)
@@ -342,7 +342,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         )
         myFixture.configureByText("kernel.ex", "defmodule Kernel do\n  def <caret>inspect(term, opts), do: {term, opts}\nend\n")
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the qualified call: $lines", "def qualified(x), do: Kernel.inspect(x, [])" in lines)
         assertFalse("the module's own call: $lines", "def run(x), do: inspect(x, [])" in lines)
@@ -354,7 +354,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         myFixture.addFileToProject("use.ex", "defmodule Use do\n  def run(x), do: M.f(x)\nend\n")
         myFixture.configureByText("m.ex", "defmodule M do\n  defdelegate f(a, b \\\\ nil), to: T\n\n  def go(x), do: <caret>f(x, 1)\nend\n")
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the call at f/1: $lines", "def run(x), do: M.f(x)" in lines)
     }
@@ -369,7 +369,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
                 "  EEx.function_from_string(:def, :hello, \"<%= a %><%= b %>\", [:a, :b])\nend\n"
         )
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the call at its arity: $lines", "def run, do: T.hello(1)" in lines)
         assertFalse("the call at the other's arity: $lines", "def other, do: T.hello(1, 2)" in lines)
@@ -384,7 +384,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
                 "  def run, do: hello(1)\nend\n"
         )
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the local call: $lines", "def run, do: hello(1)" in lines)
     }
@@ -399,7 +399,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
                 "  def run, do: hel<caret>lo(1)\nend\n"
         )
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the local call: $lines", "def run, do: hello(1)" in lines)
         assertTrue("the qualified call: $lines", "def run, do: T.hello(1)" in lines)
@@ -416,7 +416,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
                 "  def run(b), do: helper(b)\nend\n"
         )
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("A's call: $lines", "def run(t), do: helper(t)" in lines)
         assertFalse("B's call: $lines", "def run(b), do: helper(b)" in lines)
@@ -433,7 +433,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
                 "  def run(b), do: helper(b)\nend\n"
         )
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("B's call: $lines", "def run(b), do: helper(b)" in lines)
         assertFalse("A's call: $lines", "def run(t), do: helper(t)" in lines)
@@ -449,7 +449,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
                 "  def ren<caret>der(x), do: x\n  def one, do: render(1)\n  def two, do: render(1, 2)\nend\n"
         )
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the call at its arity: $lines", "def one, do: render(1)" in lines)
         assertFalse("the call at another arity: $lines", "def two, do: render(1, 2)" in lines)
@@ -502,7 +502,7 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
                 "  def run, do: log_template(a: 1)\nend\n"
         )
 
-        val lines = usageLinesAtCaret().map { it.substringAfter(": ") }
+        val lines = usageTextsAtCaret()
 
         assertTrue("the local call: $lines", "def run, do: log_template(a: 1)" in lines)
     }
@@ -532,6 +532,9 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
                 "    {kind, name, source, args, options}\n  end\nend\n"
         )
     }
+
+    /** The text of each line [usageLinesAtCaret] lists, without its file and offset. */
+    private fun usageTextsAtCaret(): List<String> = usageLinesAtCaret().map { it.substringAfter(": ") }
 
     @Suppress("UnstableApiUsage")
     private fun usageLinesAtCaret(): List<String> =
