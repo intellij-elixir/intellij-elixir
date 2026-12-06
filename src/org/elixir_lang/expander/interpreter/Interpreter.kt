@@ -1048,7 +1048,7 @@ internal class Evaluation(
         } else {
             // The `try`s around the call alone. One that ended in the made run, its file's import's among them, is around
             // nothing now; one still around the made run's code is around the import that runs this code too.
-            Carry(made, run.around(), run).pastRaiseOfMade()
+            Carry(made, run.around(), run)
         }
 
     /** [value], where Elixir may raise instead, which is taken not to happen ([assume]). */
@@ -1101,13 +1101,11 @@ internal class Evaluation(
             val outer = run.reachedAs
             run.reachedAs = ReachedAs(use, wentOnPastDecline)
 
-            val reached = try {
+            return try {
                 unit(frame.vars)
             } finally {
                 run.reachedAs = outer
             }
-
-            return reached.value
         }
 
         return when (node) {
@@ -2761,31 +2759,13 @@ internal class Evaluation(
             add(args.filterNot { arg -> written.any { arg == atom(it.module) } }, run.compiling.keys)
         }
 
-    /**
-     * A `try` of [options]; in [tail] position, so are its arms' values, where it has no `after`. Where its body may have
-     * raised over a value that isn't known ([Run.raisedOverUnknown]), the code after that raise may not have run: the
-     * read joins with what it was before the body and where it may have raised ([ConfigRead.raisedAt]), and the rescues
-     * are arms that may be taken, beside `else`'s value, which `else` takes from the body ([joined]). What the rescues
-     * and `else` may raise is for the enclosing `try`, as is the body's raise, where no clause catches whatever is
-     * raised, as the `after` leaves the read ([afterPassed]).
-     */
+    /** A `try` of [options]; in [tail] position, so are its arms' values, where it has no `after`. */
     private fun evalTry(options: ElixirAst, frame: Frame, tail: Boolean): OtpErlangObject {
         // How the `try` left, where it raised or declined.
         var escaped: RuntimeException? = null
-        var passes = false
         val after = optionOrNull(options, "after")
         val armsTail = tail && after == null
-        val outerRaised = run.raisedOverUnknown
-        val outerPast = run.pastRaise
-        val read = run.config
-        val enclosingAt = read?.raisedAt
-        // Where the enclosing `try` may catch a raise, one that may come in this `try` reaches it once the `after` has run.
-        val passingRead = read?.takeIf { after != null && enclosingAt != null }
-        val passing = passingRead?.let { ArrayList<ConfigRead.Snapshot>() }
-        val start = passingRead?.snapshot()
-        val raisedAt = ArrayList<ConfigRead.Snapshot>()
 
-        passingRead?.raisedAt = passing
         try {
             val rescueClauses = optionOrNull(options, "rescue")?.let(::arrows).orEmpty()
             val catchClauses = optionOrNull(options, "catch")?.let(::arrows).orEmpty()
@@ -2794,34 +2774,9 @@ internal class Evaluation(
             // Where the body declines, it may have raised, thrown or exited, or not.
             val branches = rescues + elses.orEmpty()
             val catches = rescues.isNotEmpty()
-            val before = if (catches) start ?: read?.snapshot() else null
-
-            /** What `else` gives for the body's [value], in [inTail] position or not: [value] where there is no `else`. */
-            fun elsed(value: OtpErlangObject, inTail: Boolean): OtpErlangObject =
-                elses?.let { clauses(it, listOf(value), frame, tail = inTail) ?: error(tuple(atom("try_clause"), value)) } ?: value
-
-            /** The body and scope of the clause that takes [thrown], raised in the body, or `null` where none does. */
-            fun takingFromBody(thrown: Thrown): Pair<ElixirAst, Frame>? {
-                val raisedBefore = run.raisedOverUnknown
-
-                run.raisedOverUnknown = outerRaised || !catches && raisedBefore
-                // Which raise a rescue sees depends on whether the one over a value not known came first.
-                if (catches && raisedBefore) decline("a raise in a `try` body past one that may have come first")
-
-                return taking(thrown, rescueClauses, catchClauses, frame)
-            }
-
-            if (outerRaised) run.pastRaise = true
-
             val value = try {
                 selecting(branches, heads(branches), emptyList(), frame) {
-                    val outerAt = read?.raisedAt
-
-                    if (catches) {
-                        run.catching++
-                        read?.raisedAt = raisedAt
-                    }
-                    run.raisedOverUnknown = false
+                    if (catches) run.catching++
 
                     try {
                         // The `try` reads its body's value, and a `rescue` or `catch` clause's, whatever reads its own.
@@ -2834,21 +2789,18 @@ internal class Evaluation(
                             raising.declined?.let { absorb(it, holds = false) }
                         }
                     } finally {
-                        if (catches) {
-                            run.catching--
-                            read?.raisedAt = outerAt
-                        }
+                        if (catches) run.catching--
                     }
                 }
             } catch (thrown: Thrown) {
-                val (body, scope) = takingFromBody(thrown) ?: throw thrown
+                val (body, scope) = taking(thrown, rescueClauses, catchClauses, frame) ?: throw thrown
 
                 return using(ValueUse.READ) { eval(body, scope, armsTail) }
             } catch (raising: Passing) {
                 if (!catches) throw raising
 
                 val (body, scope) = try {
-                    takingFromBody(thrownOf(raising.raise) ?: throw raising)
+                    taking(thrownOf(raising.raise) ?: throw raising, rescueClauses, catchClauses, frame)
                 } catch (declined: Declined) {
                     raising.caught()
                     throw declined
@@ -2867,55 +2819,11 @@ internal class Evaluation(
                 }
                 return value
             } catch (body: Declined) {
-                run.raisedOverUnknown = outerRaised
                 body.endedBy?.let { raise -> rescuedAfter(raise, body, rescueClauses, catchClauses, frame) }
                 throw body
             }
 
-            if (run.raisedOverUnknown) {
-                if (catches) {
-                    run.raisedOverUnknown = false
-                    run.pastRaise = true
-                }
-
-                // `else` takes the body's value, never a rescue's.
-                val ended = try {
-                    elsed(value, false)
-                } catch (_: Thrown) {
-                    // This raise passes the `try`'s rescues, which give the value where the body raised instead.
-                    decline("a raise in `else`, where the body may have raised")
-                }
-
-                // The raise may have come before any of the body's writes, or between them.
-                if (before != null && read != null) {
-                    read.join(before, buildList {
-                        add(before)
-                        addAll(raisedAt)
-                        add(read.snapshot())
-                    })
-                }
-
-                val joinedValue = using(ValueUse.READ) {
-                    joined(
-                        rescues.mapNotNull { arrow ->
-                            val (head, arm) = arrowParts(arrow)
-                            val (patterns, guards) = clauseHead(head)
-                            // What was raised, and the arguments its stacktrace may hold, may be of a module being compiled.
-                            mayMatch(patterns, guards, ModuleUnknown, frame.copy(ModuleUnknown))?.let { armOf(arm, it) }
-                        },
-                        skipped = ended,
-                    )
-                }
-
-                if (outerRaised) run.raisedOverUnknown = true
-                // A raise no clause here may catch passes on; with no clause, it was marked where it may come.
-                passes = catches && !catchesEverything(catchClauses, frame)
-
-                return joinedValue
-            }
-            run.raisedOverUnknown = outerRaised
-
-            return elsed(value, armsTail)
+            return elses?.let { clauses(it, listOf(value), frame, tail = armsTail) ?: error(tuple(atom("try_clause"), value)) } ?: value
         } catch (body: Declined) {
             run.declinedCodeRan()
             escaped = body
@@ -2927,12 +2835,6 @@ internal class Evaluation(
             escaped = raise
             throw raise
         } finally {
-            run.pastRaise = outerPast
-            passingRead?.raisedAt = enclosingAt
-            // Where each raise that passes may have come: in the body, where a clause may not catch it, or past it.
-            val passed = if (passes) raisedAt + passing.orEmpty() else passing.orEmpty()
-            var reached = passed
-
             if (after != null) {
                 val ending = escaped
 
@@ -2951,41 +2853,10 @@ internal class Evaluation(
                             ending.declined = ending.declined?.apply { absorb(declined, holds = false) } ?: declined
                             throw ending
                         }
-                        else -> {
-                            if (start != null && passed.isNotEmpty()) reached = listOf(afterPassed(after, start, passed, frame))
-                            eval(after, frame.copy())
-                        }
+                        else -> eval(after, frame.copy())
                     }
                 }
             }
-            enclosingAt?.addAll(reached)
-            if (passes || passed.isNotEmpty()) assume()
-        }
-    }
-
-    /**
-     * The read as [after] leaves it where a raise that may have come at any of [passed], in a `try` that began at
-     * [start], passes it: [after] runs from the read joined over them, which then goes back to what it was
-     * ([ConfigRead.aside]), as code past a raise ([Run.pastRaise]). The run is an arm ([Run.takeArm]), as an `after`
-     * reached in another's runs once for each run of that one.
-     */
-    private fun afterPassed(after: ElixirAst, start: ConfigRead.Snapshot, passed: List<ConfigRead.Snapshot>, frame: Frame): ConfigRead.Snapshot {
-        run.takeArm()
-
-        val read = run.config!!
-        val past = run.pastRaise
-
-        return read.aside(start, passed) {
-            run.pastRaise = true
-            try {
-                eval(after, frame.copy())
-            } catch (_: Thrown) {
-                // The `after`'s own raise passes instead, from where it came.
-            } finally {
-                run.pastRaise = past
-            }
-
-            read.snapshot()
         }
     }
 
@@ -3650,17 +3521,6 @@ internal class Evaluation(
 
         return evalFrom(0, frame.copy(), tail)
     }
-
-    /**
-     * Whether one of a `try`'s [catchClauses] catches whatever is raised: two variables, `_` or two apart in [frame], with
-     * no guard. A `rescue` catches only errors, a `catch` of one pattern only throws, and one variable twice only what
-     * is raised as its kind.
-     */
-    private fun catchesEverything(catchClauses: List<ElixirAst>, frame: Frame): Boolean =
-        catchClauses.any { clause ->
-            clauseVariables(clause)?.takeIf { it.size == 2 }?.filterNot(::isUnderscore)?.map(frame::binding)
-                ?.let { bindings -> null !in bindings && bindings.distinct().size == bindings.size } == true
-        }
 
     /** [arrow]'s patterns where its head is only variables, with no guard, else `null`. */
     private fun clauseVariables(arrow: ElixirAst): List<ElixirAst>? {
@@ -4344,18 +4204,10 @@ private open class TailCall(val evaluate: () -> OtpErlangObject, val gives: (Dec
 
 /**
  * How a call of a closure another run [made] runs that run's code, from code of the run [into]: inside what the call is
- * inside ([around]), and with a raise it may make under the `try`s there that code's ([Run.raisedOverUnknown]). It is
- * taken where the call is made, so a call made in a tail runs as carried once the code it was made in has ended.
+ * inside ([around]). It is taken where the call is made, so a call made in a tail runs as carried once the code it was
+ * made in has ended.
  */
-private data class Carry(val made: Run, val around: Around, val into: Run) {
-    /**
-     * This carry, as code that may not run where the made run's code is past a raise of its own ([Run.raisedOverUnknown]),
-     * which [carried] sets aside while the call's body runs: where the call is made, and where the body has returned the
-     * call in its tail.
-     */
-    fun pastRaiseOfMade(): Carry =
-        if (made.raisedOverUnknown && !around.mayNotRun) copy(around = around.copy(mayNotRun = true)) else this
-}
+private data class Carry(val made: Run, val around: Around, val into: Run)
 
 /**
  * [call] of a closure, as its [carry] says. A call in the body's tail is the made run's code too, so where the loop
@@ -4365,24 +4217,17 @@ private inline fun carried(carry: Carry?, call: () -> OtpErlangObject): OtpErlan
     if (carry == null) return call()
 
     val made = carry.made
-    val raised = made.raisedOverUnknown
-
     val leave = made.enter(carry.around)
-    made.raisedOverUnknown = false
+
     try {
         return when (val value = call()) {
-            // The tail call of the closure this body called in its tail, whose body has ended: a raise there is the
-            // code's this call returns to.
+            // The tail call of the closure this body called in its tail, whose body has ended.
             is CarriedCall -> CarriedCall(value.carry.copy(into = carry.into), value.call)
-            is TailCall -> CarriedCall(carry.pastRaiseOfMade(), value)
+            is TailCall -> CarriedCall(carry, value)
             else -> value
         }
     } finally {
-        val raisedThere = made.raisedOverUnknown
-
         leave()
-        made.raisedOverUnknown = raised
-        if (raisedThere) carry.into.raisedOverUnknown = true
         if (made.unfollowedRan) carry.into.unfollowedRanBefore()
     }
 }

@@ -81,12 +81,6 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
      */
     var around = Around()
 
-    /**
-     * The read as it was where the body of the `try` being evaluated, in whichever of the read's files, may have raised,
-     * oldest first; `null` outside one.
-     */
-    var raisedAt: MutableList<Snapshot>? = null
-
     /** The value of the last file evaluated's last expression: the top file's, as it finishes last. */
     var result: OtpErlangObject = Unknown
 
@@ -120,12 +114,7 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
     class Snapshot(val config: OtpErlangObject, val imports: List<String>, val shape: Shape)
 
     /** The read now ([Snapshot]), for code that may not run to start from and to be joined. */
-    fun snapshot() = at(imports.toList())
-
-    /** Whether the read is as [snapshot] holds it ([sameRead]). */
-    fun isAt(snapshot: Snapshot?) = sameRead(snapshot, at(imports))
-
-    private fun at(imports: List<String>) = Snapshot(config, imports, shape)
+    fun snapshot() = Snapshot(config, imports.toList(), shape)
 
     /** Puts the read back to [snapshot], as code that may not run starts from what the read held before it. */
     fun restore(snapshot: Snapshot) {
@@ -133,25 +122,6 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
         shape = snapshot.shape
         imports.clear()
         imports += snapshot.imports
-    }
-
-    /**
-     * What [block] gives from the read joined over [before] and [returned] ([join]), as code that may not run, the read
-     * then put back whole, the files it may have read included.
-     */
-    fun <T> aside(before: Snapshot, returned: List<Snapshot>, block: () -> T): T {
-        val read = snapshot()
-        val maybeRead = maybeImports.toSet()
-
-        join(before, returned)
-
-        try {
-            return block()
-        } finally {
-            restore(read)
-            maybeImports.clear()
-            maybeImports += maybeRead
-        }
     }
 
     /**
@@ -233,10 +203,6 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
 
         return Snapshot(joined, read + before.imports, Shape(shapeless, appsShapeless, mayBeEmpty))
     }
-
-    /** Puts in place the read once code that may not have run, from [before], ended in one of [returned] ([joined]). */
-    fun join(before: Snapshot, returned: List<Snapshot>) =
-        restore(joined(before, returned, emptyList()))
 
     /**
      * The read's outcome, as `Config.__eval__!/3` takes it: where no `config` call wrote any, a list [result] validated. A

@@ -1440,7 +1440,7 @@ private fun reaching(
     val inner = pending.inner
     val statement = pending.isStatement
     val reached: MutableSet<Pending> = Collections.newSetFromMap(IdentityHashMap())
-    val callbacks = IdentityHashMap<Pending, (HashMap<Binding, OtpErlangObject>) -> UnitRun>()
+    val callbacks = IdentityHashMap<Pending, (HashMap<Binding, OtpErlangObject>) -> OtpErlangObject>()
     val outerEntered = run.entered
     // The `fn`s running when this run starts were entered for it; each it enters was entered for the runs around it.
     val entered: MutableSet<ElixirAst> = Collections.newSetFromMap<ElixirAst>(IdentityHashMap()).apply { addAll(run.running) }
@@ -1491,7 +1491,7 @@ private fun reaching(
                 if (stepped.declined && takesItsValue) {
                     throw Declined("code the walk ran").from(stepped.origin).apply { holds += stepped.value }
                 }
-                UnitRun(stepped.value, stepped.declined)
+                stepped.value
             } finally {
                 run.reached[site] = callbacks.getValue(unit)
             }
@@ -1613,7 +1613,7 @@ private val Pending.runsOnlyWhereReached: Boolean
 internal class Deferred(
     val values: BodyValues,
     val unit: Pending,
-    val callback: (HashMap<Binding, OtpErlangObject>) -> UnitRun,
+    val callback: (HashMap<Binding, OtpErlangObject>) -> OtpErlangObject,
 )
 
 /** The `fn`s whose closures [values] hold, by their nodes. */

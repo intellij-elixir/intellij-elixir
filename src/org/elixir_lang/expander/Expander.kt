@@ -302,9 +302,6 @@ internal inline fun <T> Run.assuming(block: () -> T): Pair<T, Boolean> {
     return result to (assumptions > from)
 }
 
-/** What a unit the evaluator reached gives the code around it: its code's [value], and whether that code [declined]. */
-internal class UnitRun(val value: OtpErlangObject, val declined: Boolean)
-
 /**
  * What of a [Run] the code run later reads, which the code running may change: its config [read] ([ConfigRead.snapshot])
  * and the apps whose env it wrote ([written], [Run.wroteEnvOf]).
@@ -320,7 +317,7 @@ internal class RunState(val read: ConfigRead.Snapshot?, val written: WrittenApps
  * [unordered] units stepped unordered around it ([Run.unordered]), and whether code the expander doesn't follow may have
  * run before it ([unfollowed], [Run.mayHaveRunUnfollowed]).
  */
-internal data class Around(
+internal class Around(
     val catching: Int = 0,
     val mayNotRun: Boolean = false,
     val unordered: Int = 0,
@@ -476,17 +473,14 @@ internal class Run(
     /** How many arms that may not be taken are running ([mayNotRun]), the import of its file's ([ConfigRead.around]) among them. */
     var speculating = 0
 
-    /** Whether the body of the `try` being evaluated may have raised over a value that isn't known. */
-    var raisedOverUnknown = false
-
-    /** Whether an enclosing `try` body, or `else`, may have raised before the code now running. */
+    /** Whether an enclosing `try` body may have raised before the code now running. */
     var pastRaise = false
 
     /**
      * Whether the code running may not run in Elixir: an arm taken over a value that isn't known, or code past a raise a
      * `try` may catch. Only the config such code writes is joined.
      */
-    val mayNotRun get() = speculating > 0 || raisedOverUnknown || pastRaise
+    val mayNotRun get() = speculating > 0 || pastRaise
 
     /** How many units stepped unordered the code running is in. */
     var unordered = 0
@@ -1132,7 +1126,7 @@ internal class Run(
      * Each unit of a statement being run, by its node, to what runs it where the evaluator reaches the node, from the
      * bindings the evaluator has there.
      */
-    val reached = IdentityHashMap<ElixirAst, (HashMap<Binding, OtpErlangObject>) -> UnitRun>()
+    val reached = IdentityHashMap<ElixirAst, (HashMap<Binding, OtpErlangObject>) -> OtpErlangObject>()
 
     /**
      * Each unit of an `fn` a match bound and kept, by its node, which runs where a later statement calls the `fn`: in
