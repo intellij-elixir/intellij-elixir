@@ -176,8 +176,7 @@ internal object SdkFixtures {
     }
 
     /**
-     * As the registrar's `updateJdk` renames one: a clone of the table's SDK [name], renamed [newName]. Returns the
-     * table's SDK [newName].
+     * A clone of the table's SDK [name], renamed [newName]. Returns the table's SDK [newName].
      */
     fun renameInTable(name: String, newName: String): Sdk {
         val sdk = ProjectJdkTable.getInstance().findJdk(name)!!

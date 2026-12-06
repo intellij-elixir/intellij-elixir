@@ -85,7 +85,7 @@ class ErlangRenameTest : PlatformTestCase() {
         assertEquals("Rename twice Erlang second", storedErlangName(elixir))
     }
 
-    /** A rename made in the table outside any dialog's model, as the registrar's `updateJdk` makes one. */
+    /** A rename made in the table outside any dialog's model. */
     fun testARenameInTheTableRepairsItsElixirSdks() {
         val elixir = pairedWithErlang("Rename table")
 

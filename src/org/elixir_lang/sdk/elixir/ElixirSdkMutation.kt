@@ -19,8 +19,6 @@ object ElixirSdkMutation {
      * Applies dependent Erlang SDK selection and optional warning-suppress flag update
      * in a single committed SDK mutation.
      *
-     * @param preserveExistingWhenRequestedNull when true and [erlangSdk] is null, preserves an
-     * existing dependent SDK reference instead of clearing it.
      * @return whether the stored Erlang home changed, so [ElixirSdkPathConfigurator.followErlangHome] is owed.
      */
     @RequiresWriteLock
@@ -28,17 +26,14 @@ object ElixirSdkMutation {
         elixirSdk: Sdk,
         erlangSdk: Sdk?,
         suppressOtpMismatchWarning: Boolean? = null,
-        preserveExistingWhenRequestedNull: Boolean = false,
     ): Boolean {
         ThreadingAssertions.assertWriteAccess()
         var rehomed = false
         mutateAdditionalData(elixirSdk) { data ->
-            if (!preserveExistingWhenRequestedNull || erlangSdk != null || data.getErlangSdkName() == null) {
-                val storedHome = data.getErlangSdkHomePath()
-                data.setErlangSdk(erlangSdk)
-                val home = data.getErlangSdkHomePath()
-                rehomed = storedHome != home && !wslCompat.pathsEqualWslAware(storedHome, home)
-            }
+            val storedHome = data.getErlangSdkHomePath()
+            data.setErlangSdk(erlangSdk)
+            val home = data.getErlangSdkHomePath()
+            rehomed = storedHome != home && !wslCompat.pathsEqualWslAware(storedHome, home)
             if (suppressOtpMismatchWarning != null) {
                 data.setSuppressOtpMismatchWarning(suppressOtpMismatchWarning)
             }
