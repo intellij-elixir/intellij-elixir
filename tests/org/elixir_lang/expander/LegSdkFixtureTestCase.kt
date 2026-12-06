@@ -125,8 +125,11 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
 
     /** [file]'s expansion, held, so an ask in it reads it and runs nothing of its own. */
     protected fun held(file: PsiFile) {
-        expansion(ProjectModules.getInstance(project), file, (SdkInputs.getInstance(project).inputsFor(file) as SdkInputs.Answer.Ready).inputs)
+        expansion(ProjectModules.getInstance(project), file, inputs(file))
     }
+
+    /** [file]'s inputs, which its SDK must give. */
+    internal fun inputs(file: PsiFile): ProjectModules.Inputs = (SdkInputs.getInstance(project).inputsFor(file) as SdkInputs.Answer.Ready).inputs
 
     /**
      * `Elixir.Placed.beam`, in a library compiled for this test so that nothing has built its mirror, whose `__using__`
