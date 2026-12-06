@@ -135,12 +135,22 @@ private fun paths(sigil: Sigil, original: PsiFile): List<String>? {
     val file = at.containingFile as? ElixirFile ?: return null
     // The file the fragment is injected into, which is on disk, not the fragment's window onto it.
     val asker = injection.getTopLevelFile(original)
-    val inputs = (SdkInputs.getInstance(project).inputsFor(file) as? SdkInputs.Answer.Ready)?.inputs ?: return null
-    val indexed = ProjectModules.getInstance(project).indexed(file, inputs)
-    val module = indexed.envs.at(at.textRange).module ?: return null
-    val compiled = indexed.expansion.resultAt(module, at.textRange) ?: return null
-    val router = routerOf(compiled) ?: return null
-    val located = ExpanderWarmUp.getInstance(project).locateHeld(asker, router, inputs)
+    val warmUp = ExpanderWarmUp.getInstance(project)
+    val located = when (val answer = SdkInputs.getInstance(project).inputsFor(file)) {
+        is SdkInputs.Answer.Ready -> {
+            val indexed = ProjectModules.getInstance(project).indexed(file, answer.inputs)
+            val module = indexed.envs.at(at.textRange).module ?: return null
+            val router = indexed.expansion.resultAt(module, at.textRange)?.let(::routerOf) ?: return null
+
+            warmUp.locateHeld(asker, router, answer.inputs)
+        }
+        SdkInputs.Answer.Template -> {
+            val owner = warmUp.ownerHeld(asker) as? ProjectModules.TemplateOwner.Module ?: return null
+
+            warmUp.locateHeld(asker, owner.router ?: return null, owner.inputs)
+        }
+        else -> return null
+    }
 
     return (located as? ProjectModules.Located.Source)?.result?.let(::routePaths)
 }

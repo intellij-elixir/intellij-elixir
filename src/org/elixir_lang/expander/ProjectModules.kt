@@ -363,6 +363,14 @@ internal class ProjectModules(private val project: Project) {
     @RequiresReadLock
     fun ownerHeld(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?): TemplateOwner? = owner(template, inputsOf, ::current)
 
+    /**
+     * [ownerHeld], keeping the expansion of each file whose run read [template], so that [ownerHeld] finds it while it is
+     * current.
+     */
+    @RequiresReadLock
+    fun warmOwner(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?): TemplateOwner? =
+        owner(template, inputsOf) { file, inputs -> kept(file, inputs).takeIf { it.transient.isNone } }
+
     private fun owner(template: PsiFile, inputsOf: (ElixirFile) -> Inputs?, hold: (ElixirFile, Inputs) -> Held?): TemplateOwner? {
         val read = fileOf(template) ?: return TemplateOwner.None
         val owners = ArrayList<TemplateOwner.Module>()
