@@ -593,7 +593,7 @@ internal class Run(
         object : RunFiles by reachedFiles {
             override fun entry(path: String): FileEntry? = null
             override fun imported(path: String, read: ConfigRead): FileExpansion? = null
-            override fun read(path: String): ByteArray? = null
+            override fun read(path: String, reader: String?): ByteArray? = null
             override fun listing(path: String): DirectoryListing? = null
             override fun followed(path: String): FollowedFile? = null
         }
@@ -1093,6 +1093,9 @@ internal class Run(
 
     /** Each module whose body or definitions are being expanded, by name. */
     val compiling = HashMap<String, Compiling>()
+
+    /** The innermost module whose body is running, `null` where none is: [compiling] keeps no order. */
+    var body: String? = null
 
     /**
      * The modules of the module being compiled, or of the file's top level, in the order Elixir compiles them, where

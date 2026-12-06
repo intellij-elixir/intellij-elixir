@@ -3753,7 +3753,7 @@ internal class Natives(private val evaluation: Evaluation) {
      */
     private fun readFile(name: OtpErlangObject): OtpErlangObject {
         val path = fileToRead(name, fileName(name) ?: return fileError("badarg")) { return fileError(it) }
-        val bytes = evaluation.run.files.read(path) ?: decline("file:read_file of %s isn't known", name)
+        val bytes = evaluation.run.files.read(path, evaluation.run.body) ?: decline("file:read_file of %s isn't known", name)
 
         return tuple(atom("ok"), OtpErlangBinary(bytes))
     }
