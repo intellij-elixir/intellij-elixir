@@ -1,8 +1,10 @@
 package org.elixir_lang.expander
 
 import com.intellij.openapi.util.TextRange
+import com.intellij.psi.PsiElement
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Import.Term
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /**
  * What each remote call's or remote capture's receiver a file's expansion reached expanded to, and the env it left,
@@ -27,5 +29,7 @@ internal class ReceiverIndex {
         byOrigin[qualifier.meta.origin] = if (value is Term.Atom) Receiver.Module(value.name, env) else Receiver.Unknown
     }
 
-    fun at(range: TextRange): Receiver = byOrigin[range] ?: Receiver.Unreached
+    /** What [qualifier] expanded to. The expansion records a qualifier inside any parentheses. */
+    fun at(qualifier: PsiElement): Receiver =
+        byOrigin[qualifier.stripAccessExpressionAndParentheses().textRange] ?: Receiver.Unreached
 }

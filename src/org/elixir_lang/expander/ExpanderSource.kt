@@ -573,7 +573,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun requires(at: At, qualifier: PsiElement, use: Use.OfCall): Boolean =
         at.uncertain != null ||
             QuoteMacro.encloses(use.entrance) ||
-            (at.indexed.receivers.at(qualifier.stripAccessExpressionAndParentheses().textRange) as? ReceiverIndex.Receiver.Module)
+            (at.indexed.receivers.at(qualifier) as? ReceiverIndex.Receiver.Module)
                 ?.let { requiresIn(it.name, use, it.env) } ?: true
 
     /** Whether [use] may call [module]'s macros in [env], by the rule the expansion applies to its kind. */

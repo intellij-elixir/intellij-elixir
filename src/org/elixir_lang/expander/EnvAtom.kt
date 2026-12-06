@@ -71,7 +71,7 @@ internal object EnvAtom {
     ): String? {
         val qualifier = written.stripAccessExpressionAndParentheses()
 
-        return when (val receiver = indexed?.receivers?.at(qualifier.textRange) ?: ReceiverIndex.Receiver.Unreached) {
+        return when (val receiver = indexed?.receivers?.at(qualifier) ?: ReceiverIndex.Receiver.Unreached) {
             is ReceiverIndex.Receiver.Module -> receiver.name
             ReceiverIndex.Receiver.Unknown -> null
             ReceiverIndex.Receiver.Unreached -> env?.let { inEnv(qualifier, it, indexed?.envs, lowering, inputs, holder, asker) }
