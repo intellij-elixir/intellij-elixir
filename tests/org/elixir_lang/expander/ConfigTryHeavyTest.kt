@@ -1,20 +1,22 @@
 package org.elixir_lang.expander
 
-/**
- * A `try` whose body may raise on an unknown: its rescues join with the body, `else` takes the body's value, and what
- * follows a possible raise in the body may not run, as an arm may not. Where which raise a rescue sees depends on which
- * came first, or something past the raise writes what no join undoes, the read declines.
- */
+import org.elixir_lang.language_level.ElixirLanguageFeature.DEFSTRUCT_ESCAPES_STRUCT
+import org.elixir_lang.language_level.ElixirLanguageFeature.RAISE_ERROR_INFO
+
+/** A `try` whose body may raise on an unknown: the body is taken to succeed, as outside a `try`. */
 class ConfigTryHeavyTest : ConfigHeavyTestCase() {
-    fun testARescueOfAFetchThatMayRaise() = assertRescued("System.fetch_env!(\"X\")", rescued = "0")
+    fun testARescueOfAFetchThatMayRaise() = assertRescued("System.fetch_env!(\"X\")")
 
     fun testAnElseAfterARescue() = assertElseAfterARescue("System.fetch_env!(\"X\")")
 
     fun testAConfigPastARaise() = assertConfigPastARaise("System.fetch_env!(\"X\")")
 
     fun testAnElseWithNoClauseThatMatches() =
-        assertConfiguredBeside(
-            "(try do System.fetch_env!(\"X\") rescue TryClauseError -> 1; _ -> 0 else :never -> 2 end)",
+        assertEquals(
+            "k=2 k1=1",
+            keyBeside(
+                "(try do System.fetch_env!(\"X\") rescue TryClauseError -> 1; _ -> 0 else :never -> 2 end)",
+            ),
         )
 
     fun testARescueThatMayRaise() = assertRescueThatMayRaise("System.fetch_env!(\"X\")")
@@ -36,36 +38,35 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    fun testABinarySegmentThatMayRaise() = assertRescued("_ = <<System.get_env(\"X\")::binary>>; :ok", rescued = ":err")
+    fun testABinarySegmentThatMayRaise() = assertRescued("_ = <<System.get_env(\"X\")::binary>>; :ok", body = ":ok")
 
-    fun testAStrictAndThatMayRaise() = assertRescued("_ = (System.get_env(\"X\") || false) and true; :ok", rescued = ":err")
+    fun testAStrictAndThatMayRaise() = assertRescued("_ = (System.get_env(\"X\") || false) and true; :ok", body = ":ok")
 
-    fun testAForThatMayRaise() = assertRescued("_ = (for {\"X\", v} <- System.get_env(), do: String.to_integer(v)); :ok", rescued = ":err")
+    fun testAForThatMayRaise() = assertRescued("_ = (for {\"X\", v} <- System.get_env(), do: String.to_integer(v)); :ok", body = ":ok")
 
     /** A generator over a value not known, the env's map or a binary, raises where that isn't enumerable. */
     fun testAForOverAValueNotKnownThatMayRaise() =
         assertRescued(
             "_ = (for x <- (case System.get_env(\"X\") do nil -> System.get_env(); _ -> System.get_env(\"X\") end), do: x); :ok",
-            rescued = ":err",
+            body = ":ok",
         )
 
     /** A match is a test as a `case` is, and may raise as one may. */
-    fun testAMatchThatMayRaise() = assertRescued("{:ok, v} = System.fetch_env(\"X\"); v", rescued = "0")
+    fun testAMatchThatMayRaise() = assertRescued("{:ok, v} = System.fetch_env(\"X\"); v")
 
-    fun testACaseThatMayRaise() = assertRescued("case System.fetch_env(\"X\") do {:ok, v} -> v end", rescued = "0")
+    fun testACaseThatMayRaise() = assertRescued("case System.fetch_env(\"X\") do {:ok, v} -> v end")
 
-    fun testAFetchThatMayRaise() = assertRescued("_ = System.fetch_env!(\"X\"); :ok", rescued = ":err")
+    fun testAFetchThatMayRaise() = assertRescued("_ = System.fetch_env!(\"X\"); :ok", body = ":ok")
 
-    /** Where the body raised, a rescue gives the value; where it didn't, `else` raises past the rescues. */
-    fun testARaiseInAnElseDeclines() =
+    fun testARaiseInAnElse() =
         assertEquals(
-            "declined",
+            "k=1 k1=1",
             keyBeside("(try do (try do System.fetch_env!(\"X\") rescue _ -> 0 else _ -> raise \"e\" end) rescue _ -> 1 end)"),
         )
 
-    fun testAnImportPastARaiseDeclines() = assertImportedTwiceDeclines("System.fetch_env!(\"X\")")
+    fun testAnImportPastARaise() = assertImportedTwice("System.fetch_env!(\"X\")")
 
-    fun testAnImportPastAnArmThatMayRaiseDeclines() = assertImportedTwiceDeclines("if System.get_env(\"X\"), do: raise(\"x\")")
+    fun testAnImportPastAnArmThatMayRaise() = assertImportedTwice("if System.get_env(\"X\"), do: raise(\"x\")")
 
     /** A `try` run past a raise in an outer `try`'s body doesn't take that raise for its own. */
     fun testATryPastARaise() =
@@ -93,7 +94,7 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
 
     fun testAConfigInOneArmBeforeARaise() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=1 k1=1",
             keys(
                 "config :app, k: 1\n\ntry do\n  if System.get_env(\"X\") do\n    config :app, k: 2\n    raise \"x\"\n  end\n" +
                     "rescue\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
@@ -102,19 +103,16 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** A raise between two configs of `k` leaves it as the first set it, though the body ends where it began. */
     fun testAConfigBetweenARaiseAndAConfigBackToTheStart() =
-        assertEquals("k=Configured k1=1", afterBefore("  config :app, k: 1\n  System.fetch_env!(\"X\")"))
+        assertEquals("k=0 k1=1", afterBefore("  config :app, k: 1\n  System.fetch_env!(\"X\")"))
 
-    /** What a `throw`'s argument configured stays configured where the throw is caught. */
     fun testAConfigInAThrowsArgumentThatMayBeCaught() = assertConfigInARaisesArgument("throw((config(:app, k: 2); :done))", "catch")
 
-    /** What a `raise`'s argument configured stays configured where the raise is rescued. */
     fun testAConfigInARaisesArgumentThatMayBeRescued() = assertConfigInARaisesArgument("raise((config(:app, k: 2); \"x\"))", "rescue")
 
     fun testAConfigInAThrowsArgumentInAFileImportedInATryMayBeConfigured() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=1 k1=1",
             keys(
                 "config :app, k: 1\n\ntry do\n  import_config \"o.exs\"\ncatch\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
                 "k",
@@ -123,10 +121,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** A file imported in a `try` that raises between two configs of `k` leaves it as the first set it. */
     fun testAConfigBetweenARaiseAndAConfigBackToTheStartInAFileImportedInATry() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=0 k1=1",
             keys(
                 "config :app, k: 0\n\ntry do\n  import_config \"o.exs\"\nrescue\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
                 "k",
@@ -155,10 +152,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** A rescue of one exception passes another on to the `try` around it. */
     fun testARaiseARescueByTypePassesOn() =
         assertEquals(
-            "j=Configured k1=1",
+            "j=2 k1=1",
             keys(
                 "try do\n  try do\n    System.fetch_env!(\"X\")\n  rescue\n    RuntimeError -> :a\n  end\n\n  config :app, j: 2\n" +
                     "rescue\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
@@ -198,8 +194,8 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
         )
 
     /**
-     * `traverse_env/2` down a path past a value not known may raise in `Access.fetch/2`, and the `try` may rescue it, a
-     * default holding a function included.
+     * `traverse_env/2` down a path past a value not known may raise in `Access.fetch/2`, a default holding a function
+     * included.
      */
     fun testARescueOfACompileEnvPastAValueNotKnown() =
         assertRescued(legCompileEnv(":dep", "[:k, :sub]", "[fn -> 1 end]"))
@@ -211,15 +207,14 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             keyBound("k =\n  try do\n    for <<c <- System.get_env(\"X\", \"\")>>, do: c\n    :done\n  rescue\n    _ -> :err\n  end\n\n"),
         )
 
-    fun testAModuleCreatedPastARaiseDeclines() =
-        assertCreatedDeclines("try do\n  System.fetch_env!(\"X\")\n  $CREATE\nrescue\n  _ -> :ok\nend\n")
+    fun testAModuleCreatedPastARaise() =
+        assertCreated("try do\n  System.fetch_env!(\"X\")\n  $CREATE\nrescue\n  _ -> :ok\nend\n")
 
-    /** `else` runs where the body didn't raise, past the rescues. */
-    fun testAModuleCreatedInAnElsePastARaiseDeclines() =
-        assertCreatedDeclines("try do\n  System.fetch_env!(\"X\")\nrescue\n  _ -> :ok\nelse\n  _ -> $CREATE\nend\n")
+    fun testAModuleCreatedInAnElsePastARaise() =
+        assertCreated("try do\n  System.fetch_env!(\"X\")\nrescue\n  _ -> :ok\nelse\n  _ -> $CREATE\nend\n")
 
-    fun testAModuleCreatedInATryPastARaiseDeclines() =
-        assertCreatedDeclines("try do\n  System.fetch_env!(\"X\")\n  try do\n    $CREATE\n  rescue\n    _ -> :ok\n  end\nrescue\n  _ -> :ok\nend\n")
+    fun testAModuleCreatedInATryPastARaise() =
+        assertCreated("try do\n  System.fetch_env!(\"X\")\n  try do\n    $CREATE\n  rescue\n    _ -> :ok\n  end\nrescue\n  _ -> :ok\nend\n")
 
     /** A written app's env reads as not known, so a write that may not have run changes no answer. */
     fun testAnAppEnvWritePastARaise() =
@@ -233,9 +228,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    fun testAConfigPastARaiseThenARaiseDeclines() =
+    fun testAConfigPastARaiseThenARaise() =
         assertEquals(
-            "declined",
+            "j=2 k1=1",
             keys(
                 "try do\n  System.fetch_env!(\"X\")\n  config :app, j: 2\n  raise \"x\"\nrescue\n  _ -> :ok\nend\nconfig :app, k1: 1\n",
                 "j",
@@ -243,22 +238,22 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    fun testARaisePastARaiseRescuedByTypeDeclines() =
+    fun testARaisePastARaiseRescuedByType() =
         assertEquals(
-            "declined",
+            "k=2 k1=1",
             keyBound("k = try do\n  System.fetch_env!(\"X\")\n  raise \"x\"\nrescue\n  System.EnvError -> 1\n  RuntimeError -> 2\nend\n"),
         )
 
-    fun testARaisePastARaiseInAnInnerTryRescuedByTypeDeclines() =
+    fun testARaisePastARaiseInAnInnerTryRescuedByType() =
         assertEquals(
-            "declined",
+            "k=2 k1=1",
             keyBound(
                 "k = try do\n  try do\n    System.fetch_env!(\"X\")\n    raise \"x\"\n  after\n    :ok\n  end\n" +
                     "rescue\n  System.EnvError -> 1\n  RuntimeError -> 2\nend\n",
             ),
         )
 
-    fun testARescueOfAnIntegerThatMayRaise() = assertRescued("String.to_integer(System.get_env(\"X\"))", rescued = "0")
+    fun testARescueOfAnIntegerThatMayRaise() = assertRescued("String.to_integer(System.get_env(\"X\"))")
 
     fun testAnElseAfterARescueOfAnInteger() = assertElseAfterARescue("String.to_integer(System.get_env(\"X\"))")
 
@@ -297,8 +292,11 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
         assertEquals("j=2 k1=1", configPast("for <<_ <- System.get_env(\"X\", \"a\")>>, into: [], do: :bad"))
 
     fun testAnElseWithNoClauseThatMatchesOfAnInteger() =
-        assertConfiguredBeside(
-            "(try do String.to_integer(System.get_env(\"X\")) rescue ArgumentError -> 0; TryClauseError -> 1 else :never -> 2 end)",
+        assertEquals(
+            "k=2 k1=1",
+            keyBeside(
+                "(try do String.to_integer(System.get_env(\"X\")) rescue ArgumentError -> 0; TryClauseError -> 1 else :never -> 2 end)",
+            ),
         )
 
     fun testARescueThatMayRaiseOfAnInteger() = assertRescueThatMayRaise("String.to_integer(System.get_env(\"X\"))")
@@ -307,7 +305,7 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
 
     fun testAnImportOfAFileThatMayRaiseOfAnInteger() = assertImportOfAFileThatMayRaise("String.to_integer(System.get_env(\"X\"))")
 
-    /** A call repeating one running over a value not known may raise as that one may, and the `try` may rescue it. */
+    /** A call repeating one running over a value not known may raise as that one may. */
     fun testARescueOfACountdownFromAnUnknown() =
         assertEquals(
             "k=Configured k1=1",
@@ -319,46 +317,36 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** `fetch_env!/2` of a value not known may raise, and the `try` may rescue it. */
+    /** `fetch_env!/2` of a value not known may raise. */
     fun testARescueOfAnAppEnvFetch() = assertRescued("Application.fetch_env!(:dep, :k)")
 
-    /**
-     * `compile_env/4` given an env not known may raise in its env match, and the `try` may rescue it, a default holding
-     * a function included.
-     */
+    /** `compile_env/4` given an env not known may raise in its env match, a default holding a function included. */
     fun testARescueOfACompileEnvOfAnEnvNotKnown() {
         val env = "if(System.get_env(\"X\"), do: __ENV__, else: %{})"
 
         assertRescued(legCompileEnv(":dep", ":k", "[fn -> 1 end]", env))
     }
 
-    /**
-     * `compile_env!` of a value not known may raise where nothing sets it, and the `try` may rescue it, an env holding a
-     * function included.
-     */
+    /** `compile_env!` of a value not known may raise where nothing sets it, an env holding a function included. */
     fun testARescueOfABangCompileEnvOfAValueNotKnown() =
         assertRescued(legCompileEnvBang(":dep", ":k", "Map.put(__ENV__, :f, fn -> 1 end)"))
 
     /**
-     * `traverse_env/2` raises on a path's tail that isn't a list where a value not known is set, and the `try` may rescue
-     * it, a default holding a function included.
+     * `traverse_env/2` raises on a path's tail that isn't a list where a value not known is set, a default holding a
+     * function included.
      */
     fun testARescueOfACompileEnvOfAnImproperPathPastAValueNotKnown() =
         assertRescued(legCompileEnv(":dep", "[:k | :bad]", "[fn -> 1 end]"))
 
-    /** `compile_env!` of a value not known may raise where nothing sets it, so a config past it may not run. */
     fun testAConfigPastABangCompileEnvOfAValueNotKnown() =
         assertConfigPastARaise(legCompileEnvBang(":dep", ":k", "Map.put(__ENV__, :f, fn -> 1 end)"))
 
-    /** `traverse_env/2` may raise on a path's tail that isn't a list, so a config past it may not run. */
     fun testAConfigPastACompileEnvOfAnImproperPathPastAValueNotKnown() =
         assertConfigPastARaise(legCompileEnv(":dep", "[:k | :bad]", "[fn -> 1 end]"))
 
-    /** `set_env/4` given options not known may raise in its guards, and the `try` may rescue it. */
-    fun testARescueOfAnAppEnvWriteOfOptionsNotKnown() = assertRescued(":application.set_env(:dep, :k, 1, System.get_env(\"X\") && [])")
+    fun testARescueOfAnAppEnvWriteOfOptionsNotKnown() = assertRescued(":application.set_env(:dep, :k, 1, System.get_env(\"X\") && [])", body = ":ok")
 
-    /** `unset_env/3` given options not known may raise in its guards too. */
-    fun testARescueOfAnAppEnvDeleteOfOptionsNotKnown() = assertRescued(":application.unset_env(:dep, :k, System.get_env(\"X\") && [])")
+    fun testARescueOfAnAppEnvDeleteOfOptionsNotKnown() = assertRescued(":application.unset_env(:dep, :k, System.get_env(\"X\") && [])", body = ":ok")
 
     /** `set_env/4`'s guards reject a binary as its options, though its bytes aren't known, so the `try` rescues it. */
     fun testARescueOfAnAppEnvWriteOfABinaryNotKnownAsOptions() =
@@ -368,14 +356,16 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
     fun testARescueOfAnAppEnvDeleteOfABinaryNotKnownAsOptions() =
         assertEquals("k=:d k1=1", keyBeside("(try do :application.unset_env(:dep, :k, inspect(System.get_env(\"X\"))) rescue _ -> :d end)"))
 
-    /** A rescue of a raise that may come reads that raise's stacktrace. */
-    fun testARescueReadsTheStacktraceOfARaiseThatMayCome() =
+    fun testARescueOfTheStacktraceOfARaiseThatMayComeIsNotTaken() =
         assertEquals("k=Configured k1=1", keyBound("k =\n  try do\n    System.fetch_env!(\"X\")\n  rescue\n    _ -> __STACKTRACE__\n  end\n\n"))
 
-    /** Inside a rescue, a rescue of a raise that may come reads that raise's stacktrace, not the outer one's. */
-    fun testARescueInARescueReadsTheStacktraceOfARaiseThatMayCome() =
+    /**
+     * Inside a rescue, a rescue of a raise that may come isn't taken, so `k` keeps the outer stacktrace, which before
+     * `raise/1` gives its error info is `[]`.
+     */
+    fun testARescueInARescueOfARaiseThatMayComeIsNotTaken() =
         assertEquals(
-            "k=Configured k1=1",
+            onLeg("k=Configured k1=1", arrayOf(Before(RAISE_ERROR_INFO, "k=[] k1=1"))),
             keys(
                 "try do\n  raise \"outer\"\nrescue\n  _ ->\n    config :app, k: __STACKTRACE__\n\n" +
                     "    try do\n      System.fetch_env!(\"X\")\n    rescue\n      _ -> config :app, k: __STACKTRACE__\n    end\nend\n\n" +
@@ -385,22 +375,27 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** What a rescue binds where a raise may come may be an exception of a module the file defines. */
-    fun testARescueOfAnExceptionOfAModuleTheFileDefinesThatMayBeRaisedDeclines() =
-        assertStructDeclines(
-            "defmodule E do\n  defexception [:message]\nend\n\ndefimpl String.Chars, for: E do\n  def to_string(_) do\n$WRITES",
-            "try do\n  if System.get_env(\"X\"), do: raise(E, \"m\")\n  :ok\nrescue\n  e -> config(:app, j: to_string(e))\nend\n\n" +
-                "config :app, k1: 1\n",
-            struct = "",
+    fun testARescueOfAnExceptionOfAModuleTheFileDefinesThatMayBeRaised() =
+        assertEquals(
+            "k=0 k1=1",
+            structKeys(
+                "defmodule E do\n  defexception [:message]\nend\n\ndefimpl String.Chars, for: E do\n  def to_string(_) do\n$WRITES",
+                "try do\n  if System.get_env(\"X\"), do: raise(E, \"m\")\n  :ok\nrescue\n  e -> config(:app, j: to_string(e))\nend\n\n" +
+                    "config :app, k1: 1\n",
+                struct = "",
+            ),
         )
 
-    /** The stacktrace of a raise that may come may hold the arguments of the call that raised. */
-    fun testARescueOfAStacktraceThatMayHoldAStructOfAModuleTheFileDefinesDeclines() =
-        assertStructDeclines(
-            CHARS + "defmodule F do\n  def f(:x), do: :ok\nend\n\n",
-            "try do\n  F.f(max(System.get_env(\"X\"), struct(S)))\nrescue\n" +
-                "  _ -> config(:app, j: to_string(hd(elem(hd(__STACKTRACE__), 2))))\nend\n\n" +
-                "config :app, k1: 1\n",
+    /** Before `__struct__/0` returns the struct escaped, `struct(S)` isn't known, and the read declines. */
+    fun testARescueOfAStacktraceThatMayHoldAStructOfAModuleTheFileDefines() =
+        assertEquals(
+            onLeg("k=0 k1=1", arrayOf(Before(DEFSTRUCT_ESCAPES_STRUCT, "declined"))),
+            structKeys(
+                CHARS + "defmodule F do\n  def f(:x), do: :ok\nend\n\n",
+                "try do\n  F.f(max(System.get_env(\"X\"), struct(S)))\nrescue\n" +
+                    "  _ -> config(:app, j: to_string(hd(elem(hd(__STACKTRACE__), 2))))\nend\n\n" +
+                    "config :app, k1: 1\n",
+            ),
         )
 
     /** `:erlang.error/2`'s arguments, in the stacktrace, may hold the struct an argument not known may be. */
@@ -439,60 +434,47 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** A `catch` of one variable twice catches only a raise whose kind is its value, so an error passes to the outer `try`. */
-    fun testACatchOfOneVariableTwiceLetsAnErrorPass() = assertEquals("k=Configured k1=1", caughtBeside("x, x"))
+    fun testACatchOfOneVariableTwiceIsNotReachedWhereElixirLetsAnErrorPass() = assertEquals("k=1 k1=1", caughtBeside("x, x"))
 
-    /** A `catch` of one underscored variable twice binds it, so it catches as `x, x` does. */
-    fun testACatchOfOneUnderscoredVariableTwiceLetsAnErrorPass() = assertEquals("k=Configured k1=1", caughtBeside("_x, _x"))
+    fun testACatchOfOneUnderscoredVariableTwiceIsNotReachedWhereElixirLetsAnErrorPass() =
+        assertEquals("k=1 k1=1", caughtBeside("_x, _x"))
 
     /** A `catch` of two variables catches every raise, so the write after the inner `try` runs. */
     fun testACatchOfTwoVariablesCatchesAnError() = assertEquals("k=1 k1=1", caughtBeside("kind, value"))
 
-    /** An `after` runs between a raise that may come and the `try` that rescues it, so the rescue sees what it writes. */
     fun testAnAfterBetweenARaiseThatMayComeAndItsRescueWritesBeforeIt() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=0 k1=1",
             afterBefore("  try do\n    System.fetch_env!(\"X\")\n  after\n    config :app, k: 1\n  end\n"),
         )
 
-    /** An `after` whose `try` may let a raise pass runs before the raise passes, so the rescue sees what it writes. */
     fun testAnAfterOfATryThatMayLetARaisePassRunsBeforeItPasses() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=0 k1=1",
             afterBefore("  try do\n    System.fetch_env!(\"X\")\n  rescue\n    KeyError -> :ok\n  after\n    config :app, k: 1\n  end\n"),
         )
 
-    /** A raise that may come in `else` passes the `after`, so the rescue around sees what it writes. */
     fun testAnAfterPastARaiseThatMayComeInElseWritesBeforeItsRescue() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=0 k1=1",
             afterBefore("  try do\n    :ok\n  else\n    _ -> System.fetch_env!(\"X\")\n  after\n    config :app, k: 1\n  end\n"),
         )
 
-    /** A raise that may come in a rescue of a raise passes the `after`, so the rescue around sees what it writes. */
     fun testAnAfterPastARaiseThatMayComeInARescueWritesBeforeTheRescueAround() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=0 k1=1",
             afterBefore("  try do\n    raise \"x\"\n  rescue\n    _ -> System.fetch_env!(\"X\")\n  after\n    config :app, k: 1\n  end\n"),
         )
 
-    /**
-     * A raise that may come in a `catch` of a raise that may come passes the `after`, though the `catch` takes every
-     * raise of the body, so the rescue around sees what it writes.
-     */
     fun testAnAfterPastARaiseThatMayComeInACatchOfEveryRaiseWritesBeforeTheRescueAround() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=0 k1=1",
             afterBefore("  try do\n    System.fetch_env!(\"Y\")\n  catch\n    _, _ -> System.fetch_env!(\"X\")\n  after\n    config :app, k: 1\n  end\n"),
         )
 
-    /**
-     * A raise that may come in an `fn` defined before the `try` around its call may be rescued there, so the write past
-     * the call may not run.
-     */
     fun testARaiseInAnFnDefinedBeforeTheTryAroundItsCallMayBeRescued() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             keys(
                 "config :app, k: 0\n\nf = fn -> System.fetch_env!(\"X\") end\n\n" + tryCalling("f.()") + "\nconfig :app, k1: 1\n",
                 "k",
@@ -500,28 +482,23 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** An `after` in a function called between a raise that may come and the `try` that rescues it writes before that rescue. */
     fun testAnAfterInAFunctionBetweenARaiseThatMayComeAndItsRescueWritesBeforeIt() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=0 k1=1",
             afterBefore("  f.()", defined = "f = fn ->\n  try do\n    System.fetch_env!(\"X\")\n  after\n    config :app, k: 1\n  end\nend\n\n"),
         )
 
-    /**
-     * A raise in an `fn` an imported file made may be rescued by the `try` around its call, as one in an `fn` this file
-     * made may. Before `Config.read_config/1`, its call raises.
-     */
+    /** Before `Config.read_config/1`, its call raises. */
     fun testARaiseInAnFnAnImportedFileMadeMayBeRescuedByTheTryAroundItsCall() =
         assertRead(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             importingFns(tryCalling("Config.read_config(:app)[:f].()") + "\nconfig :app, k1: 1\n", "f: fn -> System.fetch_env!(\"X\") end"),
             before = "k=0 k1=1",
         )
 
-    /** So may one in an `fn` the importing file made, by a `try` around its call in the file it imports. */
     fun testARaiseInAnFnTheImportingFileMadeMayBeRescuedByATryInTheImportedFile() =
         assertRead(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             keys(
                 "config :app, k: 0, f: fn -> System.fetch_env!(\"X\") end\n\nimport_config \"o.exs\"\n\nconfig :app, k1: 1\n",
                 "k",
@@ -531,14 +508,10 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "k=0 k1=1",
         )
 
-    /**
-     * An atom an `fn` an imported file made makes in an arm that may not be taken may not exist past the arm, so another
-     * `fn` of that file reading it may raise into the `try` around its call. Before `Config.read_config/1`, the call in
-     * the arm raises.
-     */
+    /** Before `Config.read_config/1`, the call in the arm raises. */
     fun testAnAtomAnFnAnImportedFileMadeMakesInAnArmThatMayNotBeTakenMayNotExistPastIt() =
         assertRead(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             importingFns(
                 "if System.get_env(\"X\"), do: Config.read_config(:app)[:f].(\"atom_made_in_another_file\")\n\n" +
                     tryCalling("Config.read_config(:app)[:g].(\"atom_made_in_another_file\")") + "\nconfig :app, k1: 1\n",
@@ -547,7 +520,7 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "declined",
         )
 
-    /** A raise that may come in it, in that arm and outside a `try`, is taken not to come, as one in an `fn` this file made is. */
+    /** A raise that may come in an `fn` an imported file made, in an arm that may not be taken, is taken not to come. */
     fun testARaiseInAnFnAnImportedFileMadeInAnArmThatMayNotBeTakenIsTakenNotToCome() =
         assertRead(
             "k=0 k1=1",
@@ -555,7 +528,7 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "declined",
         )
 
-    /** A write in it, in that arm, joins as one in an `fn` this file made does. */
+    /** A write in such an `fn`, in that arm, joins as one in an `fn` this file made does. */
     fun testAWriteInAnFnAnImportedFileMadeInAnArmThatMayNotBeTakenJoins() =
         assertRead(
             "k=Configured k1=1",
@@ -563,7 +536,7 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "declined",
         )
 
-    /** Called outside any `try` or arm that may not be taken, it runs as it would in that file. */
+    /** Such an `fn`, called outside any `try` or arm that may not be taken, runs as it would in that file. */
     fun testAnFnAnImportedFileMadeCalledOutsideATryOrArmGoesOn() =
         assertRead(
             "k=1 k1=1",
@@ -581,10 +554,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** Made by the importing file and called by the file it imports in a `try`, its raise may be rescued there. */
     fun testAnFnTheImportingFileMadeCalledFromAnImportInATryMayBeRescuedByIt() =
         assertRead(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             keys(
                 "config :app, k: 0, f: fn -> System.fetch_env!(\"X\") end\n\n" +
                     tryCalling("import_config \"o.exs\"") + "\nconfig :app, k1: 1\n",
@@ -595,13 +567,10 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "declined",
         )
 
-    /**
-     * A call in the tail of an `fn` an imported file made runs inside the `try`s around that `fn`'s call, so a raise in
-     * the `fn` it calls may be rescued there. Before `Config.read_config/1`, its call raises.
-     */
+    /** Before `Config.read_config/1`, its call raises. */
     fun testATailCallInAnFnAnImportedFileMadeRunsInsideTheTryAroundItsCall() =
         assertRead(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             importingFns(
                 tryCalling("Config.read_config(:app)[:f].(fn -> System.fetch_env!(\"X\") end)") + "\nconfig :app, k1: 1\n",
                 "f: fn h -> h.() end",
@@ -609,10 +578,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "k=0 k1=1",
         )
 
-    /** As does one of another `fn` that file made. */
     fun testATailCallOfAnotherFnTheImportedFileMadeRunsInsideTheTryAroundItsCall() =
         assertRead(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             keys(
                 "config :app, k: 0\n\nimport_config \"o.exs\"\n\n" + tryCalling("Config.read_config(:app)[:f].()") + "\nconfig :app, k1: 1\n",
                 "k",
@@ -622,13 +590,10 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "k=0 k1=1",
         )
 
-    /**
-     * A tail call in such an `fn` past a raise there that may be rescued around the `fn`'s call may not run, so an atom it
-     * makes may not exist past that `try`. Before `Config.read_config/1`, its call raises.
-     */
+    /** Before `Config.read_config/1`, its call raises. */
     fun testAnAtomATailCallPastARaiseInAnFnAnImportedFileMadeMakesMayNotExistPastIt() =
         assertRead(
-            "k=Configured k1=1",
+            "k=1 k1=1",
             importingFns(
                 F_THEN_G_IN_TRIES,
                 "h: fn -> String.to_atom(\"atom_a_tail_call_past_a_raise_makes\") end,\n" +
@@ -638,10 +603,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "k=0 k1=1",
         )
 
-    /** As may one of an `fn` another imported file made, there. */
     fun testAnAtomATailCallPastARaiseInAnFnAnImportedFileMadeMakesInAnotherFileMayNotExistPastIt() =
         assertRead(
-            "k=Configured k1=1",
+            "k=1 k1=1",
             keys(
                 "config :app, k: 0\n\nimport_config \"o.exs\"\nimport_config \"p.exs\"\n\n$F_THEN_G_IN_TRIES",
                 "k",
@@ -675,21 +639,17 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
     fun testATailLoopBetweenFnsTwoImportedFilesMadeRunsPastTheStacksDepth() =
         assertRead("k=1", tailLoop("1", "config :app, k: Config.read_config(:app)[:f].(100_000)\n", "k"))
 
-    /**
-     * And a raise at its end may be rescued by the `try` around its call, so the code after the call there may not run.
-     * Before `Config.read_config/1`, its call raises.
-     */
+    /** Before `Config.read_config/1`, its call raises. */
     fun testARaiseAtTheEndOfATailLoopBetweenFnsTwoImportedFilesMadeMayBeRescuedAroundItsCall() =
         assertRead(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             tailLoop("System.fetch_env!(\"X\")", tryCalling("Config.read_config(:app)[:f].(100_000)") + "\nconfig :app, k1: 1\n", "k", "k1"),
             before = "k=0 k1=1",
         )
 
-    /** And an atom such a tail call makes in an arm that may not be taken may not exist past the arm. */
     fun testAnAtomATailCallInAnFnAnImportedFileMadeMakesInAnArmMayNotExistPastIt() =
         assertRead(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             importingFns(
                 "if System.get_env(\"X\"), do: Config.read_config(:app)[:f].(\"atom_a_tail_call_made\")\n\n" +
                     tryCalling("Config.read_config(:app)[:g].(\"atom_a_tail_call_made\")") + "\nconfig :app, k1: 1\n",
@@ -699,14 +659,10 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "declined",
         )
 
-    /**
-     * An atom an `fn` the importing file made makes, called by a file imported past a raise a `try` may catch, may not
-     * exist past that `try`, so another `fn` of that file reading it may raise. Before `Config.read_config/1`, the
-     * imported file raises.
-     */
+    /** Before `Config.read_config/1`, the imported file raises. */
     fun testAnAtomAnFnTheImportingFileMadeMakesInAFileImportedPastARaiseMayNotExistPastIt() =
         assertRead(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             keys(
                 "config :app, k: 0, f: fn name -> String.to_atom(name) end, g: fn name -> String.to_existing_atom(name) end\n\n" +
                     "try do\n  System.fetch_env!(\"X\")\n  import_config \"o.exs\"\nrescue\n  _ -> :ok\nend\n\n" +
@@ -718,10 +674,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             before = "declined",
         )
 
-    /** An `after` past a raise its own `try` may rescue doesn't decline. */
     fun testAnAfterPastARaiseItsOwnTryRescuesDoesNotDecline() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=2 k1=1",
             keys(
                 "config :app, k: 0\n\ntry do\n  try do\n    System.fetch_env!(\"X\")\n    config :app, k: 2\n  rescue\n    _ -> :ok\n" +
                     "  after\n    config :app, j: 1\n  end\nrescue\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
@@ -763,10 +718,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** What an `after` writes from the config differs between the raise's path and the body's. */
     fun testAnAfterPastARaiseWritesFromTheConfigOfEachPath() =
         assertEquals(
-            "j=Configured k1=1",
+            "j=5 k1=1",
             keys(
                 "config :app, k: 0\n\ntry do\n  try do\n    System.fetch_env!(\"X\")\n    config :app, k: 5\n  after\n" +
                     "    config :app, j: config(:app, x: 0)[:app][:k]\n  end\nrescue\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
@@ -775,13 +729,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /**
-     * A file the body imported before a raise that may pass the `after` is one the body read, so a second import of it
-     * raises. Elixir gives `k: 0` where a raise comes, else `7`, as the second import raises then.
-     */
     fun testAFileImportedBeforeARaiseThatMayPassAnAfterIsImportedAgainAsRead() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=7 k1=1",
             keys(
                 "config :app, k: 0\n\ntry do\n  try do\n    System.fetch_env!(\"X\")\n    import_config \"o.exs\"\n    System.fetch_env!(\"Y\")\n" +
                     "  after\n    :ok\n  end\n\n  try do\n    import_config \"o.exs\"\n  rescue\n    _ -> config :app, k: 7\n  end\n" +
@@ -792,13 +742,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /**
-     * An `after` that defines a module, which a raise may pass, declines: it runs again from the read the raise passes
-     * with, where what it defines may differ. Elixir gives `k=0 k1=1`.
-     */
-    fun testAnAfterThatDefinesAModulePastARaiseThatMayPassDeclines() =
+    fun testAnAfterThatDefinesAModulePastARaiseThatMayPass() =
         assertEquals(
-            "declined",
+            "k=0 k1=1",
             keys(
                 "config :app, k: 0\n\ntry do\n  try do\n    System.fetch_env!(\"X\")\n  rescue\n    ArgumentError -> :ok\n  after\n" +
                     "    defmodule H do\n      def f, do: 1\n    end\n  end\n\n  config :app, k: 0\nrescue\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
@@ -807,14 +753,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /**
-     * An `after` a raise may pass runs once more for it, so one reached in another's runs twice for each run of that one,
-     * and a recursion through them doubles at each call: past `ARM_BUDGET` such runs, the read declines. `H.f(13)` makes
-     * 2^13 − 1 of them. Elixir gives `k1=1`.
-     */
-    fun testARecursionThroughAnAfterThatARaiseMayPassDeclinesPastTheBudget() =
+    fun testARecursionThroughAnAfterPastARaiseNotKnown() =
         assertEquals(
-            "declined",
+            "k1=1",
             keys(
                 "defmodule H do\n  def f(0), do: :ok\n\n  def f(n) do\n    try do\n      System.fetch_env!(\"X\")\n    after\n      f(n - 1)\n" +
                     "    end\n  end\nend\n\ntry do\n  H.f(13)\nrescue\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
@@ -842,10 +783,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
     fun testACaseArmThatRaisesPassesTheReadAsItWasWhereItRaised() =
         assertEquals("k=0 k1=1", afterBefore("  case System.get_env(\"X\") do\n    nil -> raise(\"x\")\n    _ -> config(:app, k: 5)\n  end\n"))
 
-    /** An atom made past a raise a `try` may catch may not exist past the `try`, so a lookup of it may raise. */
     fun testAnAtomMadePastARaiseMayNotExistPastTheTry() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=1 k1=1",
             keys(
                 "config :app, k: 0\n\ndefmodule H do\n  def f(name) do\n    try do\n      System.fetch_env!(\"X\")\n" +
                     "      String.to_atom(name)\n    catch\n      _, _ -> :ok\n    end\n\n" +
@@ -856,13 +796,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /**
-     * An atom made in an arm that may not be taken and looked up in that arm exists there, as Elixir gives `k: 0`, but is
-     * taken as one that may not, so the `try` around may take a raise and `k` reads unknown.
-     */
-    fun testAnAtomMadeAndLookedUpInAnArmThatMayNotBeTakenReadsAsMaybeMissing() =
+    fun testAnAtomMadeAndLookedUpInAnArmThatMayNotBeTaken() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=0 k1=1",
             keys(
                 "config :app, k: 0\n\ntry do\n  if System.get_env(\"X\") do\n    String.to_atom(\"made_and_found_here\")\n" +
                     "    String.to_existing_atom(\"made_and_found_here\")\n  end\nrescue\n  _ -> config :app, k: 2\nend\n\nconfig :app, k1: 1\n",
@@ -871,10 +807,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** A generator's guard runs for each element, as a filter does, so it may raise past an earlier element's write. */
     fun testAGeneratorGuardThatMayRaisePastAnEarlierIterationsWrite() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=0 k1=1",
             afterBefore("  for {_, v} when binary_part(v, 0, 1) == \"a\" <- System.get_env(),\n    do: config(:app, k: 1)\n"),
         )
 
@@ -952,17 +887,17 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             "k1",
         )
 
-    /** [statements], then a read of what `H`, which they may create, gives. */
-    private fun assertCreatedDeclines(statements: String) = assertEquals("declined", keys(statements + "config :app, k: H.v(), k1: 1\n", "k", "k1"))
+    /** [statements], which create `H`, then a read of what `H` gives. */
+    private fun assertCreated(statements: String) = assertEquals("k=1 k1=1", keys(statements + "config :app, k: H.v(), k1: 1\n", "k", "k1"))
 
-    /** A `try` of [mayRaise], rescuing it with [rescued], then a key beside it. */
-    private fun assertRescued(mayRaise: String, rescued: String = ":d") =
-        assertConfiguredBeside("(try do $mayRaise rescue _ -> $rescued end)")
+    /** A `try` of [mayRaise], rescuing it with `:d`, then a key beside it, which is [body], the body's value. */
+    private fun assertRescued(mayRaise: String, body: String = "Configured") =
+        assertEquals("k=$body k1=1", keyBeside("(try do $mayRaise rescue _ -> :d end)"))
 
     /** `k: 1`, then a `try` whose body, in an arm that may be taken, [raises] with a config of `k: 2` in its argument, which [handles] takes. */
     private fun assertConfigInARaisesArgument(raises: String, handles: String) =
         assertEquals(
-            "k=Configured k1=1",
+            "k=1 k1=1",
             keys(
                 "config :app, k: 1\n\ntry do\n  if System.get_env(\"X\"), do: $raises\n$handles\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
                 "k",
@@ -970,16 +905,16 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
             ),
         )
 
-    /** `o.exs`, imported past [mayRaise] in a `try`'s body, may have been read, so a later import of it may raise. */
-    private fun assertImportedTwiceDeclines(mayRaise: String) =
-        assertImportedAgainDeclines("try do\n  $mayRaise\n  import_config \"o.exs\"\nrescue\n  _ -> :ok\nend\n")
+    /** `o.exs`, imported past [mayRaise] in a `try`'s body, was read, so a later import of it raises. */
+    private fun assertImportedTwice(mayRaise: String) =
+        assertEquals("k=1 k1=1", importedAgain("try do\n  $mayRaise\n  import_config \"o.exs\"\nrescue\n  _ -> :ok\nend\n"))
 
     /** A `try` of [mayRaise], rescuing it with `0`, whose `else` gives `1`, then a key beside it. */
     private fun assertElseAfterARescue(mayRaise: String) =
-        assertConfiguredBeside("(try do $mayRaise rescue _ -> 0 else _ -> 1 end)")
+        assertEquals("k=1 k1=1", keyBeside("(try do $mayRaise rescue _ -> 0 else _ -> 1 end)"))
 
-    /** [mayRaise] in a `try`'s body, then a config of `j` past it, which may not run, then `k1`. */
-    private fun assertConfigPastARaise(mayRaise: String) = assertEquals("j=Configured k1=1", configPast(mayRaise))
+    /** [mayRaise] in a `try`'s body, then a config of `j` past it, then `k1`. */
+    private fun assertConfigPastARaise(mayRaise: String) = assertEquals("j=2 k1=1", configPast(mayRaise))
 
     /** The answers for `j` and `k1`, with [statements] in a `try`'s body, then a config of `j` past them. */
     private fun configPast(statements: String) =
@@ -987,15 +922,15 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
 
     /** A rescue that runs [mayRaise] again, in a `try` that rescues it, then a key beside it. */
     private fun assertRescueThatMayRaise(mayRaise: String) =
-        assertConfiguredBeside("(try do (try do $mayRaise rescue _ -> $mayRaise end); :ok rescue _ -> :err end)")
+        assertEquals("k=:ok k1=1", keyBeside("(try do (try do $mayRaise rescue _ -> $mayRaise end); :ok rescue _ -> :err end)"))
 
     /** An `else` that runs [mayRaise], in a `try` that rescues it, then a key beside it. */
     private fun assertElseThatMayRaise(mayRaise: String) =
-        assertConfiguredBeside("(try do (try do :ok rescue _ -> :no else _ -> $mayRaise end); :ok rescue _ -> :err end)")
+        assertEquals("k=:ok k1=1", keyBeside("(try do (try do :ok rescue _ -> :no else _ -> $mayRaise end); :ok rescue _ -> :err end)"))
 
     /** An import in a `try` of `o.exs`, which runs [mayRaise]. */
     private fun assertImportOfAFileThatMayRaise(mayRaise: String) =
-        assertEquals("k=Configured k1=1", keys(IMPORT_IN_A_TRY, "k", "k1", extra = arrayOf("config/o.exs" to "import Config\n$mayRaise\n")))
+        assertEquals("k=0 k1=1", keys(IMPORT_IN_A_TRY, "k", "k1", extra = arrayOf("config/o.exs" to "import Config\n$mayRaise\n")))
 
     private companion object {
         const val CREATE = "Module.create(H, quote(do: def(v, do: 1)), Macro.Env.location(__ENV__))"

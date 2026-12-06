@@ -2680,7 +2680,7 @@ internal class Natives(private val evaluation: Evaluation) {
      * `fetch_compile_env`'s key and `fetch_env/2`'s app guards ([clauseGuard]), then the application's environment as a
      * default build sees it ([fetched]), and `traverse_env/2` down the rest of the path through `Access.fetch/2`, a rest
      * not known included. Where it isn't known, nor is whether `compile_env!` finds it, and it may raise
-     * ([Evaluation.raiseMayBeCaught]). An env that isn't known may not be one, and raise; before
+     * ([Evaluation.assume]). An env that isn't known may not be one, and raise; before
      * [COMPILE_ENV_TAKES_ENV_FIRST] it is read only for its tracers, after the traversal, where a binary raises. A tracer
      * the env names records the read, and writes no module. `get_env/2,3`, `fetch_env/2` and `fetch_env!/2`
      * (`App:724–783` at v1.20.4, `App:620–668` at v1.11.4) read the same environment after their `is_atom(app)` guard;
@@ -2742,7 +2742,7 @@ internal class Natives(private val evaluation: Evaluation) {
 
         if (!envFirst) {
             when {
-                env is UnknownValue -> evaluation.raiseMayBeCaught()
+                env is UnknownValue -> evaluation.assume()
                 typed(env) is OtpErlangBinary -> argumentError()
                 (env as? OtpErlangMap)?.get(atom("tracers")) == null -> decline("reads the tracers of %s", env)
             }
@@ -2759,7 +2759,7 @@ internal class Natives(private val evaluation: Evaluation) {
     /**
      * [read], `fetch_env/2`'s `{:ok, value}` or `:error`, or a value not known that may be either, as a read with
      * [default] gives it: its value, else [default], else `ArgumentError`. Not known, it may raise where there is no
-     * [default] or where [raisesOnUnknown] says so ([Evaluation.raiseMayBeCaught]), and holds what the env of [app] may
+     * [default] or where [raisesOnUnknown] says so ([Evaluation.assume]), and holds what the env of [app] may
      * ([unfetched]).
      */
     private fun fetchedValue(
@@ -2772,14 +2772,14 @@ internal class Natives(private val evaluation: Evaluation) {
             is OtpErlangTuple if seen(read.elementAt(0)) == atom("ok") -> read.elementAt(1)
             atom("error") -> default ?: argumentError()
             else -> {
-                if (default == null || raisesOnUnknown) evaluation.raiseMayBeCaught()
+                if (default == null || raisesOnUnknown) evaluation.assume()
                 unfetched((app as? OtpErlangAtom)?.atomValue())
             }
         }
 
     /**
      * [module]'s [function]`(`[args]`)`'s guard on [term], `is_atom` unless [passes] says otherwise: one that fails it
-     * raises `FunctionClauseError`, and one not known may ([Evaluation.raiseMayBeCaught]). A binary whose bytes aren't
+     * raises `FunctionClauseError`, and one not known may ([Evaluation.assume]). A binary whose bytes aren't
      * known is a binary, which [passes] judges.
      */
     private fun clauseGuard(
@@ -2790,7 +2790,7 @@ internal class Natives(private val evaluation: Evaluation) {
         passes: (OtpErlangObject) -> Boolean = ::isAtom,
     ) {
         when {
-            term is UnknownValue -> evaluation.raiseMayBeCaught()
+            term is UnknownValue -> evaluation.assume()
             !passes(term) -> functionClause(module, function, args)
         }
     }
@@ -2879,7 +2879,7 @@ internal class Natives(private val evaluation: Evaluation) {
                     }
                     // A timeout that may run out before the controller replies, which it writes once it reaches.
                     !waitsForTheReply(timeout) -> {
-                        evaluation.raiseMayBeCaught()
+                        evaluation.assume()
                         EnvWrite.Unknown
                     }
                     else -> writeOf(key, args)
@@ -3735,7 +3735,7 @@ internal class Natives(private val evaluation: Evaluation) {
             is Expansion.Expanded -> {}
             else -> {
                 read.unitDeclined()
-                evaluation.assumeNoRaise()
+                evaluation.assume()
             }
         }
 

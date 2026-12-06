@@ -243,11 +243,14 @@ class ConfigNativesTest : PlatformTestCase() {
     private fun body(statements: String, path: String? = null): String =
         defined(run("defmodule A do\n$statements\nend\n", null, path = path).modules.single())
 
-    /** Whether a module's definitions under a guard on [call], outside a read, are `both` left defined: what declining gives. */
+    /**
+     * Whether a module's definitions under a guard on [call]'s value, outside a read, are `both` left defined: what
+     * declining gives, as the value isn't known.
+     */
     private fun declines(call: String): String {
         val rendered = body(
-            "x = try do\n  $call\n  :ran\nrescue\n  _ -> :raised\nend\n" +
-                "if x == :ran, do: def(ran, do: 1)\nif x != :ran, do: def(other, do: 1)",
+            "x = try do\n  $call\nrescue\n  _ -> :raised\nend\n" +
+                "if x != :raised, do: def(ran, do: 1)\nif x == :raised, do: def(other, do: 1)",
         )
 
         return if (rendered.endsWith("[other/0, ran/0]") || rendered.startsWith("stopped")) "both" else rendered

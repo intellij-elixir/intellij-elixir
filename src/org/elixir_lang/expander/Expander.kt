@@ -428,17 +428,16 @@ internal class Run(
     fun keepWritten(ended: List<RunState>) = ended.forEach { shared.written.addAll(it.written) }
 
     /**
-     * The states where code that started at [from] may have ended, joined: [returned], or [raised] where it raised, which
-     * a `try` around it may have [caught]. The read joins as [ConfigRead.joined] joins it, and the apps written are those
-     * any of them wrote.
+     * The states where code that started at [from] may have ended, joined: [returned], or [raised] where it raised. The
+     * read joins as [ConfigRead.joined] joins it, and the apps written are those any of them wrote.
      */
-    fun joinedState(from: RunState, returned: List<RunState>, raised: List<RunState> = emptyList(), caught: Boolean = false): RunState {
+    fun joinedState(from: RunState, returned: List<RunState>, raised: List<RunState> = emptyList()): RunState {
         val read = config
         val first = returned.firstOrNull()?.read
         val joined = if (read == null || raised.isEmpty() && first != null && returned.all { sameRead(it.read, first) }) {
             first
         } else {
-            read.joined(from.read!!, returned.map { it.read!! }, raised.map { it.read!! }, caught)
+            read.joined(from.read!!, returned.map { it.read!! }, raised.map { it.read!! })
         }
         val written = from.written.copy().also { apps -> (returned + raised).forEach { apps.addAll(it.written) } }
 

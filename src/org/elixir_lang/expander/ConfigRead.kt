@@ -208,15 +208,16 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
 
     /**
      * The read once code that may not have run, starting from [before], ended in one of [returned] or raised in one of
-     * [raised], which a `try` around it may have [caught]: a key the same term in each that goes on keeps it, and one
-     * they set apart, or only some set, is unknown, else [before]'s config stands where none goes on; an app whose list
-     * they leave apart in its keys, or only some set, is [Shape.shapeless], the config's apps are [Shape.appsShapeless]
-     * where they leave them apart, and the config may be empty where one of them leaves it so; a file any of them read
-     * may have been read ([maybeImports]), unless each that goes on read it. Of the read itself, only those files move.
+     * [raised]. Those that go on are [returned], or [raised] where none returned. A key the same term in each that goes
+     * on keeps it, and one they set apart, or only some set, is unknown, else [before]'s config stands where none goes
+     * on; an app whose list they leave apart in its keys, or only some set, is [Shape.shapeless], the config's apps are
+     * [Shape.appsShapeless] where they leave them apart, and the config may be empty where one of them leaves it so; a
+     * file any of them read may have been read ([maybeImports]), unless each that goes on read it. Of the read itself,
+     * only those files move.
      */
-    fun joined(before: Snapshot, returned: List<Snapshot>, raised: List<Snapshot>, caught: Boolean): Snapshot {
+    fun joined(before: Snapshot, returned: List<Snapshot>, raised: List<Snapshot>): Snapshot {
         val ended = returned + raised
-        val goesOn = if (caught) ended else returned
+        val goesOn = returned.ifEmpty { raised }
         // Each started from before's files and added its own at the front.
         val read = ended.flatMap { it.imports.subList(0, it.imports.size - before.imports.size) }.distinct()
         val configs = goesOn.ifEmpty { listOf(before) }
@@ -228,14 +229,14 @@ internal class ConfigRead(val env: String, val target: String, val directory: St
         }
         val mayBeEmpty = configs.any { it.shape.mayBeEmpty || configs.size > 1 && properElements(it.config)?.isEmpty() == true }
 
-        maybeImports += if (goesOn.isEmpty()) read else read.filter { file -> goesOn.any { file !in it.imports } }
+        maybeImports += read.filter { file -> goesOn.any { file !in it.imports } }
 
         return Snapshot(joined, read + before.imports, Shape(shapeless, appsShapeless, mayBeEmpty))
     }
 
     /** Puts in place the read once code that may not have run, from [before], ended in one of [returned] ([joined]). */
     fun join(before: Snapshot, returned: List<Snapshot>) =
-        restore(joined(before, returned, emptyList(), caught = false))
+        restore(joined(before, returned, emptyList()))
 
     /**
      * The read's outcome, as `Config.__eval__!/3` takes it: where no `config` call wrote any, a list [result] validated. A

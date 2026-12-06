@@ -243,6 +243,7 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             BOOLEAN_CHECK_ERROR_GENERATED to ("1.20.0-rc.1" to "1.20.0-rc.2"),
             UNLESS_DIRECT_CASE to ("1.20.0-rc.1" to "1.20.0-rc.2"),
             RAISE_ERROR_INFO to ("1.12.3" to "1.13.0-rc.0"),
+            RERAISE_RAISES_ALONE to ("1.17.3" to "1.18.0-rc.0"),
             PIPE_ONE_OPERAND to ("1.13.4" to "1.14.0-rc.0"),
             PIPE_RIGHT_UNPIPED to ("1.14.0-rc.0" to "1.14.0-rc.1"),
             RANGE_GUARD_STEP_COMPUTED to ("1.14.0-rc.0" to "1.14.0-rc.1"),

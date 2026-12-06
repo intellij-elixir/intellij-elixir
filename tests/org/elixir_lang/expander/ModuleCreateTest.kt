@@ -547,11 +547,8 @@ class ModuleCreateTest : SdkProbeTestCase() {
             "DefRescue.Maker", "DefRescue", "DefRescue.Made",
         )
 
-    /**
-     * A created module's `@after_compile` callback isn't followed, and it may raise once the module is loaded, so a
-     * rescue around the create may run: the macro stops, Elixir's `:rescued` not being known.
-     */
-    fun testARescueAroundACreatedModulesAfterCompileMayRun() =
+    /** A created module's `@after_compile` callback isn't followed, and may write the module being compiled around it. */
+    fun testACreatedModulesAfterCompileIsTakenNotToRaiseWhereElixirRaises() =
         assertExpanded(
             """
             defmodule Created.AfterCompileRescue.Hook do
@@ -585,16 +582,12 @@ class ModuleCreateTest : SdkProbeTestCase() {
             end
             """,
             listOf("AfterCompileRescue", "AfterCompileRescue.Made"),
-            "raises nothing\nAfterCompileRescue stopped Created.AfterCompileRescue.Maker.made/0 functions: ; macros: \n" +
-                "AfterCompileRescue.Made compiled functions: f/0; macros: \nAfterCompileRescue.value absent",
+            "raises nothing\nAfterCompileRescue stopped defmodule/2 functions: value/0; macros: \n" +
+                "AfterCompileRescue.Made compiled functions: f/0; macros: \nAfterCompileRescue.value unknown",
             readersOf("AfterCompileRescue", "value"),
         )
 
-    /**
-     * A created body that ran on a raise assumed not to happen may have raised, so a rescue around the create may run:
-     * the macro stops, where it gave `:created` and Elixir `:rescued`.
-     */
-    fun testARescueAroundACreatedBodysAssumedRaiseMayRun() =
+    fun testACreatedBodysAssumedRaiseIsTakenNotToHappenWhereElixirRaises() =
         assertExpanded(
             """
             defmodule Created.AssumedRescue.Maker do
@@ -624,8 +617,7 @@ class ModuleCreateTest : SdkProbeTestCase() {
             end
             """,
             listOf("AssumedRescue"),
-            "raises nothing\nAssumedRescue stopped Created.AssumedRescue.Maker.made/0 functions: ; macros: \n" +
-                "AssumedRescue.value absent",
+            "raises nothing\nAssumedRescue compiled functions: value/0; macros: \nAssumedRescue.value :created",
             readersOf("AssumedRescue", "value"),
         )
 
@@ -726,11 +718,7 @@ class ModuleCreateTest : SdkProbeTestCase() {
             unknown = setOf("loaded"),
         )
 
-    /**
-     * A create in a loop's iteration after one that throws is never reached, so nothing is created. The throwing iteration
-     * declines inside the `try` that catches it, so the module stops, where Elixir compiles it.
-     */
-    fun testACreateInAnIterationAfterAThrowingOneIsNotReached() =
+    fun testACreateInAnIterationAfterOneThatThrowsInElixirIsReached() =
         assertExpanded(
             """
             defmodule Created.SkippedIteration do
@@ -760,14 +748,13 @@ class ModuleCreateTest : SdkProbeTestCase() {
             end
             """,
             listOf("SkippedIteration", "SkippedIteration.Made"),
-            "raises nothing\nSkippedIteration stopped defmodule/2 functions: value/0; macros: \nSkippedIteration.Made absent\n" +
-                "SkippedIteration.value unknown",
+            "raises nothing\nSkippedIteration compiled functions: value/0; macros: \n" +
+                "SkippedIteration.Made compiled functions: f/0; macros: \nSkippedIteration.value {:created, true}",
             readersOf("SkippedIteration", "value"),
         )
 
-    /** A create in a function after a statement that throws is never reached, so nothing is created. */
-    fun testACreateInAFunctionAfterAThrowingStatementIsNotReached() =
-        assertAsElixir(
+    fun testACreateInAFunctionAfterAStatementThatThrowsInElixirIsReached() =
+        assertExpanded(
             """
             defmodule Created.SkippedHelper.Maker do
               def helper do
@@ -796,17 +783,14 @@ class ModuleCreateTest : SdkProbeTestCase() {
               def value, do: @value
             end
             """,
-            "SkippedHelper", "SkippedHelper.Made",
-            readers = readersOf("SkippedHelper", "value"),
-            unknown = setOf("value"),
+            listOf("SkippedHelper", "SkippedHelper.Made"),
+            "raises nothing\nSkippedHelper compiled functions: value/0; macros: \n" +
+                "SkippedHelper.Made compiled functions: f/0; macros: \nSkippedHelper.value {:created, true}",
+            readersOf("SkippedHelper", "value"),
         )
 
-    /**
-     * A create in a struct update's pair, where the value updated isn't known: before v1.20 the update checks the
-     * struct before it runs the pairs, so where the check raises nothing is created.
-     */
-    fun testACreateInAStructUpdateOfAnUnknownValueIsNotReachedBeforeItsCheck() =
-        assertAsElixir(
+    fun testACreateInAStructUpdateOfAnUnknownValueIsReachedWhereElixirsCheckRaises() =
+        assertExpanded(
             """
             defmodule Created.SkippedUpdate.Struct do
               defstruct [:a]
@@ -826,9 +810,10 @@ class ModuleCreateTest : SdkProbeTestCase() {
               def value, do: @value
             end
             """,
-            "SkippedUpdate", "SkippedUpdate.Made",
-            readers = readersOf("SkippedUpdate", "value"),
-            unknown = setOf("value"),
+            listOf("SkippedUpdate", "SkippedUpdate.Made"),
+            "raises nothing\nSkippedUpdate compiled functions: value/0; macros: \n" +
+                "SkippedUpdate.Made compiled functions: f/0; macros: \nSkippedUpdate.value {:created, true}",
+            readersOf("SkippedUpdate", "value"),
         )
 
     /** A write in a function the body calls is reached, so the attribute holds what it wrote. */
@@ -939,9 +924,9 @@ class ModuleCreateTest : SdkProbeTestCase() {
             unknown = setOf("x"),
         )
 
-    /** A counter drawn after a declined part that throws, which Elixir never draws, so the next isn't known. */
-    fun testACounterAfterADeclinedPartThatThrowsIsNotKnown() =
-        assertAsElixir(
+    /** A counter drawn after a declined part that throws, which Elixir never draws. */
+    fun testACounterAfterADeclinedPartThatThrowsInElixirIsDrawn() =
+        assertExpanded(
             """
             defmodule Created.SkippedCounter do
               try do
@@ -967,13 +952,13 @@ class ModuleCreateTest : SdkProbeTestCase() {
               def counter, do: @counter
             end
             """,
-            "SkippedCounter",
-            readers = readersOf("SkippedCounter", "counter"),
-            unknown = setOf("counter"),
+            listOf("SkippedCounter"),
+            "raises nothing\nSkippedCounter compiled functions: counter/0; macros: \nSkippedCounter.counter {Created.SkippedCounter, 4}",
+            readersOf("SkippedCounter", "counter"),
         )
 
-    /** A counter drawn after a declined part that returns, which Elixir draws, so the next isn't known. */
-    fun testACounterAfterADeclinedPartThatReturnsIsNotKnown() =
+    /** A counter drawn after a declined part that returns, which Elixir draws. */
+    fun testACounterAfterADeclinedPartThatReturnsIsDrawn() =
         assertAsElixir(
             """
             defmodule Created.MaybeCounter do
@@ -1002,7 +987,6 @@ class ModuleCreateTest : SdkProbeTestCase() {
             """,
             "MaybeCounter",
             readers = readersOf("MaybeCounter", "counter"),
-            unknown = setOf("counter"),
         )
 
     fun testCreatingTheModuleBeingCompiledRaises() =

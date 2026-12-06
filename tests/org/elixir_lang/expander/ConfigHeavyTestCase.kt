@@ -197,8 +197,10 @@ abstract class ConfigHeavyTestCase : LegSdkHeavyTestCase() {
     }
 
     /** [before], then a `try` around a second import of `config/o.exs`, which may raise, so the read declines. */
-    protected fun assertImportedAgainDeclines(before: String) =
-        assertEquals("declined", keys(before + IMPORT_IN_A_TRY, "k", "k1", extra = arrayOf(EMPTY_O_EXS)))
+    protected fun assertImportedAgainDeclines(before: String) = assertEquals("declined", importedAgain(before))
+
+    /** What [keys] answers for `k` and `k1` once [before] runs, then a `try` around a second import of `config/o.exs`. */
+    protected fun importedAgain(before: String) = keys(before + IMPORT_IN_A_TRY, "k", "k1", extra = arrayOf(EMPTY_O_EXS))
 
     protected companion object {
         /** A `try` around an import of `config/o.exs`: `k` is 1 where it raised, else 0, beside `k1: 1`. */

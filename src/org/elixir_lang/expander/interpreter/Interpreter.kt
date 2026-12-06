@@ -1001,11 +1001,11 @@ internal class Evaluation(
     /**
      * An effect no decline's marks name, a created module or a drawn counter, is applied: where the evaluator went on
      * past code that declined to reach it ([wentOnPastDecline]), Elixir may have left before it, which is taken not to
-     * happen ([assumeNoRaise]). In an arm that may not run ([Run.mayNotRun]), it declines, as nothing joins it.
+     * happen ([assume]). In an arm that may not run ([Run.mayNotRun]), it declines, as nothing joins it.
      */
     fun reachingAnEffect() {
         run.unjoined("an effect")
-        if (wentOnPastDecline) assumeNoRaise()
+        if (wentOnPastDecline) assume()
     }
 
     /**
@@ -1027,41 +1027,9 @@ internal class Evaluation(
         }
     }
 
-    /** A raise whose inputs aren't known is taken not to happen ([mayRaise]): Elixir may have raised there ([assume]). */
-    fun assumeNoRaise() {
-        mayRaise()
-        assume()
-    }
-
-    /**
-     * Elixir may raise here on what the evaluator doesn't know: a value it doesn't know, or what a read of the machine
-     * finds. Under a `try` that may catch it ([Run.catching]), the `try`'s rescues may run, from the read as it is here
-     * ([ConfigRead.raisedAt]); see [mayHaveRaised].
-     */
-    fun raiseMayBeCaught() {
-        val read = run.config
-        val at = read?.raisedAt
-
-        // A read no config or import has changed since the last raise joins as that one does, so only a change is copied.
-        if (run.catching > 0 && at != null && !read.isAt(at.lastOrNull())) {
-            at += read.snapshot()
-        }
-        mayHaveRaised()
-    }
-
-    /**
-     * Elixir may have raised by here, which is taken not to happen ([assume]); under a `try` that may catch it
-     * ([Run.catching]), the code after here may not run ([Run.raisedOverUnknown]).
-     */
-    private fun mayHaveRaised() {
-        if (run.catching > 0) run.raisedOverUnknown = true
-        assume()
-    }
-
     /**
      * [file] imported in [read] here, its run inside what this code is inside ([Run.around]). The file has its own run,
-     * so the code after the import learns only here that the file may have raised. The file's own run has already
-     * recorded where it may have raised ([ConfigRead.raisedAt]).
+     * so the code after the import learns only here that the file took a raise not to happen ([assume]).
      */
     fun <T> importing(read: ConfigRead, file: () -> T): T {
         val around = read.around
@@ -1074,7 +1042,7 @@ internal class Evaluation(
             read.around = around
         }
 
-        if (read.assumed != assumed) mayHaveRaised()
+        if (read.assumed != assumed) assume()
         return imported
     }
 
@@ -1088,18 +1056,21 @@ internal class Evaluation(
             Carry(made, run.around(), run).pastRaiseOfMade()
         }
 
-    /** [value], where Elixir may raise instead ([raiseMayBeCaught]). */
-    fun unlessRaised(value: OtpErlangObject): OtpErlangObject = value.also { raiseMayBeCaught() }
+    /** [value], where Elixir may raise instead, which is taken not to happen ([assume]). */
+    fun unlessRaised(value: OtpErlangObject): OtpErlangObject = value.also { assume() }
 
     /**
-     * Code that may raise ran. Under a `try` that may catch the raise ([Run.catching]), the build goes on either way, so it
-     * declines.
+     * Code that raises a raise the evaluator knows, built from fields it doesn't, ran. Under a `try` that may catch the
+     * raise ([Run.catching]), the build goes on either way, so it declines.
      */
     fun mayRaise() {
         if (run.catching > 0) decline("a raise a `try` may catch")
     }
 
-    /** An answer that holds only where what it reads stays as read (`Run.assumptions`, [ConfigRead.assumed]). */
+    /**
+     * An answer that holds only where what it reads stays as read (`Run.assumptions`, [ConfigRead.assumed]): a raise over
+     * what the evaluator doesn't know is taken not to happen, inside a `try` as outside one.
+     */
     fun assume() {
         run.assumptions++
         run.config?.let { it.assumed++ }
@@ -1140,7 +1111,6 @@ internal class Evaluation(
             } finally {
                 run.reachedAs = outer
             }
-            if (reached.declined) mayRaise()
 
             return reached.value
         }
@@ -1365,7 +1335,7 @@ internal class Evaluation(
      * and the value may be or hold a module being compiled ([ModuleUnknown]).
      * A body, a name or an env that isn't known declines, and so does a module that stops; one that raises raises its
      * exception, whose fields aren't known. One that compiled where it may have raised isn't taken to have raised
-     * ([assumeNoRaise]), and neither is the code the evaluator went on past to reach the call ([reachingAnEffect]).
+     * ([assume]), and neither is the code the evaluator went on past to reach the call ([reachingAnEffect]).
      */
     fun createModule(args: List<OtpErlangObject>): OtpErlangObject? {
         val name = (seen(args[0]) as? OtpErlangAtom)?.atomValue() ?: return null
@@ -1392,7 +1362,7 @@ internal class Evaluation(
 
         return when (val outcome = result.ended.seenAt(at)) {
             null -> {
-                if (!result.certain) assumeNoRaise()
+                if (!result.certain) assume()
 
                 tuple(atom("module"), atom(name), Unknown, ModuleUnknown)
             }
@@ -1550,7 +1520,7 @@ internal class Evaluation(
                 // Outside a guard, whose test declines on it, a left not known may run the right, and may raise where
                 // it may not be a boolean.
                 if (!frame.guard && isUnknown(left)) {
-                    if (mayBeOtherThanBoolean(left)) raiseMayBeCaught()
+                    if (mayBeOtherThanBoolean(left)) assume()
 
                     return joined(listOf(armOf(args[1], frame.copy())), skipped = left)
                 }
@@ -1688,7 +1658,7 @@ internal class Evaluation(
             matches(listOf(pattern), listOf(value), frame)
         } catch (declined: Declined) {
             if (declined.onValue) {
-                raiseMayBeCaught()
+                assume()
                 frame.bindUnknownOf(listOf(pattern), value)
 
                 return value
@@ -2600,12 +2570,12 @@ internal class Evaluation(
 
     /**
      * What the native [module]`.`[function] gives where it declined on [args] that hold a value not known: Elixir gives
-     * a value not known, which [nativeResult] builds from those it may return, or raises ([raiseMayBeCaught]). A
-     * function given it directly isn't run, and a call of what it gives, which may be that function, declines. `null`,
-     * as it declines, where the native may write or not return ([mayWriteOrNotReturn]), or is given a function inside
-     * another argument, which it may run. The native is taken to have declined on the value not known: where it declined
-     * on another known shape Elixir always raises on, what follows reads as if the raise may not happen. In a [guard],
-     * a raise fails the guard, so it gives [GuardUnknown] ([unlessRaisedIn]).
+     * a value not known, which [nativeResult] builds from those it may return, or raises, which is taken not to happen
+     * ([unlessRaised]). A function given it directly isn't run, and a call of what it gives, which may be that function,
+     * declines. `null`, as it declines, where the native may write or not return ([mayWriteOrNotReturn]), or is given a
+     * function inside another argument, which it may run. The native is taken to have declined on the value not known:
+     * where it declined on another known shape Elixir always raises on, what follows reads as if the raise may not
+     * happen. In a [guard], a raise fails the guard, so it gives [GuardUnknown] ([unlessRaisedIn]).
      */
     private fun givenUnknown(module: String, function: String, args: List<OtpErlangObject>, guard: Boolean): OtpErlangObject? {
         if (mayWriteOrNotReturn(module, function, args)) return null
@@ -2617,7 +2587,7 @@ internal class Evaluation(
 
     /**
      * What code that may have raised, a call or a binary's build, gives, where it may not have given [value]: outside a
-     * [guard], [value], as Elixir may raise ([raiseMayBeCaught]); in one, where the raise fails the guard, [GuardUnknown].
+     * [guard], [value] ([unlessRaised]); in one, where the raise fails the guard, [GuardUnknown].
      */
     internal inline fun unlessRaisedIn(guard: Boolean, value: () -> OtpErlangObject): OtpErlangObject =
         if (guard) GuardUnknown else unlessRaised(value())
@@ -2994,7 +2964,7 @@ internal class Evaluation(
                 }
             }
             enclosingAt?.addAll(reached)
-            if (passes || passed.isNotEmpty()) mayHaveRaised()
+            if (passes || passed.isNotEmpty()) assume()
         }
     }
 
@@ -3348,7 +3318,7 @@ internal class Evaluation(
 
         if (!comprehended.overUnknown) return collection.collect(values)
         // Any of them may be collected, so where the collection may reject one, Elixir may raise.
-        if (values.any(collection.mayReject)) raiseMayBeCaught()
+        if (values.any(collection.mayReject)) assume()
 
         return collection.unknown(values)
     }
@@ -3549,7 +3519,7 @@ internal class Evaluation(
                     }
                 }
 
-                raiseMayBeCaught()
+                assume()
                 return overUnknown(value, patterns, rest, frame, comprehended, guards = guards, continuing = ::next)
             }
 
@@ -3585,7 +3555,7 @@ internal class Evaluation(
 
             if (isUnknown(value)) {
                 // A bitstring generator takes any binary, which segments that match none skip.
-                if (value !== UnknownBinary) raiseMayBeCaught()
+                if (value !== UnknownBinary) assume()
 
                 return overUnknown(value, segments, rest, frame, comprehended, segments = true, continuing = ::next)
             }
@@ -3870,9 +3840,9 @@ internal class Evaluation(
             return joined(maybe.orEmpty() + arm)
         }
 
-        /** Where an arm before was passed over, Elixir may have raised there ([assumeNoRaise]); else [subject] declines. */
+        /** Where an arm before was passed over, Elixir may have raised there, which is taken not to happen ([assume]); else [subject] declines. */
         private fun pastPassedOver() {
-            if (passed == null) subject?.let { throw it } else assumeNoRaise()
+            if (passed == null) subject?.let { throw it } else assume()
         }
 
         /**
@@ -3882,7 +3852,7 @@ internal class Evaluation(
          */
         fun none(): OtpErlangObject? {
             maybe?.let {
-                if (!covered()) raiseMayBeCaught()
+                if (!covered()) assume()
 
                 return joined(it)
             }
@@ -3905,8 +3875,8 @@ internal class Evaluation(
      * What [arms], any of which may be the one Elixir takes, give, with, where none of them may run, [skipped], the
      * value then, and the run as it was before them: each runs from the run's state before them ([RunState]), as code
      * that may not run ([Run.mayNotRun]), and their values and the states they end in join ([joinOf]); the states join
-     * as [Run.joinedState] says. Where every arm raises, they raise the one raise they are ([joinedRaise]), else a value
-     * not known that may have raised. Where an arm raises, the code around them may have raised there ([mayHaveRaised]);
+     * as [Run.joinedState] says. An arm that only raises isn't run. Where every arm raises, they raise the one raise they
+     * are ([joinedRaise]), else a value not known. Where an arm raises, that raise is taken not to happen ([assume]);
      * where one declines, every arm was given what it holds. Past the [ARM_BUDGET] ([Run.takeArm]), or nested past the
      * thread's stack, the arms decline at the outermost.
      */
@@ -3917,7 +3887,6 @@ internal class Evaluation(
         val raisedIn = ArrayList<RunState>()
         val raised = ArrayList<Thrown>()
         var raises = false
-        val caught = run.catching > 0
 
         val outermost = run.speculating == 0
         var ran = false
@@ -3927,8 +3896,7 @@ internal class Evaluation(
             fun runEach() {
                 for (arm in arms) {
                     run.takeArm()
-                    // Where a `try` may catch the raise, what the arm configured first goes on, so it runs.
-                    if (!caught && arm.raises()) {
+                    if (arm.raises()) {
                         raises = true
                         continue
                     }
@@ -3954,18 +3922,14 @@ internal class Evaluation(
             if (!ran) run.keepWritten(returned + raisedIn)
         }
 
-        run.restore(run.joinedState(before, if (skipped != null) returned + before else returned, raisedIn, caught))
+        run.restore(run.joinedState(before, if (skipped != null) returned + before else returned, raisedIn))
         if (values.isEmpty() && skipped == null) {
             // Every arm raises.
             if (!raises && raised.isNotEmpty()) joinedRaise(raised)?.let { throw it }
 
             return unlessRaised(Unknown)
         }
-        if (raised.isNotEmpty() || raises) {
-            // Each arm that raised passes the read as it was where it raised.
-            if (caught) run.config?.raisedAt?.addAll(raisedIn.mapNotNull { it.read })
-            mayHaveRaised()
-        }
+        if (raised.isNotEmpty() || raises) assume()
 
         return joinOf(values + listOfNotNull(skipped))
     }
@@ -4240,7 +4204,7 @@ internal class Evaluation(
                 eval(guard, frame)
             } catch (thrown: Thrown) {
                 if (!maybe) throw thrown
-                raiseMayBeCaught()
+                assume()
                 return Keep.MAYBE
             }
 
@@ -4249,11 +4213,11 @@ internal class Evaluation(
                 value == TRUE -> return Keep.YES
                 value == FALSE -> {}
                 isUnknown(value) -> {
-                    if (mayBeOtherThanBoolean(value)) raiseMayBeCaught()
+                    if (mayBeOtherThanBoolean(value)) assume()
                     maybe = true
                 }
                 maybe -> {
-                    raiseMayBeCaught()
+                    assume()
                     return Keep.MAYBE
                 }
                 else -> error(tuple(atom(if (index < guards.lastIndex) "badarg" else "case_clause"), value))

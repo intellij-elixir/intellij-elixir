@@ -213,9 +213,9 @@ class AppEnvTest : PlatformTestCase() {
         )
 
     /**
-     * A write in code a function runs that may not run, an arm over a value not known or past a raise a `rescue` may
-     * catch, leaves its key unknown, though every arm writes it alike; there the run reads what it would without the
-     * writes, so a loop over a value not known reads no key one of its passes wrote.
+     * A write in code a function runs that may not run, an arm over a value not known, leaves its key unknown, though
+     * every arm writes it alike; there the run reads what it would without the writes, so a loop over a value not known
+     * reads no key one of its passes wrote.
      */
     fun testAWriteInCodeThatMayNotRunLeavesItsKeyUnknown() =
         assertWrittenInAFunction(
@@ -224,7 +224,7 @@ class AppEnvTest : PlatformTestCase() {
                 "    else: Application.put_env(:dep, :key, 1)" to READ to null,
             "if Application.get_env(:dep, :configured), do: :ok\n  Application.put_env(:dep, :key, 1)" to READ to "1",
             "try do\n    if Application.get_env(:dep, :configured), do: raise(\"x\")\n" +
-                "    Application.put_env(:dep, :key, 1)\n  rescue\n    _ -> :ok\n  end" to READ to null,
+                "    Application.put_env(:dep, :key, 1)\n  rescue\n    _ -> :ok\n  end" to READ to "1",
             "Application.put_env(:dep, :a, 0)\n  Application.put_env(:other, :b, 0)\n" +
                 "  for _ <- Application.get_env(:unread, :configured) do\n" +
                 "    if Application.get_env(:dep, :a) == 1, do: Application.put_env(:other, :b, 1)\n" +
