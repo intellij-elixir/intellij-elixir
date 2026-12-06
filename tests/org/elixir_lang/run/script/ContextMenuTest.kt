@@ -8,13 +8,13 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.psi.PsiFile
 import com.intellij.testFramework.TestActionEvent
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.run.RunConfigurationTestCase
 
 /**
  * With nothing saved, the context menu's Run and Debug, and Ctrl-Shift-F10, offer a submenu of one child per entry. The
  * names are all under 23 characters, so the platform cuts none on any IDE version.
  */
-class ContextMenuTest : PlatformTestCase() {
+class ContextMenuTest : RunConfigurationTestCase() {
     fun testRunOffersEachEntryByItsName() {
         assertChildren("RunClass")
     }
@@ -25,7 +25,7 @@ class ContextMenuTest : PlatformTestCase() {
 
     private fun assertChildren(actionId: String) {
         myFixture.addFileToProject("mix.exs", "")
-        val file = myFixture.addFileToProject("a.exs", "IO.puts(1)\n")
+        val file = addScript("a.exs")
         val action = ActionManager.getInstance().getAction(actionId) as ActionGroup
 
         val labels = action.getChildren(TestActionEvent.createTestEvent(action, dataContext(file)))

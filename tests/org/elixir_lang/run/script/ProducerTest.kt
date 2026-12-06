@@ -39,7 +39,7 @@ class ProducerTest : RunConfigurationTestCase() {
 
     fun testADotIExInAMixProjectGetsNoMixRunOrElixirConfiguration() {
         mixExs()
-        val file = file("rel/overlays/.iex.exs")
+        val file = addScript("rel/overlays/.iex.exs")
 
         assertNull(configuration(MixScriptProducer::class.java, file))
         assertNull(configuration(ElixirScriptProducer::class.java, file))
@@ -47,7 +47,7 @@ class ProducerTest : RunConfigurationTestCase() {
     }
 
     fun testAScriptOutsideAMixProjectIsRunByElixirOnly() {
-        val file = file("scripts/my_script.exs")
+        val file = addScript("scripts/my_script.exs")
 
         assertNull(configuration(MixScriptProducer::class.java, file))
         assertNull(configuration(IExMixScriptProducer::class.java, file))
@@ -55,7 +55,7 @@ class ProducerTest : RunConfigurationTestCase() {
     }
 
     fun testADotIExOutsideAMixProjectIsLoadedByIEx() {
-        val file = file("rel/.iex.exs")
+        val file = addScript("rel/.iex.exs")
         val configuration = configuration(IExScriptProducer::class.java, file) as IExConfiguration
 
         assertTrue(configuration.name.startsWith("IEx --dot-iex "))
@@ -66,8 +66,8 @@ class ProducerTest : RunConfigurationTestCase() {
 
     fun testEachConfigurationInAMixProjectStartsWithoutTheBuildStep() {
         mixExs()
-        val script = file("scripts/my_script.exs")
-        val dotIEx = file("rel/overlays/.iex.exs")
+        val script = addScript("scripts/my_script.exs")
+        val dotIEx = addScript("rel/overlays/.iex.exs")
 
         assertNoBuildStep(MixScriptProducer::class.java, script)
         assertNoBuildStep(ElixirScriptProducer::class.java, script)
@@ -76,14 +76,14 @@ class ProducerTest : RunConfigurationTestCase() {
     }
 
     fun testEachConfigurationOutsideAMixProjectStartsWithoutTheBuildStep() {
-        assertNoBuildStep(ElixirScriptProducer::class.java, file("scripts/my_script.exs"))
-        assertNoBuildStep(IExScriptProducer::class.java, file("rel/.iex.exs"))
+        assertNoBuildStep(ElixirScriptProducer::class.java, addScript("scripts/my_script.exs"))
+        assertNoBuildStep(IExScriptProducer::class.java, addScript("rel/.iex.exs"))
     }
 
     /** Without a module a configuration finds one from its working directory, which can lie outside every module. */
     fun testEachConfigurationRunsInTheModuleHoldingTheScript() {
-        val script = file("scripts/my_script.exs")
-        val dotIEx = file("rel/.iex.exs")
+        val script = addScript("scripts/my_script.exs")
+        val dotIEx = addScript("rel/.iex.exs")
 
         assertRunsInTheModuleHolding(ElixirScriptProducer::class.java, script)
         assertRunsInTheModuleHolding(IExScriptProducer::class.java, dotIEx)
@@ -93,19 +93,19 @@ class ProducerTest : RunConfigurationTestCase() {
         assertRunsInTheModuleHolding(MixScriptProducer::class.java, script)
         assertRunsInTheModuleHolding(ElixirScriptProducer::class.java, script)
         assertRunsInTheModuleHolding(IExMixScriptProducer::class.java, script)
-        assertRunsInTheModuleHolding(IExMixScriptProducer::class.java, file("rel/overlays/.iex.exs"))
+        assertRunsInTheModuleHolding(IExMixScriptProducer::class.java, addScript("rel/overlays/.iex.exs"))
     }
 
     fun testATestFileGetsNoScriptConfiguration() {
         mixExs()
-        val file = file("test/a_test.exs")
+        val file = addScript("test/a_test.exs")
 
         for (producer in scriptProducers) assertNull(configuration(producer, file))
     }
 
     fun testASavedConfigurationIsFoundAgainNotCreatedTwice() {
         mixExs()
-        val file = file("scripts/my_script.exs")
+        val file = addScript("scripts/my_script.exs")
         val created = save(MixScriptProducer::class.java, file)
 
         val found = RunConfigurationProducer.getInstance(MixScriptProducer::class.java)
@@ -117,12 +117,9 @@ class ProducerTest : RunConfigurationTestCase() {
 
     fun testASavedConfigurationWithArgumentsAddedIsFoundAgain() {
         mixExs()
-        val script = file("scripts/my_script.exs")
-        val dotIEx = file("rel/overlays/.iex.exs")
-        val mix = save(MixScriptProducer::class.java, script)
-        val elixir = save(ElixirScriptProducer::class.java, script)
-        val iexMix = save(IExMixScriptProducer::class.java, script)
-        val iexMixDotIEx = save(IExMixScriptProducer::class.java, dotIEx)
+        val script = addScript("scripts/my_script.exs")
+        val dotIEx = addScript("rel/overlays/.iex.exs")
+        val (mix, elixir, iexMix, iexMixDotIEx) = saveEachKind(script, dotIEx)
 
         (mix.configuration as MixConfiguration).let { it.programParameters = "${it.programParameters} --verbose" }
         (elixir.configuration as ElixirConfiguration).elixirArgumentList.add("--verbose")
@@ -137,13 +134,10 @@ class ProducerTest : RunConfigurationTestCase() {
 
     /** A saved configuration is found again by the script its argument names, however the user wrote the path. */
     fun testASavedConfigurationWhoseScriptPathIsWrittenAnotherWayIsFoundAgain() {
-        val folder = FileUtil.toSystemIndependentName(mixExs().virtualFile.parent.path)
-        val script = file("scripts/my_script.exs")
-        val dotIEx = file("rel/overlays/.iex.exs")
-        val mix = save(MixScriptProducer::class.java, script)
-        val elixir = save(ElixirScriptProducer::class.java, script)
-        val iexMix = save(IExMixScriptProducer::class.java, script)
-        val iexMixDotIEx = save(IExMixScriptProducer::class.java, dotIEx)
+        val folder = mixExs().virtualFile.parent.path
+        val script = addScript("scripts/my_script.exs")
+        val dotIEx = addScript("rel/overlays/.iex.exs")
+        val (mix, elixir, iexMix, iexMixDotIEx) = saveEachKind(script, dotIEx)
 
         for (spelling in spellings(folder, "scripts/my_script.exs")) {
             (mix.configuration as MixConfiguration).programParameters = runParameters(spelling)
@@ -164,7 +158,7 @@ class ProducerTest : RunConfigurationTestCase() {
 
     /** Outside a Mix project the script is given in full, which the user can write with `\`, `./` or `..` as well. */
     fun testASavedIExConfigurationWhoseDotIExPathIsWrittenAnotherWayIsFoundAgain() {
-        val dotIEx = file("rel/.iex.exs")
+        val dotIEx = addScript("rel/.iex.exs")
         val saved = save(IExScriptProducer::class.java, dotIEx)
         val path = dotIEx.virtualFile.path
 
@@ -174,6 +168,15 @@ class ProducerTest : RunConfigurationTestCase() {
             assertSame(spelling, saved, found(IExScriptProducer::class.java, dotIEx))
         }
     }
+
+    /** Saves the `Mix run`, `Elixir` and `IEx Mix run` configurations of [script] and the `IEx Mix` one of [dotIEx]. */
+    private fun saveEachKind(script: PsiFile, dotIEx: PsiFile): List<RunnerAndConfigurationSettings> =
+        listOf(
+            save(MixScriptProducer::class.java, script),
+            save(ElixirScriptProducer::class.java, script),
+            save(IExMixScriptProducer::class.java, script),
+            save(IExMixScriptProducer::class.java, dotIEx),
+        )
 
     /** `run FILE` as the Program parameters field holds it, where a `\\` is how a path writes its `\`. */
     private fun runParameters(spelling: String) = "run " + spelling.replace("\\", "\\\\")
@@ -185,9 +188,9 @@ class ProducerTest : RunConfigurationTestCase() {
     /** `elixir` runs the first argument no option takes, so a path later in the list is not the script that runs. */
     fun testAnElixirConfigurationThatRunsAnotherScriptIsNotFound() {
         mixExs()
-        val main = file("scripts/main.exs")
-        val helpers = file("lib/helpers.exs")
-        val input = file("priv/input.exs")
+        val main = addScript("scripts/main.exs")
+        val helpers = addScript("lib/helpers.exs")
+        val input = addScript("priv/input.exs")
         val saved = save(ElixirScriptProducer::class.java, main)
         val configuration = saved.configuration as ElixirConfiguration
 
@@ -202,8 +205,8 @@ class ProducerTest : RunConfigurationTestCase() {
     /** `mix run` runs the script straight after `run`; a later `run` is an argument that script gets. */
     fun testAMixConfigurationThatRunsAnotherScriptWithThisOneAsAnArgumentIsNotFound() {
         mixExs()
-        val driver = file("scripts/driver.exs")
-        val job = file("scripts/job.exs")
+        val driver = addScript("scripts/driver.exs")
+        val job = addScript("scripts/job.exs")
         val mix = save(MixScriptProducer::class.java, driver)
         val iexMix = save(IExMixScriptProducer::class.java, driver)
 
@@ -219,8 +222,8 @@ class ProducerTest : RunConfigurationTestCase() {
     /** Only one of two `--dot-iex` loads, and a miss is allowed where a false match is not, so neither is taken. */
     fun testAnIExConfigurationWithTwoDotIExsIsNotFoundForEither() {
         mixExs()
-        val first = file("rel/one/.iex.exs")
-        val second = file("rel/two/.iex.exs")
+        val first = addScript("rel/one/.iex.exs")
+        val second = addScript("rel/two/.iex.exs")
         val iexMix = save(IExMixScriptProducer::class.java, first)
 
         (iexMix.configuration as IExMixConfiguration).iexArgumentList =
@@ -233,7 +236,7 @@ class ProducerTest : RunConfigurationTestCase() {
     fun testASavedConfigurationFromATemplateWithOptionsIsFoundAgain() {
         mixExs()
         iexMixTemplate().iexArgumentList = mutableListOf("--dot-iex", "init.exs")
-        val file = file("scripts/my_script.exs")
+        val file = addScript("scripts/my_script.exs")
         val saved = save(IExMixScriptProducer::class.java, file)
 
         assertSame(saved, found(IExMixScriptProducer::class.java, file))
@@ -242,7 +245,7 @@ class ProducerTest : RunConfigurationTestCase() {
     fun testADotIExConfigurationRunsNoMixTaskFromTheTemplate() {
         mixExs()
         iexMixTemplate().programParameters = "run scripts/bootstrap.exs"
-        val file = file("rel/overlays/.iex.exs")
+        val file = addScript("rel/overlays/.iex.exs")
         val saved = save(IExMixScriptProducer::class.java, file)
 
         assertNull((saved.configuration as IExMixConfiguration).programParameters)
@@ -251,14 +254,14 @@ class ProducerTest : RunConfigurationTestCase() {
 
     fun testADifferentScriptIsNotTheSavedConfiguration() {
         mixExs()
-        save(MixScriptProducer::class.java, file("scripts/one.exs"))
+        save(MixScriptProducer::class.java, addScript("scripts/one.exs"))
 
-        assertNull(found(MixScriptProducer::class.java, file("scripts/two.exs")))
+        assertNull(found(MixScriptProducer::class.java, addScript("scripts/two.exs")))
     }
 
     fun testDebugRunsTheScriptUnderTheDebugTask() {
         mixExs()
-        val file = file("scripts/my_script.exs")
+        val file = addScript("scripts/my_script.exs")
         val mix = configuration(MixScriptProducer::class.java, file) as MixConfiguration
         val iexMix = configuration(IExMixScriptProducer::class.java, file) as IExMixConfiguration
 
@@ -271,9 +274,6 @@ class ProducerTest : RunConfigurationTestCase() {
             iexMix.debuggedConfiguration("node@host", "cookie").programParameters
         )
     }
-
-    private fun found(producerClass: Class<out RunConfigurationProducer<*>>, file: PsiFile): RunnerAndConfigurationSettings? =
-        RunConfigurationProducer.getInstance(producerClass).findExistingConfiguration(context(file))
 
     /** The project's template for IEx Mix configurations, put back as it was when the test ends. */
     private fun iexMixTemplate(): IExMixConfiguration {
@@ -346,7 +346,7 @@ class ProducerTest : RunConfigurationTestCase() {
         val mixExs = mixExs()
 
         @Suppress("UNCHECKED_CAST")
-        val configuration = configuration(producerClass, target(file(path), fromElement)) as C
+        val configuration = configuration(producerClass, target(addScript(path), fromElement)) as C
 
         assertEquals(name, configuration.name)
         assertWorkingDirectory(mixExs, configuration)
@@ -356,14 +356,12 @@ class ProducerTest : RunConfigurationTestCase() {
 
     private fun assertWorkingDirectory(mixExs: PsiFile, configuration: RunConfiguration) {
         assertEquals(
-            FileUtil.toSystemIndependentName(mixExs.virtualFile.parent.path),
+            mixExs.virtualFile.parent.path,
             FileUtil.toSystemIndependentName(configuration.workingDirectory!!)
         )
     }
 
     private fun mixExs(): PsiFile = myFixture.addFileToProject("mix.exs", "")
-
-    private fun file(path: String): PsiFile = myFixture.addFileToProject(path, "IO.puts(1)\n")
 
     private fun target(file: PsiFile, fromElement: Boolean): PsiElement = if (fromElement) file.findElementAt(0)!! else file
 }

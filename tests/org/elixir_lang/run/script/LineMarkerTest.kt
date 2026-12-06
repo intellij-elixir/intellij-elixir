@@ -10,9 +10,7 @@ import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.actionSystem.impl.Utils
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.PsiFileFactory
 import com.intellij.testFramework.TestActionEvent
-import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.elixir.configuration.ElixirScriptProducer
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.run.RunConfigurationTestCase
@@ -59,11 +57,7 @@ class LineMarkerTest : RunConfigurationTestCase() {
     }
 
     fun testAFileWithoutAVirtualFileHasNoMarker() {
-        val file = PsiFileFactory.getInstance(project)
-            .createFileFromText("a.exs", ElixirLanguage, "IO.puts(1)\n", false, false)
-        assertNull(file.virtualFile)
-
-        assertNull(RunLineMarkerProvider().getLineMarkerInfo(file.findElementAt(0)!!))
+        assertNull(RunLineMarkerProvider().getLineMarkerInfo(fileWithoutVirtualFile("a.exs").findElementAt(0)!!))
     }
 
     fun testAFileWithNoEntriesHasNoMarker() {
@@ -81,7 +75,7 @@ class LineMarkerTest : RunConfigurationTestCase() {
     private fun mixExs(): PsiFile = myFixture.addFileToProject("mix.exs", mixExs("my_app"))
 
     private fun leaf(path: String, offset: Int): PsiElement =
-        myFixture.addFileToProject(path, "IO.puts(1)\n").findElementAt(offset)!!
+        addScript(path).findElementAt(offset)!!
 
     /** The marker's items that Run, one per entry. */
     private fun runItems(leaf: PsiElement): List<AnAction> {

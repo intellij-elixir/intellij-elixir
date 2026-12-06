@@ -1,18 +1,15 @@
 package org.elixir_lang.run
 
-import com.intellij.execution.PsiLocation
-import com.intellij.execution.actions.ConfigurationContext
 import com.intellij.execution.actions.RunConfigurationProducer
 import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.espec.configuration.MixESpecRunConfigurationProducer
 import org.elixir_lang.exunit.configuration.MixExUnitRunConfigurationProducer
 import org.elixir_lang.espec.Configuration as ESpecConfiguration
 import org.elixir_lang.exunit.Configuration as ExUnitConfiguration
 
-class TestProducerTest : PlatformTestCase() {
+class TestProducerTest : RunConfigurationTestCase() {
     fun testTheExUnitProducerNamesAndRunsATestFileByItsPathFromTheProject() {
         assertRun(MixExUnitRunConfigurationProducer::class.java, "test/a_test.exs", "Mix ExUnit test/a_test.exs")
     }
@@ -67,8 +64,7 @@ class TestProducerTest : PlatformTestCase() {
         val file = myFixture.addFileToProject(path, "defmodule A do\n  def a do\n    :ok\n  end\nend\n")
         val element: PsiElement =
             if (line == null) file else file.findElementAt(StringUtil.lineColToOffset(file.text, line - 1, 4))!!
-        val context = ConfigurationContext.createEmptyContextForLocation(PsiLocation(element))
 
-        return RunConfigurationProducer.getInstance(producerClass).createConfigurationFromContext(context)!!.configuration
+        return configuration(producerClass, element)!!
     }
 }

@@ -8,13 +8,19 @@ import com.intellij.execution.actions.RunConfigurationProducer
 import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiFileFactory
+import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.elixir.configuration.ElixirScriptProducer
 import org.elixir_lang.iex.configuration.IExScriptProducer
 import org.elixir_lang.iex.mix.configuration.IExMixScriptProducer
 import org.elixir_lang.mix.configuration.MixScriptProducer
 
-/** A test that saves run configurations, which the light project would otherwise keep for every later test. */
+/**
+ * A test of run configuration producers. A configuration it saves is removed when the test ends, as the light project
+ * would otherwise keep it for every later test.
+ */
 abstract class RunConfigurationTestCase : PlatformTestCase() {
     /** The producers of a script's entries, in their registration order. */
     protected val scriptProducers: List<Class<out RunConfigurationProducer<*>>> =
@@ -24,6 +30,15 @@ abstract class RunConfigurationTestCase : PlatformTestCase() {
             IExMixScriptProducer::class.java,
             IExScriptProducer::class.java,
         )
+
+    /** A script at [path] in the project. */
+    protected fun addScript(path: String): PsiFile = myFixture.addFileToProject(path, "IO.puts(1)\n")
+
+    /** A file named [name] holding [text] with no virtual file, as a decompiled `.beam`'s is. */
+    protected fun fileWithoutVirtualFile(name: String, text: String = "IO.puts(1)\n"): PsiFile =
+        PsiFileFactory.getInstance(project)
+            .createFileFromText(name, ElixirLanguage, text, false, false)
+            .also { assertNull("$name has a virtual file", it.virtualFile) }
 
     /** Removes [settings] from the project's run configurations when the test ends, and returns it. */
     protected fun removeAfterTest(settings: RunnerAndConfigurationSettings): RunnerAndConfigurationSettings {
@@ -49,6 +64,13 @@ abstract class RunConfigurationTestCase : PlatformTestCase() {
         element: PsiElement
     ): RunnerAndConfigurationSettings =
         removeAfterTest(settings(producerClass, element)!!).also { RunManager.getInstance(project).addConfiguration(it) }
+
+    /** The saved configuration [producerClass] takes for [element]'s, or `null` if none. */
+    protected fun found(
+        producerClass: Class<out RunConfigurationProducer<*>>,
+        element: PsiElement
+    ): RunnerAndConfigurationSettings? =
+        RunConfigurationProducer.getInstance(producerClass).findExistingConfiguration(context(element))
 
     /** Asserts the configuration [producerClass] makes from [element] runs in the fixture's module. */
     protected fun assertRunsInTheModuleHolding(producerClass: Class<out RunConfigurationProducer<*>>, element: PsiElement) {
