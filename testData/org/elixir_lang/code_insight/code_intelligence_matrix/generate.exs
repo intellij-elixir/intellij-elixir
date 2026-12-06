@@ -273,6 +273,12 @@ defmodule Matrix do
   @rooted_main_shapes [:aliased, :aliased_as, :unqualified, :pipe]
   @rooted_shapes [:qualified, :capture, :qualified_quoted, :capture_quoted | [:apply, :apply_quoted, :apply_module_quoted, :apply_interpolated, :apply_nested, :apply_nested_quoted, :mfa_quoted, :mfa_module_quoted, :mfa_interpolated]]
 
+  # The worlds that write the main module's calls in a macro's `quote` body (`x_quote_body`), and in a module that quote
+  # writes (`x_quote_module`). Each also calls a function of the module it is expanded in, `__MODULE__.own_snoc/2`: the
+  # expanding module in the first, the one the quote writes in the second.
+  @quote_worlds ["x_quote_body", "x_quote_module"]
+  @quote_self "own_snoc"
+
   # The places that name a function by an atom beside its module, in `apply/3` or an MFA tuple, at the call's arity.
   @atom_named [
     :apply,
@@ -793,6 +799,8 @@ defmodule Matrix do
         modules: [[snoc_2], [snoc_2]],
         calls: calls_to(0, "snoc", 2, @rooted_main_shapes) ++ calls_to(1, "snoc", 2, @rooted_shapes)
       },
+      "x_quote_body" => %{modules: [[snoc_2]], calls: one_calls ++ [{"module_self", 1, @quote_self, 2, :quote_self}]},
+      "x_quote_module" => %{modules: [[snoc_2]], calls: one_calls ++ [{"module_self", 1, @quote_self, 2, :quote_self}]},
       "x_not_a_call" => %{modules: [[snoc_2]], calls: one_calls ++ [{"variable", 0, "snoc", 0, :variable}, {"atom", 0, "snoc", 0, :atom}, {"keyword", 0, "snoc", 0, :keyword}]},
       "x_defaults" => %{modules: [[{"snoc", [{["q", {"x", "nil"}], nil}]}]], calls: one_calls ++ [{"default_arity", 0, "snoc", 1, :qualified}] ++ lower_arity_uses},
       # Only `snoc/2` exists, so a call at any other arity has exactly one candidate and none of them match it.
@@ -1066,6 +1074,9 @@ defmodule Matrix do
   def not_applicable(_backing, %{private: true}, @rooted_world),
     do: "a private definition cannot be called from outside, so the world adds no site"
 
+  def not_applicable(_backing, %{private: true}, world) when world in @quote_worlds,
+    do: "a private definition cannot be called from outside, so the world adds no site"
+
   def not_applicable(_backing, %{private: true}, world) when world in ["x_other_module", "x_not_a_call"],
     do: "a private definition cannot be called from outside, so the world adds no site"
 
@@ -1249,6 +1260,14 @@ defmodule Matrix do
     File.mkdir_p!(Path.dirname(caller_path))
     File.write!(caller_path, caller)
     caller_events = compile_elixir(caller_path, caller)
+    # The macro module traces an imported call where the quote is written, and the expansion traces every shape; the
+    # expansion's is the one each shape has.
+    caller_events =
+      if world in @quote_worlds,
+        do: Enum.reject(caller_events, &(inspect(Map.get(&1, :in)) == quote_namespace(backing, form, world) <> ".Lib")),
+        else: caller_events
+
+    modules = if world in @quote_worlds, do: modules ++ [quote_self_module(backing, form, world, caller_path, caller, calls)], else: modules
 
     {broken_paths, broken_sites} = broken_caller(backing, form, world, names, broken)
     # Nothing of a private definition is callable from outside, which is what an empty `visible` says.
@@ -2363,6 +2382,8 @@ defmodule Matrix do
   @module_atoms [:interpolated_atom, :module_atom, :lookalike_qualified, :lookalike_local]
 
   defp defined?({_id, _module, _name, _arity, shape}, _modules) when shape in @not_calls or shape in [:module_defimpl | @module_shapes], do: true
+
+  defp defined?({_id, _module, _name, _arity, :quote_self}, _modules), do: true
 
   defp defined?({_id, module, name, arity, _shape}, modules) do
     modules
@@ -3577,6 +3598,8 @@ defmodule Matrix do
     |> Enum.uniq()
   end
 
+  defp render_caller(backing, form, world, names, calls) when world in @quote_worlds, do: render_quote_caller(backing, form, world, names, calls)
+
   defp render_caller(backing, form, world, names, calls) do
     references = names |> Enum.map(&reference(backing, &1)) |> rooted(world)
 
@@ -3619,6 +3642,96 @@ defmodule Matrix do
     """
   end
 
+  # The module `__MODULE__` names in the quote, which the caller file itself defines, so its source is that file whatever
+  # the backing of the module the quote calls.
+  defp quote_self_module(backing, form, world, path, source, calls) do
+    own_name = quote_self_name(calls)
+    namespace = quote_namespace(backing, form, world)
+    self_module = if world == "x_quote_module", do: namespace <> ".Generated", else: namespace
+    own = &(&1["name"] == own_name)
+
+    %{
+      "module" => self_module,
+      "source" => path,
+      "spec" => path,
+      "heads" => path |> heads() |> Enum.filter(own),
+      "complete" => true,
+      "beam" => nil,
+      "clauseSource" => nil,
+      "delegateTo" => nil,
+      "delegateAs" => nil,
+      "definitions" => [%{"name" => own_name, "minArity" => 2, "maxArity" => 2, "clauses" => 1}],
+      "declarations" => source |> declarations() |> Enum.filter(own),
+      local: []
+    }
+  end
+
+  # The helpers the calls of other worlds rely on, written beside them where the quote is expanded.
+  defp quote_helper(calls, pad), do: calls |> pick() |> String.trim_leading("\n") |> String.split("\n", trim: true) |> Enum.map_join(&("\n" <> pad <> String.trim_leading(&1)))
+
+  # The self-calling site's function name, which the world's prefix has made unique.
+  defp quote_self_name(calls), do: calls |> Enum.find(&(elem(&1, 4) == :quote_self)) |> elem(2)
+
+  # The caller module's name, and the macro module and generated module beside it.
+  defp quote_namespace(backing, form, world), do: "Callers.#{Macro.camelize(backing.prefix)}.#{Macro.camelize(form.id)}.#{Macro.camelize(world)}"
+
+  # The calls sit in the quote of `Lib.calls/0`, whose `alias`, `import` and `require` are the quote's, since a quote
+  # resolves them where it is written. `location: :keep` has the compiler's trace name the lines written here.
+  defp render_quote_caller(backing, form, world, names, calls) do
+    namespace = quote_namespace(backing, form, world)
+    own_name = quote_self_name(calls)
+    references = Enum.map(names, &reference(backing, &1))
+    indent = if world == "x_quote_module", do: 8, else: 6
+    pad = String.duplicate(" ", indent)
+
+    definitions =
+      Enum.map_join(calls, "\n", fn {id, module, name, arity, shape} ->
+        body = call(shape, backing, Enum.at(references, module), name, arity)
+        parameters = Enum.map_join(["a", "b"], ", ", fn parameter -> if(body =~ ~r/\b#{parameter}\b/, do: parameter, else: "_" <> parameter) end)
+        "#{pad}def at_#{id}(#{parameters}), do: #{body} # @#{id}"
+      end)
+
+    aliases =
+      if backing.language == :elixir,
+        do: "  alias #{hd(references)}\n  alias #{hd(references)}, as: Aliased\n",
+        else: ""
+
+    uses =
+      if form[:macro],
+        do: aliases <> Enum.map_join(references, "", &"  require #{&1}\n") <> "  import #{hd(references)}\n",
+        else: aliases <> "  import #{hd(references)}\n"
+
+    quoted =
+      case world do
+        "x_quote_body" ->
+          "#{pad}def #{own_name}(q, x), do: {q, x}\n" <> definitions <> quote_helper(calls, pad)
+
+        "x_quote_module" ->
+          "      defmodule Elixir.#{namespace}.Generated do\n        def #{own_name}(q, x), do: {q, x}\n#{definitions}#{quote_helper(calls, pad)}\n      end"
+      end
+
+    # A macro is checked for `require` where the quote is expanded, not where it is written.
+    requires = if form[:macro], do: Enum.map_join(references, "", &"  require #{&1}\n"), else: ""
+
+    """
+    # #{@header}
+    defmodule #{namespace}.Lib do
+    #{uses}
+      defmacro calls() do
+        quote location: :keep do
+    #{quoted}
+        end
+      end
+    end
+
+    defmodule #{namespace} do
+      require #{namespace}.Lib
+    #{requires}
+      #{namespace}.Lib.calls()
+    end
+    """
+  end
+
   defp pick(calls) do
     cond do
       Enum.any?(calls, &(elem(&1, 4) in [:apply_nested, :apply_nested_quoted])) -> "\n\n  defp pick(opts, key), do: opts[key]"
@@ -3629,6 +3742,7 @@ defmodule Matrix do
 
   # No argument list at all. A different shape in the parser, and the only one the unresolved inspection looks at.
   defp call(:no_arguments, backing, module, name, _arity), do: "#{module}.#{call_name(backing, name)}"
+  defp call(:quote_self, _backing, _module, name, arity), do: "__MODULE__.#{name}(#{arguments(arity)})"
   defp call(:qualified, backing, module, name, arity), do: "#{module}.#{call_name(backing, name)}(#{arguments(arity)})"
   defp call(:aliased, backing, module, name, arity), do: "#{last_segment(module)}.#{call_name(backing, name)}(#{arguments(arity)})"
   defp call(:aliased_as, backing, _module, name, arity), do: "Aliased.#{call_name(backing, name)}(#{arguments(arity)})"
