@@ -226,12 +226,13 @@ class ConfigBoundHeavyTest : ConfigHeavyTestCase() {
         )
 
     /**
-     * A repeat of a running call inside a `try` that call's body opened declines: Elixir's innermost call configures `k`
-     * 2 and raises, and the `try` around it rescues that, configuring `j` 2, so `z` is `:two` past one call inside.
+     * Elixir's innermost call configures `k` 2 and raises, and the `try` around it rescues that, configuring `j` 2, so `z`
+     * is `:two` past one call inside. Before `Config.read_config/1`, its call raises in code that may not run, which
+     * declines.
      */
-    fun testARepeatOfARunningCallInATryItsBodyOpenedDeclines() =
-        assertEquals(
-            "declined",
+    fun testARepeatOfARunningCallInATryItsBodyOpenedIsTakenNotToRaiseWhereElixirRaises() =
+        assertRead(
+            "z=:one k1=1",
             keys(
                 "config :other, j: 0\nconfig :app, k: 1\n\ndefmodule H do\n  def f(n) do\n    m = n - 1\n\n    try do\n" +
                     "      if n > 0, do: f(m)\n    rescue\n      _ -> Config.config(:other, j: Config.read_config(:app)[:k])\n    else\n" +
@@ -243,16 +244,17 @@ class ConfigBoundHeavyTest : ConfigHeavyTestCase() {
                 "z",
                 "k1",
             ),
+            before = "declined",
         )
 
     /**
-     * A repeat of a running call inside a `try` with `after` that call's body opened declines: Elixir's innermost call
-     * configures `k` 2 and raises, the `after` around it configures `j` from `k` on the way out, and the `rescue` around
-     * the first call takes that, so `z` is `:two` past one call inside.
+     * Elixir's innermost call configures `k` 2 and raises, the `after` around it configures `j` from `k` on the way out,
+     * and the `rescue` around the first call takes that, so `z` is `:two` past one call inside. Before
+     * `Config.read_config/1`, its call raises in code that may not run, which declines.
      */
-    fun testARepeatOfARunningCallInATryWithAfterItsBodyOpenedDeclines() =
-        assertEquals(
-            "declined",
+    fun testARepeatOfARunningCallInATryWithAfterItsBodyOpenedIsTakenNotToRaiseWhereElixirRaises() =
+        assertRead(
+            "z=:one k1=1",
             keys(
                 "config :app, k: 0\nconfig :other, j: 0\n\ndefmodule H do\n  def f(n) do\n    m = n - 1\n\n    try do\n" +
                     "      if n > 0, do: f(m)\n    after\n      Config.config(:other, j: Config.read_config(:app)[:k])\n    end\n\n" +
@@ -266,6 +268,7 @@ class ConfigBoundHeavyTest : ConfigHeavyTestCase() {
                 "z",
                 "k1",
             ),
+            before = "declined",
         )
 
     fun testACountdownFromAnUnknown() =

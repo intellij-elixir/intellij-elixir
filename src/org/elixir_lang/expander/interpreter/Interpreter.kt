@@ -872,16 +872,11 @@ internal class Evaluation(
             return clauseRun(module, clauses, function, args, arity, guard)
         }
 
-        val running = RunningCall(module.module, function, args, run.state(), run.catching, run.config?.raisedAt)
+        val running = RunningCall(module.module, function, args, run.state())
 
         run.runningOverUnknown.firstOrNull(running::repeats)?.let { matched ->
             // It stands for Elixir's call inside, which ends where the one it repeats may: it leaves the run where that
-            // one's passes so far may have ended, or as it is before one has. That call may raise past what it wrote,
-            // where a `try` the running one opened since rescues it, or runs its `after` on a raise a `try` around it
-            // may catch, and nothing here carries what it wrote to there.
-            if (running.catching > matched.catching || running.raisedAt !== matched.raisedAt) {
-                decline("a call repeating one running, in a `try` that one opened")
-            }
+            // one's passes so far may have ended, or as it is before one has.
             matched.repeated = true
             matched.ended?.let(run::restore)
             return unlessRaised(ModuleUnknown)
@@ -4313,18 +4308,12 @@ internal const val ARM_BUDGET = 256
  */
 private const val COMBINATIONS = 16
 
-/**
- * A call of [module]'s [function] over [args], one of which isn't known, from the run's [state] as it was then, under
- * [catching] `try`s, and with the read's [raisedAt] then ([ConfigRead.raisedAt]), which a `try` opened since sets for its
- * body where a raise in it may be caught.
- */
+/** A call of [module]'s [function] over [args], one of which isn't known, from the run's [state] as it was then. */
 internal class RunningCall(
     private val module: String,
     private val function: String,
     args: List<OtpErlangObject>,
     val state: RunState,
-    val catching: Int,
-    val raisedAt: List<ConfigRead.Snapshot>?,
 ) {
     private val terms = list(args)
 
