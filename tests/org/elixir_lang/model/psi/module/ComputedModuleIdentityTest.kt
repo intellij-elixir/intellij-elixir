@@ -8,7 +8,6 @@ import com.intellij.find.usages.impl.buildQuery
 import com.intellij.model.Pointer
 import com.intellij.model.Symbol
 import com.intellij.model.psi.impl.targetSymbols
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiDocumentManager
@@ -16,14 +15,15 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.parents
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
-import org.elixir_lang.code_insight.FileLine
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.lineAt
+import org.elixir_lang.code_insight.location
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.read
+import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
@@ -32,7 +32,6 @@ import org.elixir_lang.navigation.ElixirGotoTargetPresentationProvider
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.call.Call
-import java.util.concurrent.Callable
 
 /**
  * A module whose name Elixir computes, as `defmodule unquote(name)` in a macro's `quote` or `defmodule name` in a `for`,
@@ -234,17 +233,15 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
 
     @Suppress("UnstableApiUsage")
     private fun usagesOf(pointer: Pointer<out SearchTarget>): List<String> =
-        onPooledThread {
-            ReadAction.nonBlocking(Callable {
-                val target = pointer.dereference() ?: return@Callable listOf("not restored")
-                val options = AllSearchOptions(UsageOptions.createOptions(GlobalSearchScope.allScope(project)), textSearch = false)
+        readOnPooledThread {
+            val target = pointer.dereference() ?: return@readOnPooledThread listOf("not restored")
+            val options = AllSearchOptions(UsageOptions.createOptions(GlobalSearchScope.allScope(project)), textSearch = false)
 
-                buildQuery(project, target, options).findAll()
-                    .filterIsInstance<PsiUsage>()
-                    .map { lineAt(it.file, it.range.startOffset).where() }
-                    .distinct()
-                    .sorted()
-            }).executeSynchronously()
+            buildQuery(project, target, options).findAll()
+                .filterIsInstance<PsiUsage>()
+                .map { lineAt(it.file, it.range.startOffset).location }
+                .distinct()
+                .sorted()
         }
 
     private fun renameF(): Map<String, String> = renameAt("g1.ex", "def <caret>f(", TWO_MACROS)
@@ -263,14 +260,14 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
     private fun usagesAt(file: String, marker: String, files: Map<String, String>): List<String> {
         configure(file, marker, files)
 
-        return myFixture.psiUsagesAtCaret(project).map { lineAt(it.file, it.range.startOffset).where() }.distinct().sorted()
+        return myFixture.psiUsagesAtCaret(project).map { lineAt(it.file, it.range.startOffset).location }.distinct().sorted()
     }
 
     /** Where Go To Declaration at the caret, placed in [file] as [marker] places it, lands. */
     private fun gotoAt(file: String, marker: String, files: Map<String, String>): List<String> {
         configure(file, marker, files)
 
-        return myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().where() }.sorted()
+        return myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().location }.sorted()
     }
 
     /** How the search target at the caret, placed in [file] as [marker] places it, is presented. */
@@ -284,8 +281,10 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
     private fun clauseContainerText(file: String, prefix: String, files: Map<String, String>): String? {
         configure(file, "<caret>$prefix", files)
 
-        return read {
-            ElixirGotoTargetPresentationProvider().getTargetPresentation(clause(myFixture.file, prefix), false)?.containerText
+        val psiFile = myFixture.file
+
+        return readOnPooledThread {
+            ElixirGotoTargetPresentationProvider().getTargetPresentation(clause(psiFile, prefix), false)?.containerText
         }
     }
 
@@ -316,8 +315,6 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
     private fun moduleSymbolAtCaret(): ModuleSymbol? =
         ModuleSymbol.fromModular(Module.enclosing(myFixture.file.findElementAt(myFixture.caretOffset)!!)!!)
 
-    private fun FileLine.where(): String = "$file:$number"
-
     private fun configure(file: String, marker: String, files: Map<String, String>) {
         for ((name, text) in files - file) myFixture.addFileToProject(name, text)
         myFixture.configureByText(file, files.getValue(file).withCaret(marker))
@@ -333,8 +330,6 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
 
         return replaceFirst(written, marker)
     }
-
-    private fun <T> read(block: () -> T): T = ReadAction.nonBlocking(Callable { block() }).executeSynchronously()
 
     private companion object {
         const val ABOVE = "defmodule Above do\nend\n\n"

@@ -52,7 +52,6 @@ public interface ElixirUnmatchedDotCall extends ElixirUnmatchedExpression, DotCa
   @RequiresReadLock
   @Nullable PsiElement getNameIdentifier();
 
-  @RequiresReadLock
   @NotNull ItemPresentation getPresentation();
 
   @Nullable PsiReference getReference();

@@ -7,7 +7,7 @@ import com.intellij.facet.impl.FacetUtil
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.Type
-import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.detectFolderMarkIssues
 
 class ProjectModuleSetupValidatorTest : PlatformTestCase() {
@@ -51,9 +51,7 @@ class ProjectModuleSetupValidatorTest : PlatformTestCase() {
     }
 
     private fun detectFolderMarkIssuesOnBackgroundThread(): List<ProjectModuleSetupValidator.FolderMarkIssue> {
-        return onPooledThread<List<ProjectModuleSetupValidator.FolderMarkIssue>> {
-            detectFolderMarkIssues(project)
-        }
+        return readOnPooledThread { detectFolderMarkIssues(project) }
     }
 
     // -------------------------------------------------------------------------

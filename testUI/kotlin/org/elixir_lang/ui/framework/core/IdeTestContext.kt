@@ -185,7 +185,6 @@ object IdeTestContext {
             )
 
             Starter.newContext(testName = testName, testCase = testCase).apply {
-                // Install the plugin that was built by the buildPlugin task
                 val pluginPath = System.getProperty("path.to.build.plugin")
                 PluginConfigurator(this).installPluginFromPath(Paths.get(pluginPath))
                 plugins.forEach { PluginConfigurator(this).installPluginFromPluginManager(it, ide) }

@@ -47,7 +47,6 @@ public interface ElixirMatchedDotCall extends ElixirMatchedExpression, DotCall<M
   @RequiresReadLock
   @Nullable PsiElement getNameIdentifier();
 
-  @RequiresReadLock
   @NotNull ItemPresentation getPresentation();
 
   @Nullable PsiReference getReference();

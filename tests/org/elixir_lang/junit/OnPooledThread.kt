@@ -1,6 +1,7 @@
 package org.elixir_lang.junit
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
 import com.intellij.testFramework.PlatformTestUtil
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
@@ -14,3 +15,9 @@ import java.util.concurrent.TimeUnit
  */
 fun <T> onPooledThread(timeoutMillis: Long = TimeUnit.MINUTES.toMillis(10), block: () -> T): T =
     PlatformTestUtil.waitForFuture(ApplicationManager.getApplication().executeOnPooledThread(Callable(block)), timeoutMillis)
+
+/** Runs [block] in a non-blocking read action on the calling thread. */
+fun <T> read(block: () -> T): T = ReadAction.nonBlocking(Callable(block)).executeSynchronously()
+
+/** Runs [block] in a non-blocking read action on a pooled thread, as code needing a read lock off the EDT is called. */
+fun <T> readOnPooledThread(block: () -> T): T = onPooledThread { read(block) }

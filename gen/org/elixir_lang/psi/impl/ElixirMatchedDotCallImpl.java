@@ -104,7 +104,6 @@ public class ElixirMatchedDotCallImpl extends NamedStubbedPsiElementBase<Matched
   }
 
   @Override
-  @RequiresReadLock
   public @NotNull ItemPresentation getPresentation() {
     return ElixirPsiImplUtil.getPresentation(this);
   }

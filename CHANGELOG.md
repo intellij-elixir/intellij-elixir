@@ -1091,6 +1091,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#4991](https://github.com/intellij-elixir/intellij-elixir/pull/4991) [@sh41](https://github.com/sh41)
+  - **The plugin's threading annotations are now checked at runtime: the installed plugin logs an error when code that needs a read lock runs without one, and tests and sandboxes also throw when code breaks one of the other threading contracts.** Refs [#4937](https://github.com/intellij-elixir/intellij-elixir/issues/4937).
 - [#4980](https://github.com/intellij-elixir/intellij-elixir/pull/4980) [@sh41](https://github.com/sh41)
   - **The shared check of whether a call reaches the definition its name suggests answers from the name alone while indexes are being updated, in a `mix.exs` read outside any open project, in a decompiled `.beam`, and wherever the plugin finds or renames a declaration's name or works out a module's full name or a file's module names; it still answers yes everywhere, so nothing changes yet.** Refs [#4953](https://github.com/intellij-elixir/intellij-elixir/issues/4953).
 - [#4977](https://github.com/intellij-elixir/intellij-elixir/pull/4977) [@sh41](https://github.com/sh41)

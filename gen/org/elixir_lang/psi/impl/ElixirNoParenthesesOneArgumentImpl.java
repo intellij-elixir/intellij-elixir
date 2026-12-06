@@ -10,6 +10,7 @@ import com.intellij.psi.util.PsiTreeUtil;
 import static org.elixir_lang.psi.ElixirTypes.*;
 import com.intellij.extapi.psi.ASTWrapperPsiElement;
 import org.elixir_lang.psi.*;
+import com.intellij.util.concurrency.annotations.RequiresReadLock;
 
 public class ElixirNoParenthesesOneArgumentImpl extends ASTWrapperPsiElement implements ElixirNoParenthesesOneArgument {
 
@@ -69,6 +70,7 @@ public class ElixirNoParenthesesOneArgumentImpl extends ASTWrapperPsiElement imp
   }
 
   @Override
+  @RequiresReadLock
   public boolean isModuleName() {
     return ElixirPsiImplUtil.isModuleName(this);
   }

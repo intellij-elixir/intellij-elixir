@@ -1,7 +1,6 @@
 package org.elixir_lang.sdk
 
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.Computable
@@ -11,6 +10,7 @@ import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.readOnPooledThread
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.withContext
 import org.elixir_lang.PlatformTestCase
@@ -22,7 +22,6 @@ import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.io.File
-import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
@@ -452,9 +451,7 @@ class SdkVersionsFillerTest : PlatformTestCase() {
         // across a distro boot. The caller answers from the store instead.
         val home = erlangHome("27", "27.3.4")
 
-        onPooledThread {
-            ReadAction.nonBlocking(Callable { SdkVersionsFiller.fillIfUnreadBlocking(home) }).executeSynchronously()
-        }
+        readOnPooledThread { SdkVersionsFiller.fillIfUnreadBlocking(home) }
 
         assertNull(store.otpVersion(home))
     }

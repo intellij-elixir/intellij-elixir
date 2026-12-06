@@ -1,12 +1,10 @@
 package org.elixir_lang.mix
 
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.execution.ParametersListUtil
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.junit.onPooledThread
-import java.util.concurrent.Callable
+import org.elixir_lang.junit.readOnPooledThread
 
 class InstallMixDependenciesRunConfigurationTest : PlatformTestCase() {
     @RequiresBackgroundThread
@@ -14,11 +12,7 @@ class InstallMixDependenciesRunConfigurationTest : PlatformTestCase() {
         val projectDir = myFixture.tempDirFixture.findOrCreateDir("mix_install")
         myFixture.tempDirFixture.createFile("mix_install/mix.exs", "defmodule MixInstall.MixProject do\nend\n")
 
-        val settings = onPooledThread {
-            ReadAction.nonBlocking(Callable {
-                createInstallMixDependenciesRunConfiguration(project, projectDir)
-            }).executeSynchronously()
-        }
+        val settings = readOnPooledThread { createInstallMixDependenciesRunConfiguration(project, projectDir) }
         assertNotNull("Expected run configuration to be created", settings)
 
         val configuration = settings!!.configuration as Configuration
@@ -34,11 +28,7 @@ class InstallMixDependenciesRunConfigurationTest : PlatformTestCase() {
         val projectDir = myFixture.tempDirFixture.findOrCreateDir("mix_status")
         myFixture.tempDirFixture.createFile("mix_status/mix.exs", "defmodule MixStatus.MixProject do\nend\n")
 
-        val settings = onPooledThread {
-            ReadAction.nonBlocking(Callable {
-                createMixDepsStatusRunConfiguration(project, projectDir)
-            }).executeSynchronously()
-        }
+        val settings = readOnPooledThread { createMixDepsStatusRunConfiguration(project, projectDir) }
         assertNotNull("Expected run configuration to be created", settings)
 
         val configuration = settings!!.configuration as Configuration

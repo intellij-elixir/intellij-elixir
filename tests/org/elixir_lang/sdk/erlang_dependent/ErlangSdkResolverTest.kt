@@ -5,7 +5,7 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.logs.expectReadAccessErrorOffLock
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
@@ -81,17 +81,11 @@ class ErlangSdkResolverTest : PlatformTestCase() {
         assertEquals(configuredName, missing.erlangSdkName)
     }
 
-    fun testResolvingWithoutReadAccessIsRejected() {
+    /** The resolver reads the SDK table, so the build's check from its `@RequiresReadLock` logs a call without the lock. */
+    fun testResolvingWithoutReadAccessLogs() {
         val elixirSdk = createElixirSdk { sdk -> SdkAdditionalData(sdk) }
 
-        val failure = onPooledThread {
-            runCatching { resolver.resolveErlangSdkResult(elixirSdk, ListedSdkModel()) }.exceptionOrNull()
-        }
-
-        assertTrue(
-            "the resolver reads the SDK table, so it must refuse to run without read access; failed with $failure",
-            failure?.message?.contains("Read access is allowed from inside read-action") == true,
-        )
+        expectReadAccessErrorOffLock { resolver.resolveErlangSdkResult(elixirSdk, ListedSdkModel()) }
     }
 
     fun testResolveByHomePath_success() {

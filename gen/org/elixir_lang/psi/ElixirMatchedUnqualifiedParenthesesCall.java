@@ -45,7 +45,6 @@ public interface ElixirMatchedUnqualifiedParenthesesCall extends ElixirMatchedEx
   @RequiresReadLock
   @Nullable PsiElement getNameIdentifier();
 
-  @RequiresReadLock
   @NotNull ItemPresentation getPresentation();
 
   @Nullable PsiReference getReference();

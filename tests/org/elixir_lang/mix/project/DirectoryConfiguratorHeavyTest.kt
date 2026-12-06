@@ -1,7 +1,6 @@
 package org.elixir_lang.mix.project
 
 import com.intellij.facet.FacetManager
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleType
@@ -25,6 +24,7 @@ import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.logs.GuardedLoggedErrorProcessor
 import org.elixir_lang.junit.notifiedOn
+import org.elixir_lang.junit.read
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -33,7 +33,6 @@ import org.elixir_lang.sdk.choice.SdkChoiceEntry
 import org.elixir_lang.sdk.choice.SdkChoiceState
 import java.io.File
 import java.nio.file.Path
-import java.util.concurrent.Callable
 
 /**
  * Drives [DirectoryConfigurator] the way a small IDE's open does - through the platform's own
@@ -317,6 +316,4 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         IndexingTestUtil.waitUntilIndexesAreReady(project)
         runInEdtAndWait { PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue() }
     }
-
-    private fun <T> read(compute: () -> T): T = ReadAction.nonBlocking(Callable(compute)).executeSynchronously()
 }

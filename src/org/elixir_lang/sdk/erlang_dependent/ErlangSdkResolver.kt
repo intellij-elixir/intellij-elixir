@@ -57,7 +57,6 @@ internal fun erlangSdkNamed(name: String, sdkModel: SdkModel?): Sdk? =
 internal class DefaultErlangSdkResolver : ErlangSdkResolver {
     @RequiresReadLock
     override fun resolveErlangSdkResult(elixirSdk: Sdk, sdkModel: SdkModel?): ErlangSdkResult {
-        ThreadingAssertions.assertReadAccess()
         val elixirName = elixirSdk.name
         val additionalData = elixirSdk.elixirAdditionalData
             ?: return ErlangSdkResult.Missing(elixirSdk, MissingErlangSdkReason.NOT_CONFIGURED)

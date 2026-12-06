@@ -30,6 +30,7 @@ import org.jetbrains.intellij.platform.gradle.Constants
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.models.ProductRelease
+import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 import org.jetbrains.intellij.platform.gradle.tasks.RunIdeTask
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -61,6 +62,10 @@ import testing.runInForks
 import testing.shareStepSummary
 import testing.TestForks
 import testing.TestProgress
+import threading.InstrumentThreadingClasses
+import threading.InstrumentThreadingJar
+import threading.InstrumentThreadingTask
+import threading.ThreadingChecks
 import versioning.ChangelogSettings
 import versioning.GitSourceIdValueSource
 import versioning.PluginVersion
@@ -1428,6 +1433,60 @@ tasks.named<Zip>("buildPlugin") {
     }
 }
 
+// --- Threading checks ---
+// The platform's instrumenter turns each threading annotation into a check at the start of its method. The read-lock
+// pass runs over the compiled classes, ahead of `instrumentCode`, so the shipped jar carries those checks, which only log.
+// The throwing pass runs over the shipped jar, and every sandbox but the distribution's, and `testUI`, run its output.
+val threadingInstrumenter: Configuration = configurations.create("threadingInstrumenter") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    threadingInstrumenter(libs.threading.instrumenter.devkit.jps)
+    threadingInstrumenter(libs.threading.instrumenter.util)
+    threadingInstrumenter(libs.threading.instrumenter.util8)
+    threadingInstrumenter(libs.threading.instrumenter.asm)
+}
+
+tasks.withType<InstrumentThreadingTask>().configureEach {
+    compileClasspath.from(sourceSets.main.map { it.compileClasspath })
+    instrumenterClasspath.from(threadingInstrumenter)
+    jdkHome = javaToolchains.compilerFor(java.toolchain).map { it.metadata.installationPath.asFile.absolutePath }
+}
+
+val instrumentReadLockChecks = tasks.register<InstrumentThreadingClasses>("instrumentReadLockChecks") {
+    checks = ThreadingChecks.READ_LOCK
+    classesDirs.from(sourceSets.main.map { it.output.classesDirs })
+    outputDirectory = layout.buildDirectory.dir("threading/read-lock-checks")
+}
+
+tasks.instrumentCode {
+    classesDirs.setFrom(instrumentReadLockChecks.flatMap { it.outputDirectory })
+}
+
+val allChecksJar = tasks.register<InstrumentThreadingJar>("allChecksJar") {
+    checks = ThreadingChecks.THROWING
+    inputJar = tasks.composedJar.flatMap { it.archiveFile }
+    // The shipped jar's name, so a sandbox's lib and `testUI`'s zip hold it under the same entry.
+    outputJar = layout.buildDirectory.file(tasks.composedJar.flatMap { it.archiveFileName }.map { "threading/all-checks/$it" })
+}
+
+tasks.withType<PrepareSandboxTask>().configureEach {
+    if (name != "prepareSandbox") pluginJar = allChecksJar.flatMap { it.outputJar }
+}
+
+val testUiPlugin = tasks.register<Zip>("testUiPlugin") {
+    val pluginJarName = tasks.composedJar.flatMap { it.archiveFileName }
+    from(zipTree(tasks.buildPlugin.flatMap { it.archiveFile })) {
+        exclude { it.name == pluginJarName.get() }
+    }
+    from(allChecksJar) {
+        into(tasks.prepareSandbox.flatMap { it.pluginName }.map { "$it/lib" })
+    }
+    archiveFileName = tasks.buildPlugin.flatMap { it.archiveFileName }
+    destinationDirectory = layout.buildDirectory.dir("threading/testUI")
+}
 
 val resolveElixirErlangSdks: TaskProvider<ResolveElixirErlangSdksTask> = tasks.register<ResolveElixirErlangSdksTask>("resolveElixirErlangSdks") {
     description = "Resolves Erlang and Elixir SDKs for testing"
@@ -1440,7 +1499,7 @@ val resolveElixirErlangSdks: TaskProvider<ResolveElixirErlangSdksTask> = tasks.r
 }
 
 tasks.register<Test>("testUI") {
-    dependsOn(tasks.buildPlugin, tasks.prepareSandbox, unzipQuoter, resolveElixirErlangSdks)
+    dependsOn(testUiPlugin, tasks.prepareSandbox, unzipQuoter, resolveElixirErlangSdks)
     description = "Runs only the UI tests that start the IDE"
     group = "verification"
 
@@ -1456,7 +1515,7 @@ tasks.register<Test>("testUI") {
     minHeapSize = "1g"
     maxHeapSize = "4g"
 
-    systemProperty("path.to.build.plugin", tasks.buildPlugin.get().archiveFile.get().asFile.absolutePath)
+    systemProperty("path.to.build.plugin", testUiPlugin.get().archiveFile.get().asFile.absolutePath)
     systemProperty("idea.home.path", tasks.prepareTestSandbox.get().destinationDir.parentFile.absolutePath)
     systemProperty("uiPlatformBuildVersion", actualPlatformVersion)
     systemProperty("projectPath", unzipQuoter.get().destinationDir.absolutePath)
