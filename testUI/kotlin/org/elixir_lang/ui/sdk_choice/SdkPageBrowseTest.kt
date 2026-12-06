@@ -1,7 +1,6 @@
 package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
-import com.intellij.driver.sdk.ui.components.elements.tree
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.ui.ui
 import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
@@ -13,7 +12,7 @@ import org.elixir_lang.ui.framework.core.projectStructure
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
-import org.elixir_lang.ui.sdk_settings.browseHomeFromDisk
+import org.elixir_lang.ui.sdk_settings.browseHome
 import org.elixir_lang.ui.sdk_settings.checkOneSdkAt
 import org.elixir_lang.ui.sdk_settings.clickApply
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
@@ -68,13 +67,6 @@ class SdkPageBrowseTest {
             }
         }
         rows.assertAllHeld()
-    }
-
-    /** [sdk]'s row selected, then [browseHomeFromDisk] to [home]. */
-    private fun ProjectStructureUI.browseHome(sdk: String, home: String) {
-        tree().clickRow { it == sdk }
-        browseHomeFromDisk(home)
-        Thread.sleep(1_000)
     }
 
     private fun ProjectStructureUI.otherDialogShown(): Boolean =
