@@ -25,6 +25,7 @@ import org.elixir_lang.expander.ExpansionResult
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.SdkInputs
 import org.elixir_lang.expander.decodeUtf8
+import org.elixir_lang.expander.routerOf
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.Content
 import org.elixir_lang.lowering.Part
@@ -35,7 +36,6 @@ import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.Body
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.HeredocLineable
-import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
@@ -139,7 +139,7 @@ private fun paths(sigil: Sigil, original: PsiFile): List<String>? {
     val indexed = ProjectModules.getInstance(project).indexed(file, inputs)
     val module = indexed.envs.at(at.textRange).module ?: return null
     val compiled = indexed.expansion.resultAt(module, at.textRange) ?: return null
-    val router = ((compiled.attributes.final["router"] as? AttributeValue.Known)?.term as? Term.Atom)?.name ?: return null
+    val router = routerOf(compiled) ?: return null
     val located = ExpanderWarmUp.getInstance(project).locateHeld(asker, router, inputs)
 
     return (located as? ProjectModules.Located.Source)?.result?.let(::routePaths)
