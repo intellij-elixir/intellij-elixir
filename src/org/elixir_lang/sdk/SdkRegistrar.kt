@@ -44,8 +44,6 @@ object SdkRegistrar {
         val sdkType = ElixirSdkType.instance
         SdkVersionsFiller.fillCanonical(canonicalHomePath)
 
-        val versions = SdkVersionsStore.getInstance().elixirVersions(canonicalHomePath)
-
         // A confirmed match has erlangSdkHomePath persisted and its Erlang home matches; a legacy match is present but
         // missing the persisted erlangSdkHomePath. Both allJdks access and sdkAdditionalData reads require a read lock.
         val (existing, confirmed, nameIsStale) = readAction {
@@ -53,7 +51,7 @@ object SdkRegistrar {
             val confirmed = sdk.elixirAdditionalData?.getErlangSdkHomePath() != null
             Triple(sdk, confirmed, confirmed && pairedNameIsStale(sdk, erlangSdk))
         }
-        val versionString = ElixirSdkType.versionStringForHome(canonicalHomePath, versions)
+        val versionString = ElixirSdkType.versionStringForHome(canonicalHomePath)
         if (existing != null && confirmed) {
             // Sync a stale erlangSdkName when the Erlang SDK was renamed after pairing, and relabel, both checked again
             // under the write lock, as the pairing may have changed since the lookup.

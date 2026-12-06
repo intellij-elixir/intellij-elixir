@@ -191,11 +191,8 @@ ELIXIR_SDK_HOME
 
         /** Reads only the store: a home it has not recorded has no version to show yet. */
         @JvmStatic
-        internal fun versionStringForHome(
-            sdkHome: String,
-            knownVersions: ElixirVersions? = null,
-        ): String? {
-            val versions = knownVersions ?: SdkVersionsStore.getInstance().elixirVersions(sdkHome)
+        internal fun versionStringForHome(sdkHome: String): String? {
+            val versions = SdkVersionsStore.getInstance().elixirVersions(sdkHome)
             val version = versions?.elixirVersion ?: return null
             val source = detectSource(sdkHome)
             val otpMajor = versions.elixirOtpMajor.knownOrNull
