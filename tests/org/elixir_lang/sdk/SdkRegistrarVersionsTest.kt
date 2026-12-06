@@ -14,6 +14,7 @@ import org.elixir_lang.sdk.SdkFixtures.erlangHome
 import org.elixir_lang.sdk.elixir.ElixirBuildInfo
 import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
+import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -143,7 +144,7 @@ class SdkRegistrarVersionsTest : PlatformTestCase() {
         assertTrue(File(home, "releases/27/OTP_VERSION").delete())
 
         val again = runSuspendOnPooledThread(60_000) {
-            SdkRegistrar.registerOrUpdateErlangSdk(home, resolvedVersion = "27.3.4")
+            SdkRegistrar.registerOrUpdateErlangSdk(home)
         }
 
         assertSame(erlangSdk, again)
@@ -171,6 +172,30 @@ class SdkRegistrarVersionsTest : PlatformTestCase() {
 
         assertSame(elixirSdk, again)
         assertEquals(ElixirVersions("1.19.5", OtpMajor.None), store.elixirVersions(elixirSdk.homePath))
+    }
+
+    fun testAnErlangHomeNamedForLessThanItsReleaseIsShownByTheRegistrarAsTheRelease() {
+        val erlangSdk = registerErlang(erlangHome("26", "26.2.5.21", name = "26.2.5"))
+
+        assertEquals("Erlang 26.2.5.21", erlangSdk.versionString)
+    }
+
+    fun testAnErlangHomeNamedForLessThanItsReleaseIsShownByTheSdkTypeAsTheRelease() {
+        val home = erlangHome("26", "26.2.5.21", name = "26.2.5")
+
+        assertEquals("Erlang 26.2.5.21", onPooledThread { ErlangSdkType.instance.getVersionString(home) })
+    }
+
+    fun testAnErlangHomeNamedForItsMajorIsShownByTheRegistrarAsTheRelease() {
+        val erlangSdk = registerErlang(erlangHome("26", "26.2.5", name = "26"))
+
+        assertEquals("Erlang 26.2.5", erlangSdk.versionString)
+    }
+
+    fun testAnErlangHomeNamedForItsMajorIsShownByTheSdkTypeAsTheRelease() {
+        val home = erlangHome("26", "26.2.5", name = "26")
+
+        assertEquals("Erlang 26.2.5", onPooledThread { ErlangSdkType.instance.getVersionString(home) })
     }
 
     private fun registerErlang(homePath: String): Sdk =

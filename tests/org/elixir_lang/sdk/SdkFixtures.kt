@@ -55,8 +55,9 @@ internal object SdkFixtures {
     fun erlangPrefixHome(major: String, otpVersion: String): String =
         erlangHome(major, otpVersion, "lib/erlang/releases")
 
-    fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases"): String {
-        val home = FileUtil.createTempDirectory("erlang_home", null, true)
+    /** An Erlang install, in a directory named [name] when given, as the version string may show a home's name. */
+    fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases", name: String? = null): String {
+        val home = FileUtil.createTempDirectory("erlang_home", null, true).let { if (name == null) it else File(it, name) }
         val release = File(home, "$releasesDir/$major")
         check(release.mkdirs()) { "Failed to create $release" }
         File(release, "OTP_VERSION").writeText("$otpVersion\n")

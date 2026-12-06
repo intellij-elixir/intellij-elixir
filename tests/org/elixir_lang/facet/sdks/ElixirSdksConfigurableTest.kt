@@ -1629,7 +1629,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
 
     /** The name a new Elixir SDK at [elixirHome] takes from a pick of [erlang]. */
     private fun nameAfter(elixirHome: String, erlang: Sdk): String =
-        ElixirSdkType.suggestSdkNameFromStore(elixirHome, null, erlang.homePath)
+        ElixirSdkType.suggestSdkNameFromStore(elixirHome, erlang.homePath)
 
     /** The shared model holds [sdk] itself. */
     private fun modelHolds(sdk: Sdk): Boolean = service().getModel().projectSdks.values.any { it === sdk }

@@ -307,7 +307,7 @@ class AdditionalDataConfigurable(
         val list = sdkList(sdk) ?: return
         if (list.nameOf(sdk) != (nameWritten ?: sdk.name)) return
         val others = sdkModel.sdks.filter { it !== sdk }.map { list.nameOf(it) ?: it.name }.toSet()
-        val suggested = ElixirSdkType.suggestSdkNameFromStore(home, null, erlangSdk.homePath)
+        val suggested = ElixirSdkType.suggestSdkNameFromStore(home, erlangSdk.homePath)
         val name = UniqueNameGenerator.generateUniqueName(suggested, "", "", " (", ")") { it !in others }
         list.rename(sdk, name)
         nameWritten = name

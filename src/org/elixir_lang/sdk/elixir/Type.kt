@@ -42,7 +42,7 @@ internal class Type : org.elixir_lang.sdk.erlang_dependent.Type(ElixirSdkTypeId.
 
     override fun getVersionString(sdkHome: String): String {
         SdkVersionsFiller.fillIfUnreadBlocking(sdkHome)
-        return versionStringForHome(sdkHome, null)
+        return versionStringForHome(sdkHome)
             ?: buildString {
                 detectSource(sdkHome)?.let { append(it).append(" ") }
                 append("Elixir Unknown")
@@ -137,7 +137,7 @@ ELIXIR_SDK_HOME
         sdkHome: String,
     ): String {
         SdkVersionsFiller.fillIfUnreadBlocking(sdkHome)
-        return suggestSdkNameFromStore(sdkHome, null, null)
+        return suggestSdkNameFromStore(sdkHome, null)
     }
 
     private fun validateSdkHomePath(virtualFile: VirtualFile) {
@@ -193,13 +193,12 @@ ELIXIR_SDK_HOME
         @JvmStatic
         internal fun versionStringForHome(
             sdkHome: String,
-            resolvedVersion: String?,
             knownVersions: ElixirVersions? = null,
         ): String? {
             val versions = knownVersions ?: SdkVersionsStore.getInstance().elixirVersions(sdkHome)
-            val version = resolvedVersion?.takeIf { it.isNotBlank() } ?: versions?.elixirVersion ?: return null
+            val version = versions?.elixirVersion ?: return null
             val source = detectSource(sdkHome)
-            val otpMajor = versions?.elixirOtpMajor?.knownOrNull
+            val otpMajor = versions.elixirOtpMajor.knownOrNull
             return buildString {
                 if (source != null) {
                     append(source).append(" ")
@@ -211,13 +210,12 @@ ELIXIR_SDK_HOME
             }
         }
 
-        private fun elixirVersionOf(sdkHome: String, resolvedVersion: String?): String? =
-            resolvedVersion?.takeIf { it.isNotBlank() } ?: SdkVersionsStore.getInstance().elixirVersions(sdkHome)?.elixirVersion
+        private fun elixirVersionOf(sdkHome: String): String? = SdkVersionsStore.getInstance().elixirVersions(sdkHome)?.elixirVersion
 
         @JvmStatic
-        internal fun suggestSdkNameForHome(sdkHome: String, resolvedVersion: String?): String {
+        internal fun suggestSdkNameForHome(sdkHome: String): String {
             val source = detectSource(sdkHome)
-            val version = elixirVersionOf(sdkHome, resolvedVersion)
+            val version = elixirVersionOf(sdkHome)
             val base = buildString {
                 if (source != null) {
                     append(source).append(" ")
@@ -245,13 +243,12 @@ ELIXIR_SDK_HOME
         @JvmStatic
         internal fun suggestSdkNameForHome(
             sdkHome: String,
-            resolvedVersion: String?,
             otpMajor: String?,
             erlangFullVersion: String?,
         ): String {
-            if (otpMajor == null) return suggestSdkNameForHome(sdkHome, resolvedVersion)
+            if (otpMajor == null) return suggestSdkNameForHome(sdkHome)
             val source = detectSource(sdkHome)
-            val elixirVersion = elixirVersionOf(sdkHome, resolvedVersion)
+            val elixirVersion = elixirVersionOf(sdkHome)
             val base = buildString {
                 if (source != null) {
                     append(source).append(" ")
@@ -270,11 +267,11 @@ ELIXIR_SDK_HOME
         }
 
         /** [suggestSdkNameForHome] for the Elixir install at [sdkHome] on the Erlang at [erlangHome], read from [SdkVersionsStore]. */
-        internal fun suggestSdkNameFromStore(sdkHome: String, resolvedVersion: String?, erlangHome: String?): String {
+        internal fun suggestSdkNameFromStore(sdkHome: String, erlangHome: String?): String {
             val store = SdkVersionsStore.getInstance()
             val otpMajor = store.elixirVersions(sdkHome)?.elixirOtpMajor?.knownOrNull
 
-            return suggestSdkNameForHome(sdkHome, resolvedVersion, otpMajor, erlangHome?.let(store::otpVersion))
+            return suggestSdkNameForHome(sdkHome, otpMajor, erlangHome?.let(store::otpVersion))
         }
 
         private fun getDefaultDocumentationUrl(version: String?): String? =

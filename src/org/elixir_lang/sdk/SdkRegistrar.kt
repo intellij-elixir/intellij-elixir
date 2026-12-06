@@ -21,17 +21,12 @@ import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
 object SdkRegistrar {
     /** Registers the Erlang SDK at [homePath], reusing the one already registered there. */
-    suspend fun registerOrUpdateErlangSdk(
-        homePath: String,
-        resolvedVersion: String? = null,
-    ): Sdk? {
+    suspend fun registerOrUpdateErlangSdk(homePath: String): Sdk? {
         val canonicalHomePath = canonicalHomePath(homePath) ?: return null
         val sdkType = ErlangSdkType.instance
         SdkVersionsFiller.fillCanonical(canonicalHomePath)
-        val release = SdkVersionsStore.getInstance().otpRelease(canonicalHomePath)
-        val versionString =
-            ErlangSdkType.versionStringForHome(canonicalHomePath, resolvedVersion, release) ?: return null
-        val sdkName = ErlangSdkType.suggestSdkNameForHome(canonicalHomePath, resolvedVersion, release)
+        val versionString = ErlangSdkType.versionStringForHome(canonicalHomePath) ?: return null
+        val sdkName = ErlangSdkType.suggestSdkNameForHome(canonicalHomePath)
         // Set up before it is added, so an Elixir SDK followed at `jdkAdded` gets its code paths.
         val updatedSdk = ProjectJdkImpl(sdkName, sdkType, canonicalHomePath, versionString)
         sdkType.setupSdkPaths(updatedSdk)
@@ -47,7 +42,6 @@ object SdkRegistrar {
     suspend fun registerOrUpdateElixirSdk(
         homePath: String,
         erlangSdk: Sdk?,
-        resolvedVersion: String? = null,
         project: Project? = null,
     ): Sdk? {
         val canonicalHomePath = canonicalHomePath(homePath) ?: return null
@@ -55,7 +49,6 @@ object SdkRegistrar {
         SdkVersionsFiller.fillCanonical(canonicalHomePath)
 
         val versions = SdkVersionsStore.getInstance().elixirVersions(canonicalHomePath)
-        val elixirVersion = resolvedVersion ?: versions?.elixirVersion
 
         // Fast path: confirmed exact match - erlangSdkHomePath is persisted and Erlang home matches.
         // Capture whether erlangSdkName is stale in the same read action as the lookup, so a rename can be synced
@@ -87,9 +80,8 @@ object SdkRegistrar {
         // Compute version/name only when a write will be needed (new SDK or legacy update).
         val erlangHome = erlangSdk?.homePath
         erlangHome?.let { SdkVersionsFiller.fillIfUnread(it) }
-        val versionString =
-                ElixirSdkType.versionStringForHome(canonicalHomePath, elixirVersion, versions) ?: return null
-        val sdkName = ElixirSdkType.suggestSdkNameFromStore(canonicalHomePath, elixirVersion, erlangHome)
+        val versionString = ElixirSdkType.versionStringForHome(canonicalHomePath, versions) ?: return null
+        val sdkName = ElixirSdkType.suggestSdkNameFromStore(canonicalHomePath, erlangHome)
 
         // Perform SDK registration + Erlang attachment atomically so the SDK is never visible
         // in a half-configured state (added to table but Erlang dependency not yet attached).

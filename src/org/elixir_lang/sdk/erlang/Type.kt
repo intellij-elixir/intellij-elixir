@@ -90,58 +90,20 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
             }
 
         @JvmStatic
-        internal fun suggestSdkNameForHome(
-            sdkHome: String,
-            resolvedVersion: String?,
-            release: Release? = null,
-        ): String {
-            val normalizedVersion = resolvedVersion?.takeIf { it.isNotBlank() }
-            val baseName =
-                if (normalizedVersion == null) {
-                    getDefaultSdkName(
-                        sdkHome,
-                        release ?: SdkVersionsStore.getInstance().otpRelease(sdkHome),
-                    )
-                } else {
-                    val source = detectSource(sdkHome)
-                    val dirVersion = File(sdkHome).name
-                    val displayVersion =
-                        if (dirVersion.startsWith(normalizedVersion)) dirVersion else normalizedVersion
-                    buildString {
-                        if (source != null) {
-                            append(source).append(" ")
-                        }
-                        append("Erlang for Elixir ").append(displayVersion)
-                    }
-                }
-
-            return org.elixir_lang.sdk.Type.appendWslSuffix(baseName, sdkHome)
-        }
+        internal fun suggestSdkNameForHome(sdkHome: String): String =
+            org.elixir_lang.sdk.Type.appendWslSuffix(
+                getDefaultSdkName(sdkHome, SdkVersionsStore.getInstance().otpRelease(sdkHome)),
+                sdkHome,
+            )
 
         @JvmStatic
-        internal fun versionStringForHome(
-            sdkHome: String,
-            resolvedVersion: String?,
-            release: Release? = null,
-        ): String? {
-            val normalizedVersion = resolvedVersion?.takeIf { it.isNotBlank() }
-            val version = normalizedVersion
-                ?: (release ?: SdkVersionsStore.getInstance().otpRelease(sdkHome))
-                    ?.otpVersion
-                ?: return null
-            val displayVersion =
-                if (normalizedVersion == null) {
-                    val dirVersion = File(sdkHome).name
-                    if (dirVersion.startsWith(version)) dirVersion else version
-                } else {
-                    version
-                }
-            return erlangDisplayString(detectSource(sdkHome), displayVersion)
-        }
-
-        private fun erlangDisplayString(source: String?, version: String): String = buildString {
-            source?.let { append(it).append(" ") }
-            append("Erlang ").append(version)
+        internal fun versionStringForHome(sdkHome: String): String? {
+            val version = SdkVersionsStore.getInstance().otpRelease(sdkHome)?.otpVersion ?: return null
+            val dirVersion = File(sdkHome).name
+            return buildString {
+                detectSource(sdkHome)?.let { append(it).append(" ") }
+                append("Erlang ").append(if (dirVersion.startsWith(version)) dirVersion else version)
+            }
         }
 
         @JvmStatic
@@ -278,15 +240,12 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
         sdkHome: String,
     ): String {
         SdkVersionsFiller.fillIfUnreadBlocking(sdkHome)
-        return suggestSdkNameForHome(sdkHome, null)
+        return suggestSdkNameForHome(sdkHome)
     }
 
     override fun getVersionString(sdkHome: String): String? {
         SdkVersionsFiller.fillIfUnreadBlocking(sdkHome)
-        val release = SdkVersionsStore.getInstance().otpRelease(sdkHome) ?: return null
-        val dirVersion = File(sdkHome).name
-        val displayVersion = if (dirVersion.startsWith(release.otpMajor)) dirVersion else release.otpVersion
-        return erlangDisplayString(detectSource(sdkHome), displayVersion)
+        return versionStringForHome(sdkHome)
     }
 
     override fun createAdditionalDataConfigurable(
