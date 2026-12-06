@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4996](https://github.com/intellij-elixir/intellij-elixir/pull/4996) [@sh41](https://github.com/sh41)
+  - **A `.exs` script runs from its context menu, Ctrl+Shift+F10 or the run icon on its first line, as `mix run`, `elixir` or `iex -S mix run` (a `.iex.exs` as `iex --dot-iex FILE -S mix`), and the plugin's run configuration types now sit together in Add New Configuration, as Elixir, Elixir Distillery Release CLI, Elixir IEx, Elixir IEx Mix, Elixir Mix, Elixir Mix ESpec and Elixir Mix ExUnit.** Refs [#4893](https://github.com/intellij-elixir/intellij-elixir/issues/4893).
+
 - [#4995](https://github.com/intellij-elixir/intellij-elixir/pull/4995) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a `.heex` template's components resolve in, and tag-name completion offers them from, the module that embeds the template, and a `~p` in it offers the routes of the router that module names; with "Enable ~H Sigil HEEx language injection" on, so does a `~p` inside `~H`.** Refs [#4850](https://github.com/intellij-elixir/intellij-elixir/issues/4850).
 
