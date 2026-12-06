@@ -1674,7 +1674,8 @@ private class Group(val scenario: Scenario) {
 
         assertNotNull("The link to ${subject.name}/${subject.maxArity} opened nothing from ${place.id}", opened)
 
-        val (module, name) = documentedDefinition(link)
+        val (module, definition) = definition(link)
+        val name = definition.name
 
         assertTrue("The link to ${subject.name}/${subject.maxArity} opened documentation that does not name `${module.module}`: $opened", opened!!.contains(module.module))
         assertTrue("The link to ${subject.name}/${subject.maxArity} opened documentation that does not name `$name`: $opened", opened.contains(name))
