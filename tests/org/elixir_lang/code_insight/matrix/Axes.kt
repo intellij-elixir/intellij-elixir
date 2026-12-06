@@ -42,6 +42,7 @@ enum class Feature(val testName: String, val edits: Boolean = false) {
     LABEL("label"),
     DESCRIPTION("description"),
     QUICK_DOCUMENTATION("quickDocumentation"),
+    DOCUMENTATION_LINK("documentationLink"),
     UNAVAILABLE_NOTICE("unavailableNotice"),
     PARAMETER_INFO("parameterInfo"),
     CTRL_CLICK("ctrlClick"),
@@ -198,6 +199,15 @@ sealed interface Place {
     data class Marked(override val id: String) : Place
 }
 
+/** The world whose second module declares the subject's name too, and whose caller calls that module's. */
+const val OTHER_MODULE = "x_other_module"
+
+/** The call of the second module's function in [OTHER_MODULE]. */
+const val OTHER_QUALIFIED = "other_qualified"
+
+/** The worlds a documentation link is asked in: the plain one, and the one with a second module to write it from. */
+val DOCUMENTATION_LINK_WORLDS = setOf("w1", OTHER_MODULE)
+
 /** The call inside the declaring module; the only site not in the caller. */
 const val LOCAL = "local"
 
@@ -238,6 +248,7 @@ object Crossing {
                 } else {
                     applicability(scenario, Feature.COMPLETION_OFFERED, place)
                 }
+            feature == Feature.DOCUMENTATION_LINK -> documentationLinkApplicability(scenario, place)
             feature == Feature.HIGHLIGHT_USAGES_IN_FILE -> applicability(scenario, Feature.FIND_USAGES, place)
             scenario.attribute -> attributeApplicability(scenario, feature, place)
             scenario.variable -> variableApplicability(scenario, feature, place)
@@ -312,6 +323,22 @@ object Crossing {
             else -> Applicability.Applicable
         }
     }
+
+    /**
+     * A link to the subject function, followed from the documentation of a declaration of its own module and, where a
+     * second module declares the same name, from the documentation of a call of that module's: the link is
+     * navigation, so it opens the declaration it names whatever the visibility and wherever it is written.
+     */
+    private fun documentationLinkApplicability(scenario: Scenario, place: Place): Applicability =
+        when {
+            scenario.attribute || scenario.variable || scenario.impl ->
+                Applicability.NotApplicable("a link names a function, and the subject is not one")
+            scenario.world !in DOCUMENTATION_LINK_WORLDS ->
+                Applicability.NotApplicable("a documentation link is asked of $DOCUMENTATION_LINK_WORLDS only, where the one definition is the subject")
+            place is Place.Head && place.clause == 0 -> Applicability.Applicable
+            scenario.world == OTHER_MODULE && place is Place.Marked && place.id == OTHER_QUALIFIED -> Applicability.Applicable
+            else -> Applicability.NotApplicable("a link is followed from a definition's own documentation, or from the other module's call")
+        }
 
     /**
      * A module attribute is asked what the compiler's `Kernel.@/1` answers: which writes a read's value came from, which

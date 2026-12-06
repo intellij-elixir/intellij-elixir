@@ -105,6 +105,7 @@ import org.elixir_lang.code_insight.matrix.Position
 import org.elixir_lang.code_insight.matrix.sees
 import org.elixir_lang.code_insight.matrix.privateUse
 import org.elixir_lang.code_insight.matrix.specName
+import org.elixir_lang.documentation.followedLinkAtCaret
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
@@ -346,6 +347,7 @@ private class Group(val scenario: Scenario) {
             Feature.LABEL -> checkLabel(binding)
             Feature.DESCRIPTION -> checkDescription(binding!!, name!!)
             Feature.QUICK_DOCUMENTATION -> if (binding?.namesModule == true) checkModuleDocumentation(binding) else checkQuickDocumentation(binding)
+            Feature.DOCUMENTATION_LINK -> checkDocumentationLink()
             Feature.UNAVAILABLE_NOTICE -> checkUnavailableNotice(binding)
             Feature.PARAMETER_INFO -> checkParameterInfo(binding)
             Feature.CTRL_CLICK -> checkCtrlClick(binding!!)
@@ -1657,6 +1659,25 @@ private class Group(val scenario: Scenario) {
                 occurrences(header, "href=\"#") >= signatures.size
             )
         }
+    }
+
+    /**
+     * A link to the subject function opens the documentation of the declaration it names, whatever the visibility of
+     * the declaration and whichever module's documentation the link is followed from.
+     */
+    private fun checkDocumentationLink() {
+        openAt(place)
+        val subject = scenario.main.definitions.first()
+        val link = Binding(scenario.main.module, subject.name, subject.maxArity, "link")
+        val opened = myFixture.followedLinkAtCaret(project, "psi_element://${scenario.main.module}.${subject.name}/${subject.maxArity}")
+            ?.replace('\n', ' ')
+
+        assertNotNull("The link to ${subject.name}/${subject.maxArity} opened nothing from ${place.id}", opened)
+
+        val (module, name) = documentedDefinition(link)
+
+        assertTrue("The link to ${subject.name}/${subject.maxArity} opened documentation that does not name `${module.module}`: $opened", opened!!.contains(module.module))
+        assertTrue("The link to ${subject.name}/${subject.maxArity} opened documentation that does not name `$name`: $opened", opened.contains(name))
     }
 
     /**
