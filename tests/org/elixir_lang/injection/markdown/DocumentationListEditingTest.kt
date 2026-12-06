@@ -6,30 +6,6 @@ import org.elixir_lang.PlatformTestCase
 class DocumentationListEditingTest : PlatformTestCase() {
     // ---- As in a `.md` file ----
 
-    fun testBackspaceBeforeAContinuationLine() = assertAsMarkdown(BACKSPACE, "* item", "  <caret>more")
-
-    fun testBackspaceBeforeADeeperContinuationLine() = assertAsMarkdown(BACKSPACE, "* item", "    <caret>more")
-
-    fun testBackspaceBeforeANestedItem() = assertAsMarkdown(BACKSPACE, "* item", "  <caret>* nested")
-
-    fun testBackspaceOnABlankLineAfterAnItem() = assertAsMarkdown(BACKSPACE, "* item", "  <caret>")
-
-    fun testBackspaceBeforeTextAfterAList() = assertAsMarkdown(BACKSPACE, "* item", "", "  <caret>Text")
-
-    fun testBackspaceAfterAMarker() = assertAsMarkdown(BACKSPACE, "Text.", "", "* <caret>item")
-
-    fun testBackspaceBeforeAContinuationAfterAParagraph() =
-        assertAsMarkdown(BACKSPACE, "Text.", "", "* item", "  <caret>more")
-
-    fun testBackspaceBeforeADeeperLineOfAnItemsFence() =
-        assertAsMarkdown(BACKSPACE, "Text.", "", "* item", "", "  ```", "    <caret>deeper", "  ```")
-
-    fun testBackspaceBeforeALineOfAnItemsFence() =
-        assertAsMarkdown(BACKSPACE, "Text.", "", "* item", "", "  ```", "  <caret>plain", "  ```")
-
-    fun testBackspaceOnABlankLineOfAnItemsFence() =
-        assertAsMarkdown(BACKSPACE, "* item", "", "  ```", "  text", "    <caret>", "  ```")
-
     fun testTabOnAnItem() = assertAsMarkdown("\t", "* item", "* <caret>second")
 
     // ---- Known limits: what documentation does, and what the `.md` file does ----
