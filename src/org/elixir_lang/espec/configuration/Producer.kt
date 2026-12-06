@@ -11,7 +11,7 @@ import com.intellij.psi.*
 import org.elixir_lang.espec.Configuration
 import org.elixir_lang.espec.Gatherer
 import org.elixir_lang.file.containsFileWithSuffix
-import org.elixir_lang.mix.Project
+import org.elixir_lang.mix.MixExs
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.run.ContextPath
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
@@ -112,7 +112,7 @@ private fun setupConfigurationFromContextImpl(
                 containsFileWithSuffix(psiElement, SUFFIX)
             ) {
                 val basePath = psiElement.project.basePath
-                val workingDirectory = workingDirectory(psiElement, basePath)
+                val workingDirectory = MixExs.folder(psiElement, basePath)
 
                 configuration.workingDirectory = workingDirectory
                 configuration.name = configurationName(psiElement, workingDirectory, basePath)
@@ -126,7 +126,7 @@ private fun setupConfigurationFromContextImpl(
         is ElixirFile -> {
             if (psiElement.virtualFile?.path?.endsWith(SUFFIX) == true) {
                 val basePath = psiElement.project.basePath
-                val workingDirectory = workingDirectory(psiElement, basePath)
+                val workingDirectory = MixExs.folder(psiElement, basePath)
                 val lineNumber = lineNumber(psiElement)
 
                 configuration.workingDirectory = workingDirectory
@@ -144,7 +144,7 @@ private fun setupConfigurationFromContextImpl(
 
             if (containingFile is ElixirFile && containingFile.virtualFile?.path?.endsWith(SUFFIX) == true) {
                 val basePath = psiElement.project.basePath
-                val workingDirectory = workingDirectory(psiElement, basePath)
+                val workingDirectory = MixExs.folder(psiElement, basePath)
                 val lineNumber = lineNumber(psiElement)
 
                 configuration.workingDirectory = workingDirectory
@@ -158,20 +158,3 @@ private fun setupConfigurationFromContextImpl(
             }
         }
     }
-
-private fun workingDirectory(directory: PsiDirectory, basePath: String?): String? =
-    if (directory.findFile(Project.MIX_EXS) != null) {
-        directory.virtualFile.path
-    } else {
-        directory.parent?.let { workingDirectory(it, basePath) } ?: basePath
-    }
-
-private fun workingDirectory(element: PsiElement, basePath: String?): String? =
-    when (element) {
-        is PsiDirectory -> workingDirectory(element, basePath)
-        is PsiFile -> workingDirectory(element, basePath)
-        else -> workingDirectory(element.containingFile, basePath)
-    }
-
-private fun workingDirectory(file: PsiFile, basePath: String?): String? =
-    workingDirectory(file.containingDirectory, basePath)

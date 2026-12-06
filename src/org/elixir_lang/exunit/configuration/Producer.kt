@@ -15,7 +15,7 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.exunit.Configuration
 import org.elixir_lang.exunit.runPart
-import org.elixir_lang.mix.Project
+import org.elixir_lang.mix.MixExs
 import org.elixir_lang.mix.Test
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.psi.ElixirFile
@@ -123,7 +123,7 @@ private fun setupConfigurationFromContextImpl(
                 Test.containsTestFile(psiElement)
             ) {
                 val basePath = psiElement.project.basePath
-                val workingDirectory = workingDirectory(psiElement, basePath)
+                val workingDirectory = MixExs.folder(psiElement, basePath)
 
                 configuration.workingDirectory = workingDirectory
                 configuration.name = configurationName(psiElement, workingDirectory, basePath)
@@ -138,7 +138,7 @@ private fun setupConfigurationFromContextImpl(
         is ElixirFile -> {
             if (Test.isTestFile(psiElement)) {
                 val basePath = psiElement.project.basePath
-                val workingDirectory = workingDirectory(psiElement, basePath)
+                val workingDirectory = MixExs.folder(psiElement, basePath)
                 val lineNumber = lineNumber(psiElement)
 
                 configuration.workingDirectory = workingDirectory
@@ -156,7 +156,7 @@ private fun setupConfigurationFromContextImpl(
 
             if (containingFile is ElixirFile && Test.isTestFile(containingFile)) {
                 val basePath = psiElement.project.basePath
-                val workingDirectory = workingDirectory(psiElement, basePath)
+                val workingDirectory = MixExs.folder(psiElement, basePath)
                 val modules = modulesToRun(psiElement, containingFile)
                 val lineNumber = if (modules == null) lineNumber(psiElement) else UNKNOWN_LINE
                 val name = configurationName(containingFile, lineNumber, workingDirectory, basePath)
@@ -213,20 +213,3 @@ private fun otherTestModules(root: PsiElement, call: Call): Sequence<ExUnitPart.
         }
     }
 }
-
-private fun workingDirectory(directory: PsiDirectory, basePath: String?): String? =
-    if (directory.findFile(Project.MIX_EXS) != null) {
-        directory.virtualFile.path
-    } else {
-        directory.parent?.let { workingDirectory(it, basePath) } ?: basePath
-    }
-
-private fun workingDirectory(element: PsiElement, basePath: String?): String? =
-    when (element) {
-        is PsiDirectory -> workingDirectory(element, basePath)
-        is PsiFile -> workingDirectory(element, basePath)
-        else -> workingDirectory(element.containingFile, basePath)
-    }
-
-private fun workingDirectory(file: PsiFile, basePath: String?): String? =
-    workingDirectory(file.containingDirectory, basePath)
