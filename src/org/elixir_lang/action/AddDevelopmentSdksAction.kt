@@ -52,8 +52,8 @@ class AddDevelopmentSdksAction : AnAction() {
                 var elixirSdkCreated = false
 
                 // Create Erlang SDK first (Elixir depends on it)
-                if (!erlangPath.isNullOrBlank()) {
-                    erlangSdk = createErlangSdk(erlangPath)
+                if (!erlangPath.isNullOrBlank() && File(erlangPath).exists()) {
+                    erlangSdk = SdkRegistrar.registerOrUpdateErlangSdk(erlangPath)
                     if (erlangSdk != null) {
                         Notifier.sdkRefreshSuccess(project, 0, 0, 1, 1)
                     }
@@ -80,14 +80,6 @@ class AddDevelopmentSdksAction : AnAction() {
             LOG.warn("Failed to refresh SDK paths (AddDevelopmentSdksAction)", ex)
             Notifier.sdkRefreshError(project, ex.message ?: "Unknown error creating SDKs")
         }
-    }
-
-    private suspend fun createErlangSdk(homePath: String): Sdk? {
-        if (!File(homePath).exists()) {
-            return null
-        }
-
-        return SdkRegistrar.registerOrUpdateErlangSdk(homePath)
     }
 
     override fun update(e: AnActionEvent) {
