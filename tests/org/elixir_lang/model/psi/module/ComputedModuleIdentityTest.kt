@@ -15,9 +15,9 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.parents
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
-import org.elixir_lang.code_insight.FileLine
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.lineAt
+import org.elixir_lang.code_insight.location
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
@@ -239,7 +239,7 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
 
             buildQuery(project, target, options).findAll()
                 .filterIsInstance<PsiUsage>()
-                .map { lineAt(it.file, it.range.startOffset).where() }
+                .map { lineAt(it.file, it.range.startOffset).location }
                 .distinct()
                 .sorted()
         }
@@ -260,14 +260,14 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
     private fun usagesAt(file: String, marker: String, files: Map<String, String>): List<String> {
         configure(file, marker, files)
 
-        return myFixture.psiUsagesAtCaret(project).map { lineAt(it.file, it.range.startOffset).where() }.distinct().sorted()
+        return myFixture.psiUsagesAtCaret(project).map { lineAt(it.file, it.range.startOffset).location }.distinct().sorted()
     }
 
     /** Where Go To Declaration at the caret, placed in [file] as [marker] places it, lands. */
     private fun gotoAt(file: String, marker: String, files: Map<String, String>): List<String> {
         configure(file, marker, files)
 
-        return myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().where() }.sorted()
+        return myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().location }.sorted()
     }
 
     /** How the search target at the caret, placed in [file] as [marker] places it, is presented. */
@@ -314,8 +314,6 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
 
     private fun moduleSymbolAtCaret(): ModuleSymbol? =
         ModuleSymbol.fromModular(Module.enclosing(myFixture.file.findElementAt(myFixture.caretOffset)!!)!!)
-
-    private fun FileLine.where(): String = "$file:$number"
 
     private fun configure(file: String, marker: String, files: Map<String, String>) {
         for ((name, text) in files - file) myFixture.addFileToProject(name, text)
