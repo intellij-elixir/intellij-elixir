@@ -1,5 +1,6 @@
 package org.elixir_lang.sdk
 
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
@@ -141,6 +142,16 @@ internal object SdkFixtures {
     @RequiresEdt
     fun waitForRegistrationFills() =
         waitUntil("the registration fill finishes") { SdkVersionWatchService.isIdleForTests() }
+
+    /** Waits out this session's own requests and pushes, so a flag set afterwards stands only for an earlier session. */
+    @RequiresEdt
+    fun pushesSettle(project: Project) {
+        val pushes = project.service<ElixirLanguageLevelPushes>()
+        val properties = PropertiesComponent.getInstance(project)
+        waitUntil("precondition: the requests and pushes above finish and clear the flag", 30_000) {
+            pushes.isIdle && !properties.getBoolean(ElixirLanguageLevelPushes.PUSH_PENDING)
+        }
+    }
 
     /**
      * The SDK table as a test found it. [restore] puts it back: the registration fills finish, the SDKs added since

@@ -1204,6 +1204,8 @@
 
 ### Build / CI
 
+- [#4990](https://github.com/intellij-elixir/intellij-elixir/pull/4990) [@sh41](https://github.com/sh41)
+  - **`TemplateModuleLanguageLevelTest` highlights only once the SDK change it makes has settled, and opens its files without reporting the module's facet as changed, so no indexing scan starts while it highlights and fails it intermittently.** Fixes [#4988](https://github.com/intellij-elixir/intellij-elixir/issues/4988).
 - [#4985](https://github.com/intellij-elixir/intellij-elixir/pull/4985) [@sh41](https://github.com/sh41)
   - **`SdkVersionsPusherTest`'s pending-flag tests wait until every language-level push the test project started has run before they set the flag, so they no longer fail intermittently under load.** Fixes [#4932](https://github.com/intellij-elixir/intellij-elixir/issues/4932).
 - [#4984](https://github.com/intellij-elixir/intellij-elixir/pull/4984) [@sh41](https://github.com/sh41)
