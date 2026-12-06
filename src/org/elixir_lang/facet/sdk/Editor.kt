@@ -3,6 +3,7 @@ package org.elixir_lang.facet.sdk
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.observable.util.whenTextChanged
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.project.ProjectBundle
 import com.intellij.openapi.projectRoots.*
@@ -164,6 +165,9 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
         additionalDataConfigurable.forEach(AdditionalDataConfigurable::apply)
         awaitingModelApply = true
     }
+
+    /** Runs [changed] on each change to the Name field. */
+    fun whenNameChanged(changed: () -> Unit) = nameField.whenTextChanged { changed() }
 
     /** The name [apply] writes to the copy. */
     var name: String

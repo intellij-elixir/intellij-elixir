@@ -228,7 +228,10 @@ abstract class Configurable: SearchableConfigurable, com.intellij.openapi.option
 
     private fun updateSdkPanel(selectedValue: ProjectJdkImpl?) {
         val selectedEditor = selectedValue?.let { sdk ->
-            editorByProjectJdkImpl.computeIfAbsent(sdk) { Editor(projectSdksModel, history!!, sdk) }
+            editorByProjectJdkImpl.computeIfAbsent(sdk) {
+                // The row draws the Name field's name.
+                Editor(projectSdksModel, history!!, sdk).apply { whenNameChanged(sdkList::repaint) }
+            }
         }
 
         sdkPanel.select(selectedEditor, true)

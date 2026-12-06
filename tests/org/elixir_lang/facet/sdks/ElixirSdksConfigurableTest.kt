@@ -109,6 +109,15 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertTrue("SDK should be listed; got ${listedNames()}", "Elixir Test A" in listedNames())
     }
 
+    fun testTheListRowShowsTheNameFieldBeforeApply() {
+        val sdk = registerElixirSdk("Elixir Test Row")
+        val page = openPage()
+
+        page.rename(sdk, "Elixir Test Row Typed")
+
+        assertEquals("Elixir Test Row Typed", page.rowShown(SdksPage.copy(sdk)))
+    }
+
     fun testACommitOutsideTheModelReachesItsCopy() {
         val sdk = registerElixirSdk("Elixir Test Committed Outside")
         val before = service().getModel()

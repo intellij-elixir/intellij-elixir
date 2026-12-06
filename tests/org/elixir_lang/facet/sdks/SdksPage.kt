@@ -78,6 +78,12 @@ internal class SdksPage(private val configurable: Configurable, private val open
         nameField(copy).text = name
     }
 
+    /** What [copy]'s row in the list shows. */
+    fun rowShown(copy: ProjectJdkImpl): String {
+        val row = listedSdks().indexOfFirst { it === copy }
+        return (list.cellRenderer.getListCellRendererComponent(list, copy, row, false, false) as JLabel).text
+    }
+
     /** What [copy]'s editor's Name field shows. */
     fun nameShown(copy: ProjectJdkImpl): String = nameField(copy).text
 

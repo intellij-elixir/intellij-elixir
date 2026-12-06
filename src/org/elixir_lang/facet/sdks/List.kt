@@ -12,7 +12,7 @@ import javax.swing.ListSelectionModel
 class List(private val configurable: Configurable): JBList<ProjectJdkImpl>(), ListsSdks {
     init {
         selectionMode = ListSelectionModel.SINGLE_SELECTION
-        cellRenderer = Name()
+        cellRenderer = Name(configurable::nameOf)
     }
 
     /** Replacing the model clears the selection, so the selected SDK is selected again if it is still listed. */
