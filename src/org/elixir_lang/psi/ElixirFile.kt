@@ -3,16 +3,24 @@ package org.elixir_lang.psi
 import com.intellij.extapi.psi.PsiFileBase
 import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.project.DumbService
 import com.intellij.psi.FileViewProvider
 import com.intellij.psi.PsiDirectory
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
 import com.intellij.psi.scope.PsiScopeProcessor
+import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.declaration.expanderPathOn
+import org.elixir_lang.expander.ExpanderWarmUp
+import org.elixir_lang.expander.NameIndex
+import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.qualification.Qualified
@@ -21,6 +29,7 @@ import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.moduleName
+import org.elixir_lang.Module as ModuleName
 
 class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, ElixirLanguage) {
     override fun getFileType(): FileType = ElixirFileType.INSTANCE
@@ -35,48 +44,70 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
 
     // With no view module of its own, an injected Elixir root (e.g. inside a ~H sigil) uses the
     // platform's context - the injection host - so resolution reaches the surrounding module.
-    override fun getContext(): PsiElement? = viewFile()?.modulars()?.singleOrNull() ?: super.getContext()
+    override fun getContext(): PsiElement? = viewModular() ?: super.getContext()
 
     /**
-     * If this file is a LEEx template (`*.html.leex`), then this is the file that should contain the view module.
+     * The module this template's Elixir is compiled in: the one the expander names as its owner, where "Run the expander"
+     * is on and the owner is held, else the one module of the file [walk] names.
      */
-    fun viewFile(): ElixirFile? =
-            // An injected fragment (e.g. the HTML/Elixir roots inside a ~H sigil) is a light window
-            // file with no real directory to search - the branches below would run directory lookups
-            // against it and either NPE or return nonsense.
-            if (virtualFile is com.intellij.injected.editor.VirtualFileWindow) {
-                null
-            } else when (virtualFile?.fileType) {
-                org.elixir_lang.eex.file.Type.INSTANCE -> {
-                    containingFile.parent?.let { directory ->
-                        directory.parentDirectory?.let { directoryDirectory ->
-                            if (directoryDirectory.name == "templates") {
-                                val viewFile = directoryDirectory
-                                        .parentDirectory
-                                        ?.findSubdirectory("views")
-                                        ?.findFile("${directory.name}_view.ex") as? ElixirFile
+    @RequiresReadLock
+    fun viewModular(): PsiElement? = walk()?.let { ownerModular() ?: it()?.modulars()?.singleOrNull() }
 
-                                viewFile
-                            } else {
-                                null
-                            }
-                        } ?: findUsesEExFile(directory.files)
-                    }
-                }
-                org.elixir_lang.leex.file.Type.INSTANCE -> {
-                    containingFile.parent?.let { directory ->
-                        val nameWithoutExtension = containingFile.name.removeSuffix(".html.leex")
-                        val liveName = "${nameWithoutExtension}.ex"
+    /** The file of the module this template's Elixir is compiled in, as [viewModular] finds it, else the file [walk] names. */
+    @RequiresReadLock
+    fun viewFile(): ElixirFile? = walk()?.let { ownerModular()?.containingFile as? ElixirFile ?: it() }
 
-                        directory.findFile(liveName) as? ElixirFile
-                    }
-                }
-                org.elixir_lang.heex.file.Type.INSTANCE -> {
-                    containingFile.parent?.let { directory ->
-                        heexSiblingFile(directory) ?: heexEmbedTemplatesFile(directory) ?: heexTemplatesViewFile(directory)
-                    }
-                }
-                else -> null
+    /** The `defmodule` of the module the expander names as this template's owner, `null` where it names none or isn't held yet. */
+    @RequiresReadLock
+    private fun ownerModular(): PsiElement? {
+        if (!expanderPathOn() || DumbService.isDumb(project)) return null
+        val owner = heldOwner() ?: return null
+        val file = owner.file ?: return null
+
+        return NameIndex
+            .modulars(project, GlobalSearchScope.fileScope(project, file), ModuleName.indexName(owner.atom))
+            .singleOrNull()
+    }
+
+    /**
+     * Where the expander says this template's owner is compiled. Resolution asks it of every element in the template, so
+     * it is kept until [ProjectModules.heldAnswers] moves; it names the file, not its PSI, which it would keep.
+     */
+    @RequiresReadLock
+    private fun heldOwner(): ProjectModules.CompiledIn? =
+        CachedValuesManager.getCachedValue(this) {
+            val owner = ExpanderWarmUp.getInstance(project).ownerHeld(this) as? ProjectModules.TemplateOwner.Module
+
+            CachedValueProvider.Result.create(owner?.compiledIn, ProjectModules.getInstance(project).heldAnswers)
+        }
+
+    /**
+     * How this template's Elixir finds, by the conventions of where templates sit, the file whose module it is compiled in;
+     * `null` where this isn't a template file's Elixir, which Elixir compiles in another file's module. An injected
+     * fragment (e.g. the Elixir root inside a ~H sigil) is a light window file, compiled where its host is.
+     */
+    private fun walk(): (() -> ElixirFile?)? =
+        when (virtualFile?.takeUnless { it is com.intellij.injected.editor.VirtualFileWindow }?.fileType) {
+            org.elixir_lang.eex.file.Type.INSTANCE -> ::eexViewFile
+            org.elixir_lang.leex.file.Type.INSTANCE -> ::leexViewFile
+            org.elixir_lang.heex.file.Type.INSTANCE -> ::heexViewFile
+            else -> null
+        }
+
+    private fun eexViewFile(): ElixirFile? =
+            containingFile.parent?.let { directory -> templatesViewFile(directory) ?: findUsesEExFile(directory.files) }
+
+    private fun leexViewFile(): ElixirFile? =
+            containingFile.parent?.let { directory ->
+                val nameWithoutExtension = containingFile.name.removeSuffix(".html.leex")
+                val liveName = "${nameWithoutExtension}.ex"
+
+                directory.findFile(liveName) as? ElixirFile
+            }
+
+    private fun heexViewFile(): ElixirFile? =
+            containingFile.parent?.let { directory ->
+                heexSiblingFile(directory) ?: heexEmbedTemplatesFile(directory) ?: templatesViewFile(directory)
             }
 
     // `foo_live.html.heex` -> `foo_live.ex` in the same directory (LiveView colocated convention).
@@ -90,8 +121,8 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
     private fun heexEmbedTemplatesFile(directory: PsiDirectory): ElixirFile? =
             directory.parentDirectory?.findFile("${directory.name}.ex") as? ElixirFile
 
-    // Phoenix 1.6 `templates/` -> `views/` convention, same rule as the `.eex` branch above.
-    private fun heexTemplatesViewFile(directory: PsiDirectory): ElixirFile? =
+    // Phoenix 1.6 `templates/` -> `views/` convention.
+    private fun templatesViewFile(directory: PsiDirectory): ElixirFile? =
             directory.parentDirectory?.let { directoryDirectory ->
                 if (directoryDirectory.name == "templates") {
                     directoryDirectory

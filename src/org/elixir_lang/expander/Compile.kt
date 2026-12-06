@@ -1769,7 +1769,7 @@ private fun compile(
 
     run.startedCompiling(module)
     val enclosing = run.compiling.put(name, compiling)
-    val enclosingBody = run.body.also { run.body = name }
+    val enclosingBody = run.body.also { run.body = ProjectModules.CompiledIn(run.virtualFile, name) }
     val enclosingPending = run.pending
     val consultedFrom = run.consulted.size
     val errorsFrom = run.errors.size

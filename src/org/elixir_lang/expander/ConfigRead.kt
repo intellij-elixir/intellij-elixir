@@ -463,7 +463,7 @@ internal interface RunFiles {
      * A file larger than the largest bitstring the interpreter builds declines. [reader] is the innermost module whose
      * body is running, `null` where none is.
      */
-    fun read(path: String, reader: String?): ByteArray? = null
+    fun read(path: String, reader: ProjectModules.CompiledIn?): ByteArray? = null
 
     /** The names in the directory at [path], stamped by its listing, `null` where that can't be known. */
     fun listing(path: String): DirectoryListing? = null

@@ -26,7 +26,7 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
  * Resolves a `<.button>` / `<MyAppWeb.CoreComponents.button>` component tag to the `def`/`defp`
  * it names, as a call of one argument is resolved ([Use.Tag]) and through module resolution
  * (`reference.resolver.Module`). Local components enter through the view provider's Elixir root,
- * whose `getContext()` is the surrounding view module ([ElixirFile.viewFile]) or, inside a `~H`
+ * whose `getContext()` is the surrounding view module ([ElixirFile.viewModular]) or, inside a `~H`
  * sigil, the injection host.
  */object HeexComponentResolver {
     /** Go To Declaration target: the def's name identifier, like a regular Elixir call site. */
@@ -44,7 +44,7 @@ import org.elixir_lang.reference.resolver.Module as ModuleResolver
     /** The module's arity-1 call definitions, local-component candidates for tag-name completion. */
     @RequiresReadLock
     fun localComponentDefinitions(tag: XmlTag): List<Call> {
-        val module = elixirRoot(tag)?.viewFile()?.modulars()?.singleOrNull() as? Call ?: return emptyList()
+        val module = elixirRoot(tag)?.viewModular() as? Call ?: return emptyList()
 
         return CallDefinitionClause.modularChildCalls(module)
             .filter { CallDefinitionClause.capabilities(it)?.runtimeFunction == true }
