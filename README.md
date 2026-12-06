@@ -2845,7 +2845,7 @@ After reinstalling Erlang with docs, restart the IDE so it re-indexes the `.beam
 
    ![Edit Run Configurations](/screenshots/features/run_debug_configurations/Edit%20Configurations.png?raw=true "Edit Run Configurations")
 3. Click +
-4. Select "Distillery Release CLI"
+4. Select "Elixir Distillery Release CLI"
 
    ![Add New Distillery Release CLI](screenshots/features/run_debug_configurations/distillery_release_cli/Add%20New.png)
 5. Fill in the "Release CLI path" with the full path to the `_build/ENV/rel/NAME/bin/NAME` path produed by `mix release` above.
@@ -2966,7 +2966,7 @@ With the Run Configuration defined, you can either Run or Debug `elixir`
 
    ![Edit Run Configurations](/screenshots/features/run_debug_configurations/Edit%20Configurations.png?raw=true "Edit Run Configurations")
 2. Click +
-3. Select "IEx"
+3. Select "Elixir IEx"
 
    ![Elixir Drop inside round-bottom flask](screenshots/features/run_debug_configurations/iex/Add%20New.png "Add New IEx Configuration")
 4. (Optionally) fill in "`iex` arguments" with arguments to `iex`.
@@ -3049,7 +3049,7 @@ If you want to run `iex` in the context of the project, you need to run `iex -S 
 
    ![Edit Run Configurations](/screenshots/features/run_debug_configurations/Edit%20Configurations.png?raw=true "Edit Run Configurations")
 2. Click +
-3. Select "IEx Mix"
+3. Select "Elixir IEx Mix"
 
    ![The Mix Icon with "&gt;" to indicate the IEX prompt](screenshots/features/run_debug_configurations/iex/mix/Add%20New.png?raw=true)
 4. (Optionally) fill in "`mix` arguments", such as `phx.server` if you want to launch [Phoenix](https://github.com/phoenixframework/phoenix) inside of `iex`.

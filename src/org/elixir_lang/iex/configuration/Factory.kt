@@ -10,5 +10,6 @@ object Factory : ConfigurationFactory(Type.getInstance()) {
             Configuration("IEx", project, this)
 
 
-    override fun getId(): String = Type.getInstance().displayName
+    // Saved configurations name their factory by this id, so it follows no display name.
+    override fun getId(): String = "IEx"
 }
