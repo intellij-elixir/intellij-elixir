@@ -26,8 +26,15 @@ internal class MixESpecRunConfigurationProducer :
         runConfig: Configuration,
         context: ConfigurationContext,
         ref: Ref<PsiElement>
-    ): Boolean =
-        ref.get()?.let { it.isValid && setupConfigurationFromContextImpl(runConfig, it) } == true
+    ): Boolean {
+        val element = ref.get()?.takeIf { it.isValid } ?: return false
+
+        if (!setupConfigurationFromContextImpl(runConfig, element)) return false
+
+        ContextPath.nameModule(runConfig, element)
+
+        return true
+    }
 
     override fun isConfigurationFromContext(
         runConfig: Configuration,

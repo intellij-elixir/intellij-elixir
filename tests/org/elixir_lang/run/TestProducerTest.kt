@@ -34,6 +34,18 @@ class TestProducerTest : RunConfigurationTestCase() {
         assertEquals(listOf("spec/a dir/a_spec.exs:3"), eSpecArguments(line = 3))
     }
 
+    /** Without a module a configuration finds one from its working directory, which can lie outside every module. */
+    fun testTheExUnitProducerRunsATestFileWithNoMixExsInTheModuleHoldingIt() {
+        assertRunsInTheModuleHolding(MixExUnitRunConfigurationProducer::class.java, "test/a_test.exs")
+    }
+
+    fun testTheESpecProducerRunsASpecFileWithNoMixExsInTheModuleHoldingIt() {
+        assertRunsInTheModuleHolding(MixESpecRunConfigurationProducer::class.java, "spec/a_spec.exs")
+    }
+
+    private fun assertRunsInTheModuleHolding(producerClass: Class<out RunConfigurationProducer<*>>, path: String) =
+        assertRunsInTheModuleHolding(producerClass, myFixture.addFileToProject(path, "defmodule A do\nend\n"))
+
     private fun assertRun(producerClass: Class<out RunConfigurationProducer<*>>, path: String, name: String) {
         val configuration = configuration(producerClass, path, line = null) as Configuration
 
