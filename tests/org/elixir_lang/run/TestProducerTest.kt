@@ -6,6 +6,7 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
 import org.elixir_lang.espec.configuration.MixESpecRunConfigurationProducer
 import org.elixir_lang.exunit.configuration.MixExUnitRunConfigurationProducer
+import java.io.File
 import org.elixir_lang.espec.Configuration as ESpecConfiguration
 import org.elixir_lang.exunit.Configuration as ExUnitConfiguration
 
@@ -41,6 +42,30 @@ class TestProducerTest : RunConfigurationTestCase() {
 
     fun testTheESpecProducerRunsASpecFileWithNoMixExsInTheModuleHoldingIt() {
         assertRunsInTheModuleHolding(MixESpecRunConfigurationProducer::class.java, "spec/a_spec.exs")
+    }
+
+    fun testASavedExUnitConfigurationWhoseWorkingDirectoryIsWrittenWithADotDotIsFoundAgain() {
+        assertFoundWithTheWorkingDirectoryWrittenWithADotDot(MixExUnitRunConfigurationProducer::class.java, "test/a_test.exs")
+    }
+
+    fun testASavedESpecConfigurationWhoseWorkingDirectoryIsWrittenWithADotDotIsFoundAgain() {
+        assertFoundWithTheWorkingDirectoryWrittenWithADotDot(MixESpecRunConfigurationProducer::class.java, "spec/a_spec.exs")
+    }
+
+    /** The folder a user typed or a chooser wrote is the same one as the folder the producer gives. */
+    private fun assertFoundWithTheWorkingDirectoryWrittenWithADotDot(
+        producerClass: Class<out RunConfigurationProducer<*>>,
+        path: String
+    ) {
+        myFixture.addFileToProject("mix.exs", "")
+        val file = myFixture.addFileToProject(path, "defmodule A do\nend\n")
+        val saved = save(producerClass, file)
+        val configuration = saved.configuration as Configuration
+        val folder = configuration.workingDirectory!!
+
+        configuration.workingDirectory = "$folder/../${File(folder).name}"
+
+        assertSame(saved, found(producerClass, file))
     }
 
     private fun assertRunsInTheModuleHolding(producerClass: Class<out RunConfigurationProducer<*>>, path: String) =

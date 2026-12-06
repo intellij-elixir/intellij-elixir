@@ -77,7 +77,7 @@ private fun isConfigurationFromContextImpl(configuration: Configuration, psiElem
 
     return setupConfigurationFromContextImpl(contextConfiguration, psiElement) &&
             contextConfiguration.mixTestArgumentList == configuration.mixTestArgumentList &&
-            contextConfiguration.workingDirectory == configuration.workingDirectory
+            ContextPath.sameFolder(configuration.workingDirectory, contextConfiguration.workingDirectory)
 }
 
 fun lineNumber(psiElement: PsiElement): Int {

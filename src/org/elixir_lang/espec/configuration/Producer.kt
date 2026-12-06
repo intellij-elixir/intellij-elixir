@@ -70,7 +70,7 @@ private fun isConfigurationFromContextImpl(configuration: Configuration, psiElem
 
     return setupConfigurationFromContextImpl(contextConfiguration, psiElement) &&
             contextConfiguration.mixESpecArgumentList == configuration.mixESpecArgumentList &&
-            contextConfiguration.workingDirectory == configuration.workingDirectory
+            ContextPath.sameFolder(configuration.workingDirectory, contextConfiguration.workingDirectory)
 }
 
 private fun lineNumber(psiElement: PsiElement): Int {
