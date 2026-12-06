@@ -34,7 +34,8 @@ class SettingsTabSaveTest {
                     Thread.sleep(1_000)
                 }
                 rows.check(row, "the IDE reported no error on Save Changes: $saved", saved.isEmpty())
-                checkPaired(rows, row, elixir, erlangB)
+                // A name the plugin gave follows the Erlang SDK, so the Model is the one SDK at its home.
+                checkPaired(rows, row, checkOneSdkAt(rows, row, homes.elixir.a), erlangB)
             }.onFailure { failure ->
                 rows.fail(row, failure)
                 closeInternalErrors("$row-failed")

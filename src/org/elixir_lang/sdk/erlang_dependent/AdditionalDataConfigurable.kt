@@ -8,6 +8,7 @@ import com.intellij.openapi.application.asContextElement
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.diagnostic.trace
+import com.intellij.openapi.observable.util.whenTextChanged
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.currentOrDefaultProject
@@ -18,7 +19,9 @@ import com.intellij.openapi.projectRoots.SdkModificator
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.ComponentValidator
+import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.ui.ValidationInfo
+import com.intellij.openapi.util.Condition
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.wm.IdeFocusManager
 import com.intellij.ui.components.JBCheckBox
@@ -49,6 +52,7 @@ import org.elixir_lang.sdk.elixir.SdkList
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.PairingRepairs
+import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ElixirAppCoroutineService
 import org.elixir_lang.util.ReadActions
 import org.elixir_lang.util.WriteActions
@@ -123,7 +127,7 @@ class AdditionalDataConfigurable(
     /** The copy's pairing before the first pick since the last reset or Apply, for a pick written to the copy and then voided. */
     private var pairingBeforePick: SdkAdditionalData? = null
 
-    private val validatorDisposable = Disposer.newDisposable("Elixir SDK page's Erlang SDK field")
+    private val validatorDisposable = Disposer.newCheckedDisposable("Elixir SDK page's Erlang SDK field")
 
     /** The suppress checkbox as the SDK stores it, when last reset or applied. */
     private var suppressedAsStored = false
@@ -155,6 +159,25 @@ class AdditionalDataConfigurable(
                 dropRemovedErlangSdks()
             }
         }
+
+        // The small IDEs' SDK editor fires it with a clone of the copy it edits; IntelliJ IDEA's throws before it fires.
+        override fun sdkHomeSelected(sdk: Sdk, newSdkHome: String) {
+            if (sdk.sdkType is ElixirSdkType && sdk.name == elixirSdk?.name) homeChanged(newSdkHome)
+        }
+    }
+
+    /** The home the SDK editor's home field holds, which the copy takes only at Apply. */
+    private var pendingHome: String? = null
+
+    /** The home this page's Model has, or takes at Apply. */
+    private val pageHome: String? get() = pendingHome ?: elixirSdk?.homePath
+
+    /** The rename owed once its homes' versions are read, which [apply] makes itself if it comes first. */
+    private var owedFollow: Follow? = null
+
+    private class Follow(val list: SdkList, val home: String, val erlangHome: String?) {
+        var job: Job? = null
+        val homes: List<String> get() = listOfNotNull(home, erlangHome)
     }
 
     init {
@@ -184,7 +207,7 @@ class AdditionalDataConfigurable(
 
     /** `ProjectSdksModel.canApply` skips an SDK with no data, and this page's own modificator refuses data. */
     private fun installEmptyPairing(sdk: Sdk, namedByPlugin: Boolean = false) =
-        commitOntoCopy(sdk, SdkAdditionalData(sdk).apply { setNamedByPlugin(namedByPlugin) })
+        commitOntoCopy(sdk) { sdkAdditionalData = SdkAdditionalData(sdk).apply { setNamedByPlugin(namedByPlugin) } }
 
     /**
      * A modificator can't take data away: `SdkBridgeImpl.reloadAdditionalData` keeps the old on a blank. So a saved SDK with
@@ -192,9 +215,8 @@ class AdditionalDataConfigurable(
      */
     private val writesAtThePick: Boolean get() = onProjectStructure && pairingBeforePick != null
 
-    private fun commitOntoCopy(sdk: Sdk, data: SdkAdditionalData) {
-        val modificator = sdk.sdkModificator
-        modificator.sdkAdditionalData = data
+    private fun commitOntoCopy(sdk: Sdk, change: SdkModificator.() -> Unit) {
+        val modificator = sdk.sdkModificator.apply(change)
         WriteActions.runWriteAction(modificator::commitChanges)
     }
 
@@ -275,8 +297,34 @@ class AdditionalDataConfigurable(
         }
         updateWarningLabel()
         updateOtpMismatchWarning()
+        UiNotifyConnector.doWhenFirstShown(wholePanel, { listenToTheHomeField(wholePanel) }, validatorDisposable)
 
         return wholePanel
+    }
+
+    /**
+     * The SDK editor's home field, beside this page in the editor's panel: IntelliJ IDEA's browse sets it but fires no
+     * `sdkHomeSelected`. Heard later, once the editor has finished with the change.
+     */
+    private fun listenToTheHomeField(panel: JComponent) {
+        val field = generateSequence(panel.parent) { it.parent }
+            .firstNotNullOfOrNull { ancestor -> ancestor.components.firstNotNullOfOrNull { it as? TextFieldWithBrowseButton } }
+            ?: return
+        field.whenTextChanged(validatorDisposable) { text ->
+            ApplicationManager.getApplication().invokeLater(
+                { homeChanged(text.trim()) },
+                ModalityState.any(),
+                Condition<Any?> { validatorDisposable.isDisposed },
+            )
+        }
+    }
+
+    /** [home] is the one the Model takes at Apply: the OTP warning reads it, and the name follows it. */
+    private fun homeChanged(home: String) {
+        if (home.isBlank() || wslCompat.pathsEqualWslAware(pageHome, home)) return
+        pendingHome = home
+        updateOtpMismatchWarning()
+        followName(erlangSdkField.selectedSdk ?: return)
     }
 
     private fun selectionChanged(stateChange: Int, internalErlangSdk: Sdk) {
@@ -291,25 +339,55 @@ class AdditionalDataConfigurable(
                 pairingPicked = true
                 if (writesAtThePick) homeMoved = writeInternalErlangSdk(myElixirSdk) || homeMoved
                 updateLabels(saveHint = !pairsOnThePage)
-                nameAfterErlang(myElixirSdk, internalErlangSdk)
+                followName(internalErlangSdk)
             }
         }
     }
 
-    /** The last name this page gave its Model; until it gives one, the name the Model opened with. */
+    /** The last name this page gave its Model; until it gives one, the name the Model had at the page's last set or reset. */
     private var nameWritten: String? = null
 
     /**
-     * Renames a Model made in this dialog after [erlangSdk], unique among the other Models' names, while its Name is the
-     * one this page last gave it or opened with: any other is the user's.
+     * Names the Model after its home and [erlangSdk], unique among the other Models' names, while its Name is the one this
+     * page last gave it or was last reset to: any other is the user's. A Model made in this dialog is renamed at once. A
+     * saved one is renamed only while the plugin names it, once both homes' versions are read, and only if its Name is
+     * unchanged by then.
      */
-    private fun nameAfterErlang(sdk: Sdk, erlangSdk: Sdk) {
-        if (!madeInThisDialog(sdk)) return
-        val home = sdk.homePath ?: return
+    private fun followName(erlangSdk: Sdk?) {
+        val sdk = elixirSdk ?: return
+        val home = pageHome ?: return
         val list = sdkList(sdk) ?: return
-        if (list.nameOf(sdk) != (nameWritten ?: sdk.name)) return
+        if (list.nameOf(sdk) != nameWritten) return
+        val erlangHome = erlangSdk?.homePath
+        if (madeInThisDialog(sdk)) return renameUnique(sdk, list, home, erlangHome)
+        if (sdk.elixirAdditionalData?.isNamedByPlugin() != true) return
+
+        val follow = Follow(list, home, erlangHome)
+        owedFollow?.job?.cancel()
+        owedFollow = follow
+        follow.job = afterVersionsRead(follow.homes, read = {}) { finish(follow) }
+    }
+
+    private fun finish(follow: Follow) {
+        if (owedFollow !== follow) return
+        owedFollow = null
+        val sdk = elixirSdk ?: return
+        if (follow.list.nameOf(sdk) == nameWritten) renameUnique(sdk, follow.list, follow.home, follow.erlangHome)
+    }
+
+    /** The rename a follow still owes, made now, onto the copy too: the editor has already written its Name to it. */
+    private fun finishOwedFollow(sdk: Sdk) {
+        val follow = owedFollow ?: return
+        follow.job?.cancel()
+        SdkVersionsFiller.fillIfUnreadBlocking(follow.homes)
+        finish(follow)
+        val name = follow.list.nameOf(sdk) ?: return
+        if (sdk.name != name) commitOntoCopy(sdk) { this.name = name }
+    }
+
+    private fun renameUnique(sdk: Sdk, list: SdkList, home: String, erlangHome: String?) {
         val others = sdkModel.sdks.filter { it !== sdk }.map { list.nameOf(it) ?: it.name }.toSet()
-        val suggested = ElixirSdkType.suggestSdkNameFromStore(home, erlangSdk.homePath)
+        val suggested = ElixirSdkType.suggestSdkNameFromStore(home, erlangHome)
         val name = UniqueNameGenerator.generateUniqueName(suggested, "", "", " (", ")") { it !in others }
         list.rename(sdk, name)
         nameWritten = name
@@ -360,11 +438,12 @@ class AdditionalDataConfigurable(
     @Throws(ConfigurationException::class)
     override fun apply() {
         val myElixirSdk = elixirSdk ?: return
+        finishOwedFollow(myElixirSdk)
         // The check skips an SDK with no data, so an edited saved one gets empty data and is checked.
         if (pairsOnThePage && myElixirSdk.sdkAdditionalData == null && !SdkAdditionalData.unchangedSavedCopy(myElixirSdk, sdkModel)) {
             installEmptyPairing(myElixirSdk)
         }
-        // A name other than the one this page last gave, or opened with, is the user's: the plugin no longer names the SDK.
+        // A name other than the one this page last gave, or was last reset to, is the user's: the plugin no longer names it.
         if (myElixirSdk.elixirAdditionalData?.isNamedByPlugin() == true && myElixirSdk.name != nameWritten) {
             WriteActions.runWriteAction { ElixirSdkMutation.unmarkNamedByPlugin(myElixirSdk) }
         }
@@ -381,6 +460,9 @@ class AdditionalDataConfigurable(
 
     /** What the combo and the checkbox show is now what the SDK stores. */
     private fun markStored() {
+        owedFollow?.job?.cancel()
+        owedFollow = null
+        pendingHome = null
         pairingPicked = false
         homeMoved = false
         suppressedAsStored = suppressOtpMismatchWarningCheckBox.isSelected
@@ -406,6 +488,7 @@ class AdditionalDataConfigurable(
         val sdk = elixirSdk
         val sdkName = sdk?.name ?: "null"
         LOG.debug("[$sdkName] reset() called")
+        nameWritten = sdk?.name
 
         frozen {
             erlangSdkField.reload()
@@ -479,11 +562,12 @@ class AdditionalDataConfigurable(
         removeCodePathsFromInternalErlangSdk(myElixirSdk, picked, sdkModificator)
         frozen { showStoredPairing(myElixirSdk) }
         updateLabels(saveHint = false)
+        followName(erlangSdkField.selectedSdk)
     }
 
     private fun restorePairingBeforePick(sdk: Sdk) {
         homeMoved = false
-        commitOntoCopy(sdk, pairingBeforePick!!)
+        commitOntoCopy(sdk) { sdkAdditionalData = pairingBeforePick!! }
         sdk.putUserData(Type.ERLANG_SDK_KEY, null)
     }
 
@@ -516,40 +600,45 @@ class AdditionalDataConfigurable(
         otpMismatchJob?.cancel()
         otpMismatchJob = null
 
-        val myElixirSdk = elixirSdk
         val selectedErlangSdk = erlangSdkField.selectedSdk
 
-        if (myElixirSdk == null || selectedErlangSdk == null || suppressOtpMismatchWarningCheckBox.isSelected) {
+        if (elixirSdk == null || selectedErlangSdk == null || suppressOtpMismatchWarningCheckBox.isSelected) {
             hideOtpMismatchWarning()
             return
         }
 
         // Read on the EDT: these are the dialog's editable copies, which SdkEditor commits to
         // inside a write action on apply and reset.
-        val elixirHome = myElixirSdk.homePath ?: return hideOtpMismatchWarning()
+        val elixirHome = pageHome ?: return hideOtpMismatchWarning()
         val erlangHome = selectedErlangSdk.homePath ?: return hideOtpMismatchWarning()
 
         // This label's state is owned by the asynchronous detection below and is written once, when
         // the result lands. Touching it here would repaint the row twice and, because GridBagLayout
         // skips invisible components, reflow every row under it in between.
-        otpMismatchJob = otpScope().launch {
-            val mismatch = withContext(otpDetectionDispatcher) {
-                SdkVersionsFiller.fillIfUnread(elixirHome)
-                SdkVersionsFiller.fillIfUnread(erlangHome)
-                ElixirSdkValidation.otpMatch(elixirHome, erlangHome) as? OtpMatch.Mismatch
+        otpMismatchJob = afterVersionsRead(
+            listOf(elixirHome, erlangHome),
+            read = { ElixirSdkValidation.otpMatch(elixirHome, erlangHome) as? OtpMatch.Mismatch },
+        ) { mismatch ->
+            if (mismatch != null) {
+                otpMismatchWarningLabel.text = mismatch.warning
+            }
+            otpMismatchWarningLabel.isVisible = mismatch != null
+        }
+    }
+
+    /** Reads [homes]' versions and then [read] on [otpDetectionDispatcher], and hands [read]'s result to [onEdt]. */
+    private fun <T> afterVersionsRead(homes: List<String>, read: () -> T, onEdt: (T) -> Unit): Job =
+        otpScope().launch {
+            val result = withContext(otpDetectionDispatcher) {
+                homes.forEach { SdkVersionsFiller.fillIfUnread(it) }
+                read()
             }
 
             // Unqualified UI dispatch defaults to nonModal, which would hold the update until this
-            // modal dialog closes. any() is only legal because this block touches no PSI, VFS or
+            // modal dialog closes. any() is only legal because [onEdt] touches no PSI, VFS or
             // project model - keep it that way.
-            withContext(Dispatchers.UI + ModalityState.any().asContextElement()) {
-                if (mismatch != null) {
-                    otpMismatchWarningLabel.text = mismatch.warning
-                }
-                otpMismatchWarningLabel.isVisible = mismatch != null
-            }
+            withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { onEdt(result) }
         }
-    }
 
     private fun hideOtpMismatchWarning() {
         otpMismatchWarningLabel.isVisible = false

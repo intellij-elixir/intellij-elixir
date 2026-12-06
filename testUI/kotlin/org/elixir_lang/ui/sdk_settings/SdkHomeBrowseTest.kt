@@ -41,7 +41,8 @@ class SdkHomeBrowseTest {
                 rows.check(page, "the IDE reported no error on Apply: $applied", applied.isEmpty())
                 clickButtonText("OK")
             }
-            val stored = stored(model)
+            // A name the plugin gave follows the home, so the Model is the one SDK at B.
+            val stored = stored(checkOneSdkAt(rows, page, homeB))
             rows.check(page, "home '${stored.home}' is B '$homeB'", stored.isAt(homeB))
             rows.check(page, "a CLASSES root lies under B: ${stored.classesRoots}", stored.classesRoots.any { under(it, homeB) })
             rows.check(page, "no CLASSES root lies under A '$homeA'", stored.classesRoots.none { under(it, homeA) })

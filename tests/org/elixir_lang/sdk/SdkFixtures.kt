@@ -192,10 +192,10 @@ internal object SdkFixtures {
         return ProjectJdkTable.getInstance().findJdk(newName)!!
     }
 
-    /** Commits [elixirSdk]'s pairing with [erlangSdk], as picking it does. */
+    /** Commits [elixirSdk]'s pairing with [erlangSdk], as picking it does, the name the plugin's when [namedByPlugin]. */
     @RequiresEdt
-    fun commitPairing(elixirSdk: Sdk, erlangSdk: Sdk): Sdk =
-        elixirSdk.also { commit(it, ElixirSdkAdditionalData(erlangSdk, it)) }
+    fun commitPairing(elixirSdk: Sdk, erlangSdk: Sdk, namedByPlugin: Boolean = false): Sdk =
+        elixirSdk.also { commit(it, ElixirSdkAdditionalData(erlangSdk, it).apply { setNamedByPlugin(namedByPlugin) }) }
 
     @RequiresEdt
     fun commit(sdk: Sdk, data: SdkAdditionalData?) = commit(sdk) { sdkAdditionalData = data }

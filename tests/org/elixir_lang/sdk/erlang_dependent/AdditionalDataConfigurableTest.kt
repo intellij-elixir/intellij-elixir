@@ -29,6 +29,7 @@ import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.codePaths
 import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
+import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.SdkList
 import javax.swing.JComponent
@@ -1105,14 +1106,158 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
 
     fun testASavedModelKeepsItsName() {
         val projectStructure = onProjectStructure()
-        val erlang = saved(installed("Name saved Erlang", "28", "28.3.1"))
-        val model = model(erlang, saved(built("Name saved")))
+        val first = saved(installed("Name saved first Erlang", "28", "28.3.1"))
+        val second = saved(installed("Name saved second Erlang", "27", "27.3.4"))
+        val model = model(first, second, saved(SdkFixtures.commitPairing(built("Name saved"), first)))
         val page = open(model, "Name saved")
 
-        page.pick(erlang)
+        page.pick(second)
+        dispatchForAWhile()
 
         assertEquals("Name saved", projectStructure.nameOf(page.elixirSdk))
         assertEquals(emptyList<String>(), projectStructure.renames)
+    }
+
+    fun testAMarkedSavedModelFollowsARePair() {
+        val projectStructure = onProjectStructure()
+        val (page, second) = openMarkedWithTwoErlangs("Follow re-pair")
+
+        page.pick(second)
+
+        assertFollows(projectStructure, page, "Elixir 1.20.4-otp-29 (Erlang 27.3.4)")
+    }
+
+    fun testAFollowedSavedModelStaysMarkedAtApply() {
+        val projectStructure = onProjectStructure()
+        val (page, second) = openMarkedWithTwoErlangs("Follow kept")
+        page.pick(second)
+        assertFollows(projectStructure, page, "Elixir 1.20.4-otp-29 (Erlang 27.3.4)")
+
+        page.applyAsTheEditorDoes(projectStructure)
+
+        assertTrue(page.elixirSdk.elixirAdditionalData!!.isNamedByPlugin())
+    }
+
+    fun testAMarkedSavedModelRenamedByTheUserIsUnmarkedAtApply() {
+        val projectStructure = onProjectStructure()
+        val (page, second) = openMarkedWithTwoErlangs("Follow typed")
+        page.pick(second)
+        assertFollows(projectStructure, page, "Elixir 1.20.4-otp-29 (Erlang 27.3.4)")
+
+        projectStructure.type(page.elixirSdk, "My Elixir")
+        page.applyAsTheEditorDoes(projectStructure)
+
+        assertFalse(page.elixirSdk.elixirAdditionalData!!.isNamedByPlugin())
+    }
+
+    fun testAnApplyBeforeTheFollowLandsStillFollows() {
+        val projectStructure = onProjectStructure()
+        val (page, second) = openMarkedWithTwoErlangs("Follow pending at Apply")
+
+        page.pick(second)
+        page.applyAsTheEditorDoes(projectStructure)
+
+        val followed = "Elixir 1.20.4-otp-29 (Erlang 27.3.4)"
+        assertEquals("the copy", followed, page.elixirSdk.name)
+        assertEquals("the Name field", followed, projectStructure.nameOf(page.elixirSdk))
+        assertTrue(page.elixirSdk.elixirAdditionalData!!.isNamedByPlugin())
+    }
+
+    fun testANameTypedBeforeAPendingFollowsApplyIsKept() {
+        val projectStructure = onProjectStructure()
+        val (page, second) = openMarkedWithTwoErlangs("Follow pending typed")
+
+        page.pick(second)
+        projectStructure.type(page.elixirSdk, "My Elixir")
+        page.applyAsTheEditorDoes(projectStructure)
+
+        assertEquals("the copy", "My Elixir", page.elixirSdk.name)
+        assertEquals("the Name field", "My Elixir", projectStructure.nameOf(page.elixirSdk))
+        assertFalse(page.elixirSdk.elixirAdditionalData!!.isNamedByPlugin())
+    }
+
+    fun testARemovedPickFollowsTheStoredPairingAgain() {
+        val projectStructure = onProjectStructure()
+        val (page, second) = openMarkedWithTwoErlangs("Follow removed pick")
+        page.pick(second)
+        assertFollows(projectStructure, page, "Elixir 1.20.4-otp-29 (Erlang 27.3.4)")
+
+        (page.sdkModel as ProjectSdksModel).removeCopyOf(second)
+
+        assertFollows(projectStructure, page, "Elixir 1.20.4-otp-29 (Erlang 28.3.1)")
+    }
+
+    fun testARemovedPickBeforeItsFollowLandsFollowsTheStoredPairing() {
+        val projectStructure = onProjectStructure()
+        val (page, second) = openMarkedWithTwoErlangs("Follow removed pending")
+
+        page.pick(second)
+        (page.sdkModel as ProjectSdksModel).removeCopyOf(second)
+        dispatchForAWhile()
+
+        assertEquals("Elixir 1.20.4-otp-29 (Erlang 28.3.1)", projectStructure.nameOf(page.elixirSdk))
+    }
+
+    fun testARemovedPickRenamesANewModelForNoErlang() {
+        val projectStructure = onProjectStructure()
+        val erlang = installed("Name removed pick Erlang", "28", "28.3.1")
+        val model = model(erlang, built("Name removed pick"))
+        val page = open(model, "Name removed pick")
+        page.pick(erlang)
+        assertEquals("precondition", "Elixir 1.20.4-otp-29 (Erlang 28.3.1)", projectStructure.nameOf(page.elixirSdk))
+
+        model.removeCopyOf(erlang)
+
+        assertEquals("Elixir 1.20.4-otp-29", projectStructure.nameOf(page.elixirSdk))
+    }
+
+    fun testANameTypedOverTheFollowIsKept() {
+        val projectStructure = onProjectStructure()
+        val (page, second) = openMarkedWithTwoErlangs("Follow typed over")
+
+        page.pick(second)
+        projectStructure.type(page.elixirSdk, "My Elixir")
+        dispatchForAWhile()
+
+        assertEquals("My Elixir", projectStructure.nameOf(page.elixirSdk))
+        assertEquals(emptyList<String>(), projectStructure.renames)
+    }
+
+    fun testAMarkedSavedModelFollowsItsOwnHomeSelected() {
+        val projectStructure = onProjectStructure()
+        val erlang = saved(installed("Follow home Erlang", "28", "28.3.1"))
+        val model = model(erlang, saved(marked("Follow home", erlang)))
+        val page = open(model, "Follow home")
+
+        model.selectHome(page.elixirSdk.name, elixirInstall("1.19.5", "28"))
+
+        assertFollows(projectStructure, page, "Elixir 1.19.5-otp-28 (Erlang 28.3.1)")
+    }
+
+    fun testAnotherPagesHomeSelectedLeavesThisName() {
+        val projectStructure = onProjectStructure()
+        val erlang = saved(installed("Other home Erlang", "28", "28.3.1"))
+        val model = model(erlang, saved(marked("Other home this", erlang)), saved(marked("Other home that", erlang)))
+        val page = open(model, "Other home this")
+
+        model.selectHome("Other home that", elixirInstall("1.19.5", "28"))
+        dispatchForAWhile()
+
+        assertEquals("Other home this", projectStructure.nameOf(page.elixirSdk))
+        assertEquals(emptyList<String>(), projectStructure.renames)
+    }
+
+    fun testTheOtpWarningReadsThePendingHome() {
+        onProjectStructure()
+        val erlang = saved(installed("Pending OTP Erlang", "29", "29.0.6"))
+        val model = model(erlang, saved(SdkFixtures.commitPairing(built("Pending OTP"), erlang)))
+        val page = open(model, "Pending OTP")
+        dispatchForAWhile()
+        assertFalse("precondition: its own home matches", page.otpWarning.isVisible)
+
+        model.selectHome("Pending OTP", elixirInstall("1.18.4", "27"))
+
+        SdkFixtures.waitUntil("the warning shows for the pending home") { page.otpWarning.isVisible }
     }
 
     fun testAModelMadeInTheDialogIsMarkedWhenItsDataIsInstalled() {
@@ -1214,7 +1359,7 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
     }
 
     private class Page(
-        private val sdkModel: SdkModel,
+        val sdkModel: SdkModel,
         val configurable: AdditionalDataConfigurable,
         val elixirSdk: Sdk,
         val combo: ComboBox<*>,
@@ -1384,6 +1529,24 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
 
     /** The Erlang SDK name the live additional data holds, unlike [SdkFixtures.storedErlangName]'s XML read. */
     private fun liveErlangName(sdk: Sdk): String? = sdk.elixirAdditionalData?.getErlangSdkName()
+
+    /** An Elixir 1.20.4 SDK built for OTP 29, paired with [erlang], which the plugin named. */
+    private fun marked(name: String, erlang: Sdk): Sdk =
+        SdkFixtures.commitPairing(built(name), erlang, namedByPlugin = true)
+
+    /** The page of a saved [marked] SDK [name] paired with a saved OTP 28 Erlang SDK, and a second saved Erlang SDK, OTP 27. */
+    private fun openMarkedWithTwoErlangs(name: String): Pair<Page, Sdk> {
+        val first = saved(installed("$name first Erlang", "28", "28.3.1"))
+        val second = saved(installed("$name second Erlang", "27", "27.3.4"))
+        return open(model(first, second, saved(marked(name, first))), name) to second
+    }
+
+    private fun assertFollows(list: ProjectStructureFake, page: Page, name: String) =
+        SdkFixtures.waitUntil("the name follows to $name, not ${list.nameOf(page.elixirSdk)}") { list.nameOf(page.elixirSdk) == name }
+
+    /** As an SDK editor's browse to [home] reports it: an Elixir SDK named as the copy named [copyName], at [home]. */
+    private fun ProjectSdksModel.selectHome(copyName: String, home: String) =
+        multicaster.sdkHomeSelected(SdkFixtures.elixirSdk(copyName, home), home)
 
     private fun ProjectSdksModel.removeCopyOf(sdk: Sdk) = removeSdk(findSdk(sdk.name)!!)
 

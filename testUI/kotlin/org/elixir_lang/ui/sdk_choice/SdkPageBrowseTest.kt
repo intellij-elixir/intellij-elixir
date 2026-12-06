@@ -10,9 +10,11 @@ import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
 import org.elixir_lang.ui.framework.core.projectStructure
+import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.browseHomeFromDisk
+import org.elixir_lang.ui.sdk_settings.checkOneSdkAt
 import org.elixir_lang.ui.sdk_settings.clickApply
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.errorsDuring
@@ -43,13 +45,14 @@ class SdkPageBrowseTest {
                             browseHome(elixir, homes.elixir.b)
                             rows.check(row, "no dialog but Project Structure is open", !otherDialogShown())
                             clickApply()
-                            appears("the home applied", 10.seconds) { driver.stored(elixir).isAt(homes.elixir.b) }
+                            // A name the plugin gave follows the home, so the SDK is the one at B.
+                            appears("the home applied", 10.seconds) { driver.sdksAt(homes.elixir.b).size == 1 }
                             rows.check(row, "no dialog but Project Structure is open after Apply", !otherDialogShown())
                         }
                         rows.check(row, "the IDE reported no error through the plugin: $ours", ours.isEmpty())
                         clickButtonText("OK")
                     }
-                    val stored = driver.stored(elixir)
+                    val stored = driver.stored(driver.checkOneSdkAt(rows, row, homes.elixir.b))
                     rows.check(row, "home '${stored.home}' is B '${homes.elixir.b}'", stored.isAt(homes.elixir.b))
                     rows.check(row, "the pairing '${stored.pairedErlang}' is still '$erlang'", stored.pairedErlang == erlang)
                 }.onFailure { failure ->
