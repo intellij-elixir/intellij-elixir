@@ -10,7 +10,7 @@ import com.intellij.openapi.util.Ref
 import com.intellij.psi.*
 import org.elixir_lang.espec.Configuration
 import org.elixir_lang.espec.Gatherer
-import org.elixir_lang.file.containsFileWithSuffix
+import org.elixir_lang.espec.Spec
 import org.elixir_lang.mix.MixExs
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.run.ContextPath
@@ -38,7 +38,6 @@ internal class MixESpecRunConfigurationProducer :
         } == true
 }
 
-private const val SUFFIX = "_spec.exs"
 private const val UNKNOWN_LINE = -1
 
 private fun configurationName(
@@ -109,7 +108,7 @@ private fun setupConfigurationFromContextImpl(
 
             if ((sdkTypeId == null || sdkTypeId == Type.instance) &&
                 ProjectRootsUtil.isInTestSource(psiElement.virtualFile, psiElement.project) &&
-                containsFileWithSuffix(psiElement, SUFFIX)
+                Spec.containsSpecFile(psiElement)
             ) {
                 val basePath = psiElement.project.basePath
                 val workingDirectory = MixExs.folder(psiElement, basePath)
@@ -124,7 +123,7 @@ private fun setupConfigurationFromContextImpl(
             }
         }
         is ElixirFile -> {
-            if (psiElement.virtualFile?.path?.endsWith(SUFFIX) == true) {
+            if (Spec.isSpecFile(psiElement)) {
                 val basePath = psiElement.project.basePath
                 val workingDirectory = MixExs.folder(psiElement, basePath)
                 val lineNumber = lineNumber(psiElement)
@@ -142,7 +141,7 @@ private fun setupConfigurationFromContextImpl(
         else -> {
             val containingFile = psiElement.containingFile
 
-            if (containingFile is ElixirFile && containingFile.virtualFile?.path?.endsWith(SUFFIX) == true) {
+            if (containingFile != null && Spec.isSpecFile(containingFile)) {
                 val basePath = psiElement.project.basePath
                 val workingDirectory = MixExs.folder(psiElement, basePath)
                 val lineNumber = lineNumber(psiElement)
