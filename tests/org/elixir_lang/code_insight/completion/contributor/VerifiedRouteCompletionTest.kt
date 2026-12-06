@@ -14,6 +14,7 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.PhoenixRouterFixture
@@ -76,7 +77,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             heredoc, indented past its terminator: none
             another sigil: none
             a string: none
-            in ~H: none
+            in ~H, with HEEx injection off: none
             in .heex, a template not reached from its module, left to template support: none
         """.trimIndent()
         val actual = ROWS.joinToString("\n", transform = ::row)
@@ -102,6 +103,46 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
 
         assertTrue("the router's PSI is let go", psiLetGo(project, routerFile(compiled)))
         assertEquals("under a segment: $SHAPES_ROUTES", row(row))
+    }
+
+    /** With HEEx injection on, a `~p` inside `~H` offers the routes of the router of the module holding the `~H`. */
+    fun testATildePInsideTildeHOffersItsModulesRoutes() {
+        demo() ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+        warm(ROWS[1])
+
+        assertEquals("in ~H: $SHAPES_ROUTES", row(INJECTED))
+    }
+
+    /** Inside `~H`, a completion before the router is held offers nothing and warms it, and the next offers its routes. */
+    fun testATildePInsideTildeHBeforeTheRouterIsHeldOffersNothingAndTheNextOffersItsRoutes() {
+        demo() ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+
+        assertEquals("in ~H: none\nin ~H: $SHAPES_ROUTES", coldThenWarm(INJECTED))
+    }
+
+    /** A `~H` outside any module has no module whose router a `~p` in it reads. */
+    fun testATildePInsideTildeHOutsideAnyModuleOffersNothing() {
+        demo() ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+        caller("import Phoenix.Component\n\n~H\"\"\"\n<.link href={~p\"/users/h\"}>x</.link>\n\"\"\"\n", LOOSE)
+        warm(ROWS[1])
+
+        assertEquals("outside any module: none", row(Row("outside any module", IN_P, path = LOOSE)))
+    }
+
+    /** A documentation example is not compiled in the module whose `@doc` holds it, so a `~p` in it offers nothing. */
+    fun testATildePInADocumentationExampleOffersNothing() {
+        demo() ?: return
+        caller(
+            "defmodule Documented do\n  use Phoenix.VerifiedRoutes, router: DemoWeb.RouteShapesRouter, endpoint: DemoWeb.Endpoint\n\n" +
+                "  @doc \"\"\"\n  An example:\n\n      ~p\"/users/h\"\n  \"\"\"\n  def documented, do: :ok\nend\n",
+            LOOSE,
+        )
+        warm(ROWS[1])
+
+        assertEquals("in a documentation example: none", row(Row("in a documentation example", IN_P, path = LOOSE)))
     }
 
     /** With the expander off nothing is offered, as the route list is the expander's. */
@@ -200,7 +241,10 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     private companion object {
         const val HEEX = "lib/caller.html.heex"
         const val HEEX_CALLER = "<.link href={~p\"/users/h\"}>x</.link>\n"
+        const val IN_P = "~p\"/users/<caret>h\""
+        const val LOOSE = "lib/loose.ex"
         const val SHAPES_ROUTES = "offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register"
+        val INJECTED = Row("in ~H", IN_P)
 
         const val SHAPES_CALLER = """
             defmodule Caret do
@@ -277,7 +321,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             Row("heredoc, indented past its terminator", "      /users/re<caret>\n"),
             Row("another sigil", "~s\"/users/<caret>\""),
             Row("a string", "\"/users/<caret>x\""),
-            Row("in ~H", "~p\"/users/<caret>h\""),
+            Row("in ~H, with HEEx injection off", IN_P),
             Row("in .heex, a template not reached from its module, left to template support", "~p\"/users/<caret>h\"", path = HEEX),
         )
     }
