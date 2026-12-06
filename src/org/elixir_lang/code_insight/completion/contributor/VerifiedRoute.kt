@@ -12,6 +12,7 @@ import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.completion.PlainPrefixMatcher
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
+import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.patterns.PlatformPatterns.psiElement
 import com.intellij.psi.PsiFile
@@ -30,6 +31,7 @@ import org.elixir_lang.lowering.Part
 import org.elixir_lang.lowering.content
 import org.elixir_lang.lowering.sigilPieces
 import org.elixir_lang.lowering.utf8
+import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.Body
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.HeredocLineable
@@ -119,16 +121,24 @@ private fun pathSoFar(sigil: Sigil, offset: Int): PathSoFar? {
 
 /**
  * The paths of the routes of the router [sigil]'s module names in `@router`, `null` where they aren't known, as while
- * the router's expansion is not yet held, which this starts, or where the expander may not run on this thread.
+ * the router's expansion is not yet held, which this starts, or where the expander may not run on this thread. A
+ * [sigil] injected into a template sigil such as `~H` is the template sigil's module's, as Phoenix expands it there.
+ * [original] is the file completion copied.
  */
-private fun paths(sigil: Sigil, asker: PsiFile): List<String>? {
-    val file = sigil.containingFile as? ElixirFile ?: return null
-    val project = file.project
+private fun paths(sigil: Sigil, original: PsiFile): List<String>? {
+    val project = sigil.project
     if (DumbService.isDumb(project) || !ExpanderThreads.mayExpand()) return null
+    val injection = InjectedLanguageManager.getInstance(project)
+    val host = KeyAtom.injectedSigil(sigil)
+    if (host != null && injection.getInjectionHost(host) != null) return null
+    val at = host ?: sigil
+    val file = at.containingFile as? ElixirFile ?: return null
+    // The file the fragment is injected into, which is on disk, not the fragment's window onto it.
+    val asker = injection.getTopLevelFile(original)
     val inputs = (SdkInputs.getInstance(project).inputsFor(file) as? SdkInputs.Answer.Ready)?.inputs ?: return null
     val indexed = ProjectModules.getInstance(project).indexed(file, inputs)
-    val module = indexed.envs.at(sigil.textRange).module ?: return null
-    val compiled = indexed.expansion.resultAt(module, sigil.textRange) ?: return null
+    val module = indexed.envs.at(at.textRange).module ?: return null
+    val compiled = indexed.expansion.resultAt(module, at.textRange) ?: return null
     val router = ((compiled.attributes.final["router"] as? AttributeValue.Known)?.term as? Term.Atom)?.name ?: return null
     val located = ExpanderWarmUp.getInstance(project).locateHeld(asker, router, inputs)
 
