@@ -50,6 +50,8 @@ import org.elixir_lang.ui.framework.core.fieldText
 import org.elixir_lang.ui.framework.core.isHome
 import org.elixir_lang.ui.framework.core.pickInErlangStep
 import org.elixir_lang.ui.framework.core.pickInField
+import org.elixir_lang.ui.framework.core.popupList
+import org.elixir_lang.ui.framework.core.popupRows
 import org.elixir_lang.ui.framework.core.projectStructure
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemFromList
@@ -445,6 +447,19 @@ fun UiComponent.browseHomeFromDisk(home: String) {
     driver.choosePath(SdkPage.ELIXIR.chooserTitle, home)
 }
 
+/**
+ * The home field's browse, and its popup's row for the SDK [name], whose version is [version], clicked. The driver can read
+ * a highlighted row as blank, so a blank row is clicked when no row reads as the SDK's.
+ */
+fun UiComponent.browseHomePick(name: String, version: String?) {
+    val matches: (String) -> Boolean = { it.trim() == "$name ${version.orEmpty()}".trim() || it.trim() == name }
+    popupRows("the popup's row for '$name'", { matches(it) || it.isBlank() }) { browseHomeField() }
+    Thread.sleep(1_000)
+    val list = driver.popupList()
+    val items = list.items
+    list.clickItemAtIndex(items.indexOfFirst(matches).takeIf { it >= 0 } ?: items.indexOfFirst(String::isBlank))
+}
+
 /** [model]'s home field's browse, then the chooser. */
 fun UiComponent.browseHome(model: String, title: String, home: String) {
     selectRow(model)
@@ -570,17 +585,25 @@ internal fun Driver.checkOneSdkAt(rows: Rows, row: String, home: String): String
     return saved.single()
 }
 
-class Stored(val home: String?, val version: String?, val classesRoots: List<String>, val pairedErlang: String?) {
+class Stored(
+    val home: String?,
+    val version: String?,
+    val classesRoots: List<String>,
+    val sourcesRoots: List<String>,
+    val pairedErlang: String?,
+) {
     fun isAt(home: String): Boolean = isHome(this.home, home)
 }
 
 fun Driver.stored(model: String): Stored = withReadAction {
     val sdk = utility(SdkTable::class).getInstance().findJdk(model) ?: error("no SDK named '$model' in the table")
-    val classes = utility(OrderRootTypesRef::class).getAllTypes().single { it.name() == "CLASSES" }
+    val types = utility(OrderRootTypesRef::class).getAllTypes()
+    fun urls(type: String) = sdk.getRootProvider().getUrls(types.single { it.name() == type }).toList()
     Stored(
         home = sdk.getHomePath(),
         version = sdk.getVersionString(),
-        classesRoots = sdk.getRootProvider().getUrls(classes).toList(),
+        classesRoots = urls("CLASSES"),
+        sourcesRoots = urls("SOURCES"),
         pairedErlang = sdk.getSdkAdditionalData()?.let { runCatching { cast(it, PairingRef::class).getErlangSdkName() }.getOrNull() },
     )
 }
