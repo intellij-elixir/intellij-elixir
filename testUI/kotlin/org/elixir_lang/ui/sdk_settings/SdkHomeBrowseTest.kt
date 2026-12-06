@@ -1,12 +1,20 @@
 package org.elixir_lang.ui.sdk_settings
 
 import com.intellij.driver.client.Driver
+import com.intellij.driver.sdk.ui.components.common.welcomeScreen
+import com.intellij.driver.sdk.ui.components.elements.WindowUiComponent
+import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
+import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
+import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
+import org.elixir_lang.ui.framework.core.inProjectStructureSdks
+import org.elixir_lang.ui.framework.core.sdksAt
 import org.junit.jupiter.api.Test
 
 /**
- * On PyCharm's Internal Erlang SDKs and SDKs pages, in modal Settings, a Model's home changed with the home field's
- * browse button and applied: the SDK table then holds the new home, its library paths and its version.
+ * A Model's home changed with the home field's browse button and applied: the SDK table then holds the new home, its
+ * library paths and its version. On PyCharm's Internal Erlang SDKs and SDKs pages, in modal Settings; on IntelliJ IDEA's
+ * Project Structure > SDKs, whose browse throws before it sets the new home's paths up (IDEA-396709).
  */
 class SdkHomeBrowseTest {
     @Test
@@ -18,6 +26,21 @@ class SdkHomeBrowseTest {
             val elixir = addElixirOnPage(homes.elixir.a, erlang)
             browseRow(rows, SdkPage.ERLANG, erlang, homes.erlang)
             browseRow(rows, SdkPage.ELIXIR, elixir, homes.elixir)
+        }
+        rows.assertAllHeld()
+    }
+
+    @Test
+    fun `on IntelliJ IDEA an Elixir SDK browsed to a new home takes its paths and version`() {
+        val rows = Rows()
+        launchIdea("SdkHomeBrowseTest-idea") { homes ->
+            ensureWelcomeScreenInForeground()
+            closeInternalErrors("setup")
+            welcomeScreen {
+                val erlang = addErlangSdkFromDisk(homes.erlang.a)
+                ideaRow(rows, "E-pick", homes.elixir, erlang, pick = true)
+                ideaRow(rows, "E-disk", homes.elixir, erlang, pick = false)
+            }
         }
         rows.assertAllHeld()
     }
@@ -56,5 +79,47 @@ class SdkHomeBrowseTest {
             closeInternalErrors("$page-failed")
             cancelSettings()
         }
+    }
+
+    /**
+     * X, added at Elixir A paired with [erlang], browsed to B on Project Structure > SDKs: with [pick], by the popup's row
+     * for Y, an SDK added at B; else from disk. The stored X is read after Apply and again after OK. The platform's own
+     * error from the browse is allowed; only an error through the plugin fails the row.
+     */
+    private fun WindowUiComponent.ideaRow(rows: Rows, row: String, home: Home, erlang: String, pick: Boolean) {
+        driver.pageRow(rows, row) {
+            val x = addElixirSdkFromDisk(home.a, erlang)
+            val y = if (pick) addElixirSdkFromDisk(home.b, erlang) else null
+            val atB = driver.sdksAt(home.b).toSet()
+            inProjectStructureSdks {
+                selectSdk(x)
+                val browsed = driver.errorsDuring("$row-browse") {
+                    if (y != null) browseHomePick(y, driver.stored(y).version) else browseHomeFromDisk(home.b)
+                    Thread.sleep(1_000)
+                }
+                rows.check(row, "the IDE reported no error through the plugin on Browse: $browsed", browsed.isEmpty())
+                val applied = driver.errorsDuring("$row-apply") {
+                    clickApply()
+                    Thread.sleep(1_000)
+                }
+                rows.check(row, "the IDE reported no error through the plugin on Apply: $applied", applied.isEmpty())
+                // The follow may have renamed X: it is the one SDK at B the browse added.
+                val moved = (driver.sdksAt(home.b) - atB).single()
+                driver.checkAllB(rows, row, "after Apply", moved, home)
+                val ok = driver.errorsDuring("$row-ok") { clickButtonText("OK") }
+                rows.check(row, "the IDE reported no error through the plugin on OK: $ok", ok.isEmpty())
+                driver.checkAllB(rows, row, "after OK", moved, home)
+            }
+        }
+    }
+
+    /** The stored [model] has B's home, CLASSES and SOURCES under B and none under A, and a version naming B's. */
+    private fun Driver.checkAllB(rows: Rows, row: String, step: String, model: String, home: Home) {
+        val stored = stored(model)
+        rows.check(row, "$step '$model''s home '${stored.home}' is B", stored.isAt(home.b))
+        for ((type, roots) in listOf("CLASSES" to stored.classesRoots, "SOURCES" to stored.sourcesRoots)) {
+            rows.check(row, "$step a $type root lies under B, none under A: $roots", roots.any { under(it, home.b) } && roots.none { under(it, home.a) })
+        }
+        rows.check(row, "$step the version '${stored.version}' names B's '${home.bVersion}'", stored.version.orEmpty().contains(home.bVersion))
     }
 }
