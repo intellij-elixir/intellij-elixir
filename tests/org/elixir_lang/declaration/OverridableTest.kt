@@ -6,7 +6,7 @@ import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.psi.PsiDocumentManager
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.code_insight.parameterInfoSignaturesAtCaret
-import org.elixir_lang.expander.ExpanderSourceRows.lineOf
+import org.elixir_lang.expander.ExpanderSourceRows.locationOf
 import org.elixir_lang.model.psi.function.FunctionSymbol
 
 /**
@@ -509,7 +509,7 @@ class OverridableTest : ExpanderSettingTestCase() {
     private fun goTo(): List<String> =
         myFixture.gotoDeclarationTargetsAtCaret().orEmpty()
             .mapNotNull { it.destination }
-            .map { "${it.containingFile.name}:${lineOf(it)}" }
+            .map(::locationOf)
 
     /** The chooser row of each function Symbol the call resolves to. */
     private fun labels(): List<String> =

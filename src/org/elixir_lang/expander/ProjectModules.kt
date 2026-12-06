@@ -79,8 +79,8 @@ internal class ProjectModules(private val project: Project) {
     private val beams = ByFile<Read>()
 
     /**
-     * The expansions [warm] reached, kept apart from their files' PSI, which is let go once no editor shows it. Each is
-     * held softly: memory pressure lets go of what navigation warmed, which the next ask then finds less, once, and warms
+     * The expansions [warm] and [indexed] reached, kept apart from their files' PSI, which is let go once no editor shows
+     * it. Each is held softly: memory pressure lets go of them, and navigation's next ask then finds less, once, and warms
      * again.
      */
     private val warmed = ByFile<Held>(CollectionFactory.createConcurrentSoftValueMap())
@@ -234,7 +234,9 @@ internal class ProjectModules(private val project: Project) {
 
     /** [file]'s expansion, kept apart from its PSI while it is current where nothing it read holds only for its run. */
     private fun kept(file: ElixirFile, inputs: Inputs): Held =
-        held(file, inputs).also { kept -> if (kept.transient.isNone) file.virtualFile?.let { warmed[it] = kept } }
+        held(file, inputs).also { kept ->
+            if (kept.transient.isNone) file.virtualFile?.let { if (warmed[it] !== kept) warmed[it] = kept }
+        }
 
     /** `null` where [hold] gives a source file no expansion. */
     private fun located(asker: PsiFile, atom: String, choice: Choice, hold: (ElixirFile) -> Held?): Located? =
@@ -270,10 +272,11 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * [file]'s [expansion], the env each node of it was entered in, what each receiver it reached expanded to, and the
-     * [Lowering] it read [file] through, held with it.
+     * [Lowering] it read [file] through, held with it and kept apart from its PSI, so that [indexedHeld] finds it while
+     * it is current.
      */
     @RequiresReadLock
-    fun indexed(file: ElixirFile, inputs: Inputs): Indexed = held(file, inputs).indexed!!
+    fun indexed(file: ElixirFile, inputs: Inputs): Indexed = kept(file, inputs).indexed!!
 
     /** [indexed] where [file]'s expansion is held and what it read is unchanged, else `null`; this expands nothing. */
     @RequiresReadLock
@@ -333,7 +336,7 @@ internal class ProjectModules(private val project: Project) {
         return computed
     }
 
-    /** [file]'s held expansion, or the one [warm] kept for it, where what it read is unchanged. */
+    /** [file]'s held expansion, or the one [warmed] keeps for it, where what it read is unchanged. */
     private fun current(file: ElixirFile, inputs: Inputs): Held? =
         (file.getUserData(held) ?: file.virtualFile?.let { warmed[it] })?.takeIf { it.loaded.isCurrent(inputs) }
 

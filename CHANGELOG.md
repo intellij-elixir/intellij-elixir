@@ -360,6 +360,8 @@
 
 ### Bug Fixes
 
+- [#4989](https://github.com/intellij-elixir/intellij-elixir/pull/4989) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, the first Go to Declaration at a call in a `quote` no longer misses when the files that use the quote aren't open in an editor.** Fixes [#4836](https://github.com/intellij-elixir/intellij-elixir/issues/4836).
 - [#4987](https://github.com/intellij-elixir/intellij-elixir/pull/4987) [@sh41](https://github.com/sh41)
   - **The run marker on a test module's `defmodule` runs that module's tests, rather than the whole file or, below line 1, the last test of each module above it.** Refs [#4958](https://github.com/intellij-elixir/intellij-elixir/issues/4958).
   - **An ExUnit or ESpec run made on a file, line or folder with a space in its path now passes `mix` the path whole.** Refs [#4958](https://github.com/intellij-elixir/intellij-elixir/issues/4958).
