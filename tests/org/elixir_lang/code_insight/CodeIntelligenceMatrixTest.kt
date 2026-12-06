@@ -1851,7 +1851,10 @@ private class Group(val scenario: Scenario) {
 
     /** The source file [declaration] of [module] is written in: its module's own, or the one a `use` injects it from. */
     private fun declarationFile(module: DeclaringModule, declaration: Declaration): VirtualFile =
-        declaration.file?.let { file -> sourceFiles.getValue(scenario.modules.first { it.source == file }) } ?: sourceFiles.getValue(module)
+        declaration.file?.let { file -> fileOf(scenario.modules.first { it.source == file }) } ?: fileOf(module)
+
+    /** The file [module] is written in: its own, or the caller's where a quote writes it. */
+    private fun fileOf(module: DeclaringModule): VirtualFile = sourceFiles[module] ?: callerFiles.getValue(module.source)
 
     /** The main module's declaration [head] is at, or null where its module is compiled. */
     private fun declarationOf(head: Place.Head): Declaration? =
