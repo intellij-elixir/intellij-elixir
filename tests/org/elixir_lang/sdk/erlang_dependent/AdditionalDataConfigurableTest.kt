@@ -18,6 +18,7 @@ import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.common.runAll
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.navigation.History
@@ -32,10 +33,12 @@ import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.SdkList
+import java.io.File
 import javax.swing.JComponent
 import javax.swing.JLabel
 import com.intellij.openapi.projectRoots.SdkAdditionalData as PlatformSdkAdditionalData
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
+import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
 /** The Elixir SDK page's Erlang pairing combo, on both families' pages: it writes a pairing only after the user picks one. */
 class AdditionalDataConfigurableTest : PlatformTestCase() {
@@ -172,6 +175,24 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         assertEquals(named.homePath, page.elixirSdk.elixirAdditionalData?.getErlangSdkHomePath())
         assertEquals("the named SDK's code paths", codePaths(named), codePathsUnder(page.elixirSdk, named.homePath!!))
         assertEquals("the stored home's code paths", emptyList<String>(), codePathsUnder(page.elixirSdk, atStoredHome.homePath!!))
+    }
+
+    fun testARootAddedBeforeARePairsApplyIsKept() {
+        val named = SdkFixtures.withCodePaths(erlang("Re-pair added root Erlang", "27", "27.3.4"))
+        val atStoredHome = SdkFixtures.withCodePaths(erlang("Re-pair added root stored Erlang", "26", "26.2.5"))
+        val elixir = paired("Re-pair added root", named.name, atStoredHome.homePath!!)
+        val model = model(named, atStoredHome, elixir)
+        ElixirSdkPathConfigurator.configure(elixir, model)
+        val page = open(model, elixir.name)
+        val added = SdkFixtures.addedRoot()
+
+        page.combo.selectedItem = model.findSdk(named.name)
+        page.addRoot(added)
+        page.commitListsAsOkDoes()
+        page.configurable.apply()
+
+        assertTrue("the added root", added in page.elixirSdk.rootProvider.getFiles(OrderRootType.CLASSES))
+        assertEquals("the named SDK's code paths", codePaths(named), codePathsUnder(page.elixirSdk, named.homePath!!))
     }
 
     /** A pick at another home of an Erlang SDK only the dialog's model holds keeps the suppress flag applied with it. */
@@ -1163,6 +1184,25 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         assertTrue(page.elixirSdk.elixirAdditionalData!!.isNamedByPlugin())
     }
 
+    /** A follow made at Apply leaves IntelliJ IDEA's SDK editor modified, so OK applies it again, path lists included. */
+    fun testARePairsCodePathsSurviveTheEditorsSecondApply() {
+        val projectStructure = onProjectStructure()
+        val first = saved(SdkFixtures.withCodePaths(erlang("Applied twice first Erlang", "28", "28.3.1")))
+        val second = saved(SdkFixtures.withCodePaths(erlang("Applied twice second Erlang", "27", "27.3.4")))
+        val elixir = marked("Applied twice", first)
+        ElixirSdkPathConfigurator.configure(elixir, model(first, second, elixir))
+        val page = open(model(first, second, saved(elixir)), "Applied twice")
+        assertEquals("precondition: the editor's lists", codePaths(first), page.codePathsUnder(first.homePath!!))
+        page.pick(second)
+        page.applyAsTheEditorDoes(projectStructure)
+
+        page.commitListsAsOkDoes()
+        page.applyAsTheEditorDoes(projectStructure)
+
+        assertEquals("the picked Erlang SDK's code paths", codePaths(second), codePathsUnder(page.elixirSdk, second.homePath!!))
+        assertEquals("the old Erlang SDK's code paths", emptyList<String>(), codePathsUnder(page.elixirSdk, first.homePath!!))
+    }
+
     fun testANameTypedBeforeAPendingFollowsApplyIsKept() {
         val projectStructure = onProjectStructure()
         val (page, second) = openMarkedWithTwoErlangs("Follow pending typed")
@@ -1309,6 +1349,74 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         assertFalse(data!!.isNamedByPlugin())
     }
 
+    fun testAnApplyAfterTheHomeMovedSetsUpItsPathsAndVersion() {
+        val moved = openMovedHome("Moved home")
+
+        moved.page.configurable.apply()
+
+        val copy = moved.page.elixirSdk
+        for (type in listOf(OrderRootType.CLASSES, OrderRootType.SOURCES)) {
+            assertFalse("$type under the new home", SdkFixtures.pathsUnder(copy.rootProvider.getFiles(type), moved.homeB).isEmpty())
+            assertEquals("$type under the old home", emptyList<String>(), SdkFixtures.pathsUnder(copy.rootProvider.getFiles(type), moved.homeA))
+            assertEquals("the editor's $type list", paths(copy.rootProvider.getFiles(type)), paths(moved.page.roots(type)))
+        }
+        assertEquals("the Erlang SDK's code paths", codePaths(moved.erlang), codePathsUnder(copy, moved.erlang.homePath!!))
+        assertEquals("the new home's version", versionAt(moved.homeB), copy.versionString)
+    }
+
+    fun testARootAddedAfterTheMovedHomesApplyIsKept() {
+        val moved = openMovedHome("Moved home added root")
+        moved.page.configurable.apply()
+        val added = SdkFixtures.addedRoot()
+
+        moved.page.addRoot(added)
+        moved.page.commitListsAsOkDoes()
+        moved.page.configurable.apply()
+
+        val classes = moved.page.elixirSdk.rootProvider.getFiles(OrderRootType.CLASSES)
+        assertTrue("the added root", added in classes)
+        assertFalse("the new home's code paths", codePathsUnder(moved.page.elixirSdk, moved.homeB).isEmpty())
+        assertEquals("the old home's code paths", emptyList<String>(), codePathsUnder(moved.page.elixirSdk, moved.homeA))
+    }
+
+    fun testARootAddedBeforeTheMovedHomesApplyIsKept() {
+        val moved = openMovedHome("Moved home root added first")
+        val added = SdkFixtures.addedRoot()
+
+        moved.page.addRoot(added)
+        moved.page.commitListsAsOkDoes()
+        moved.page.configurable.apply()
+
+        val classes = moved.page.elixirSdk.rootProvider.getFiles(OrderRootType.CLASSES)
+        assertTrue("the added root", added in classes)
+        assertTrue("the editor's list", added in moved.page.roots(OrderRootType.CLASSES))
+        assertFalse("the new home's code paths", codePathsUnder(moved.page.elixirSdk, moved.homeB).isEmpty())
+    }
+
+    fun testARootRemovedBeforeTheMovedHomesApplyStaysRemoved() {
+        val moved = openMovedHome("Moved home root removed first")
+        val removed = moved.page.roots(OrderRootType.CLASSES).first { it.path.startsWith(moved.erlang.homePath!!) }
+
+        moved.page.removeRoot(removed)
+        moved.page.commitListsAsOkDoes()
+        moved.page.configurable.apply()
+
+        assertFalse("the copy", removed in moved.page.elixirSdk.rootProvider.getFiles(OrderRootType.CLASSES))
+        assertFalse("the editor's list", removed in moved.page.roots(OrderRootType.CLASSES))
+    }
+
+    fun testAnApplyWithTheHomeUnchangedKeepsAnAddedRoot() {
+        val (erlang, elixir) = setUpAt("Unmoved home", homeWithSources("1.18.4"))
+        val page = open(model(erlang, elixir), "Unmoved home")
+        val added = SdkFixtures.addedRoot()
+        SdkFixtures.commit(page.elixirSdk) { addRoot(added, OrderRootType.CLASSES) }
+
+        page.suppress.doClick()
+        page.configurable.apply()
+
+        assertTrue(added in page.elixirSdk.rootProvider.getFiles(OrderRootType.CLASSES))
+    }
+
     fun testNoNameIsWrittenOffProjectStructure() {
         val list = onASmallIde()
         val erlang = installed("Name small Erlang", "28", "28.3.1")
@@ -1400,6 +1508,24 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
             configurable.apply()
         }
 
+        /** The editor's [type] list, which the page's modificator stands for. */
+        fun roots(type: OrderRootType): Array<VirtualFile> = modificator.getRoots(type)
+
+        /** [root] added to the editor's CLASSES list. */
+        fun addRoot(root: VirtualFile) = modificator.addRoot(root, OrderRootType.CLASSES)
+
+        /** [root] removed from the editor's CLASSES list. */
+        fun removeRoot(root: VirtualFile) = modificator.removeRoot(root, OrderRootType.CLASSES)
+
+        /** As OK's `SdkEditor.apply` writes the editor's lists onto the copy, through a modificator of the copy's own. */
+        fun commitListsAsOkDoes() =
+            SdkFixtures.commit(elixirSdk) {
+                for (type in listOf(OrderRootType.CLASSES, OrderRootType.SOURCES)) {
+                    removeRoots(type)
+                    roots(type).forEach { addRoot(it, type) }
+                }
+            }
+
         fun assertAsksForAnErlang() = assertFieldAsksForAnErlang(combo, labels)
 
         fun assertDoesNotAskForAnErlang() = assertFieldDoesNotAskForAnErlang(combo, labels)
@@ -1419,9 +1545,11 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         }
     }
 
-    /** As `SdkEditor` builds the page, over a modificator that refuses additional data. */
+    /** As `SdkEditor` builds the page, over a modificator that refuses additional data and a version. */
     private class EditedModificator(delegate: SdkModificator) : SdkModificator by delegate {
         override fun setSdkAdditionalData(data: PlatformSdkAdditionalData?) = throw UnsupportedOperationException()
+
+        override fun setVersionString(versionString: String?) = throw UnsupportedOperationException()
     }
 
     /** The page for the model's copy of the Elixir SDK named [elixirName], reset as the SDK editor shows it. */
@@ -1529,6 +1657,40 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
 
     /** The Erlang SDK name the live additional data holds, unlike [SdkFixtures.storedErlangName]'s XML read. */
     private fun liveErlangName(sdk: Sdk): String? = sdk.elixirAdditionalData?.getErlangSdkName()
+
+    private class MovedHome(val page: Page, val erlang: Sdk, val homeA: String, val homeB: String)
+
+    /**
+     * The page of a saved Elixir SDK [name] set up at one home, its copy then committed as `SdkEditor.apply` leaves it after
+     * IntelliJ IDEA's browse to another: the other home, with the first home's paths and version, and the page's modificator,
+     * standing for the editor's lists, still holding the first home's.
+     */
+    private fun openMovedHome(name: String): MovedHome {
+        val homeA = homeWithSources("1.18.4")
+        val homeB = homeWithSources("1.19.5")
+        val (erlang, elixir) = setUpAt(name, homeA)
+        val page = open(model(erlang, elixir), name)
+        assertFalse("the two homes' versions differ", versionAt(homeA) == versionAt(homeB))
+        SdkFixtures.commit(page.elixirSdk) { homePath = homeB }
+        return MovedHome(page, erlang, homeA, homeB)
+    }
+
+    /** A saved Erlang SDK with its code paths, and a saved Elixir SDK [name] at [home] paired with it, its paths and version set up. */
+    private fun setUpAt(name: String, home: String): Pair<Sdk, Sdk> {
+        val erlang = SdkFixtures.withCodePaths(saved(installed("$name Erlang", "29", "29.0.6")))
+        val elixir = saved(SdkFixtures.commitPairing(SdkFixtures.elixirSdk(name, home), erlang))
+        ElixirSdkPathConfigurator.configure(elixir)
+        SdkFixtures.commit(elixir) { versionString = versionAt(home) }
+        return erlang to elixir
+    }
+
+    /** An Elixir install built for OTP 29, its versions read, with a SOURCES root beside its `ebin`. */
+    private fun homeWithSources(vsn: String): String =
+        elixirInstall(vsn, "29").also { check(File(it, "lib/elixir/lib").mkdirs()) }
+
+    private fun versionAt(home: String): String = ElixirSdkType.instance.getVersionString(home)
+
+    private fun paths(roots: Array<out VirtualFile>): List<String> = roots.map { it.path }
 
     /** An Elixir 1.20.4 SDK built for OTP 29, paired with [erlang], which the plugin named. */
     private fun marked(name: String, erlang: Sdk): Sdk =

@@ -171,6 +171,23 @@ class EditorTest : PlatformTestCase() {
         assertTrue("the plugin still names it", (elixir.sdkAdditionalData as SdkAdditionalData).isNamedByPlugin())
     }
 
+    fun testARootAddedAfterTheBrowseIsKeptAtApply() {
+        val homeA = SdkFixtures.elixirHome("1.18.4")
+        val homeB = SdkFixtures.elixirHome("1.19.5")
+        val sdk = onEdt { pairedElixirSdkCopy("Browsed Then Added", SdkFixtures.erlangHomeWithEbin("27", "27.3.4"), homeA) }
+        val added = onEdt { SdkFixtures.addedRoot() }
+        val editor = onEdt { editor(sdk).also { ConfigurableCardPanel.createConfigurableComponent(it) } }
+
+        onEdt {
+            editor.doSetHomePath(homeB, sdk.sdkType as SdkType)
+            editor.pathEditorFor(OrderRootType.CLASSES)!!.addPaths(added)
+            editor.apply()
+        }
+
+        assertTrue("the added root", added in sdk.rootProvider.getFiles(OrderRootType.CLASSES))
+        assertTrue("a CLASSES root lies under the new home", SdkFixtures.codePathsUnder(sdk, homeB).isNotEmpty())
+    }
+
     /** Browses [sdk]'s editor from [homeA] to [homeB] as the home chooser's callback does: on the EDT, no write action. */
     private fun assertBrowsingKeepsTheNewHome(sdk: ProjectJdkImpl, homeA: String, homeB: String) {
         val sdkType = sdk.sdkType as SdkType

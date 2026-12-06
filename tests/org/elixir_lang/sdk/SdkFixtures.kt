@@ -23,6 +23,7 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.diagnostic.ThreadDumper
 import com.intellij.testFramework.PlatformTestUtil
@@ -196,6 +197,10 @@ internal object SdkFixtures {
     @RequiresEdt
     fun commitPairing(elixirSdk: Sdk, erlangSdk: Sdk, namedByPlugin: Boolean = false): Sdk =
         elixirSdk.also { commit(it, ElixirSdkAdditionalData(erlangSdk, it).apply { setNamedByPlugin(namedByPlugin) }) }
+
+    /** A new directory, for a root the user adds to a path list. */
+    fun addedRoot(): VirtualFile =
+        LocalFileSystem.getInstance().refreshAndFindFileByIoFile(FileUtil.createTempDirectory("added_root", null, true))!!
 
     @RequiresEdt
     fun commit(sdk: Sdk, data: SdkAdditionalData?) = commit(sdk) { sdkAdditionalData = data }

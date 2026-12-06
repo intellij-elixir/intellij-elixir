@@ -16,6 +16,7 @@ import com.intellij.openapi.projectRoots.AdditionalDataConfigurable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.projectRoots.SdkModificator
+import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.ComponentValidator
@@ -23,6 +24,7 @@ import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Condition
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.wm.IdeFocusManager
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.concurrency.ThreadingAssertions
@@ -38,6 +40,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.elixir_lang.facet.sdk.rootEdits
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -162,9 +165,19 @@ class AdditionalDataConfigurable(
 
         // The small IDEs' SDK editor fires it with a clone of the copy it edits; IntelliJ IDEA's throws before it fires.
         override fun sdkHomeSelected(sdk: Sdk, newSdkHome: String) {
-            if (sdk.sdkType is ElixirSdkType && sdk.name == elixirSdk?.name) homeChanged(newSdkHome)
+            if (sdk.sdkType is ElixirSdkType && sdk.name == elixirSdk?.name) {
+                homeChanged(newSdkHome)
+                // That editor set the paths up for it before firing.
+                pathsSetUpFor = newSdkHome
+            }
         }
     }
+
+    /**
+     * The home the copy's paths and version were set up for. IntelliJ IDEA's browse sets nothing up (IDEA-396709): it throws
+     * before, and its Apply commits the new home with the old home's paths and version.
+     */
+    private var pathsSetUpFor: String? = null
 
     /** The home the SDK editor's home field holds, which the copy takes only at Apply. */
     private var pendingHome: String? = null
@@ -180,6 +193,9 @@ class AdditionalDataConfigurable(
         val homes: List<String> get() = listOfNotNull(home, erlangHome)
     }
 
+    /** The copy's roots, by type, when last reset or applied. */
+    private var rootsAsStored: Map<OrderRootType, List<VirtualFile>> = emptyMap()
+
     init {
         sdkModel.addListener(sdkModelListener)
     }
@@ -188,6 +204,7 @@ class AdditionalDataConfigurable(
         LOG.debug("[setSdk] Setting Elixir SDK: ${sdk.name} (additionalData=${sdk.sdkAdditionalData?.javaClass?.simpleName})")
         elixirSdk = sdk
         nameWritten = sdk.name
+        pathsSetUpFor = sdk.homePath
         if (sdk.sdkAdditionalData == null && madeInThisDialog(sdk)) installEmptyPairing(sdk, namedByPlugin = true)
     }
 
@@ -447,21 +464,60 @@ class AdditionalDataConfigurable(
         if (myElixirSdk.elixirAdditionalData?.isNamedByPlugin() == true && myElixirSdk.name != nameWritten) {
             WriteActions.runWriteAction { ElixirSdkMutation.unmarkNamedByPlugin(myElixirSdk) }
         }
-        if (pairingPicked) {
-            if (writeInternalErlangSdk(myElixirSdk) || homeMoved) ElixirSdkPathConfigurator.followErlangHome(listOf(myElixirSdk), sdkModel)
-        } else if (suppressionChanged) {
+        // The small IDEs' editor stores its home field's text, the platform's a system-independent path.
+        val newElixirHome = myElixirSdk.homePath?.takeUnless { it == pathsSetUpFor || wslCompat.pathsEqualWslAware(it, pathsSetUpFor) }
+        newElixirHome?.let { setVersion(myElixirSdk, it) }
+        if (!pairingPicked && suppressionChanged) {
             WriteActions.runWriteAction {
                 ElixirSdkMutation.setOtpMismatchWarningSuppressed(myElixirSdk, suppressOtpMismatchWarningCheckBox.isSelected)
             }
         }
+        val rehomed = pairingPicked && (writeInternalErlangSdk(myElixirSdk) || homeMoved)
+        if (rehomed || newElixirHome != null) {
+            val edited = rootsOf(myElixirSdk)
+            ElixirSdkPathConfigurator.followErlangHome(listOf(myElixirSdk), sdkModel)
+            keepPathEdits(myElixirSdk, edited)
+        }
+        if (newElixirHome != null) refillPathLists(myElixirSdk)
 
         markStored()
     }
 
-    /** What the combo and the checkbox show is now what the SDK stores. */
+    /** Through the copy's own modificator, as the editor's refuses a version. Read first: the store reads nothing under write access. */
+    private fun setVersion(sdk: Sdk, home: String) {
+        val versionString = (sdk.sdkType as SdkType).getVersionString(home)
+        commitOntoCopy(sdk) { this.versionString = versionString }
+    }
+
+    /** The editor's path lists take the copy's, as the platform's browse refills them, so a later Apply or OK writes them back. */
+    private fun refillPathLists(sdk: Sdk) {
+        for ((type, roots) in rootsOf(sdk)) {
+            sdkModificator.removeRoots(type)
+            roots.forEach { sdkModificator.addRoot(it, type) }
+        }
+    }
+
+    private fun rootsOf(sdk: Sdk): Map<OrderRootType, List<VirtualFile>> =
+        OrderRootType.getAllTypes()
+            .filter((sdk.sdkType as SdkType)::isRootTypeApplicable)
+            .associateWith { sdk.rootProvider.getFiles(it).toList() }
+
+    /** The roots [edited] adds to or removes from [rootsAsStored], put back onto the copy after a set-up rebuilt its roots. */
+    private fun keepPathEdits(sdk: Sdk, edited: Map<OrderRootType, List<VirtualFile>>) =
+        commitOntoCopy(sdk) {
+            for ((type, roots) in edited) {
+                val (removed, added) = rootEdits(getRoots(type).toList(), rootsAsStored[type].orEmpty().toSet(), roots)
+                removed.forEach { removeRoot(it, type) }
+                added.forEach { addRoot(it, type) }
+            }
+        }
+
+    /** What the combo, the checkbox and the path lists show is now what the SDK stores. */
     private fun markStored() {
         owedFollow?.job?.cancel()
         owedFollow = null
+        rootsAsStored = elixirSdk?.let(::rootsOf).orEmpty()
+        pathsSetUpFor = elixirSdk?.homePath
         pendingHome = null
         pairingPicked = false
         homeMoved = false
