@@ -1384,6 +1384,13 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
     fun testAStringOfAValueNotKnownAProjectImplementsDeclines() =
         assertStructDeclines(TUPLE_CHARS, "config :app, j: to_string(:inet.gethostname()), k1: 1\n", struct = "")
 
+    /** An integer not known is an integer, so a project's implementation for a tuple doesn't run. */
+    fun testAStringOfAnIntegerNotKnownRunsNoImplementationAProjectHasForATuple() =
+        assertEquals(
+            "k=0 k1=1",
+            structKeys(TUPLE_CHARS, "config :app, j: to_string(String.to_integer(System.get_env(\"PORT\", \"4000\"))), k1: 1\n", struct = ""),
+        )
+
     /** And enumerated, by `Enum` or a generator; a binary not known is a `BitString`. */
     fun testAnEnumerationOfAValueNotKnownAProjectImplementsDeclines() {
         assertStructDeclines(TUPLE_ENUMERABLE, "config :app, j: Enum.member?(:inet.gethostname(), 1), k1: 1\n", struct = "")

@@ -13844,6 +13844,56 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 end
                 """,
             ),
+            // `String.to_integer/1` of a binary not known gives an integer not known, as in `config/runtime.exs`.
+            macro(
+                "body:integer-not-known-is-integer",
+                "defmacro m, do: {row}.Port.r()",
+                helper = """
+                defmodule {row}.Port do
+                  @a is_integer(String.to_integer(System.get_env("PORT", "4000")))
+                  def r, do: @a
+                end
+                """,
+            ),
+            macro(
+                "body:integer-not-known-is-number",
+                "defmacro m, do: {row}.Port.r()",
+                helper = """
+                defmodule {row}.Port do
+                  @a is_number(String.to_integer(System.get_env("PORT", "4000")))
+                  def r, do: @a
+                end
+                """,
+            ),
+            macro(
+                "body:integer-not-known-guard",
+                "defmacro m, do: {row}.Port.r()",
+                helper = """
+                defmodule {row}.Port do
+                  @a (case String.to_integer(System.get_env("PORT", "4000")) do
+                    n when is_integer(n) -> :int
+                    _ -> :other
+                  end)
+                  @b (case String.to_integer(System.get_env("PORT", "4000")) do
+                    b when is_binary(b) -> :bin
+                    _ -> :other
+                  end)
+                  def r, do: {@a, @b}
+                end
+                """,
+            ),
+            // Arithmetic on it declines, never reading a sample integer for it.
+            macro(
+                "body:integer-not-known-arithmetic",
+                "defmacro m, do: {row}.Port.r()",
+                helper = """
+                defmodule {row}.Port do
+                  @a String.to_integer(System.get_env("PORT", "4000")) + 1
+                  def r, do: @a
+                end
+                """,
+                pins = DECLINED_FROM_SOURCE,
+            ),
             macro(
                 "branch:raising-arm-rescued-in-call",
                 """

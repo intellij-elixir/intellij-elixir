@@ -110,7 +110,15 @@ abstract class ConfigHeavyTestCase : LegSdkHeavyTestCase() {
         statements: String,
         struct: String = STRUCT,
         extra: Array<Pair<String, String>> = emptyArray(),
-    ) = assertEquals("declined", keys(struct + implementation + "config :app, k: 0\n" + statements, "k", "k1", extra = extra))
+    ) = assertEquals("declined", structKeys(implementation, statements, struct, extra))
+
+    /** What [keys] answers for `k` and `k1` as [assertStructDeclines] builds the config. */
+    protected fun structKeys(
+        implementation: String,
+        statements: String,
+        struct: String = STRUCT,
+        extra: Array<Pair<String, String>> = emptyArray(),
+    ) = keys(struct + implementation + "config :app, k: 0\n" + statements, "k", "k1", extra = extra)
 
     private fun answer(table: ConfigTable, key: String): String {
         val app = key.substringBefore(':', "app")

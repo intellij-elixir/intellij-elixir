@@ -2516,10 +2516,10 @@ internal class Evaluation(
     /**
      * [module]`.`[function]`(`[args]`)` where it is a native, else `null`, called by its module or from outside it
      * alike. Its unknown result is a boolean not known where the call returns a boolean (Elixir's `returns_boolean`,
-     * [returnsBooleanCall]), and else came from a module being compiled where an argument it may return
-     * ([Natives.returnable]) gives one. In a [guard], given a value a guard's call that may have raised gave
-     * ([GuardUnknown]), at any depth, it may fail as that one did, as every call a guard can make is a native or one of
-     * Kernel's guard functions over one.
+     * [returnsBooleanCall]), an integer not known where it returns only integers ([Natives.returnsInteger]), and else
+     * came from a module being compiled where an argument it may return ([Natives.returnable]) gives one. In a [guard],
+     * given a value a guard's call that may have raised gave ([GuardUnknown]), at any depth, it may fail as that one
+     * did, as every call a guard can make is a native or one of Kernel's guard functions over one.
      */
     private fun nativeResult(
         module: String,
@@ -2534,6 +2534,7 @@ internal class Evaluation(
         return native(module, function, args, marks, tail, guard)?.let { result ->
             when {
                 result !== Unknown -> result
+                natives.returnsInteger(module, function, args.size) -> UnknownInteger
                 returnsBooleanCall(module, function, args.size, run.level) -> UnknownBoolean
                 else -> unknownOf(natives.returnable(module, function, args))
             }
