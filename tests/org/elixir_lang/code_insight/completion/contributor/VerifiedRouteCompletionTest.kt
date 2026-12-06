@@ -16,7 +16,6 @@ import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.LegSdkFixtureTestCase
-import org.elixir_lang.expander.PhoenixCorpus
 import org.elixir_lang.expander.PhoenixRouterFixture
 import org.elixir_lang.expander.psiLetGo
 import org.elixir_lang.expander.utf8
@@ -130,8 +129,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
      * as the [CALLER], and the expander on or off as [expander] says; `null` on a leg other than its lock's.
      */
     private fun demo(text: String = SHAPES_CALLER, expander: Boolean = true): PhoenixRouterFixture.Compiled? {
-        val compiled = PhoenixRouterFixture.demo.getOrThrow() ?: return null
-        PhoenixCorpus(project, myFixture.testRootDisposable, compiled.project).setUp(module)
+        val compiled = phoenixDemo() ?: return null
         val routers = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(compiled.project, "routers"))!!
         PsiTestUtil.addSourceRoot(module, routers)
         if (expander) enableExpander(myFixture.testRootDisposable) else disableExpander(myFixture.testRootDisposable)
