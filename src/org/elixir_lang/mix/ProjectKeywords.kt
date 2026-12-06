@@ -55,16 +55,7 @@ object ProjectKeywords {
      */
     @RequiresReadLock
     fun testPaths(mixExs: ElixirFile): Reading<List<String>> =
-        keyword(mixExs, "test_paths", Reading.Written(DEFAULT_TEST_PATHS)) { value ->
-            if (value is ElixirAtomKeyword && AtomName.of(value) == "nil") {
-                Reading.Written(DEFAULT_TEST_PATHS)
-            } else {
-                (value as? ElixirList)
-                    ?.elements()
-                    ?.map { element -> stringText(element.stripAccessExpressionAndParentheses()) ?: return@keyword null }
-                    ?.let { Reading.Written(it) }
-            }
-        }
+        keyword(mixExs, "test_paths", DEFAULT_TEST_PATHS) { value -> literalList(value, DEFAULT_TEST_PATHS, ::stringText) }
 
     /**
      * The umbrella's `apps_path:`, relative to its folder: [Reading.Absent] where the project is no umbrella;
@@ -81,15 +72,20 @@ object ProjectKeywords {
     @RequiresReadLock
     fun apps(mixExs: ElixirFile): Reading<List<String>> =
         keyword(mixExs, "apps", Reading.Absent) { value ->
-            if (value is ElixirAtomKeyword && AtomName.of(value) == "nil") {
-                Reading.Absent
-            } else {
-                (value as? ElixirList)
-                    ?.elements()
-                    ?.map { element -> (element as? ElixirAtom)?.let(AtomName::of) ?: return@keyword null }
-                    ?.let { Reading.Written(it) }
-            }
+            literalList(value, Reading.Absent) { element -> (element as? ElixirAtom)?.let(AtomName::of) }
         }
+
+    /** [value] as a literal list, each element as [read] gives it: [nil] where it is `nil`, `null` where it is neither. */
+    private fun <T> literalList(
+        value: PsiElement,
+        nil: Reading<List<T>>,
+        read: (PsiElement) -> T?
+    ): Reading<List<T>>? {
+        if (value is ElixirAtomKeyword && AtomName.of(value) == "nil") return nil
+        val elements = (value as? ElixirList)?.elements() ?: return null
+
+        return Reading.Written(elements.map { element -> read(element) ?: return null })
+    }
 
     /**
      * The text [value], a string or charlist, spells, its escapes decoded as Elixir's tokenizer decodes them; `null` where
@@ -220,7 +216,7 @@ object ProjectKeywords {
         }
 
     private const val DEFAULT_CONFIG_PATH = "config/config.exs"
-    private val DEFAULT_TEST_PATHS = listOf("test")
+    private val DEFAULT_TEST_PATHS = Reading.Written(listOf("test"))
     private const val MIX_PROJECT = "Elixir.Mix.Project"
 
     /**
