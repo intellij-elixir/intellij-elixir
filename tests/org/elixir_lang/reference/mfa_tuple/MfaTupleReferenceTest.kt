@@ -403,6 +403,27 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
         assertMfaAtomLandsOn(module, "{M, :f, 1}", "def f(q, x), do: {q, x}")
     }
 
+    /** An `alias` in a `quote` names the module its MFA calls, not the one the macro's module would read the name as. */
+    fun testGoToAtAnMfaAtomInAQuoteReadsTheQuotesAlias() = assertEquals(listOf("def f, do: 1"), mfaAtomInAQuoteTargets())
+
+    /**
+     * The macro's env doesn't hold the `quote`'s `alias`, so it can't say which module the MFA names: a miss, as a call
+     * written there gets where no module injects the `quote`, never the module the macro's env would read the name as.
+     */
+    fun testWithTheExpanderOnGoToAtAnMfaAtomInAQuoteWhoseAliasTheMacrosEnvLacksLandsNowhere() {
+        expanderOn()
+
+        assertEquals(emptyList<String>(), mfaAtomInAQuoteTargets())
+    }
+
+    /** The lines Go To lands on from `:f` in `apply(Foo, :f, [])` in a `quote` after `alias Other.Foo`. */
+    private fun mfaAtomInAQuoteTargets(): List<String> =
+        mfaAtomTargets(
+            "defmodule Foo do\n  def f, do: 0\nend\n\ndefmodule Other.Foo do\n  def f, do: 1\nend\n\n" +
+                "defmodule L do\n  defmacro m do\n    quote do\n      alias Other.Foo\n      def run, do: apply(Foo, :f, [])\n" +
+                "    end\n  end\nend\n"
+        )
+
     /** Find Usages from an MFA atom naming a head with defaults finds the calls at each arity the head takes. */
     fun testFindUsagesFromAnMfaAtomAtAHeadWithDefaultsFindsEveryArity() =
         assertMfaAtomFindsEveryArity("defmodule M do\n  def f(q, x \\\\ nil), do: {q, x}\nend\n")
@@ -484,12 +505,17 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
 
     /** With [module] as `m.ex`, Go To at `:f` in [mfa] lands on the lines [expected], each once. */
     private fun assertMfaAtomLandsOn(module: String, mfa: String, vararg expected: String) {
-        myFixture.configureByText("m.ex", "${module}\ndefmodule U do\n  def run, do: $mfa\nend\n")
-        myFixture.editor.caretModel.moveToOffset(myFixture.editor.document.text.indexOf(":f") + 1)
-
-        val landed = myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().text }
+        val landed = mfaAtomTargets("${module}\ndefmodule U do\n  def run, do: $mfa\nend\n")
 
         assertEquals(mfa, expected.sorted(), landed.sorted())
+    }
+
+    /** The lines Go To lands on from the first `:f` in [text], as `m.ex`. */
+    private fun mfaAtomTargets(text: String): List<String> {
+        myFixture.configureByText("m.ex", text)
+        myFixture.editor.caretModel.moveToOffset(text.indexOf(":f") + 1)
+
+        return myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().text }
     }
 
     /** With [module] as `m.ex`, Find Usages from `apply`'s `:f` lists `M.f` called with one argument and with two. */
