@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4997](https://github.com/intellij-elixir/intellij-elixir/pull/4997) [@sh41](https://github.com/sh41)
+  - **An Elixir SDK the plugin named is renamed to match a new Erlang SDK or home picked on its page, and a project that was closed while one of its Elixir SDKs was renamed opens on the new name.** Refs [#4877](https://github.com/intellij-elixir/intellij-elixir/issues/4877).
+
 - [#5000](https://github.com/intellij-elixir/intellij-elixir/pull/5000) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a call the expander can't fully evaluate is taken to succeed inside a `try` as it is outside one, and `String.to_integer/1` and the other calls that always give an integer are known to give one.** Refs [#4940](https://github.com/intellij-elixir/intellij-elixir/issues/4940).
 
@@ -372,6 +375,11 @@
 
 ### Bug Fixes
 
+- [#4997](https://github.com/intellij-elixir/intellij-elixir/pull/4997) [@sh41](https://github.com/sh41)
+  - **In IntelliJ IDEA, an Elixir SDK browsed to a new home takes that home's paths and version at Apply, rather than keeping the old home's.** Refs [#4877](https://github.com/intellij-elixir/intellij-elixir/issues/4877).
+  - **In the other IDEs, the Elixir SDK list shows the name typed in the Name field before Apply.** Refs [#4877](https://github.com/intellij-elixir/intellij-elixir/issues/4877).
+  - **An Elixir SDK paired with another Erlang SDK on its page keeps, at Apply, the paths added or removed there.** Refs [#4877](https://github.com/intellij-elixir/intellij-elixir/issues/4877).
+  - **An Erlang SDK added in Project Structure or Settings shows its full OTP version, such as 26.2.5.21, as Add Development SDKs already showed it, rather than its home directory's shorter name.** Refs [#4877](https://github.com/intellij-elixir/intellij-elixir/issues/4877).
 - [#5001](https://github.com/intellij-elixir/intellij-elixir/pull/5001) [@sh41](https://github.com/sh41)
   - **Shift+Tab in a `@doc` or `@moduledoc` heredoc no longer moves a line left of the closing `"""`.** Refs [#4959](https://github.com/intellij-elixir/intellij-elixir/issues/4959).
 - [#4994](https://github.com/intellij-elixir/intellij-elixir/pull/4994) [@sh41](https://github.com/sh41)
