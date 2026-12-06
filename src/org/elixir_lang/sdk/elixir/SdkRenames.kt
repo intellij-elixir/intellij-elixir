@@ -20,7 +20,9 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import com.intellij.util.xmlb.annotations.Tag
 import com.intellij.util.xmlb.annotations.XCollection
+import kotlinx.coroutines.launch
 import org.elixir_lang.Facet
+import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.util.awaitJpsProjectLoaded
 
 /**
@@ -100,7 +102,7 @@ internal object SdkRenamesRepair {
     suspend fun repair(project: Project) {
         // With no rename recorded, no name follows, so the walk finds nothing.
         if (SdkRenames.getInstance().isEmpty()) return
-        // The read is redone if anything was written since.
+        // With no modality given, after any dialog has closed; the read is redone if anything was written since.
         readAndEdtWriteAction {
             val writes = if (project.isDisposed) emptyList() else repairs(project)
             if (writes.isEmpty()) value(Unit) else writeAction { if (!project.isDisposed) writes.forEach { it() } }
@@ -118,6 +120,11 @@ internal object SdkRenamesRepair {
             ProgressManager.checkCanceled()
             if (ElixirSdkLookup.facetSdkName(facet.module) == previousName) facet.sdk = sdk
         }
+    }
+
+    /** [repair] for the open [project], whose model the platform may still be writing. */
+    fun repairLater(project: Project) {
+        project.service<ElixirCoroutineService>().scope.launch { repair(project) }
     }
 
     /** A write for each reference whose name names no SDK but follows to an Elixir SDK. */

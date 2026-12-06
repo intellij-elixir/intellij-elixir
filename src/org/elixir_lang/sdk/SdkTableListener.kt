@@ -35,6 +35,8 @@ internal class SdkTableListener : ProjectJdkTable.Listener {
             SdkRenames.getInstance().record(previousName, jdk.name)
             for (project in ProjectManager.getInstance().openProjects) {
                 SdkRenamesRepair.followRename(project, previousName, jdk)
+                // The platform leaves a module's own SDK on the old name when it is also the project SDK (IJPL-263294).
+                SdkRenamesRepair.repairLater(project)
             }
         }
     }
