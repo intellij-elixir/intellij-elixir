@@ -1769,6 +1769,7 @@ private fun compile(
 
     run.startedCompiling(module)
     val enclosing = run.compiling.put(name, compiling)
+    val enclosingBody = run.body.also { run.body = name }
     val enclosingPending = run.pending
     val consultedFrom = run.consulted.size
     val errorsFrom = run.errors.size
@@ -2003,6 +2004,7 @@ private fun compile(
         }
 
         if (enclosing == null) run.compiling.remove(name) else run.compiling[name] = enclosing
+        run.body = enclosingBody
     }
 
     try {

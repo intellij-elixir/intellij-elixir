@@ -1,12 +1,11 @@
 package org.elixir_lang.psi.__module__
 
-import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.templateLanguages.TemplateLanguageFileViewProvider
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentsOfType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.model.psi.config.KeyAtom
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
@@ -36,7 +35,7 @@ fun currentModularAt(element: PsiElement): Call? = enclosingQuoteOrModular(eleme
 fun enclosingQuote(element: PsiElement, view: (Call) -> SyntacticCall = SyntacticCall::of): Call? {
     val isQuote = { call: Call -> QuoteMacro.`is`(view(call)) }
 
-    return if (!isTemplate(element) && element.parentsOfType<Call>(withSelf = false).none(isQuote)) {
+    return if (templateHost(element) == null && element.parentsOfType<Call>(withSelf = false).none(isQuote)) {
         null
     } else {
         generateSequence(enclosingQuoteOrModular(element, view)) { enclosingQuoteOrModular(it, view) }.firstOrNull(isQuote)
@@ -67,7 +66,4 @@ fun innermostQuoteOrModular(element: PsiElement, view: (Call) -> SyntacticCall):
 
 /** A template sigil's Elixir is compiled in the module that holds the sigil; a documentation example's is not. */
 @RequiresReadLock
-private fun templateHost(element: PsiElement): PsiElement? =
-    if (isTemplate(element)) InjectedLanguageManager.getInstance(element.project).getInjectionHost(element) else null
-
-private fun isTemplate(element: PsiElement): Boolean = element.containingFile.viewProvider is TemplateLanguageFileViewProvider
+private fun templateHost(element: PsiElement): PsiElement? = KeyAtom.injectedSigil(element)
