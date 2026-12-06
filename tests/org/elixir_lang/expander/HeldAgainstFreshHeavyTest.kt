@@ -36,6 +36,7 @@ import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.declaration.enableHtmlInjection
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.injection.ElixirSigilInjector
 import org.elixir_lang.junit.HeavyTestCase
@@ -44,7 +45,6 @@ import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.mix.sync.consolidatedLibraryName
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.psi.ElixirFile
-import org.elixir_lang.settings.ElixirExperimentalSettings
 import java.io.File
 import java.nio.file.Files
 import org.elixir_lang.mix.Project as MixProject
@@ -702,10 +702,7 @@ class HeldAgainstFreshHeavyTest : HeavyTestCase() {
         }
         row("asker", "asker-injected", "a new name, asked from an injected fragment") {
             // A sigil hosts its template only with HTML injection on, through the injector the optional descriptor registers.
-            val settings = ElixirExperimentalSettings.instance.state
-            val wasOn = settings.enableHtmlInjection
-            settings.enableHtmlInjection = true
-            Disposer.register(disposable) { settings.enableHtmlInjection = wasOn }
+            enableHtmlInjection(disposable)
             InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), disposable)
             val host = elixir(src("host.ex", "defmodule $p.Host do\n  import Phoenix.Component\n  def r(assigns), do: ~H\"\"\"\n  <div>{$p.A.f()}</div>\n  \"\"\"\nend\n"))
             // A dumb project runs no injector that isn't dumb-aware, and the file's new folder makes it dumb.

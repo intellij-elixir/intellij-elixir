@@ -30,6 +30,14 @@ internal fun enableExpander(disposable: Disposable) {
     setExpander(true, disposable)
 }
 
+/** Turns "Enable ~H Sigil HEEx language injection" on until [disposable] is disposed, which restores it. */
+internal fun enableHtmlInjection(disposable: Disposable) {
+    val state = ElixirExperimentalSettings.instance.state
+    val original = state.enableHtmlInjection
+    state.enableHtmlInjection = true
+    Disposer.register(disposable) { state.enableHtmlInjection = original }
+}
+
 /** Runs the expander with the leg's SDK as [module]'s, both until [disposable] is disposed, so the expansion answers rather than the name index. */
 internal fun enableExpander(module: Module, disposable: Disposable) {
     LegSdk.heldUntil(module, disposable)

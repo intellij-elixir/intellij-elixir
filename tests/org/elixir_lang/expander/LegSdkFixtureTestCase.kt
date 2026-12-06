@@ -14,6 +14,8 @@ import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.builders.EmptyModuleFixtureBuilder
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
+import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
+import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
 import com.intellij.util.SystemProperties
 import com.intellij.util.ThrowableRunnable
 import org.elixir_lang.code_insight.GtduNavigation
@@ -27,6 +29,9 @@ import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.render
 import org.elixir_lang.junit.logs.UnexpectedLogs
+import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import kotlin.time.Duration.Companion.seconds
@@ -91,17 +96,38 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         return file
     }
 
+    /**
+     * A template at [path] holding [text], under a `mix.exs` as a project's are: the run of the module that embeds it
+     * reads it from the directory the project compiles in. A file opened at a caret is then left as it is on disk, where
+     * that run read it: the fixture would otherwise write it back, and the write moves what the run read.
+     */
+    protected fun addTemplate(path: String, text: String) {
+        (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
+        if (myFixture.tempDirFixture.getFile(MIX_EXS) == null) myFixture.addFileToProject(MIX_EXS, mixExs("templates"))
+        caller(text, path)
+        // The `mix.exs` starts a sync of the project's dependencies, whose write would cancel a resolve under way.
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+    }
+
+    /** The Phoenix project [PhoenixRouterFixture.demo]'s dependencies as the module's; `null` on a leg other than its lock's. */
+    internal fun phoenixDemo(): PhoenixRouterFixture.Compiled? =
+        PhoenixRouterFixture.demo.getOrThrow()?.also { PhoenixCorpus(project, myFixture.testRootDisposable, it.project).setUp(module) }
+
     /** Where Go to Declaration at [marked] in the [CALLER] lands: each target as [render] writes it, sorted. */
     protected fun destinations(marked: String, render: (PsiElement) -> String = this::place): String {
         myFixture.caret(CALLER, marked)
 
-        return when (val navigation = myFixture.gtduNavigationAtCaret()) {
+        return destinationsAtCaret(render)
+    }
+
+    /** Where Go to Declaration at the caret lands: each target as [render] writes it, sorted. */
+    protected fun destinationsAtCaret(render: (PsiElement) -> String): String =
+        when (val navigation = myFixture.gtduNavigationAtCaret()) {
             is GtduNavigation.GotoDeclaration ->
                 navigation.targets.map { target -> read { render(target.destination!!) } }.sorted().joinToString("\n")
             GtduNavigation.None -> "none"
             is GtduNavigation.ShowUsages -> "show usages"
         }
-    }
 
     /**
      * [block]'s value with each warm-up it starts left to the background, as in the IDE; that warm-up, if any, has run,
@@ -125,8 +151,11 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
 
     /** [file]'s expansion, held, so an ask in it reads it and runs nothing of its own. */
     protected fun held(file: PsiFile) {
-        expansion(ProjectModules.getInstance(project), file, (SdkInputs.getInstance(project).inputsFor(file) as SdkInputs.Answer.Ready).inputs)
+        expansion(ProjectModules.getInstance(project), file, inputs(file))
     }
+
+    /** [file]'s inputs, which its SDK must give. */
+    internal fun inputs(file: PsiFile): ProjectModules.Inputs = (SdkInputs.getInstance(project).inputsFor(file) as SdkInputs.Answer.Ready).inputs
 
     /**
      * `Elixir.Placed.beam`, in a library compiled for this test so that nothing has built its mirror, whose `__using__`

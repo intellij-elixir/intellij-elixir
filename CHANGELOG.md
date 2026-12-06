@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4995](https://github.com/intellij-elixir/intellij-elixir/pull/4995) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, a `.heex` template's components resolve in, and tag-name completion offers them from, the module that embeds the template, and a `~p` in it offers the routes of the router that module names; with "Enable ~H Sigil HEEx language injection" on, so does a `~p` inside `~H`.** Refs [#4850](https://github.com/intellij-elixir/intellij-elixir/issues/4850).
+
 - [#4973](https://github.com/intellij-elixir/intellij-elixir/pull/4973) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a call written in a `quote` resolves to the definition in each module that uses the quote, in Go To Declaration, Quick Documentation, Parameter Info and highlighting, instead of to the quote's own module's definition marked unconfirmed.** Refs [#4836](https://github.com/intellij-elixir/intellij-elixir/issues/4836).
 

@@ -4,23 +4,28 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.codeInsight.lookup.Lookup
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
-import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.enableHtmlInjection
+import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderWarmUp
+import org.elixir_lang.expander.ExpansionResult
 import org.elixir_lang.expander.LegSdkFixtureTestCase
-import org.elixir_lang.expander.PhoenixCorpus
 import org.elixir_lang.expander.PhoenixRouterFixture
+import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.psiLetGo
 import org.elixir_lang.expander.utf8
 import org.elixir_lang.model.psi.config.caret
 import java.io.File
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Route paths offered inside `~p`, from the router the caret's module names in `@router`, in the generated Phoenix
@@ -45,7 +50,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     /** What each place in and around a `~p` offers, and what accepting an offer leaves. */
     fun testEachPlaceOffersTheRoutesUnderItsPathSoFar() {
         demo() ?: return
-        myFixture.addFileToProject(HEEX, HEEX_CALLER)
+        addTemplate(HEEX, HEEX_CALLER)
+        held(caller(ownerText("CallerHTML", ROUTE_SHAPES_ROUTER, "caller.html"), "lib/caller_html.ex"))
         warm(ROWS.first())
 
         val expected = """
@@ -75,8 +81,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             heredoc, indented past its terminator: none
             another sigil: none
             a string: none
-            in ~H: none
-            in .heex, a template not reached from its module, left to template support: none
+            in ~H, with HEEx injection off: none
+            in .heex, from the module that embeds it: offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register
         """.trimIndent()
         val actual = ROWS.joinToString("\n", transform = ::row)
 
@@ -89,15 +95,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
      */
     fun testACompletionBeforeTheRouterIsHeldOffersNothingAndTheNextOffersItsRoutes() {
         demo() ?: return
-        val row = ROWS[1]
 
-        val cold = warm(row)
-        val warm = row(row)
-
-        assertEquals(
-            "under a segment: none\nunder a segment: offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register",
-            "$cold\n$warm",
-        )
+        assertEquals("under a segment: none\nunder a segment: $SHAPES_ROUTES", coldThenWarm(ROWS[1]))
     }
 
     /** A router's routes, once warmed, are still offered after its PSI, which no editor shows, is collected. */
@@ -105,10 +104,199 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         val compiled = demo() ?: return
         val row = ROWS[1]
         warm(row)
-        val router = File(compiled.project, "routers/route_shapes_router.ex")
 
-        assertTrue("the router's PSI is let go", psiLetGo(project, LocalFileSystem.getInstance().findFileByIoFile(router)!!))
-        assertEquals("under a segment: offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register", row(row))
+        assertTrue("the router's PSI is let go", psiLetGo(project, routerFile(compiled)))
+        assertEquals("under a segment: $SHAPES_ROUTES", rowHeld(row))
+    }
+
+    /** With HEEx injection on, a `~p` inside `~H` offers the routes of the router of the module holding the `~H`. */
+    fun testATildePInsideTildeHOffersItsModulesRoutes() {
+        demo() ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+        warm(ROWS[1])
+
+        assertEquals("in ~H: $SHAPES_ROUTES", row(INJECTED))
+    }
+
+    /** Inside `~H`, a completion before the router is held offers nothing and warms it, and the next offers its routes. */
+    fun testATildePInsideTildeHBeforeTheRouterIsHeldOffersNothingAndTheNextOffersItsRoutes() {
+        demo() ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+
+        assertEquals("in ~H: none\nin ~H: $SHAPES_ROUTES", coldThenWarm(INJECTED))
+    }
+
+    /** A `~H` outside any module has no module whose router a `~p` in it reads. */
+    fun testATildePInsideTildeHOutsideAnyModuleOffersNothing() {
+        demo() ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+        caller("import Phoenix.Component\n\n~H\"\"\"\n<.link href={~p\"/users/h\"}>x</.link>\n\"\"\"\n", LOOSE)
+        warm(ROWS[1])
+
+        assertEquals("outside any module: none", row(Row("outside any module", IN_P, path = LOOSE)))
+    }
+
+    /** A documentation example is not compiled in the module whose `@doc` holds it, so a `~p` in it offers nothing. */
+    fun testATildePInADocumentationExampleOffersNothing() {
+        demo() ?: return
+        caller(
+            "defmodule Documented do\n  use Phoenix.VerifiedRoutes, router: $ROUTE_SHAPES_ROUTER, endpoint: DemoWeb.Endpoint\n\n" +
+                "  @doc \"\"\"\n  An example:\n\n      ~p\"/users/h\"\n  \"\"\"\n  def documented, do: :ok\nend\n",
+            LOOSE,
+        )
+        warm(ROWS[1])
+
+        assertEquals("in a documentation example: none", row(Row("in a documentation example", IN_P, path = LOOSE)))
+    }
+
+    /**
+     * A template whose owner was evaluated only as another file's dependency: the first completion offers nothing, and
+     * expands nothing on its own thread, and the next offers the routes.
+     */
+    fun testATemplateWhoseOwnerIsColdOffersNothingAndTheNextOffersItsOwnersRoutes() {
+        demo() ?: return
+        val row = template("owner")
+        warm(ROWS[1])
+        owner("Owner", ROUTE_SHAPES_ROUTER, "owner")
+        heldUser("Owner")
+
+        val (cold, runs) = ProjectModules.getInstance(project).runs { warm(row) }
+        val warm = row(row)
+
+        assertEquals("$NAME: none\n$NAME: $SHAPES_ROUTES\nran: []", "$cold\n$warm\nran: $runs")
+    }
+
+    /** With the owner and its router both cold, one warm-up warms both, so the second completion offers the routes. */
+    fun testATemplateWhoseOwnerAndRouterAreColdOffersItsRoutesSecond() {
+        demo() ?: return
+        val row = template("owner")
+        owner("Owner", ROUTE_SHAPES_ROUTER, "owner")
+        heldUser("Owner")
+
+        assertEquals("$NAME: none\n$NAME: $SHAPES_ROUTES", coldThenWarm(row))
+    }
+
+    /** Two templates whose owners share one cold router: the second warm-up finds the router held and expands it no more. */
+    fun testTwoTemplatesWhoseOwnersShareAColdRouterExpandItOnce() {
+        demo() ?: return
+        val a = template("a")
+        val b = template("b")
+        owner("OwnerA", ROUTE_SHAPES_ROUTER, "a")
+        owner("OwnerB", ROUTE_SHAPES_ROUTER, "b")
+        heldUser("OwnerA", "OwnerB")
+
+        warm(a)
+        val first = routerHeld(b.path)
+        warm(b)
+
+        assertEquals("$NAME: $SHAPES_ROUTES\nthe router expanded once: true", "${row(b)}\nthe router expanded once: ${first != null && first === routerHeld(b.path)}")
+    }
+
+    /** An owner closed and its PSI let go has lost its expansion: the first completion warms it, and the next offers its routes. */
+    fun testATemplateWhoseOwnersPsiIsLetGoOffersItsRoutesOnceWarmed() {
+        demo() ?: return
+        val row = template("owner")
+        warm(ROWS[1])
+        held(owner("Owner", ROUTE_SHAPES_ROUTER, "owner"))
+
+        assertTrue("the owner's PSI is let go", psiLetGo(project, file("lib/owner.ex")))
+
+        assertEquals("$NAME: none\n$NAME: $SHAPES_ROUTES", coldThenWarm(row))
+    }
+
+    /** A template embedded by a module nested in another, each with its own `@router`, offers the inner one's routes. */
+    fun testATemplateOfANestedModuleOffersTheInnerModulesRoutes() {
+        demo() ?: return
+        val row = template("inner")
+        warm(ROWS[1])
+        held(
+            caller(
+                """
+                defmodule Outer do
+                  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router
+
+                  defmodule Inner do
+                    use Phoenix.Component
+                    use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: $ROUTE_SHAPES_ROUTER
+
+                    embed_templates "inner/*"
+                  end
+                end
+                """,
+                "lib/outer.ex",
+            )
+        )
+
+        assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
+    }
+
+    /**
+     * An owner edited elsewhere: the first completion after the edit offers nothing and warms it again, and the next
+     * offers the routes; once edited to embed the template no more, none.
+     */
+    fun testATemplateWhoseOwnerIsEditedIsWarmedAgain() {
+        demo() ?: return
+        val row = template("owner")
+        warm(ROWS[1])
+        held(owner("Owner", ROUTE_SHAPES_ROUTER, "owner"))
+        val before = row(row)
+
+        editOwner(ownerText("Owner", ROUTE_SHAPES_ROUTER, "owner/*") + "# edited\n")
+        val edited = coldThenWarm(row)
+        editOwner("defmodule Owner do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: $ROUTE_SHAPES_ROUTER\nend\n")
+        val dropped = coldThenWarm(row)
+
+        assertEquals(
+            "$NAME: $SHAPES_ROUTES\n$NAME: none\n$NAME: $SHAPES_ROUTES\n$NAME: none\n$NAME: none",
+            "$before\n$edited\n$dropped",
+        )
+    }
+
+    /** A template no evaluated module has read has no owner, so it offers nothing and warms nothing. */
+    fun testATemplateNoModuleHasReadOffersNothingAndWarmsNothing() {
+        demo() ?: return
+        val row = template("orphan")
+        warm(ROWS[1])
+        val warmUp = ExpanderWarmUp.getInstance(project)
+        val pending = warmUp.pending
+
+        val offered = rowHeld(row)
+
+        assertEquals("$NAME: none\nwarmed: false", "$offered\nwarmed: ${warmUp.pending !== pending}")
+    }
+
+    /** A template two modules embed, whose routers differ, offers neither's routes. */
+    fun testATemplateTwoOwnersWithDifferentRoutersEmbedOffersNothing() {
+        demo() ?: return
+        val row = template("shared")
+        warm(ROWS[1])
+        held(owner("OwnerA", ROUTE_SHAPES_ROUTER, "shared"))
+        held(owner("OwnerB", "DemoWeb.Router", "shared"))
+
+        assertEquals("$NAME: none", row(row))
+    }
+
+    /** A template whose owner has no `@router` offers nothing. */
+    fun testATemplateWhoseOwnerHasNoRouterOffersNothing() {
+        demo() ?: return
+        val row = template("bare")
+        warm(ROWS[1])
+        held(caller("defmodule Bare do\n  use Phoenix.Component\n\n  embed_templates \"bare/*\"\nend\n", "lib/bare.ex"))
+
+        assertEquals("$NAME: none", row(row))
+    }
+
+    /** A template's owner and router, once warmed, still offer the routes after their PSI is collected. */
+    fun testATemplatesWarmedOwnerOffersItsRoutesAfterAGarbageCollection() {
+        val compiled = demo() ?: return
+        val row = template("owner")
+        owner("Owner", ROUTE_SHAPES_ROUTER, "owner")
+        heldUser("Owner")
+        warm(row)
+
+        assertTrue("the owner's PSI is let go", psiLetGo(project, file("lib/owner.ex")))
+        assertTrue("the router's PSI is let go", psiLetGo(project, routerFile(compiled)))
+        assertEquals("$NAME: $SHAPES_ROUTES", rowHeld(row))
     }
 
     /** With the expander off nothing is offered, as the route list is the expander's. */
@@ -118,17 +306,12 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("root: none", row(ROWS.first()))
     }
 
-    /**
-     * What [row] offers before the router is held, once the router's expansion that this completion starts has finished,
-     * and the re-read it queued.
-     */
+    /** What [row] offers before what it asks is held, once the warm-up this completion starts has finished, and the re-read it queued. */
     private fun warm(row: Row): String {
         val warmUp = ExpanderWarmUp.getInstance(project)
+        val before = warmUp.pending
 
-        return warmUp.asynchronous { row(row) }.also {
-            PlatformTestUtil.waitForPromise(warmUp.pending ?: error("no completion warmed a router"))
-            PlatformTestUtil.waitForFuture(warmUp.drained(), 10.seconds.inWholeMilliseconds)
-        }
+        return withWarmUpsInTheBackground { row(row) }.also { assertNotSame("no completion started a warm-up", before, warmUp.pending) }
     }
 
     /**
@@ -136,8 +319,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
      * as the [CALLER], and the expander on or off as [expander] says; `null` on a leg other than its lock's.
      */
     private fun demo(text: String = SHAPES_CALLER, expander: Boolean = true): PhoenixRouterFixture.Compiled? {
-        val compiled = PhoenixRouterFixture.demo.getOrThrow() ?: return null
-        PhoenixCorpus(project, myFixture.testRootDisposable, compiled.project).setUp(module)
+        val compiled = phoenixDemo() ?: return null
         val routers = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(compiled.project, "routers"))!!
         PsiTestUtil.addSourceRoot(module, routers)
         if (expander) enableExpander(myFixture.testRootDisposable) else disableExpander(myFixture.testRootDisposable)
@@ -171,11 +353,60 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             }
         } finally {
             LookupManager.hideActiveLookup(project)
-            WriteCommandAction.runWriteCommandAction(project) { document.setText(original) }
-            PsiDocumentManager.getInstance(project).commitAllDocuments()
-            FileDocumentManager.getInstance().saveDocument(document)
+            replace(document, original)
         }
     }
+
+    private fun owner(name: String, router: String, dir: String): PsiFile = caller(ownerText(name, router, "$dir/*"), "lib/${name.lowercase()}.ex")
+
+    /** Module [name], naming [router] in `@router`, which embeds the templates [templates] matches. */
+    private fun ownerText(name: String, router: String, templates: String): String =
+        "defmodule $name do\n  use Phoenix.Component\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: $router\n\n  embed_templates \"$templates\"\nend\n"
+
+    /** `lib/owner_user.ex`'s `OwnerUser`, held, requiring each of [required], which its run evaluates as dependencies. */
+    private fun heldUser(vararg required: String) {
+        held(caller("defmodule OwnerUser do\n${required.joinToString("") { "  require $it\n" }}end\n", "lib/owner_user.ex"))
+    }
+
+    /** What [row] offers before what it asks is held, as [warm] gives it, and then once warmed. */
+    private fun coldThenWarm(row: Row): String = "${warm(row)}\n${rowHeld(row)}"
+
+    /** What [row] offers from what is held, with any warm-up it starts left to the background rather than run inline. */
+    private fun rowHeld(row: Row): String = ExpanderWarmUp.getInstance(project).asynchronous { row(row) }
+
+    private fun routerFile(compiled: PhoenixRouterFixture.Compiled): VirtualFile =
+        LocalFileSystem.getInstance().findFileByIoFile(File(compiled.project, "routers/route_shapes_router.ex"))!!
+
+    /** The row of a `~p` in `lib/[dir]/page.html.heex`, which this adds. */
+    private fun template(dir: String): Row {
+        val path = "lib/$dir/page.html.heex"
+        addTemplate(path, HEEX_CALLER)
+
+        return Row(NAME, IN_P, path = path)
+    }
+
+    private fun file(path: String): VirtualFile = myFixture.findFileInTempDir(path)!!
+
+    /** `lib/owner.ex`'s text replaced by [text], committed and saved, as an edit in another editor leaves it. */
+    private fun editOwner(text: String) {
+        replace(FileDocumentManager.getInstance().getDocument(file("lib/owner.ex"))!!, text)
+    }
+
+    /** [document]'s text replaced by [text], committed and saved. */
+    private fun replace(document: Document, text: String) {
+        WriteCommandAction.runWriteCommandAction(project) { document.setText(text) }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        FileDocumentManager.getInstance().saveDocument(document)
+    }
+
+    /** `DemoWeb.RouteShapesRouter`'s expansion as it is held for the file at [path], `null` where it isn't. */
+    private fun routerHeld(path: String): ExpansionResult? =
+        read {
+            val psi = PsiManager.getInstance(project)
+            val asker = psi.findFile(file(path))!!
+
+            (ProjectModules.getInstance(project).locateHeld(asker, "Elixir.$ROUTE_SHAPES_ROUTER", inputs(psi.findFile(file(CALLER))!!)) as? ProjectModules.Located.Source)?.result
+        }
 
     /** The caret's line, with `<caret>` where the caret is. */
     private fun caretLine(): String {
@@ -197,8 +428,14 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     private companion object {
         const val HEEX = "lib/caller.html.heex"
         const val HEEX_CALLER = "<.link href={~p\"/users/h\"}>x</.link>\n"
+        const val IN_P = "~p\"/users/<caret>h\""
+        const val LOOSE = "lib/loose.ex"
+        const val NAME = "in .heex"
+        const val ROUTE_SHAPES_ROUTER = "DemoWeb.RouteShapesRouter"
+        const val SHAPES_ROUTES = "offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register"
+        val INJECTED = Row("in ~H", IN_P)
 
-        val SHAPES_CALLER = """
+        const val SHAPES_CALLER = """
             defmodule Caret do
               use Phoenix.VerifiedRoutes, router: DemoWeb.RouteShapesRouter
               import Phoenix.Component
@@ -273,8 +510,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             Row("heredoc, indented past its terminator", "      /users/re<caret>\n"),
             Row("another sigil", "~s\"/users/<caret>\""),
             Row("a string", "\"/users/<caret>x\""),
-            Row("in ~H", "~p\"/users/<caret>h\""),
-            Row("in .heex, a template not reached from its module, left to template support", "~p\"/users/<caret>h\"", path = HEEX),
+            Row("in ~H, with HEEx injection off", IN_P),
+            Row("in .heex, from the module that embeds it", IN_P, path = HEEX),
         )
     }
 }

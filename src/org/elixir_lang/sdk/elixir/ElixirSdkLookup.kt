@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.elixir
 
 import com.intellij.facet.FacetManager
+import com.intellij.injected.editor.VirtualFileWindow
 import com.intellij.openapi.diagnostic.trace
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -128,8 +129,11 @@ object ElixirSdkLookup {
      */
     @RequiresReadLock
     private fun moduleFor(element: PsiElement): Module? {
-        ModuleUtilCore.findModuleForPsiElement(element)?.let { return it }
-        if (element !is PsiFileSystemItem || (element is PsiFile && element.context != null)) return null
+        // A file on disk is asked as its directory: the platform's branch for a file calls its getContext.
+        val asked = (element as? PsiFile)?.takeUnless { it.virtualFile == null || it.virtualFile is VirtualFileWindow }
+            ?.containingDirectory ?: element
+        ModuleUtilCore.findModuleForPsiElement(asked)?.let { return it }
+        if (element !is PsiFileSystemItem || (asked is PsiFile && asked.context != null)) return null
 
         val file = element.virtualFile ?: return null
         val project = element.project
