@@ -4,10 +4,14 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.projectRoots.ProjectJdkTable
+import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.sdk.SdkRegistrar
+import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
+import org.elixir_lang.sdk.erlang_dependent.preselection
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import java.io.File
 
@@ -44,7 +48,7 @@ class AddDevelopmentSdksAction : AnAction() {
 
         try {
             runWithModalProgressBlocking(ModalTaskOwner.project(project), "Adding Development SDKs") {
-                var erlangSdk: com.intellij.openapi.projectRoots.Sdk? = null
+                var erlangSdk: Sdk? = null
                 var elixirSdkCreated = false
 
                 // Create Erlang SDK first (Elixir depends on it)
@@ -56,9 +60,13 @@ class AddDevelopmentSdksAction : AnAction() {
                 }
 
                 // Create Elixir SDK
-                if (!elixirPath.isNullOrBlank()) {
-                    val createdElixirSdk = createElixirSdk(elixirPath, erlangSdk, project)
-                    elixirSdkCreated = createdElixirSdk != null
+                if (!elixirPath.isNullOrBlank() && File(elixirPath).exists()) {
+                    val pairing = erlangSdk ?: preselection(ProjectJdkTable.getInstance().getSdksOfType(ErlangSdkType.instance), elixirPath)
+                    if (pairing == null) {
+                        Notifier.sdkRefreshWarning(project, SdkAdditionalData.ERLANG_SDK_NOT_CHOSEN)
+                        return@runWithModalProgressBlocking
+                    }
+                    elixirSdkCreated = SdkRegistrar.registerOrUpdateElixirSdk(elixirPath, pairing, project = project) != null
                     if (elixirSdkCreated) {
                         Notifier.sdkRefreshSuccess(project, 1, 1, 0, 0)
                     }
@@ -74,35 +82,13 @@ class AddDevelopmentSdksAction : AnAction() {
         }
     }
 
-    private suspend fun createErlangSdk(homePath: String): com.intellij.openapi.projectRoots.Sdk? {
+    private suspend fun createErlangSdk(homePath: String): Sdk? {
         if (!File(homePath).exists()) {
             return null
         }
 
         return SdkRegistrar.registerOrUpdateErlangSdk(homePath)
     }
-
-    private suspend fun createElixirSdk(
-        homePath: String,
-        erlangSdk: com.intellij.openapi.projectRoots.Sdk?,
-        project: com.intellij.openapi.project.Project
-    ): com.intellij.openapi.projectRoots.Sdk? {
-        if (!File(homePath).exists()) {
-            return null
-        }
-
-        val actualErlangSdk = erlangSdk ?: findExistingErlangSdk()
-        return SdkRegistrar.registerOrUpdateElixirSdk(
-            homePath = homePath,
-            erlangSdk = actualErlangSdk,
-            project = project,
-        )
-    }
-
-    private fun findExistingErlangSdk(): com.intellij.openapi.projectRoots.Sdk? =
-        com.intellij.openapi.projectRoots.ProjectJdkTable.getInstance()
-            .getSdksOfType(ErlangSdkType.instance)
-            .firstOrNull()
 
     override fun update(e: AnActionEvent) {
         // Only enable if we have SDK paths configured
