@@ -366,6 +366,8 @@
 
 ### Bug Fixes
 
+- [#5001](https://github.com/intellij-elixir/intellij-elixir/pull/5001) [@sh41](https://github.com/sh41)
+  - **Shift+Tab in a `@doc` or `@moduledoc` heredoc no longer moves a line left of the closing `"""`.** Refs [#4959](https://github.com/intellij-elixir/intellij-elixir/issues/4959).
 - [#4994](https://github.com/intellij-elixir/intellij-elixir/pull/4994) [@sh41](https://github.com/sh41)
   - **Backspace at the start of a line's text in a `@doc` or `@moduledoc` heredoc acts as in a Markdown file and no longer moves the line left of the closing `"""`.** Refs [#4959](https://github.com/intellij-elixir/intellij-elixir/issues/4959).
 - [#4989](https://github.com/intellij-elixir/intellij-elixir/pull/4989) [@sh41](https://github.com/sh41)
