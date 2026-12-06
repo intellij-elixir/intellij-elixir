@@ -395,6 +395,16 @@ internal fun dispatchRequire(
 }
 
 /**
+ * `elixir_dispatch:expand_require/6`'s `Required`: whether a call on [receiver] in [env] may call its macros.
+ * [requiredMeta] is the call's `required: true`, which Elixir gives only the module callbacks it calls itself.
+ */
+internal fun callRequires(receiver: String, env: Env, requiredMeta: Boolean): Boolean =
+    receiver == env.module || requiredMeta || receiver in env.requires
+
+/** `elixir_dispatch:require_function/5`'s `Required`: whether a capture on [receiver] in [env] may capture its macros. */
+internal fun captureRequires(receiver: String, env: Env): Boolean = receiver in env.requires
+
+/**
  * `elixir_dispatch:expand_require/6` of [call], which calls [name] of the atom [receiver]: [macro] gets a required
  * macro, [function] the rest, and [stop] an unrequired macro or a module whose exports can't be read.
  */
@@ -409,7 +419,7 @@ internal fun <R> expandRequire(
     stop: (Expansion) -> R,
 ): R {
     val arity = call.arguments!!.size
-    val required = receiver == env.module || isTrueAt(call.meta, "required") || receiver in env.requires
+    val required = callRequires(receiver, env, isTrueAt(call.meta, "required"))
 
     return when (isMacro(receiver, name, arity, required, run)) {
         null -> stop(Expansion.Unported(call))

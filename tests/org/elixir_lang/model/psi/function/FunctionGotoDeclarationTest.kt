@@ -96,6 +96,14 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
         myFixture.assertGotoDeclarationLandsIn("perform", "a defp clause") { CallDefinitionClause.`is`(it) }
     }
 
+    /** A private function is no function a remote call reaches, so Go To from one lands nowhere. */
+    fun testGoToDeclarationFromARemoteCallOfAPrivateFunctionLandsNowhere() {
+        myFixture.addFileToProject("p.ex", "defmodule P do\n  defp priv(a, b), do: {a, b}\nend\n")
+        myFixture.configureByText("caller.ex", "defmodule Caller do\n  def run, do: P.pr<caret>iv(1, 2)\nend\n")
+
+        myFixture.assertNoNavigationAtCaret()
+    }
+
     fun testGoToDeclarationNavigatesToMacroDef() {
         myFixture.configureByFiles("goto_declaration_macro.ex")
         myFixture.assertGotoDeclarationLandsIn("perform", "a defmacro clause") { CallDefinitionClause.`is`(it) }
@@ -143,6 +151,30 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
             "def f",
             "defmodule L do\n  def f, do: 1\n\n  defmacro __using__(_) do\n    quote do\n      import unquote(__MODULE__)\n\n" +
                 "      def run, do: <caret>f()\n    end\n  end\nend\n"
+        )
+
+    /** `__MODULE__` in a module a `quote` defines by its full name is that module, so the macro's own `helper/0` is no target. */
+    fun testGoToDeclarationFromAModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
+        assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule()
+
+    fun testWithTheExpanderOnGoToDeclarationFromAModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
+        withTheExpanderOn(::assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule)
+
+    private fun assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
+        assertLandsOn("def helper, do: 1", MODULE_QUALIFIED_CALL_IN_A_MODULE_A_QUOTE_DEFINES)
+
+    /** `unquote(__MODULE__)` runs where the `quote` is written, so it is the macro's own module. */
+    fun testGoToDeclarationFromACallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule() =
+        assertCallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule()
+
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule() =
+        withTheExpanderOn(::assertCallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule)
+
+    private fun assertCallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule() =
+        assertLandsOn(
+            "def helper",
+            "defmodule L do\n  def helper(x), do: x\n\n  defmacro m do\n    quote do\n" +
+                "      def run, do: unquote(__MODULE__).hel<caret>per(1)\n    end\n  end\nend\n"
         )
 
     /** The head's parameters are still parameters, so a use of one in the body lands on it. */
@@ -353,3 +385,8 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
         )
     }
 }
+
+private const val MODULE_QUALIFIED_CALL_IN_A_MODULE_A_QUOTE_DEFINES =
+    "defmodule L do\n  def helper, do: 0\n\n  defmacro m do\n    quote do\n      defmodule Elixir.Generated do\n" +
+        "        def helper, do: 1\n        def run, do: __MODULE__.hel<caret>per()\n      end\n    end\n  end\nend\n\n" +
+        "defmodule U do\n  require L\n  L.m()\nend\n"

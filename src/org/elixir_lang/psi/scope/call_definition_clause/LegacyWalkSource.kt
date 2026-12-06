@@ -32,6 +32,7 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.WrittenName
 import org.elixir_lang.errorreport.Logger
+import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Alias.aliasNameIntroducedBy
@@ -80,22 +81,23 @@ object LegacyWalkSource : CandidateSource {
     override fun candidates(use: Use, incompleteCode: Boolean): List<Found> {
         ThreadingAssertions.assertReadAccess()
 
+        val remote = UseSymbols.remote(use)
         val found = when (use) {
-            is Use.OfCall -> walk(use.entrance, use.arity, incompleteCode).flatMap { found(it, use) }
+            is Use.OfCall -> walk(use.entrance, use.arity, incompleteCode).flatMap { found(it, use, remote) }
             // A `@spec` is read in its module's body, so it names what the module declares wherever it declares it.
             is Use.Specified ->
                 walk(use.modular, use.name, use.arity, incompleteCode)
-                    .flatMap { found(it, use) }
+                    .flatMap { found(it, use, remote) }
                     .filter { it.candidate.reach == Reach.OWN }
             // A tag names what is reached from its entrance, imported or not.
-            is Use.Tag -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use) }
+            is Use.Tag -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use, remote) }
             // A link names what is reached from its entrance, as a tag does.
-            is Use.Link -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use) }
+            is Use.Link -> walk(use.entrance, use.name, use.arity, incompleteCode).flatMap { found(it, use, remote) }
             is Use.Remote ->
                 use.module
                     .maybeModularNameToModulars(use.atom.containingFile, useCall = null, incompleteCode = false)
                     .flatMap { modular -> walk(modular, use.name, use.arity, incompleteCode) }
-                    .flatMap { found(it, use) }
+                    .flatMap { found(it, use, remote) }
         }
 
         return delegatedThrough(onePerHead(found))
@@ -511,11 +513,12 @@ object LegacyWalkSource : CandidateSource {
             ?.let { callDefinitionClauseVisible(it, arity) }
             .orEmpty()
 
-    private fun found(result: VisitedElementSetResolveResult, use: Use): List<Found> =
+    /** [result]'s declarations as [use] finds them, from outside their module where [remote]. */
+    private fun found(result: VisitedElementSetResolveResult, use: Use, remote: Boolean): List<Found> =
         result.reached.mapNotNull { reached ->
             val reach = reached.reach ?: return@mapNotNull null
 
-            applicability(reached, use)?.let { applicability ->
+            applicability(reached, use, remote || !reach.calledByTheUse)?.let { applicability ->
                 val paths = reached.visitedElementSet.filterIsInstance<Call>().filter(::isPath)
 
                 val via = paths + reached.via
@@ -561,26 +564,27 @@ object LegacyWalkSource : CandidateSource {
                     ?.let { SyntacticCall.of(it).canonicalName() }
         }
 
-    private fun applicability(reached: ReachedDeclaration, use: Use): Applicability? =
+    /** How [reached] applies at [use], which reaches it from outside its module where [remote]. */
+    private fun applicability(reached: ReachedDeclaration, use: Use, remote: Boolean): Applicability? =
         when (use) {
             is Use.AnyName ->
                 Applicability.ofAnyName(
                     reached.declaration, reached.searchedAtom, reached.admitted, use.arity, reached.via.map(::headArity)
                 )
-            is Use.Named -> named(reached, use.arity)
-            is Use.Specified -> named(reached, use.arity)
-            is Use.Tag -> named(reached, use.arity)
-            is Use.Link -> named(reached, use.arity)
-            is Use.Remote -> named(reached, use.arity)
+            is Use.Named -> named(reached, use.arity, remote)
+            is Use.Specified -> named(reached, use.arity, remote)
+            is Use.Tag -> named(reached, use.arity, remote)
+            is Use.Link -> named(reached, use.arity, remote)
+            is Use.Remote -> named(reached, use.arity, remote)
         }
 
     /** A `null` [arity] is any arity: every declaration of the name it reaches is a candidate. */
-    private fun named(reached: ReachedDeclaration, arity: Int?): Applicability? =
+    private fun named(reached: ReachedDeclaration, arity: Int?, remote: Boolean): Applicability? =
         if (reached.headNamed) {
             reached.searchedAtom?.let {
                 val named = reached.declaration.name == it && reached.admitted
 
-                Applicability.of(reached.declaration, it, named, arity, reached.via.map(::headArity))
+                Applicability.of(reached.declaration, it, named, arity, reached.via.map(::headArity), remote)
             }
         } else {
             null

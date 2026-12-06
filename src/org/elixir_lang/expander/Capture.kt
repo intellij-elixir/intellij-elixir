@@ -238,7 +238,7 @@ private fun requireFunction(
     env: Env,
     run: Run,
 ): Expansion? {
-    val required = receiver in env.requires
+    val required = captureRequires(receiver, env)
 
     when (isMacro(receiver, name, arity, required, run)) {
         null -> return Expansion.Unported(amp)

@@ -228,6 +228,28 @@ class ReferencesTest : ExpanderSettingBeamLibraryTestCase() {
         )
     }
 
+    /** `(__MODULE__)` in a `quote` is the module the `quote` is injected into, as a bare `__MODULE__` is; `U` defines `g/0`, `L` doesn't. */
+    fun testAParenthesizedModuleQualifierInAMacrosQuoteIsSilent() = assertParenthesizedModuleQualifierInAMacrosQuoteIsSilent()
+
+    fun testWithTheExpanderOnAParenthesizedModuleQualifierInAMacrosQuoteIsSilent() =
+        withTheExpanderOn(::assertParenthesizedModuleQualifierInAMacrosQuoteIsSilent)
+
+    private fun assertParenthesizedModuleQualifierInAMacrosQuoteIsSilent() =
+        assertEquals(
+            emptyList<String>(),
+            reports(quoting("m", "def run, do: (__MODULE__).g()", "require L\n  def g, do: 1\n  L.m()"))
+        )
+
+    /** A private function is no function a remote call reaches, so the walk names the public ones near it instead. */
+    fun testAPrivateFunctionCalledRemotelyNamesTheNearPublicOnes() {
+        myFixture.addFileToProject("lib/p.ex", "defmodule P do\n  def prim(a), do: a\n  defp priv(a, b), do: {a, b}\nend\n")
+
+        assertEquals(
+            listOf("P.priv(1, 2) => $INVALID. Did you mean: prim/1?"),
+            walkReports("defmodule Caller do\n  def run, do: P.priv(1, 2)\nend\n"),
+        )
+    }
+
     fun testAnUndefinedModuleAliasQualifierInAModuleBodyDoesNotResolve() {
         assertEquals(
             listOf("__MODULE__.Nope => $UNRESOLVED", "__MODULE__.Nope.f() => $UNRESOLVED"),

@@ -1,6 +1,5 @@
 package org.elixir_lang.declaration
 
-import org.elixir_lang.call.Visibility
 import org.elixir_lang.declaration.Reach.*
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -90,7 +89,5 @@ class ReachTest {
     private companion object {
         val PUBLIC_FUNCTIONS = setOf(Definer.DEF, Definer.DEFMEMO)
         val PUBLIC = PUBLIC_FUNCTIONS + setOf(Definer.DEFMACRO, Definer.DEFGUARD)
-        val UNDECIDED_FUNCTION = Capabilities(quotesArguments = false, compileTime = false, usableInGuards = false, Visibility.UNDECIDED)
-        val UNDECIDED_MACRO = Capabilities(quotesArguments = true, compileTime = true, usableInGuards = false, Visibility.UNDECIDED)
     }
 }

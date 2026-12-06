@@ -13,6 +13,7 @@ import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.NamedElement
+import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Module.KERNEL_SPECIAL_FORMS
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
@@ -28,7 +29,7 @@ object Resolver : ResolveCache.PolyVariantResolver<Reference> {
         currentModularAt(call)?.let { return arrayOf(PsiElementResolveResult(it)) }
 
         return when {
-            enclosingQuote(call) == null -> ResolveResult.EMPTY_ARRAY
+            !QuoteMacro.encloses(call) -> ResolveResult.EMPTY_ARRAY
             useCall != null -> Alias.modularsNamedBy(useCall).map(::PsiElementResolveResult).toTypedArray()
             else -> specialForms(call)
         }

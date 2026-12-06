@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#4992](https://github.com/intellij-elixir/intellij-elixir/pull/4992) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, the Elixir references inspection reports a remote macro called where its module isn't required; with either setting, a remote call of another module's private function is reported, and Go To Declaration and Find Usages no longer treat it as a call of that function.** Refs [#4765](https://github.com/intellij-elixir/intellij-elixir/issues/4765).
+
 - [#4973](https://github.com/intellij-elixir/intellij-elixir/pull/4973) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a call written in a `quote` resolves to the definition in each module that uses the quote, in Go To Declaration, Quick Documentation, Parameter Info and highlighting, instead of to the quote's own module's definition marked unconfirmed.** Refs [#4836](https://github.com/intellij-elixir/intellij-elixir/issues/4836).
 

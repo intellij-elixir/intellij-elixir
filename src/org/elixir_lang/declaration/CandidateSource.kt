@@ -498,15 +498,24 @@ sealed class Use {
     sealed class OfCall : Use() {
         abstract val entrance: Call
         abstract val arity: Int
+        abstract val kind: Kind
+
+        /** How the use calls: Elixir requires a module differently for a call and a capture. */
+        enum class Kind { CALL, CAPTURE }
     }
 
     /** A use that names [name], an atom value. */
     @ConsistentCopyVisibility
-    data class Named internal constructor(override val entrance: Call, val name: String, override val arity: Int) : OfCall()
+    data class Named internal constructor(
+        override val entrance: Call,
+        val name: String,
+        override val arity: Int,
+        override val kind: Kind,
+    ) : OfCall()
 
     /** A qualified `unquote`, which names no declaration but can reach any in the qualifier's module. */
     @ConsistentCopyVisibility
-    data class AnyName internal constructor(override val entrance: Call, override val arity: Int) : OfCall()
+    data class AnyName internal constructor(override val entrance: Call, override val arity: Int, override val kind: Kind) : OfCall()
 
     /** A `@spec` [head], which names only what its own [modular] declares. */
     @ConsistentCopyVisibility
@@ -557,11 +566,11 @@ sealed class Use {
 
         /** `null` when [call] names nothing, as when its name has no atom value. */
         @RequiresReadLock
-        fun of(call: Call): OfCall? = of(call, Unquote.arity(call))
+        fun of(call: Call): OfCall? = of(call, Unquote.arity(call), OfCall.Kind.CALL)
 
         /** The use of a capture's [name], `f` or `Mod.f` in `&f/2` or `&Mod.f/2`, at the capture's [arity]. */
         @RequiresReadLock
-        fun capture(name: Call, arity: Int): OfCall? = of(name, arity)
+        fun capture(name: Call, arity: Int): OfCall? = of(name, arity, OfCall.Kind.CAPTURE)
 
         /** The use of the function a `@spec` [head] specifies, `f(t)` in `@spec f(t) :: t`. */
         @RequiresReadLock
@@ -585,15 +594,15 @@ sealed class Use {
             return Remote(atom, context.moduleElement, name, context.arity)
         }
 
-        private fun of(call: Call, arity: Int): OfCall? {
+        private fun of(call: Call, arity: Int, kind: OfCall.Kind): OfCall? {
             ThreadingAssertions.assertReadAccess()
 
             val functionName = call.functionName() ?: return null
 
             return if (call is Qualified && Unquote.isQualified(call, functionName)) {
-                AnyName(call, arity)
+                AnyName(call, arity, kind)
             } else {
-                functionNameAtomValue(call)?.let { Named(call, it, arity) }
+                functionNameAtomValue(call)?.let { Named(call, it, arity, kind) }
             }
         }
     }

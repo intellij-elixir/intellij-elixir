@@ -475,6 +475,15 @@ enum class ElixirLanguageFeature(
     UNDEFINED_FUNCTION_HINT_READS_MODULE_EXPORTS(sinceElixir = "1.18.0-rc.0"),
 
     /**
+     * The undefined-function hint for a macro called where its module isn't required reads "However, there is a macro
+     * with the same name and arity. Be sure to require Mod if you intend to invoke this macro". Before it, it reads
+     * "you must require Mod before invoking the macro Mod.mac/1".
+     *
+     * `elixir-lang/elixir@3146c4a71` ("Simplify metadata stored in ExCk chunk"), first released in v1.18.0-rc.0.
+     */
+    UNREQUIRED_MACRO_NAMED_IN_UNDEFINED_FUNCTION_HINT(sinceElixir = "1.18.0-rc.0"),
+
+    /**
      * `inspect/1` writes an atom with a code point above 127 as `org.elixir_lang.code.InspectAtom` does, by Unicode
      * 17.0's tables. Before it, the Unicode tables, the identifier checks and the escapes in a quoted atom changed on
      * many releases.
