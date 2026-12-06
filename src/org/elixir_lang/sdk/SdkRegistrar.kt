@@ -78,7 +78,7 @@ object SdkRegistrar {
         // Paired and set up before it is added, so no one finds it without its Erlang SDK or its paths, and a cancelled
         // registration adds nothing. Looked up again then: another registration may have added the variant since.
         val newSdk = ProjectJdkImpl(sdkName, sdkType, canonicalHomePath, versionString)
-        edtWriteAction { ElixirSdkMutation.applyDependencySelection(elixirSdk = newSdk, erlangSdk = erlangSdk) }
+        edtWriteAction { ElixirSdkMutation.applyDependencySelection(elixirSdk = newSdk, erlangSdk = erlangSdk, namedByPlugin = true) }
         sdkType.setupSdkPaths(newSdk)
         val registeredSdk = edtWriteAction {
             findElixirSdkByVariant(canonicalHomePath, erlangSdk) ?: newSdk.also(ProjectJdkTable.getInstance()::addJdk)

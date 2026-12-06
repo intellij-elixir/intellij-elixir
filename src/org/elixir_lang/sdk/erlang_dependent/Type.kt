@@ -82,7 +82,7 @@ abstract class Type protected constructor(name: String) : DependentSdkType(name)
                 val name = ElixirSdkType.suggestSdkNameFromStore(elixirHome, erlangSdk.homePath)
                 val elixirSdk = SdkConfigurationUtil.createSdk(sdks, elixirHome, this, null, name)
                 // Before the callback's `setupSdkPaths`, which reads the pick from `ERLANG_SDK_KEY`.
-                WriteAction.run<Throwable> { ElixirSdkMutation.applyDependencySelection(elixirSdk, erlangSdk) }
+                WriteAction.run<Throwable> { ElixirSdkMutation.applyDependencySelection(elixirSdk, erlangSdk, namedByPlugin = true) }
                 sdkCreatedCallback.accept(elixirSdk)
             }
         }

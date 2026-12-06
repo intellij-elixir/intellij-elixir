@@ -164,7 +164,8 @@ class AdditionalDataConfigurable(
     override fun setSdk(sdk: Sdk) {
         LOG.debug("[setSdk] Setting Elixir SDK: ${sdk.name} (additionalData=${sdk.sdkAdditionalData?.javaClass?.simpleName})")
         elixirSdk = sdk
-        if (sdk.sdkAdditionalData == null && madeInThisDialog(sdk)) installEmptyPairing(sdk)
+        nameWritten = sdk.name
+        if (sdk.sdkAdditionalData == null && madeInThisDialog(sdk)) installEmptyPairing(sdk, namedByPlugin = true)
     }
 
     /** By the object behind [sdk], as a Model can take the name of an SDK removed in this dialog, which the table still holds. */
@@ -182,7 +183,8 @@ class AdditionalDataConfigurable(
     }
 
     /** `ProjectSdksModel.canApply` skips an SDK with no data, and this page's own modificator refuses data. */
-    private fun installEmptyPairing(sdk: Sdk) = commitOntoCopy(sdk, SdkAdditionalData(sdk))
+    private fun installEmptyPairing(sdk: Sdk, namedByPlugin: Boolean = false) =
+        commitOntoCopy(sdk, SdkAdditionalData(sdk).apply { setNamedByPlugin(namedByPlugin) })
 
     /**
      * A modificator can't take data away: `SdkBridgeImpl.reloadAdditionalData` keeps the old on a blank. So a saved SDK with
@@ -361,6 +363,10 @@ class AdditionalDataConfigurable(
         // The check skips an SDK with no data, so an edited saved one gets empty data and is checked.
         if (pairsOnThePage && myElixirSdk.sdkAdditionalData == null && !SdkAdditionalData.unchangedSavedCopy(myElixirSdk, sdkModel)) {
             installEmptyPairing(myElixirSdk)
+        }
+        // A name other than the one this page last gave, or opened with, is the user's: the plugin no longer names the SDK.
+        if (myElixirSdk.elixirAdditionalData?.isNamedByPlugin() == true && myElixirSdk.name != nameWritten) {
+            WriteActions.runWriteAction { ElixirSdkMutation.unmarkNamedByPlugin(myElixirSdk) }
         }
         if (pairingPicked) {
             if (writeInternalErlangSdk(myElixirSdk) || homeMoved) ElixirSdkPathConfigurator.followErlangHome(listOf(myElixirSdk), sdkModel)

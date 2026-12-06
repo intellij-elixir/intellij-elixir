@@ -16,7 +16,7 @@ import org.elixir_lang.sdk.wsl.wslCompat
 object ElixirSdkMutation {
 
     /**
-     * Applies dependent Erlang SDK selection and optional warning-suppress flag update
+     * Applies dependent Erlang SDK selection and optional warning-suppress flag and naming marker updates
      * in a single committed SDK mutation.
      *
      * @return whether the stored Erlang home changed, so [ElixirSdkPathConfigurator.followErlangHome] is owed.
@@ -26,6 +26,7 @@ object ElixirSdkMutation {
         elixirSdk: Sdk,
         erlangSdk: Sdk?,
         suppressOtpMismatchWarning: Boolean? = null,
+        namedByPlugin: Boolean = false,
     ): Boolean {
         ThreadingAssertions.assertWriteAccess()
         var rehomed = false
@@ -37,10 +38,17 @@ object ElixirSdkMutation {
             if (suppressOtpMismatchWarning != null) {
                 data.setSuppressOtpMismatchWarning(suppressOtpMismatchWarning)
             }
+            if (namedByPlugin) data.setNamedByPlugin(true)
         }
         // Read and cleared by the set-up that follows every write changing the home; a write keeping it has none.
         if (rehomed) elixirSdk.putUserData(ErlangDependentType.ERLANG_SDK_KEY, erlangSdk)
         return rehomed
+    }
+
+    @RequiresWriteLock
+    fun unmarkNamedByPlugin(elixirSdk: Sdk) {
+        ThreadingAssertions.assertWriteAccess()
+        mutateAdditionalData(elixirSdk) { it.setNamedByPlugin(false) }
     }
 
     /**

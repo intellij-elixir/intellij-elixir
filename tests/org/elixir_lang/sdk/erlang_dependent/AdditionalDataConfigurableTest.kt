@@ -30,6 +30,7 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.codePaths
 import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.elixir.SdkList
 import javax.swing.JComponent
 import javax.swing.JLabel
 import com.intellij.openapi.projectRoots.SdkAdditionalData as PlatformSdkAdditionalData
@@ -1114,6 +1115,55 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         assertEquals(emptyList<String>(), projectStructure.renames)
     }
 
+    fun testAModelMadeInTheDialogIsMarkedWhenItsDataIsInstalled() {
+        onProjectStructure()
+        val model = model(installed("Marker made Erlang", "28", "28.3.1"), built("Marker made"))
+
+        val page = open(model, "Marker made")
+
+        assertTrue(page.elixirSdk.elixirAdditionalData!!.isNamedByPlugin())
+    }
+
+    fun testAModelMadeInTheDialogKeepsItsMarkerAtApply() {
+        val projectStructure = onProjectStructure()
+        val erlang = installed("Marker kept Erlang", "28", "28.3.1")
+        val model = model(erlang, built("Marker kept"))
+        val page = open(model, "Marker kept")
+        page.pick(erlang)
+
+        page.applyAsTheEditorDoes(projectStructure)
+
+        assertTrue(page.elixirSdk.elixirAdditionalData!!.isNamedByPlugin())
+    }
+
+    fun testATypedNameIsUnmarkedAtApply() {
+        val projectStructure = onProjectStructure()
+        val erlang = installed("Marker typed Erlang", "28", "28.3.1")
+        val model = model(erlang, built("Marker typed"))
+        val page = open(model, "Marker typed")
+        page.pick(erlang)
+        assertTrue("precondition: marked", page.elixirSdk.elixirAdditionalData!!.isNamedByPlugin())
+
+        projectStructure.type(page.elixirSdk, "My Elixir")
+        page.applyAsTheEditorDoes(projectStructure)
+
+        assertFalse(page.elixirSdk.elixirAdditionalData!!.isNamedByPlugin())
+    }
+
+    fun testAnEditedSavedSdkWithNoDataStaysUnmarked() {
+        val projectStructure = onProjectStructure()
+        val erlang = saved(installed("Marker saved Erlang", "28", "28.3.1"))
+        val model = model(erlang, saved(built("Marker saved")))
+        val page = open(model, "Marker saved")
+        page.pick(erlang)
+
+        page.applyAsTheEditorDoes(projectStructure)
+
+        val data = page.elixirSdk.elixirAdditionalData
+        assertNotNull("precondition: Apply gave it data", data)
+        assertFalse(data!!.isNamedByPlugin())
+    }
+
     fun testNoNameIsWrittenOffProjectStructure() {
         val list = onASmallIde()
         val erlang = installed("Name small Erlang", "28", "28.3.1")
@@ -1198,6 +1248,12 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         private val labels: List<JLabel> get() = UIUtil.findComponentsOfType(component, JLabel::class.java)
         val saveHint: JLabel get() = labels.single { it.text.startsWith(SAVE_HINT) }
         val otpWarning: JLabel get() = labels.single { it.icon === AllIcons.General.Warning && !it.text.startsWith("Erlang classpath") }
+
+        /** As `SdkEditor.apply` does: the Name field committed onto the copy, then this page applied. */
+        fun applyAsTheEditorDoes(list: SdkList) {
+            SdkFixtures.commit(elixirSdk) { name = list.nameOf(elixirSdk) ?: elixirSdk.name }
+            configurable.apply()
+        }
 
         fun assertAsksForAnErlang() = assertFieldAsksForAnErlang(combo, labels)
 

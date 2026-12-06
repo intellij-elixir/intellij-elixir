@@ -83,6 +83,26 @@ class SdkRegistrarPairingTest : PlatformTestCase() {
         assertEquals("its name", "My legacy Elixir", again.name)
         assertEquals("its data", data, SdkFixtures.persistedElixirData(again)?.let(::xml))
         assertEquals("its roots", roots, roots(again))
+        assertFalse("unmarked", SdkFixtures.persistedElixirData(again)!!.isNamedByPlugin())
+    }
+
+    fun testANewlyRegisteredSdkIsMarked() {
+        val erlang = register(SdkFixtures.erlangSdk("Registrar new Erlang", erlangHomeWithEbin("27", "27.3.4")))
+
+        val registered = registerElixir(elixirHome("1.18.4"), erlang)
+
+        assertTrue(SdkFixtures.persistedElixirData(registered)!!.isNamedByPlugin())
+    }
+
+    fun testAConfirmedMatchKeepsItsMarker() {
+        val erlang = register(SdkFixtures.erlangSdk("Registrar confirmed Erlang", erlangHomeWithEbin("27", "27.3.4")))
+        val elixirHome = elixirHome("1.18.4")
+        val registered = registerElixir(elixirHome, erlang)
+
+        val again = registerElixir(elixirHome, erlang)
+
+        assertSame(registered, again)
+        assertTrue(SdkFixtures.persistedElixirData(again)!!.isNamedByPlugin())
     }
 
     fun testANewSdkHasItsCodePathsWhenItIsAdded() {

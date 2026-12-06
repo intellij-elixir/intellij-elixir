@@ -185,6 +185,39 @@ class SdkAdditionalDataTest: PlatformTestCase() {
         assertTrue(original.clone().isSuppressOtpMismatchWarning())
     }
 
+    fun testTheNamingMarkerIsWrittenReadAndCloned() {
+        val elixirSdk = createMockSdk("Elixir", "/fake/elixir")
+        val element = Element("additional")
+        val original = SdkAdditionalData(elixirSdk).apply { setNamedByPlugin(true) }
+
+        original.writeExternal(element)
+
+        assertTrue(SdkAdditionalData(elixirSdk).apply { readExternal(element) }.isNamedByPlugin())
+        assertTrue(original.clone().isNamedByPlugin())
+    }
+
+    fun testDataSavedWithoutTheMarkerReadsUnmarked() {
+        val elixirSdk = createMockSdk("Elixir", "/fake/elixir")
+        val element = Element("additional").setAttribute("erlang-sdk-name", "Erlang 26.0")
+
+        assertFalse(SdkAdditionalData(elixirSdk).apply { readExternal(element) }.isNamedByPlugin())
+    }
+
+    fun testACopyWhoseMarkerDiffersIsChanged() {
+        val elixir = SdkFixtures.register(elixirHolding { SdkAdditionalData(it) }, testRootDisposable)
+        val model = ProjectSdksModel().apply { reset(project) }
+        try {
+            val copy = model.projectSdks[elixir]!!
+            assertTrue("precondition: the copy as saved is unchanged", SdkAdditionalData.unchangedSavedCopy(copy, model))
+
+            SdkFixtures.commit(copy) { sdkAdditionalData = (sdkAdditionalData as SdkAdditionalData).clone().apply { setNamedByPlugin(true) } }
+
+            assertFalse(SdkAdditionalData.unchangedSavedCopy(copy, model))
+        } finally {
+            model.disposeUIResources()
+        }
+    }
+
     fun testCheckValidWithNoErlangChosenSaysSo() {
         assertEquals(NO_ERLANG, refusal(elixirHolding { SdkAdditionalData(it) }))
     }

@@ -39,7 +39,9 @@ object ElixirInternalErlangSdkSetup {
             LOG.trace { "[${elixirSdk.name}] Using Erlang SDK '${erlangSdk.name}' (identity: ${System.identityHashCode(erlangSdk)})" }
 
             if (existingErlangSdk == null) {
-                elixirSdkModificator.sdkAdditionalData = SdkAdditionalData(erlangSdk, elixirSdk)
+                elixirSdkModificator.sdkAdditionalData =
+                    (elixirSdkModificator.sdkAdditionalData as? SdkAdditionalData)?.clone()?.apply { setErlangSdk(erlangSdk) }
+                        ?: SdkAdditionalData(erlangSdk, elixirSdk)
             }
 
             ElixirErlangClasspath.addNewCodePathsFromInternErlangSdk(elixirSdk, erlangSdk, elixirSdkModificator)
