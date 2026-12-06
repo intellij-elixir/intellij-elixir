@@ -49,6 +49,24 @@ object ProjectKeywords {
         }
 
     /**
+     * The folders `mix test` reads its tests from, as the project's `test_paths:` writes them: Mix's default `["test"]`
+     * where the list `project/0` returns is `[]` or pairs without one, or gives `nil`; [Reading.Unknown] where it is no
+     * literal list of strings. Never [Reading.Absent]: Mix's default is the answer.
+     */
+    @RequiresReadLock
+    fun testPaths(mixExs: ElixirFile): Reading<List<String>> =
+        keyword(mixExs, "test_paths", Reading.Written(DEFAULT_TEST_PATHS)) { value ->
+            if (value is ElixirAtomKeyword && AtomName.of(value) == "nil") {
+                Reading.Written(DEFAULT_TEST_PATHS)
+            } else {
+                (value as? ElixirList)
+                    ?.elements()
+                    ?.map { element -> stringText(element.stripAccessExpressionAndParentheses()) ?: return@keyword null }
+                    ?.let { Reading.Written(it) }
+            }
+        }
+
+    /**
      * The umbrella's `apps_path:`, relative to its folder: [Reading.Absent] where the project is no umbrella;
      * [Reading.Unknown] where it is no literal string or charlist, as `apps_path: false`, which names no folder.
      */
@@ -202,6 +220,7 @@ object ProjectKeywords {
         }
 
     private const val DEFAULT_CONFIG_PATH = "config/config.exs"
+    private val DEFAULT_TEST_PATHS = listOf("test")
     private const val MIX_PROJECT = "Elixir.Mix.Project"
 
     /**
