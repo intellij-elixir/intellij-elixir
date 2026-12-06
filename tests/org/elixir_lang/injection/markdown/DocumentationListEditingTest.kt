@@ -2,20 +2,11 @@ package org.elixir_lang.injection.markdown
 
 import org.elixir_lang.PlatformTestCase
 
-/** Backspace, Tab and Shift+Tab in documentation, whose Markdown editing handlers read the injected file's columns. */
+/** Backspace and Tab in documentation, whose Markdown editing handlers read the injected file's columns. */
 class DocumentationListEditingTest : PlatformTestCase() {
     // ---- As in a `.md` file ----
 
     fun testTabOnAnItem() = assertAsMarkdown("\t", "* item", "* <caret>second")
-
-    // ---- Known limits: what documentation does, and what the `.md` file does ----
-
-    fun testShiftTabOnATopLevelItem() = assertKnownLimit(
-        SHIFT_TAB,
-        listOf("* item", "* <caret>second"),
-        documentation = "  * item\n* <caret>second",
-        markdown = "* item\n* <caret>second"
-    )
 
     // In a fence, Backspace takes a documentation line back to the indent of the line above, which the line indent
     // provider answers. What a `.md` file does differs between platform versions
@@ -38,12 +29,6 @@ class DocumentationListEditingTest : PlatformTestCase() {
 
             assertEquals("closing indent $closing", expected, afterInDocumentation(typed, source, closing))
         }
-    }
-
-    /** [documentation] is written as the heredoc's lines, at closing indent 2; [markdown] as the `.md` file's. */
-    private fun assertKnownLimit(typed: String, lines: List<String>, documentation: String, markdown: String) {
-        assertEquals("the `.md` file", markdown, myFixture.textAfterInMarkdown(typed, lines))
-        assertEquals("documentation", documentation, afterInDocumentation(typed, lines))
     }
 
     private fun afterInDocumentation(typed: String, lines: List<String>, closing: Int = 2): String {

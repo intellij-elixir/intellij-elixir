@@ -56,11 +56,17 @@ internal fun assertNoProblems(rows: MutableList<String>.() -> Unit) {
 
 /** Runs [test] with Markdown's own settings as given, and resets them after. */
 @Suppress("UnstableApiUsage") // Markdown's own settings, which the tests vary
-internal fun withMarkdownSettings(smartEnter: Boolean = true, adjustIndentation: Boolean = true, test: () -> Unit) {
+internal fun withMarkdownSettings(
+    smartEnter: Boolean = true,
+    adjustIndentation: Boolean = true,
+    renumberLists: Boolean = false,
+    test: () -> Unit
+) {
     val settings = MarkdownCodeInsightSettings.getInstance()
 
     settings.state.smartEnterAndBackspace = smartEnter
     settings.state.adjustListIndentation = adjustIndentation
+    settings.state.renumberListsOnType = renumberLists
 
     try {
         test()
