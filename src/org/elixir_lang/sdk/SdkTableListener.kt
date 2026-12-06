@@ -3,6 +3,7 @@ package org.elixir_lang.sdk
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang_dependent.ErlangDeletionAsk
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
@@ -10,8 +11,8 @@ import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependen
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
 /**
- * The plugin's SDK table listener, registered in `plugin.xml` so it hears an addition or a removal with no project open,
- * as from IntelliJ IDEA's welcome screen.
+ * The plugin's SDK table listener, registered in `plugin.xml` so it hears an addition, a removal or a rename with no
+ * project open, as from IntelliJ IDEA's welcome screen.
  */
 internal class SdkTableListener : ProjectJdkTable.Listener {
     override fun jdkAdded(jdk: Sdk) {
@@ -27,7 +28,14 @@ internal class SdkTableListener : ProjectJdkTable.Listener {
         }
     }
 
+    override fun jdkNameChanged(jdk: Sdk, previousName: String) {
+        if (jdk.sdkType is ElixirSdkType && jdk.name != previousName) {
+            SdkRenames.getInstance().record(previousName, jdk.name)
+        }
+    }
+
     override fun jdkRemoved(jdk: Sdk) {
+        if (jdk.sdkType is ElixirSdkType) SdkRenames.getInstance().forget(jdk.name)
         if (staticIsValidDependency(jdk)) {
             ErlangDeletionAsk.getInstance().erlangRemoved(jdk)
         }

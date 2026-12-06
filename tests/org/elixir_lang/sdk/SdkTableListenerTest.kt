@@ -2,6 +2,7 @@ package org.elixir_lang.sdk
 
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -12,6 +13,7 @@ import org.elixir_lang.sdk.SdkFixtures.codePaths
 import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
 import org.elixir_lang.sdk.SdkFixtures.settle
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.erlang_dependent.install
 
 /**
@@ -24,9 +26,27 @@ class SdkTableListenerTest : PlatformTestCase() {
     override fun setUp() {
         super.setUp()
         table = SdkFixtures.TableSnapshot()
+        SdkFixtures.clearRenames()
     }
 
     override fun tearDown() = runAll({ table.restore() }, { super.tearDown() })
+
+    fun testAnElixirSdkRenameReachesTheRecord() {
+        SdkFixtures.register(SdkFixtures.elixirSdk("Listener renamed Elixir", SdkFixtures.elixirHome("1.18.4")))
+
+        SdkFixtures.renameInTable("Listener renamed Elixir", "Listener renamed Elixir, new name")
+
+        assertEquals("Listener renamed Elixir, new name", SdkRenames.getInstance().follow("Listener renamed Elixir"))
+    }
+
+    fun testRemovingARenamedElixirSdkForgetsItsRenames() {
+        SdkFixtures.register(SdkFixtures.elixirSdk("Listener removed Elixir", SdkFixtures.elixirHome("1.18.4")))
+        val renamed = SdkFixtures.renameInTable("Listener removed Elixir", "Listener removed Elixir, new name")
+
+        SdkConfigurationUtil.removeSdk(renamed)
+
+        assertNull(SdkRenames.getInstance().follow("Listener removed Elixir"))
+    }
 
     fun testAnErlangSdkAddedAtAnUnpairedElixirSdksHomeSetsItUp() {
         val home = install("27", "27.3.4")

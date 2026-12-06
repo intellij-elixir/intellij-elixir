@@ -39,6 +39,7 @@ import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.NoProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
+import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
@@ -155,9 +156,12 @@ internal object SdkFixtures {
         }
     }
 
+    /** No Elixir SDK rename recorded. */
+    fun clearRenames() = SdkRenames.getInstance().loadState(SdkRenames.State())
+
     /**
      * The SDK table as a test found it. [restore] puts it back: the registration fills finish, the SDKs added since
-     * are removed, the events their removal queued run, and the versions store is cleared.
+     * are removed, the events their removal queued run, and the versions store and the rename record are cleared.
      */
     class TableSnapshot {
         private val before: Set<Sdk> = ProjectJdkTable.getInstance().allJdks.toSet()
@@ -173,6 +177,7 @@ internal object SdkFixtures {
             },
             { settle() },
             { SdkVersionsStore.getInstance().clearForTests() },
+            { clearRenames() },
         )
     }
 
