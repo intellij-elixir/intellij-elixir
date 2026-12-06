@@ -574,7 +574,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun requires(at: At, qualifier: PsiElement, use: Use.OfCall): Boolean =
         at.uncertain != null ||
             QuoteMacro.encloses(use.entrance) ||
-            (at.receivers.at(qualifier.stripAccessExpressionAndParentheses().textRange) as? ReceiverIndex.Receiver.Module)
+            (at.indexed.receivers.at(qualifier.stripAccessExpressionAndParentheses().textRange) as? ReceiverIndex.Receiver.Module)
                 ?.let { requiresIn(it.name, use, it.env) } ?: true
 
     /** Whether [use] may call [module]'s macros in [env], by the rule the expansion applies to its kind. */
@@ -978,11 +978,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         readsEnv: Boolean,
         val reads: Reads,
     ) {
-        private val indexed by index
+        val indexed: ProjectModules.Indexed by index
         private val placed by lazy(LazyThreadSafetyMode.NONE) { indexed.envs.placed(range) }
         val expansion: FileExpansion get() = indexed.expansion
         val env: Env get() = placed.env
-        val receivers: ReceiverIndex get() = indexed.receivers
         val lowering: Lowering get() = indexed.lowering
         val uncertain: Uncertain? = if (readsEnv) placed.uncertain else null
         val gaps: MutableSet<Uncertain> = LinkedHashSet<Uncertain>().apply { uncertain?.let(::add) }
@@ -1814,7 +1813,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The module [qualifier] names, in the env at [at] where the expansion didn't reach it. */
     private fun receiver(at: At, qualifier: PsiElement): String? =
-        EnvAtom.receiver(qualifier, at.receivers, at.env, at.lowering, at.inputs, at.holder)
+        EnvAtom.receiver(qualifier, at.indexed, at.env, at.lowering, at.inputs, at.holder)
 
     private fun found(reached: Reached, use: Use, envUncertain: Uncertain?): Found? =
         applicability(reached, use)?.let { applicability ->

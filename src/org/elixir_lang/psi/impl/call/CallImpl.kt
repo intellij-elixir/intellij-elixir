@@ -313,8 +313,11 @@ fun PsiElement.isRootedOnUnknownModule(): Boolean =
 
 /** The `__MODULE__` this qualifier is rooted on, read through `unquote(x)` and the qualifiers of an alias, else null. */
 @RequiresReadLock
-fun PsiElement.moduleRoot(): Call? =
-    (generateSequence(stripAccessExpressionAndParentheses(), ::towardRoot).last() as? Call)?.takeIf { __MODULE__.`is`(it) }
+fun PsiElement.moduleRoot(): Call? = (rootward().last() as? Call)?.takeIf { __MODULE__.`is`(it) }
+
+/** This qualifier, then what each is named from in turn ([towardRoot]), ending at its root. */
+@RequiresReadLock
+fun PsiElement.rootward(): Sequence<PsiElement> = generateSequence(stripAccessExpressionAndParentheses(), ::towardRoot)
 
 /** What [qualifier]'s module is named from: `x` of `unquote(x)`, `Outer` of `Outer.Inner`, `Foo` of `Foo.{A}`; null at the root. */
 private fun towardRoot(qualifier: PsiElement): PsiElement? =

@@ -47,13 +47,13 @@ internal object KeyAtom {
     fun receiver(qualifier: PsiElement, at: PsiElement): Named? {
         val expanded = expanded(at) ?: return null
         val indexed = expanded.indexed
-        val receivers = indexed.receivers.takeIf { qualifier.containingFile == expanded.file }
+        val written = indexed.takeIf { qualifier.containingFile == expanded.file }
         val env = indexed.envs.atReached(at.textRange)
-        val recorded = receivers?.at(qualifier.stripAccessExpressionAndParentheses().textRange) ?: ReceiverIndex.Receiver.Unreached
+        val recorded = written?.receivers?.at(qualifier.stripAccessExpressionAndParentheses().textRange) ?: ReceiverIndex.Receiver.Unreached
         if (env == null && recorded == ReceiverIndex.Receiver.Unreached) return null
         val lowering = expanded.lowering(qualifier) ?: return null
 
-        return EnvAtom.receiver(qualifier, receivers, env, lowering, expanded.inputs, expanded.holder, expanded.file)
+        return EnvAtom.receiver(qualifier, written, env, lowering, expanded.inputs, expanded.holder, expanded.file)
             ?.let(Named::Module)
             ?: Named.Unknown
     }
