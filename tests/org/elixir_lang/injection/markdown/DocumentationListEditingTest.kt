@@ -54,12 +54,13 @@ class DocumentationListEditingTest : PlatformTestCase() {
     )
 
     private fun assertAsMarkdown(typed: String, vararg lines: String) {
-        val markdown = myFixture.textAfterInMarkdown(typed, lines.toList()).split("\n")
+        val source = lines.toList()
+        val markdown = myFixture.textAfterInMarkdown(typed, source).split("\n")
 
         for (closing in CLOSINGS) {
             val expected = indentedInEditor(markdown, closing).joinToString("\n")
 
-            assertEquals("closing indent $closing", expected, afterInDocumentation(typed, lines.toList(), closing))
+            assertEquals("closing indent $closing", expected, afterInDocumentation(typed, source, closing))
         }
     }
 
