@@ -9,6 +9,7 @@ import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiedAlias
@@ -539,6 +540,16 @@ class __MODULE__QualifierTest : BeamLibraryTestCase() {
         )
 
     fun testCompletionAfterAnUnquotedModuleInAQuoteOffersTheQuotingModulesFunctions() {
+        configureUnquotedModuleInAQuote()
+        assertEquals(listOf("f", "helper", "m"), walkCompletion())
+    }
+
+    fun testTheExpandersCompletionAfterAnUnquotedModuleInAQuoteOffersTheQuotingModulesFunctions() {
+        configureUnquotedModuleInAQuote()
+        assertEquals(listOf("f", "helper", "m"), expanderCompletion())
+    }
+
+    private fun configureUnquotedModuleInAQuote() =
         configureWithSpecialForms(
             """
             defmodule L do
@@ -553,8 +564,6 @@ class __MODULE__QualifierTest : BeamLibraryTestCase() {
             end
             """
         )
-        assertEquals(listOf("f", "helper", "m"), walkCompletion())
-    }
 
     fun testCompletionAfterAnUnquotedErlangModuleOffersWhatTheModuleItselfOffers() {
         val quoted = "defmodule L do\n  defmacro m do\n    quote(do: %s)\n  end\nend\n"
@@ -570,6 +579,13 @@ class __MODULE__QualifierTest : BeamLibraryTestCase() {
     /** The completion at the caret as the walk answers it, which reads the module lookup; the switch's expander doesn't. */
     private fun walkCompletion(): List<String>? =
         ExpanderSourceRows.withoutExpanderSwitch { myFixture.completionStringsAtCaret()?.sorted() }
+
+    /** The completion at the caret as the expander answers it, with the leg's SDK, which completion reads only on the switch. */
+    private fun expanderCompletion(): List<String>? {
+        enableExpander(module, testRootDisposable)
+
+        return ExpanderSourceRows.withExpanderSwitch { myFixture.completionStringsAtCaret()?.sorted() }
+    }
 
     /** What the call written [lookup] in [text] names as a module, with `Kernel.SpecialForms.__MODULE__/0` in source. */
     private fun lookupTexts(text: String, lookup: String): List<String> {

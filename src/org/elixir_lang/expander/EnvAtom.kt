@@ -6,6 +6,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Import.Term
+import org.elixir_lang.psi.Unquote
+import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /** The atom an element names in an env. */
@@ -49,7 +51,8 @@ internal object EnvAtom {
     /**
      * The module [written], a remote call's qualifier, expanded to in its file's expansion, or where the expansion didn't
      * reach it, expands to in [env]; `null` where it expands to no atom, or where it was not reached and [env] is `null`.
-     * The expansion records the qualifier inside any parentheses.
+     * The expansion records the qualifier inside any parentheses. An `unquote(x)` names what `x` does: in a `quote` it runs
+     * where the `quote` is written, whose env [env] is.
      *
      * @param receivers the receivers [written]'s file's expansion recorded; `null` for a template's file, which no
      * expansion enters
@@ -65,7 +68,7 @@ internal object EnvAtom {
         holder: ProjectModules,
         asker: PsiFile = written.containingFile,
     ): String? {
-        val qualifier = written.stripAccessExpressionAndParentheses()
+        val qualifier = written.stripAccessExpressionAndParentheses().let(::unquoted)
 
         return when (val receiver = receivers?.at(qualifier.textRange) ?: ReceiverIndex.Receiver.Unreached) {
             is ReceiverIndex.Receiver.Module -> receiver.name
@@ -73,4 +76,8 @@ internal object EnvAtom {
             ReceiverIndex.Receiver.Unreached -> env?.let { of(qualifier, it, lowering, inputs, holder, asker) }
         }
     }
+
+    /** `x` of [qualifier] where it is `unquote(x)`, else [qualifier]. */
+    private fun unquoted(qualifier: PsiElement): PsiElement =
+        (qualifier as? Call)?.takeIf(Unquote::`is`)?.let(Unquote::unquotedArgument)?.stripAccessExpressionAndParentheses() ?: qualifier
 }

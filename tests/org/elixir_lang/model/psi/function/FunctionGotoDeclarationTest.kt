@@ -163,6 +163,20 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
     private fun assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
         assertLandsOn("def helper, do: 1", MODULE_QUALIFIED_CALL_IN_A_MODULE_A_QUOTE_DEFINES)
 
+    /** `unquote(__MODULE__)` runs where the `quote` is written, so it is the macro's own module. */
+    fun testGoToDeclarationFromACallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule() =
+        assertCallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule()
+
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule() =
+        withTheExpanderOn(::assertCallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule)
+
+    private fun assertCallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule() =
+        assertLandsOn(
+            "def helper",
+            "defmodule L do\n  def helper(x), do: x\n\n  defmacro m do\n    quote do\n" +
+                "      def run, do: unquote(__MODULE__).hel<caret>per(1)\n    end\n  end\nend\n"
+        )
+
     /** The head's parameters are still parameters, so a use of one in the body lands on it. */
     fun testGoToDeclarationFromAParameterInAOneLineBodyLandsOnTheParameter() =
         assertLandsOn("name(x", "defmodule M do\n  def name(x), do: <caret>x\nend\n", "name(".length)
