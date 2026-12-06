@@ -128,6 +128,29 @@ class ExpanderSourceCompletionPositionHeavyTest : HeavyTestCase() {
         )
     }
 
+    /** `__MODULE__` in a module a `quote` writes is that module, not the macro's, so the macro's own functions aren't offered. */
+    fun testAModuleQualifierInAModuleAQuoteWritesOffersNothingOfTheMacrosModule() {
+        val position = atCompletion(
+            """
+            defmodule L do
+              def other, do: 0
+
+              defmacro m do
+                quote do
+                  defmodule Elixir.Generated do
+                    def helper, do: 1
+                    def run, do: __MODULE__.<caret>
+                  end
+                end
+              end
+            end
+            """,
+            typed = "",
+        ) { leaf -> CompletionPosition.AfterDot(PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java)!!) }
+
+        assertEquals("", render(position))
+    }
+
     /**
      * The position [position] finds at the start of what is [typed] before `<caret>` in the completion copy of a file whose
      * text is [text]: the copy has the dummy identifier at `<caret>`, and the file has nothing.

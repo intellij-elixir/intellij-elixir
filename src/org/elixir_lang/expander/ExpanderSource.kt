@@ -543,10 +543,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         reached.sortedBy { !isOwn(it.defined.module) }
 
     /**
-     * The module [qualifier] names, else a [Uncertain.MODULE] gap, and its definitions of [name], as a remote call
-     * reaches them, with the index's ([withIndexed]): past where the env is known, also in each module [qualifier] may
-     * name as written ([aliasNames]), as an `alias` written after that point is missing from the env. Each definition
-     * the use [calls itself][Reach.calledByTheUse] is [unrequired][Reached.unrequired] where [use] doesn't
+     * The [knownModule] [qualifier] names, else a [Uncertain.MODULE] gap, and its definitions of [name], as a remote
+     * call reaches them, with the index's ([withIndexed]): past where the env is known, also in each module [qualifier]
+     * may name as written ([aliasNames]), as an `alias` written after that point is missing from the env. Each
+     * definition the use [calls itself][Reach.calledByTheUse] is [unrequired][Reached.unrequired] where [use] doesn't
      * [require][requires] the module.
      */
     private fun qualified(at: At, qualifier: PsiElement, name: String?, arity: Int?, use: Use.OfCall?): List<Reached> {
@@ -613,9 +613,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun isUnknown(at: At, module: String, located: ProjectModules.Located?): Boolean =
         Uncertain.MODULE in at.gaps || (at.uncertain != null && (located ?: at.locate(module)).holdsNone)
 
-    /** The module [qualifier] names at [at], and where [at]'s file loads it from; `null` where it names none. */
+    /** The [knownModule] [qualifier] names at [at], and where [at]'s file loads it from. */
     private fun located(at: At, qualifier: PsiElement): Pair<String, ProjectModules.Located>? =
-        receiver(at, qualifier)?.let { module -> module to at.locate(module) }
+        knownModule(at, qualifier)?.let { module -> module to at.locate(module) }
+
+    /** The module [qualifier] names at [at]; `null` where it names none, or one the env here can't ([isOpenQuoted]). */
+    private fun knownModule(at: At, qualifier: PsiElement): String? =
+        qualifier.takeUnless { isOpenQuoted(at, it) }?.let { receiver(at, it) }
 
     /**
      * Whether a module is the one [qualifier] names as written: an atom's, or an alias's ([aliasNames]); `null` for any
@@ -677,12 +681,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * The public definitions of the module [position] names, with a clause that takes [arity] arguments where it is not
-     * `null`, as a capture of that arity needs.
+     * The public definitions of the [knownModule] [position] names, with a clause that takes [arity] arguments where it
+     * is not `null`, as a capture of that arity needs.
      */
     private fun visibleAfterQualifier(position: CompletionPosition, inputs: ProjectModules.Inputs, arity: Int?): List<Visible> {
         val at = at(position.element, inputs, readsEnv = true) ?: return emptyList()
-        val module = position.module?.let { receiver(at, it) } ?: return emptyList()
+        val module = position.module?.let { knownModule(at, it) } ?: return emptyList()
 
         return eachNameOnce(
             ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) && it.admits(arity) },
@@ -765,7 +769,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * The exports of the copy of [call]'s module that [visible] reads after its qualifier; `null` where that copy is not
-     * one module whose exports are known.
+     * one module whose exports are known, or no [knownModule].
      */
     @RequiresReadLock
     override fun qualifiedExports(call: Call): QualifiedExports? {

@@ -251,6 +251,24 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         return reports(source)
     }
 
+    /** `__MODULE__` in a `quote` is the module the code is injected into, so nothing near in the macro's is named. */
+    fun testACallOnTheModuleAQuoteIsInjectedIntoNamesNothingOfTheMacrosModule() =
+        assertNamesNothingOfTheMacrosModule("__MODULE__.fooo()", "def run, do: Caller.m()")
+
+    /** `__MODULE__` in a module a `quote` writes is that module, so nothing near in the macro's is named. */
+    fun testACallOnAModuleAQuoteWritesNamesNothingOfTheMacrosModule() =
+        assertNamesNothingOfTheMacrosModule("defmodule Elixir.Generated do\n  def run, do: __MODULE__.fooo()\nend", "Caller.m()")
+
+    /** Elixir warns where [injection] injects [body], "... is undefined or private", and names nothing near. */
+    private fun assertNamesNothingOfTheMacrosModule(body: String, injection: String) {
+        myFixture.addFileToProject("lib/user.ex", "defmodule User do\n  require Caller\n  $injection\nend\n")
+
+        assertEquals(
+            listOf("__MODULE__.fooo(): $UNRESOLVED"),
+            reports(inQuote(body).replace("defmodule Caller do\n", "defmodule Caller do\n  def foo, do: 1\n\n")),
+        )
+    }
+
     /** A `@callback` is no function, so the compiler names the functions near it instead. */
     fun testANameOnlyACallbackDeclaresNamesTheNearFunctions() {
         myFixture.addFileToProject("lib/b.ex", "defmodule B do\n  @callback cb(term) :: term\n  def cbx(a), do: a\nend\n")
