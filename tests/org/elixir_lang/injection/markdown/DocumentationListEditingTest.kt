@@ -6,42 +6,9 @@ import org.elixir_lang.PlatformTestCase
 class DocumentationListEditingTest : PlatformTestCase() {
     // ---- As in a `.md` file ----
 
-    fun testBackspaceBeforeAContinuationLine() = assertAsMarkdown(BACKSPACE, "* item", "  <caret>more")
-
-    fun testBackspaceBeforeADeeperContinuationLine() = assertAsMarkdown(BACKSPACE, "* item", "    <caret>more")
-
-    fun testBackspaceBeforeANestedItem() = assertAsMarkdown(BACKSPACE, "* item", "  <caret>* nested")
-
-    fun testBackspaceOnABlankLineAfterAnItem() = assertAsMarkdown(BACKSPACE, "* item", "  <caret>")
-
-    fun testBackspaceBeforeTextAfterAList() = assertAsMarkdown(BACKSPACE, "* item", "", "  <caret>Text")
-
-    fun testBackspaceAfterAMarker() = assertAsMarkdown(BACKSPACE, "Text.", "", "* <caret>item")
-
-    fun testBackspaceBeforeAContinuationAfterAParagraph() =
-        assertAsMarkdown(BACKSPACE, "Text.", "", "* item", "  <caret>more")
-
-    fun testBackspaceBeforeADeeperLineOfAnItemsFence() =
-        assertAsMarkdown(BACKSPACE, "Text.", "", "* item", "", "  ```", "    <caret>deeper", "  ```")
-
-    fun testBackspaceBeforeALineOfAnItemsFence() =
-        assertAsMarkdown(BACKSPACE, "Text.", "", "* item", "", "  ```", "  <caret>plain", "  ```")
-
-    fun testBackspaceOnABlankLineOfAnItemsFence() =
-        assertAsMarkdown(BACKSPACE, "* item", "", "  ```", "  text", "    <caret>", "  ```")
-
     fun testTabOnAnItem() = assertAsMarkdown("\t", "* item", "* <caret>second")
 
     // ---- Known limits: what documentation does, and what the `.md` file does ----
-
-    // The heredoc's indent reads as the item's nesting, so the first press removes it and a second one joins the lines
-    fun testBackspaceBeforeATopLevelItem() {
-        val lines = listOf("* item", "<caret>* second")
-        val joined = "* item<caret>* second"
-
-        assertKnownLimit(BACKSPACE, lines, documentation = "  * item\n<caret>* second", markdown = joined)
-        assertEquals(indentedLines(joined), afterInDocumentation(BACKSPACE + BACKSPACE, lines))
-    }
 
     fun testShiftTabOnATopLevelItem() = assertKnownLimit(
         SHIFT_TAB,
@@ -63,10 +30,13 @@ class DocumentationListEditingTest : PlatformTestCase() {
     )
 
     private fun assertAsMarkdown(typed: String, vararg lines: String) {
-        for (closing in CLOSINGS) {
-            val expected = indentedLines(myFixture.textAfterInMarkdown(typed, lines.toList()), closing)
+        val source = lines.toList()
+        val markdown = myFixture.textAfterInMarkdown(typed, source).split("\n")
 
-            assertEquals("closing indent $closing", expected, afterInDocumentation(typed, lines.toList(), closing))
+        for (closing in CLOSINGS) {
+            val expected = indentedInEditor(markdown, closing).joinToString("\n")
+
+            assertEquals("closing indent $closing", expected, afterInDocumentation(typed, source, closing))
         }
     }
 
@@ -75,10 +45,6 @@ class DocumentationListEditingTest : PlatformTestCase() {
         assertEquals("the `.md` file", markdown, myFixture.textAfterInMarkdown(typed, lines))
         assertEquals("documentation", documentation, afterInDocumentation(typed, lines))
     }
-
-    /** The editor's [text] at [indent]. */
-    private fun indentedLines(text: String, indent: Int = 2): String =
-        indentedInEditor(text.split("\n"), indent).joinToString("\n")
 
     private fun afterInDocumentation(typed: String, lines: List<String>, closing: Int = 2): String {
         val source = documentationSource(indented(lines, closing), closing)

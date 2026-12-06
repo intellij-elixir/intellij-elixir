@@ -1,8 +1,13 @@
 package org.elixir_lang.injection.markdown
 
+import com.intellij.codeInsight.CodeInsightSettings
+import com.intellij.codeInsight.editorActions.SmartBackspaceMode
 import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.psi.PsiDocumentManager
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.injection.markdown.AsMarkdown.BEFORE_263
 import org.elixir_lang.injection.markdown.AsMarkdown.FROM_263
+import org.elixir_lang.junit.logs.expectErrors
 
 /**
  * Backspace in documentation's indented lines, typed into the injected editor and performed on the host. A row is what a
@@ -41,14 +46,33 @@ class DocumentationBackspaceTest : PlatformTestCase() {
     fun testBeforeADeeperLineOfAQuotesFence() =
         assertBackspace(listOf("Text.", "", "  > ```", "  >     <caret>x", "  > ```"))
 
-    // ---- Known limits ----
+    // A `"..."` string's first line follows the quote, which Backspace deletes as in any string
+    fun testOnTheFirstLine() = assertBackspace(listOf("<caret># Head", "", "Text."), inString = false)
 
-    // The heredoc's indent reads as the item's nesting, so the press removes it
-    fun testBeforeATopLevelItem() = assertBackspace(
-        listOf("* item", "<caret>* second"),
-        heredoc2 = Pinned("  * item", "<caret>* second", leftOfClosing = true),
-        heredoc4 = Pinned("    * item", "<caret>* second", leftOfClosing = true)
-    )
+    fun testBeforeATopLevelItem() = assertBackspace(listOf("* item", "<caret>* second"))
+
+    fun testBeforeAnItemAfterABlankLine() = assertBackspace(listOf("Text.", "", "<caret>- one"))
+
+    fun testBeforeAnIndentedItem() = assertBackspace(listOf("  * one", "  <caret>* two"))
+
+    // ---- With Unindent on Backspace disabled or set to the nearest indent position ----
+
+    // A paragraph's next line, as `lib/elixir/lib/enum.ex:10`, where a `.md` file's Backspace at column 0 deletes only
+    // the line break
+    fun testBeforeTextAfterTextWithoutSmartBackspace() =
+        withBackspaceMode(SmartBackspaceMode.OFF) { assertBackspace(listOf("Text.", "<caret>More.")) }
+
+    fun testBeforeTextAfterTextWithBackspaceToTheNearestIndent() =
+        withBackspaceMode(SmartBackspaceMode.INDENT) { assertBackspace(listOf("Text.", "<caret>More.")) }
+
+    fun testBeforeAnItemAfterABlankLineWithoutSmartBackspace() =
+        withBackspaceMode(SmartBackspaceMode.OFF) { assertBackspace(listOf("Text.", "", "<caret>- one")) }
+
+    fun testOnTheFirstLineWithoutSmartBackspace() = withBackspaceMode(SmartBackspaceMode.OFF) {
+        assertBackspace(listOf("<caret># Head", "", "Text."), inString = false)
+    }
+
+    // ---- Known limits ----
 
     // Before 2026.3, Backspace takes a fence's line back to the indent of the line above it, and a `.md` file does not
     fun testBeforeADeeperLineOfAFence() = assertBackspace(
@@ -87,19 +111,51 @@ class DocumentationBackspaceTest : PlatformTestCase() {
         string = Pinned("Text.", "", "  > a", " <caret>lazy")
     )
 
+    // Without Markdown's list indent adjusting, a `.md` file's Backspace joins the lines from 2026.3, and documentation's
+    // leaves the item at the closing indent
+    fun testBeforeAnIndentedItemWithoutAdjustingListIndents() = withMarkdownSettings(adjustIndentation = false) {
+        assertBackspace(
+            listOf("  * one", "  <caret>* two"),
+            heredoc2 = Pinned("    * one", "  <caret>* two", asMarkdown = BEFORE_263),
+            heredoc4 = Pinned("      * one", "    <caret>* two", asMarkdown = BEFORE_263),
+            string = Pinned("  * one", "<caret>* two", asMarkdown = BEFORE_263)
+        )
+    }
+
     // ---- Where the documentation's indent is not Markdown's ----
 
-    fun testInTheIndentThatElixirStrips() = assertNoProblems {
-        for (closing in CLOSINGS) {
-            val i = " ".repeat(closing)
-            val plain = documentationSource(indented(listOf("Text.", "", "More."), closing), closing)
-            val caret = plain.indexOf("${i}More.") + closing - 1
-            val source = plain.substring(0, caret) + "<caret>" + plain.substring(caret)
-            val wanted = documentationSource(listOf("${i}Text.", "$i<caret>More."), closing)
+    fun testInTheIndentThatElixirStrips() = assertBackspaceAtEachClosing { closing ->
+        val i = " ".repeat(closing)
 
-            for (path in Path.entries) {
-                compare("$path, closing indent $closing", wanted, afterBackspace(path, source))
+        documentationSource(listOf("${i}Text.", "", " ".repeat(closing - 1) + "<caret> More."), closing) to
+            documentationSource(listOf("${i}Text.", "$i<caret>More."), closing)
+    }
+
+    // An interpolation's lines are Elixir, whose indent the heredoc doesn't strip, so Backspace there is Elixir's: at the
+    // proper indent it joins the line onto the one above with Elixir's spacing. As `timex/lib/interval/interval.ex:312-314`
+    fun testBeforeAnInterpolationsEnd() = assertBackspaceAtEachClosing { closing ->
+        beforeAnInterpolationsEnd(closing) to
+            documentationSource(indented(listOf("Text #{", "  __MODULE__<caret>}."), closing), closing)
+    }
+
+    fun testBeforeAnInterpolationsEndWithoutSmartBackspace() = withBackspaceMode(SmartBackspaceMode.OFF) {
+        assertBackspaceAtEachClosing { closing ->
+            beforeAnInterpolationsEnd(closing) to beforeAnInterpolationsEnd(closing, endIndent = closing - 1)
+        }
+    }
+
+    // Documentation a `# language=` comment gives another language has no Markdown, so Backspace there is that
+    // language's, as #4839's EEx template
+    fun testInDocumentationOfAnotherLanguageWithoutSmartBackspace() = withBackspaceMode(SmartBackspaceMode.OFF) {
+        // A line left of the closing indent decodes to other text than the template's window holds
+        expectErrors("#com.intellij.psi.impl.DocumentCommitThread", Regex("^Before patch")) {
+            assertBackspaceAtEachClosing { closing ->
+                val i = " ".repeat(closing)
+
+                eexDocumentationSource(listOf("${i}Text.", "$i<caret>More."), closing) to
+                    eexDocumentationSource(listOf("${i}Text.", " ".repeat(closing - 1) + "<caret>More."), closing)
             }
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
         }
     }
 
@@ -107,6 +163,24 @@ class DocumentationBackspaceTest : PlatformTestCase() {
         "defmodule T do\n  def f do\n    x = \"\"\"\n    text\n      <caret>more\n    \"\"\"\n    x\n  end\nend\n",
         "defmodule T do\n  def f do\n    x = \"\"\"\n    text\n    <caret>more\n    \"\"\"\n    x\n  end\nend\n"
     )
+
+    fun testWithASelection() = assertBackspaceAtEachClosing { closing ->
+        val i = " ".repeat(closing)
+
+        documentationSource(listOf("${i}Text.", "", "<selection>$i</selection>More."), closing) to
+            documentationSource(listOf("${i}Text.", "", "<caret>More."), closing)
+    }
+
+    // ---- On the closing line, as `lib/elixir/lib/enum.ex:56`, which is not the documentation's Markdown ----
+
+    fun testBeforeTheClosingDelimiterRightOfTheAttribute() =
+        assertBackspaceOnHost(closingLineSource(4, caret = 4), closingLineSource(4, caret = 3))
+
+    fun testBeforeTheClosingDelimiterWithoutSmartBackspace() = withBackspaceMode(SmartBackspaceMode.OFF) {
+        assertBackspaceAtEachClosing(listOf(Path.HOST)) { closing ->
+            closingLineSource(closing, caret = closing) to closingLineSource(closing, caret = closing - 1)
+        }
+    }
 
     fun testInPlainCode() = assertBackspaceOnHost(
         "defmodule T do\n  def f do\n    x = 1\n        <caret>y = 2\n  end\nend\n",
@@ -121,7 +195,6 @@ class DocumentationBackspaceTest : PlatformTestCase() {
      */
     private class Pinned(
         vararg val lines: String,
-        val leftOfClosing: Boolean = false,
         val asMarkdown: AsMarkdown = AsMarkdown.NEVER
     )
 
@@ -129,7 +202,8 @@ class DocumentationBackspaceTest : PlatformTestCase() {
         lines: List<String>,
         heredoc2: Pinned? = null,
         heredoc4: Pinned? = null,
-        string: Pinned? = null
+        string: Pinned? = null,
+        inString: Boolean = true
     ) {
         val markdown = myFixture.textAfterInMarkdown("\b", lines)
 
@@ -142,11 +216,10 @@ class DocumentationBackspaceTest : PlatformTestCase() {
                     val actual = afterBackspace(path, documentationSource(indented(lines, closing), closing))
 
                     compare(name, documentationSource(wanted, closing), actual)
-
-                    if (pinned?.leftOfClosing != true) {
-                        addLinesLeftOfClosing(name, actual, closing)
-                    }
+                    addLinesLeftOfClosing(name, actual, closing)
                 }
+
+                if (!inString) continue
 
                 val wanted = string?.takeUnless { it.asMarkdown.applies }?.lines?.joinToString("\n") ?: markdown
 
@@ -159,8 +232,58 @@ class DocumentationBackspaceTest : PlatformTestCase() {
         }
     }
 
+    /** Asserts that Backspace in each closing indent's source gives its wanted text, on each of [paths]. */
+    private fun assertBackspaceAtEachClosing(
+        paths: List<Path> = Path.entries,
+        sourceAndWanted: (closing: Int) -> Pair<String, String>
+    ) = assertNoProblems {
+        for (closing in CLOSINGS) {
+            val (source, wanted) = sourceAndWanted(closing)
+
+            for (path in paths) {
+                compare("$path, closing indent $closing", wanted, afterBackspace(path, source))
+            }
+        }
+    }
+
     private fun assertBackspaceOnHost(source: String, wanted: String) =
         assertEquals(dots(wanted), dots(afterBackspace(Path.HOST, source)))
+
+    /**
+     * A documentation heredoc closed at column [closing] whose one line has text, with the caret before the closing
+     * delimiter, moved to column [caret].
+     */
+    private fun closingLineSource(closing: Int, caret: Int): String =
+        documentationSource(indented(listOf("Text."), closing), closing)
+            .replace("\n" + " ".repeat(closing) + "\"\"\"\n", "\n" + " ".repeat(caret) + "<caret>\"\"\"\n")
+
+    /**
+     * A documentation heredoc closed at column [closing] whose text's interpolation spans lines, with the caret before
+     * its `}` at column [endIndent].
+     */
+    private fun beforeAnInterpolationsEnd(closing: Int, endIndent: Int = closing): String =
+        documentationSource(
+            indented(listOf("Text #{", "  __MODULE__"), closing) + (" ".repeat(endIndent) + "<caret>}."),
+            closing
+        )
+
+    /** A `@doc` heredoc closed at column [closing] that a `# language=eex` comment makes an EEx template. */
+    private fun eexDocumentationSource(lines: List<String>, closing: Int): String =
+        documentationSource(lines, closing, attribute = COMMENTED_DOC)
+
+    // `CodeInsightSettings.runWithTemporarySettings` leaves the Backspace mode changed when it began at the default
+    private fun withBackspaceMode(mode: SmartBackspaceMode, test: () -> Unit) {
+        val settings = CodeInsightSettings.getInstance()
+        val before = settings.backspaceMode
+
+        settings.backspaceMode = mode
+
+        try {
+            test()
+        } finally {
+            settings.backspaceMode = before
+        }
+    }
 
     /** The host's text and caret after a Backspace in [source]. */
     private fun afterBackspace(path: Path, source: String): String {

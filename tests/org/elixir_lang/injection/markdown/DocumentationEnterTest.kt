@@ -3,7 +3,6 @@ package org.elixir_lang.injection.markdown
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.psi.PsiDocumentManager
 import org.elixir_lang.PlatformTestCase
-import org.intellij.plugins.markdown.settings.MarkdownCodeInsightSettings
 
 class DocumentationEnterTest : PlatformTestCase() {
     private var enterOnHost = false
@@ -496,20 +495,6 @@ class DocumentationEnterTest : PlatformTestCase() {
         }
     }
 
-    @Suppress("UnstableApiUsage") // Markdown's own settings, which these tests vary
-    private fun withMarkdownSettings(smartEnter: Boolean = true, adjustIndentation: Boolean = true, test: () -> Unit) {
-        val settings = MarkdownCodeInsightSettings.getInstance()
-
-        settings.state.smartEnterAndBackspace = smartEnter
-        settings.state.adjustListIndentation = adjustIndentation
-
-        try {
-            test()
-        } finally {
-            settings.reset()
-        }
-    }
-
     // ---- Enter on a fence's line, in the injected editor and on the host ----
 
     fun testEnterOnALineOfAFence() = assertFenceEnter(
@@ -609,9 +594,5 @@ class DocumentationEnterTest : PlatformTestCase() {
         }
 
         return myFixture.topLevelEditorText() to errors.map { "$path: ${it.message.lineSequence().first()}" }
-    }
-
-    private companion object {
-        const val COMMENTED_DOC = "# language=eex\n  @doc"
     }
 }
