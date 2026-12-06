@@ -34,6 +34,10 @@ abstract class RunConfigurationTestCase : PlatformTestCase() {
     /** A script at [path] in the project. */
     protected fun addScript(path: String): PsiFile = myFixture.addFileToProject(path, "IO.puts(1)\n")
 
+    /** [path], from [folder], written by hand, by the Windows chooser, with `./` or `..`, or in full. */
+    protected fun spellings(folder: String, path: String): List<String> =
+        listOf(path.replace('/', '\\'), "./$path", "lib/../$path", "$folder/$path")
+
     /** A file named [name] holding [text] with no virtual file, as a decompiled `.beam`'s is. */
     protected fun fileWithoutVirtualFile(name: String, text: String = "IO.puts(1)\n"): PsiFile =
         PsiFileFactory.getInstance(project)

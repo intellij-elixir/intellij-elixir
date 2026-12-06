@@ -69,8 +69,16 @@ private fun isConfigurationFromContextImpl(configuration: Configuration, psiElem
     val contextConfiguration = Configuration(configuration.name, configuration.project)
 
     return setupConfigurationFromContextImpl(contextConfiguration, psiElement) &&
-            contextConfiguration.mixESpecArgumentList == configuration.mixESpecArgumentList &&
+            sameArguments(configuration.mixESpecArgumentList, contextConfiguration) &&
             ContextPath.sameFolder(configuration.workingDirectory, contextConfiguration.workingDirectory)
+}
+
+/** Whether [saved] is [made]'s arguments, each spec path in some spelling. */
+private fun sameArguments(saved: List<String>, made: Configuration): Boolean {
+    val arguments = made.mixESpecArgumentList
+
+    return saved.size == arguments.size &&
+        saved.zip(arguments).all { (savedPath, madePath) -> ContextPath.sameTestPath(savedPath, madePath, made.workingDirectory) }
 }
 
 private fun lineNumber(psiElement: PsiElement): Int {

@@ -4,6 +4,7 @@ import com.intellij.execution.actions.RunConfigurationProducer
 import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
 import org.elixir_lang.espec.configuration.MixESpecRunConfigurationProducer
 import org.elixir_lang.exunit.configuration.MixExUnitRunConfigurationProducer
 import java.io.File
@@ -57,8 +58,7 @@ class TestProducerTest : RunConfigurationTestCase() {
         producerClass: Class<out RunConfigurationProducer<*>>,
         path: String
     ) {
-        myFixture.addFileToProject("mix.exs", "")
-        val file = myFixture.addFileToProject(path, "defmodule A do\nend\n")
+        val file = projectFile(path)
         val saved = save(producerClass, file)
         val configuration = saved.configuration as Configuration
         val folder = configuration.workingDirectory!!
@@ -66,6 +66,66 @@ class TestProducerTest : RunConfigurationTestCase() {
         configuration.workingDirectory = "$folder/../${File(folder).name}"
 
         assertSame(saved, found(producerClass, file))
+    }
+
+    fun testASavedExUnitConfigurationWhoseTestPathIsWrittenAnotherWayIsFoundAgain() {
+        assertFoundWithThePathWrittenAnotherWay(MixExUnitRunConfigurationProducer::class.java, "test/a_test.exs") {
+            (this as ExUnitConfiguration).mixTestArgumentList = mutableListOf(it)
+        }
+    }
+
+    fun testASavedESpecConfigurationWhoseSpecPathIsWrittenAnotherWayIsFoundAgain() {
+        assertFoundWithThePathWrittenAnotherWay(MixESpecRunConfigurationProducer::class.java, "spec/a_spec.exs") {
+            (this as ESpecConfiguration).mixESpecArgumentList = mutableListOf(it)
+        }
+    }
+
+    /** A saved configuration of [path] is found again whichever way [write] puts the path into it. */
+    private fun assertFoundWithThePathWrittenAnotherWay(
+        producerClass: Class<out RunConfigurationProducer<*>>,
+        path: String,
+        write: RunConfiguration.(String) -> Unit
+    ) {
+        val file = projectFile(path)
+        val saved = save(producerClass, file)
+
+        for (spelling in spellings(file.virtualFile.path.removeSuffix("/$path"), path)) {
+            saved.configuration.write(spelling)
+
+            assertSame(spelling, saved, found(producerClass, file))
+        }
+    }
+
+    /** The line stays part of what a saved configuration runs, however its path is written. */
+    fun testASavedExUnitConfigurationIsFoundAgainByItsLineNotAnother() {
+        val file = projectFile("test/a_test.exs")
+        val line = file.findElementAt(StringUtil.lineColToOffset(file.text, 2, 4))!!
+        val saved = save(MixExUnitRunConfigurationProducer::class.java, line)
+        val configuration = saved.configuration as ExUnitConfiguration
+
+        configuration.mixTestArgumentList = mutableListOf("./test/a_test.exs:3")
+        assertSame(saved, found(MixExUnitRunConfigurationProducer::class.java, line))
+
+        configuration.mixTestArgumentList = mutableListOf("./test/a_test.exs:4")
+        assertNull(found(MixExUnitRunConfigurationProducer::class.java, line))
+    }
+
+    /** A module the saved configuration runs by name is not a path, so its case counts on every file system. */
+    fun testASavedExUnitConfigurationThatRunsAnotherModuleIsNotFound() {
+        val file = projectFile("test/a_test.exs")
+        val saved = save(MixExUnitRunConfigurationProducer::class.java, file)
+        val configuration = saved.configuration as ExUnitConfiguration
+
+        configuration.mixTestArgumentList = mutableListOf("test/a_test.exs", "--only", "module:a")
+
+        assertNull(found(MixExUnitRunConfigurationProducer::class.java, file))
+    }
+
+    /** The test file in a Mix project, so its configuration works in the project folder. */
+    private fun projectFile(path: String): PsiFile {
+        myFixture.addFileToProject("mix.exs", "")
+
+        return myFixture.addFileToProject(path, "defmodule A do\n  def a do\n    :ok\n  end\nend\n")
     }
 
     private fun assertRunsInTheModuleHolding(producerClass: Class<out RunConfigurationProducer<*>>, path: String) =
@@ -97,8 +157,7 @@ class TestProducerTest : RunConfigurationTestCase() {
         path: String,
         line: Int?,
     ): RunConfiguration {
-        myFixture.addFileToProject("mix.exs", "")
-        val file = myFixture.addFileToProject(path, "defmodule A do\n  def a do\n    :ok\n  end\nend\n")
+        val file = projectFile(path)
         val element: PsiElement =
             if (line == null) file else file.findElementAt(StringUtil.lineColToOffset(file.text, line - 1, 4))!!
 

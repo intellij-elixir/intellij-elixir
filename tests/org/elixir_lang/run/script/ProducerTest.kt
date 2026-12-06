@@ -181,10 +181,6 @@ class ProducerTest : RunConfigurationTestCase() {
     /** `run FILE` as the Program parameters field holds it, where a `\\` is how a path writes its `\`. */
     private fun runParameters(spelling: String) = "run " + spelling.replace("\\", "\\\\")
 
-    /** The same script written by hand, by the Windows chooser, with `./` or `..`, or in full. */
-    private fun spellings(folder: String, path: String) =
-        listOf(path.replace('/', '\\'), "./$path", "lib/../$path", "$folder/$path")
-
     /** `elixir` runs the first argument no option takes, so a path later in the list is not the script that runs. */
     fun testAnElixirConfigurationThatRunsAnotherScriptIsNotFound() {
         mixExs()

@@ -76,8 +76,17 @@ private fun isConfigurationFromContextImpl(configuration: Configuration, psiElem
     val contextConfiguration = Configuration(configuration.name, configuration.project)
 
     return setupConfigurationFromContextImpl(contextConfiguration, psiElement) &&
-            contextConfiguration.mixTestArgumentList == configuration.mixTestArgumentList &&
+            sameArguments(configuration.mixTestArgumentList, contextConfiguration) &&
             ContextPath.sameFolder(configuration.workingDirectory, contextConfiguration.workingDirectory)
+}
+
+/** Whether [saved] is [made]'s arguments: its test path in some spelling, then the `--only module:` pairs as written. */
+private fun sameArguments(saved: List<String>, made: Configuration): Boolean {
+    val arguments = made.mixTestArgumentList
+
+    return saved.size == arguments.size &&
+        saved.drop(1) == arguments.drop(1) &&
+        ContextPath.sameTestPath(saved.first(), arguments.first(), made.workingDirectory)
 }
 
 fun lineNumber(psiElement: PsiElement): Int {

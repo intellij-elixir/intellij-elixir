@@ -3,7 +3,6 @@ package org.elixir_lang.run.script
 import com.intellij.execution.actions.ConfigurationContext
 import com.intellij.execution.actions.LazyRunConfigurationProducer
 import com.intellij.openapi.util.Ref
-import com.intellij.openapi.util.io.FileUtil
 import com.intellij.psi.PsiElement
 import org.elixir_lang.run.Configuration
 import org.elixir_lang.run.ContextPath
@@ -47,12 +46,7 @@ internal abstract class ScriptProducer<C : Configuration>(private val kinds: Set
         val entry = entry(context.psiLocation) ?: return false
         if (!ContextPath.sameFolder(runConfig.workingDirectory, entry.workingDirectory)) return false
 
-        val workingDirectory = runConfig.workingDirectory
-        val script = ContextPath.resolve(entry.path, workingDirectory)
-
-        return scriptOperands(runConfig, entry).any {
-            FileUtil.pathsEqual(ContextPath.resolve(it, workingDirectory), script)
-        }
+        return scriptOperands(runConfig, entry).any { ContextPath.samePath(it, entry.path, runConfig.workingDirectory) }
     }
 
     private fun entry(element: PsiElement?): Entry? =

@@ -28,6 +28,13 @@ class ContextPathTest : PlatformTestCase() {
         assertEquals("/work/a/x.exs", ContextPath.resolve(".\\b\\..\\a/x.exs", "/work"))
     }
 
+    /** The folder a Windows user wrote is the folder a producer gives, on any system. */
+    fun testAFolderWrittenWithBackslashesAndADotDotIsTheSameFolder() {
+        assertTrue(ContextPath.sameFolder("\\p\\x\\..\\app", "/p/app"))
+        assertTrue(ContextPath.sameFolder(null, null))
+        assertFalse(ContextPath.sameFolder(null, "/p/app"))
+    }
+
     fun testAnUmbrellaChildsNameStartsWithItsFolder() {
         val file = myFixture.addFileToProject("apps/a/test/a_test.exs", "").virtualFile
         val app = file.parent.parent
