@@ -87,6 +87,7 @@ import org.elixir_lang.psi.impl.indexName
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.impl.nameQualifier
 import org.elixir_lang.psi.impl.call.moduleRoot
+import org.elixir_lang.psi.impl.call.rootward
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
@@ -506,7 +507,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                     null -> true
                 }
             }
-            else -> qualifier.moduleRoot()?.let { QuoteMacro.encloses(it) } == true
+            else -> head.moduleRoot()?.let { QuoteMacro.encloses(it) } == true
         }
     }
 
@@ -534,9 +535,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The leftmost segment of [qualifier]: `Foo` of `Foo.Bar`, `Foo.{Bar}` and its `Bar`, and `__MODULE__` of `__MODULE__.Sub`. */
     private fun head(qualifier: PsiElement): PsiElement =
-        generateSequence(qualifier.stripAccessExpressionAndParentheses()) {
-            (it as? QualifiableAlias)?.nameQualifier()?.stripAccessExpressionAndParentheses()
-        }.last()
+        qualifier.rootward().first { (it as? QualifiableAlias)?.nameQualifier() == null }
 
     /** [reached], what the module [isOwn] takes defines first, as a local call of an arity it defines calls its own. */
     private fun ownFirst(reached: List<Reached>, isOwn: (String) -> Boolean): List<Reached> =
