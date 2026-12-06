@@ -14,6 +14,8 @@ import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.builders.EmptyModuleFixtureBuilder
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
+import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
+import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
 import com.intellij.util.SystemProperties
 import com.intellij.util.ThrowableRunnable
 import org.elixir_lang.code_insight.GtduNavigation
@@ -27,6 +29,9 @@ import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.render
 import org.elixir_lang.junit.logs.UnexpectedLogs
+import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import kotlin.time.Duration.Companion.seconds
@@ -89,6 +94,19 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         return file
+    }
+
+    /**
+     * A template at [path] holding [text], under a `mix.exs` as a project's are: the run of the module that embeds it
+     * reads it from the directory the project compiles in. A file opened at a caret is then left as it is on disk, where
+     * that run read it: the fixture would otherwise write it back, and the write moves what the run read.
+     */
+    protected fun addTemplate(path: String, text: String) {
+        (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
+        if (myFixture.tempDirFixture.getFile(MIX_EXS) == null) myFixture.addFileToProject(MIX_EXS, mixExs("templates"))
+        caller(text, path)
+        // The `mix.exs` starts a sync of the project's dependencies, whose write would cancel a resolve under way.
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
     }
 
     /** The Phoenix project [PhoenixRouterFixture.demo]'s dependencies as the module's; `null` on a leg other than its lock's. */
