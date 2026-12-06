@@ -4,9 +4,11 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.codeInsight.lookup.Lookup
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
@@ -89,15 +91,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
      */
     fun testACompletionBeforeTheRouterIsHeldOffersNothingAndTheNextOffersItsRoutes() {
         demo() ?: return
-        val row = ROWS[1]
 
-        val cold = warm(row)
-        val warm = row(row)
-
-        assertEquals(
-            "under a segment: none\nunder a segment: offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register",
-            "$cold\n$warm",
-        )
+        assertEquals("under a segment: none\nunder a segment: $SHAPES_ROUTES", coldThenWarm(ROWS[1]))
     }
 
     /** A router's routes, once warmed, are still offered after its PSI, which no editor shows, is collected. */
@@ -105,10 +100,9 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         val compiled = demo() ?: return
         val row = ROWS[1]
         warm(row)
-        val router = File(compiled.project, "routers/route_shapes_router.ex")
 
-        assertTrue("the router's PSI is let go", psiLetGo(project, LocalFileSystem.getInstance().findFileByIoFile(router)!!))
-        assertEquals("under a segment: offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register", row(row))
+        assertTrue("the router's PSI is let go", psiLetGo(project, routerFile(compiled)))
+        assertEquals("under a segment: $SHAPES_ROUTES", row(row))
     }
 
     /** With the expander off nothing is offered, as the route list is the expander's. */
@@ -171,10 +165,21 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
             }
         } finally {
             LookupManager.hideActiveLookup(project)
-            WriteCommandAction.runWriteCommandAction(project) { document.setText(original) }
-            PsiDocumentManager.getInstance(project).commitAllDocuments()
-            FileDocumentManager.getInstance().saveDocument(document)
+            replace(document, original)
         }
+    }
+
+    /** What [row] offers before what it asks is held, as [warm] gives it, and then once warmed. */
+    private fun coldThenWarm(row: Row): String = "${warm(row)}\n${row(row)}"
+
+    private fun routerFile(compiled: PhoenixRouterFixture.Compiled): VirtualFile =
+        LocalFileSystem.getInstance().findFileByIoFile(File(compiled.project, "routers/route_shapes_router.ex"))!!
+
+    /** [document]'s text replaced by [text], committed and saved. */
+    private fun replace(document: Document, text: String) {
+        WriteCommandAction.runWriteCommandAction(project) { document.setText(text) }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        FileDocumentManager.getInstance().saveDocument(document)
     }
 
     /** The caret's line, with `<caret>` where the caret is. */
@@ -197,8 +202,9 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     private companion object {
         const val HEEX = "lib/caller.html.heex"
         const val HEEX_CALLER = "<.link href={~p\"/users/h\"}>x</.link>\n"
+        const val SHAPES_ROUTES = "offers /users/:id /users/:id/edit /users/:id/posts/:post_id /users/register"
 
-        val SHAPES_CALLER = """
+        const val SHAPES_CALLER = """
             defmodule Caret do
               use Phoenix.VerifiedRoutes, router: DemoWeb.RouteShapesRouter
               import Phoenix.Component
