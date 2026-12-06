@@ -533,6 +533,8 @@
         <!-- test -->
         <runLineMarkerContributor language="Elixir"
                                   implementationClass="org.elixir_lang.exunit.ExUnitLineMarkerProvider"/>
+        <runLineMarkerContributor language="Elixir"
+                                  implementationClass="org.elixir_lang.run.script.ScriptLineMarkerContributor"/>
 
         <lang.parserDefinition language="Elixir" implementationClass="org.elixir_lang.ElixirParserDefinition"/>
         <!-- EEx Data leaves are OuterLanguageElements; see EexDataAstFactory. -->
