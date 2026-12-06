@@ -14,6 +14,7 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.impl.libraries.LibraryEx
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.ModificationTracker
+import com.intellij.openapi.util.SimpleModificationTracker
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VfsUtilCore
@@ -29,6 +30,7 @@ import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
+import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.util.containers.CollectionFactory
 import com.intellij.util.system.OS
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
@@ -60,6 +62,7 @@ import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.reference.Resolver
 import org.elixir_lang.reference.resolver.Module
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.jetbrains.annotations.TestOnly
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -79,6 +82,22 @@ internal class ProjectModules(private val project: Project) {
     private val beams = ByFile<Read>()
 
     private val readers = ByFile<MutableSet<VirtualFile>>()
+
+    private val stored = SimpleModificationTracker()
+
+    /**
+     * Moves whenever an answer read from the held expansions may have changed: with each expansion stored, and with
+     * everything a held expansion's stamps and inputs read (the PSI, files on disk, the roots, module names and paths, and
+     * the SDKs' versions). An answer kept until this moves is never kept past [current] letting go of what it read.
+     */
+    val heldAnswers = ModificationTracker {
+        stored.modificationCount +
+            PsiModificationTracker.getInstance(project).modificationCount +
+            VirtualFileManager.getInstance().modificationCount +
+            ProjectRootManager.getInstance(project).modificationCount +
+            names.modificationCount +
+            SdkVersionsStore.getInstance().modificationCount
+    }
 
     /**
      * The expansions [warm] and [indexed] reached, kept apart from their files' PSI, which is let go once no editor shows
@@ -344,6 +363,7 @@ internal class ProjectModules(private val project: Project) {
         files[file] = loaded
         for (read in before - loaded.readBy.keys) readers[read]?.remove(file)
         for (read in loaded.readBy.keys) readers.getOrPut(read) { ConcurrentHashMap.newKeySet() } += file
+        stored.incModificationCount()
     }
 
     /** The module a template belongs to, as [ownerHeld] answers it. */
@@ -351,9 +371,15 @@ internal class ProjectModules(private val project: Project) {
         /** No current run read the template, or the modules that did name different routers. */
         data object None : TemplateOwner
 
-        /** @property router what the module, as its file's expansion under [inputs] compiled it, names in `@router` */
-        class Module(val inputs: Inputs, val router: String?) : TemplateOwner
+        /**
+         * @property router what the module, as its file's expansion under [inputs] compiled it, names in `@router`
+         * @property compiledIn the module, where every run that read the template compiled it in the same one
+         */
+        class Module(val inputs: Inputs, val router: String?, val compiledIn: CompiledIn?) : TemplateOwner
     }
+
+    /** Module [atom], as [file]'s run compiled it. */
+    data class CompiledIn(val file: VirtualFile, val atom: String)
 
     /**
      * The module [template] belongs to, as Elixir expands its code in it: the innermost module whose body was running
@@ -375,22 +401,24 @@ internal class ProjectModules(private val project: Project) {
         val read = fileOf(template) ?: return TemplateOwner.None
         val owners = ArrayList<TemplateOwner.Module>()
 
-        for ((reader, inputs) in readersOf(read, inputsOf)) {
+        for ((file, reader, inputs) in readersOf(read, inputsOf)) {
             val held = hold(reader, inputs) ?: return null
             // A run that no longer reads the template, as after an edit, names no owner of it.
             val modules = held.loaded.readBy[read] ?: continue
-            modules.mapTo(owners) { TemplateOwner.Module(inputs, held.results[it]?.let(::routerOf)) }
+            modules.mapTo(owners) { TemplateOwner.Module(inputs, held.results[it]?.let(::routerOf), CompiledIn(file, it)) }
         }
+        val first = owners.firstOrNull() ?: return TemplateOwner.None
+        if (owners.any { it.router != first.router }) return TemplateOwner.None
 
-        return owners.firstOrNull()?.takeIf { first -> owners.all { it.router == first.router } } ?: TemplateOwner.None
+        return TemplateOwner.Module(first.inputs, first.router, owners.map { it.compiledIn }.distinct().singleOrNull())
     }
 
-    /** The files whose stored runs read [read], each with the inputs [inputsOf] gives it, where it gives any. */
-    private fun readersOf(read: VirtualFile, inputsOf: (ElixirFile) -> Inputs?): Sequence<Pair<ElixirFile, Inputs>> =
+    /** The files whose stored runs read [read], each with its PSI and the inputs [inputsOf] gives it, where it gives any. */
+    private fun readersOf(read: VirtualFile, inputsOf: (ElixirFile) -> Inputs?): Sequence<Triple<VirtualFile, ElixirFile, Inputs>> =
         readers[read].orEmpty().asSequence().mapNotNull { virtualFile ->
             val file = psi(virtualFile) as? ElixirFile
 
-            file?.let(inputsOf)?.let { file to it }
+            file?.let(inputsOf)?.let { Triple(virtualFile, file, it) }
         }
 
     /** [file]'s held expansion, or the one [warmed] keeps for it, where what it read is unchanged. */
@@ -1732,7 +1760,10 @@ internal class ProjectModules(private val project: Project) {
         }
     }
 
-    /** What an answer read, each with the count it had when read, so a later read can tell whether any moved. */
+    /**
+     * What an answer read, each with the count it had when read, so a later read can tell whether any moved. Each kind it
+     * reads moves [heldAnswers]: a kind added here is added there.
+     */
     private inner class Stamps {
         private val read = LinkedHashMap<Any, Stamp>()
 

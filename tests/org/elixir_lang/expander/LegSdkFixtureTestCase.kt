@@ -113,13 +113,17 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
     protected fun destinations(marked: String, render: (PsiElement) -> String = this::place): String {
         myFixture.caret(CALLER, marked)
 
-        return when (val navigation = myFixture.gtduNavigationAtCaret()) {
+        return destinationsAtCaret(render)
+    }
+
+    /** Where Go to Declaration at the caret lands: each target as [render] writes it, sorted. */
+    protected fun destinationsAtCaret(render: (PsiElement) -> String): String =
+        when (val navigation = myFixture.gtduNavigationAtCaret()) {
             is GtduNavigation.GotoDeclaration ->
                 navigation.targets.map { target -> read { render(target.destination!!) } }.sorted().joinToString("\n")
             GtduNavigation.None -> "none"
             is GtduNavigation.ShowUsages -> "show usages"
         }
-    }
 
     /**
      * [block]'s value with each warm-up it starts left to the background, as in the IDE; that warm-up, if any, has run,
