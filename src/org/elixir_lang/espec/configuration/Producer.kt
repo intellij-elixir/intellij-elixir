@@ -10,8 +10,8 @@ import com.intellij.openapi.util.Ref
 import com.intellij.psi.*
 import org.elixir_lang.espec.Configuration
 import org.elixir_lang.espec.Gatherer
-import org.elixir_lang.file.containsFileWithSuffix
-import org.elixir_lang.mix.Project
+import org.elixir_lang.espec.Spec
+import org.elixir_lang.mix.MixExs
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.run.ContextPath
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
@@ -26,8 +26,15 @@ internal class MixESpecRunConfigurationProducer :
         runConfig: Configuration,
         context: ConfigurationContext,
         ref: Ref<PsiElement>
-    ): Boolean =
-        ref.get()?.let { it.isValid && setupConfigurationFromContextImpl(runConfig, it) } == true
+    ): Boolean {
+        val element = ref.get()?.takeIf { it.isValid } ?: return false
+
+        if (!setupConfigurationFromContextImpl(runConfig, element)) return false
+
+        ContextPath.nameModule(runConfig, element)
+
+        return true
+    }
 
     override fun isConfigurationFromContext(
         runConfig: Configuration,
@@ -38,7 +45,6 @@ internal class MixESpecRunConfigurationProducer :
         } == true
 }
 
-private const val SUFFIX = "_spec.exs"
 private const val UNKNOWN_LINE = -1
 
 private fun configurationName(
@@ -63,8 +69,16 @@ private fun isConfigurationFromContextImpl(configuration: Configuration, psiElem
     val contextConfiguration = Configuration(configuration.name, configuration.project)
 
     return setupConfigurationFromContextImpl(contextConfiguration, psiElement) &&
-            contextConfiguration.mixESpecArgumentList == configuration.mixESpecArgumentList &&
-            contextConfiguration.workingDirectory == configuration.workingDirectory
+            sameArguments(configuration.mixESpecArgumentList, contextConfiguration) &&
+            ContextPath.sameFolder(configuration.workingDirectory, contextConfiguration.workingDirectory)
+}
+
+/** Whether [saved] is [made]'s arguments, each spec path in some spelling. */
+private fun sameArguments(saved: List<String>, made: Configuration): Boolean {
+    val arguments = made.mixESpecArgumentList
+
+    return saved.size == arguments.size &&
+        saved.zip(arguments).all { (savedPath, madePath) -> ContextPath.sameTestPath(savedPath, madePath, made.workingDirectory) }
 }
 
 private fun lineNumber(psiElement: PsiElement): Int {
@@ -109,10 +123,10 @@ private fun setupConfigurationFromContextImpl(
 
             if ((sdkTypeId == null || sdkTypeId == Type.instance) &&
                 ProjectRootsUtil.isInTestSource(psiElement.virtualFile, psiElement.project) &&
-                containsFileWithSuffix(psiElement, SUFFIX)
+                Spec.containsSpecFile(psiElement)
             ) {
                 val basePath = psiElement.project.basePath
-                val workingDirectory = workingDirectory(psiElement, basePath)
+                val workingDirectory = MixExs.folder(psiElement, basePath)
 
                 configuration.workingDirectory = workingDirectory
                 configuration.name = configurationName(psiElement, workingDirectory, basePath)
@@ -124,9 +138,9 @@ private fun setupConfigurationFromContextImpl(
             }
         }
         is ElixirFile -> {
-            if (psiElement.virtualFile?.path?.endsWith(SUFFIX) == true) {
+            if (Spec.isSpecFile(psiElement)) {
                 val basePath = psiElement.project.basePath
-                val workingDirectory = workingDirectory(psiElement, basePath)
+                val workingDirectory = MixExs.folder(psiElement, basePath)
                 val lineNumber = lineNumber(psiElement)
 
                 configuration.workingDirectory = workingDirectory
@@ -142,9 +156,9 @@ private fun setupConfigurationFromContextImpl(
         else -> {
             val containingFile = psiElement.containingFile
 
-            if (containingFile is ElixirFile && containingFile.virtualFile?.path?.endsWith(SUFFIX) == true) {
+            if (containingFile != null && Spec.isSpecFile(containingFile)) {
                 val basePath = psiElement.project.basePath
-                val workingDirectory = workingDirectory(psiElement, basePath)
+                val workingDirectory = MixExs.folder(psiElement, basePath)
                 val lineNumber = lineNumber(psiElement)
 
                 configuration.workingDirectory = workingDirectory
@@ -158,20 +172,3 @@ private fun setupConfigurationFromContextImpl(
             }
         }
     }
-
-private fun workingDirectory(directory: PsiDirectory, basePath: String?): String? =
-    if (directory.findFile(Project.MIX_EXS) != null) {
-        directory.virtualFile.path
-    } else {
-        directory.parent?.let { workingDirectory(it, basePath) } ?: basePath
-    }
-
-private fun workingDirectory(element: PsiElement, basePath: String?): String? =
-    when (element) {
-        is PsiDirectory -> workingDirectory(element, basePath)
-        is PsiFile -> workingDirectory(element, basePath)
-        else -> workingDirectory(element.containingFile, basePath)
-    }
-
-private fun workingDirectory(file: PsiFile, basePath: String?): String? =
-    workingDirectory(file.containingDirectory, basePath)

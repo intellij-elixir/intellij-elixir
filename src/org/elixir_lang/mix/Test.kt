@@ -90,18 +90,8 @@ object Test {
      * The nearest ancestor `mix.exs` of [context], or `null` if none. In umbrella projects this resolves to the
      * child app's `mix.exs`, which is correct: Mix does not inherit `:test_load_filters` from the umbrella root.
      */
-    private fun governingMixExs(context: PsiFileSystemItem): PsiFile? {
-        val psiManager = PsiManager.getInstance(context.project)
-        val virtualFile = context.virtualFile
-        var directory = if (virtualFile?.isDirectory == true) virtualFile else virtualFile?.parent
-
-        while (directory != null) {
-            directory.findChild(Project.MIX_EXS)?.let { return psiManager.findFile(it) }
-            directory = directory.parent
-        }
-
-        return null
-    }
+    private fun governingMixExs(context: PsiFileSystemItem): PsiFile? =
+        context.virtualFile?.let(MixExs::nearest)?.let { PsiManager.getInstance(context.project).findFile(it) }
 
     /**
      * The suffixes extracted from [mixExs]'s `:test_load_filters`, or `null` to fall back to the default when the

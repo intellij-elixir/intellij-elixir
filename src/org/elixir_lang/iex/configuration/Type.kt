@@ -10,7 +10,7 @@ class Type : com.intellij.execution.configurations.ConfigurationType {
     override fun getConfigurationTypeDescription(): String = "Starts an Interactive Elixir (IEx) Console"
     override fun getIcon(): Icon = Icons.TYPE
     override fun getId(): String = "org.elixir_lang.iex.configuration.ConfigurationType"
-    override fun getDisplayName(): String = "IEx"
+    override fun getDisplayName(): String = "Elixir IEx"
 
     companion object {
         internal fun getInstance(): Type = CONFIGURATION_TYPE_EP.findExtensionOrFail(Type::class.java)

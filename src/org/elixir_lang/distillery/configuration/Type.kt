@@ -10,7 +10,7 @@ class Type : com.intellij.execution.configurations.ConfigurationType {
     override fun getConfigurationTypeDescription(): String = "Run Release CLI produced by Distillery"
     override fun getIcon(): Icon = Icons.TYPE
     override fun getId(): String = "org.elixir_lang.distillery.configuration.Type"
-    override fun getDisplayName(): String = "Distillery Release CLI"
+    override fun getDisplayName(): String = "Elixir Distillery Release CLI"
 
     companion object {
         internal fun getInstance(): Type = CONFIGURATION_TYPE_EP.findExtensionOrFail(Type::class.java)
