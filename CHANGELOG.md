@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5000](https://github.com/intellij-elixir/intellij-elixir/pull/5000) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, a call the expander can't fully evaluate is taken to succeed inside a `try` as it is outside one, and `String.to_integer/1` and the other calls that always give an integer are known to give one.** Refs [#4940](https://github.com/intellij-elixir/intellij-elixir/issues/4940).
+
 - [#4996](https://github.com/intellij-elixir/intellij-elixir/pull/4996) [@sh41](https://github.com/sh41)
   - **A `.exs` script runs from its context menu, Ctrl+Shift+F10 or the run icon on its first line, as `mix run`, `elixir` or `iex -S mix run` (a `.iex.exs` as `iex --dot-iex FILE -S mix`), and the plugin's run configuration types now sit together in Add New Configuration, as Elixir, Elixir Distillery Release CLI, Elixir IEx, Elixir IEx Mix, Elixir Mix, Elixir Mix ESpec and Elixir Mix ExUnit.** Refs [#4893](https://github.com/intellij-elixir/intellij-elixir/issues/4893).
 

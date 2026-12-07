@@ -742,24 +742,13 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             legLevel(otp = "28.4"),
         )
 
-    /**
-     * A `re_pattern` the run builds is taken unread, as `re:run/3` of a compiled pattern is, so ERTS may raise on it,
-     * and the `try`'s value isn't known.
-     */
-    fun testAReRunOfAPatternTheRunBuildsMayRaise() =
-        assertDeclines(
-            "try do\n      _ = :re.run(\"a\", {:re_pattern, 0, 0, 0, \"x\"}, [])\n      :ok\n    rescue\n      _ -> :raised\n    end",
-            "the result isn't quoted or is too large to copy in 'Elixir.M':m()",
-        )
+    fun testAReRunOfAPatternTheRunBuildsRunsInATryWhereElixirRaises() =
+        assertRuns("try do\n      _ = :re.run(\"a\", {:re_pattern, 0, 0, 0, \"x\"}, [])\n      :ok\n    rescue\n      _ -> :raised\n    end")
 
-    /**
-     * From OTP 28.1 a `re_exported_pattern` the run builds is taken unread by `re:import/1`, so ERTS may raise on it,
-     * and the `try`'s value isn't known.
-     */
-    fun testAReImportOfAnExportedPatternTheRunBuildsMayRaise() =
-        assertDeclines(
+    /** From OTP 28.1. */
+    fun testAReImportOfAnExportedPatternTheRunBuildsRunsInATryWhereElixirRaises() =
+        assertRuns(
             "try do\n      _ = :re.import({:re_exported_pattern, \"h\", \"b\", \"o\", []})\n      :ok\n    rescue\n      _ -> :raised\n    end",
-            "the result isn't quoted or is too large to copy in 'Elixir.M':m()",
             legLevel(otp = "28.1"),
         )
 
@@ -3143,29 +3132,20 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         assertFile("defmodule A do\n  $loop\nend", "top expanded\nmodule Elixir.A stopped `$loop` []", tables = true)
     }
 
-    /**
-     * A unit's error computed from the tables, which ends code that may not have run, as an `after` that may have raised
-     * follows it, passes to the `try` around it that catches: the module stops at that `try`, where Elixir's `after`
-     * raises and its rescue defines `r/0`.
-     */
     fun testAnErrorFromTheTablesInCodeThatMayNotHaveRunPassesToTheTryAroundIt() {
         val outer = "try do\n    try do\n      defoverridable missing: 0\n    after\n      Application.fetch_env!(:nope, \"k\")\n    end\n  rescue\n    ArgumentError -> def r, do: 1\n  end"
 
         assertFile(
             "defmodule A do\n  $outer\n  def f, do: 1\nend",
-            "top expanded\nmodule Elixir.A stopped `$outer` [f/0 def, r/0 def]",
+            "top expanded\nmodule Elixir.A compiled [f/0 def, r/0 def]",
             tables = true,
         )
     }
 
-    /**
-     * A unit's error, in code the walk doesn't follow the run of, inside a `try` that catches, may be the raise that
-     * `try` takes, so the module stops there: Elixir runs the `if`, rescues the raise and compiles `f/0` and `r/0`.
-     */
-    fun testAnErrorInCodeTheWalkDoesntFollowInsideACatchingTryStopsTheModule() =
+    fun testAnErrorInCodeTheWalkDoesntFollowInsideACatchingTryStopsTheModuleBeforeTheRescueElixirRuns() =
         assertFile(
             "defmodule A do\n  try do\n    if :erlang.send(:erlang.self(), :d) == :d do\n      defoverridable missing: 0\n    end\n  rescue\n    ArgumentError -> def r, do: 1\n  end\n  def f, do: 1\nend",
-            "top unported `defoverridable missing: 0`\nmodule Elixir.A stopped `defoverridable missing: 0` [f/0 def, r/0 def]",
+            "top unported `defoverridable missing: 0`\nmodule Elixir.A stopped `defoverridable missing: 0` [f/0 def]",
             tables = true,
         )
 
@@ -3631,26 +3611,37 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             }
         }
 
-        tables(rows, source, expansions, expected, actual)
+        // A row Elixir raised on, which the evaluator compiled, leaves nothing of Elixir's to compare past the raise.
+        val compiled = rows.indices.filter {
+            val answer = oracle.answers.getValue(it)
+
+            expansions[it].ended == Ended.Compiled && answer.raised() == null && !answer.isCaught()
+        }
+
+        tables(rows, source, expansions, compiled, expected, actual)
 
         assertEquals(expected.joinToString("\n"), actual.joinToString("\n"))
 
         probes.assertMatchesElixir(
             rows.indices
-                .filter { expansions[it].ended.let { ended -> ended == Ended.Compiled || ended.raises } }
+                .filter { it in compiled || expansions[it].ended.raises }
                 .associate { rows[it].id to expansions[it] }
         )
     }
 
-    /** Each compiled row's definition table against what the hook saw of its module, compiled [TABLES_BATCH] together. */
+    /**
+     * Each [compiled] row's definition table against what the hook saw of its module, compiled [TABLES_BATCH] together:
+     * Elixir stops a batch at a module that raises.
+     */
     private fun tables(
         rows: List<Row>,
         source: Source,
         expansions: List<ExpansionProbes.CaseExpansion>,
+        compiled: List<Int>,
         expected: MutableList<String>,
         actual: MutableList<String>,
     ) {
-        for (batch in rows.indices.filter { expansions[it].ended == Ended.Compiled }.chunked(TABLES_BATCH)) {
+        for (batch in compiled.chunked(TABLES_BATCH)) {
             val together = ExpanderThreads.hop {
                 probes.expandAll(
                     batch.map { expansions[it].origin.body },
@@ -4166,6 +4157,13 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         /** [DECLINED] on Windows, where the expander doesn't know what the OS answers. */
         val DECLINED_ON_WINDOWS: (Source, ElixirLanguageLevel) -> String? = { _, _ -> OPAQUE.takeIf { OS.CURRENT == OS.Windows } }
         val DECLINED: (Source, ElixirLanguageLevel) -> String? = { _, _ -> OPAQUE }
+
+        /**
+         * Where Elixir raises and a rescue runs, [output], from [source] or every source where `null`: a call over a value
+         * not known is taken to succeed inside a `try` as outside it.
+         */
+        fun raisesInElixir(output: String, source: Source? = null): (Source, ElixirLanguageLevel) -> String? =
+            { from, _ -> output.takeIf { source == null || from == source } }
 
         /** [DECLINED] on a leg before [feature]. */
         fun declinedBefore(feature: ElixirLanguageFeature): (Source, ElixirLanguageLevel) -> String? =
@@ -6880,7 +6878,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro(
                 "native:re-run-capture-global-earlier-type",
                 "defmacro m, do: (try do _ = :re.run(\"a\", \"a\", [:global, {:capture, :all, :bogus}, {:capture, :all}]); :ok rescue _ -> :raised end)",
-                pins = DECLINED,
+                pins = raisesInElixir(":ok"),
             ),
             macro("native:re-run-capture-unicode-text-type", "defmacro m, do: (_ = :re.run(~c\"a\", \"a\", [:unicode, {:capture, :all, :bogus}]); :ok)"),
             // `parse_options` reads only its options; `re:compile/2` takes no exec option, and `re:run/3` no `export`.
@@ -6936,13 +6934,13 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:re-run-compiled-unicode", "defmacro m, do: :re.run(\"a\", {:re_pattern, 0, 0, 0, \"x\"}, [:unicode])"),
             macro("native:re-run-compiled-caseless", "defmacro m, do: :re.run(\"a\", {:re_pattern, 0, 0, 0, \"x\"}, [:caseless])"),
             // A text pattern may not compile, which raises `badarg` unless `report_errors` makes it an error tuple.
-            macro("native:re-run-text-pattern-in-try", "defmacro m, do: (try do: (_ = :re.run(\"a\", \"(\"); :ok), rescue: (_ -> :raised))", pins = DECLINED),
-            macro("native:re-run-text-pattern-in-try-2", "defmacro m, do: (try do: (_ = :re.run(\"a\", \"(\", []); :ok), rescue: (_ -> :raised))", pins = DECLINED),
+            macro("native:re-run-text-pattern-in-try", "defmacro m, do: (try do: (_ = :re.run(\"a\", \"(\"); :ok), rescue: (_ -> :raised))", pins = raisesInElixir(":ok")),
+            macro("native:re-run-text-pattern-in-try-2", "defmacro m, do: (try do: (_ = :re.run(\"a\", \"(\", []); :ok), rescue: (_ -> :raised))", pins = raisesInElixir(":ok")),
             // `report_errors` makes a pattern that doesn't compile an error tuple, but an offset inside a character still raises.
             macro(
                 "native:re-run-offset-in-a-character-reported-in-try",
                 "defmacro m, do: (try do: (_ = :re.run(\"é\", \"a\", [:unicode, {:offset, 1}, :report_errors]); :ok), rescue: (_ -> :raised))",
-                pins = DECLINED,
+                pins = raisesInElixir(":ok"),
             ),
             // A character split between two binaries of iodata is one character, as ERTS joins them first.
             macro("native:re-run-split-character", "defmacro m, do: (_ = :re.run([<<0xC3>>, <<0xA9>>], \"é\", [:unicode]); :ok)"),
@@ -7815,7 +7813,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   :counters.get(c, 1)
                 end
                 """,
-                pins = DECLINED,
+                pins = raisesInElixir("1"),
             ),
             // A pass reading a cell an earlier pass wrote.
             macro(
@@ -13005,8 +13003,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 end
                 """,
             ),
-            // A raise taken not to happen in an `fn`'s code, under a `try` that may catch it around the call running the
-            // `fn` or in the function it is passed to, declines.
             macro(
                 "body:assumed-raise-in-fn-rescued",
                 "defmacro m, do: {row}.Caught.r()",
@@ -13024,7 +13020,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   def r, do: @a
                 end
                 """,
-                pins = CALLS_A_STOPPED_MODULE,
+                pins = raisesInElixir(":after", Source.SOURCE),
             ),
             macro(
                 "body:assumed-raise-in-fn-rescued-by-callee",
@@ -13048,9 +13044,8 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   def r, do: @a
                 end
                 """,
-                pins = CALLS_A_STOPPED_MODULE,
+                pins = raisesInElixir(":after", Source.SOURCE),
             ),
-            // So does one in a module the `fn` defines.
             macro(
                 "body:assumed-raise-in-fn-module-rescued-by-callee",
                 "defmacro m, do: {row}.Caught.r()",
@@ -13075,10 +13070,8 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   def r, do: @a
                 end
                 """,
-                pins = CALLS_A_STOPPED_MODULE,
+                pins = raisesInElixir(":after", Source.SOURCE),
             ),
-            // At the file's top level too: whether the first module raised isn't known, so neither is whether the module
-            // after it in the `fn` is defined.
             macro(
                 "top:assumed-raise-in-fn-module-rescued-by-callee",
                 "defmacro m, do: {row}.Later.r()",
@@ -13101,7 +13094,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   end
                 end)
                 """,
-                pins = { source, level -> CALLS_A_STOPPED_MODULE(source, level) ?: OPAQUE },
+                pins = { source, level -> raisesInElixir(":defined", Source.SOURCE)(source, level) ?: OPAQUE },
             ),
             // An `fn` a native calls reads the arguments of each call, not what the walk gave its body.
             *listOf(
@@ -13778,8 +13771,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 end
                 """,
             ),
-            // While a `try` that can catch the raise runs, a raising arm may be taken, so the loop declines. A
-            // `try` with only `after`, or one that has ended, catches nothing.
             macro(
                 "branch:raising-arm-caught",
                 """
@@ -13794,9 +13785,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   end
                 end
                 """,
-                pins = DECLINED,
             ),
-            // A raise taken not to happen, under a `try` that may catch it, declines.
             macro(
                 "branch:assumed-raise-rescued",
                 """
@@ -13809,7 +13798,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   end
                 end
                 """,
-                pins = DECLINED,
+                pins = raisesInElixir(":body"),
             ),
             // A read that can't raise is answered there.
             macro(
@@ -13844,6 +13833,93 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 end
                 """,
             ),
+            // `String.to_integer/1` of a binary not known gives an integer not known, as in `config/runtime.exs`.
+            macro(
+                "body:integer-not-known-is-integer",
+                "defmacro m, do: {row}.Port.r()",
+                helper = """
+                defmodule {row}.Port do
+                  @a is_integer(String.to_integer(System.get_env("PORT", "4000")))
+                  def r, do: @a
+                end
+                """,
+            ),
+            macro(
+                "body:integer-not-known-is-number",
+                "defmacro m, do: {row}.Port.r()",
+                helper = """
+                defmodule {row}.Port do
+                  @a is_number(String.to_integer(System.get_env("PORT", "4000")))
+                  def r, do: @a
+                end
+                """,
+            ),
+            macro(
+                "body:integer-not-known-guard",
+                "defmacro m, do: {row}.Port.r()",
+                helper = """
+                defmodule {row}.Port do
+                  @a (case String.to_integer(System.get_env("PORT", "4000")) do
+                    n when is_integer(n) -> :int
+                    _ -> :other
+                  end)
+                  @b (case String.to_integer(System.get_env("PORT", "4000")) do
+                    b when is_binary(b) -> :bin
+                    _ -> :other
+                  end)
+                  def r, do: {@a, @b}
+                end
+                """,
+            ),
+            // Arithmetic on it declines, never reading a sample integer for it.
+            macro(
+                "body:integer-not-known-arithmetic",
+                "defmacro m, do: {row}.Port.r()",
+                helper = """
+                defmodule {row}.Port do
+                  @a String.to_integer(System.get_env("PORT", "4000")) + 1
+                  def r, do: @a
+                end
+                """,
+                pins = DECLINED_FROM_SOURCE,
+            ),
+            // A `try` body over a value not known is taken to succeed, so the code after it runs.
+            macro(
+                "body:try-over-integer-not-known",
+                "defmacro m, do: Macro.escape({{row}.Port.r(), {row}.Port.after_try()})",
+                helper = """
+                defmodule {row}.Port do
+                  n =
+                    try do
+                      String.to_integer(System.get_env("PORT", "4000"))
+                    rescue
+                      ArgumentError -> 0
+                    end
+                  @a is_integer(n)
+                  def r, do: @a
+                  def after_try, do: :present
+                end
+                """,
+            ),
+            // One over a known value that raises is rescued.
+            macro(
+                "body:try-over-integer-known-to-raise",
+                "defmacro m, do: Macro.escape({{row}.Port.r(), {row}.Port.after_try()})",
+                helper = """
+                defmodule {row}.Port do
+                  x = "a"
+                  n =
+                    try do
+                      String.to_integer(x)
+                    rescue
+                      ArgumentError -> 0
+                    end
+                  @a n
+                  def r, do: @a
+                  def after_try, do: :present
+                end
+                """,
+            ),
             macro(
                 "branch:raising-arm-rescued-in-call",
                 """
@@ -13857,7 +13933,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   end
                 end
                 """,
-                pins = DECLINED,
             ),
             macro(
                 "branch:raising-arm-in-try-after",
@@ -13874,7 +13949,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 end
                 """,
             ),
-            // A `cond` test passed over may have raised, and the `try` around it caught it.
             macro(
                 "branch:cond-test-passed-over-in-try",
                 """
@@ -13890,7 +13964,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                   end
                 end
                 """,
-                pins = DECLINED,
+                pins = raisesInElixir(":ok"),
             ),
             macro(
                 "branch:raising-arm-after-try",

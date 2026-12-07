@@ -25,6 +25,9 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
     }
 
     private companion object {
+        /** A row where Elixir raises in the `try`, which the plugin takes to succeed, so its [answer] differs from [elixir]'s. */
+        fun raisesInElixir(name: String, answer: String, elixir: String) = Row(name, answer, elixir = elixir)
+
         val ROWS = listOf(
             Row("b1.raise", "k=0 k1=1"),
             Row("b1.value", "k=Configured k1=1"),
@@ -38,16 +41,14 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
             Row("b5.value", "k=Configured k1=1"),
             Row("b6.raise", "k=0 k1=1"),
             Row("b6.value", "k=Configured k1=1"),
-            Row("b7.raise", "k=Configured k1=1"),
+            raisesInElixir("b7.raise", "k=0 k1=1", "k=Configured k1=1"),
             Row("b7.value", "k=:a k1=1"),
             Row("b8.raise", "k=0 k1=1"),
             Row("b8.value", "k=Configured k1=1"),
-            // Every read raises, and the raise is marked as one that may not come.
-            Row("b9.raise", "k=Configured k1=1", elixir = "k=5 k1=1"),
+            raisesInElixir("b9.raise", "k=0 k1=1", "k=5 k1=1"),
             // Elixir's read raises; outside every `try` the plugin takes a raise not to come, and `k` is not known.
             Row("b9.value", "k=Configured k1=1", elixir = "raised"),
-            // Every read raises, and the raise is marked as one that may not come.
-            Row("b10.raise", "k=Configured k1=1", elixir = "k=5 k1=1"),
+            raisesInElixir("b10.raise", "k=0 k1=1", "k=5 k1=1"),
             // Elixir's read raises; outside every `try` the plugin takes a raise not to come, and `k` is not known.
             Row("b10.value", "k=Configured k1=1", elixir = "raised"),
             Row("c1.raise", "k=0 k1=1"),
@@ -56,7 +57,7 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
             Row("c2.value", "k=Configured k1=1"),
             Row("c3.raise", "k=0 k1=1"),
             Row("c3.value", "k=Configured k1=1"),
-            Row("c4.raise", "k=Configured k1=1"),
+            raisesInElixir("c4.raise", "k=0 k1=1", "k=Configured k1=1"),
             Row("c4.value", "k=Configured k1=1"),
             Row("cg1.raise", "k=0 k1=1"),
             Row("cg1.value", "k=Configured k1=1"),
@@ -71,15 +72,12 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
             Row("g1.ab", "k=0 k1=1"),
             Row("g2.ab", "k=0 k1=1"),
             Row("g3.ab", "k=0 k1=1"),
-            // Every read raises, and the raise is marked as one that may not come.
-            Row("g4.raise", "k=Configured k1=1", elixir = "k=5 k1=1"),
+            raisesInElixir("g4.raise", "k=0 k1=1", "k=5 k1=1"),
             // The `if` joins `[true, "s"]` and `[]` into a value not known that isn't a list, and the generator's
             // `Enumerable` check declines.
             Row("g5.ab", "declined", elixir = "k=Configured k1=1"),
             Row("g5k.ab", "k=1 k1=1"),
-            // The list isn't known, so the raise its `""` element always makes in the guard is marked as one that may not
-            // come.
-            Row("g5u.ab", "k=Configured k1=1", elixir = "k=1 k1=1"),
+            raisesInElixir("g5u.ab", "k=0 k1=1", "k=1 k1=1"),
             // Elixir's guard always fails over `v`, a binary or `nil`, where a call in it raises; the plugin's call may not
             // raise, so the guard may pass.
             Row("gx1.value", "k=Configured k1=1", elixir = "k=:b k1=1"),
@@ -118,13 +116,11 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
             Row("gx17.value", "k=Configured k1=1"),
             Row("h1.raise", "k=0 k1=1"),
             Row("h1.value", "k=Configured k1=1"),
-            // Every read raises, and the raise is marked as one that may not come.
-            Row("h2.raise", "k=Configured k1=1", elixir = "k=5 k1=1"),
+            raisesInElixir("h2.raise", "k=0 k1=1", "k=5 k1=1"),
             // Elixir's read raises; outside every `try` the plugin takes a raise not to come, and `k` is not known.
             Row("h2.value", "k=Configured k1=1", elixir = "raised"),
             Row("j1.raise", "k=0 k1=1"),
-            // Every read raises, and the raise is marked as one that may not come.
-            Row("j2.raise", "k=Configured k1=1", elixir = "k=5 k1=1"),
+            raisesInElixir("j2.raise", "k=0 k1=1", "k=5 k1=1"),
             Row("k1.value", "raised"),
             Row("k2.value", "raised"),
             Row("k3.value", "raised"),
@@ -139,10 +135,10 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
             Row("m1.value", "declined", elixir = "k=Configured k1=1"),
             // `M`'s `def` is in code that may not run, so `M`'s exports aren't known.
             Row("m1b.raise", "declined", elixir = "k=0 k1=1"),
-            Row("o1.raise", "k=Configured k1=1"),
+            raisesInElixir("o1.raise", "k=0 k1=1", "k=Configured k1=1"),
             Row("o2.value", "k=0 k1=Configured"),
-            Row("o3.raise", "k=Configured k1=1"),
-            Row("o4.raise", "k=Configured k1=1"),
+            raisesInElixir("o3.raise", "k=0 k1=1", "k=Configured k1=1"),
+            raisesInElixir("o4.raise", "k=0 k1=1", "k=Configured k1=1"),
             Row("o5.value", "k=Configured k1=1"),
             Row("o6.value", "k=Configured k1=1"),
             Row("o7.value", "k=7 k1=1"),
@@ -150,28 +146,21 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
             Row("p2.raise", "k=0 k1=1"),
             Row("p3.raise", "k=0 k1=1"),
             Row("p4.raise", "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("p5.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
-            // Elixir's `returns_boolean` doesn't name the native, so its value is not known to be a boolean.
-            Row("p6.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("p7.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("p8.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("p9.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("p10.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
+            Row("p5.raise", "k=0 k1=1"),
+            Row("p6.raise", "k=0 k1=1"),
+            Row("p7.raise", "k=0 k1=1"),
+            Row("p8.raise", "k=0 k1=1"),
+            Row("p9.raise", "k=0 k1=1"),
+            Row("p10.raise", "k=0 k1=1"),
             Row("p11.raise", "k=0 k1=1"),
             Row("p12.raise", "k=0 k1=1"),
             Row("p13.raise", "k=0 k1=1"),
             Row("p14.raise", "k=0 k1=1"),
             Row("p15.raise", "k=0 k1=1"),
-            Row("p16.raise", "k=Configured k1=1"),
+            raisesInElixir("p16.raise", "k=0 k1=1", "k=Configured k1=1"),
             Row("p17.raise", "k=0 k1=1"),
             Row("p18.raise", "k=0 k1=1"),
-            // Every read raises, and the raise is marked as one that may not come.
-            Row("p19.raise", "k=Configured k1=1", elixir = "k=5 k1=1"),
+            raisesInElixir("p19.raise", "k=0 k1=1", "k=5 k1=1"),
             Row("q1.value", "k=true k1=1"),
             Row("q2.value", "k=true k1=1"),
             Row("q3.value", "k=false k1=1"),
@@ -180,17 +169,12 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
             Row("r2.ab", "k=0 k1=1"),
             Row("r3.value", "k=true k1=1"),
             Row("s3.raise", "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("s5.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
+            Row("s5.raise", "k=0 k1=1"),
             Row("s6.raise", "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("s7.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("s8.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("s9.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
-            // The native marks a raise itself on a value not known (`givenUnknown`), so a raise Elixir never makes is kept.
-            Row("s10.raise", "k=Configured k1=1", elixir = "k=0 k1=1"),
+            Row("s7.raise", "k=0 k1=1"),
+            Row("s8.raise", "k=0 k1=1"),
+            Row("s9.raise", "k=0 k1=1"),
+            Row("s10.raise", "k=0 k1=1"),
             Row("s14.raise", "k=0 k1=1"),
             Row("t1.value", "k=Configured k1=1"),
             Row("t2.value", "k=1 k1=1"),
@@ -198,24 +182,16 @@ class BooleanRowsHeavyTest : ConfigHeavyTestCase() {
             // Before `Config.read_config/1`, its call raises.
             Row("t4.value", "k=1 k1=1", Before(CONFIG_READ_CONFIG, "k=2 k1=1")),
             Row("t5.value", "k=1 k1=1"),
-            // Before 1.13 the plugin gives `__STACKTRACE__` as `[]` where Elixir gives its frames: #4509's "`__STACKTRACE__`
-            // as `[]`" entry. Before 1.14 on OTP 25, Elixir's frames name no line of the file, so every read gives the same.
-            Row(
-                "t6.value",
-                "k=Configured k1=1",
-                Before(RAISE_ERROR_INFO, "k=[] k1=1"),
-                Before(EVAL_STACKTRACE_NAMES_THE_FILE, elixir = "k=erl_eval's frames k1=1"),
-            ),
-            // Every way raises, with reasons that differ, so which clause takes the raise isn't known.
-            Row("t7.value", "k=Configured k1=1", elixir = "k=1 k1=1"),
-            Row("t8.value", "k=Configured k1=1", elixir = "k=1 k1=1"),
+            // Each arm only raises, so neither runs, and `r` isn't known. Before 1.14 on OTP 25, Elixir's frames name no line
+            // of the file, so every read gives the same.
+            Row("t6.value", "k=Configured k1=1", Before(EVAL_STACKTRACE_NAMES_THE_FILE, elixir = "k=erl_eval's frames k1=1")),
+            raisesInElixir("t7.value", "k=absent k1=1", "k=1 k1=1"),
+            raisesInElixir("t8.value", "k=absent k1=1", "k=1 k1=1"),
             Row("t9.value", "k=1 k1=1"),
             Row("t10.value", "k=1 k1=1"),
-            // Every way raises, with reasons that differ, so which clause takes the raise isn't known.
-            Row("t11.value", "k=Configured k1=1", elixir = "k=1 k1=1"),
+            raisesInElixir("t11.value", "k=absent k1=1", "k=1 k1=1"),
             Row("t12.value", "k=1 k1=1"),
-            // A list not known may be any value to the plugin, a binary included.
-            Row("t13.value", "k=Configured k1=1", elixir = "k=2 k1=1"),
+            raisesInElixir("t13.value", "k=1 k1=1", "k=2 k1=1"),
             Row("v3.value", "k=true k1=1"),
             Row("v5.value", "k=true k1=1"),
             // Elixir's `returns_boolean` doesn't name the native, so its value is not known to be a boolean.

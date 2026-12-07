@@ -1243,12 +1243,10 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
     fun testAReduceOverABinaryNotKnownWhoseAccumulatorHoldsAStructEnds() =
         assertEquals(
             "k=0 k1=1",
-            keys(
-                STRUCT + CHARS + "config :app, k: 0\n" +
-                    "for <<_ <- System.get_env(\"X\", \"ab\")>>, reduce: 0 do\n  acc ->\n    case acc do\n" +
+            structKeys(
+                CHARS,
+                "for <<_ <- System.get_env(\"X\", \"ab\")>>, reduce: 0 do\n  acc ->\n    case acc do\n" +
                     "      0 -> %{__struct__: S}\n      s -> s\n    end\nend\n\nconfig :app, k1: 1\n",
-                "k",
-                "k1",
             ),
         )
 
@@ -1384,6 +1382,13 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
     fun testAStringOfAValueNotKnownAProjectImplementsDeclines() =
         assertStructDeclines(TUPLE_CHARS, "config :app, j: to_string(:inet.gethostname()), k1: 1\n", struct = "")
 
+    /** An integer not known is an integer, so a project's implementation for a tuple doesn't run. */
+    fun testAStringOfAnIntegerNotKnownRunsNoImplementationAProjectHasForATuple() =
+        assertEquals(
+            "k=0 k1=1",
+            structKeys(TUPLE_CHARS, "config :app, j: to_string(String.to_integer(System.get_env(\"PORT\", \"4000\"))), k1: 1\n", struct = ""),
+        )
+
     /** And enumerated, by `Enum` or a generator; a binary not known is a `BitString`. */
     fun testAnEnumerationOfAValueNotKnownAProjectImplementsDeclines() {
         assertStructDeclines(TUPLE_ENUMERABLE, "config :app, j: Enum.member?(:inet.gethostname(), 1), k1: 1\n", struct = "")
@@ -1482,10 +1487,9 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
 
     fun testTwoVariablesOfOneDeclinedClausePinned() = assertComparedFromOneClause("match?(^a, b)")
 
-    /** An atom made in an arm that may not be taken may not exist past it, so a lookup of it may raise. */
     fun testAnAtomMadeInAnArmThatMayNotBeTakenMayNotExistPastIt() =
         assertEquals(
-            "k=Configured k1=1",
+            "k=1 k1=1",
             keys(
                 "config :app, k: 0\n\ndefmodule H do\n  def f(name) do\n    if System.get_env(\"X\"), do: String.to_atom(name)\n" +
                     "    String.to_existing_atom(name)\n    Config.config(:app, k: 1)\n  end\nend\n\n" +

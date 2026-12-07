@@ -21,18 +21,9 @@ class ConfigImportsInArmsHeavyTest : ConfigHeavyTestCase() {
 
     /** Both arms read it, so a later import of it raises. */
     fun testAFileImportedInEachArmThenInATryRaises() =
-        assertEquals(
-            "k=1 k1=1",
-            keys(
-                "if System.get_env(\"X\") do\n  import_config \"o.exs\"\nelse\n  import_config \"o.exs\"\nend\n$IMPORT_IN_A_TRY",
-                "k",
-                "k1",
-                extra = arrayOf(EMPTY_O_EXS),
-            ),
-        )
+        assertEquals("k=1 k1=1", importedAgain("if System.get_env(\"X\") do\n  import_config \"o.exs\"\nelse\n  import_config \"o.exs\"\nend\n"))
 
-    fun testAFileImportedThenInATryRaises() =
-        assertEquals("k=1 k1=1", keys("import_config \"o.exs\"\n$IMPORT_IN_A_TRY", "k", "k1", extra = arrayOf(EMPTY_O_EXS)))
+    fun testAFileImportedThenInATryRaises() = assertEquals("k=1 k1=1", importedAgain("import_config \"o.exs\"\n"))
 
     fun testAFileImportedInOneArm() =
         assertEquals("k1=1 o=Configured", keys(IMPORTED_IN_ONE_ARM, "k1", "o", extra = arrayOf(O_EXS)))

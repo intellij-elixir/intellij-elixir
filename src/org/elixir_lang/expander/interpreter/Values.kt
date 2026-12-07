@@ -354,8 +354,8 @@ internal class Thrown(val kind: String, val reason: OtpErlangObject, val stacktr
     RuntimeException(null, null, false, false)
 
 /**
- * A value the evaluator doesn't know: an [Unknown], of any type, a [Holding], a [ModuleUnknown], an [UnknownBoolean]
- * or a [GuardUnknown].
+ * A value the evaluator doesn't know: an [Unknown], of any type, a [Holding], a [ModuleUnknown], an [UnknownBoolean],
+ * an [UnknownInteger] or a [GuardUnknown].
  */
 internal sealed class UnknownValue(
     /** Whether the value came from no module being compiled, so holds none ([holdsNoModule]). */
@@ -407,6 +407,15 @@ internal object UnknownBoolean : UnknownValue(fromNoModule = true) {
     private fun readResolve(): Any = UnknownBoolean
 
     override fun toString() = "#UnknownBoolean"
+}
+
+/** An integer the evaluator doesn't know, and so no module being compiled. */
+internal object UnknownInteger : UnknownValue(fromNoModule = true) {
+    // Java serialization calls it.
+    @Suppress("unused")
+    private fun readResolve(): Any = UnknownInteger
+
+    override fun toString() = "#UnknownInteger"
 }
 
 /**

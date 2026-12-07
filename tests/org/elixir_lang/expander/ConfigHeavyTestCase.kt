@@ -110,7 +110,15 @@ abstract class ConfigHeavyTestCase : LegSdkHeavyTestCase() {
         statements: String,
         struct: String = STRUCT,
         extra: Array<Pair<String, String>> = emptyArray(),
-    ) = assertEquals("declined", keys(struct + implementation + "config :app, k: 0\n" + statements, "k", "k1", extra = extra))
+    ) = assertEquals("declined", structKeys(implementation, statements, struct, extra))
+
+    /** What [keys] answers for `k` and `k1` as [assertStructDeclines] builds the config. */
+    protected fun structKeys(
+        implementation: String,
+        statements: String,
+        struct: String = STRUCT,
+        extra: Array<Pair<String, String>> = emptyArray(),
+    ) = keys(struct + implementation + "config :app, k: 0\n" + statements, "k", "k1", extra = extra)
 
     private fun answer(table: ConfigTable, key: String): String {
         val app = key.substringBefore(':', "app")
@@ -189,8 +197,10 @@ abstract class ConfigHeavyTestCase : LegSdkHeavyTestCase() {
     }
 
     /** [before], then a `try` around a second import of `config/o.exs`, which may raise, so the read declines. */
-    protected fun assertImportedAgainDeclines(before: String) =
-        assertEquals("declined", keys(before + IMPORT_IN_A_TRY, "k", "k1", extra = arrayOf(EMPTY_O_EXS)))
+    protected fun assertImportedAgainDeclines(before: String) = assertEquals("declined", importedAgain(before))
+
+    /** What [keys] answers for `k` and `k1` once [before] runs, then a `try` around a second import of `config/o.exs`. */
+    protected fun importedAgain(before: String) = keys(before + IMPORT_IN_A_TRY, "k", "k1", extra = arrayOf(EMPTY_O_EXS))
 
     protected companion object {
         /** A `try` around an import of `config/o.exs`: `k` is 1 where it raised, else 0, beside `k1: 1`. */

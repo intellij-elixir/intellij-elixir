@@ -154,8 +154,7 @@ class CodeFollowRowsHeavyTest : ConfigHeavyTestCase() {
             // A string evaluated in a module's env evaluates another from `elixir_env:new()`'s env.
             Row("b33", "{nil, Bar}", elixir = "{nil, Bar}"),
             // A require of a file whose earlier require raised runs it again, where before it waits for the file without end.
-            // The first raise is one a `try` may catch, so the plugin declines there.
-            Row("b34", "unknown", elixir = ":raised", Before(REQUIRE_FILE_RELEASES_A_RAISED_FILE, elixir = "exit 124")),
+            Row("b34", ":ran", elixir = ":raised", Before(REQUIRE_FILE_RELEASES_A_RAISED_FILE, elixir = "exit 124")),
             // A followed file's env write is what its caller's later read gives.
             Row("b35", ":put", elixir = ":put"),
             Row("c1", "{:value, nil, :from_file}", elixir = "{:value, nil, :from_file}"),

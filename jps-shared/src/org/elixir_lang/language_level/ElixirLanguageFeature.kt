@@ -2191,6 +2191,14 @@ enum class ElixirLanguageFeature(
     RAISE_ERROR_INFO(sinceElixir = "1.13.0-rc.0", sinceOtp = "24.0-rc1"),
 
     /**
+     * `reraise/2` gives `:erlang.raise/3` alone, where it wrapped it in `:erlang.error/1`.
+     *
+     * `elixir-lang/elixir@1ca06361b` ("Type checking of stacktrace and error/raise functions"), first released in
+     * v1.18.0-rc.0.
+     */
+    RERAISE_RAISES_ALONE(sinceElixir = "1.18.0-rc.0"),
+
+    /**
      * `|>` pipes its left operand as written into its right, where it unpiped the left operand and the right.
      *
      * `elixir-lang/elixir@263fb5320` ("Do not eagerly unpipe"), first released in v1.14.0-rc.0.

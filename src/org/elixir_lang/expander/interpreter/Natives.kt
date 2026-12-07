@@ -107,6 +107,46 @@ import kotlin.math.log2
 /** The frames a stacktrace `erlang:raise/3` stores holds at most: the default `backtrace_depth`, which Elixir keeps. */
 private const val BACKTRACE_DEPTH = 8
 
+/** Each native whose every result is an integer, whatever it is given, by receiver, name and arity. */
+private val RETURNS_INTEGER = setOf(
+    Triple("erlang", "tuple_size", 1),
+    Triple("erlang", "bit_size", 1),
+    Triple("erlang", "byte_size", 1),
+    Triple("erlang", "iolist_size", 1),
+    Triple("erlang", "length", 1),
+    Triple("erlang", "map_size", 1),
+    Triple("erlang", "div", 2),
+    Triple("erlang", "rem", 2),
+    Triple("erlang", "band", 2),
+    Triple("erlang", "bor", 2),
+    Triple("erlang", "bxor", 2),
+    Triple("erlang", "bnot", 1),
+    Triple("erlang", "bsl", 2),
+    Triple("erlang", "bsr", 2),
+    Triple("erlang", "binary_to_integer", 1),
+    Triple("erlang", "binary_to_integer", 2),
+    Triple("erlang", "list_to_integer", 1),
+    Triple("erlang", "list_to_integer", 2),
+    Triple("erlang", "phash2", 1),
+    Triple("erlang", "monotonic_time", 0),
+    Triple("erlang", "monotonic_time", 1),
+    Triple("erlang", "system_time", 0),
+    Triple("erlang", "system_time", 1),
+    Triple("erlang", "time_offset", 0),
+    Triple("erlang", "time_offset", 1),
+    Triple("erlang", "unique_integer", 0),
+    Triple("erlang", "unique_integer", 1),
+    Triple("os", "system_time", 0),
+    Triple("os", "system_time", 1),
+    Triple("rand", "uniform", 1),
+    Triple("sets", "size", 1),
+    Triple("counters", "get", 2),
+    Triple("binary", "at", 2),
+    Triple("binary", "last", 1),
+    Triple("Elixir.System", "schedulers", 0),
+    Triple("Elixir.System", "schedulers_online", 0),
+)
+
 /**
  * Each native that can return, or return a part of, fewer than all its arguments, by receiver, name and arity, to the
  * indices of those it can; any other can return any of them. An app-env read returns the environment's value, which
@@ -121,7 +161,7 @@ private const val BACKTRACE_DEPTH = 8
  * parts of their first argument alone. A read of the machine or the run given an argument, such as `System.get_env/1`
  * or a clock given its unit, returns what it read, as `elixir_config:get/1,2` returns what its table holds, or
  * `get/2`'s default. A native whose result is a number or a boolean, or an atom it doesn't build from its arguments,
- * returns none of them.
+ * returns none of them, each of [RETURNS_INTEGER] among them.
  */
 private val RETURNABLE = mapOf(
     Triple("Elixir.Access", "fetch", 2) to listOf(0),
@@ -189,14 +229,8 @@ private val RETURNABLE = mapOf(
     Triple("Elixir.System", "get_env", 2) to emptyList(),
     Triple("Elixir.System", "fetch_env", 1) to emptyList(),
     Triple("Elixir.System", "fetch_env!", 1) to emptyList(),
-    Triple("erlang", "monotonic_time", 1) to emptyList(),
-    Triple("erlang", "system_time", 1) to emptyList(),
-    Triple("erlang", "time_offset", 1) to emptyList(),
-    Triple("erlang", "unique_integer", 1) to emptyList(),
     Triple("erlang", "nodes", 1) to emptyList(),
     Triple("erlang", "system_info", 1) to emptyList(),
-    Triple("os", "system_time", 1) to emptyList(),
-    Triple("rand", "uniform", 1) to emptyList(),
     Triple("crypto", "strong_rand_bytes", 1) to emptyList(),
     Triple("init", "get_argument", 1) to emptyList(),
     Triple("application", "set_env", 1) to emptyList(),
@@ -234,41 +268,20 @@ private val RETURNABLE = mapOf(
     Triple("erlang", "is_function", 1) to emptyList(),
     Triple("erlang", "is_function", 2) to emptyList(),
     Triple("erlang", "is_record", 1) to emptyList(),
-    Triple("erlang", "tuple_size", 1) to emptyList(),
-    Triple("erlang", "bit_size", 1) to emptyList(),
-    Triple("erlang", "byte_size", 1) to emptyList(),
-    Triple("erlang", "iolist_size", 1) to emptyList(),
-    Triple("erlang", "length", 1) to emptyList(),
-    Triple("erlang", "map_size", 1) to emptyList(),
     Triple("erlang", "+", 2) to emptyList(),
     Triple("erlang", "-", 2) to emptyList(),
     Triple("erlang", "*", 2) to emptyList(),
     Triple("erlang", "/", 2) to emptyList(),
-    Triple("erlang", "div", 2) to emptyList(),
-    Triple("erlang", "rem", 2) to emptyList(),
-    Triple("erlang", "band", 2) to emptyList(),
-    Triple("erlang", "bor", 2) to emptyList(),
-    Triple("erlang", "bxor", 2) to emptyList(),
-    Triple("erlang", "bsl", 2) to emptyList(),
-    Triple("erlang", "bsr", 2) to emptyList(),
     Triple("erlang", "+", 1) to emptyList(),
     Triple("erlang", "-", 1) to emptyList(),
-    Triple("erlang", "bnot", 1) to emptyList(),
     Triple("erlang", "abs", 1) to emptyList(),
-    Triple("erlang", "binary_to_integer", 1) to emptyList(),
-    Triple("erlang", "binary_to_integer", 2) to emptyList(),
     Triple("erlang", "binary_to_float", 1) to emptyList(),
-    Triple("erlang", "list_to_integer", 1) to emptyList(),
-    Triple("erlang", "list_to_integer", 2) to emptyList(),
     Triple("erlang", "list_to_float", 1) to emptyList(),
-    Triple("erlang", "phash2", 1) to emptyList(),
     Triple("erlang", "function_exported", 3) to emptyList(),
     Triple("erlang", "raise", 3) to emptyList(),
     Triple("lists", "foreach", 2) to emptyList(),
     Triple("lists", "all", 2) to emptyList(),
     Triple("sets", "is_element", 2) to emptyList(),
-    Triple("sets", "size", 1) to emptyList(),
-    Triple("counters", "get", 2) to emptyList(),
     Triple("counters", "add", 3) to emptyList(),
     Triple("counters", "put", 3) to emptyList(),
     Triple("logger", "compare_levels", 2) to emptyList(),
@@ -279,8 +292,6 @@ private val RETURNABLE = mapOf(
     Triple("Elixir.Enum", "all?", 2) to emptyList(),
     Triple("Elixir.Macro.Env", "in_guard?", 1) to emptyList(),
     Triple("Elixir.Macro.Env", "in_match?", 1) to emptyList(),
-    Triple("binary", "at", 2) to emptyList(),
-    Triple("binary", "last", 1) to emptyList(),
     Triple("elixir_config", "get", 1) to emptyList(),
     Triple("elixir_config", "get", 2) to listOf(1),
     Triple("elixir_config", "static", 1) to emptyList(),
@@ -288,7 +299,7 @@ private val RETURNABLE = mapOf(
     Triple("Elixir.File", "exists?", 1) to emptyList(),
     Triple("Elixir.File", "exists?", 2) to emptyList(),
     Triple("elixir_import", "special_form", 2) to emptyList(),
-)
+) + RETURNS_INTEGER.associateWith { emptyList() }
 
 /**
  * Each native that never returns, whatever it is given, by receiver, name and arity: those `raise`, `throw` and `exit`
@@ -565,6 +576,9 @@ internal class Natives(private val evaluation: Evaluation) {
     fun <T> returnable(module: String, function: String, args: List<T>): List<T> =
         RETURNABLE[Triple(module, function, args.size)]?.map(args::get) ?: args
 
+    /** Whether [module]'s [function] of [arity] gives only integers ([RETURNS_INTEGER]). */
+    fun returnsInteger(module: String, function: String, arity: Int): Boolean = Triple(module, function, arity) in RETURNS_INTEGER
+
     /**
      * What [module]'s [function], given [args], runs, given what: every argument where it runs a function its arguments
      * name or may ([runsAFunction]), known or not, or where a function is held in any ([holdsAFunction]), which the
@@ -617,16 +631,17 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /**
      * The types [term] may be of, by the module `defimpl ... for:` names, that [code]'s protocol has no implementation in
-     * Elixir for: a known term's ([unimplementedType]), and each of them for a value not known that came from no module,
-     * `BitString` only for a binary and `Atom` only for a boolean.
+     * Elixir for: a known term's ([unimplementedType]), one of its type for a value not known whose type is ([sampled]),
+     * `Atom` for a boolean, and each of them for another value not known that came from no module.
      */
-    fun unimplementedTypes(code: StructCode, term: OtpErlangObject): Collection<String> =
-        when {
-            code.unimplemented.isEmpty() -> code.unimplemented
-            term === UnknownBoolean -> listOfNotNull(unimplementedType(code, TRUE))
-            term is UnknownValue && term.fromNoModule -> code.unimplemented
-            else -> listOfNotNull(unimplementedType(code, if (term === UnknownBinary) SOME_BINARY else term))
-        }
+    fun unimplementedTypes(code: StructCode, term: OtpErlangObject): Collection<String> {
+        if (code.unimplemented.isEmpty()) return code.unimplemented
+        if (term === UnknownBoolean) return listOfNotNull(unimplementedType(code, TRUE))
+
+        val sample = sampled(term)
+
+        return if (sample is UnknownValue && sample.fromNoModule) code.unimplemented else listOfNotNull(unimplementedType(code, sample))
+    }
 
     /** Whether [module]'s [function] of [arity] runs a function it is given ([RUNS]). */
     fun runsAFunction(module: String, function: String, arity: Int): Boolean = Triple(module, function, arity) in RUNS
@@ -2665,7 +2680,7 @@ internal class Natives(private val evaluation: Evaluation) {
      * `fetch_compile_env`'s key and `fetch_env/2`'s app guards ([clauseGuard]), then the application's environment as a
      * default build sees it ([fetched]), and `traverse_env/2` down the rest of the path through `Access.fetch/2`, a rest
      * not known included. Where it isn't known, nor is whether `compile_env!` finds it, and it may raise
-     * ([Evaluation.raiseMayBeCaught]). An env that isn't known may not be one, and raise; before
+     * ([Evaluation.assume]). An env that isn't known may not be one, and raise; before
      * [COMPILE_ENV_TAKES_ENV_FIRST] it is read only for its tracers, after the traversal, where a binary raises. A tracer
      * the env names records the read, and writes no module. `get_env/2,3`, `fetch_env/2` and `fetch_env!/2`
      * (`App:724–783` at v1.20.4, `App:620–668` at v1.11.4) read the same environment after their `is_atom(app)` guard;
@@ -2727,7 +2742,7 @@ internal class Natives(private val evaluation: Evaluation) {
 
         if (!envFirst) {
             when {
-                env is UnknownValue -> evaluation.raiseMayBeCaught()
+                env is UnknownValue -> evaluation.assume()
                 typed(env) is OtpErlangBinary -> argumentError()
                 (env as? OtpErlangMap)?.get(atom("tracers")) == null -> decline("reads the tracers of %s", env)
             }
@@ -2744,7 +2759,7 @@ internal class Natives(private val evaluation: Evaluation) {
     /**
      * [read], `fetch_env/2`'s `{:ok, value}` or `:error`, or a value not known that may be either, as a read with
      * [default] gives it: its value, else [default], else `ArgumentError`. Not known, it may raise where there is no
-     * [default] or where [raisesOnUnknown] says so ([Evaluation.raiseMayBeCaught]), and holds what the env of [app] may
+     * [default] or where [raisesOnUnknown] says so ([Evaluation.assume]), and holds what the env of [app] may
      * ([unfetched]).
      */
     private fun fetchedValue(
@@ -2757,14 +2772,14 @@ internal class Natives(private val evaluation: Evaluation) {
             is OtpErlangTuple if seen(read.elementAt(0)) == atom("ok") -> read.elementAt(1)
             atom("error") -> default ?: argumentError()
             else -> {
-                if (default == null || raisesOnUnknown) evaluation.raiseMayBeCaught()
+                if (default == null || raisesOnUnknown) evaluation.assume()
                 unfetched((app as? OtpErlangAtom)?.atomValue())
             }
         }
 
     /**
      * [module]'s [function]`(`[args]`)`'s guard on [term], `is_atom` unless [passes] says otherwise: one that fails it
-     * raises `FunctionClauseError`, and one not known may ([Evaluation.raiseMayBeCaught]). A binary whose bytes aren't
+     * raises `FunctionClauseError`, and one not known may ([Evaluation.assume]). A binary whose bytes aren't
      * known is a binary, which [passes] judges.
      */
     private fun clauseGuard(
@@ -2775,7 +2790,7 @@ internal class Natives(private val evaluation: Evaluation) {
         passes: (OtpErlangObject) -> Boolean = ::isAtom,
     ) {
         when {
-            term is UnknownValue -> evaluation.raiseMayBeCaught()
+            term is UnknownValue -> evaluation.assume()
             !passes(term) -> functionClause(module, function, args)
         }
     }
@@ -2864,7 +2879,7 @@ internal class Natives(private val evaluation: Evaluation) {
                     }
                     // A timeout that may run out before the controller replies, which it writes once it reaches.
                     !waitsForTheReply(timeout) -> {
-                        evaluation.raiseMayBeCaught()
+                        evaluation.assume()
                         EnvWrite.Unknown
                     }
                     else -> writeOf(key, args)
@@ -3172,8 +3187,19 @@ internal class Natives(private val evaluation: Evaluation) {
         }
     }
 
-    /** [term] as a type test reads it: a binary whose bytes aren't known is a binary, as only reading them declines. */
-    private fun typed(term: OtpErlangObject): OtpErlangObject = if (term === UnknownBinary) SOME_BINARY else seen(term)
+    /**
+     * [term] as a type test reads it: a binary whose bytes aren't known is a binary, and an integer not known an integer,
+     * as only reading their value declines.
+     */
+    private fun typed(term: OtpErlangObject): OtpErlangObject = seen(sampled(term))
+
+    /** [term], or a term of its type where it is a binary or an integer not known, whose type alone is known. */
+    private fun sampled(term: OtpErlangObject): OtpErlangObject =
+        when {
+            term === UnknownBinary -> SOME_BINARY
+            term === UnknownInteger -> SOME_INTEGER
+            else -> term
+        }
 
     private fun functionClause(module: String, function: String, args: List<OtpErlangObject>): Nothing =
         evaluation.functionClause(module, function, args)
@@ -3260,7 +3286,8 @@ internal class Natives(private val evaluation: Evaluation) {
             else -> (number as OtpErlangDouble).doubleValue()
         }
 
-    private fun number(term: OtpErlangObject): OtpErlangObject? = typed(term).takeIf(::isNumber)
+    /** [term] where it is a number; arithmetic reads its value, so a number not known declines. */
+    private fun number(term: OtpErlangObject): OtpErlangObject? = typed(term).takeIf(::isNumber)?.let { seen(term) }
 
     private fun boolean(term: OtpErlangObject): Boolean? =
         when (typed(term)) {
@@ -3546,10 +3573,10 @@ internal class Natives(private val evaluation: Evaluation) {
     private fun isTagged(term: OtpErlangObject, tag: String): Boolean = isRecord(seen(term), 5, tag)
 
     /**
-     * `System`'s reads of the machine the build runs on, which another machine or run may answer differently: each is
-     * [Unknown], or [UnknownBinary] where its spec gives a binary, and none reads the machine. One whose `!` raises where
-     * the machine lacks what it reads says it may raise. Where a guard refuses the arguments there is no row, and the
-     * clauses raise as Elixir's do. The clocks are `erlang`'s and `os`'s rows, which `System`'s clauses reach.
+     * `System`'s reads of the machine the build runs on, which another machine or run may answer differently: none reads
+     * the machine. One whose `!` raises where the machine lacks what it reads says it may raise. Where a guard refuses the
+     * arguments there is no row, and the clauses raise as Elixir's do. The clocks are `erlang`'s and `os`'s rows, which
+     * `System`'s clauses reach.
      */
     private fun system(key: String, args: List<OtpErlangObject>): OtpErlangObject? =
         when (key) {
@@ -3708,7 +3735,7 @@ internal class Natives(private val evaluation: Evaluation) {
             is Expansion.Expanded -> {}
             else -> {
                 read.unitDeclined()
-                evaluation.assumeNoRaise()
+                evaluation.assume()
             }
         }
 
@@ -5138,6 +5165,9 @@ private val RANGE = atom("Elixir.Range")
 
 /** A binary that stands for [UnknownBinary] in a type test. */
 private val SOME_BINARY = OtpErlangBinary(ByteArray(0))
+
+/** An integer that stands for [UnknownInteger] in a type test. */
+private val SOME_INTEGER = OtpErlangLong(0)
 
 /** What a `receive ... after` does with its timeout once nothing in the mailbox matches ([receiveTimeout]). */
 internal enum class ReceiveTimeout {
