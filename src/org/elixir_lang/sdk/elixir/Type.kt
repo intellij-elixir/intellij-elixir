@@ -207,68 +207,31 @@ ELIXIR_SDK_HOME
             }
         }
 
-        private fun elixirVersionOf(sdkHome: String): String? = SdkVersionsStore.getInstance().elixirVersions(sdkHome)?.elixirVersion
-
-        @JvmStatic
-        internal fun suggestSdkNameForHome(sdkHome: String): String {
-            val source = detectSource(sdkHome)
-            val version = elixirVersionOf(sdkHome)
-            val base = buildString {
-                if (source != null) {
-                    append(source).append(" ")
-                }
-                append("Elixir ")
-                if (version != null) {
-                    append(version)
-                } else {
-                    append("at ").append(sdkHome)
-                }
-            }
-            return org.elixir_lang.sdk.Type.appendWslSuffix(base, sdkHome)
-        }
-
         /**
-         * Produces a variant-qualified SDK name that includes the compiled-against OTP major and the
-         * full Erlang release version, so two Elixir SDKs with the same base version but different
-         * Erlang pairings get distinct names in the SDK table.
+         * The name for the Elixir install at [sdkHome] on the Erlang at [erlangHome], read from [SdkVersionsStore]. It
+         * includes the compiled-against OTP major and the full Erlang release version, so two Elixir SDKs with the same
+         * base version but different Erlang pairings get distinct names in the SDK table.
          *
          * Example: `"mise Elixir 1.13.4-otp-24 (Erlang 24.3.4.6)"`
          *
-         * Falls back to [Type.suggestSdkNameForHome] when [otpMajor] is null (pre-Elixir-1.6 installs
-         * where BEAM parsing is unavailable).
+         * The version-only name when the OTP major is unknown (pre-Elixir-1.6 installs where BEAM parsing is
+         * unavailable).
          */
-        @JvmStatic
-        internal fun suggestSdkNameForHome(
-            sdkHome: String,
-            otpMajor: String?,
-            erlangFullVersion: String?,
-        ): String {
-            if (otpMajor == null) return suggestSdkNameForHome(sdkHome)
-            val source = detectSource(sdkHome)
-            val elixirVersion = elixirVersionOf(sdkHome)
+        internal fun suggestSdkNameFromStore(sdkHome: String, erlangHome: String?): String {
+            val store = SdkVersionsStore.getInstance()
+            val versions = store.elixirVersions(sdkHome)
+            val version = versions?.elixirVersion
+            val otpMajor = versions?.elixirOtpMajor?.knownOrNull
             val base = buildString {
-                if (source != null) {
-                    append(source).append(" ")
-                }
+                detectSource(sdkHome)?.let { append(it).append(" ") }
                 append("Elixir ")
-                if (elixirVersion != null) {
-                    append(elixirVersion).append("-otp-").append(otpMajor)
-                } else {
-                    append("at ").append(sdkHome)
-                }
-                if (erlangFullVersion != null) {
-                    append(" (Erlang ").append(erlangFullVersion).append(")")
+                if (version != null) append(version) else append("at ").append(sdkHome)
+                if (otpMajor != null) {
+                    append("-otp-").append(otpMajor)
+                    erlangHome?.let(store::otpVersion)?.let { append(" (Erlang ").append(it).append(")") }
                 }
             }
             return org.elixir_lang.sdk.Type.appendWslSuffix(base, sdkHome)
-        }
-
-        /** [suggestSdkNameForHome] for the Elixir install at [sdkHome] on the Erlang at [erlangHome], read from [SdkVersionsStore]. */
-        internal fun suggestSdkNameFromStore(sdkHome: String, erlangHome: String?): String {
-            val store = SdkVersionsStore.getInstance()
-            val otpMajor = store.elixirVersions(sdkHome)?.elixirOtpMajor?.knownOrNull
-
-            return suggestSdkNameForHome(sdkHome, otpMajor, erlangHome?.let(store::otpVersion))
         }
 
         private fun getDefaultDocumentationUrl(version: String?): String? =
