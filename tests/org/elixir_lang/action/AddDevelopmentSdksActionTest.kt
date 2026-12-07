@@ -4,7 +4,6 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.Presentation
-import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.sdk.SdkFixtures
@@ -43,13 +42,6 @@ class AddDevelopmentSdksActionTest : PlatformTestCase() {
                 System.clearProperty(AddDevelopmentSdksAction.ELIXIR_PATH_PROPERTY)
             }
 
-            // Clean up any SDKs we created
-            val jdkTable = ProjectJdkTable.getInstance()
-            WriteAction.run<Throwable> {
-                jdkTable.allJdks.filter {
-                    it.name.contains("Dev") || it.name.contains("Test")
-                }.forEach { jdkTable.removeJdk(it) }
-            }
             table.restore()
         } finally {
             super.tearDown()
