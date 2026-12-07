@@ -341,6 +341,8 @@ object Crossing {
                 Applicability.NotApplicable("a link names a function, and the subject is not one")
             scenario.world !in DOCUMENTATION_LINK_WORLDS ->
                 Applicability.NotApplicable("a documentation link is asked of $DOCUMENTATION_LINK_WORLDS only, where the one definition is the subject")
+            place is Place.ModuleName && scenario.backing == "erl_abst" && scenario.form == "def" ->
+                Applicability.NotApplicable("a decompiled Erlang module has no documentation to hold a link")
             place is Place.ModuleName -> Applicability.Applicable
             place is Place.Head && place.clause == 0 -> Applicability.Applicable
             scenario.world == OTHER_MODULE && place is Place.Marked && place.id == OTHER_QUALIFIED -> Applicability.Applicable
