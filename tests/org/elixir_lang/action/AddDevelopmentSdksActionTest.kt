@@ -1,10 +1,9 @@
 package org.elixir_lang.action
 
 import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.openapi.actionSystem.CommonDataKeys
-import com.intellij.openapi.actionSystem.DataContext
-import com.intellij.openapi.actionSystem.Presentation
+import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.projectRoots.ProjectJdkTable
+import com.intellij.testFramework.TestActionEvent
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
@@ -170,18 +169,6 @@ class AddDevelopmentSdksActionTest : PlatformTestCase() {
 
     private fun erlangSdks() = ProjectJdkTable.getInstance().getSdksOfType(org.elixir_lang.sdk.erlang.Type.instance)
 
-    @Suppress("DEPRECATION")
-    private fun createTestEvent(): AnActionEvent {
-        val presentation = Presentation()
-        val dataContext = object : DataContext {
-            @Suppress("OVERRIDE_DEPRECATION")
-            override fun getData(dataId: String): Any? {
-                return when (dataId) {
-                    CommonDataKeys.PROJECT.name -> project
-                    else -> null
-                }
-            }
-        }
-        return AnActionEvent.createFromDataContext("test", presentation, dataContext)
-    }
+    private fun createTestEvent(): AnActionEvent =
+        TestActionEvent.createTestEvent(SimpleDataContext.getProjectContext(project))
 }
