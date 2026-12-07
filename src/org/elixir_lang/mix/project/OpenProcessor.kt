@@ -68,10 +68,6 @@ class OpenProcessor : ProjectOpenProcessorBase<Builder>() {
         val foundApps = builder.list
         builder.list = foundApps
 
-        // Mark as importing project so Builder.commit() enables Mix compiler
-        // This matches the behavior of the Import Wizard
-        builder.setIsImportingProject(true)
-
         // The builder is application-wide, and a cancelled import wizard leaves its SDK step's pick on it.
         builder.elixirSdk = null
 

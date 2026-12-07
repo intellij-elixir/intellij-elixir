@@ -148,10 +148,7 @@ public class Root extends ProjectImportWizardStep {
             }
         }
 
-        Builder builder = getBuilder();
-        builder.setIsImportingProject(getWizardContext().isCreatingNewProject());
-
-        builder.setProjectRoot(projectRoot);
+        getBuilder().setProjectRoot(projectRoot);
         return true;
     }
 }

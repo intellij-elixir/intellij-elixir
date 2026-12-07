@@ -15,6 +15,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.common.runAll
+import org.elixir_lang.configuration.ElixirCompilerSettings
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
@@ -137,6 +138,16 @@ class BuilderCommitTest : HeavyTestCase() {
 
         assertEquals(0, heard.size)
         assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
+    }
+
+    fun testCommitLeavesTheProjectsMixCompilerSettingAlone() {
+        val settings = ElixirCompilerSettings.getInstance(project)
+        settings.isUseMixCompilerEnabled = false
+        importing(app("alpha"))
+
+        commit()
+
+        assertFalse("Use Mix compiler", settings.isUseMixCompilerEnabled)
     }
 
     fun testAModuleOfAnAppsNameElsewhereGivesTheAppItsPathName() {

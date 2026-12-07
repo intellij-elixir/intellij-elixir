@@ -19,7 +19,6 @@ import com.intellij.openapi.vfs.newvfs.NewVirtualFile
 import com.intellij.packaging.artifacts.ModifiableArtifactModel
 import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.util.concurrency.annotations.RequiresEdt
-import org.elixir_lang.configuration.ElixirCompilerSettings
 import org.elixir_lang.mix.Icons
 import org.elixir_lang.mix.Project.createModulesForOtpApps
 import org.elixir_lang.mix.project.ModuleShape
@@ -38,7 +37,6 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
     private var myProjectRoot: VirtualFile? = null
     private var myFoundOtpApps = emptyList<OtpApp>()
     private var mySelectedOtpApps = emptyList<OtpApp>()
-    private var myIsImportingProject: Boolean = false
     private var myNeedsScan: Boolean = false
 
     override var elixirSdk: Sdk? = null
@@ -129,9 +127,6 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
 
         writePickTo(project, modules)
 
-        if (myIsImportingProject) {
-            ElixirCompilerSettings.getInstance(project).isUseMixCompilerEnabled = true
-        }
         ModuleShape.getInstance().projectSettings(project)
 
         return modules
@@ -174,10 +169,6 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
             }
         }
         com.intellij.openapi.progress.ProgressManager.getInstance().run(task)
-    }
-
-    fun setIsImportingProject(isImportingProject: Boolean) {
-        myIsImportingProject = isImportingProject
     }
 
     companion object {
