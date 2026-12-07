@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5004](https://github.com/intellij-elixir/intellij-elixir/pull/5004) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, a template or `~H` whose `<% %>` tags hold operators, sigils, interpolation or more than one line, and a `quote` whose `line:`, `file:`, `context:` or `bind_quoted:` value holds a call, are evaluated as Elixir evaluates them, so a `~p` in a template whose tags hold such text offers the routes of its module's router.** Refs [#4851](https://github.com/intellij-elixir/intellij-elixir/issues/4851).
+
 - [#5005](https://github.com/intellij-elixir/intellij-elixir/pull/5005) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, calls into compiled modules, such as dependencies' and Elixir's own, are answered faster.** Refs [#4993](https://github.com/intellij-elixir/intellij-elixir/issues/4993).
 
