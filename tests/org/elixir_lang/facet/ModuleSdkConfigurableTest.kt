@@ -6,6 +6,7 @@ import com.intellij.facet.impl.FacetUtil
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
+import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
@@ -65,11 +66,14 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         }
     }
 
-    /** Concrete per-module configurable mirroring [org.elixir_lang.facet.configurable.Project]. */
+    /**
+     * Concrete per-module configurable mirroring [org.elixir_lang.facet.configurable.Project], closed with the test as
+     * Settings closes its pages: an open page holds the homes it shows into the tests after it.
+     */
     private fun moduleConfigurable(): Configurable = object : Configurable(module) {
         override fun initSdk(): Sdk? = Facet.sdk(module)
         override fun applySdk(sdk: Sdk?) = setFacetSdk(sdk)
-    }
+    }.also { Disposer.register(testRootDisposable) { it.disposeUIResources() } }
 
     private fun descendants(root: Component): List<Component> {
         val out = mutableListOf<Component>()
@@ -111,33 +115,39 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
     @RequiresEdt
     fun testPickingAnSdkNoOpenProjectUsesReadsItsInstallation() {
         val homePath = SdkFixtures.elixirHome("1.20.5")
-        // Installed here rather than relied on: registering an SDK reads it only while the watch service is
-        // listening, and whether it already is depends on what else ran in this JVM first.
-        SdkFixtures.installWatch(testRootDisposable)
-        val sdk = SdkFixtures.register(
-            SdkFixtures.elixirSdk("Elixir Module Test Unread", homePath),
-            testRootDisposable,
-        )
+
+        pickOnANewPage("Elixir Module Test Unread", homePath)
+
+        SdkFixtures.waitUntil("picking an SDK should read the installation it points at, not report it invalid") {
+            SdkVersionsStore.getInstance().elixirVersions(homePath)?.elixirVersion == "1.20.5"
+        }
+    }
+
+    @RequiresEdt
+    fun testThePageHoldsThePickedHomeUntilItIsDisposed() {
+        val homePath = SdkFixtures.elixirHome("1.20.5")
+        val configurable = pickOnANewPage("Elixir Module Test Held", homePath)
+
+        SdkFixtures.awaitWatched("the page must hold the home it picked while it is open", homePath)
+
+        configurable.disposeUIResources()
+
+        SdkFixtures.awaitUnwatched("closing the page must release the home it picked", homePath)
+    }
+
+    /** Registers an Elixir SDK [name] on [homePath] and picks it in a new page's chooser. */
+    @RequiresEdt
+    private fun pickOnANewPage(name: String, homePath: String): Configurable {
+        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk(name, homePath), testRootDisposable)
         SdksService.getInstance()!!.resetForTests()
-
-        val component = moduleConfigurable().createComponent()
-        val combo = descendants(component).filterIsInstance<JComboBox<*>>().single()
-
-        // Registering reads the home; that read is discarded to model an SDK loaded from `jdk.table.xml` that nothing
-        // has read, so only picking it can satisfy the assertion below.
-        assertNotNull(
-            "precondition: registering an SDK reads it",
-            SdkVersionsStore.getInstance().elixirVersions(homePath),
-        )
-        SdkVersionsStore.getInstance().clearForTests()
+        val configurable = moduleConfigurable()
+        val combo = descendants(configurable.createComponent()).filterIsInstance<JComboBox<*>>().single()
 
         combo.selectedItem = (0 until combo.itemCount)
             .mapNotNull { combo.getItemAt(it) as? Sdk }
             .single { it.name == sdk.name }
 
-        SdkFixtures.waitUntil("picking an SDK should read the installation it points at, not report it invalid") {
-            SdkVersionsStore.getInstance().elixirVersions(homePath)?.elixirVersion == "1.20.5"
-        }
+        return configurable
     }
 
     fun testDisposeUIResourcesDetachesSdkChooser() {

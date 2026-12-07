@@ -51,9 +51,14 @@ internal fun install(major: String, otpVersion: String): String =
 
 /** An Elixir install at a new home, built for OTP [otpMajor], its versions already read. */
 internal fun elixirInstall(vsn: String, otpMajor: String): String =
-    SdkFixtures.elixirHome(vsn).also {
-        SdkVersionsStore.getInstance().setElixirVersions(it, ElixirVersions(vsn, OtpMajor.Known(otpMajor)))
-    }
+    SdkFixtures.elixirHome(vsn).also { seedElixirVersions(it, vsn, otpMajor) }
+
+/**
+ * Records [home]'s versions as a read of a real install would. The OTP major is seeded, not read, because the home has
+ * no `Elixir.System.beam`. So once nothing holds the home and a sweep may have dropped it, seed it again.
+ */
+internal fun seedElixirVersions(home: String, vsn: String, otpMajor: String) =
+    SdkVersionsStore.getInstance().setElixirVersions(home, ElixirVersions(vsn, OtpMajor.Known(otpMajor)))
 
 internal const val NO_ERLANG = "An Erlang SDK must be chosen."
 
@@ -153,19 +158,21 @@ internal typealias StepAnswer = (entries: List<ErlangStepEntry>, chooseAnotherIn
 
 /**
  * The Erlang step with its dialog and its install scan replaced: [answers] answer the dialog in turn, from the entries it
- * was offered.
+ * was offered. [beforeAnswer] runs first, handed what holds the homes the step read.
  */
 internal class ScriptedErlangStep(
     private val asked: Asked,
     vararg answers: StepAnswer,
     private val installs: List<String> = emptyList(),
+    private val beforeAnswer: (stepHolds: Disposable) -> Unit = {},
 ) {
     private val answers = ArrayDeque(answers.toList())
     val offered = mutableListOf<List<ErlangStepEntry>>()
 
     /** Replaces the IDE's step, until [disposable] is disposed, with one built on this script. */
     fun install(disposable: Disposable): ScriptedErlangStep = also {
-        val step = ErlangStep({ installs }) { _, state, _, _, chooseAnotherInstall ->
+        val step = ErlangStep({ installs }) { _, state, _, _, chooseAnotherInstall, stepHolds ->
+            beforeAnswer(stepHolds)
             asked.events += "erlang"
             offered += state.entries
             answers.removeFirst()(state.entries, chooseAnotherInstall)

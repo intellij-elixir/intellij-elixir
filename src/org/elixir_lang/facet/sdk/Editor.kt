@@ -9,6 +9,7 @@ import com.intellij.openapi.project.ProjectBundle
 import com.intellij.openapi.projectRoots.*
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import org.elixir_lang.sdk.SdkHomeChooser
+import org.elixir_lang.sdk.SdkHomeHolds
 import com.intellij.openapi.projectRoots.ui.PathEditor
 import com.intellij.openapi.projectRoots.ui.SdkPathEditor
 import com.intellij.openapi.roots.OrderRootType
@@ -278,6 +279,7 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
 
             try {
                 val dummySdk = sdk.clone() as Sdk
+                SdkHomeHolds.getInstance().hold(disposable, listOf(homePath))
                 // Read before the write action: under write access the versions store returns without reading.
                 val versionString = sdkType.getVersionString(homePath)
                 val dummySdkModificator = dummySdk.sdkModificator.apply {

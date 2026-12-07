@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.erlang_dependent
 
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.UI
@@ -42,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.facet.sdk.rootEdits
 import org.elixir_lang.sdk.SdkEnvironment
+import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.elixir.ElixirErlangClasspath.addNewCodePathsFromInternErlangSdk
@@ -130,6 +132,7 @@ class AdditionalDataConfigurable(
     /** The copy's pairing before the first pick since the last reset or Apply, for a pick written to the copy and then voided. */
     private var pairingBeforePick: SdkAdditionalData? = null
 
+    /** Also holds the homes this page reads until it is disposed; a read after that holds nothing. */
     private val validatorDisposable = Disposer.newCheckedDisposable("Elixir SDK page's Erlang SDK field")
 
     /** The suppress checkbox as the SDK stores it, when last reset or applied. */
@@ -396,7 +399,7 @@ class AdditionalDataConfigurable(
     private fun finishOwedFollow(sdk: Sdk) {
         val follow = owedFollow ?: return
         follow.job?.cancel()
-        SdkVersionsFiller.fillIfUnreadBlocking(follow.homes)
+        SdkVersionsFiller.fillIfUnreadBlocking(follow.homes, heldBy = validatorDisposable)
         finish(follow)
         val name = follow.list.nameOf(sdk) ?: return
         if (sdk.name != name) commitOntoCopy(sdk) { this.name = name }
@@ -438,7 +441,7 @@ class AdditionalDataConfigurable(
         val best = elixirSdk
             ?.takeIf { madeInThisDialog(it) && asksForAnErlangSdk() }
             ?.homePath
-            ?.let { preselection(erlangSdkField.sdkRows(), it) }
+            ?.let { preselection(erlangSdkField.sdkRows(), it, heldBy = validatorDisposable) }
         if (best != null) erlangSdkField.show(best) else updateLabels(saveHint = false)
     }
 
@@ -485,6 +488,7 @@ class AdditionalDataConfigurable(
 
     /** Through the copy's own modificator, as the editor's refuses a version. Read first: the store reads nothing under write access. */
     private fun setVersion(sdk: Sdk, home: String) {
+        hold(listOf(home))
         val versionString = (sdk.sdkType as SdkType).getVersionString(home)
         commitOntoCopy(sdk) { this.versionString = versionString }
     }
@@ -597,6 +601,8 @@ class AdditionalDataConfigurable(
         Disposer.dispose(validatorDisposable)
     }
 
+    private fun hold(homes: List<String>) = SdkHomeHolds.getInstance().hold(validatorDisposable, homes)
+
     private fun otpScope(): CoroutineScope =
         otpScope?.takeIf { it.isActive }
             ?: service<ElixirAppCoroutineService>()
@@ -683,8 +689,10 @@ class AdditionalDataConfigurable(
     }
 
     /** Reads [homes]' versions and then [read] on [otpDetectionDispatcher], and hands [read]'s result to [onEdt]. */
-    private fun <T> afterVersionsRead(homes: List<String>, read: () -> T, onEdt: (T) -> Unit): Job =
-        otpScope().launch {
+    private fun <T> afterVersionsRead(homes: List<String>, read: () -> T, onEdt: (T) -> Unit): Job {
+        hold(homes)
+
+        return otpScope().launch {
             val result = withContext(otpDetectionDispatcher) {
                 homes.forEach { SdkVersionsFiller.fillIfUnread(it) }
                 read()
@@ -695,6 +703,7 @@ class AdditionalDataConfigurable(
             // project model - keep it that way.
             withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { onEdt(result) }
         }
+    }
 
     private fun hideOtpMismatchWarning() {
         otpMismatchWarningLabel.isVisible = false
@@ -718,15 +727,16 @@ class AdditionalDataConfigurable(
 
 /**
  * The newest of [erlangSdks] on the Elixir at [elixirHome]'s machine whose OTP major matches its build, the first on a
- * tie; null when none does or the build is unknown. Reads the homes it hasn't read.
+ * tie; null when none does or the build is unknown. Reads the homes it hasn't read, held by [heldBy] when given.
  */
 internal fun preselection(
     erlangSdks: List<Sdk>,
     elixirHome: String,
     inEnvironment: (home: String) -> Boolean = SdkEnvironment.sameEnvironmentAs(elixirHome),
+    heldBy: Disposable? = null,
 ): Sdk? {
     val homes = ErlangStep.listable(erlangSdks, inEnvironment).mapNotNull { erlang -> erlang.homePath?.let { erlang to it } }
-    SdkVersionsFiller.fillIfUnreadBlocking(homes.map { it.second } + elixirHome)
+    SdkVersionsFiller.fillIfUnreadBlocking(homes.map { it.second } + elixirHome, heldBy = heldBy)
     val store = SdkVersionsStore.getInstance()
     return homes
         .filter { (_, home) -> ElixirSdkValidation.otpMatch(elixirHome, home) == OtpMatch.Match }

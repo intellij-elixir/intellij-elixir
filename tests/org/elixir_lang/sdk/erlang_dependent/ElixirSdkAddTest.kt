@@ -1,10 +1,12 @@
 package org.elixir_lang.sdk.erlang_dependent
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
+import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.sdk.SdkFixtures
@@ -101,7 +103,13 @@ class ElixirSdkAddTest : PlatformTestCase() {
         val pick = ScriptedErlangStep.pick("Add shared Erlang")
         val step = script(pick, pick, pick, homes = listOf(elixirHome, elixirHome, elixirHome))
 
-        val added = listOf(addedSdk(model), addedSdk(model), addedSdk(model))
+        // Nothing uses the install between Adds, so the sweep the last Add's release started may forget it, and each Add
+        // re-reads it. Its OTP major is seeded again once that sweep has run.
+        val added = List(3) {
+            SdkFixtures.watchSettles("the last Add's sweep runs before the seed")
+            seedElixirVersions(elixirHome, "1.18.4", "27")
+            addedSdk(model)
+        }
 
         assertTrue(
             "the first add is only in the dialog's model, and pairing with its Erlang again is a second Model",
@@ -162,6 +170,17 @@ class ElixirSdkAddTest : PlatformTestCase() {
     fun testTheFirstSdkOnAnInstallIsNamedAfterItsErlang() {
         val model = model(registeredErlang("Add only install Erlang", "27.3.4"))
         script(ScriptedErlangStep.pick("Add only install Erlang"))
+
+        assertEquals("Elixir 1.18.4-otp-27 (Erlang 27.3.4)", addedSdk(model).name)
+    }
+
+    /** The step releases the homes it read as it returns, so a sweep can land before the new SDK is named. */
+    fun testTheSdkIsNamedAfterItsErlangWhenASweepLandsAsTheStepReturns() {
+        val model = model(registeredErlang("Add swept Erlang", "27.3.4"))
+        script(ScriptedErlangStep.pick("Add swept Erlang")) { stepHolds ->
+            Disposer.dispose(stepHolds)
+            SdkFixtures.watchSettles("precondition: the sweep the step's release starts finishes")
+        }
 
         assertEquals("Elixir 1.18.4-otp-27 (Erlang 27.3.4)", addedSdk(model).name)
     }
@@ -252,9 +271,10 @@ class ElixirSdkAddTest : PlatformTestCase() {
         vararg answers: StepAnswer,
         installs: List<String> = emptyList(),
         homes: List<String> = listOf(elixirHome),
+        beforeAnswer: (stepHolds: Disposable) -> Unit = {},
     ): ScriptedErlangStep {
         ScriptedFileChooserFactory(asked, *homes.toTypedArray()).install(testRootDisposable)
-        return ScriptedErlangStep(asked, *answers, installs = installs).install(testRootDisposable)
+        return ScriptedErlangStep(asked, *answers, installs = installs, beforeAnswer = beforeAnswer).install(testRootDisposable)
     }
 
     /** The SDK the platform's callback was handed, or null when it was not called. */
