@@ -332,7 +332,7 @@ class EctoFixtureTest : HeavyTestCase() {
         val actual = File(compiled.project, "lib").listFiles()!!.sortedBy { it.name }.asSequence()
             .flatMap { ProjectModules.results(expansion(holder, corpus.psi(compiled.project, "lib/${it.name}"))).toList() }
             .flatMap { it.warnings }
-            .map(::rendered)
+            .map { rendered(it.warning) }
             .sorted()
 
         assertEquals(expected.joinToString("\n\n"), actual.joinToString("\n\n"))

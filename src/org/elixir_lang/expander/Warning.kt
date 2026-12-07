@@ -3,6 +3,12 @@ package org.elixir_lang.expander
 import com.ericsson.otp.erlang.OtpErlangObject
 import org.elixir_lang.lowering.ElixirAst
 
+/**
+ * A warning the run recorded, with whether the code that reported it may run any number of times, or never
+ * ([Run.joinsOnly]), so Elixir may report it any number of times, or never.
+ */
+internal data class Recorded(val warning: Warning, val joinsOnly: Boolean)
+
 /** A warning Elixir reports as it expands a module. It changes nothing about the expansion. */
 internal sealed interface Warning {
     /** The call that is warned of. */
