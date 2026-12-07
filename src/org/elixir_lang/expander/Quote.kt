@@ -164,8 +164,7 @@ internal object Quote {
             ?.let { (it as ElixirAst.Tuple).elements[1] }
             ?: throw Stop(Expansion.Error("missing_option", call))
 
-        val expandedOpts = run.askingAst { Expander.expand(opts, state, env, run) }
-        if (expandedOpts !is Expansion.Expanded) throw Stop(expandedOpts)
+        val expandedOpts = run.askingAst { Expander.expand(opts, state, env, run) }.orStop()
 
         val asked = (expandedOpts.ast as? ExpandedAst.Built)?.node ?: throw Stop(Expansion.Unported(call))
         val values = expandedOpts.value
