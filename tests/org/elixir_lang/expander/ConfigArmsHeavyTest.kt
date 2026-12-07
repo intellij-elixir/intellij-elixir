@@ -1243,12 +1243,10 @@ class ConfigArmsHeavyTest : ConfigHeavyTestCase() {
     fun testAReduceOverABinaryNotKnownWhoseAccumulatorHoldsAStructEnds() =
         assertEquals(
             "k=0 k1=1",
-            keys(
-                STRUCT + CHARS + "config :app, k: 0\n" +
-                    "for <<_ <- System.get_env(\"X\", \"ab\")>>, reduce: 0 do\n  acc ->\n    case acc do\n" +
+            structKeys(
+                CHARS,
+                "for <<_ <- System.get_env(\"X\", \"ab\")>>, reduce: 0 do\n  acc ->\n    case acc do\n" +
                     "      0 -> %{__struct__: S}\n      s -> s\n    end\nend\n\nconfig :app, k1: 1\n",
-                "k",
-                "k1",
             ),
         )
 
