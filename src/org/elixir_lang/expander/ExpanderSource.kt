@@ -885,8 +885,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         NameIndex.modulars(at.file.project, scope, Module.indexName(module)).toCollection(LinkedHashSet<PsiElement>())
 
     /** The module [located]'s `.beam` compiles of [module], from its stub as the index reads it, as the walk does. */
-    private fun compiledModule(at: At, located: ProjectModules.Located.Compiled, module: String): BeamModule? =
-        modulars(at, module, GlobalSearchScope.fileScope(at.file.project, located.beam)).singleOrNull() as? BeamModule
+    private fun compiledModule(at: At, located: ProjectModules.Located.Compiled, module: String): BeamModule? {
+        Probe.count(Probe.Counter.MODULE_LOOKUPS, 1)
+
+        return modulars(at, module, GlobalSearchScope.fileScope(at.file.project, located.beam)).singleOrNull() as? BeamModule
+    }
 
     /** A copy of [module] held where [at] [located] it. */
     private class HeldAt(val at: At, val module: String, val located: ProjectModules.Located) : QualifiedModule.Held() {
@@ -1956,6 +1959,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
             /** Index finds of a `.beam`'s definition looked up at the source attached for it. */
             LOCATED,
+
+            /** Lookups of a module in its `.beam`'s stubs. */
+            MODULE_LOOKUPS,
         }
 
         @Volatile

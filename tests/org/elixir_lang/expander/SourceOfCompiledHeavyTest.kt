@@ -427,6 +427,34 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
         assertEquals(listOf(9L, 0L), indexed)
     }
 
+    /** A compiled module is looked up in its `.beam` once: a second name asked of it looks nothing up. */
+    fun testASecondNameInACompiledModuleLooksItsModuleUpOnce() {
+        dependency()
+        val file = caller(
+            """
+            defmodule Caller do
+              def remote(s), do: Phoenix.Component.assign(s, :k, 1)
+              def single(s), do: Phoenix.Component.connected?(s)
+            end
+            """
+        )
+
+        val (answers, lookups) = listOf("Phoenix.Component.assign(s, :k, 1)", "Phoenix.Component.connected?(s)").map { call ->
+            val use = use(file, call)
+            ExpanderSource.Probe.reset()
+            val answer = ExpanderSource.Probe.counting { candidates(use) }
+
+            answer to ExpanderSource.Probe.snapshot().getValue(ExpanderSource.Probe.Counter.MODULE_LOOKUPS)
+        }.unzip()
+
+        assertEquals(
+            listOf(lines("Phoenix.Component.assign/3 OWN VALID via []", *ASSIGN_HEADS), "Phoenix.Component.connected?/1 OWN VALID via [] line 9"),
+            answers,
+        )
+        assertTrue("the first ask looks the module up: $lookups", lookups.first() >= 1)
+        assertEquals("the second ask looks nothing up", 0L, lookups.last())
+    }
+
     // What the user sees, with the expander behind every feature.
 
     fun testGoToDeclarationLandsInTheSource() {

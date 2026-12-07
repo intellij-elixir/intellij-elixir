@@ -3053,25 +3053,60 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
     /** A `.beam` rewritten in place gives the index's definitions it now has, not those it had. */
     fun testPastAStopTheIndexGivesWhatABeamRewrittenInPlaceNowDefines() {
-        val beam = File("testData/org/elixir_lang/expander/loaded_copy/Elixir.LoadedCopy.Dep.beam")
-        val file = file("defmodule Asker do\n  1.f()\n  def go, do: {f(), g()}\nend")
-        val f = use(file, "{f(), g()}", "f()")
-        val g = use(file, "{f(), g()}", "g()")
+        val source = "defmodule Asker do\n  1.f()\n  def go, do: {f(), g()}\nend"
+        val (before, after) = rewrittenInPlace(source, "{f(), g()}", "f()", "g()")
 
-        val (before, after) = withBeamLibrary(project, module, testRootDisposable, "rewritten", beam) { root ->
-            val dep = { use: Use.OfCall ->
-                read { ExpanderSource.candidates(use, false).map(::name).filter { it.startsWith("LoadedCopy.Dep.") } }
+        assertEquals(listOf("LoadedCopy.Dep.f/0"), before)
+        assertEquals(listOf("LoadedCopy.Dep.g/0"), after)
+    }
+
+    /** A call into a compiled module whose `.beam` is rewritten in place answers what the `.beam` now defines. */
+    fun testACompiledModuleRewrittenInPlaceAnswersWhatItNowDefines() {
+        val tuple = "{LoadedCopy.Dep.f(), LoadedCopy.Dep.g()}"
+        val source = "defmodule Asker do\n  def go, do: $tuple\nend"
+
+        val (before, after) = rewrittenInPlace(source, tuple, "LoadedCopy.Dep.f()", "LoadedCopy.Dep.g()") { ask ->
+            ExpanderSource.Probe.reset()
+            ExpanderSource.Probe.counting(ask).also {
+                assertTrue(
+                    "the first ask looks the module up",
+                    ExpanderSource.Probe.snapshot().getValue(ExpanderSource.Probe.Counter.MODULE_LOOKUPS) >= 1,
+                )
             }
-            val before = dep(f) + dep(g)
-            val rebuilt = File("testData/org/elixir_lang/expander/loaded_copy/changed/${beam.name}").readBytes()
-            WriteAction.runAndWait<Throwable> { root.findChild(beam.name)!!.setBinaryContent(rebuilt) }
-            IndexingTestUtil.waitUntilIndexesAreReady(project)
-
-            before to dep(f) + dep(g)
         }
 
         assertEquals(listOf("LoadedCopy.Dep.f/0"), before)
         assertEquals(listOf("LoadedCopy.Dep.g/0"), after)
+    }
+
+    /**
+     * What [f] and [g], in [tuple] in [source], find of `LoadedCopy.Dep` before and after its `.beam` is rewritten in
+     * place from defining `f/0` to defining `g/0`; [first] makes the first ask.
+     */
+    private fun rewrittenInPlace(
+        source: String,
+        tuple: String,
+        f: String,
+        g: String,
+        first: (ask: () -> List<String>) -> List<String> = { it() },
+    ): Pair<List<String>, List<String>> {
+        val beam = File("testData/org/elixir_lang/expander/loaded_copy/Elixir.LoadedCopy.Dep.beam")
+        val file = file(source)
+        val uses = listOf(use(file, tuple, f), use(file, tuple, g))
+
+        return withBeamLibrary(project, module, testRootDisposable, "rewritten", beam) { root ->
+            val ask = {
+                uses.flatMap { use ->
+                    read { ExpanderSource.candidates(use, false).map(::name).filter { it.startsWith("LoadedCopy.Dep.") } }
+                }
+            }
+            val before = first(ask)
+            val rebuilt = File("testData/org/elixir_lang/expander/loaded_copy/changed/${beam.name}").readBytes()
+            WriteAction.runAndWait<Throwable> { root.findChild(beam.name)!!.setBinaryContent(rebuilt) }
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+            before to ask()
+        }
     }
 
     /** A definition at another arity, before the module's opaque call, leaves the index's definitions after it. */
