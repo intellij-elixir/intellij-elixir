@@ -32,7 +32,8 @@ internal class DocumentationBackspaceHandler(private val next: EditorActionHandl
         val offset = hostCaret.offset
         val lineStart = DocumentUtil.getLineStartOffset(offset, document)
 
-        if (project == null || offset == lineStart ||
+        // Past the line's end, the platform's Backspace only moves the caret, as a `.md` file's does
+        if (project == null || offset == lineStart || columnsPastTheLineEnd(host, hostCaret) > 0 ||
             !CharArrayUtil.isEmptyOrSpaces(document.charsSequence, lineStart, offset)
         ) {
             return next.execute(editor, caret, dataContext)

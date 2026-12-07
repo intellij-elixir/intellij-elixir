@@ -4,6 +4,7 @@ import com.intellij.application.options.CodeStyle
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.application.ApplicationInfo
+import com.intellij.openapi.editor.LogicalPosition
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
@@ -38,6 +39,9 @@ internal val CLOSINGS = listOf(2, 4)
 
 /** [CLOSINGS] and closing indent 0, where nothing is stripped. */
 internal val CLOSING_INDENTS = listOf(0) + CLOSINGS
+
+/** [CLOSING_INDENTS] and closing indent 1. */
+internal val CLOSING_INDENTS_AND_1 = listOf(0, 1) + CLOSINGS
 
 /** [text] with its spaces as dots, so a failure shows its indents. */
 internal fun dots(text: String): String = text.replace(' ', '.')
@@ -78,6 +82,72 @@ internal fun withMarkdownSettings(
 /** Performs the action [actionId] on the top-level editor, as the host editor's own gesture. */
 internal fun CodeInsightTestFixture.performOnHost(actionId: String) {
     EditorTestUtil.executeAction(InjectedLanguageEditorUtil.getTopLevelEditor(editor), actionId, true)
+}
+
+/** Where a gesture is performed: on the fixture's editor, which is injected where the caret is, or on the host. */
+internal enum class Path { INJECTED, HOST }
+
+/** Performs the action [actionId] on [path]'s editor. */
+internal fun CodeInsightTestFixture.perform(path: Path, actionId: String) = when (path) {
+    Path.INJECTED -> performEditorAction(actionId)
+    Path.HOST -> performOnHost(actionId)
+}
+
+private var atColumnFiles = 0
+
+/**
+ * Asserts that [actionId] on [lines], with the caret placed [column] columns right of the closing indent on its line,
+ * past the line's end or inside a tab, gives what a `.md` file does at each of [closings], with the caret line of the
+ * source as [indent] writes it, on both paths.
+ */
+internal fun CodeInsightTestFixture.assertAtColumn(
+    lines: List<String>,
+    column: Int,
+    actionId: String,
+    indent: (List<String>, Int) -> List<String> = ::indented,
+    closings: List<Int> = CLOSING_INDENTS_AND_1
+) = assertNoProblems {
+    val (markdown, markdownColumn) = afterAtColumn(null, lines.joinToString("\n"), 0, column, actionId)
+
+    for (path in Path.entries) {
+        for (closing in closings) {
+            val source = documentationSource(indent(lines, closing), closing)
+            val (actual, actualColumn) = afterAtColumn(path, source, closing, column, actionId)
+            val wanted = documentationSource(indentedInEditor(markdown.split("\n"), closing), closing)
+
+            compare(
+                "$path, closing indent $closing",
+                "$wanted\ncaret at column $markdownColumn",
+                "$actual\ncaret at column $actualColumn"
+            )
+        }
+    }
+}
+
+/**
+ * The host's text and the caret's column right of [closing] after [actionId] on [path], or in a `.md` file's own editor
+ * where it is `null`, in [source], with virtual space after the end of line and caret placement inside tabs on, and the
+ * caret placed [column] columns right of [closing] on its line. The text cannot show a caret past its line's end or
+ * inside a tab.
+ */
+private fun CodeInsightTestFixture.afterAtColumn(
+    path: Path?,
+    source: String,
+    closing: Int,
+    column: Int,
+    actionId: String
+): Pair<String, Int> {
+    configureByText("at_column${++atColumnFiles}.${if (path == null) "md" else "ex"}", source)
+
+    val host = InjectedLanguageEditorUtil.getTopLevelEditor(editor)
+
+    host.settings.isVirtualSpace = true
+    host.settings.isCaretInsideTabs = true
+    host.caretModel.moveToLogicalPosition(LogicalPosition(host.caretModel.logicalPosition.line, closing + column))
+
+    perform(path ?: Path.INJECTED, actionId)
+
+    return topLevelEditorText() to host.caretModel.logicalPosition.column - closing
 }
 
 /** Each documentation heredoc's opening delimiter; it closes with its last three characters. */

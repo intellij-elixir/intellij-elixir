@@ -1,5 +1,6 @@
 package org.elixir_lang.injection.markdown
 
+import com.intellij.application.options.CodeStyle
 import com.intellij.codeInsight.editorActions.AutoHardWrapHandler
 import com.intellij.codeInsight.editorActions.enter.EnterHandlerDelegate
 import com.intellij.codeInsight.editorActions.enter.EnterHandlerDelegateAdapter
@@ -8,10 +9,12 @@ import com.intellij.injected.editor.EditorWindow
 import com.intellij.lang.Language
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.editor.Caret
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
+import com.intellij.openapi.editor.ex.util.EditorUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiDocumentManager
@@ -26,9 +29,11 @@ import com.intellij.psi.util.parentOfType
 import com.intellij.psi.util.parentOfTypes
 import com.intellij.util.DocumentUtil
 import com.intellij.util.text.CharArrayUtil
+import org.elixir_lang.documentation.fenceLanguage
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.HeredocLiteral
 import org.intellij.plugins.markdown.injection.MarkdownCodeFenceUtils
+import org.intellij.plugins.markdown.lang.MarkdownTokenTypes
 import org.intellij.plugins.markdown.lang.psi.impl.MarkdownBlockQuote
 import org.intellij.plugins.markdown.lang.psi.impl.MarkdownCodeFence
 import org.intellij.plugins.markdown.lang.psi.impl.MarkdownListItem
@@ -42,6 +47,60 @@ private fun isQuoted(fence: PsiElement): Boolean = fence.parentOfType<MarkdownBl
 /** The column [documentation] closes at. A `"..."` string strips no indent, so it closes at column 0. */
 internal fun closingIndent(documentation: PsiElement): Int =
     (documentation as? HeredocLiteral)?.heredocPrefix?.textLength ?: 0
+
+/**
+ * What Tab inserts at [hostOffset] on a line of [markdown], after [indent], the whitespace before that offset, with the
+ * caret [beyond] columns right of it, as a `.md` file's Tab does: a tab character where Markdown's Use tab character asks
+ * for one, and otherwise spaces to the next tab stop, in a fence's code its language's counted from the fence's column,
+ * elsewhere Markdown's counted from the closing indent, as a `.md` file counts from its column 0.
+ */
+internal fun textToTabStop(
+    project: Project,
+    markdown: DocumentationMarkdown,
+    hostOffset: Int,
+    indent: CharSequence,
+    beyond: Int
+): String {
+    val settings = CodeStyle.getSettings(project)
+    val markdownOptions = settings.getIndentOptionsByDocument(project, markdown.window.document)
+    val code = fencedCodeAt(markdown, hostOffset)
+    val origin = code?.column ?: closingIndent(markdown.heredoc)
+    val options = code?.let { settings.getIndentOptions(it.language.associatedFileType) } ?: markdownOptions
+    val atCaret = indent.toString() + " ".repeat(beyond)
+    // Left of the origin, which a `.md` file has no column for, Tab steps as from the origin
+    val toOrigin = maxOf(0, origin - atCaret.length)
+
+    // As `TabAction`, which takes Use tab character from the `.md` file and Smart tabs from the options it steps by
+    if (markdownOptions.USE_TAB_CHARACTER && (!options.SMART_TABS || indent.drop(origin).all { it == '\t' })) {
+        return " ".repeat(toOrigin) + "\t"
+    }
+
+    val column = EditorUtil.calcColumnNumber(null, atCaret, minOf(origin, atCaret.length), atCaret.length, options.TAB_SIZE)
+
+    return " ".repeat(toOrigin + options.INDENT_SIZE - column % maxOf(1, options.INDENT_SIZE))
+}
+
+/** A code line of a fence that names its language: the host column of the fence and the language. */
+private class FencedCode(val column: Int, val language: Language)
+
+/** The code of a fence naming a language the IDE knows, on the line at [hostOffset] of [markdown], or `null`. */
+private fun fencedCodeAt(markdown: DocumentationMarkdown, hostOffset: Int): FencedCode? {
+    val window = markdown.window.document
+    val offset = window.hostToInjected(hostOffset)
+    val fence = markdown.window.injectedFile.findElementAt(offset)?.let(MarkdownCodeFenceUtils::getCodeFence) ?: return null
+    val start = fence.node.findChildByType(MarkdownTokenTypes.CODE_FENCE_START) ?: return null
+    // As a `.md` file's fence injection, which injects no language into an unclosed fence or one with no code yet
+    val end = fence.node.findChildByType(MarkdownTokenTypes.CODE_FENCE_END) ?: return null
+    fence.node.findChildByType(MarkdownTokenTypes.CODE_FENCE_CONTENT) ?: return null
+    val line = window.getLineNumber(offset)
+
+    if (line == window.getLineNumber(start.startOffset) || line == window.getLineNumber(end.startOffset)) return null
+
+    val language = fenceLanguage(fence.node.findChildByType(MarkdownTokenTypes.FENCE_LANG)?.chars) ?: return null
+    val hostStart = window.injectedToHost(start.startOffset)
+
+    return FencedCode(hostStart - DocumentUtil.getLineStartOffset(hostStart, window.delegate), language)
+}
 
 /**
  * The platform's [answer] for the line at [offset] of [document], or [LineIndentProvider.DO_NOT_ADJUST], which keeps
@@ -115,6 +174,23 @@ internal fun documentationMarkdownAt(project: Project, host: Editor, offset: Int
     val window = InjectedLanguageUtil.getInjectedEditorForInjectedFile(host, null, markdown) as? EditorWindow ?: return null
 
     return DocumentationMarkdown(heredoc, window)
+}
+
+/**
+ * The columns [caret] of the top-level editor [host] stands right of its offset: inside a tab, or past the line's end
+ * with virtual space.
+ */
+internal fun columnsRightOfTheOffset(host: Editor, caret: Caret): Int =
+    caret.logicalPosition.column - host.offsetToLogicalPosition(caret.offset).column
+
+/**
+ * The columns of virtual space between [caret] of the top-level editor [host] and its line's end, as the platform's
+ * `EditorModificationUtilEx.calcAfterLineEnd` counts them, or 0 where it stands before the end, as inside a tab.
+ */
+internal fun columnsPastTheLineEnd(host: Editor, caret: Caret): Int {
+    val lineEnd = host.document.getLineEndOffset(caret.logicalPosition.line)
+
+    return maxOf(0, caret.logicalPosition.column - host.offsetToLogicalPosition(lineEnd).column)
 }
 
 private fun isClosingLine(heredoc: HeredocLiteral, document: Document, offset: Int): Boolean =
