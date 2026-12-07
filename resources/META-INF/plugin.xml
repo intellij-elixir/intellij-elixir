@@ -45,7 +45,8 @@
         <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
         <webHelpProvider implementation="org.elixir_lang.help.WebHelpProvider"/>
 
-        <!-- `openProjectProcessor` for Small IDEs -->
+        <projectOpenProcessor implementation="org.elixir_lang.mix.project.OpenProcessor"/>
+        <!-- Mix apps in a folder the platform's own processor opens or attaches -->
         <directoryProjectConfigurator implementation="org.elixir_lang.mix.project.DirectoryConfigurator"/>
 
         <!-- Elixir Module Structure -->

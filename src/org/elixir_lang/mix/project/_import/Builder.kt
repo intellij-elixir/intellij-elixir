@@ -1,6 +1,5 @@
 package org.elixir_lang.mix.project._import
 
-import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.application.ex.ApplicationInfoEx
@@ -42,9 +41,6 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
     override var elixirSdk: Sdk? = null
     override var toolManagerOptIns: ToolManagerOptIns? = null
 
-    /** File > Open's context, whose `projectJdk` the platform applies to the project after [validate]. */
-    var openContext: WizardContext? = null
-
     override fun getIcon(): Icon = Icons.PROJECT
     override fun getName(): String = "Mix"
     override fun isSuitableSdkType(sdkType: SdkTypeId): Boolean = sdkType === Type.instance
@@ -72,7 +68,6 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
         myFoundOtpApps = emptyList()
         mySelectedOtpApps = emptyList()
         myNeedsScan = false
-        openContext = null
     }
 
     /**
@@ -80,9 +75,6 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
      *
      */
     override fun validate(currentProject: Project?, project: Project): Boolean {
-        // File > Open would otherwise make the newest JDK the project SDK.
-        openContext?.projectJdk = null
-
         if (!findIdeaModuleFiles(mySelectedOtpApps, myProjectRoot)) {
             return true
         }
@@ -138,21 +130,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
         }
 
         myProjectRoot = projectRoot
-        // Only mark for scan if we don't already have pre-scanned results for this root
-        if (myFoundOtpApps.isEmpty()) {
-            myNeedsScan = true
-        }
-    }
-
-    /**
-     * Set pre-scanned OTP apps to avoid slow I/O on EDT.
-     * Called from OpenProcessor.openProjectAsync() which runs in background.
-     */
-    fun setPreScannedApps(projectRoot: VirtualFile, apps: List<OtpApp>) {
-        myProjectRoot = projectRoot
-        myFoundOtpApps = apps
-        mySelectedOtpApps = apps
-        myNeedsScan = false
+        myNeedsScan = true
     }
 
     private fun scanProjectRoot(projectRoot: VirtualFile) {

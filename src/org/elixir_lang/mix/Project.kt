@@ -11,6 +11,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleType
 import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.ModuleListener
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ContentEntry
@@ -23,6 +24,8 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileVisitor
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.elixir_lang.Facet
 import org.elixir_lang.mix.project.CANONICAL_FOLDER_MARKS
 import org.elixir_lang.mix.project.FolderMark
@@ -52,6 +55,13 @@ object Project {
     fun excludeDirFromContent(content: ContentEntry, root: VirtualFile, excludedDir: String) {
         content.addExcludeFolder("${root.url}/$excludedDir")
     }
+
+    /**
+     * [findOtpApps] off the EDT. The indicator `coroutineToIndicator` installs is backed by the calling coroutine's Job,
+     * so cancelling it, as a cancelled project open does, cancels the scan.
+     */
+    suspend fun findOtpApps(root: VirtualFile): List<OtpApp> =
+        withContext(Dispatchers.IO) { coroutineToIndicator { indicator -> findOtpApps(root, indicator) } }
 
     fun findOtpApps(root: VirtualFile, indicator: ProgressIndicator): List<OtpApp> {
         val importedOtpApps = mutableSetOf<OtpApp>()
@@ -304,7 +314,7 @@ object Project {
             null
         }
 
-    private fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
+    internal fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
 
     /** The folder `mix deps.get` fetched the dependency [app] into, under the content root [contentRoot]; `null` where none. */
     internal fun depFolder(contentRoot: VirtualFile, app: String): VirtualFile? =

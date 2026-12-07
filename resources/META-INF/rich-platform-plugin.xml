@@ -18,9 +18,6 @@
         <project.converterProvider id="elixir-include-compiler-output"
                                    implementation="org.elixir_lang.mix.importWizard.conversion.Provider"/>
 
-        <!-- for doQuickImport when open directory which contains mix.exs file -->
-        <projectOpenProcessor implementation="org.elixir_lang.mix.project.OpenProcessor"/>
-
         <!-- Specifies semicolon-separated list of paths which should be added to the classpath of the compile server -->
         <compileServer.plugin classpath="intellij-elixir.jps-builder.jar;intellij-elixir.jps-shared.jar"/>
         <!-- The build process builds an Elixir module only once it is told the project is trusted. -->
