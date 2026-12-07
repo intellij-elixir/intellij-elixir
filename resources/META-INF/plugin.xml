@@ -584,6 +584,10 @@
         <localInspection displayName="Config key never read" shortName="UnreadConfigKey" enabledByDefault="true"
                          groupName="Elixir" implementationClass="org.elixir_lang.inspection.UnreadConfigKey"
                          language="Elixir" level="WEAK WARNING"/>
+        <localInspection displayName="Import of an undefined or private function" shortName="InvalidImport"
+                         enabledByDefault="true" groupName="Elixir"
+                         implementationClass="org.elixir_lang.inspection.InvalidImport" language="Elixir"
+                         level="WARNING"/>
         <localInspection displayName="Second Mix project in mix.exs" shortName="SecondMixProject"
                          enabledByDefault="true" groupName="Elixir"
                          implementationClass="org.elixir_lang.inspection.SecondMixProject" language="Elixir"

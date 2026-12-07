@@ -12,6 +12,9 @@ enum class Feature {
     PARAMETER_INFO,
     HIGHLIGHTING,
     REFERENCES_INSPECTION,
+
+    /** Which `import ... only:` keys name nothing the module lets the `import` import. */
+    IMPORT_INSPECTION,
     COMPLETION,
     FIND_USAGES_AND_RENAME,
     STRUCTURE_VIEW,
@@ -36,6 +39,7 @@ enum class Feature {
             DOCUMENTATION,
             PARAMETER_INFO -> true
             REFERENCES_INSPECTION,
+            IMPORT_INSPECTION,
             COMPLETION,
             FIND_USAGES_AND_RENAME,
             STRUCTURE_VIEW,
@@ -52,6 +56,7 @@ enum class Feature {
             PARAMETER_INFO,
             HIGHLIGHTING,
             REFERENCES_INSPECTION,
+            IMPORT_INSPECTION,
             COMPLETION,
             FIND_USAGES_AND_RENAME,
             STRUCTURE_VIEW,
@@ -86,6 +91,7 @@ fun sourceFor(feature: Feature): CandidateSource =
             Feature.DOCUMENTATION,
             Feature.PARAMETER_INFO,
             Feature.REFERENCES_INSPECTION,
+            Feature.IMPORT_INSPECTION,
             Feature.IMPLEMENTATIONS,
             Feature.EX_UNIT_TESTS -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
             Feature.COMPLETION,

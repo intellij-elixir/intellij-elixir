@@ -138,6 +138,7 @@ object Resolved {
             Feature.PARAMETER_INFO,
             Feature.HIGHLIGHTING,
             Feature.REFERENCES_INSPECTION,
+            Feature.IMPORT_INSPECTION,
             Feature.COMPLETION,
             Feature.STRUCTURE_VIEW,
             Feature.HEEX_COMPONENTS,
