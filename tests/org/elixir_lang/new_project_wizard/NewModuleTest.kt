@@ -9,12 +9,14 @@ import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.CompilerModuleExtension
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider
 import com.intellij.openapi.ui.DialogPanel
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.ui.UIBundle
@@ -24,6 +26,8 @@ import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironment
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.mix.project.assertBuildsUnder
 import org.elixir_lang.sdk.SdkDetectionContext
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -75,13 +79,39 @@ class NewModuleTest : HeavyTestCase() {
     }
 
     fun testTheNewModulesFileIsUnderItsNameAtItsLocation() {
-        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk("New module Elixir", fakeHome("elixir/new-module")), testRootDisposable)
+        val sdk = fakeSdk()
         val wizard = Wizard()
 
         wizard.commit(sdk)
 
         PlatformTestUtil.saveProject(project, true)
         assertTrue("no module file at <location>/extra/extra.iml", Files.isRegularFile(Path.of(wizard.location, "extra", "extra.iml")))
+    }
+
+    fun testTheMixNewModuleHasATestOutput() {
+        val wizard = Wizard()
+        wizard.step.mixNewApp = "other_app"
+
+        val made = wizard.commit(fakeSdk())
+
+        assertBuildsUnder(CompilerModuleExtension.getInstance(made)!!, wizard.made(), "other_app")
+    }
+
+    fun testAnUmbrellaRootInheritsItsOutput() {
+        val wizard = Wizard()
+        wizard.step.mixNewUmbrella = true
+
+        val made = wizard.commit(fakeSdk())
+
+        assertTrue("the umbrella root's output is inherited", CompilerModuleExtension.getInstance(made)!!.isCompilerOutputPathInherited)
+    }
+
+    fun testABlankAppNamesTheOutputAfterTheProject() {
+        val wizard = Wizard()
+
+        val made = wizard.commit(fakeSdk())
+
+        assertBuildsUnder(CompilerModuleExtension.getInstance(made)!!, wizard.made(), "extra")
     }
 
     fun testTheOffersModelWithTheToolManagerTickedTurnsItOnInTheProject() = assertTakingTheOfferTickedTurnsTheToolManagerOn { Wizard() }
@@ -96,7 +126,7 @@ class NewModuleTest : HeavyTestCase() {
         assertMixNewGetsTheTickedEnvironment { Wizard(WizardContext(null, Disposer.newDisposable(testRootDisposable))) }
 
     fun testInAnUntrustedProjectStayingInSafeModeStartsNothing() {
-        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk("New module Elixir", fakeHome("elixir/new-module")), testRootDisposable)
+        val sdk = fakeSdk()
         val question = TrustQuestion(TrustQuestion.STAY, testRootDisposable)
         val wizard = Wizard()
         wizard.step.sdk = sdk
@@ -128,7 +158,7 @@ class NewModuleTest : HeavyTestCase() {
     }
 
     fun testInProjectStructuresModelCancelLeavesNoModule() {
-        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk("New module Elixir", fakeHome("elixir/new-module")), testRootDisposable)
+        val sdk = fakeSdk()
         val model = ModuleManager.getInstance(project).getModifiableModel()
         val wizard = Wizard(projectStructure(model))
 
@@ -139,7 +169,7 @@ class NewModuleTest : HeavyTestCase() {
     }
 
     fun testInProjectStructuresModelApplyLeavesTheModuleWithThePick() {
-        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk("New module Elixir", fakeHome("elixir/new-module")), testRootDisposable)
+        val sdk = fakeSdk()
         val model = ModuleManager.getInstance(project).getModifiableModel()
         val wizard = Wizard(projectStructure(model))
 
@@ -148,6 +178,9 @@ class NewModuleTest : HeavyTestCase() {
 
         assertSame(sdk, ModuleManager.getInstance(project).findModuleByName("extra")?.let { ModuleRootManager.getInstance(it).sdk })
     }
+
+    private fun fakeSdk(): Sdk =
+        SdkFixtures.register(SdkFixtures.elixirSdk("New module Elixir", fakeHome("elixir/new-module")), testRootDisposable)
 
     /** Project Structure's New Module, which hands the wizard its uncommitted [model]. */
     @Suppress("DEPRECATION") // The key Project Structure's wizard hands its model under; its replacement is @Internal.
@@ -239,6 +272,9 @@ class NewModuleTest : HeavyTestCase() {
             Files.createDirectories(Path.of(location, "extra"))
             return step.commitModule(project, sdk).single()
         }
+
+        /** The folder [commit] made the module in. */
+        fun made(): VirtualFile = writtenFolder(Path.of(location, "extra").toFile())
     }
 }
 
