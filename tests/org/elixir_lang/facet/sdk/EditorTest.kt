@@ -28,7 +28,10 @@ import org.elixir_lang.facet.sdks.Configurable
 import org.elixir_lang.facet.sdks.SdksPage
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
+import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.getErlangSdk
+import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.io.File
@@ -121,6 +124,70 @@ class EditorTest : PlatformTestCase() {
         assertBrowsingKeepsTheNewHome(sdk, homeA, homeB)
     }
 
+    fun testAMarkedSdksNameFollowsItsHomeField() {
+        val elixir = onEdt { markedOnErlang28("Home field Erlang") }
+        val home = elixirInstall("1.19.5", "28")
+
+        onEdt {
+            val page = SdksPage(ElixirSdksConfigurable(), pages)
+            val copy = SdksPage.copy(elixir)
+            page.view(copy)
+            page.typeHome(copy, home)
+
+            SdkFixtures.waitUntil("the Name field follows the home field") {
+                page.nameShown(copy) == "Elixir 1.19.5-otp-28 (Erlang 28.3.1)"
+            }
+        }
+    }
+
+    fun testAMarkedSdksNameFollowsOnASecondPageAfterTheFirstAppliesAFollow() {
+        val elixir = onEdt { markedOnErlang28("Two pages Erlang") }
+        val firstHome = elixirInstall("1.19.5", "28")
+        val secondHome = elixirInstall("1.18.4", "27")
+
+        onEdt {
+            val first = SdksPage(ElixirSdksConfigurable(), pages)
+            val second = SdksPage(ElixirSdksConfigurable(), pages)
+            val copy = SdksPage.copy(elixir)
+            second.view(copy)
+            first.view(copy)
+            first.typeHome(copy, firstHome)
+            SdkFixtures.waitUntil("the first page's Name field follows its home field") {
+                first.nameShown(copy) == "Elixir 1.19.5-otp-28 (Erlang 28.3.1)"
+            }
+            first.apply()
+            SdkFixtures.waitUntil("the second page shows the applied name") {
+                second.nameShown(copy) == "Elixir 1.19.5-otp-28 (Erlang 28.3.1)"
+            }
+
+            second.typeHome(copy, secondHome)
+            SdkFixtures.waitUntil("the second page's Name field follows its home field") {
+                second.nameShown(copy) == "Elixir 1.18.4-otp-27 (Erlang 28.3.1)"
+            }
+            second.apply()
+        }
+
+        assertEquals("Elixir 1.18.4-otp-27 (Erlang 28.3.1)", elixir.name)
+        assertTrue("the plugin still names it", (elixir.sdkAdditionalData as SdkAdditionalData).isNamedByPlugin())
+    }
+
+    fun testARootAddedAfterTheBrowseIsKeptAtApply() {
+        val homeA = SdkFixtures.elixirHome("1.18.4")
+        val homeB = SdkFixtures.elixirHome("1.19.5")
+        val sdk = onEdt { pairedElixirSdkCopy("Browsed Then Added", SdkFixtures.erlangHomeWithEbin("27", "27.3.4"), homeA) }
+        val added = onEdt { SdkFixtures.addedRoot() }
+        val editor = onEdt { editor(sdk).also { ConfigurableCardPanel.createConfigurableComponent(it) } }
+
+        onEdt {
+            editor.doSetHomePath(homeB, sdk.sdkType as SdkType)
+            editor.pathEditorFor(OrderRootType.CLASSES)!!.addPaths(added)
+            editor.apply()
+        }
+
+        assertTrue("the added root", added in sdk.rootProvider.getFiles(OrderRootType.CLASSES))
+        assertTrue("a CLASSES root lies under the new home", SdkFixtures.codePathsUnder(sdk, homeB).isNotEmpty())
+    }
+
     /** Browses [sdk]'s editor from [homeA] to [homeB] as the home chooser's callback does: on the EDT, no write action. */
     private fun assertBrowsingKeepsTheNewHome(sdk: ProjectJdkImpl, homeA: String, homeB: String) {
         val sdkType = sdk.sdkType as SdkType
@@ -204,6 +271,15 @@ class EditorTest : PlatformTestCase() {
         assertEquals("the table's Erlang SDK after the second Apply", erlangName, erlang.name)
         assertEquals("the table's pairing after the second Apply", erlangName, SdkFixtures.storedErlangName(elixir))
         assertEquals("the Elixir clone's pairing", erlangName, SdkFixtures.storedErlangName(SdksPage.copy(elixir)))
+    }
+
+    /** A saved Elixir SDK the plugin names, paired with an Erlang 28.3.1 SDK named [erlangName], then the pages' model built afresh. */
+    private fun markedOnErlang28(erlangName: String): Sdk {
+        val erlang = register(SdkFixtures.erlangSdk(erlangName, install("28", "28.3.1")))
+        val elixir = register(SdkFixtures.elixirSdk("Elixir 1.20.4-otp-29 (Erlang 28.3.1)", elixirInstall("1.20.4", "29")))
+        SdkFixtures.commitPairing(elixir, erlang, namedByPlugin = true)
+        SdksService.getInstance()!!.resetForTests()
+        return elixir
     }
 
     /** [SdkFixtures.pairedInTable], then the pages' model built afresh. */

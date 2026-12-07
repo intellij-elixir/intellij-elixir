@@ -44,10 +44,23 @@ class RebasingSdkPathEditor(displayName: String, orderRootType: OrderRootType, d
     /** Shows [modificator]'s roots with the user's own adds and removes since the list last matched the copy. */
     fun rebase(modificator: SdkModificator) {
         val shown = roots.toList()
-        val added = shown.filterNot(matched::contains)
-        val removed = matched.filterNot(shown::contains)
+        val baseline = matched
         reset(modificator)
+        val (removed, added) = rootEdits(roots.toList(), baseline, shown)
         if (removed.isNotEmpty()) removePaths(*removed.toTypedArray())
         if (added.isNotEmpty()) addPaths(*added.toTypedArray())
     }
+}
+
+/**
+ * What [edited] removes from and adds to [baseline], the roots as they last matched the copy, as the roots to remove from
+ * [rebuilt] and the roots to add after it.
+ */
+fun rootEdits(
+    rebuilt: List<VirtualFile>,
+    baseline: Set<VirtualFile>,
+    edited: List<VirtualFile>,
+): Pair<List<VirtualFile>, List<VirtualFile>> {
+    val kept = edited.toSet()
+    return rebuilt.filter { it in baseline && it !in kept } to edited.filterNot { it in baseline || it in rebuilt }
 }

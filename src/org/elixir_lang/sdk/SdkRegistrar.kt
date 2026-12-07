@@ -5,13 +5,11 @@ import com.intellij.openapi.application.readAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
-import com.intellij.openapi.projectRoots.SdkTypeId
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
-import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.erlangSdkNamed
 import org.elixir_lang.sdk.erlang_dependent.resolveErlangSdkOrNullAndNotify
@@ -20,124 +18,112 @@ import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
 object SdkRegistrar {
-    /** Registers the Erlang SDK at [homePath], reusing the one already registered there. */
-    suspend fun registerOrUpdateErlangSdk(
-        homePath: String,
-        resolvedVersion: String? = null,
-    ): Sdk? {
+    /** Registers the Erlang SDK at [homePath], reusing the one already registered there, relabelled with its version. */
+    suspend fun registerOrUpdateErlangSdk(homePath: String): Sdk? {
         val canonicalHomePath = canonicalHomePath(homePath) ?: return null
-        val sdkType = ErlangSdkType.instance
         SdkVersionsFiller.fillCanonical(canonicalHomePath)
-        val release = SdkVersionsStore.getInstance().otpRelease(canonicalHomePath)
-        val versionString =
-            ErlangSdkType.versionStringForHome(canonicalHomePath, resolvedVersion, release) ?: return null
-        val sdkName = ErlangSdkType.suggestSdkNameForHome(canonicalHomePath, resolvedVersion, release)
+        val versionString = ErlangSdkType.versionStringForHome(canonicalHomePath) ?: return null
+        readAction { findErlangSdkByHomePath(canonicalHomePath) }?.let { return relabelled(it, versionString) }
+        val sdkName = ErlangSdkType.suggestSdkNameForHome(canonicalHomePath)
+        val sdkType = ErlangSdkType.instance
         // Set up before it is added, so an Elixir SDK followed at `jdkAdded` gets its code paths.
-        val updatedSdk = ProjectJdkImpl(sdkName, sdkType, canonicalHomePath, versionString)
-        sdkType.setupSdkPaths(updatedSdk)
-        // `updateJdk` may rename the SDK registered at the home, which `PairingRepairs` hears only once started.
-        PairingRepairs.getInstance().ensureStarted()
+        val newSdk = ProjectJdkImpl(sdkName, sdkType, canonicalHomePath, versionString)
+        sdkType.setupSdkPaths(newSdk)
         return edtWriteAction {
-            val table = ProjectJdkTable.getInstance()
-            registerOrUpdate(findSdkByHomePath(sdkType, canonicalHomePath, table), updatedSdk, table)
+            findErlangSdkByHomePath(canonicalHomePath) ?: newSdk.also(ProjectJdkTable.getInstance()::addJdk)
         }
     }
 
     @RequiresBackgroundThread
     suspend fun registerOrUpdateElixirSdk(
         homePath: String,
-        erlangSdk: Sdk?,
-        resolvedVersion: String? = null,
+        erlangSdk: Sdk,
         project: Project? = null,
     ): Sdk? {
         val canonicalHomePath = canonicalHomePath(homePath) ?: return null
         val sdkType = ElixirSdkType.instance
         SdkVersionsFiller.fillCanonical(canonicalHomePath)
 
-        val versions = SdkVersionsStore.getInstance().elixirVersions(canonicalHomePath)
-        val elixirVersion = resolvedVersion ?: versions?.elixirVersion
-
-        // Fast path: confirmed exact match - erlangSdkHomePath is persisted and Erlang home matches.
-        // Capture whether erlangSdkName is stale in the same read action as the lookup, so a rename can be synced
-        // under a write action without an extra round-trip. A name that names an Erlang SDK at the stored home is the
-        // pick the user made among the SDKs there, and is kept.
-        // Both allJdks access and sdkAdditionalData reads require a read lock.
-        val confirmedResult: Pair<Sdk, Boolean>? = readAction {
-            val sdk = findElixirSdkByVariant(canonicalHomePath, erlangSdk) ?: return@readAction null
-            val data = sdk.elixirAdditionalData ?: return@readAction null
-            if (data.getErlangSdkHomePath() == null) return@readAction null
-            val storedName = data.getErlangSdkName()
-            val nameIsStale = storedName != erlangSdk?.name && !data.names(storedName?.let { erlangSdkNamed(it, null) })
-            sdk to nameIsStale
+        // A confirmed match has erlangSdkHomePath persisted and its Erlang home matches; a legacy match is present but
+        // missing the persisted erlangSdkHomePath. Both allJdks access and sdkAdditionalData reads require a read lock.
+        val (existing, confirmed, nameIsStale) = readAction {
+            val sdk = findElixirSdkByVariant(canonicalHomePath, erlangSdk) ?: return@readAction Triple(null, false, false)
+            val confirmed = sdk.elixirAdditionalData?.getErlangSdkHomePath() != null
+            Triple(sdk, confirmed, confirmed && pairedNameIsStale(sdk, erlangSdk))
         }
-        if (confirmedResult != null) {
-            val (confirmedExisting, nameIsStale) = confirmedResult
-            // Sync stale erlangSdkName under a write action when the Erlang SDK was renamed after
-            // pairing. Home path still matches, so no re-registration is needed.
-            if (nameIsStale && erlangSdk != null) {
-                edtWriteAction { ElixirSdkMutation.applyDependencySelection(confirmedExisting, erlangSdk) }
+        val versionString = ElixirSdkType.versionStringForHome(canonicalHomePath)
+        if (existing != null && confirmed) {
+            // Sync a stale erlangSdkName when the Erlang SDK was renamed after pairing, and relabel, both checked again
+            // under the write lock, as the pairing may have changed since the lookup.
+            if (nameIsStale || relabels(existing, versionString)) {
+                edtWriteAction {
+                    if (sameErlangHome(existing, erlangSdk) && pairedNameIsStale(existing, erlangSdk)) {
+                        ElixirSdkMutation.applyDependencySelection(existing, erlangSdk)
+                    }
+                    relabel(existing, versionString)
+                }
             }
-            return confirmedExisting
+            return existing
         }
 
-        // Slow path: no confirmed match. Re-check under a read lock for a legacy SDK (present but
-        // missing persisted erlangSdkHomePath) so we can update it in place rather than duplicating.
-        val existing = readAction { findElixirSdkByVariant(canonicalHomePath, erlangSdk) }
+        versionString ?: return null
+        existing?.let { return relabelled(it, versionString) }
 
-        // Compute version/name only when a write will be needed (new SDK or legacy update).
-        val erlangHome = erlangSdk?.homePath
+        val erlangHome = erlangSdk.homePath
         erlangHome?.let { SdkVersionsFiller.fillIfUnread(it) }
-        val versionString =
-                ElixirSdkType.versionStringForHome(canonicalHomePath, elixirVersion, versions) ?: return null
-        val sdkName = ElixirSdkType.suggestSdkNameFromStore(canonicalHomePath, elixirVersion, erlangHome)
+        val sdkName = ElixirSdkType.suggestSdkNameFromStore(canonicalHomePath, erlangHome)
 
-        // Perform SDK registration + Erlang attachment atomically so the SDK is never visible
-        // in a half-configured state (added to table but Erlang dependency not yet attached).
+        // Paired and set up before it is added, so no one finds it without its Erlang SDK or its paths, and a cancelled
+        // registration adds nothing. Looked up again then: another registration may have added the variant since.
+        val newSdk = ProjectJdkImpl(sdkName, sdkType, canonicalHomePath, versionString)
+        edtWriteAction { ElixirSdkMutation.applyDependencySelection(elixirSdk = newSdk, erlangSdk = erlangSdk, namedByPlugin = true) }
+        sdkType.setupSdkPaths(newSdk)
         val registeredSdk = edtWriteAction {
-            val table = ProjectJdkTable.getInstance()
-            val updatedSdk = ProjectJdkImpl(sdkName, sdkType, canonicalHomePath, versionString)
-            // Legacy SDK matched (erlangSdkHomePath not yet persisted) is updated in-place via
-            // registerOrUpdate rather than creating a duplicate.
-            val sdk = registerOrUpdate(existing, updatedSdk, table)
-
-            // Attach Erlang dependency - done inside the same write action for atomicity
-            ElixirSdkMutation.applyDependencySelection(
-                elixirSdk = sdk,
-                erlangSdk = erlangSdk,
-                preserveExistingWhenRequestedNull = true,
-            )
-            sdk
+            findElixirSdkByVariant(canonicalHomePath, erlangSdk) ?: newSdk.also(ProjectJdkTable.getInstance()::addJdk)
         }
+        if (registeredSdk !== newSdk) return registeredSdk
 
         readAction { registeredSdk.resolveErlangSdkOrNullAndNotify(sdkModel = null, project = project) }
-        sdkType.setupSdkPaths(registeredSdk)
         return registeredSdk
+    }
+
+    /**
+     * [sdk], reused as it is but for its version string, written as [versionString] where they differ: an install upgraded
+     * in place keeps its home, and registering it again is the choice to update its SDK.
+     */
+    private suspend fun relabelled(sdk: Sdk, versionString: String): Sdk {
+        if (relabels(sdk, versionString)) edtWriteAction { relabel(sdk, versionString) }
+        return sdk
+    }
+
+    private fun relabels(sdk: Sdk, versionString: String?): Boolean = versionString != null && sdk.versionString != versionString
+
+    @RequiresWriteLock
+    private fun relabel(sdk: Sdk, versionString: String?) {
+        if (!relabels(sdk, versionString)) return
+        sdk.sdkModificator.apply {
+            this.versionString = versionString
+            commitChanges()
+        }
+    }
+
+    /**
+     * [sdk]'s stored Erlang SDK name is not [erlangSdk]'s, and names no Erlang SDK at the stored home: a name that does is
+     * the pick the user made among the SDKs there.
+     */
+    private fun pairedNameIsStale(sdk: Sdk, erlangSdk: Sdk): Boolean {
+        val data = sdk.elixirAdditionalData ?: return false
+        val storedName = data.getErlangSdkName()
+        return storedName != erlangSdk.name && !data.names(storedName?.let { erlangSdkNamed(it, null) })
     }
 
     private fun canonicalHomePath(homePath: String?): String? =
             wslCompat.canonicalizePathNullable(homePath)
 
-    private fun findSdkByHomePath(sdkType: SdkTypeId, homePath: String, table: ProjectJdkTable): Sdk? {
+    private fun findErlangSdkByHomePath(homePath: String): Sdk? {
         ThreadingAssertions.assertReadAccess()
-        return table.allJdks.firstOrNull { sdk ->
-            sdk.sdkType == sdkType && wslCompat.pathsEqualWslAware(sdk.homePath, homePath)
-        }
-    }
-
-    @RequiresWriteLock
-    private fun registerOrUpdate(
-        existing: Sdk?,
-        updatedSdk: Sdk,
-        table: ProjectJdkTable,
-    ): Sdk {
-        ThreadingAssertions.assertWriteAccess()
-
-        return if (existing == null) {
-            table.addJdk(updatedSdk)
-            updatedSdk
-        } else {
-            table.updateJdk(existing, updatedSdk)
-            existing
+        return ProjectJdkTable.getInstance().allJdks.firstOrNull { sdk ->
+            sdk.sdkType == ErlangSdkType.instance && wslCompat.pathsEqualWslAware(sdk.homePath, homePath)
         }
     }
 
@@ -156,11 +142,12 @@ object SdkRegistrar {
      * The caller distinguishes confirmed vs. legacy matches by checking whether `erlangSdkHomePath`
      * is non-null on the returned SDK.
      *
-     * The Erlang is the SDK at [erlangHome] named [erlangName], or an install no SDK has when [erlangName] is null.
-     * Returns the first match in [sdks], or null if none exists.
+     * Returns the first match in the table, or null if none exists.
      */
-    internal fun findElixirSdkByVariant(sdks: Iterable<Sdk>, homePath: String, erlangHome: String?, erlangName: String?): Sdk? =
-        sdks.firstOrNull { sdk -> onInstall(sdk, homePath) && sameErlangHome(sdk, erlangHome, erlangName) }
+    private fun findElixirSdkByVariant(homePath: String, erlangSdk: Sdk): Sdk? {
+        ThreadingAssertions.assertReadAccess()
+        return ProjectJdkTable.getInstance().allJdks.firstOrNull { onInstall(it, homePath) && sameErlangHome(it, erlangSdk) }
+    }
 
     /** The Elixir SDKs in the table on the install at [homePath], whichever Erlang SDK each is paired with. */
     @RequiresBackgroundThread
@@ -173,14 +160,9 @@ object SdkRegistrar {
     internal fun onInstall(sdk: Sdk, homePath: String): Boolean =
         sdk.sdkType is ElixirSdkType && wslCompat.pathsEqualWslAware(sdk.homePath, homePath)
 
-    private fun findElixirSdkByVariant(homePath: String, erlangSdk: Sdk?): Sdk? {
-        ThreadingAssertions.assertReadAccess()
-        return findElixirSdkByVariant(ProjectJdkTable.getInstance().allJdks.asList(), homePath, erlangSdk?.homePath, erlangSdk?.name)
-    }
+    internal fun sameErlangHome(sdk: Sdk, erlangSdk: Sdk): Boolean = sameErlangHome(sdk, erlangSdk.homePath, erlangSdk.name)
 
-    internal fun sameErlangHome(sdk: Sdk, erlangSdk: Sdk?): Boolean = sameErlangHome(sdk, erlangSdk?.homePath, erlangSdk?.name)
-
-    internal fun sameErlangHome(sdk: Sdk, requestedHome: String?, requestedName: String?): Boolean {
+    internal fun sameErlangHome(sdk: Sdk, requestedHome: String?, requestedName: String): Boolean {
         val additionalData = sdk.elixirAdditionalData
         val persistedHome = additionalData?.getErlangSdkHomePath()
         return when {
@@ -189,7 +171,7 @@ object SdkRegistrar {
             // name to match the requested SDK's name - this prevents an Elixir SDK already paired
             // with Erlang 24 from absorbing a registration request for Erlang 25, which would
             // recreate the variant-collapse bug Problem 5 fixed for modern (home-path-persisted)
-            // SDKs. An install no SDK has has no name, so no legacy pairing matches it.
+            // SDKs.
             persistedHome == null && additionalData?.getErlangSdkName() != null ->
                 additionalData.getErlangSdkName() == requestedName
 

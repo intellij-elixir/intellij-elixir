@@ -23,6 +23,7 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.diagnostic.ThreadDumper
 import com.intellij.testFramework.PlatformTestUtil
@@ -38,6 +39,7 @@ import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.NoProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
+import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
@@ -55,8 +57,9 @@ internal object SdkFixtures {
     fun erlangPrefixHome(major: String, otpVersion: String): String =
         erlangHome(major, otpVersion, "lib/erlang/releases")
 
-    fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases"): String {
-        val home = FileUtil.createTempDirectory("erlang_home", null, true)
+    /** An Erlang install, in a directory named [name] when given, as the version string may show a home's name. */
+    fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases", name: String? = null): String {
+        val home = FileUtil.createTempDirectory("erlang_home", null, true).let { if (name == null) it else File(it, name) }
         val release = File(home, "$releasesDir/$major")
         check(release.mkdirs()) { "Failed to create $release" }
         File(release, "OTP_VERSION").writeText("$otpVersion\n")
@@ -153,9 +156,12 @@ internal object SdkFixtures {
         }
     }
 
+    /** No Elixir SDK rename recorded. */
+    fun clearRenames() = SdkRenames.getInstance().loadState(SdkRenames.State())
+
     /**
      * The SDK table as a test found it. [restore] puts it back: the registration fills finish, the SDKs added since
-     * are removed, the events their removal queued run, and the versions store is cleared.
+     * are removed, the events their removal queued run, and the versions store and the rename record are cleared.
      */
     class TableSnapshot {
         private val before: Set<Sdk> = ProjectJdkTable.getInstance().allJdks.toSet()
@@ -171,12 +177,12 @@ internal object SdkFixtures {
             },
             { settle() },
             { SdkVersionsStore.getInstance().clearForTests() },
+            { clearRenames() },
         )
     }
 
     /**
-     * As the registrar's `updateJdk` renames one: a clone of the table's SDK [name], renamed [newName]. Returns the
-     * table's SDK [newName].
+     * A clone of the table's SDK [name], renamed [newName]. Returns the table's SDK [newName].
      */
     fun renameInTable(name: String, newName: String): Sdk {
         val sdk = ProjectJdkTable.getInstance().findJdk(name)!!
@@ -192,10 +198,14 @@ internal object SdkFixtures {
         return ProjectJdkTable.getInstance().findJdk(newName)!!
     }
 
-    /** Commits [elixirSdk]'s pairing with [erlangSdk], as picking it does. */
+    /** Commits [elixirSdk]'s pairing with [erlangSdk], as picking it does, the name the plugin's when [namedByPlugin]. */
     @RequiresEdt
-    fun commitPairing(elixirSdk: Sdk, erlangSdk: Sdk): Sdk =
-        elixirSdk.also { commit(it, ElixirSdkAdditionalData(erlangSdk, it)) }
+    fun commitPairing(elixirSdk: Sdk, erlangSdk: Sdk, namedByPlugin: Boolean = false): Sdk =
+        elixirSdk.also { commit(it, ElixirSdkAdditionalData(erlangSdk, it).apply { setNamedByPlugin(namedByPlugin) }) }
+
+    /** A new directory, for a root the user adds to a path list. */
+    fun addedRoot(): VirtualFile =
+        LocalFileSystem.getInstance().refreshAndFindFileByIoFile(FileUtil.createTempDirectory("added_root", null, true))!!
 
     @RequiresEdt
     fun commit(sdk: Sdk, data: SdkAdditionalData?) = commit(sdk) { sdkAdditionalData = data }

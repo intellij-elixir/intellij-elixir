@@ -166,6 +166,34 @@ class ElixirSdkAddTest : PlatformTestCase() {
         assertEquals("Elixir 1.18.4-otp-27 (Erlang 27.3.4)", addedSdk(model).name)
     }
 
+    fun testAModelNamedThroughTheErlangStepIsMarked() {
+        val model = model(registeredErlang("Add marked Erlang", "27.3.4"))
+        script(ScriptedErlangStep.pick("Add marked Erlang"))
+
+        assertTrue((addedSdk(model).sdkAdditionalData as SdkAdditionalData).isNamedByPlugin())
+    }
+
+    fun testPathSetupKeepsTheMarkerAndTheSuppressFlag() {
+        val erlang = registeredErlang("Add set up Erlang", "27.3.4")
+        val elixirSdk = SdkFixtures.register(SdkFixtures.elixirSdk("Add set up Elixir", elixirHome))
+        // A pairing that no longer resolves, so the set-up pairs with the Erlang it is handed.
+        SdkFixtures.commit(
+            elixirSdk,
+            SdkAdditionalData(SdkFixtures.erlangSdk("Add gone Erlang", "/fake/erlang/gone"), elixirSdk).apply {
+                setNamedByPlugin(true)
+                setSuppressOtpMismatchWarning(true)
+            },
+        )
+        elixirSdk.putUserData(Type.ERLANG_SDK_KEY, erlang)
+
+        ElixirSdkType.instance.setupSdkPaths(elixirSdk)
+
+        val data = SdkFixtures.persistedElixirData(elixirSdk)!!
+        assertEquals("precondition: paired with the Erlang handed", erlang.name, data.getErlangSdkName())
+        assertTrue("the suppress flag", data.isSuppressOtpMismatchWarning())
+        assertTrue("the marker", data.isNamedByPlugin())
+    }
+
     fun testOnProjectStructureTheErlangStepIsNotAsked() {
         onProjectStructure()
         val model = model(registeredErlang("Add skipped Erlang", "27.3.4"))

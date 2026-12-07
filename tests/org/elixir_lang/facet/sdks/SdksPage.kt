@@ -7,6 +7,7 @@ import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.SdkComboBox
 import com.intellij.openapi.ui.ComboBox
+import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.ui.components.JBCheckBox
@@ -64,12 +65,23 @@ internal class SdksPage(private val configurable: Configurable, private val open
     /** Selects [sdk] and browses its editor to [home], as the home chooser's callback does. */
     fun browse(sdk: Sdk, home: String) = select(sdk).doSetHomePath(home, sdk.sdkType as SdkType)
 
+    /** Selects [copy] and types [home] into its editor's home field, as a browse there sets it. */
+    fun typeHome(copy: ProjectJdkImpl, home: String) {
+        UIUtil.findComponentOfType(show(copy).createComponent(), TextFieldWithBrowseButton::class.java)!!.text = home
+    }
+
     /** Selects [sdk] and types [name] into its editor's Name field. */
     fun rename(sdk: Sdk, name: String) = rename(copy(sdk), name)
 
     /** Selects [copy] and types [name] into its editor's Name field. */
     fun rename(copy: ProjectJdkImpl, name: String) {
         nameField(copy).text = name
+    }
+
+    /** What [copy]'s row in the list shows. */
+    fun rowShown(copy: ProjectJdkImpl): String {
+        val row = listedSdks().indexOfFirst { it === copy }
+        return (list.cellRenderer.getListCellRendererComponent(list, copy, row, false, false) as JLabel).text
     }
 
     /** What [copy]'s editor's Name field shows. */

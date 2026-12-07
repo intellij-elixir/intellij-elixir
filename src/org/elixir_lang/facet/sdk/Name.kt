@@ -4,11 +4,12 @@ import java.awt.Component
 import javax.swing.DefaultListCellRenderer
 import javax.swing.JList
 
-class Name : DefaultListCellRenderer() {
+/** Draws an SDK by [nameOf], its own name unless given. */
+class Name(private val nameOf: (Sdk) -> String = Sdk::getName) : DefaultListCellRenderer() {
     override fun getListCellRendererComponent(list: JList<*>?, value: Any?, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component {
         return super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus).apply {
             value?.let {
-                text = (it as Sdk).name
+                text = nameOf(it as Sdk)
             }
         }
     }

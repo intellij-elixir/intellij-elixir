@@ -9,6 +9,7 @@ import com.intellij.openapi.projectRoots.ValidatableSdkAdditionalData
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.InvalidDataException
+import com.intellij.openapi.util.JDOMUtil
 import com.intellij.openapi.util.WriteExternalException
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
@@ -62,6 +63,9 @@ class SdkAdditionalData :
     // Does NOT reset on Erlang SDK pairing change (the user said "I know what I'm doing").
     private var suppressOtpMismatchWarning: Boolean = false
 
+    // The plugin named this SDK, so its name may follow its Erlang SDK and its home.
+    private var namedByPlugin: Boolean = false
+
     // Runtime cache - lazily populated, cleared when invalid
     // Not persisted, not cloned
     // Written by concurrent resolvers under the shared read lock, so only a hint: every read is revalidated against
@@ -74,27 +78,25 @@ class SdkAdditionalData :
         private const val ERLANG_SDK_HOME_PATH = "erlang-sdk-home-path"
         private const val ERLANG_SDK_NAME = "erlang-sdk-name"
         private const val SUPPRESS_OTP_MISMATCH = "suppress-otp-mismatch"
+        private const val NAMED_BY_PLUGIN = "named-by-plugin"
         private val LOG = Logger.getInstance(SdkAdditionalData::class.java)
 
         /**
-         * Whether [sdk] is a saved Model's copy that nothing has changed: the same name, home, roots of each type, stored
-         * Erlang SDK name and home, and suppress flag as the table's original. No data and empty data store the same
-         * pairing. The copy is the one holding [data] when given.
+         * Whether [sdk] is a saved Model's copy that nothing has changed: the same name, home, roots of each type and stored
+         * data as the table's original. No data and empty data store the same. The copy is the one holding [data] when given.
          */
         internal fun unchangedSavedCopy(sdk: Sdk, sdkModel: SdkModel, data: SdkAdditionalData? = null): Boolean {
             val entries = (sdkModel as? ProjectSdksModel)?.projectSdks?.entries ?: return false
             val (original, copy) = entries.firstOrNull { (_, copy) -> copy === sdk || (data != null && copy.sdkAdditionalData === data) }
                 ?: return false
             if (!SdkPageInDialog.savedBefore(sdkModel, original)) return false
-            val copyData = copy.sdkAdditionalData as? SdkAdditionalData
-            val originalData = original.sdkAdditionalData as? SdkAdditionalData
             return copy.name == original.name &&
                 copy.homePath == original.homePath &&
                 OrderRootType.getAllTypes().all { copy.rootProvider.getUrls(it).contentEquals(original.rootProvider.getUrls(it)) } &&
-                copyData?.erlangSdkName == originalData?.erlangSdkName &&
-                copyData?.erlangSdkHomePath == originalData?.erlangSdkHomePath &&
-                (copyData?.suppressOtpMismatchWarning ?: false) == (originalData?.suppressOtpMismatchWarning ?: false)
+                JDOMUtil.areElementsEqual(stored(copy), stored(original))
         }
+
+        private fun stored(sdk: Sdk): Element = Element("data").also { (sdk.sdkAdditionalData as? SdkAdditionalData)?.writeExternal(it) }
     }
 
     // Primary constructor for readExternal
@@ -176,6 +178,7 @@ class SdkAdditionalData :
         erlangSdkHomePath = element.getAttributeValue(ERLANG_SDK_HOME_PATH)
         erlangSdkName = element.getAttributeValue(ERLANG_SDK_NAME)
         suppressOtpMismatchWarning = element.getAttributeValue(SUPPRESS_OTP_MISMATCH)?.toBooleanStrictOrNull() ?: false
+        namedByPlugin = element.getAttributeValue(NAMED_BY_PLUGIN)?.toBooleanStrictOrNull() ?: false
         cachedErlangSdk = null  // Force re-lookup on next access
     }
 
@@ -186,6 +189,7 @@ class SdkAdditionalData :
         homePath?.let { element.setAttribute(ERLANG_SDK_HOME_PATH, it) }
         name?.let { element.setAttribute(ERLANG_SDK_NAME, it) }
         if (suppressOtpMismatchWarning) element.setAttribute(SUPPRESS_OTP_MISMATCH, "true")
+        if (namedByPlugin) element.setAttribute(NAMED_BY_PLUGIN, "true")
     }
 
     public override fun clone(): SdkAdditionalData {
@@ -193,6 +197,7 @@ class SdkAdditionalData :
         cloned.erlangSdkHomePath = this.erlangSdkHomePath
         cloned.erlangSdkName = this.erlangSdkName
         cloned.suppressOtpMismatchWarning = this.suppressOtpMismatchWarning
+        cloned.namedByPlugin = this.namedByPlugin
         // Don't clone cachedErlangSdk - let it be lazily resolved
         return cloned
     }
@@ -209,6 +214,12 @@ class SdkAdditionalData :
 
     fun setSuppressOtpMismatchWarning(value: Boolean) {
         suppressOtpMismatchWarning = value
+    }
+
+    fun isNamedByPlugin(): Boolean = namedByPlugin
+
+    fun setNamedByPlugin(value: Boolean) {
+        namedByPlugin = value
     }
 
     fun setErlangSdk(sdk: Sdk?) {

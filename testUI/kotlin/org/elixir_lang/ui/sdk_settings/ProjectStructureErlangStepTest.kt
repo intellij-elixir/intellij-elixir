@@ -3,7 +3,6 @@ package org.elixir_lang.ui.sdk_settings
 import com.intellij.driver.client.Driver
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.components.elements.WindowUiComponent
-import com.intellij.driver.sdk.ui.components.elements.tree
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import org.elixir_lang.ui.framework.core.ERLANG_STEP_TITLE
 import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
@@ -64,7 +63,7 @@ class ProjectStructureErlangStepTest {
 
     /** The SDK named [name] selected on the SDKs page and its name field set to [newName]. */
     private fun ProjectStructureUI.rename(name: String, newName: String) {
-        tree().clickRow { it == name }
+        selectSdk(name)
         nameField().text = newName
     }
 
@@ -79,7 +78,7 @@ class ProjectStructureErlangStepTest {
             val second = addErlangSdkFromDisk(homes.erlang.a)
             val askTitle = "$ERLANG_STEP_TITLE '$elixir'"
             inProjectStructureSdks {
-                tree().clickRow { it == erlangA }
+                selectSdk(erlangA)
                 x(LIST_REMOVE).click()
                 applyRemovalAskingNothing(rows, row, erlangA, homes.erlang.a, askTitle)
             }

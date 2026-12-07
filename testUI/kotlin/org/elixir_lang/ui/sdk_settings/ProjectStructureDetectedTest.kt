@@ -151,7 +151,7 @@ class ProjectStructureDetectedTest {
                 // The Elixir first, so that its page's first showing has no Erlang to preselect.
                 val elixir = addDetected(::isElixirRow)
                 val erlang = addDetected(::isErlangRow)
-                openPage(erlang)
+                selectSdk(erlang)
                 clickApply()
                 checkRefused(row, elixir)
                 val selected = selectedRow()
@@ -197,7 +197,7 @@ class ProjectStructureDetectedTest {
                     openElixirPage(seed)
                     checkRed(rows, row, seed)
                 }
-                openPage(registered)
+                selectSdk(registered)
                 nameField().text = erlang
                 clickApply()
                 rows.check(row, "another SDK's rename is not refused", driver.refusalBox() == null)
@@ -545,13 +545,8 @@ class ProjectStructureDetectedTest {
     private fun ProjectStructureUI.facetSdkDialogClosed(): Boolean =
         appears("the SDK dialog to close", 30.seconds) { !driver.dialogShown(CONFIGURE_SDK) }
 
-    private fun ProjectStructureUI.openPage(name: String) {
-        tree().clickRow { it == name }
-        waitFor("the page of '$name'", 10.seconds) { selectedRow() == name }
-    }
-
     private fun ProjectStructureUI.openElixirPage(name: String) {
-        openPage(name)
+        selectSdk(name)
         waitFor("the field on '$name'", 10.seconds) { x(SDK_FIELD).present() }
     }
 
@@ -698,9 +693,6 @@ class ProjectStructureDetectedTest {
         rows.check(row, "the Erlang SDK is in the table: $erlangs", erlang in erlangs)
         checkPaired(rows, row, elixir, erlang)
     }
-
-    /** The name of the SDK that the tree of the SDKs page has selected. */
-    private fun ProjectStructureUI.selectedRow(): String? = tree().collectSelectedPaths().singleOrNull()?.path?.last()
 
     private fun ProjectStructureUI.sdkRows(): List<String> = tree().collectExpandedPaths().map { it.path.last() }
 

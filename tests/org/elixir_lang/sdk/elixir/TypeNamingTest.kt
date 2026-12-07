@@ -5,6 +5,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import org.mockito.ArgumentMatchers.anyString
@@ -17,7 +18,7 @@ import java.nio.file.NoSuchFileException
  * Tests for Elixir SDK Type naming methods.
  *
  * Version detection now uses `elixir.app` file parsing (no subprocess, no directory-name parsing).
- * Tests verify source detection via [Type.suggestSdkNameForHome] with an explicit `resolvedVersion`,
+ * Tests verify source detection via [Type.suggestSdkNameFromStore] with the versions seeded in [SdkVersionsStore],
  * and end-to-end version reading via a temp directory containing a real `elixir.app` file.
  */
 class TypeNamingTest : PlatformTestCase() {
@@ -34,59 +35,65 @@ class TypeNamingTest : PlatformTestCase() {
         elixirType = Type.instance
     }
 
+    override fun tearDown() {
+        try {
+            SdkVersionsStore.getInstance().clearForTests()
+        } finally {
+            super.tearDown()
+        }
+    }
+
     // ---------------------------------------------------------------
-    // suggestSdkNameForHome (static, resolvedVersion bypasses file I/O)
+    // suggestSdkNameFromStore (static, the versions seeded in the store)
     // These tests verify source detection without needing a real .app file.
     // ---------------------------------------------------------------
 
-    fun testSuggestSdkNameForHome_miseElixir() {
-        val name = Type.suggestSdkNameForHome(
-            "/Users/josh/.local/share/mise/installs/elixir/1.15.7",
-            "1.15.7",
-        )
+    fun testSuggestSdkNameFromStore_miseElixir() {
+        val name = Type.suggestSdkNameFromStore(seeded("/Users/josh/.local/share/mise/installs/elixir/1.15.7", "1.15.7"), null)
         assertEquals("mise Elixir 1.15.7", name)
     }
 
-    fun testSuggestSdkNameForHome_miseElixirWithOtpSuffix() {
-        // resolvedVersion from .app is the bare version; OTP suffix is stripped on the mise side
-        val name = Type.suggestSdkNameForHome(
-            "/Users/josh/.local/share/mise/installs/elixir/1.15.7-otp-26",
-            "1.15.7",
-        )
+    fun testSuggestSdkNameFromStore_miseElixirWithOtpSuffix() {
+        val name = Type.suggestSdkNameFromStore(seeded("/Users/josh/.local/share/mise/installs/elixir/1.15.7-otp-26", "1.15.7"), null)
         assertEquals("mise Elixir 1.15.7", name)
     }
 
-    fun testSuggestSdkNameForHome_asdfElixir() {
-        val name = Type.suggestSdkNameForHome(
-            "/Users/josh/.asdf/installs/elixir/1.14.0",
-            "1.14.0",
-        )
+    fun testSuggestSdkNameFromStore_asdfElixir() {
+        val name = Type.suggestSdkNameFromStore(seeded("/Users/josh/.asdf/installs/elixir/1.14.0", "1.14.0"), null)
         assertEquals("asdf Elixir 1.14.0", name)
     }
 
-    fun testSuggestSdkNameForHome_unknownSource() {
-        val name = Type.suggestSdkNameForHome("/custom/path/elixir", "1.15.0")
+    fun testSuggestSdkNameFromStore_unknownSource() {
+        val name = Type.suggestSdkNameFromStore(seeded("/custom/path/elixir", "1.15.0"), null)
         assertEquals("Elixir 1.15.0", name)
     }
 
-    fun testSuggestSdkNameForHome_variantQualified() {
-        val name = Type.suggestSdkNameForHome(
-            "/Users/josh/.local/share/mise/installs/elixir/1.15.7-otp-26",
-            "1.15.7",
-            "26",
-            "26.2.5",
+    fun testSuggestSdkNameFromStore_variantQualified() {
+        val name = Type.suggestSdkNameFromStore(
+            seeded("/Users/josh/.local/share/mise/installs/elixir/1.15.7-otp-26", "1.15.7", OtpMajor.Known("26")),
+            erlangSeeded("/Users/josh/.local/share/mise/installs/erlang/26.2.5", "26.2.5"),
         )
         assertEquals("mise Elixir 1.15.7-otp-26 (Erlang 26.2.5)", name)
     }
 
-    fun testSuggestSdkNameForHome_noOtpMajorFallsBackToTwoArg() {
-        val name = Type.suggestSdkNameForHome(
-            "/Users/josh/.local/share/mise/installs/elixir/1.15.7",
-            "1.15.7",
-            null,
-            null,
+    fun testSuggestSdkNameFromStore_noOtpMajorFallsBackToTheVersionOnlyName() {
+        val name = Type.suggestSdkNameFromStore(
+            seeded("/Users/josh/.local/share/mise/installs/elixir/1.15.7", "1.15.7"),
+            erlangSeeded("/Users/josh/.local/share/mise/installs/erlang/26.2.5", "26.2.5"),
         )
         assertEquals("mise Elixir 1.15.7", name)
+    }
+
+    /** [home], with the store recording Elixir [version], compiled against [otpMajor], for it. */
+    private fun seeded(home: String, version: String, otpMajor: OtpMajor = OtpMajor.None): String {
+        SdkVersionsStore.getInstance().setElixirVersions(home, ElixirVersions(version, otpMajor))
+        return home
+    }
+
+    /** [home], with the store recording Erlang/OTP [otpVersion] for it. */
+    private fun erlangSeeded(home: String, otpVersion: String): String {
+        SdkVersionsStore.getInstance().setOtpVersion(home, otpVersion)
+        return home
     }
 
     // ---------------------------------------------------------------
