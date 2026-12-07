@@ -197,6 +197,11 @@ sealed interface Place {
     }
 
     data class Marked(override val id: String) : Place
+
+    /** The name of [module] in its `defmodule`: the caret whose documentation is the module's own `@moduledoc`. */
+    data class ModuleName(val module: String) : Place {
+        override val id: String get() = "moduleName($module)"
+    }
 }
 
 /** The world whose second module declares the subject's name too, and whose caller calls that module's. */
@@ -249,6 +254,7 @@ object Crossing {
                     applicability(scenario, Feature.COMPLETION_OFFERED, place)
                 }
             feature == Feature.DOCUMENTATION_LINK -> documentationLinkApplicability(scenario, place)
+            place is Place.ModuleName -> Applicability.NotApplicable("a module's name is a place only a documentation link is followed from")
             feature == Feature.HIGHLIGHT_USAGES_IN_FILE -> applicability(scenario, Feature.FIND_USAGES, place)
             scenario.attribute -> attributeApplicability(scenario, feature, place)
             scenario.variable -> variableApplicability(scenario, feature, place)
@@ -335,6 +341,7 @@ object Crossing {
                 Applicability.NotApplicable("a link names a function, and the subject is not one")
             scenario.world !in DOCUMENTATION_LINK_WORLDS ->
                 Applicability.NotApplicable("a documentation link is asked of $DOCUMENTATION_LINK_WORLDS only, where the one definition is the subject")
+            place is Place.ModuleName -> Applicability.Applicable
             place is Place.Head && place.clause == 0 -> Applicability.Applicable
             scenario.world == OTHER_MODULE && place is Place.Marked && place.id == OTHER_QUALIFIED -> Applicability.Applicable
             else -> Applicability.NotApplicable("a link is followed from a definition's own documentation, or from the other module's call")
@@ -494,10 +501,14 @@ object Crossing {
         return scenario.modules.none { module -> module.definitions.any { it.name == site.name } }
     }
 
+    /** The names of the modules a documentation link is followed from in [scenario]: each one's own documentation. */
+    private fun moduleNames(scenario: Scenario): List<Place> =
+        if (scenario.world in DOCUMENTATION_LINK_WORLDS) scenario.modules.map { Place.ModuleName(it.module) } else emptyList()
+
     fun places(scenario: Scenario): List<Place> {
         val asks = scenario.asks ?: return scenario.main.definitions.flatMap { definition ->
             (0 until definition.clauses).map { Place.Head(definition.name, definition.maxArity, it) }
-        } + scenario.sites.map { Place.Marked(it.id) }
+        } + scenario.sites.map { Place.Marked(it.id) } + moduleNames(scenario)
 
         return scenario.sites.filter { it.id in asks }.map { Place.Marked(it.id) }
     }

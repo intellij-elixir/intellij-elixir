@@ -1770,6 +1770,7 @@ private class Group(val scenario: Scenario) {
         when (val place = place) {
             is Place.Head -> Binding(scenario.main.module, place.name, place.arity, "declaration")
             is Place.Marked -> scenario.sites.single { it.id == place.id }.binding
+            is Place.ModuleName -> null
         }
 
     /** The world's first definition, which a variable, atom or keyword site shares its name with. */
@@ -1951,6 +1952,15 @@ private class Group(val scenario: Scenario) {
         FileEditorManager.getInstance(project).let { manager -> manager.openFiles.forEach(manager::closeFile) }
 
         val offset = when {
+            place is Place.ModuleName -> {
+                val module = scenario.module(place.module)
+                val file = if (module.compiled) beamFile(module) else fileOf(module)
+                myFixture.configureFromExistingVirtualFile(file)
+                val text = myFixture.file.text
+                text.indexOf("defmodule ${module.module}").takeIf { it >= 0 }?.plus("defmodule ".length)
+                    ?: throw AssertionError("${file.name} has no `defmodule ${module.module}`")
+            }
+
             place is Place.Head && scenario.main.compiled -> {
                 myFixture.configureFromExistingVirtualFile(beamFile(scenario.main))
                 val head = mirrorHeads(mirror(scenario.main), place.name, place.arity).getOrNull(place.clause)
