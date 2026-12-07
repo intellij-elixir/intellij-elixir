@@ -44,6 +44,7 @@ import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
+import org.elixir_lang.psi.stub.type.call.Stub.isModular
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Delegation
 
@@ -158,10 +159,28 @@ internal object UseSymbols {
         if (found.head.placed) listOf(Placed(found.element)) else emptyList()
 
     /**
-     * Whether [use] reaches a module from outside it, as a qualified call or an MFA atom does: it then reaches only
-     * what the module exports, where a local call or a `@spec` reaches every function it holds.
+     * Whether [use] reaches a module from outside it, as a qualified call, an MFA atom or a link to another module
+     * does: it then reaches only what the module exports, where a local call or a `@spec` reaches every function it
+     * holds.
      */
-    internal fun remote(use: Use): Boolean = use is Use.Remote || (use as? Use.OfCall)?.entrance is Qualified
+    fun remote(use: Use): Boolean =
+        when (use) {
+            is Use.OfCall -> use.entrance is Qualified
+            is Use.Remote -> true
+            is Use.Link -> !writtenIn(use)
+            is Use.Specified, is Use.Tag -> false
+        }
+
+    /** Whether [use] is written in the module it names, so it reaches that module's definitions as a local call does. */
+    private fun writtenIn(use: Use.Link): Boolean = use.entrance == use.context || use.entrance == linkModule(use.context)
+
+    /**
+     * The module a link in [context]'s documentation is written in: [context] itself where it is a module, as for a
+     * `@moduledoc`, else the module that holds it. A nested module's documentation is its own module's, not its parent's.
+     */
+    @RequiresReadLock
+    fun linkModule(context: PsiElement): Call? =
+        (context as? Call)?.let { call -> call.takeIf(::isModular) ?: CallDefinitionClause.enclosingModularMacroCall(call) }
 
     @RequiresReadLock
     private fun admitted(found: List<Found>, bound: Boolean, arity: (Found) -> Int?): List<Symbol> =

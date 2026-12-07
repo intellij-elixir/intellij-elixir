@@ -899,9 +899,9 @@ internal class ProjectModules(private val project: Project) {
                     observer.uncompiled(defmodule, body)
                 }
 
-                override fun receiver(qualifier: ElixirAst, value: Term) {
-                    receivers?.expanded(qualifier, value)
-                    observer.receiver(qualifier, value)
+                override fun receiver(qualifier: ElixirAst, value: Term, env: Env) {
+                    receivers?.expanded(qualifier, value, env)
+                    observer.receiver(qualifier, value, env)
                 }
 
                 override fun loaded(result: ExpansionResult, exports: ModuleExports, struct: ModuleStruct) {

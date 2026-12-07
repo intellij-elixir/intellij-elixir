@@ -5,7 +5,6 @@ import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.NameArity
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.beam.CompiledIdentity
-import org.elixir_lang.call.Visibility
 import org.elixir_lang.psi.arityInterval
 
 /** A callable declaration, source or compiled. */
@@ -15,8 +14,6 @@ data class Declaration(
     val capabilities: Capabilities,
     val declared: Declared
 ) {
-    val visibility: Visibility get() = capabilities.visibility
-
     /** [name] at the arities this declaration takes; null where they are not known. */
     fun nameArityInterval(): NameArityInterval? = arity.arityInterval()?.let { NameArityInterval(name, it) }
 

@@ -96,6 +96,14 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
         myFixture.assertGotoDeclarationLandsIn("perform", "a defp clause") { CallDefinitionClause.`is`(it) }
     }
 
+    /** A private function is no function a remote call reaches, so Go To from one lands nowhere. */
+    fun testGoToDeclarationFromARemoteCallOfAPrivateFunctionLandsNowhere() {
+        myFixture.addFileToProject("p.ex", "defmodule P do\n  defp priv(a, b), do: {a, b}\nend\n")
+        myFixture.configureByText("caller.ex", "defmodule Caller do\n  def run, do: P.pr<caret>iv(1, 2)\nend\n")
+
+        myFixture.assertNoNavigationAtCaret()
+    }
+
     fun testGoToDeclarationNavigatesToMacroDef() {
         myFixture.configureByFiles("goto_declaration_macro.ex")
         myFixture.assertGotoDeclarationLandsIn("perform", "a defmacro clause") { CallDefinitionClause.`is`(it) }
@@ -144,6 +152,138 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
             "defmodule L do\n  def f, do: 1\n\n  defmacro __using__(_) do\n    quote do\n      import unquote(__MODULE__)\n\n" +
                 "      def run, do: <caret>f()\n    end\n  end\nend\n"
         )
+
+    /** `__MODULE__` in a module a `quote` defines by its full name is that module, so the macro's own `helper/0` is no target. */
+    fun testGoToDeclarationFromAModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
+        assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule()
+
+    fun testWithTheExpanderOnGoToDeclarationFromAModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
+        withTheExpanderOn(::assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule)
+
+    private fun assertModuleQualifiedCallInAModuleAQuoteDefinesLandsInThatModule() =
+        assertLandsOn(
+            "def helper, do: 1",
+            "defmodule L do\n  def helper, do: 0\n\n  defmacro m do\n    quote do\n" +
+                "      defmodule Elixir.Generated do\n        def helper, do: 1\n" +
+                "        def run, do: __MODULE__.hel<caret>per()\n      end\n    end\n  end\nend\n\n" +
+                "defmodule U do\n  require L\n  L.m()\nend\n"
+        )
+
+    /** `unquote(__MODULE__)` runs where the `quote` is written, so it is the macro's own module. */
+    fun testGoToDeclarationFromACallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule() =
+        assertCallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule()
+
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule() =
+        withTheExpanderOn(::assertCallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule)
+
+    private fun assertCallOnAnUnquotedModuleInAQuoteLandsInTheQuotingModule() =
+        assertLandsOn(
+            "def helper",
+            "defmodule L do\n  def helper(x), do: x\n\n  defmacro m do\n    quote do\n" +
+                "      def run, do: unquote(__MODULE__).hel<caret>per(1)\n    end\n  end\nend\n"
+        )
+
+    /** An alias written after `unquote(__MODULE__)` is under the macro's own module. */
+    fun testGoToDeclarationFromACallOnAnAliasUnderAnUnquotedModuleInAQuoteLandsInTheQuotingModulesNestedModule() =
+        assertCallOnAnAliasUnderAnUnquotedModuleInAQuoteLandsInTheQuotingModulesNestedModule()
+
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnAliasUnderAnUnquotedModuleInAQuoteLandsInTheQuotingModulesNestedModule() =
+        withTheExpanderOn(::assertCallOnAnAliasUnderAnUnquotedModuleInAQuoteLandsInTheQuotingModulesNestedModule)
+
+    private fun assertCallOnAnAliasUnderAnUnquotedModuleInAQuoteLandsInTheQuotingModulesNestedModule() =
+        assertLandsOn(
+            "def helper",
+            "defmodule L do\n  defmodule Sub do\n    def helper(x), do: x\n  end\n\n  defmacro m do\n    quote do\n" +
+                "      def run, do: unquote(__MODULE__).Sub.hel<caret>per(1)\n    end\n  end\nend\n"
+        )
+
+    /** `unquote(:lower)` names the module `:lower` itself, which no alias segment puts under `Elixir`. */
+    fun testGoToDeclarationFromACallOnAnUnquotedAtomInAQuoteLandsInThatModule() =
+        assertCallOnAnUnquotedAtomInAQuoteLandsInThatModule()
+
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnUnquotedAtomInAQuoteLandsInThatModule() =
+        withTheExpanderOn(::assertCallOnAnUnquotedAtomInAQuoteLandsInThatModule)
+
+    private fun assertCallOnAnUnquotedAtomInAQuoteLandsInThatModule() =
+        assertLandsOn(
+            "def helper",
+            "defmodule :lower do\n  def helper(x), do: x\nend\n\ndefmodule L do\n  defmacro m do\n    quote do\n" +
+                "      def run, do: unquote(:lower).hel<caret>per(1)\n    end\n  end\nend\n"
+        )
+
+    /** An unquote fragment in a `def` names the module the comprehension gives it, as the expansion records. */
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAModuleAnUnquoteFragmentNamesLandsInThatModule() =
+        withTheExpanderOn {
+            assertLandsOn(
+                "def helper",
+                "defmodule A do\n  def helper, do: 1\nend\n\ndefmodule M do\n  for mod <- [A] do\n" +
+                    "    def f, do: unquote(mod).hel<caret>per()\n  end\nend\n"
+            )
+        }
+
+    /** An `alias` in an earlier `unquote` of the same `quote` changes what a later `unquote` names, as Elixir expands them in order. */
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnUnquotedAliasAnEarlierUnquoteRebindsLandsInTheRebound() =
+        withTheExpanderOn {
+            assertLandsOn(
+                "def helper, do: 2",
+                "defmodule First.Target do\n  def helper, do: 1\nend\n\n" +
+                    "defmodule Other.Target do\n  def helper, do: 2\nend\n\n" +
+                    "defmodule L do\n  alias First.Target, as: Target\n\n  defmacro m do\n    quote do\n" +
+                    "      unquote(alias Other.Target, as: Target)\n" +
+                    "      def run, do: unquote(Target).hel<caret>per()\n    end\n  end\nend\n"
+            )
+        }
+
+    /** With `unquote: false` the `unquote` is quoted code, run where the `quote` is injected, so it names nothing here. */
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnUnquoteAQuoteKeepsLandsNowhere() =
+        withTheExpanderOn {
+            myFixture.configureByText(
+                "m.ex",
+                "defmodule L do\n  def helper(x), do: x\n\n  defmacro m do\n    quote unquote: false do\n" +
+                    "      def run, do: unquote(__MODULE__).hel<caret>per(1)\n    end\n  end\nend\n"
+            )
+
+            myFixture.assertNoNavigationAtCaret()
+        }
+
+    /**
+     * The `unquote` a `quote unquote: false` keeps runs where the code is injected, which the expander doesn't follow, so
+     * it lands nowhere; the walk reads the alias as written.
+     */
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnUnquotedAliasAQuoteKeepsLandsNowhere() =
+        assertCallOnAKeptUnquoteLandsNowhere("quote unquote: false do")
+
+    fun testGoToDeclarationFromACallOnAnUnquotedAliasAQuoteKeepsLandsInTheAliasesModule() =
+        assertCallOnAKeptUnquoteLandsInTheAliasesModule("quote unquote: false do")
+
+    /** `bind_quoted:` keeps every `unquote` in the `quote` too. */
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnUnquotedAliasABindQuotedQuoteKeepsLandsNowhere() =
+        assertCallOnAKeptUnquoteLandsNowhere("quote bind_quoted: [x: 1] do")
+
+    fun testGoToDeclarationFromACallOnAnUnquotedAliasABindQuotedQuoteKeepsLandsInTheAliasesModule() =
+        assertCallOnAKeptUnquoteLandsInTheAliasesModule("quote bind_quoted: [x: 1] do")
+
+    /** An `unquote` in a nested `quote` is the inner `quote`'s, which runs where the outer one's code is injected. */
+    fun testWithTheExpanderOnGoToDeclarationFromACallOnAnUnquoteOfANestedQuoteLandsNowhere() =
+        assertCallOnAKeptUnquoteLandsNowhere("quote do\n      quote do", "\n      end")
+
+    fun testGoToDeclarationFromACallOnAnUnquoteOfANestedQuoteLandsInTheAliasesModule() =
+        assertCallOnAKeptUnquoteLandsInTheAliasesModule("quote do\n      quote do", "\n      end")
+
+    private fun assertCallOnAKeptUnquoteLandsNowhere(quote: String, close: String = "") =
+        withTheExpanderOn {
+            myFixture.configureByText("m.ex", keptUnquote(quote, close))
+
+            myFixture.assertNoNavigationAtCaret()
+        }
+
+    private fun assertCallOnAKeptUnquoteLandsInTheAliasesModule(quote: String, close: String = "") =
+        assertLandsOn("def helper", keptUnquote(quote, close))
+
+    /** `L.m`'s [quote], closed by [close], keeping a call on `unquote(Target)`. */
+    private fun keptUnquote(quote: String, close: String): String =
+        "defmodule Target do\n  def helper(x), do: x\nend\n\ndefmodule L do\n  defmacro m do\n    $quote\n" +
+            "      def run, do: unquote(Target).hel<caret>per(1)$close\n    end\n  end\nend\n"
 
     /** The head's parameters are still parameters, so a use of one in the body lands on it. */
     fun testGoToDeclarationFromAParameterInAOneLineBodyLandsOnTheParameter() =

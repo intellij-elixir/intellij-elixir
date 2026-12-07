@@ -6,6 +6,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.code_insight.eachNameOnce
+import org.elixir_lang.declaration.Applicability
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Visible
@@ -69,7 +70,7 @@ private fun offers(scope: Call, arity: Arity?): List<Offer> {
 
     val publicClauses = childCalls
         .filter { CallDefinitionClausePsi.`is`(it) }
-        .filter { CallDefinitionClausePsi.capabilities(it)?.public == true }
+        .filter { CallDefinitionClausePsi.capabilities(it)?.let(Applicability::remotelyCallable) == true }
         .filter { clause ->
             val nameArityInterval = CallDefinitionClausePsi.nameArityInterval(clause, ResolveState.initial())
             nameArityInterval != null && ofArity(nameArityInterval, arity)

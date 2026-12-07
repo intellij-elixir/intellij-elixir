@@ -193,7 +193,7 @@ private fun captureRequire(
         captureExpr(amp, captureAt(amp, call, run), call, arguments, state, env, run, escape)
     } else {
         Expander.expand(module, state, env, run).thenValue { s, e, value ->
-            run.observer.receiver(module, value)
+            run.observer.receiver(module, value, e)
             val at = captureAt(amp, call, run, plainRemote = true)
             // The `fn` calls the expanded module part. Only an atom's is known without the expanded tree, so any other
             // module part is expanded again in the `fn`.
@@ -238,7 +238,7 @@ private fun requireFunction(
     env: Env,
     run: Run,
 ): Expansion? {
-    val required = receiver in env.requires
+    val required = captureRequires(receiver, env)
 
     when (isMacro(receiver, name, arity, required, run)) {
         null -> return Expansion.Unported(amp)

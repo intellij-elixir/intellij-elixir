@@ -89,7 +89,7 @@ class WalkDump(private val project: Project, private val root: VirtualFile) {
             val lookups = unqualifiedLookupElements(visible, appendParentheses = true, level)
             lines += "$use  variants  " + lookups.joinToString(" ") { "${it.lookupString}@${location(it.psiElement)}" }
             lines += "$use  visible  " + visible.joinToString(" ") { v ->
-                "${v.lookupName}|${v.name}|${v.declaration?.let { "${it.name}/${it.arity}/${it.visibility}" }}@${location(v.element)}"
+                "${v.lookupName}|${v.name}|${v.declaration?.let { "${it.name}/${it.arity}/${it.capabilities.visibility}" }}@${location(v.element)}"
             }
         }
 

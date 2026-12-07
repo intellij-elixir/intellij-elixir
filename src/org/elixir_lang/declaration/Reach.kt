@@ -1,7 +1,5 @@
 package org.elixir_lang.declaration
 
-import org.elixir_lang.call.Visibility
-
 /** How resolution reached a declaration from the module a use is in. */
 enum class Reach {
     /** Declared in that module. */
@@ -37,6 +35,12 @@ enum class Reach {
     /** What a `defdelegate` delegates to, which a use of the delegation does not name. */
     val delegationTarget: Boolean get() = this == DELEGATION_TARGET || this == UNHELD_DELEGATION_TARGET
 
+    /**
+     * Whether the use calls this itself, so that it is reached remotely where the use is remote, and the use's `require`s
+     * decide a macro. A delegation's target is called by the delegating module instead: remotely, under its `require`s.
+     */
+    val calledByTheUse: Boolean get() = !delegationTarget
+
     /** Whether the module exports a declaration with [capabilities]. At [runtime], as for `apply/3`, only a function. */
     fun exports(capabilities: Capabilities, runtime: Boolean = false): Boolean =
         held && callableFromAnotherModule(capabilities, runtime)
@@ -48,11 +52,6 @@ enum class Reach {
     fun remotelyReaches(capabilities: Capabilities, runtime: Boolean = false): Boolean =
         (remote || this == INDEXED) && callableFromAnotherModule(capabilities, runtime)
 
-    // An undecided visibility counts as public, so that the near misses of a call it may serve are still reported.
     private fun callableFromAnotherModule(capabilities: Capabilities, runtime: Boolean): Boolean =
-        when {
-            capabilities.visibility == Visibility.UNDECIDED -> !runtime || capabilities.runtimeFunction
-            runtime -> capabilities.remoteCallable
-            else -> capabilities.public
-        }
+        Applicability.remotelyCallable(capabilities) && (!runtime || capabilities.runtimeFunction)
 }

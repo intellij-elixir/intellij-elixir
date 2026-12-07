@@ -24,7 +24,6 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.system.OS
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.stubs.ModuleStub
-import org.elixir_lang.call.Visibility
 import org.elixir_lang.code_insight.eachNameOnce
 import org.elixir_lang.declaration.Answer
 import org.elixir_lang.declaration.Applicability
@@ -64,6 +63,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
+import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
@@ -73,20 +73,21 @@ import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.currentModularAt
-import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
-import org.elixir_lang.psi.call.name.Function.__MODULE__
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.definition
 import org.elixir_lang.psi.impl.MultipleAliasesMember
 import org.elixir_lang.psi.impl.indexName
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.impl.nameQualifier
+import org.elixir_lang.psi.impl.call.moduleRoot
+import org.elixir_lang.psi.impl.call.rootward
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
@@ -121,7 +122,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is Use.OfCall -> answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> called(at, use) }
             is Use.Specified -> answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> specified(at, use) }
             is Use.Remote ->
-                answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> qualified(at, use.module, use.name, use.arity) }
+                answerAt(use, readAt, withoutInputs = { indexFound(use) }) { at -> qualified(at, use.module, use.name, use.arity, use = null) }
             is Use.Link ->
                 answerAt(use, readAt, readsEnv = false, withoutInputs = { indexFound(use, readAt) }) { at -> linked(at, use) }
             is Use.Tag -> Answer(emptyList(), Uncertain.NO_EXPANSION)
@@ -180,10 +181,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun specified(at: At, use: Use.Specified): List<Reached> {
         if (isQuoted(at, use.head)) return unionWhereQuoted(at, use.head, use.name, use.arity)
-        val found = ownDefined(at, use.name).map { heldOnly(it, use.name, use.arity, remote = false) }
+        val remote = UseSymbols.remote(use)
+        val found = ownDefined(at, use.name).map { heldOnly(it, use.name, use.arity, remote) }
         val module = at.env.module ?: return found
 
-        return withIndexed(at, module, found, use.name, use.arity, remote = false)
+        return withIndexed(at, module, found, use.name, use.arity, remote)
     }
 
     /**
@@ -193,14 +195,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * names.
      */
     private fun linked(at: At, use: Use.Link): List<Reached> {
-        val own = writtenIn(use)
+        val remote = UseSymbols.remote(use)
 
         return modules(use.entrance).flatMap { module ->
             val located = at.locate(module)
-            val found = inModule(at, module, use.name, use.arity, imports = own, emptySet(), remote = !own, located)
+            val found = inModule(at, module, use.name, use.arity, imports = !remote, emptySet(), remote, located)
 
-            withIndexed(at, module, found, use.name, use.arity, remote = !own, located = located, ownModule = { own }, everyClause = true) +
-                callbacks(at, located, module, use.name).map { heldOnly(it, use.name, use.arity, remote = !own) }
+            withIndexed(at, module, found, use.name, use.arity, remote, located = located, ownModule = { !remote }, everyClause = true) +
+                callbacks(at, located, module, use.name).map { heldOnly(it, use.name, use.arity, remote) }
         }
     }
 
@@ -262,13 +264,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
     }
 
-    /** Whether [use] is written in the module it names, so it reaches that module's definitions as a local call does. */
-    private fun writtenIn(use: Use.Link): Boolean {
-        val context = use.context as? Call
-
-        return use.entrance == context || use.entrance == context?.let(CallDefinitionClause::enclosingModularMacroCall)
-    }
-
     /** The modules [entrance] is, as atoms: a source module's names, or a `.beam`'s. */
     private fun modules(entrance: PsiElement): List<String> =
         when (entrance) {
@@ -289,7 +284,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             if (call is Qualified) writtenModule(call.qualifier()) ?: return emptyList() else { _ -> true }
         val own by lazy { currentModularAt(call)?.let(::indexNames).orEmpty() }
 
-        return indexFound(use, call, name, use.arity, remote = call is Qualified, { module -> module in own }, wanted)
+        return indexFound(use, call, name, use.arity, UseSymbols.remote(use), { module -> module in own }, wanted)
     }
 
     /**
@@ -299,7 +294,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun indexFound(use: Use.Specified): List<Found> {
         val own = indexNames(use.modular)
 
-        return indexFound(use, use.head, use.name, use.arity, remote = false, own::contains, own::contains)
+        return indexFound(use, use.head, use.name, use.arity, UseSymbols.remote(use), own::contains, own::contains)
     }
 
     /**
@@ -309,18 +304,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun indexFound(use: Use.Remote): List<Found> {
         val wanted = writtenModule(use.module) ?: return emptyList()
 
-        return indexFound(use, use.atom, use.name, use.arity, remote = true, { false }, wanted)
+        return indexFound(use, use.atom, use.name, use.arity, UseSymbols.remote(use), { false }, wanted)
     }
 
     /**
      * With no SDK inputs, a link's finds are what the name index defines its name as in each module it names
-     * ([modules]), a private one only where the link is written in that module ([writtenIn]), as [linked] reads them.
+     * ([modules]), a private one only where the link is written in that module ([UseSymbols.remote]), as [linked]
+     * reads them.
      */
     private fun indexFound(use: Use.Link, readAt: PsiElement): List<Found> {
         val named = modules(use.entrance).mapTo(HashSet(), Module::indexName)
-        val own = writtenIn(use)
+        val remote = UseSymbols.remote(use)
 
-        return indexFound(use, readAt, use.name, use.arity, remote = !own, { own }, named::contains)
+        return indexFound(use, readAt, use.name, use.arity, remote, { !remote }, named::contains)
     }
 
     /**
@@ -367,7 +363,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val quoted = isQuoted(at, call)
 
         return if (call is Qualified) {
-            if (quoted) unionWhereQuoted(at, call, name, use.arity) else qualified(at, call.qualifier(), name, use.arity)
+            if (quoted) unionWhereQuoted(at, call, name, use.arity) else qualified(at, call.qualifier(), name, use.arity, use)
         } else {
             val isOwn = isOwn(at)
             val reached = buildList {
@@ -486,7 +482,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * returns: it then runs in, or under, the module that code is injected into, which may define its name itself.
      */
     private fun isQuoted(at: At, call: Call): Boolean =
-        if (call is Qualified) isOpenQuoted(at, call.qualifier()) else enclosingQuote(call) != null
+        if (call is Qualified) isOpenQuoted(at, call.qualifier()) else QuoteMacro.encloses(call)
 
     /**
      * Whether [qualifier] is code a `quote` returns that names a module the `quote` doesn't say. Elixir expands an alias
@@ -494,7 +490,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * `Elixir.`-rooted name is literal. Any other alias is looked up in the aliases the macro's output writes, so it is
      * the literal module unless an `alias`, a `require` with `as:`, a `defmodule` or a `defprotocol` in the `quote` names
      * its head first in a scope that reaches it, a call there may store an alias ([aliasStore]), or a name there can't be
-     * read. Anything under `__MODULE__` is the module the code is injected into.
+     * read. Anything rooted on a quoted `__MODULE__` names a module the env here can't: the one the code is injected
+     * into, or one the `quote` writes.
      */
     private fun isOpenQuoted(at: At, qualifier: PsiElement): Boolean {
         val quote = outermostQuote(qualifier) ?: return false
@@ -510,7 +507,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                     null -> true
                 }
             }
-            else -> isModuleRelative(head)
+            else -> head.moduleRoot()?.let { QuoteMacro.encloses(it) } == true
         }
     }
 
@@ -538,30 +535,53 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The leftmost segment of [qualifier]: `Foo` of `Foo.Bar`, `Foo.{Bar}` and its `Bar`, and `__MODULE__` of `__MODULE__.Sub`. */
     private fun head(qualifier: PsiElement): PsiElement =
-        generateSequence(qualifier.stripAccessExpressionAndParentheses()) {
-            (it as? QualifiableAlias)?.nameQualifier()?.stripAccessExpressionAndParentheses()
-        }.last()
-
-    /** Whether [head] is `__MODULE__`. */
-    private fun isModuleRelative(head: PsiElement): Boolean =
-        (head as? Call)?.let { it !is Qualified && it.functionName() == __MODULE__ && it.resolvedFinalArity() == 0 } == true
+        qualifier.rootward().first { (it as? QualifiableAlias)?.nameQualifier() == null }
 
     /** [reached], what the module [isOwn] takes defines first, as a local call of an arity it defines calls its own. */
     private fun ownFirst(reached: List<Reached>, isOwn: (String) -> Boolean): List<Reached> =
         reached.sortedBy { !isOwn(it.defined.module) }
 
     /**
-     * The module [qualifier] names, else a [Uncertain.MODULE] gap, and its definitions of [name], as a remote call
-     * reaches them, with the index's ([withIndexed]): past where the env is known, also in each module [qualifier] may
-     * name as written ([aliasNames]), as an `alias` written after that point is missing from the env.
+     * The [knownModule] [qualifier] names, else a [Uncertain.MODULE] gap, and its definitions of [name], as a remote
+     * call reaches them, with the index's ([withIndexed]): past where the env is known, also in each module [qualifier]
+     * may name as written ([aliasNames]), as an `alias` written after that point is missing from the env. Each
+     * macro the use [calls itself][Reach.calledByTheUse] is [unrequired][Reached.unrequired] where [use] doesn't
+     * [require][requires] the module, which is asked only where one is reached.
      */
-    private fun qualified(at: At, qualifier: PsiElement, name: String?, arity: Int?): List<Reached> {
+    private fun qualified(at: At, qualifier: PsiElement, name: String?, arity: Int?, use: Use.OfCall?): List<Reached> {
         val (module, located) = located(at, qualifier) ?: return at.gap(Uncertain.MODULE)
         val found = inModule(at, module, name, arity, imports = false, emptySet(), located = located)
         val aliased = if (at.uncertain == null) null else aliasNames(qualifier)
+        val reached = withIndexed(at, module, found, name, arity, remote = true, located = located, aliased = aliased)
 
-        return withIndexed(at, module, found, name, arity, remote = true, located = located, aliased = aliased)
+        val required by lazy { use == null || requires(at, qualifier, use) }
+
+        return reached.map {
+            val macro = Applicability.needsRequire(it.defined.declaration.capabilities)
+
+            if (it.reach.calledByTheUse && macro && !required) it.copy(unrequired = true) else it
+        }
     }
+
+    /**
+     * Whether [use] at [at] may call the macros of the module [qualifier] expanded to, by the rule the expansion applies
+     * to its kind ([requiresIn]), in the env its dispatch read, the one [qualifier] left in the file's expansion, so a
+     * `require` written in [qualifier] counts too. Past where the env is known a `require` may be missing from it, code a
+     * `quote` returns is decided where it is injected, and where the expansion didn't dispatch the use that env isn't
+     * known, so it may.
+     */
+    private fun requires(at: At, qualifier: PsiElement, use: Use.OfCall): Boolean =
+        at.uncertain != null ||
+            QuoteMacro.encloses(use.entrance) ||
+            (at.indexed.receivers.at(qualifier) as? ReceiverIndex.Receiver.Module)
+                ?.let { requiresIn(it.name, use, it.env) } ?: true
+
+    /** Whether [use] may call [module]'s macros in [env], by the rule the expansion applies to its kind. */
+    private fun requiresIn(module: String, use: Use.OfCall, env: Env): Boolean =
+        when (use.kind) {
+            Use.OfCall.Kind.CALL -> callRequires(module, env, requiredMeta = false)
+            Use.OfCall.Kind.CAPTURE -> captureRequires(module, env)
+        }
 
     /**
      * [found], [module]'s definitions of [name], and where the use names [every clause][everyClause] or none of them
@@ -601,9 +621,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun isUnknown(at: At, module: String, located: ProjectModules.Located?): Boolean =
         Uncertain.MODULE in at.gaps || (at.uncertain != null && (located ?: at.locate(module)).holdsNone)
 
-    /** The module [qualifier] names at [at], and where [at]'s file loads it from; `null` where it names none. */
+    /** The [knownModule] [qualifier] names at [at], and where [at]'s file loads it from. */
     private fun located(at: At, qualifier: PsiElement): Pair<String, ProjectModules.Located>? =
-        receiver(at, qualifier)?.let { module -> module to at.locate(module) }
+        knownModule(at, qualifier)?.let { module -> module to at.locate(module) }
+
+    /** The module [qualifier] names at [at]; `null` where it names none, or one the env here can't ([isOpenQuoted]). */
+    private fun knownModule(at: At, qualifier: PsiElement): String? =
+        qualifier.takeUnless { isOpenQuoted(at, it) }?.let { receiver(at, it) }
 
     /**
      * Whether a module is the one [qualifier] names as written: an atom's, or an alias's ([aliasNames]); `null` for any
@@ -665,15 +689,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * The public definitions of the module [position] names, with a clause that takes [arity] arguments where it is not
-     * `null`, as a capture of that arity needs.
+     * The public definitions of the [knownModule] [position] names, with a clause that takes [arity] arguments where it
+     * is not `null`, as a capture of that arity needs.
      */
     private fun visibleAfterQualifier(position: CompletionPosition, inputs: ProjectModules.Inputs, arity: Int?): List<Visible> {
         val at = at(position.element, inputs, readsEnv = true) ?: return emptyList()
-        val module = position.module?.let { receiver(at, it) } ?: return emptyList()
+        val module = position.module?.let { knownModule(at, it) } ?: return emptyList()
 
         return eachNameOnce(
-            ofModule(at, module, null).filter { it.declaration.visibility != Visibility.PRIVATE && it.admits(arity) },
+            ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) && it.admits(arity) },
         ).mapNotNull { visible(it, null) }
     }
 
@@ -753,7 +777,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * The exports of the copy of [call]'s module that [visible] reads after its qualifier; `null` where that copy is not
-     * one module whose exports are known.
+     * one module whose exports are known, or no [knownModule].
      */
     @RequiresReadLock
     override fun qualifiedExports(call: Call): QualifiedExports? {
@@ -809,7 +833,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         member: MultipleAliasesMember?,
     ): QualifiedModule {
         val at = at(entrance) ?: return QualifiedModule.Unknown
-        if (isOpenQuoted(at, qualifier)) return QualifiedModule.Unknown
         val module = qualifierModule(at, qualifier, member) ?: return QualifiedModule.Unknown
 
         return held(at, module)
@@ -819,11 +842,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun qualifiedCallOf(alias: QualifiableAlias): Qualified? =
         (PsiTreeUtil.getParentOfType(alias, Call::class.java) as? Qualified)?.takeIf { it.qualifier() === alias }
 
-    /** The module [qualifier], or the [member] it is, names at [at]; `null` where it names none. */
+    /** The [knownModule] [qualifier], or the [member] it is, names at [at]. */
     private fun qualifierModule(at: At, qualifier: PsiElement, member: MultipleAliasesMember?): String? =
         when (member) {
-            null -> receiver(at, qualifier)
-            else -> receiver(at, member.qualifier)?.let { base -> concat(listOf(base) + Module.split(member.name)) }
+            null -> knownModule(at, qualifier)
+            else -> knownModule(at, member.qualifier)?.let { base -> concat(listOf(base) + Module.split(member.name)) }
         }
 
     /** What [at] holds of [module]. */
@@ -954,11 +977,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         readsEnv: Boolean,
         val reads: Reads,
     ) {
-        private val indexed by index
+        val indexed: ProjectModules.Indexed by index
         private val placed by lazy(LazyThreadSafetyMode.NONE) { indexed.envs.placed(range) }
         val expansion: FileExpansion get() = indexed.expansion
         val env: Env get() = placed.env
-        val receivers: ReceiverIndex get() = indexed.receivers
         val lowering: Lowering get() = indexed.lowering
         val uncertain: Uncertain? = if (readsEnv) placed.uncertain else null
         val gaps: MutableSet<Uncertain> = LinkedHashSet<Uncertain>().apply { uncertain?.let(::add) }
@@ -1070,6 +1092,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      *   the arity reaching it, which a use with no name needs as well
      * @property remote whether a remote call reaches it, which a private definition refuses
      * @property arities the arities of [defined] that the `import` crossed brings in, `null` where none was crossed
+     * @property unrequired whether a remote call reaches it from where its module isn't required, which a macro refuses
      */
     private data class Reached(
         val defined: Defined,
@@ -1083,6 +1106,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val imported: Boolean,
         val remote: Boolean,
         val arities: Set<Int>? = null,
+        val unrequired: Boolean = false,
     ) {
         /** A copy with its definition marked [uncertain] unless it already is. */
         fun marked(uncertain: Uncertain): Reached = copy(defined = defined.marked(uncertain))
@@ -1327,7 +1351,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         indexed(file, name).filter { defined ->
             defined.declaration.name == name &&
                 wanted(defined.module) &&
-                (defined.declaration.visibility != Visibility.PRIVATE || own(defined.module))
+                (Applicability.remotelyCallable(defined.declaration.capabilities) || own(defined.module))
         }
 
     /**
@@ -1788,7 +1812,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** The module [qualifier] names, in the env at [at] where the expansion didn't reach it. */
     private fun receiver(at: At, qualifier: PsiElement): String? =
-        EnvAtom.receiver(qualifier, at.receivers, at.env, at.lowering, at.inputs, at.holder)
+        EnvAtom.receiver(qualifier, at.indexed, at.env, at.lowering, at.inputs, at.holder)
 
     private fun found(reached: Reached, use: Use, envUncertain: Uncertain?): Found? =
         applicability(reached, use)?.let { applicability ->
@@ -1804,32 +1828,32 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             )
         }
 
-    /**
-     * As the walk decides it, where behind a delegation the name it calls is the name looked up, but a private
-     * definition a remote call reaches is [Applicability.PRIVATE].
-     */
-    private fun applicability(reached: Reached, use: Use): Applicability? {
-        val declaration = reached.defined.declaration
-        val applicability = when (use) {
+    /** As the walk decides it, where behind a delegation the name it calls is the name looked up. */
+    private fun applicability(reached: Reached, use: Use): Applicability? =
+        when (use) {
             is Use.Named -> named(reached, use.name, use.arity)
             is Use.AnyName ->
-                Applicability.ofAnyName(declaration, reached.searched, reached.imported, use.arity, reached.heads)
+                Applicability.ofAnyName(reached.defined.declaration, reached.searched, reached.imported, use.arity, reached.heads)
             is Use.Specified -> named(reached, use.name, use.arity)
             is Use.Remote -> named(reached, use.name, use.arity)
             is Use.Tag -> named(reached, use.name, use.arity)
             is Use.Link -> named(reached, use.name, use.arity)
         }
 
-        return if (applicability == Applicability.VALID && reached.remote && declaration.visibility == Visibility.PRIVATE) {
-            Applicability.PRIVATE
-        } else {
-            applicability
-        }
-    }
-
-    /** How [reached] applies at a use of [name]; a `null` [arity] is any arity, which leaves every definition undecided. */
+    /**
+     * How [reached] applies at a use of [name]; a `null` [arity] is any arity, which leaves every definition undecided.
+     * It is reached remotely where the use is remote or the step to it is, as to what a delegation calls.
+     */
     private fun named(reached: Reached, name: String, arity: Int?): Applicability? =
-        Applicability.of(reached.defined.declaration, reached.searched ?: name, reached.named, arity, reached.heads)
+        Applicability.of(
+            reached.defined.declaration,
+            reached.searched ?: name,
+            reached.named,
+            arity,
+            reached.heads,
+            reached.remote,
+            reached.unrequired,
+        )
 
     /**
      * [element]'s `def*` where it is a call of [name] at [arity], a macro where [macro] is: not the macro clause that

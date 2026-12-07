@@ -21,7 +21,6 @@ import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /**
  * What an element of a setting or a read names in the env `at` compiles in, which [place] gives. Each answer is `null`
@@ -47,13 +46,13 @@ internal object KeyAtom {
     fun receiver(qualifier: PsiElement, at: PsiElement): Named? {
         val expanded = expanded(at) ?: return null
         val indexed = expanded.indexed
-        val receivers = indexed.receivers.takeIf { qualifier.containingFile == expanded.file }
+        val written = indexed.takeIf { qualifier.containingFile == expanded.file }
         val env = indexed.envs.atReached(at.textRange)
-        val recorded = receivers?.at(qualifier.stripAccessExpressionAndParentheses().textRange) ?: ReceiverIndex.Receiver.Unreached
+        val recorded = written?.receivers?.at(qualifier) ?: ReceiverIndex.Receiver.Unreached
         if (env == null && recorded == ReceiverIndex.Receiver.Unreached) return null
         val lowering = expanded.lowering(qualifier) ?: return null
 
-        return EnvAtom.receiver(qualifier, receivers, env, lowering, expanded.inputs, expanded.holder, expanded.file)
+        return EnvAtom.receiver(qualifier, written, env, lowering, expanded.inputs, expanded.holder, expanded.file)
             ?.let(Named::Module)
             ?: Named.Unknown
     }
