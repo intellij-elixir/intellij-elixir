@@ -10,7 +10,10 @@ import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -108,13 +111,81 @@ internal fun documentationMarkdownAt(project: Project, host: Editor, offset: Int
         ?.filterIsInstance<PsiFile>()
         ?.find { it.language === ElixirDocumentationMarkdownLanguage }
         ?: return null
-    val window = InjectedLanguageUtil.getInjectedEditorForInjectedFile(host, markdown) as? EditorWindow ?: return null
+    // Without the caret, whose selection may leave the window's place, which gives the host editor
+    val window = InjectedLanguageUtil.getInjectedEditorForInjectedFile(host, null, markdown) as? EditorWindow ?: return null
 
     return DocumentationMarkdown(heredoc, window)
 }
 
 private fun isClosingLine(heredoc: HeredocLiteral, document: Document, offset: Int): Boolean =
     document.getLineNumber(heredoc.textRange.endOffset) == document.getLineNumber(offset)
+
+/**
+ * The documentation whose Markdown holds one of [lines] of the top-level editor [host] left of its closing indent, at an
+ * indent [platformIndent] keeps.
+ */
+internal fun documentationLeftOfItsClosingIndent(project: Project, host: Editor, lines: Collection<Int>): HeredocLiteral? {
+    val document = host.document
+
+    return lines.firstNotNullOfOrNull { line ->
+        val lineStart = document.getLineStartOffset(line)
+
+        documentationMarkdownAt(project, host, lineStart)?.heredoc?.takeIf { heredoc ->
+            platformIndent(" ".repeat(DocumentUtil.getIndentLength(document, lineStart)), document, lineStart) { heredoc } ===
+                LineIndentProvider.DO_NOT_ADJUST
+        }
+    }
+}
+
+/** What a press changes in [document], recorded as it runs, so the lines whose indent it changed are known and it can be undone. */
+internal class RecordedPress(private val document: Document) {
+    private class Change(val offset: Int, val oldText: String, val newLength: Int)
+
+    private val lineCount = document.lineCount
+    private val indentsBefore = mutableMapOf<Int, Int>()
+    private val changes = mutableListOf<Change>()
+
+    fun run(press: () -> Unit) {
+        val listening = Disposer.newDisposable()
+
+        document.addDocumentListener(object : DocumentListener {
+            override fun beforeDocumentChange(event: DocumentEvent) {
+                val first = document.getLineNumber(event.offset)
+                val last = document.getLineNumber(event.offset + event.oldLength)
+
+                for (line in first..last) {
+                    indentsBefore.getOrPut(line) { indentLength(line) }
+                }
+            }
+
+            override fun documentChanged(event: DocumentEvent) {
+                changes.add(Change(event.offset, event.oldFragment.toString(), event.newLength))
+            }
+        }, listening)
+
+        try {
+            press()
+        } finally {
+            Disposer.dispose(listening)
+        }
+    }
+
+    /** The lines whose indent the press changed; none where it joined or split lines, which moves the lines after. */
+    fun linesWithChangedIndent(): Set<Int> =
+        if (document.lineCount == lineCount) {
+            indentsBefore.filter { (line, before) -> indentLength(line) != before }.keys
+        } else {
+            emptySet()
+        }
+
+    fun undo() {
+        for (change in changes.asReversed()) {
+            document.replaceString(change.offset, change.offset + change.newLength, change.oldText)
+        }
+    }
+
+    private fun indentLength(line: Int): Int = DocumentUtil.getIndentLength(document, document.getLineStartOffset(line))
+}
 
 /**
  * The fenced code block of documentation holding the last text above the line [editor]'s caret is on, where a quote's

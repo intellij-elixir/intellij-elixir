@@ -7,14 +7,10 @@ import com.intellij.codeInsight.editorActions.SmartBackspaceMode
 import com.intellij.injected.editor.EditorWindow
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.editor.Caret
-import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.actionSystem.EditorActionHandler
 import com.intellij.openapi.editor.actionSystem.EditorWriteActionHandler
-import com.intellij.openapi.editor.event.DocumentEvent
-import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.Disposer
 import com.intellij.psi.codeStyle.lineIndent.LineIndentProvider
 import com.intellij.psi.impl.source.tree.injected.InjectedCaret
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
@@ -106,40 +102,12 @@ internal class DocumentationBackspaceHandler(private val next: EditorActionHandl
      */
     private fun keepingTheFloor(project: Project, host: Editor, caret: Caret, press: () -> Unit) {
         val document = host.document
-        val lineCount = document.lineCount
-        val indentsBefore = mutableMapOf<Int, Int>()
-        val listening = Disposer.newDisposable()
+        val recorded = RecordedPress(document)
 
-        document.addDocumentListener(object : DocumentListener {
-            override fun beforeDocumentChange(event: DocumentEvent) {
-                val first = document.getLineNumber(event.offset)
-                val last = document.getLineNumber(event.offset + event.oldLength)
+        recorded.run(press)
 
-                for (line in first..last) {
-                    indentsBefore.getOrPut(line) { indentLength(document, line) }
-                }
-            }
-        }, listening)
-
-        try {
-            press()
-        } finally {
-            Disposer.dispose(listening)
-        }
-
-        // A press that joins lines unindents none
-        if (document.lineCount != lineCount) return
-
-        val changed = indentsBefore.filter { (line, before) -> indentLength(document, line) != before }.keys
-        val documentation = changed.firstNotNullOfOrNull { line ->
-            val lineStart = document.getLineStartOffset(line)
-
-            documentationMarkdownAt(project, host, lineStart)?.heredoc?.takeIf { heredoc ->
-                platformIndent(" ".repeat(indentLength(document, line)), document, lineStart) { heredoc } ===
-                    LineIndentProvider.DO_NOT_ADJUST
-            }
-        } ?: return
-
+        val changed = recorded.linesWithChangedIndent()
+        val documentation = documentationLeftOfItsClosingIndent(project, host, changed) ?: return
         val shift = " ".repeat(closingIndent(documentation))
         val caretLine = document.getLineNumber(caret.offset)
         val fromCaretToLineEnd = document.getLineEndOffset(caretLine) - caret.offset
@@ -150,7 +118,4 @@ internal class DocumentationBackspaceHandler(private val next: EditorActionHandl
 
         caret.moveToOffset(document.getLineEndOffset(caretLine) - fromCaretToLineEnd)
     }
-
-    private fun indentLength(document: Document, line: Int): Int =
-        DocumentUtil.getIndentLength(document, document.getLineStartOffset(line))
 }

@@ -112,6 +112,10 @@
         <editorActionHandler action="EditorBackSpace"
                              implementationClass="org.elixir_lang.injection.markdown.DocumentationBackspaceHandler"
                              order="after backspace.for.selection, before backspace.lang"/>
+        <!-- Ahead of Markdown's list unindent, which writes through the window -->
+        <editorActionHandler action="EditorUnindentSelection"
+                             implementationClass="org.elixir_lang.injection.markdown.DocumentationUnindentHandler"
+                             order="first"/>
         <!--<lang.psiStructureViewFactory language="EEx" implementationClass="org.elixir_lang.eex.PsiStructureViewFactory"/>-->
 
         <!-- HEEx -->
