@@ -150,7 +150,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     fun testATildePInsideTildeHOutsideAnyModuleOffersNothing() {
         demo() ?: return
         enableHtmlInjection(myFixture.testRootDisposable)
-        caller("import Phoenix.Component\n\n~H\"\"\"\n<.link href={~p\"/users/h\"}>x</.link>\n\"\"\"\n", LOOSE)
+        caller("import Phoenix.Component\n\n~H\"\"\"\n$IN_H_LINK\n\"\"\"\n", LOOSE)
         warm(ROWS[1])
 
         assertEquals("outside any module: none", row(Row("outside any module", IN_P, path = LOOSE)))
