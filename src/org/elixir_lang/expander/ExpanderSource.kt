@@ -1180,11 +1180,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The definitions of [name], or of every name when it is `null`, in the module body [at] is in. */
-    private fun ownDefined(at: At, name: String?): List<Defined> {
-        val module = at.env.module ?: return emptyList()
-
-        return definedInBody(at, at.expansion.resultAt(module, at.range), name)
-    }
+    private fun ownDefined(at: At, name: String?): List<Defined> =
+        if (at.env.module == null) emptyList() else definedInBody(at, at.ownResult, name)
 
     /** The definitions of [name] in [body], a module's, where what it defines is known. */
     private fun definedInBody(at: At, body: ExpansionResult?, name: String?): List<Defined> =
@@ -1745,7 +1742,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val modular = TestFinder.isModular(call)
         val results =
             if (modular) definedAt(at)
-            else listOfNotNull(at.env.module?.let { at.expansion.resultAt(it, at.range) })
+            else listOfNotNull(at.ownResult)
 
         if (results.isEmpty()) return null
 
