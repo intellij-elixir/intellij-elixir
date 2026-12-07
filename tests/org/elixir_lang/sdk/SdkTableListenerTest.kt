@@ -4,8 +4,6 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.OrderRootType
-import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
@@ -79,7 +77,7 @@ class SdkTableListenerTest : PlatformTestCase() {
             paired,
         )
         ElixirSdkPathConfigurator.configure(elixirSdk)
-        val userRoot = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(FileUtil.createTempDirectory("user", "root"))!!
+        val userRoot = SdkFixtures.addedRoot()
         WriteAction.run<Throwable> { elixirSdk.sdkModificator.apply { addRoot(userRoot, OrderRootType.CLASSES) }.commitChanges() }
 
         SdkFixtures.register(SdkFixtures.withCodePaths(SdkFixtures.erlangSdk("Listener second Erlang", home)))

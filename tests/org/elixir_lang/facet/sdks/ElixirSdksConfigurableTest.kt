@@ -13,7 +13,6 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.Splitter
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.LeakHunter
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.common.runAll
@@ -1033,7 +1032,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         service().resetForTests()
         val elixirPage = openPage()
         val erlangPage = openPage(ErlangSdksConfigurable())
-        val added = outsideRoot()
+        val added = SdkFixtures.addedRoot()
         elixirPage.addClassPath(elixir, added)
 
         erlangPage.browse(erlang, SdkFixtures.erlangHomeWithEbin("26", "26.2.5"))
@@ -1052,7 +1051,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         val oldHome = erlang.homePath!!
         service().resetForTests()
         val page = openPage()
-        val added = outsideRoot()
+        val added = SdkFixtures.addedRoot()
         page.addClassPath(elixir, added)
 
         SdkFixtures.moveHome(erlang, SdkFixtures.erlangHomeWithEbin("26", "26.2.5"))
@@ -1119,7 +1118,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         val erlangPage = openPage(ErlangSdksConfigurable())
         erlangPage.browse(erlang, SdkFixtures.erlangHomeWithEbin("26", "26.2.5"))
         erlangPage.apply()
-        val outsideRoot = outsideRoot()
+        val outsideRoot = SdkFixtures.addedRoot()
         SdkFixtures.commit(tableSdk(elixir.name)) { addRoot(outsideRoot, OrderRootType.CLASSES) }
 
         settle()
@@ -1165,7 +1164,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
     }
 
     fun testAnErlangRepairOfAHeldCopyKeepsAnOutsideCommitToIt() {
-        val outsideRoot = outsideRoot()
+        val outsideRoot = SdkFixtures.addedRoot()
         val moved = moveTheErlangOfAHeldElixirSdk("Held Elixir Committed Outside") { elixir ->
             SdkFixtures.commit(elixir) { addRoot(outsideRoot, OrderRootType.CLASSES) }
             WriteAction.run<Throwable> { ElixirSdkMutation.setOtpMismatchWarningSuppressed(elixir, true) }
@@ -1208,9 +1207,6 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertEquals("the stored Erlang home, $message", FileUtil.toSystemIndependentName(other.homePath!!), erlangHome(tableElixir))
         assertEmpty("code paths under the move's home, $message", SdkFixtures.codePathsUnder(tableElixir, movedHome))
     }
-
-    private fun outsideRoot() =
-        LocalFileSystem.getInstance().refreshAndFindFileByIoFile(FileUtil.createTempDirectory("outside", "root", true))!!
 
     private fun classUrls(sdk: Sdk): kotlin.collections.List<String> =
         tableSdk(sdk.name).rootProvider.getUrls(OrderRootType.CLASSES).asList()
@@ -1326,7 +1322,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
 
     fun testARefusedErlangRepairIsReplayedOverACodePathCommittedSince() {
         val refused = refuseAnErlangMove("Elixir Repaired After A Code Path Committed")
-        val outsideRoot = outsideRoot()
+        val outsideRoot = SdkFixtures.addedRoot()
         SdkFixtures.commit(tableSdk(refused.elixir.name)) { addRoot(outsideRoot, OrderRootType.CLASSES) }
         settle()
         refused.applyTheElixirPage()
