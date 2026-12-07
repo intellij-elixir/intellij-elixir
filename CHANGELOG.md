@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5005](https://github.com/intellij-elixir/intellij-elixir/pull/5005) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, calls into compiled modules, such as dependencies' and Elixir's own, are answered faster.** Refs [#4993](https://github.com/intellij-elixir/intellij-elixir/issues/4993).
+
 - [#4997](https://github.com/intellij-elixir/intellij-elixir/pull/4997) [@sh41](https://github.com/sh41)
   - **An Elixir SDK the plugin named is renamed to match a new Erlang SDK or home picked on its page, and a project that was closed while one of its Elixir SDKs was renamed opens on the new name.** Refs [#4877](https://github.com/intellij-elixir/intellij-elixir/issues/4877).
 

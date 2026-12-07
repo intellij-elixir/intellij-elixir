@@ -8,6 +8,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiCompiledElement
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveState
 import com.intellij.psi.StubBasedPsiElement
 import com.intellij.psi.search.GlobalSearchScope
@@ -884,9 +885,29 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun modulars(at: At, module: String, scope: GlobalSearchScope): Set<PsiElement> =
         NameIndex.modulars(at.file.project, scope, Module.indexName(module)).toCollection(LinkedHashSet<PsiElement>())
 
-    /** The module [located]'s `.beam` compiles of [module], from its stub as the index reads it, as the walk does. */
-    private fun compiledModule(at: At, located: ProjectModules.Located.Compiled, module: String): BeamModule? =
-        modulars(at, module, GlobalSearchScope.fileScope(at.file.project, located.beam)).singleOrNull() as? BeamModule
+    /**
+     * The module [located]'s `.beam` compiles of [module], from its stub as the index reads it, as the walk does, held on
+     * the `.beam`'s file until the `.beam` changes.
+     */
+    private fun compiledModule(at: At, located: ProjectModules.Located.Compiled, module: String): BeamModule? {
+        val beam = PsiManager.getInstance(at.file.project).findFile(located.beam)
+        val modulars = if (beam == null) {
+            compiledModulars(at, located, module)
+        } else {
+            // A `.beam` rewritten in place keeps its `PsiFile`, reloading only its stubs.
+            CachedValuesManager.getCachedValue(beam, modularsByModule) {
+                CachedValueProvider.Result.create(ConcurrentHashMap<String, Set<PsiElement>>(), beam.virtualFile)
+            }.getOrPut(module) { compiledModulars(at, located, module) }
+        }
+
+        return modulars.singleOrNull() as? BeamModule
+    }
+
+    private fun compiledModulars(at: At, located: ProjectModules.Located.Compiled, module: String): Set<PsiElement> {
+        Probe.count(Probe.Counter.MODULE_LOOKUPS, 1)
+
+        return modulars(at, module, GlobalSearchScope.fileScope(at.file.project, located.beam))
+    }
 
     /** A copy of [module] held where [at] [located] it. */
     private class HeldAt(val at: At, val module: String, val located: ProjectModules.Located) : QualifiedModule.Held() {
@@ -1956,6 +1977,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
             /** Index finds of a `.beam`'s definition looked up at the source attached for it. */
             LOCATED,
+
+            /** Lookups of a module in its `.beam`'s stubs. */
+            MODULE_LOOKUPS,
         }
 
         @Volatile
@@ -2068,6 +2092,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         /** Per the cached value's holder, the [indexed] finds of each name, shared by both values. */
         private val indexedByName = Key.create<CachedValue<ConcurrentHashMap<String, List<Defined>>>>(
             "org.elixir_lang.expander.ExpanderSource.indexed",
+        )
+
+        /** Per `.beam` file, the [compiledModule] lookup of each module name, shared by both values. */
+        private val modularsByModule = Key.create<CachedValue<ConcurrentHashMap<String, Set<PsiElement>>>>(
+            "org.elixir_lang.expander.ExpanderSource.compiledModule",
         )
     }
 
