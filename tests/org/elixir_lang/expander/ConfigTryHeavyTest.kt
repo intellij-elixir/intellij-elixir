@@ -745,11 +745,9 @@ class ConfigTryHeavyTest : ConfigHeavyTestCase() {
     fun testAnAfterThatDefinesAModulePastARaiseThatMayPass() =
         assertEquals(
             "k=0 k1=1",
-            keys(
-                "config :app, k: 0\n\ntry do\n  try do\n    System.fetch_env!(\"X\")\n  rescue\n    ArgumentError -> :ok\n  after\n" +
-                    "    defmodule H do\n      def f, do: 1\n    end\n  end\n\n  config :app, k: 0\nrescue\n  _ -> :ok\nend\n\nconfig :app, k1: 1\n",
-                "k",
-                "k1",
+            afterBefore(
+                "  try do\n    System.fetch_env!(\"X\")\n  rescue\n    ArgumentError -> :ok\n  after\n" +
+                    "    defmodule H do\n      def f, do: 1\n    end\n  end\n",
             ),
         )
 
