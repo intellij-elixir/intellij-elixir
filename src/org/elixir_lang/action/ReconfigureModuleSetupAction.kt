@@ -44,8 +44,6 @@ class ReconfigureModuleSetupAction : AnAction() {
             return
         }
 
-        // Enable when at least one module has a mix.exs in its content root,
-        // or any module has an active Elixir SDK configured.
         val hasElixirModule = ModuleManager.getInstance(project).modules.any { it.isElixirMixModule() }
         val hasElixirSdk = ElixirSdkLookup.resolveAll(project).isNotEmpty()
 

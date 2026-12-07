@@ -26,6 +26,8 @@ import org.elixir_lang.junit.logs.expectErrors
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkHomeHolds
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.ElixirVersions
@@ -294,16 +296,18 @@ class SdkInputsHeavyTest : HeavyTestCase() {
                 commitChanges()
             }
         }
-        waitForVersions(home)
+        // Held for the whole test, as an open settings page holds what it reads, so the store keeps it.
+        SdkVersionsFiller.fillIfUnreadBlocking(home, heldBy = testRootDisposable)
         return sdk
     }
 
-    /** An Erlang SDK whose OTP the store holds as [otp]. */
+    /** An Erlang SDK whose OTP the store holds as [otp], held for the whole test. */
     private fun erlang(name: String, otp: String): Sdk {
         val sdk = SdkFixtures.register(
             SdkFixtures.erlangSdk(name, SdkFixtures.fakeHome("erlang/sdk-inputs-$otp")),
             testRootDisposable,
         )
+        SdkHomeHolds.getInstance().hold(testRootDisposable, listOf(sdk.homePath!!))
         SdkVersionsStore.getInstance().setOtpVersion(sdk.homePath!!, otp)
 
         return sdk

@@ -36,7 +36,6 @@ internal object LegSdk {
             }
         }
         SdkFixtures.commit(elixir, SdkAdditionalData(erlang, elixir))
-        // Registering reads a home only while the watch service listens, which depends on what ran before in this JVM.
         SdkVersionsFiller.fillIfUnreadBlocking(listOf(erlangHome, elixirHome))
         SdkFixtures.waitUntil("the store reads the leg's homes", 30_000) {
             SdkVersionsStore.getInstance().elixirVersions(elixirHome) != null &&
