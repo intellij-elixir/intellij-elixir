@@ -38,11 +38,16 @@ abstract class ExpanderTestCase : ParsingTestCase() {
     internal fun expand(code: String, version: String, observer: ExpansionObserver = ExpansionObserver.NONE) =
         expand(code, ElixirLanguageLevel.of(version), observer)
 
-    /** [code], lowered and expanded at [level], from the empty env and an empty [ExState]. */
-    internal fun expand(code: String, level: ElixirLanguageLevel, observer: ExpansionObserver = ExpansionObserver.NONE) =
+    /** [code], lowered and expanded at [level], from the empty env and [state], an empty [ExState] unless given. */
+    internal fun expand(
+        code: String,
+        level: ElixirLanguageLevel,
+        observer: ExpansionObserver = ExpansionObserver.NONE,
+        state: ExState = ExState.empty(level),
+    ) =
         Expander.expand(
             lower(code, level),
-            ExState.empty(level),
+            state,
             Env.empty(level, kernel).copy(module = module, contextModules = contextModules, function = function),
             level,
             exports,
