@@ -5,6 +5,7 @@ import com.intellij.formatting.*;
 import com.intellij.lang.ASTNode;
 import com.intellij.lang.Language;
 import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.editor.ex.util.EditorUtil;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.TokenType;
 import com.intellij.psi.codeStyle.CommonCodeStyleSettings;
@@ -2428,19 +2429,10 @@ public class Block extends AbstractBlock implements BlockEx {
      *
      * <p>Counting characters would do for a file indented with spaces, but {@link Indent#getSpaceIndent(int)} takes
      * columns and a tab is worth however many columns it takes to reach the next tab stop, so a file indented with
-     * tabs would place the caret short of where the block it is measured against sits. This is
-     * {@link com.intellij.openapi.editor.ex.util.EditorUtil#calcColumnNumber}'s arithmetic, which there is no editor
-     * to ask for here.
+     * tabs would place the caret short of where the block it is measured against sits.
      */
     private int column(@NotNull CharSequence text, int lineStartOffset, int offset) {
-        int tabSize = Math.max(tabSize(), 1);
-        int column = 0;
-
-        for (int charOffset = lineStartOffset; charOffset < offset; charOffset++) {
-            column += text.charAt(charOffset) == '\t' ? tabSize - column % tabSize : 1;
-        }
-
-        return column;
+        return EditorUtil.calcColumnNumber(null, text, lineStartOffset, offset, tabSize());
     }
 
     private int indentSize() {
