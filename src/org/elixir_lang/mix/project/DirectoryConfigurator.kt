@@ -6,7 +6,6 @@ import com.intellij.openapi.application.readAction
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
-import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Ref
 import com.intellij.openapi.vfs.VirtualFile
@@ -15,6 +14,7 @@ import com.intellij.platform.PlatformProjectOpenProcessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.elixir_lang.mix.Project.createModulesForOtpApps
+import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.makeElixirModule
 import org.elixir_lang.mix.Project.syncDepsOnceAdded
 
@@ -36,13 +36,7 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
     ) {
         LOG.debug("configuring $baseDir for project $project, created with wizard: $isProjectCreatedWithWizard")
 
-        // The indicator coroutineToIndicator installs is backed by this coroutine's Job, so
-        // cancelling the project open cancels the scan.
-        val foundOtpApps = withContext(Dispatchers.IO) {
-            coroutineToIndicator { indicator ->
-                org.elixir_lang.mix.Project.findOtpApps(baseDir, indicator)
-            }
-        }
+        val foundOtpApps = findOtpApps(baseDir)
 
         val (rootApps, appsBelow) = foundOtpApps.partition { it.root == baseDir }
         for (otpApp in rootApps) {
