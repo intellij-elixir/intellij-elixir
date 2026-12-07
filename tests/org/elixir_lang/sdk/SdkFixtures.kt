@@ -127,9 +127,7 @@ internal object SdkFixtures {
 
     @RequiresEdt
     fun projectJdk(project: Project, name: String, parentDisposable: Disposable): Sdk =
-        jdk(name, parentDisposable).also {
-            WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = it }
-        }
+        makeProjectSdk(project, jdk(name, parentDisposable))
 
     fun makeProjectSdk(project: Project, sdk: Sdk): Sdk = sdk.also {
         WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = it }
@@ -215,8 +213,7 @@ internal object SdkFixtures {
      * the SDK table listeners, so none of its reads lands between a test's own store writes and its assertion.
      */
     @RequiresEdt
-    fun waitForRegistrationFills() =
-        waitUntil("the registration fill finishes") { SdkVersionWatchService.isIdleForTests() }
+    fun waitForRegistrationFills() = watchSettles("the registration fill finishes")
 
     /** Waits until the watch service has no fill, sweep, re-ask or rewatch left to run. */
     @RequiresEdt

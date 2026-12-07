@@ -649,18 +649,8 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         }
     }
 
-    private fun pairedElixirSdk(name: String, elixirHome: String, erlangHome: String): Sdk {
-        val erlangSdk = SdkFixtures.register(
-            SdkFixtures.erlangSdk("$name Erlang", erlangHome),
-            testRootDisposable,
-        )
-        val elixirSdk = SdkFixtures.register(
-            SdkFixtures.elixirSdk("$name Elixir", elixirHome),
-            testRootDisposable,
-        )
-        SdkFixtures.commitPairing(elixirSdk, erlangSdk)
-        return elixirSdk
-    }
+    private fun pairedElixirSdk(name: String, elixirHome: String, erlangHome: String): Sdk =
+        SdkFixtures.registerPaired(name, erlangHome, elixirHome, testRootDisposable).first
 
     private fun elixirFacet(module: Module) {
         if (FacetManager.getInstance(module).getFacetByType(Facet.ID) == null) {

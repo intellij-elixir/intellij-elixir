@@ -107,11 +107,7 @@ class EditorTest : PlatformTestCase() {
     fun testBrowsingToANewErlangHomeKeepsIt() {
         val homeA = SdkFixtures.erlangHomeWithEbin("26", "26.2.5")
         val homeB = SdkFixtures.erlangHomeWithEbin("27", "27.3.4")
-        val sdk = onEdt {
-            register(SdkFixtures.erlangSdk("Browsed Erlang", homeA))
-            SdksService.getInstance()!!.resetForTests()
-            model().findSdk("Browsed Erlang") as ProjectJdkImpl
-        }
+        val sdk = onEdt { erlangSdkCopy("Browsed Erlang", homeA) }
 
         assertBrowsingKeepsTheNewHome(sdk, homeA, homeB)
     }

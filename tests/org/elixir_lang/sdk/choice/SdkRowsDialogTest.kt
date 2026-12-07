@@ -180,7 +180,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     /** An Elixir SDK [vsn] paired with an installed Erlang SDK, whose own home is gone, which a pick refuses. */
     private fun gone(vsn: String = "1.19.0"): Sdk = paired(GONE, vsn, fakeHome("elixir/$GONE"))
 
-    private fun projectSdk(sdk: Sdk) = WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = sdk }
+    private fun projectSdk(sdk: Sdk) = SdkFixtures.makeProjectSdk(project, sdk)
 
     private val projectSdk: Sdk? get() = ProjectRootManager.getInstance(project).projectSdk
 

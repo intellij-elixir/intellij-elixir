@@ -223,9 +223,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
             SdkVersionsFiller.fill(home)
             SdkVersionWatchService.rewatch()
         }
-        SdkFixtures.waitUntil("precondition: the watch on the first home is settled") {
-            SdkVersionWatchService.isIdleForTests()
-        }
+        SdkFixtures.watchSettles("precondition: the watch on the first home is settled")
         val otpVersionFile = otpVersionFile(home)
         SdkVersionWatchService.beforeWatchRebuiltForTests = {
             SdkVersionWatchService.beforeWatchRebuiltForTests = null
@@ -280,7 +278,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         val home = erlangHome("27", "27.3.4")
         // Loaded first, as reading it earlier would have left it.
         val loaded = otpVersionFile(home)
-        val otpVersionFile = File(home, "releases/27/OTP_VERSION")
+        val otpVersionFile = otpVersionOnDisk(home)
 
         // Written behind the VFS's back: through the VFS would publish the change this test is asking the watch
         // to discover for itself.
@@ -357,9 +355,8 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
     /** The write that completes a blank version file can land before the watch loads it, which then fires no event. */
     @RequiresEdt
     fun testAHomeWhoseBlankVersionFileWasWrittenBeforeItWasWatchedIsRead() {
-        val home = erlangHome("27", "27.3.4")
-        val otpVersionFile = File(home, "releases/27/OTP_VERSION")
-        otpVersionFile.writeText("")
+        val home = blankHome().path
+        val otpVersionFile = otpVersionOnDisk(home)
         SdkFixtures.installWatch(testRootDisposable)
         // Behind the VFS's back, so the watch loads the complete file as though nothing had changed.
         SdkVersionWatchService.beforeWatchRebuiltForTests = { otpVersionFile.writeText("27.3.7\n") }
@@ -542,9 +539,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         timeline += snapshot("Elixir SDK registered", home)
         SdkFixtures.commitPairing(elixirSdk, erlangSdk)
         SdkFixtures.installWatch(testRootDisposable)
-        SdkFixtures.waitUntil("precondition: the installation's first watch settles") {
-            SdkVersionWatchService.isIdleForTests()
-        }
+        SdkFixtures.watchSettles("precondition: the installation's first watch settles")
         assertFalse(
             "precondition: nothing watches the home before a module uses it",
             SdkFixtures.isWatched(home),
