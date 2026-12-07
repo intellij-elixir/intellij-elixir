@@ -118,6 +118,26 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("in ~H: $SHAPES_ROUTES", row(INJECTED))
     }
 
+    /** With HEEx injection on, a `~p` in an `<%= %>` tag inside `~H` offers its module's routes. */
+    fun testATildePInATagInsideTildeHOffersItsModulesRoutes() {
+        demo(inH(P_TAG)) ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+        val row = Row("in a tag in ~H", IN_P_TAG)
+        warm(row)
+
+        assertEquals("in a tag in ~H: $SHAPES_ROUTES", row(row))
+    }
+
+    /** A `~p` inside `~H` beside a tag whose text holds an operator offers its module's routes. */
+    fun testATildePInsideTildeHBesideATagHoldingAnOperatorOffersItsModulesRoutes() {
+        demo(inH(OPERATOR_TAG, LINK)) ?: return
+        enableHtmlInjection(myFixture.testRootDisposable)
+        val row = Row("beside a tag in ~H", IN_LINK)
+        warm(row)
+
+        assertEquals("beside a tag in ~H: $SHAPES_ROUTES", row(row))
+    }
+
     /** Inside `~H`, a completion before the router is held offers nothing and warms it, and the next offers its routes. */
     fun testATildePInsideTildeHBeforeTheRouterIsHeldOffersNothingAndTheNextOffersItsRoutes() {
         demo() ?: return
@@ -167,14 +187,14 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     }
 
     /** With the owner and its router both cold, one warm-up warms both, so the second completion offers the routes. */
-    fun testATemplateWhoseOwnerAndRouterAreColdOffersItsRoutesSecond() {
-        demo() ?: return
-        val row = template("owner")
-        owner("Owner", ROUTE_SHAPES_ROUTER, "owner")
-        heldUser("Owner")
+    fun testATemplateWhoseOwnerAndRouterAreColdOffersItsRoutesSecond() = assertAnOwnedTemplateOffersItsRoutesSecond()
 
-        assertEquals("$NAME: none\n$NAME: $SHAPES_ROUTES", coldThenWarm(row))
-    }
+    /** A `~p` in an `<%= %>` tag of a template offers the routes of its owner's router, which compiles the tag. */
+    fun testATildePInATagOfATemplateOffersItsOwnersRoutes() = assertAnOwnedTemplateOffersItsRoutesSecond("$P_TAG\n", IN_P_TAG)
+
+    /** A `~p` in a template beside a tag whose text holds an operator offers the routes of its owner's router. */
+    fun testATildePInATemplateBesideATagHoldingAnOperatorOffersItsOwnersRoutes() =
+        assertAnOwnedTemplateOffersItsRoutesSecond("$OPERATOR_TAG\n$LINK\n", IN_LINK)
 
     /** Two templates whose owners share one cold router: the second warm-up finds the router held and expands it no more. */
     fun testTwoTemplatesWhoseOwnersShareAColdRouterExpandItOnce() {
@@ -357,6 +377,20 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         }
     }
 
+    /** [SHAPES_CALLER] with [lines] after the link in `in_h`'s `~H`. */
+    private fun inH(vararg lines: String): String =
+        SHAPES_CALLER.replace(IN_H_LINK, (listOf(IN_H_LINK) + lines).joinToString("\n                "))
+
+    /** [marked] in `lib/owner/page.html.heex` holding [text], whose owner and router are cold, offers its routes second. */
+    private fun assertAnOwnedTemplateOffersItsRoutesSecond(text: String = HEEX_CALLER, marked: String = IN_P) {
+        demo() ?: return
+        val row = template("owner", text, marked)
+        owner("Owner", ROUTE_SHAPES_ROUTER, "owner")
+        heldUser("Owner")
+
+        assertEquals("$NAME: none\n$NAME: $SHAPES_ROUTES", coldThenWarm(row))
+    }
+
     private fun owner(name: String, router: String, dir: String): PsiFile = caller(ownerText(name, router, "$dir/*"), "lib/${name.lowercase()}.ex")
 
     /** Module [name], naming [router] in `@router`, which embeds the templates [templates] matches. */
@@ -377,12 +411,12 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     private fun routerFile(compiled: PhoenixRouterFixture.Compiled): VirtualFile =
         LocalFileSystem.getInstance().findFileByIoFile(File(compiled.project, "routers/route_shapes_router.ex"))!!
 
-    /** The row of a `~p` in `lib/[dir]/page.html.heex`, which this adds. */
-    private fun template(dir: String): Row {
+    /** The row of [marked] in `lib/[dir]/page.html.heex`, which this adds holding [text]. */
+    private fun template(dir: String, text: String = HEEX_CALLER, marked: String = IN_P): Row {
         val path = "lib/$dir/page.html.heex"
-        addTemplate(path, HEEX_CALLER)
+        addTemplate(path, text)
 
-        return Row(NAME, IN_P, path = path)
+        return Row(NAME, marked, path = path)
     }
 
     private fun file(path: String): VirtualFile = myFixture.findFileInTempDir(path)!!
@@ -427,8 +461,14 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
 
     private companion object {
         const val HEEX = "lib/caller.html.heex"
-        const val HEEX_CALLER = "<.link href={~p\"/users/h\"}>x</.link>\n"
+        const val IN_H_LINK = "<.link href={~p\"/users/h\"}>x</.link>"
+        const val HEEX_CALLER = "$IN_H_LINK\n"
         const val IN_P = "~p\"/users/<caret>h\""
+        const val P_TAG = "<%= ~p\"/users/\" %>"
+        const val IN_P_TAG = "<%= ~p\"/users/<caret>\" %>"
+        const val OPERATOR_TAG = "<%= if @a && @b do %>x<% end %>"
+        const val LINK = "<.link href={~p\"/users/\"}>x</.link>"
+        const val IN_LINK = "{~p\"/users/<caret>\"}"
         const val LOOSE = "lib/loose.ex"
         const val NAME = "in .heex"
         const val ROUTE_SHAPES_ROUTER = "DemoWeb.RouteShapesRouter"
@@ -477,7 +517,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
 
               def in_h(assigns) do
                 ~H""${'"'}
-                <.link href={~p"/users/h"}>x</.link>
+                $IN_H_LINK
                 ""${'"'}
               end
             end
