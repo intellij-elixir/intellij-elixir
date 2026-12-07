@@ -4198,14 +4198,10 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
          * [DECLINED] where `IO.warn/2` takes any `Macro.Env` map and makes its stacktrace before the message, which reads
          * keys a hand-built one may lack; before, and from [IO_WARN_READS_THE_MESSAGE_FIRST], it raises.
          */
-        val DECLINED_WHERE_AN_ENV_IS_TAKEN_WHOLE: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeIf { IO_WARN_TAKES_AN_ENV_OR_OPTIONS.isSufficient(level) && !IO_WARN_READS_THE_MESSAGE_FIRST.isSufficient(level) }
-        }
+        val DECLINED_WHERE_AN_ENV_IS_TAKEN_WHOLE = declinedBetween(IO_WARN_TAKES_AN_ENV_OR_OPTIONS, IO_WARN_READS_THE_MESSAGE_FIRST)
 
         /** [DECLINED] where `Code.string_to_quoted/2`'s `column:` moves the lines after the first, but not a heredoc's. */
-        val DECLINED_WHERE_THE_COLUMN_MOVES_EVERY_LINE: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeIf { CODE_COLUMN_STARTS_EVERY_LINE.isSufficient(level) && !CODE_INDENTATION_STARTS_LATER_LINES.isSufficient(level) }
-        }
+        val DECLINED_WHERE_THE_COLUMN_MOVES_EVERY_LINE = declinedBetween(CODE_COLUMN_STARTS_EVERY_LINE, CODE_INDENTATION_STARTS_LATER_LINES)
 
         /** [DECLINED] where `indentation:` starts the lines after the first. */
         val DECLINED_WHERE_INDENTATION_STARTS_LATER_LINES = declinedFrom(CODE_INDENTATION_STARTS_LATER_LINES)
