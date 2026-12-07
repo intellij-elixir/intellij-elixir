@@ -117,6 +117,10 @@
         <editorActionHandler action="EditorUnindentSelection"
                              implementationClass="org.elixir_lang.injection.markdown.DocumentationUnindentHandler"
                              order="first"/>
+        <!-- After Markdown's list and table Tab handlers, which keep the lines they act on -->
+        <editorActionHandler action="EditorTab"
+                             implementationClass="org.elixir_lang.injection.markdown.DocumentationTabHandler"
+                             order="last"/>
         <!--<lang.psiStructureViewFactory language="EEx" implementationClass="org.elixir_lang.eex.PsiStructureViewFactory"/>-->
 
         <!-- HEEx -->
