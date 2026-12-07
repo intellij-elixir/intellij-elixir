@@ -72,6 +72,17 @@ class DocumentationBackspaceTest : PlatformTestCase() {
         assertBackspace(listOf("<caret># Head", "", "Text."), inString = false)
     }
 
+    // ---- With After the end of line virtual space ----
+
+    // As `lib/iex/lib/iex.ex:24-26`'s blank line before its code, left at the closing indent by Enter, with the caret
+    // placed 6 columns past its end, where Backspace only moves the caret
+    fun testPastTheEndOfALineOfTheClosingIndent() = myFixture.assertAtColumn(
+        listOf("Code:", "", "<caret>", "    Enum."),
+        6,
+        IdeActions.ACTION_EDITOR_BACKSPACE,
+        ::indentedInEditor
+    )
+
     // ---- Known limits ----
 
     // Before 2026.3, Backspace takes a fence's line back to the indent of the line above it, and a `.md` file does not
