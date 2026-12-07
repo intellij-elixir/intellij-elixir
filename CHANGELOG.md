@@ -381,6 +381,8 @@
 
 ### Bug Fixes
 
+- [#5003](https://github.com/intellij-elixir/intellij-elixir/pull/5003) [@sh41](https://github.com/sh41)
+  - **Tab at the start of a line in a `@doc` or `@moduledoc` heredoc indents as far as in a Markdown file, counting from the closing `"""`.** Fixes [#4959](https://github.com/intellij-elixir/intellij-elixir/issues/4959).
 - [#4997](https://github.com/intellij-elixir/intellij-elixir/pull/4997) [@sh41](https://github.com/sh41)
   - **In IntelliJ IDEA, an Elixir SDK browsed to a new home takes that home's paths and version at Apply, rather than keeping the old home's.** Refs [#4877](https://github.com/intellij-elixir/intellij-elixir/issues/4877).
   - **In the other IDEs, the Elixir SDK list shows the name typed in the Name field before Apply.** Refs [#4877](https://github.com/intellij-elixir/intellij-elixir/issues/4877).
