@@ -118,7 +118,7 @@ jobs:
         id: qodana
         # Advisory: findings must never fail the check. See the header.
         continue-on-error: true
-        uses: JetBrains/qodana-action@aa698739cd4b8204ad53291bea7e16cd75da3c9f # v2026.3.1
+        uses: JetBrains/qodana-action@ebc36052f1e11cb3d0c02c2de950d70d538d9e30 # v2026.3.2
         with:
           args: "--linter qodana-jvm-community --within-docker false"
           # Only the files the PR touches, which is the whole reason this is affordable per-PR. Off
