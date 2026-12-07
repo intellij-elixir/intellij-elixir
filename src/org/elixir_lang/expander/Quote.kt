@@ -164,8 +164,7 @@ internal object Quote {
             ?.let { (it as ElixirAst.Tuple).elements[1] }
             ?: throw Stop(Expansion.Error("missing_option", call))
 
-        val expandedOpts = run.askingAst { Expander.expand(opts, state, env, run) }
-        if (expandedOpts !is Expansion.Expanded) throw Stop(expandedOpts)
+        val expandedOpts = run.askingAst { Expander.expand(opts, state, env, run) }.orStop()
 
         val asked = (expandedOpts.ast as? ExpandedAst.Built)?.node ?: throw Stop(Expansion.Unported(call))
         val values = expandedOpts.value
@@ -233,11 +232,6 @@ internal object Quote {
             throw Stop(Expansion.Error("quote_invalid_runtime_option", call))
         }
 
-        // The prelude is built line, file, context, each in front, so its first binding is the context's.
-        val prelude = listOf("context" to context, "file" to file, "line" to line).mapNotNull { (key, option) ->
-            (option as? Option.Dynamic)?.let { key to it.value }
-        }
-
         val path = (file as? Option.Static)?.value
         val q = Quoting(
             line = when (line) {
@@ -268,31 +262,29 @@ internal object Quote {
         }
 
         val s = q.synthetic
-        var expanded: Expansion.Expanded = expandedOpts
         val expandedFirst = QUOTE_OPTIONS_EXPANDED_FIRST.isSufficient(level)
         // Before 1.17 the prelude and the bindings are expanded with the quoted body, after it is built.
         val quotedFirst = if (expandedFirst) null else doQuote()
 
-        val bindings = prelude.map { (key, value) ->
-            s.match(
-                s.variable(key),
-                s.remoteCall(call.meta, "elixir_quote", "validate_runtime", listOf(s.atom(key), builtCopy(value))),
-            )
-        }
-
-        // The prelude is given each value as expanded, so it is expanded a second time.
-        prelude.zip(bindings).forEach { (option, binding) ->
-            expanded = expandAgain(option.second, stopAt(option.first), state, env, expanded, run) {
-                Expander.expand(binding, it.state, it.env, run)
+        // The prelude is built line, file, context, each in front, so its first binding is the context's.
+        val bindings = listOf("context" to context, "file" to file, "line" to line).mapNotNull { (key, option) ->
+            (option as? Option.Dynamic)?.let {
+                s.match(
+                    s.variable(key),
+                    s.remoteCall(call.meta, "elixir_quote", "validate_runtime", listOf(s.atom(key), builtCopy(it.value))),
+                )
             }
         }
 
-        if (!expandedFirst) {
-            bindQuoted.orEmpty().forEach { (_, value, traced) ->
-                expanded = expandAgain(value, if (traced) value else call, state, env, expanded, run) {
-                    Expander.expand(builtCopy(value), it.state, it.env, run)
-                }
-            }
+        // The prelude is given each value as expanded, so it is expanded a second time. Elixir runs a value once, as the
+        // units its first pass queued do, so the second pass's are dropped.
+        val again = if (expandedFirst) bindings else bindings + bindQuoted.orEmpty().map { builtCopy(it.expanded) }
+        val from = run.pending.size
+
+        val expanded = try {
+            again.fold(expandedOpts) { last, node -> Expander.expand(node, last.state, last.env, run).orStop() }
+        } finally {
+            run.replacePending(from, emptyList())
         }
 
         // From 1.17 the context is expanded on its own before the body is quoted: a variable's read, binding nothing.
@@ -301,11 +293,11 @@ internal object Quote {
             quoted
         } else {
             val bindingMeta = s.keywords(q.sourceMeta(call.meta, QUOTE_EXTENSION_META_ESCAPED.isSufficient(level)))
-            val bindings = bindQuoted.map { (key, value) ->
+            val bindings = bindQuoted.map {
                 s.tuple(
                     s.atom("="),
                     s.list(),
-                    s.list(s.tuple(s.atom(key), bindingMeta, q.contextNode()), expandedValue(value, env, level)),
+                    s.list(s.tuple(s.atom(it.key), bindingMeta, q.contextNode()), expandedValue(it.value, env, level)),
                 )
             }
 
@@ -317,61 +309,8 @@ internal object Quote {
         return Built.Escaped(quoted, block, expanded.state, expanded.env, known, bindings, q.sources)
     }
 
-    /**
-     * [expansion] of [value], first expanded from [state] and [env], which Elixir expands a second time as the first
-     * time's result: as [value] again when it holds no call, whose result would dispatch differently.
-     */
-    private inline fun expandAgain(
-        value: ElixirAst,
-        stopAt: ElixirAst,
-        state: ExState,
-        env: Env,
-        from: Expansion.Expanded,
-        run: Run,
-        expansion: (Expansion.Expanded) -> Expansion,
-    ): Expansion.Expanded {
-        if (holdsCall(value, state, env, run.level, inPattern = false)) throw Stop(Expansion.Unported(stopAt))
-
-        return when (val again = expansion(from)) {
-            is Expansion.Expanded -> again
-            is Expansion.Error, is Expansion.Unported, is Expansion.Opaque -> throw Stop(again)
-        }
-    }
-
-    /**
-     * Whether [node], expanded from [state] and [env], holds a call other than `=`, a variable read as a call included.
-     */
-    private fun holdsCall(
-        node: ElixirAst,
-        state: ExState,
-        env: Env,
-        level: ElixirLanguageLevel,
-        inPattern: Boolean,
-    ): Boolean {
-        ProgressManager.checkCanceled()
-
-        fun holds(child: ElixirAst) = holdsCall(child, state, env, level, inPattern)
-
-        return when (node) {
-            is ElixirAst.Call ->
-                when {
-                    node.arguments == null -> !inPattern && isExpandedAsCall(node, state, env, level)
-                    isCall(node, "=", 2) ->
-                        holdsCall(node.arguments[0], state, env, level, inPattern = true) || holds(node.arguments[1])
-                    else -> true
-                }
-            is ElixirAst.Alias -> node.segments.any(::holds)
-            is ElixirAst.Block -> node.expressions.any(::holds)
-            is ElixirAst.Tuple -> node.elements.any(::holds)
-            is ElixirAst.ListNode -> node.elements.any(::holds)
-            is ElixirAst.Literal, is ElixirAst.Placeholder, is ElixirAst.Value -> false
-        }
-    }
-
-    /** Whether [node], a variable, is expanded as the local call `{Name, Meta, []}`. */
-    private fun isExpandedAsCall(node: ElixirAst.Call, state: ExState, env: Env, level: ElixirLanguageLevel): Boolean =
-        Clause.entries.firstOrNull { it.matches(node, state, env, level) } == Clause.VARIABLE &&
-            variableOutcome(node, state, level) == VariableOutcome.LocalCall
+    /** This expansion, or a [Stop] at it where it is not [Expansion.Expanded]. */
+    private fun Expansion.orStop(): Expansion.Expanded = this as? Expansion.Expanded ?: throw Stop(this)
 
     /**
      * [node] with each node in it marked [Meta.built]: an expansion the observer is told of once already, or code the
@@ -486,11 +425,19 @@ internal object Quote {
         }
 
     /**
-     * A `bind_quoted` binding. [value] is the node the escaped block evaluates, by the records of the source it was
-     * expanded from, which a copy from the expansion has none of: [traced] is whether it is that node, or holds no
-     * variable to look up.
+     * A `bind_quoted` binding: [expanded] is the value as the options' expansion gave it, which the prelude expands
+     * again, and [written] the value where the source writes it.
      */
-    private data class Binding(val key: String, val value: ElixirAst, val traced: Boolean)
+    private class Binding(val key: String, private val written: ElixirAst?, val expanded: ElixirAst) {
+        /**
+         * The node the escaped block evaluates, by the records of the source it was expanded from, which a copy from the
+         * expansion has none of.
+         */
+        val value: ElixirAst get() = written ?: expanded
+
+        /** Whether [value] is that node, or holds no variable to look up. */
+        val traced: Boolean get() = written != null || isLiteral(expanded)
+    }
 
     /** `bind_quoted:`'s `[{Key, Value}]` as [expanded], validated as `elixir_expand` validates it. */
     private fun bindings(
@@ -514,10 +461,8 @@ internal object Quote {
                 is ElixirAst.Alias -> atomValue(key, env, run.level) ?: throw Stop(Expansion.Unported(key))
                 else -> (expandedShape(key) as? ElixirAst.Literal.Atom)?.name ?: throw invalid
             }
-            val value = pair.elements[1]
-            val writtenValue = writtenElements?.let { writtenPairValue(it[index], env, run) }
 
-            Binding(key, writtenValue ?: value, writtenValue != null || isLiteral(value))
+            Binding(key, writtenElements?.let { writtenPairValue(it[index], env, run) }, pair.elements[1])
         }
     }
 

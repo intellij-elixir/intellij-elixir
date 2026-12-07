@@ -2,7 +2,6 @@ package org.elixir_lang.expander
 
 import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangTuple
-import org.elixir_lang.language_level.ElixirLanguageFeature.QUOTE_OPTIONS_EXPANDED_FIRST
 import org.elixir_lang.lowering.ElixirAst
 
 /**
@@ -13,7 +12,7 @@ class QuoteProbeTest : SdkProbeTestCase() {
     fun testQuoteSiteVariables() {
         val expansions = SITE_FORMS.associateWith { probes.expand("l = 3\nf = \"x.ex\"\n$it") }
 
-        assertUnported(expansions, emptyList())
+        assertNoneUnported(expansions)
         probes.assertMatchesElixir(expansions)
     }
 
@@ -21,7 +20,7 @@ class QuoteProbeTest : SdkProbeTestCase() {
     fun testAnInvalidRunTimeOptionRaisesWhenTheBodyRuns() {
         val expansions = listOf("l = :bad\n_ = quote(line: l, do: x)").associateWith { probes.expand(it) }
 
-        assertUnported(expansions, emptyList())
+        assertNoneUnported(expansions)
         probes.assertMatchesElixir(expansions)
 
         val status = harness.attempt(listOf(expansions.values.single().case)).compiled.status as OtpErlangTuple
@@ -33,35 +32,22 @@ class QuoteProbeTest : SdkProbeTestCase() {
         )
     }
 
-    /** The prelude expands an option's value a second time, which dispatches the first expansion's result. */
-    fun testADynamicOptionHoldingACallIsUnportedAtItsValue() {
-        val body = "quote(file: f = String.trim(\"x.ex\"), do: x)"
-        val expansion = probes.expand(body)
-        val outcome = expansion.outcome
+    /** The prelude expands an option's value a second time, as the first expansion's result, a call's or a list's. */
+    fun testADynamicOptionHoldingACallIsExpandedAgain() {
+        val expansions = listOf(
+            "quote(file: f = String.trim(\"x.ex\"), do: x)",
+            "quote(file: [String.trim(\"x.ex\")], do: x)",
+        ).associateWith { probes.expand(it) }
 
-        assertEquals(
-            "f = String.trim(\"x.ex\")",
-            (outcome as? Expansion.Unported)?.at?.let(expansion::source) ?: outcome.toString(),
-        )
-    }
-
-    /** An expanded list has no position of its own: the stop is at what is written. */
-    fun testADynamicOptionHoldingAListIsUnportedAtItsValue() {
-        val body = "quote(file: [String.trim(\"x.ex\")], do: x)"
-        val expansion = probes.expand(body)
-        val outcome = expansion.outcome
-
-        assertEquals(
-            "[String.trim(\"x.ex\")]",
-            (outcome as? Expansion.Unported)?.at?.let(expansion::source) ?: outcome.toString(),
-        )
+        assertNoneUnported(expansions)
+        probes.assertMatchesElixir(expansions)
     }
 
     /** With the leg's modules' clauses, from which `Exception.normalize/3` names an error raised when the body runs. */
     fun testErrors() {
         val expansions = ERRORS.associateWith { expand(it, "") }
 
-        assertUnported(expansions, emptyList())
+        assertNoneUnported(expansions)
         probes.assertMatchesElixir(expansions)
     }
 
@@ -102,7 +88,7 @@ class QuoteProbeTest : SdkProbeTestCase() {
     fun testBindQuotedIsValidatedExpanded() {
         val expansions = EXPANDED_OPTIONS.associateWith { expand(it, OPTION_MACROS) }
 
-        assertUnported(expansions, emptyList())
+        assertNoneUnported(expansions)
         printed { probes.assertMatchesElixir(expansions) }
     }
 
@@ -137,7 +123,7 @@ class QuoteProbeTest : SdkProbeTestCase() {
             "require $OPTION_MODULE\nquote(bind_quoted: $OPTION_MODULE.not_a_list(), do: 1)",
         ).associateWith { expand(it, OPTION_MACROS) }
 
-        assertUnported(expansions, emptyList())
+        assertNoneUnported(expansions)
         printed { probes.assertMatchesElixir(expansions) }
     }
 
@@ -155,8 +141,7 @@ class QuoteProbeTest : SdkProbeTestCase() {
         )
         val expansions = values.associateWith { expand("_ = quote(bind_quoted: [a: $it], do: a)", "") }
 
-        // Before 1.17 Elixir expands a value a second time, as what the first gave, which isn't ported for a call.
-        assertUnported(expansions, if (QUOTE_OPTIONS_EXPANDED_FIRST.isSufficient(legLevel())) emptyList() else values)
+        assertNoneUnported(expansions)
         printed { probes.assertMatchesElixir(expansions) }
     }
 
@@ -164,14 +149,10 @@ class QuoteProbeTest : SdkProbeTestCase() {
     fun testASourceMacroWithBindQuotedEvaluates() {
         val called = "require $CALLED_MODULE\n_ = $CALLED_MODULE.called(1)"
         val written = mapOf("require $WRITTEN_MODULE\n_ = $WRITTEN_MODULE.written(1)".let { it to expand(it, WRITTEN_MACROS) })
-        val calledExpansion = expand(called, CALLED_MACROS)
         val bound = (listOf("bound", "bound_twice").map { "require $BOUND_MODULE\n_ = $BOUND_MODULE.$it(1)" } + "use $BOUND_MODULE, a: 1")
             .associateWith { expand(it, BOUND_MACROS) }
-        // Before 1.17 Elixir expands a value a second time, as what the first gave, which isn't ported for a call.
-        val expandedFirst = QUOTE_OPTIONS_EXPANDED_FIRST.isSufficient(legLevel())
-        val expansions = written + bound + if (expandedFirst) mapOf(called to calledExpansion) else emptyMap()
+        val expansions = written + bound + (called to expand(called, CALLED_MACROS))
 
-        if (!expandedFirst) assertTrue("${calledExpansion.outcome}", calledExpansion.outcome is Expansion.Unported)
         assertEquals(
             "",
             expansions.filterValues { it.outcome is Expansion.Unported || it.outcome is Expansion.Opaque }
@@ -195,11 +176,8 @@ class QuoteProbeTest : SdkProbeTestCase() {
         }
     }
 
-    private fun assertUnported(expansions: Map<String, ExpansionProbes.CaseExpansion>, expected: List<String>) =
-        assertEquals(
-            expected.joinToString("\n"),
-            expansions.filterValues { it.outcome is Expansion.Unported }.keys.joinToString("\n"),
-        )
+    private fun assertNoneUnported(expansions: Map<String, ExpansionProbes.CaseExpansion>) =
+        assertEquals("", expansions.filterValues { it.outcome is Expansion.Unported }.keys.joinToString("\n"))
 
     private companion object {
         val COMPILE_FILE = Regex("""quoter-compile-\d+\.ex""")

@@ -74,6 +74,8 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.RESCUED_ERROR_MESSAG
 import org.elixir_lang.language_level.ElixirLanguageFeature.RESCUE_EXCEPTION_KEY_PRESENT
 import org.elixir_lang.language_level.ElixirLanguageFeature.SPLICE_EMPTY_BEFORE_TAIL_RAISES
 import org.elixir_lang.language_level.ElixirLanguageFeature.STATIC_OPTIONS_IN_PERSISTENT_TERM
+import org.elixir_lang.language_level.ElixirLanguageFeature.TOKENIZER_ANSWERS_ITS_END
+import org.elixir_lang.language_level.ElixirLanguageFeature.TRIPLE_CARET_WARNS
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNICODE_17_ATOMS_INSPECTED
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNQUOTE_SHALLOW_VALIDATED
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_CALLED_AS_FUNCTION
@@ -4173,6 +4175,10 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         fun declinedFrom(feature: ElixirLanguageFeature): (Source, ElixirLanguageLevel) -> String? =
             { _, level -> OPAQUE.takeIf { feature.isSufficient(level) } }
 
+        /** [DECLINED] on a leg from [from] and before [until]. */
+        fun declinedBetween(from: ElixirLanguageFeature, until: ElixirLanguageFeature): (Source, ElixirLanguageLevel) -> String? =
+            { _, level -> OPAQUE.takeIf { from.isSufficient(level) && !until.isSufficient(level) } }
+
         /**
          * [DECLINED] before [INTEGERS_UP_TO_4_MBIT], whose patch releases of OTP 24 and 25 changed an integer's size
          * limit and how `list_to_integer/1,2` and `binary_to_integer/1,2` read text past a small integer's digits.
@@ -4192,14 +4198,10 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
          * [DECLINED] where `IO.warn/2` takes any `Macro.Env` map and makes its stacktrace before the message, which reads
          * keys a hand-built one may lack; before, and from [IO_WARN_READS_THE_MESSAGE_FIRST], it raises.
          */
-        val DECLINED_WHERE_AN_ENV_IS_TAKEN_WHOLE: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeIf { IO_WARN_TAKES_AN_ENV_OR_OPTIONS.isSufficient(level) && !IO_WARN_READS_THE_MESSAGE_FIRST.isSufficient(level) }
-        }
+        val DECLINED_WHERE_AN_ENV_IS_TAKEN_WHOLE = declinedBetween(IO_WARN_TAKES_AN_ENV_OR_OPTIONS, IO_WARN_READS_THE_MESSAGE_FIRST)
 
         /** [DECLINED] where `Code.string_to_quoted/2`'s `column:` moves the lines after the first, but not a heredoc's. */
-        val DECLINED_WHERE_THE_COLUMN_MOVES_EVERY_LINE: (Source, ElixirLanguageLevel) -> String? = { _, level ->
-            OPAQUE.takeIf { CODE_COLUMN_STARTS_EVERY_LINE.isSufficient(level) && !CODE_INDENTATION_STARTS_LATER_LINES.isSufficient(level) }
-        }
+        val DECLINED_WHERE_THE_COLUMN_MOVES_EVERY_LINE = declinedBetween(CODE_COLUMN_STARTS_EVERY_LINE, CODE_INDENTATION_STARTS_LATER_LINES)
 
         /** [DECLINED] where `indentation:` starts the lines after the first. */
         val DECLINED_WHERE_INDENTATION_STARTS_LATER_LINES = declinedFrom(CODE_INDENTATION_STARTS_LATER_LINES)
@@ -4438,24 +4440,20 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
 
         /** A row of `elixir_tokenizer:tokenize/4` from line 1 and column 1 of each of [texts], an Elixir list's items. */
         fun tokenizes4(id: String, texts: String, pins: (Source, ElixirLanguageLevel) -> String? = UNPINNED): Row =
+            tokenizesEach(id, ":elixir_tokenizer.tokenize(String.to_charlist(e), 1, 1, [])", texts, pins)
+
+        /** A row of `elixir_tokenizer:tokenize/3` from line 1, as `EEx` calls it, of each of [texts], an Elixir list's items. */
+        fun tokenizes(id: String, texts: String, pins: (Source, ElixirLanguageLevel) -> String? = UNPINNED): Row =
+            tokenizesEach(id, ":elixir_tokenizer.tokenize(e, 1, file: \"eex\", check_terminators: false)", texts, pins)
+
+        /** A row of [call], a call on `e`, for each `e` of [texts], an Elixir list's items. */
+        private fun tokenizesEach(id: String, call: String, texts: String, pins: (Source, ElixirLanguageLevel) -> String?): Row =
             macro(
                 id,
-                "defp t(e), do: :elixir_tokenizer.tokenize(String.to_charlist(e), 1, 1, [])\n" +
+                "defp t(e), do: $call\n" +
                     "defmacro m, do: Macro.escape(for e <- [\n${texts.trimIndent()}\n], do: t(e))",
                 pins = pins,
             )
-
-        /** A row of `elixir_tokenizer:tokenize/3` from line 1, as `EEx` calls it, of each of [texts], an Elixir list's items. */
-        fun tokenizes(id: String, texts: String): Row =
-            macro(
-                id,
-                "defp t(e), do: :elixir_tokenizer.tokenize(e, 1, file: \"eex\", check_terminators: false)\n" +
-                    "defmacro m, do: Macro.escape(for e <- [\n${texts.trimIndent()}\n], do: t(e))",
-            )
-
-        /** A row whose `elixir_tokenizer:tokenize/3` of [text] from line 1, as `EEx` calls it, declines. */
-        fun tokenizeDeclines(id: String, text: String): Row =
-            macro(id, "defmacro m, do: Macro.escape(:elixir_tokenizer.tokenize($text, 1, check_terminators: false))", pins = DECLINED)
 
         /** A row whose `use` runs [statements] in the case module once it requires `EEx`. */
         fun eex(id: String, statements: String, ends: (ElixirLanguageLevel) -> String? = { null }): Row =
@@ -8220,9 +8218,9 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 pins = DECLINED,
             ),
 
-            // `elixir_tokenizer:tokenize/3` as `EEx` calls it: `ElixirLexer`'s tokens, named as the leg's tokenizer names them
+            // `elixir_tokenizer:tokenize/3` as `EEx` calls it
             tokenizes(
-                "native:tokenize",
+                "erl:tokenize",
                 """
                 ~c" @label ",
                 ~c" if @current_scope do ",
@@ -8238,7 +8236,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             ),
             // A name's kind is what follows it: a bracket, a key's colon, or a `do` past whitespace.
             tokenizes(
-                "native:tokenize-names",
+                "erl:tokenize-names",
                 """
                 ~c" x[1] ",
                 ~c" @x(1) ",
@@ -8258,7 +8256,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 """,
             ),
             tokenizes(
-                "native:tokenize-keywords",
+                "erl:tokenize-keywords",
                 """
                 ~c" fn x -> x end ",
                 ~c" after ",
@@ -8278,7 +8276,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 """,
             ),
             tokenizes(
-                "native:tokenize-literals",
+                "erl:tokenize-literals",
                 """
                 ~c" :a ",
                 ~c" :Foo ",
@@ -8294,9 +8292,8 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 ~c" )( "
                 """,
             ),
-            // An atom or a key is any name the lexer makes, `@` and a trailing `?` or `!` included.
             tokenizes(
-                "native:tokenize-atoms",
+                "erl:tokenize-atoms",
                 """
                 ~c" :a@b ",
                 ~c" :Foo? ",
@@ -8307,7 +8304,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             ),
             // The line is the one given, `file:` changes nothing, and the text may be any list of code points.
             macro(
-                "native:tokenize-line",
+                "erl:tokenize-line",
                 """
                 defmacro m do
                   Macro.escape([
@@ -8318,43 +8315,248 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 end
                 """,
             ),
-            // Text the map can't name exactly declines: a newline, a comment, an operator, a character past ASCII, an escape,
-            // an interpolation, a charlist, `...` (an `ellipsis_op` from 1.17), a keyword after a dot, a quoted key, a name
-            // against a number, or what `elixir_tokenizer` rejects.
-            tokenizeDeclines("native:tokenize-newline", "~c\" a\\n b \""),
-            tokenizeDeclines("native:tokenize-comment", "~C( a # c )"),
-            tokenizeDeclines("native:tokenize-operator", "~c\" a + b \""),
-            tokenizeDeclines("native:tokenize-non-ascii", "~c\" é \""),
-            tokenizeDeclines("native:tokenize-escape", "~C( \"a\\nb\" )"),
-            tokenizeDeclines("native:tokenize-interpolation", "~C( \"a#{b}\" )"),
-            tokenizeDeclines("native:tokenize-charlist", "~C( 'ab' )"),
-            tokenizeDeclines("native:tokenize-ellipsis", "~c\" ... \""),
-            tokenizeDeclines("native:tokenize-keyword-after-dot", "~c\" x.end \""),
-            tokenizeDeclines("native:tokenize-quoted-key", "~C( \"a\": 1 )"),
-            tokenizeDeclines("native:tokenize-adjacent", "~c\" 1x \""),
-            tokenizeDeclines("native:tokenize-error", "~c\" x@y \""),
-            // `EEx` never checks terminators, and the other options change what the tokenizer gives.
-            macro("native:tokenize-terminators", "defmacro m, do: Macro.escape(:elixir_tokenizer.tokenize(~c\"x\", 1, file: \"eex\"))", pins = DECLINED),
+            tokenizes("erl:tokenize-newline", "~c\" a\\n b \""),
+            tokenizes("erl:tokenize-comment", "~C( a # c )"),
+            tokenizes("erl:tokenize-operator", "~c\" a + b \""),
+            tokenizes("erl:tokenize-non-ascii", "~c\" é \"", pins = declinedFrom(IS_INTEGER_RANGE_GUARD)),
+            tokenizes("erl:tokenize-escape", "~C( \"a\\nb\" )"),
+            tokenizes("erl:tokenize-interpolation", "~C( \"a#{b}\" )"),
+            tokenizes("erl:tokenize-charlist", "~C( 'ab' )"),
+            tokenizes("erl:tokenize-ellipsis", "~c\" ... \""),
+            tokenizes("erl:tokenize-keyword-after-dot", "~c\" x.end \""),
+            tokenizes("erl:tokenize-quoted-key", "~C( \"a\": 1 )", pins = declinedBefore(TOKENIZER_ANSWERS_ITS_END)),
+            tokenizes("erl:tokenize-adjacent", "~c\" 1x \""),
+            tokenizes("erl:tokenize-error", "~c\" x@y \""),
+            macro("erl:tokenize-terminators", "defmacro m, do: Macro.escape(:elixir_tokenizer.tokenize(~c\"x\", 1, file: \"eex\"))"),
             macro(
-                "native:tokenize-option",
+                "erl:tokenize-option",
                 "defmacro m, do: Macro.escape(:elixir_tokenizer.tokenize(~c\"x\", 1, check_terminators: false, existing_atoms_only: true))",
                 pins = DECLINED,
             ),
-            tokenizeDeclines("native:tokenize-binary", "\"x\""),
-            tokenizeDeclines("native:tokenize-do-after-fn", "~c\" fn do \""),
-            tokenizeDeclines("native:tokenize-do-after-comma", "~c\" a, do \""),
-            tokenizeDeclines("native:tokenize-alias-space-paren", "~c\" Foo (1) \""),
-            tokenizeDeclines("native:tokenize-aliases-space-paren", "~c\" Foo.Bar (x) do \""),
-            tokenizeDeclines("native:tokenize-reserved-block", "~c\" __block__ \""),
-            tokenizeDeclines("native:tokenize-reserved-aliases", "~c\" __aliases__(1) \""),
-            // An alias is letters, digits and `_`, and an operator's atom holds no text.
-            tokenizeDeclines("native:tokenize-alias-punctuation", "~c\" Foo! \""),
-            tokenizeDeclines("native:tokenize-operator-atom", "~c\" :+ \""),
-            tokenizeDeclines("native:tokenize-percent", "~c\" %{a: 1} \""),
+            tokenizes("erl:tokenize-binary", "\"x\""),
+            tokenizes("erl:tokenize-do-after-fn", "~c\" fn do \""),
+            tokenizes("erl:tokenize-do-after-comma", "~c\" a, do \""),
+            tokenizes("erl:tokenize-alias-space-paren", "~c\" Foo (1) \""),
+            tokenizes("erl:tokenize-aliases-space-paren", "~c\" Foo.Bar (x) do \""),
+            tokenizes("erl:tokenize-reserved-block", "~c\" __block__ \""),
+            tokenizes("erl:tokenize-reserved-aliases", "~c\" __aliases__(1) \""),
+            tokenizes("erl:tokenize-alias-punctuation", "~c\" Foo! \""),
+            tokenizes("erl:tokenize-operator-atom", "~c\" :+ \""),
+            tokenizes("erl:tokenize-percent", "~c\" %{a: 1} \""),
             macro(
-                "native:tokenize-terminators-true",
+                "erl:tokenize-terminators-true",
                 "defmacro m, do: Macro.escape(:elixir_tokenizer.tokenize(~c\"x\", 1, check_terminators: false, check_terminators: true))",
-                pins = DECLINED,
+            ),
+            // Texts that templates' `<% %>` tags hold, one text each.
+            tokenizes(
+                "erl:tokenize-common-tags",
+                """
+                ~c" 1.5 ",
+                ~c" x |> f() ",
+                ~c" x = 1 ",
+                ~c" if x do\n y ",
+                ~c" if @a && @b do ",
+                ~c" a == b ",
+                ~C[ "a#{b}" ],
+                ~c" not x ",
+                ~c" a != b ",
+                ~c" a || b ",
+                ~c" a > 0 ",
+                ~c" f.(x) ",
+                ~c" !x ",
+                ~c" %{a: 1} ",
+                ~c" %Foo{a: 1} ",
+                ~c" \"é\" ",
+                ~c" ?a ",
+                ~c" a <> b ",
+                ~c" a / 2 ",
+                ~c" a - 1 ",
+                ~c" a + 1 ",
+                ~c" [h | t] "
+                """,
+            ),
+            tokenizes(
+                "erl:tokenize-operators",
+                """
+                ~c" a ++ b -- c ",
+                ~c" a..b//2 ",
+                ~c" a.. ",
+                ~c" x in y and not z ",
+                ~c" a not in b ",
+                ~c" &(&1 + 1) ",
+                ~c" &f/1 ",
+                ~c" & &1 ",
+                ~c" %{a => b} ",
+                ~c" ... ",
+                ~c" x.+(1) ",
+                ~c" x.y.z ",
+                ~c" a <<< b ",
+                ~c" a === b ",
+                ~c" a =~ b ",
+                ~c" a ~> b ",
+                ~c" a ** b ",
+                ~c" a :: b ",
+                ~c" a <- b ",
+                ~c" a \\\\ b ",
+                ~c" a when b ",
+                ~c" a and b or c ",
+                ~c" -1 ",
+                ~c" f -1 ",
+                ~c" a-1 ",
+                ~c" ^x ",
+                ~c" !a == b ",
+                ~c" %{m | a: 1} ",
+                ~c" <<a::8>> ",
+                ~c" ~~~a "
+                """,
+            ),
+            tokenizes(
+                "erl:tokenize-numbers",
+                """
+                ~c" 0x1F 0b101 0o17 ",
+                ~c" 1_000 ",
+                ~c" 1.5e-3 1.0E10 ",
+                ~c" 007 ",
+                ~c" 1_0.0_1 "
+                """,
+            ),
+            tokenizes(
+                "erl:tokenize-chars",
+                """
+                ~c" ?a ",
+                ~c" ?\\n ",
+                ~c" ?\\s ?\\\\ ",
+                ~c" ?? ?) ",
+                ~c" ?é "
+                """,
+            ),
+            tokenizes(
+                "erl:tokenize-strings",
+                """
+                ~C[ "" ],
+                ~C[ "a" ],
+                ~C[ "a\nb" ],
+                ~C[ "a\"b" ],
+                ~C[ "\x41é\u{1F600}" ],
+                ~C[ "a" <> "b" ]
+                """,
+            ),
+            tokenizes(
+                "erl:tokenize-interpolations",
+                """
+                ~C[ "a#{b}c" ],
+                ~C[ "#{a}#{b}" ],
+                ~C[ "#{"n#{x}"}" ],
+                ~C[ "#{f(a)}" ],
+                ~C[ :"a#{b}" ],
+                ~C[ "#{}" ]
+                """,
+            ),
+            tokenizes(
+                "erl:tokenize-sigils",
+                """
+                ~C[ ~p"/users" ],
+                ~C[ ~r/x+/i ],
+                ~C[ ~w(a b)a ],
+                ~C[ ~s{a #{b}} ],
+                ~C[ ~S|a| ],
+                ~C[ ~r<a> ],
+                ~C[ ~H"<p>{@x}</p>" ],
+                ~C[ ~HTML"x" ]
+                """,
+            ),
+            tokenizes(
+                "erl:tokenize-lines",
+                """
+                ~c" a\n b ",
+                ~c" a\r\n b ",
+                ~c" a # c\n b ",
+                ~c" a;b ",
+                ~c" a; b; ",
+                ~c" a \\\n b ",
+                ~c"\n\n",
+                ~c" a\n |> b ",
+                ~c" a\n\n b ",
+                ~c" a,\n b "
+                """,
+            ),
+            // A name past ASCII runs `erlang:is_integer/3`, which no native answers.
+            tokenizes(
+                "erl:tokenize-unicode",
+                """
+                ~c" é ",
+                ~c" café = 1 ",
+                ~c" 名前 ",
+                ~c" :é "
+                """,
+                pins = declinedFrom(IS_INTEGER_RANGE_GUARD),
+            ),
+            tokenizes(
+                "erl:tokenize-heredocs",
+                """
+                ~c" \"\"\"\n  a \#{b}\n  \"\"\"\n ",
+                ~c" '''\n  a\n  ''' ",
+                ~c" ~S\"\"\"\n  x\n  \"\"\" ",
+                ~c" \"\"\"\n\"\"\" "
+                """,
+            ),
+            tokenizes(
+                "erl:tokenize-quoted-atoms",
+                """
+                ~c" :\"a b\" ",
+                ~c" [\"a b\": 1] ",
+                ~c" x.\"a b\"() ",
+                ~c" :\"a\#{b}\" ",
+                ~c" :'a b' ",
+                ~c" [%{}: 1, &: 2] ",
+                ~c" :<<>> :%{} :{} :=== :&& :. ",
+                ~c" :\"\" "
+                """,
+            ),
+            // One text for each clause that answers an error.
+            tokenizes(
+                "erl:tokenize-errors",
+                """
+                ~c"<<<<<<< HEAD",
+                ~c" # \u202E ",
+                ~c" # a\u2028 ",
+                ~c" ?\\\r ",
+                ~c" % {} ",
+                ~c" %(a) ",
+                ~c" 1a ",
+                ~c" 1.0e999 ",
+                ~c" a \\",
+                ~c" a:b ",
+                ~c" x@y ",
+                ~c" __block__ ",
+                ~c" \0 ",
+                ~c" Foo! ",
+                ~C[ "a ],
+                ~C[ 'a ],
+                ~c" \"\"\"x ",
+                ~c" \"\"\"\n a ",
+                ~C[ :"a ],
+                ~C[ x."a ],
+                ~C[ "\x" ],
+                ~c" ~a ",
+                ~C[ "#{" ]
+                """,
+            ),
+            // Before 1.13 the tokenizer printed a warning through `elixir_errors:erl_warn/3`, which reads Elixir's option
+            // `relative_paths`, and no native answers it. A bare carriage return after `?` warned before it was an error.
+            tokenizes(
+                "erl:tokenize-warnings",
+                """
+                ~c" ?\r ",
+                ~c" :\"foo\" "
+                """,
+                pins = declinedBefore(TOKENIZER_ANSWERS_ITS_END),
+            ),
+            // From 1.12 `^^^` warns, so until 1.13 it declines as above.
+            tokenizes(
+                "erl:tokenize-triple-caret",
+                "~c\" a ^^^ b \"",
+                pins = declinedBetween(TRIPLE_CARET_WARNS, TOKENIZER_ANSWERS_ITS_END),
             ),
 
             // The natives: loading

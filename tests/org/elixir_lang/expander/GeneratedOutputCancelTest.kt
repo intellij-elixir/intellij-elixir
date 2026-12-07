@@ -101,15 +101,6 @@ class GeneratedOutputCancelTest : ExpanderTestCase() {
             CHAIN / 2,
         )
 
-    /** A `quote` option that is a long chain of matches is cancelled as it is read for a call. */
-    fun testAQuoteOptionsMatchesAreCancelledAsTheyAreRead() =
-        assertCancelledIn(
-            "${EXPANDER}Quote",
-            "holdsCall",
-            "defmacro m, do: (v = 1; ${chain("v = {:=, [], [{:a, [], nil}, v]}")} {:quote, [], [[line: v], [do: :ok]]})",
-            CHAIN / 2,
-        )
-
     /** An `import`'s large option is cancelled as it is read for a part the expansion can't tell. */
     fun testAnImportsOptionsAreCancelledAsTheyAreReadForUnknownParts() =
         assertCancelledIn(

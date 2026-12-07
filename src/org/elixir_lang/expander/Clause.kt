@@ -830,7 +830,7 @@ internal fun variable(node: ElixirAst): Variable {
 }
 
 /** What the variable clause makes of a variable. */
-internal sealed interface VariableOutcome {
+private sealed interface VariableOutcome {
     data object Read : VariableOutcome
 
     /** The local call `{Name, Meta, []}`. */
@@ -843,7 +843,7 @@ internal sealed interface VariableOutcome {
 }
 
 /** What the variable clause makes of [call] in [state]. */
-internal fun variableOutcome(call: ElixirAst.Call, state: ExState, level: ElixirLanguageLevel): VariableOutcome {
+private fun variableOutcome(call: ElixirAst.Call, state: ExState, level: ElixirLanguageLevel): VariableOutcome {
     val variable = variable(call)
     val prematch = state.prematch
     val isRead = variable in state.read
