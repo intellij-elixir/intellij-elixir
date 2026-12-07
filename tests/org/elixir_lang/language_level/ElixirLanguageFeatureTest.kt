@@ -133,6 +133,7 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             ALIAS_EXPANDS_ONE_STEP to ("1.15.8" to "1.16.0-rc.0"),
             IMPORT_OPTION_MISTAKES_WARN to ("1.14.5" to "1.15.0-rc.0"),
             ERLANG_IMPORT_DROPS_BEHAVIOUR_INFO to ("1.14.5" to "1.15.0-rc.0"),
+            INVALID_IMPORT_READS_WHAT_IS_IMPORTED to ("1.16.0-rc.1" to "1.16.0"),
             IMPORT_DISCARDS_SPECIAL_FORMS to ("1.16.3" to "1.17.0-rc.0"),
             IMPORT_VALIDATES_EXCEPT_FIRST to ("1.16.3" to "1.17.0-rc.0"),
             IMPORT_ONLY_MACROS_WITHOUT_INFO to ("1.16.3" to "1.17.0-rc.0"),

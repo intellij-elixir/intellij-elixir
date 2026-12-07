@@ -1,7 +1,9 @@
 package org.elixir_lang.expander
 
 import com.ericsson.otp.erlang.OtpErlangObject
+import org.elixir_lang.NameArity
 import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.declaration.InvalidImport as ImportKey
 
 /**
  * A warning the run recorded, with whether the code that reported it may run any number of times, or never
@@ -35,4 +37,9 @@ internal sealed interface Warning {
      * `IO.warn/1`, which Elixir gives the caller's.
      */
     data class Emitted(override val at: ElixirAst, val message: String, val stacktrace: OtpErlangObject?) : Warning
+
+    /** An `import`'s `only:` key, [key], that names nothing its module lets it import: `invalid_import`. */
+    data class InvalidImport(override val at: ElixirAst, val key: ImportKey) : Warning {
+        constructor(at: ElixirAst, module: String, nameArity: NameArity) : this(at, ImportKey(module, nameArity))
+    }
 }
