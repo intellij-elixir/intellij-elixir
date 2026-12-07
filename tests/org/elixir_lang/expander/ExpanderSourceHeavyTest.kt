@@ -50,6 +50,7 @@ import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFMODULE_FAST_PATH
 import org.elixir_lang.language_level.ElixirLanguageFeature.FUNCTION_ERRORS_CONTINUE
+import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_OPTION_MISTAKES_WARN
 import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_CALLED_AS_FUNCTION
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
@@ -3708,6 +3709,202 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
         assertEquals("hasInfo", exports.first())
         assertTrue(exports.toString(), "upcase/1" in exports && exports.none { it.contains("info") })
+    }
+
+    fun testInvalidImportsAreTheOnlyKeysTheModuleDoesNotLetItImport() {
+        val file = file(
+            """
+            defmodule M do
+              defp gp(x), do: x
+              def f(x), do: gp(x)
+            end
+
+            defmodule Caller do
+              import M, only: [gp: 1, f: 1, nope: 2]
+            end
+            """
+        )
+        // Before 1.15 the first bad key raises `invalid_import`, and the rest are not reached.
+        val keys = if (IMPORT_OPTION_MISTAKES_WARN.isSufficient(legLevel())) "M.gp/1, M.nope/2" else "M.gp/1"
+
+        assertEquals(keys, invalidImports(file, "import M, only: [gp: 1, f: 1, nope: 2]"))
+    }
+
+    fun testAnImportOfWhatTheModuleExportsHasNoInvalidImports() {
+        val file = file(
+            """
+            defmodule M do
+              def f(x), do: x
+              defmacro m(x), do: x
+            end
+
+            defmodule Caller do
+              import M, only: [f: 1, m: 1]
+            end
+            """
+        )
+
+        assertEquals("", invalidImports(file, "import M, only: [f: 1, m: 1]"))
+    }
+
+    fun testTheModuleOfInvalidImportsIsTheOneTheAliasNames() {
+        val file = file(
+            """
+            defmodule Foo.Bar do
+              def x, do: :x
+            end
+
+            defmodule Caller do
+              alias Foo.Bar
+              import Bar, only: [x: 1]
+            end
+            """
+        )
+
+        assertEquals("Foo.Bar.x/1", invalidImports(file, "import Bar, only: [x: 1]"))
+    }
+
+    /** Elixir reports the key at the `use`, where the `quote`'s `import` is expanded, not in the `quote`. */
+    fun testAnImportAUseInjectsHasNoInvalidImports() {
+        val file = file(
+            """
+            defmodule M do
+              def f(x), do: x
+            end
+
+            defmodule L do
+              defmacro __using__(_) do
+                quote do
+                  import M, only: [nope: 1]
+                end
+              end
+            end
+
+            defmodule U do
+              use L
+            end
+            """
+        )
+
+        assertEquals("null", invalidImports(file, "import M, only: [nope: 1]"))
+    }
+
+    fun testAnImportOfTheModuleBeingCompiledHasNoInvalidImports() {
+        val file = file("defmodule Caller do\n  import Caller, only: [nope: 1]\nend")
+
+        assertEquals("null", invalidImports(file, "import Caller, only: [nope: 1]"))
+    }
+
+    /** With Run the expander off, the walk answers the inspection, and it never runs an `import`. */
+    fun testWithTheExpanderOffAnImportHasNoInvalidImports() {
+        val file = file(
+            """
+            defmodule M do
+              def f(x), do: x
+            end
+
+            defmodule Caller do
+              import M, only: [nope: 1]
+            end
+            """
+        )
+
+        assertEquals("null", invalidImports(file, "import M, only: [nope: 1]", LegacyWalkSource))
+    }
+
+    fun testAnImportNeverExpandedHasNoInvalidImports() {
+        val file = file(
+            """
+            defmodule M do
+              def f(x), do: x
+            end
+
+            defmodule L do
+              def quoted, do: quote(do: import(M, only: [nope: 1]))
+            end
+            """
+        )
+
+        assertEquals("null", invalidImports(file, "import(M, only: [nope: 1])"))
+    }
+
+    /** The macro's arm runs only where the variable is set when the module compiles. */
+    fun testAnImportInAMacroArmThatMayNotRunHasNoInvalidImports() {
+        val file = file(
+            """
+            defmodule M do
+              def f(x), do: x
+            end
+
+            defmodule Mac do
+              defmacro maybe do
+                if System.get_env("INVALID_IMPORT") do
+                  quote do: import(M, only: [nope: 1])
+                else
+                  :ok
+                end
+              end
+            end
+
+            defmodule Caller do
+              require Mac
+              Mac.maybe()
+            end
+            """
+        )
+
+        assertEquals("null", invalidImports(file, "import(M, only: [nope: 1])"))
+    }
+
+    /** Elixir doesn't compile `Inner`, since the `fn` is never called. */
+    fun testAnImportInAModuleAnUncalledFnDefinesHasNoInvalidImports() {
+        val file = file(
+            """
+            defmodule M do
+              def f(x), do: x
+            end
+
+            defmodule Outer do
+              _ = fn ->
+                defmodule Inner do
+                  import M, only: [nope: 1]
+                end
+              end
+            end
+            """
+        )
+
+        assertEquals("null", invalidImports(file, "import M, only: [nope: 1]"))
+    }
+
+    /** Elixir expands both arms of the `if`, and warns of the key, whichever arm runs. */
+    fun testInvalidImportsOfAnImportInAModuleBodyArmOverAnUnknownValue() {
+        val file = file(
+            """
+            defmodule M do
+              def f(x), do: x
+            end
+
+            defmodule Caller do
+              if System.get_env("INVALID_IMPORT") do
+                import M, only: [nope: 1]
+              end
+            end
+            """
+        )
+
+        assertEquals("M.nope/1", invalidImports(file, "import M, only: [nope: 1]"))
+    }
+
+    /** [ExpanderSource]'s invalid imports of the `import` [call], written once in [file], each as `Module.name/arity`. */
+    private fun invalidImports(file: PsiFile, call: String, source: CandidateSource = ExpanderSource): String {
+        val import = ExpanderSourceRows.call(file, call, call)
+
+        return read {
+            source.invalidImports(import)?.joinToString(", ") { (module, nameArity) ->
+                "${module.removePrefix("Elixir.")}.${nameArity.name}/${nameArity.arity}"
+            } ?: "null"
+        }
     }
 
     /**

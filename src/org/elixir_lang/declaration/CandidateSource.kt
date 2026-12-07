@@ -80,6 +80,13 @@ interface CandidateSource {
     fun qualifiedExports(call: Call): QualifiedExports? = null
 
     /**
+     * Each `only:` key the `import` [importCall] names that its module doesn't let it import, once, as that import
+     * reported them where it ran once; `null` where this source can't say.
+     */
+    @RequiresReadLock
+    fun invalidImports(importCall: Call): List<InvalidImport>? = null
+
+    /**
      * Whether the module [call]'s qualifier names is held where [call] is. For a qualifier that is an alias, it is
      * [module]'s answer.
      */
