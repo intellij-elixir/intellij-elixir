@@ -70,8 +70,6 @@ class DocumentationShiftTabTest : PlatformTestCase() {
         "defmodule T do\n  def f do\n    x = 1\n    <caret>y = 2\n  end\nend\n"
     )
 
-    private enum class Path { INJECTED, HOST }
-
     /**
      * Asserts that Shift+Tab on [lines], at each closing indent, gives what a `.md` file does, or, with [orUnchanged], the
      * text unchanged. With [afterText], [lines] also follow a paragraph.
@@ -105,10 +103,7 @@ class DocumentationShiftTabTest : PlatformTestCase() {
         myFixture.configureByText("shift_tab${++files}.ex", source)
 
         val thrown = try {
-            when (path) {
-                Path.INJECTED -> myFixture.performEditorAction(IdeActions.ACTION_EDITOR_UNINDENT_SELECTION)
-                Path.HOST -> myFixture.performOnHost(IdeActions.ACTION_EDITOR_UNINDENT_SELECTION)
-            }
+            myFixture.perform(path, IdeActions.ACTION_EDITOR_UNINDENT_SELECTION)
             ""
         } catch (e: RuntimeException) {
             " [threw $e]"

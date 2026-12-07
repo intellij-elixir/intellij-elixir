@@ -187,8 +187,6 @@ class DocumentationBackspaceTest : PlatformTestCase() {
         "defmodule T do\n  def f do\n    x = 1\n    <caret>y = 2\n  end\nend\n"
     )
 
-    private enum class Path { INJECTED, HOST }
-
     /**
      * A row that is not the `.md` file's: the documentation's [lines] as the host holds them, or the lines of a `"..."`
      * string. [asMarkdown] says when the row is the `.md` file's instead.

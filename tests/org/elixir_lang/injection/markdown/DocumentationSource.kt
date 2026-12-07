@@ -80,6 +80,15 @@ internal fun CodeInsightTestFixture.performOnHost(actionId: String) {
     EditorTestUtil.executeAction(InjectedLanguageEditorUtil.getTopLevelEditor(editor), actionId, true)
 }
 
+/** Where a gesture is performed: on the fixture's editor, which is injected where the caret is, or on the host. */
+internal enum class Path { INJECTED, HOST }
+
+/** Performs the action [actionId] on [path]'s editor. */
+internal fun CodeInsightTestFixture.perform(path: Path, actionId: String) = when (path) {
+    Path.INJECTED -> performEditorAction(actionId)
+    Path.HOST -> performOnHost(actionId)
+}
+
 /** Each documentation heredoc's opening delimiter; it closes with its last three characters. */
 internal val DOCUMENTATION_OPENS = listOf("\"\"\"", "'''", "~S\"\"\"", "~s\"\"\"")
 
