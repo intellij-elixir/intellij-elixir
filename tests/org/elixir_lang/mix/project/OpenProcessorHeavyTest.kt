@@ -1,5 +1,6 @@
 package org.elixir_lang.mix.project
 
+import com.intellij.compiler.CompilerWorkspaceConfiguration
 import com.intellij.ide.impl.ProjectUtil
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -11,11 +12,13 @@ import com.intellij.openapi.projectRoots.JavaSdk
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
+import com.intellij.openapi.roots.CompilerModuleExtension
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vcs.checkout.CheckoutListener
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.closeProjectAsync
@@ -115,6 +118,20 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         assertEquals(setOf("test_app", "backend"), ModuleManager.getInstance(project).modules.map(Module::getName).toSet())
     }
 
+    fun testAFolderWithAppsBelowAndNoMixExsGetsTheirBuildOutput() = opened(
+        ::fileOpen,
+        "apps/alpha/mix.exs" to mixExs("alpha"),
+        "apps/beta/mix.exs" to mixExs("beta"),
+        rootMixExs = false,
+    ) { project ->
+        val build = VfsUtil.findFile(Path.of(project.basePath!!), false)!!
+        for (app in listOf("alpha", "beta")) {
+            val module = ModuleManager.getInstance(project).findModuleByName(app)!!
+            read { assertBuildsUnder(CompilerModuleExtension.getInstance(module)!!, build, app) }
+        }
+        assertFalse("Clear output directory on rebuild", CompilerWorkspaceConfiguration.getInstance(project).CLEAR_OUTPUT_DIRECTORY)
+    }
+
     fun testAModuleWithAnElixirSdkIsNotAsked() {
         val (a, b) = runInEdtAndGet { elixirModule("a") to elixirModule("b") }
         ModuleRootModificationUtil.setModuleSdk(b, elixir)
@@ -125,11 +142,19 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         recorded.assertChooserAskedFor(a)
     }
 
-    /** A Mix project with no `.idea`, holding [files] by path too, opened by [open], given to [body], then closed. */
-    private fun opened(open: (Path) -> Project, vararg files: Pair<String, String>, body: (Project) -> Unit) {
+    /**
+     * A folder with no `.idea`, holding [files] by path and, when [rootMixExs], a `mix.exs`, opened by [open], given to
+     * [body], then closed.
+     */
+    private fun opened(
+        open: (Path) -> Project,
+        vararg files: Pair<String, String>,
+        rootMixExs: Boolean = true,
+        body: (Project) -> Unit,
+    ) {
         assertContainsElements(ProjectJdkTable.getInstance().allJdks.toList(), jdk, elixir)
         val dir = createTempDir("mix_open").toPath()
-        for ((path, text) in listOf("mix.exs" to MIX_EXS) + files) {
+        for ((path, text) in listOfNotNull(("mix.exs" to MIX_EXS).takeIf { rootMixExs }) + files) {
             dir.resolve(path).createParentDirectories().writeText(text)
         }
         writtenFolder(dir.toFile())

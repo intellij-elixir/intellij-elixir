@@ -11,6 +11,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Ref
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.DirectoryProjectConfigurator
+import com.intellij.platform.PlatformProjectOpenProcessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.elixir_lang.mix.Project.createModulesForOtpApps
@@ -80,7 +81,10 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
         if (otpApps.isEmpty()) return
 
         withContext(Dispatchers.EDT) {
-            createModulesForOtpApps(project, otpApps, null, { _, _ -> }, baseDir)
+            createModulesForOtpApps(project, otpApps, null, baseDir)
+            if (PlatformProjectOpenProcessor.isNewProject(project)) {
+                ModuleShape.getInstance().projectSettings(project)
+            }
         }
     }
 }
