@@ -11,6 +11,8 @@ import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
 import com.intellij.driver.sdk.ui.components.elements.jBlist
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.ui.ui
+import com.intellij.driver.sdk.waitForIndicators
+import org.elixir_lang.ui.framework.core.INDEXING_TIMEOUT
 import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.projectStructure
@@ -83,7 +85,8 @@ class ImportChooserTest {
                 val ranWith = other.resolve(RAN_WITH).takeIf { it.exists() }?.readLines().orEmpty().map { Path.of(it).toRealPath() }
                 val pickHome = Path.of(homes.elixir.b).toRealPath()
                 rows.check(IMPORT_MODULE, "mix ran with the pick's home $pickHome only: $ranWith", ranWith.isNotEmpty() && ranWith.all { it == pickHome })
-                val unpaired = notifications().filter { NOT_CONFIGURED in it }
+                waitForIndicators(INDEXING_TIMEOUT)
+                val unpaired = notifications().filter { NO_ERLANG_SDK in it }
                 rows.check(IMPORT_MODULE, "no notification says an SDK has no Erlang SDK: $unpaired", unpaired.isEmpty())
             }.onFailure { failure -> failed(rows, IMPORT_MODULE, failure) }
         }
@@ -199,7 +202,7 @@ class ImportChooserTest {
         const val STRUCTURE_IMPORT = "Project Structure Import Module"
         const val STRUCTURE_NEW = "Project Structure New Module"
         const val EXTERNAL_MODEL = "from external model"
-        const val NOT_CONFIGURED = "does not have an Erlang SDK configured"
+        const val NO_ERLANG_SDK = "no Erlang SDK"
         const val RAN_WITH = "mix-ran-with"
 
         /** Appends the home of the Elixir running Mix to [RAN_WITH] beside `mix.exs`, each time Mix loads the project. */

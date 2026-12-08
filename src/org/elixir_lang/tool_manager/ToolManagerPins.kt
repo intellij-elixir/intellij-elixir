@@ -2,7 +2,6 @@ package org.elixir_lang.tool_manager
 
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.diagnostic.logger
-import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import kotlinx.coroutines.Dispatchers
@@ -53,8 +52,8 @@ internal object ToolManagerPins {
      * [parent], pairs a new one. No SDK is paired again. Every SDK it answers is in `jdk.table.xml` before it answers.
      */
     @RequiresBackgroundThread
-    suspend fun model(elixirInstallPath: String, sharing: List<ToolManagerVersions>, project: Project, parent: Component?): PinsModel {
-        val model = find(elixirInstallPath, sharing, project, parent)
+    suspend fun model(elixirInstallPath: String, sharing: List<ToolManagerVersions>, parent: Component?): PinsModel {
+        val model = find(elixirInstallPath, sharing, parent)
         if (model != PinsModel.None) withContext(Dispatchers.IO) { saveSdkTable() }
         return model
     }
@@ -81,7 +80,7 @@ internal object ToolManagerPins {
     }
 
     @RequiresBackgroundThread
-    private suspend fun find(elixirInstallPath: String, sharing: List<ToolManagerVersions>, project: Project, parent: Component?): PinsModel {
+    private suspend fun find(elixirInstallPath: String, sharing: List<ToolManagerVersions>, parent: Component?): PinsModel {
         val plan = plan(elixirInstallPath, sharing)
         // A pin that fails to register doesn't hide the next, and when none registers the install decides.
         val pinnedErlangSdk = (plan as? PinsPlan.Paired)?.erlangs?.firstNotNullOfOrNull { erlang ->
@@ -97,7 +96,7 @@ internal object ToolManagerPins {
             is PinsPlan.Several -> return PinsModel.Several(unpaired.sdks)
         }
         LOG.trace("model: registering Elixir SDK at '$elixirInstallPath' erlang='${erlangSdk.name}'")
-        val elixirSdk = SdkRegistrar.registerOrUpdateElixirSdk(homePath = elixirInstallPath, erlangSdk = erlangSdk, project = project)
+        val elixirSdk = SdkRegistrar.registerOrUpdateElixirSdk(homePath = elixirInstallPath, erlangSdk = erlangSdk)
             ?: run {
                 LOG.warn("model: registerOrUpdateElixirSdk returned null for '$elixirInstallPath'")
                 return PinsModel.None

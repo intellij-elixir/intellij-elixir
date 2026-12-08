@@ -2,7 +2,6 @@ package org.elixir_lang.sdk
 
 import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.application.readAction
-import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
@@ -12,7 +11,6 @@ import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.erlangSdkNamed
-import org.elixir_lang.sdk.erlang_dependent.resolveErlangSdkOrNullAndNotify
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
@@ -38,7 +36,6 @@ object SdkRegistrar {
     suspend fun registerOrUpdateElixirSdk(
         homePath: String,
         erlangSdk: Sdk,
-        project: Project? = null,
     ): Sdk? {
         val canonicalHomePath = canonicalHomePath(homePath) ?: return null
         val sdkType = ElixirSdkType.instance
@@ -78,13 +75,9 @@ object SdkRegistrar {
         val newSdk = ProjectJdkImpl(sdkName, sdkType, canonicalHomePath, versionString)
         edtWriteAction { ElixirSdkMutation.applyDependencySelection(elixirSdk = newSdk, erlangSdk = erlangSdk, namedByPlugin = true) }
         sdkType.setupSdkPaths(newSdk)
-        val registeredSdk = edtWriteAction {
+        return edtWriteAction {
             findElixirSdkByVariant(canonicalHomePath, erlangSdk) ?: newSdk.also(ProjectJdkTable.getInstance()::addJdk)
         }
-        if (registeredSdk !== newSdk) return registeredSdk
-
-        readAction { registeredSdk.resolveErlangSdkOrNullAndNotify(sdkModel = null, project = project) }
-        return registeredSdk
     }
 
     /**

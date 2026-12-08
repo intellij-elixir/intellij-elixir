@@ -726,7 +726,7 @@ class SdkRowsDialog(
         while (holding.isNotEmpty()) {
             val pins = holding.first().heldPins!!
             val (same, rest) = holding.partition { it.heldPins!!.samePins(pins) }
-            val made = modelUnderProgress(project, rowsPanel, managerName(pins), pins)
+            val made = modelUnderProgress(rowsPanel, managerName(pins), pins)
             // Making it can pair an SDK the table had, so the model's copy and its refusal are read afresh.
             val found = (made as? PinsModel.Found)?.sdk
             found?.let { followTable(setOf(it)) }

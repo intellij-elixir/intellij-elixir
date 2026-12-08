@@ -1,6 +1,5 @@
 package org.elixir_lang.mix
 
-import com.intellij.execution.CantRunException
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.execution.process.ProcessOutput
@@ -13,6 +12,7 @@ import org.elixir_lang.Mix
 import org.elixir_lang.package_manager.DepGatherer
 import org.elixir_lang.package_manager.DepsStatusResult
 import org.elixir_lang.run.ElixirCapturingProcessHandler
+import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 
 private val LOG = logger<PackageManager>()
@@ -39,8 +39,8 @@ internal class PackageManager : org.elixir_lang.PackageManager {
 
         val commandLine = try {
             Mix.commandLine(emptyMap(), workingDirectory, snapshot, project = project)
-        } catch (_: CantRunException.CustomProcessedCantRunException) {
-            // The missing Erlang SDK is already reported where it can be set up, so it is not a failed check too.
+        } catch (_: SdkRefused) {
+            // The SDK's refusal is already reported where it can be fixed, so it is not a failed check too.
             return DepsStatusResult.Unsupported
         } catch (e: ExecutionException) {
             return DepsStatusResult.Error(e.message ?: "Could not build the mix command line for ${snapshot.elixirSdkName}")

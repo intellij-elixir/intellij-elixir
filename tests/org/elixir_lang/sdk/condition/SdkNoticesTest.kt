@@ -201,11 +201,19 @@ class SdkNoticesTest : HeavyTestCase() {
         val missing = elixirModule("alpha").also { namingMissing(it, "Elixir 1.19.5") }
         val unpaired = elixirModule("beta")
             .also { on(it, unpaired("Unpaired")) }
-        val roots = listOf(none, missing, unpaired).map { module ->
+        val (_, erlang) = paired("Erlang for the homeless")
+        val homeless = elixirOn("No home", null, erlang)
+        val nullHome = elixirModule("gamma").also { on(it, homeless) }
+        val (deleted, _) = paired("Deleted")
+        val homeGone = elixirModule("delta").also { on(it, deleted) }
+        val appTitles = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
+        val roots = listOf(none, missing, unpaired, nullHome, homeGone).map { module ->
             val root = createTempDir(module.name)
             File(root, "mix.exs").writeText("defmodule ${module.name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n")
             LocalFileSystem.getInstance().refreshAndFindFileByIoFile(root)!!.also { PsiTestUtil.addContentRoot(module, it) }
         }
+        // Last: a home made after it would take its folder name again.
+        deleteOnDisk(deleted.homePath!!)
 
         rescan()
         MixSyncTestHelpers.runSuspendOnPooledThread { project.service<DepsCheckerService>().runCheck("test", full = true) }
@@ -218,9 +226,10 @@ class SdkNoticesTest : HeavyTestCase() {
         )
         assertEquals(listOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING), shown().map(Shown::title))
         assertEquals(
-            "no deps notice beside them",
+            "nothing beside them",
             emptyList<String>(),
-            synchronized(notices) { notices.map { it.title } }.filter { it.startsWith("Mix deps check failed") },
+            synchronized(notices) { notices.filterNot { it.title in TITLES }.map { "${it.groupId}: ${it.title}" } } +
+                synchronized(appTitles) { appTitles.toList() },
         )
     }
 

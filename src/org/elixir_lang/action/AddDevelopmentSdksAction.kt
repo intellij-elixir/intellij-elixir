@@ -66,7 +66,7 @@ class AddDevelopmentSdksAction : AnAction() {
                         Notifier.sdkRefreshWarning(project, SdkAdditionalData.ERLANG_SDK_NOT_CHOSEN)
                         return@runWithModalProgressBlocking
                     }
-                    elixirSdkCreated = SdkRegistrar.registerOrUpdateElixirSdk(elixirPath, pairing, project = project) != null
+                    elixirSdkCreated = SdkRegistrar.registerOrUpdateElixirSdk(elixirPath, pairing) != null
                     if (elixirSdkCreated) {
                         Notifier.sdkRefreshSuccess(project, 1, 1, 0, 0)
                     }

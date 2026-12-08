@@ -485,6 +485,26 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         assertEquals(1, depsStatusCallCount(root))
     }
 
+    /** A root primed with no Elixir SDK is checked once a working one is set. */
+    fun testSettingAWorkingElixirSdk_rechecksTheRootThatHadNone() {
+        val root = MixTestFixtures.createMixRoot(myFixture, "project_a")
+
+        val service = project.service<DepsCheckerService>()
+        runSuspendOnPooledThread { service.checkDepsStatus("prime") }
+        resetDepsStatusCallCounts()
+
+        withMixDepsCheckEnabled {
+            val (_, elixirSdk) = SdkFixtures.pairedInTable("Deps Working Elixir", add = { SdkFixtures.register(it, testRootDisposable) })
+            ModuleRootModificationUtil.setModuleSdk(module, elixirSdk)
+        }
+
+        waitUntil("expected setting a working Elixir SDK to queue the root that had none") {
+            service.pendingRootUrls == setOf(root.url)
+        }
+        runSuspendOnPooledThread { service.checkDepsStatus("working-sdk-set") }
+        assertEquals(1, depsStatusCallCount(root))
+    }
+
     /** A root is checked again once its Elixir SDK moves to another installation under the same name. */
     fun testMovingTheElixirSdk_rechecksItsRoot() {
         val (_, elixirSdk) = SdkFixtures.pairedInTable("Deps Moving Elixir", add = { SdkFixtures.register(it, testRootDisposable) })
