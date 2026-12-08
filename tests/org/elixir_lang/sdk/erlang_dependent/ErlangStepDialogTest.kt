@@ -80,7 +80,7 @@ class ErlangStepDialogTest : PlatformTestCase() {
         val elsewhere = fakeHome("erlang/26.2.5")
         val entries = listOf(
             ErlangStepEntry(null, free, "27.3.4", OtpMatch.Match, unpickable = null),
-            ErlangStepEntry(null, elsewhere, "26.2.5", OtpMatch.Mismatch("27", "26"), Unpickable.OnAnotherMachine),
+            ErlangStepEntry(null, elsewhere, "26.2.5", OtpMatch.Mismatch("27", "26", "1.18.4", "26.2.5"), Unpickable.OnAnotherMachine),
         )
         val dialog = dialog(ErlangStepState(entries) { error("a listed home makes no entry") }, browse = { elsewhere })
         dialog.pick(dialog.state.entries.first())

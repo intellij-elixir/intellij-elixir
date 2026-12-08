@@ -18,8 +18,13 @@ import org.elixir_lang.sdk.wsl.wslCompat
 sealed interface OtpMatch {
     data object Match : OtpMatch
 
-    /** The OTP major the build was compiled for, and the Erlang's. */
-    data class Mismatch(val elixirOtpMajor: String, val erlangOtpMajor: String) : OtpMatch {
+    /** The OTP major the build was compiled for, and the Erlang's; [elixirVersion] and [otpVersion] were read with them. */
+    data class Mismatch(
+        val elixirOtpMajor: String,
+        val erlangOtpMajor: String,
+        val elixirVersion: String,
+        val otpVersion: String,
+    ) : OtpMatch {
         /** The warning the SDK page and the Erlang step show. */
         val warning: String
             get() = "Elixir SDK was compiled for OTP $elixirOtpMajor but is paired with OTP $erlangOtpMajor"
@@ -55,16 +60,18 @@ object ElixirSdkValidation {
     fun detectOtpMismatch(sdk: Sdk): Pair<String, String>? {
         ThreadingAssertions.assertBackgroundThread()
         return ReadAction.nonBlocking(Callable { otpMismatchOf(sdk) }).executeSynchronously()
+            ?.let { it.elixirOtpMajor to it.erlangOtpMajor }
     }
 
+    /** As [detectOtpMismatch], against [paired] when the caller has already resolved the Erlang SDK. */
     @RequiresReadLock
-    private fun otpMismatchOf(sdk: Sdk): Pair<String, String>? {
+    internal fun otpMismatchOf(sdk: Sdk, paired: Sdk? = null): OtpMatch.Mismatch? {
         ThreadingAssertions.assertReadAccess()
         val additionalData = sdk.elixirAdditionalData ?: return null
         if (additionalData.isSuppressOtpMismatchWarning()) return null
-        val erlangSdk = additionalData.getErlangSdk() ?: return null
+        val erlangSdk = paired ?: additionalData.getErlangSdk() ?: return null
 
-        return detectOtpMismatch(sdk.homePath ?: return null, erlangSdk.homePath ?: return null)
+        return otpMatch(sdk.homePath ?: return null, erlangSdk.homePath ?: return null) as? OtpMatch.Mismatch
     }
 
     /**
@@ -77,10 +84,15 @@ object ElixirSdkValidation {
     /** As [detectOtpMismatch] for two homes, telling a match from a side not known. */
     fun otpMatch(elixirHome: String, erlangHome: String): OtpMatch {
         val store = SdkVersionsStore.getInstance()
-        val elixirOtpMajor = store.elixirVersions(elixirHome)?.elixirOtpMajor?.knownOrNull ?: return OtpMatch.Unknown
-        val erlangOtpMajor = store.otpRelease(erlangHome)?.otpMajor ?: return OtpMatch.Unknown
+        val elixirVersions = store.elixirVersions(elixirHome) ?: return OtpMatch.Unknown
+        val elixirOtpMajor = elixirVersions.elixirOtpMajor.knownOrNull ?: return OtpMatch.Unknown
+        val otpRelease = store.otpRelease(erlangHome) ?: return OtpMatch.Unknown
 
-        return if (elixirOtpMajor == erlangOtpMajor) OtpMatch.Match else OtpMatch.Mismatch(elixirOtpMajor, erlangOtpMajor)
+        return if (elixirOtpMajor == otpRelease.otpMajor) {
+            OtpMatch.Match
+        } else {
+            OtpMatch.Mismatch(elixirOtpMajor, otpRelease.otpMajor, elixirVersions.elixirVersion, otpRelease.otpVersion)
+        }
     }
 
     // -------------------------------------------------------------------------

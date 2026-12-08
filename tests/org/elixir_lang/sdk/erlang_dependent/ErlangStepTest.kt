@@ -92,7 +92,7 @@ class ErlangStepTest : PlatformTestCase() {
         assertEquals("27.3.4", entries.getValue(matchHome).otpVersion)
         assertEquals(OtpMatch.Match, entries.getValue(matchHome).otpMatch)
         assertEquals("26.2.5", entries.getValue(mismatchHome).otpVersion)
-        assertEquals(OtpMatch.Mismatch("27", "26"), entries.getValue(mismatchHome).otpMatch)
+        assertEquals(OtpMatch.Mismatch("27", "26", "1.18.4", "26.2.5"), entries.getValue(mismatchHome).otpMatch)
         assertNull(entries.getValue(unreadHome).otpVersion)
         assertEquals(OtpMatch.Unknown, entries.getValue(unreadHome).otpMatch)
     }

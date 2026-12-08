@@ -22,11 +22,15 @@ import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.logs.expectReadAccessErrorOffLock
 import org.elixir_lang.junit.read
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.NoErlangSdk.Reason.FilesGone
 import org.elixir_lang.sdk.condition.NoErlangSdk.Reason.NotFound
 import org.elixir_lang.sdk.condition.NoErlangSdk.Reason.Unpaired
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.condition.SdkCondition.Runs
+import org.elixir_lang.sdk.elixir.ElixirSdkMutation
+import org.elixir_lang.sdk.elixir.ElixirVersions
+import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.io.File
@@ -79,6 +83,18 @@ private fun covers(module: Module): Boolean = read { SdkConditions.covers(module
 class SdkConditionsTest : HeavyTestCase() {
     private fun setModuleSdk(module: Module, sdk: Sdk) = ModuleRootModificationUtil.setModuleSdk(module, sdk)
 
+    /** An Elixir 1.20.4 built for OTP 29, paired with Erlang 28.3. */
+    private fun otpMismatched(): Pair<Sdk, Sdk> {
+        val erlangHome = SdkFixtures.erlangHome("28", "28.3")
+        val elixirHome = SdkFixtures.elixirHome("1.20.4")
+        val pair = SdkFixtures.registerPaired("Mismatched", erlangHome, elixirHome, testRootDisposable)
+        // The registration's own read of the homes would overwrite the versions set below.
+        SdkFixtures.waitForRegistrationFills()
+        SdkVersionsStore.getInstance().setElixirVersions(elixirHome, ElixirVersions("1.20.4", OtpMajor.Known("29")))
+        SdkVersionsStore.getInstance().setOtpVersion(erlangHome, "28.3")
+        return pair
+    }
+
     fun testNoSdkGivesNoElixirSdk() {
         val hub = elixirModule("hub")
 
@@ -107,6 +123,25 @@ class SdkConditionsTest : HeavyTestCase() {
         setModuleSdk(hub, elixir)
 
         assertEquals(Runs(elixir, erlang, emptyList()), of(hub))
+    }
+
+    fun testAnOtp29ElixirOnErlang28RunsWithAnOtpMismatchWarning() {
+        val (elixir, erlang) = otpMismatched()
+
+        val condition = of(elixir)
+
+        assertEquals(Runs(elixir, erlang, listOf(OtpMismatch(elixir.name, "1.20.4", "29", "28.3"))), condition)
+        assertEquals(
+            "Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3.",
+            (condition as Runs).warnings.single().sentence,
+        )
+    }
+
+    fun testASuppressedOtpMismatchRunsWithNoWarning() {
+        val (elixir, erlang) = otpMismatched()
+        WriteAction.run<Throwable> { ElixirSdkMutation.setOtpMismatchWarningSuppressed(elixir, true) }
+
+        assertEquals(Runs(elixir, erlang, emptyList()), of(elixir))
     }
 
     fun testAHomeDeletedOnDiskGivesElixirSdkHomeGoneWithItsPath() {

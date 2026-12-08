@@ -60,3 +60,14 @@ data class NoErlangSdk(val elixirSdk: String, val reason: Reason) : SdkRefusal {
 sealed interface SdkWarning {
     val sentence: String
 }
+
+/** [elixirSdk], Elixir [elixirVersion], was built for OTP [elixirOtpMajor] but its Erlang SDK is [erlangVersion]. */
+data class OtpMismatch(
+    val elixirSdk: String,
+    val elixirVersion: String,
+    val elixirOtpMajor: String,
+    val erlangVersion: String,
+) : SdkWarning {
+    override val sentence: String
+        get() = "Elixir $elixirVersion was built for OTP $elixirOtpMajor but runs on Erlang $erlangVersion."
+}

@@ -12,6 +12,7 @@ import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.condition.SdkCondition.Runs
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.ElixirSdkResolution
+import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 
 /**
  * The one place that decides whether a module, a file or an Elixir SDK has a working SDK. Which SDK a module reads is
@@ -31,7 +32,7 @@ object SdkConditions {
     /** [elixirSdk]'s condition, its home's refusal naming [holder], the module or project that reads it, if any. */
     private fun of(elixirSdk: Sdk, holder: String?): SdkCondition =
         when (val pairing = pairing(elixirSdk)) {
-            is Pairing.Works -> Runs(elixirSdk, pairing.erlang, emptyList())
+            is Pairing.Works -> Runs(elixirSdk, pairing.erlang, listOfNotNull(otpMismatch(elixirSdk, pairing.erlang)))
             PairingRefusal.ErlangUnpaired -> Refused(NoErlangSdk(elixirSdk.name, NoErlangSdk.Reason.Unpaired))
             is PairingRefusal.ErlangNotFound ->
                 Refused(NoErlangSdk(elixirSdk.name, NoErlangSdk.Reason.NotFound(pairing.erlang)))
@@ -52,6 +53,11 @@ object SdkConditions {
         val (module, resolution) = ElixirSdkLookup.resolveWithModule(psiElement)
         return of(module?.name ?: psiElement.project.name, resolution)
     }
+
+    private fun otpMismatch(elixirSdk: Sdk, erlang: Sdk): OtpMismatch? =
+        ElixirSdkValidation.otpMismatchOf(elixirSdk, erlang)?.let { mismatch ->
+            OtpMismatch(elixirSdk.name, mismatch.elixirVersion, mismatch.elixirOtpMajor, mismatch.otpVersion)
+        }
 
     private fun of(holder: String, resolution: ElixirSdkResolution): SdkCondition =
         when (resolution) {
