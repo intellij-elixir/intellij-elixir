@@ -186,7 +186,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
         }
 
         // Elixir's tokenizer first reports a closer or `end` without an opener, and a `do` without an `end`.
-        if ((type in CLOSERS || type == ElixirTypes.END) && (next.parent is PsiErrorElement || next.parent is PsiFile)) return null
+        if ((type in CLOSING_BRACKETS || type == ElixirTypes.END) && (next.parent is PsiErrorElement || next.parent is PsiFile)) return null
         if (type == ElixirTypes.DO && next.parent?.node?.findChildByType(ElixirTypes.END) == null) return null
         // An operator before `/` on the same line is a reference, which starts the operand.
         if (type in OPERATORS && isDivisionOnSameLine(next)) return null
@@ -206,7 +206,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
 
     private fun isDivisionOnSameLine(operator: PsiElement): Boolean =
         generateSequence(PsiTreeUtil.nextLeaf(operator)) { PsiTreeUtil.nextLeaf(it) }
-            .firstOrNull { it.textLength > 0 && (it !is PsiWhiteSpace || '\n' in withoutLineContinuations(it.text)) }
+            .firstOrNull { it.textLength > 0 && (it !is PsiWhiteSpace || endsLine(it)) }
             ?.node?.elementType == ElixirTypes.DIVISION_OPERATOR
 
     /** Elixir's tokenizer reads `not`, spaces, tabs or line continuations, and `in` as one token. */
@@ -601,10 +601,6 @@ private val UNARY_OPERATORS = setOf("!", "&", "+", "-", "@", "^", "~~~")
 
 /** With a line continuation before `/`, valid on every release (`<<>>`, `{}`, `%{}`) or rejected on every release (`=>`, `//`). */
 private val SAME_ON_EVERY_RELEASE = setOf("%{}", "//", "<<>>", "=>", "{}")
-
-private val CLOSERS = TokenSet.create(
-    ElixirTypes.CLOSING_BIT, ElixirTypes.CLOSING_BRACKET, ElixirTypes.CLOSING_CURLY, ElixirTypes.CLOSING_PARENTHESIS,
-)
 
 /** The operators among [ENDS_OPERAND], which before `/` on the same line are references. */
 private val OPERATORS = TokenSet.create(

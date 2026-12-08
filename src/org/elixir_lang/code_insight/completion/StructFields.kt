@@ -1,0 +1,188 @@
+package org.elixir_lang.code_insight.completion
+
+import com.intellij.codeInsight.completion.InsertHandler
+import com.intellij.codeInsight.completion.InsertionContext
+import com.intellij.codeInsight.lookup.LookupElement
+import com.intellij.codeInsight.lookup.LookupElementBuilder
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import com.intellij.psi.tree.IElementType
+import com.intellij.psi.tree.TokenSet
+import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.util.elementType
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.annotator.endsLine
+import org.elixir_lang.annotator.isCode
+import org.elixir_lang.annotator.nextCodeLeaf
+import org.elixir_lang.annotator.previousCodeLeaf
+import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
+import org.elixir_lang.parser.ElixirParserUtil.GROUP_CLOSERS
+import org.elixir_lang.parser.ElixirParserUtil.GROUP_OPENERS
+import org.elixir_lang.psi.ElixirAlias
+import org.elixir_lang.psi.ElixirKeywordKey
+import org.elixir_lang.psi.ElixirRelativeIdentifier
+import org.elixir_lang.psi.ElixirStructOperation
+import org.elixir_lang.psi.ElixirTypes
+import org.elixir_lang.psi.Operator
+import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.Quote
+import org.elixir_lang.psi.Sigil
+import org.elixir_lang.psi.scope.module.firstSegment
+
+/**
+ * The struct whose `{` is the nearest bracket open before the caret, and what is written in its braces before the caret.
+ *
+ * @property written the code outside any bracket in the braces, last first: each leaf, a string or sigil whole
+ */
+internal class StructBraces(val struct: ElixirStructOperation, val written: List<PsiElement>) {
+    companion object {
+        /**
+         * The [StructBraces] the caret is in, just after [before]; `null` where the nearest bracket open before it is
+         * not a struct's `{`, a `fn` or a `do` being a bracket's open and its `end` the close. A line is read past only
+         * where Elixir reads on past its end; a string or sigil before [before] is read past whole, its lines its own.
+         */
+        fun at(before: PsiElement?): StructBraces? {
+            if (before == null) return null
+            val written = mutableListOf<PsiElement>()
+            var depth = 0
+            var leaf: PsiElement? = before
+
+            while (leaf != null) {
+                val literal = PsiTreeUtil.getParentOfType(leaf, Quote::class.java, Sigil::class.java)
+
+                if (literal != null && !PsiTreeUtil.isAncestor(literal, before, false)) {
+                    if (depth == 0) written.add(literal)
+                    leaf = PsiTreeUtil.prevLeaf(literal)
+                    continue
+                }
+
+                val type = bracket(leaf)
+                if (depth == 0) {
+                    if (type in GROUP_OPENERS) {
+                        val struct = leaf.parent?.parent as? ElixirStructOperation
+
+                        return if (type == ElixirTypes.OPENING_CURLY && struct != null) StructBraces(struct, written) else null
+                    }
+                    if (endsLine(leaf) && !continuesLine(leaf)) return null
+                    if (isCode(leaf)) written.add(leaf)
+                }
+                if (type in GROUP_CLOSERS) depth++ else if (type in GROUP_OPENERS) depth--
+
+                leaf = PsiTreeUtil.prevLeaf(leaf)
+            }
+
+            return null
+        }
+    }
+}
+
+/**
+ * Where IEx offers a struct's fields: the caret is the last pair of `%Alias{...}`, or of `%Alias{s | ...}`, the pairs before
+ * it keywords.
+ *
+ * @property struct the alias naming the struct, its head an alias, as Elixir's `__aliases__` with an atom head
+ * @property given the keys the pairs before the caret give
+ */
+internal class FieldPoint private constructor(val struct: QualifiableAlias, val given: Set<String>) {
+    companion object {
+        /** The [FieldPoint] at [start], where the name being typed starts; `null` where IEx offers no fields there. */
+        @RequiresReadLock
+        fun at(file: PsiFile, start: Int): FieldPoint? {
+            val braces = StructBraces.at(CaretContext.leafBefore(file, start)) ?: return null
+            val struct = aliasHeaded(braces.struct) ?: return null
+            // An update's `|` is the first of the braces' operators, before any `,` or key; its pairs are those after it.
+            val update = braces.written
+                .lastOrNull { it.elementType in UPDATE_OR_PAIR }
+                ?.takeIf { it.elementType == ElixirTypes.PIPE_OPERATOR }
+            val written = braces.written.takeWhile { it !== update }
+            // The caret starts the first pair, or follows a `,` after the pairs before it.
+            val pairs = when (written.firstOrNull()?.elementType) {
+                null -> emptyList()
+                ElixirTypes.COMMA -> written.drop(1).split { it.elementType == ElixirTypes.COMMA }
+                else -> return null
+            }
+            val given = pairs.map { pair -> pair.lastOrNull()?.let(::keywordKey) ?: return null }
+
+            return FieldPoint(struct, given.toSet())
+        }
+
+        /** The alias [struct] names, where its head is an alias, not `__MODULE__`, a variable or an attribute. */
+        private fun aliasHeaded(struct: ElixirStructOperation): QualifiableAlias? {
+            val name = struct.alias
+                ?: PsiTreeUtil.skipWhitespacesAndCommentsForward(struct.mapPrefixOperator) as? QualifiableAlias
+                ?: return null
+
+            return name.takeIf { firstSegment(it) is ElixirAlias }
+        }
+
+        /** The name of the keyword key [first], a pair's first code, starts; `null` where it starts none. */
+        private fun keywordKey(first: PsiElement): String? =
+            PsiTreeUtil.getParentOfType(first, ElixirKeywordKey::class.java, false)
+                ?.takeIf { it.textRange.startOffset == first.textRange.startOffset }
+                ?.name
+
+        /** [this], last first, split at each element [separates] into its parts, each last first. */
+        private fun List<PsiElement>.split(separates: (PsiElement) -> Boolean): List<List<PsiElement>> {
+            val parts = mutableListOf(mutableListOf<PsiElement>())
+
+            for (element in this) {
+                if (separates(element)) parts.add(mutableListOf()) else parts.last().add(element)
+            }
+
+            return parts
+        }
+    }
+}
+
+/**
+ * [fields] as IEx's `container_context_map_fields` offers them where [hint] is typed: less the keys [given], and with no
+ * hint, less those starting `_`; each shown as a keyword key and inserted as one.
+ */
+internal fun fieldLookupElements(fields: Set<String>, given: Set<String>, hint: String): List<LookupElement> =
+    fields
+        .filter { it !in given && (hint.isNotEmpty() || !it.startsWith("_")) }
+        .map { LookupElementBuilder.create(it).withPresentableText("$it:").withInsertHandler(KeywordKeyInsertHandler) }
+
+/** Inserts a field as a keyword key's name, then the `: ` after it, as IEx's Tab does, where no `:` follows already. */
+private object KeywordKeyInsertHandler : InsertHandler<LookupElement> {
+    override fun handleInsert(context: InsertionContext, item: LookupElement) {
+        QualifiedName.ATOM.handleInsert(context, item)
+        val end = context.tailOffset
+
+        if (context.document.charsSequence.getOrNull(end) != ':') {
+            context.document.insertString(end, KEYWORD_KEY_TAIL)
+            context.editor.caretModel.moveToOffset(end + KEYWORD_KEY_TAIL.length)
+        }
+    }
+}
+
+private const val KEYWORD_KEY_TAIL = ": "
+
+/** The first of these in a struct's braces is an update's `|`, else a `,` or a key's `:` showing they hold no update. */
+private val UPDATE_OR_PAIR = TokenSet.create(ElixirTypes.PIPE_OPERATOR, ElixirTypes.COMMA, ElixirTypes.KEYWORD_PAIR_COLON)
+
+/**
+ * Whether Elixir reads on past [newline], past what the lexer reads as white space and comments: the line before it
+ * ends in a `,`, a bracket's open, a keyword key's `:` or an operator, as the `|` of an update, or the line after it
+ * starts with an operator, as a `|>` or a `.` does.
+ */
+private fun continuesLine(newline: PsiElement): Boolean {
+    val last = previousCodeLeaf(newline)
+
+    return last.elementType.let { it == ElixirTypes.COMMA || it == ElixirTypes.KEYWORD_PAIR_COLON } ||
+        last?.let(::bracket) in GROUP_OPENERS ||
+        last?.parent is Operator ||
+        nextCodeLeaf(newline)?.parent is Operator
+}
+
+/**
+ * [leaf]'s type, but none for a `fn`, `do` or `end` that is a keyword's key, as `do:` is, or the name after a `.`, as in
+ * `Mod.do()`, so it opens and closes nothing.
+ */
+private fun bracket(leaf: PsiElement): IElementType? =
+    leaf.elementType?.takeUnless {
+        it in BLOCK_BRACKETS &&
+            (PsiTreeUtil.nextLeaf(leaf).elementType == ElixirTypes.KEYWORD_PAIR_COLON || leaf.parent is ElixirRelativeIdentifier)
+    }
+
+private val BLOCK_BRACKETS = TokenSet.create(ElixirTypes.FN, ElixirTypes.DO, ElixirTypes.END)

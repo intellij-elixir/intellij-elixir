@@ -9,11 +9,11 @@ import com.intellij.openapi.project.DumbAware
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiWhiteSpace
-import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.elementType
 import com.intellij.util.text.CharArrayUtil
 import org.elixir_lang.code_insight.completion.CaretContext
+import org.elixir_lang.code_insight.completion.StructBraces
 import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.atomNameAt
 import org.elixir_lang.code_insight.completion.contentAt
@@ -26,7 +26,6 @@ import org.elixir_lang.psi.ElixirMapArguments
 import org.elixir_lang.psi.ElixirMapOperation
 import org.elixir_lang.psi.ElixirNoParenthesesArguments
 import org.elixir_lang.psi.ElixirParenthesesArguments
-import org.elixir_lang.psi.ElixirStructOperation
 import org.elixir_lang.psi.ElixirTuple
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.Quote
@@ -82,7 +81,7 @@ private fun dummy(file: PsiFile, caret: Int): String {
         is CaretContext.Struct -> ALIAS
 
         // A name alone in a map's braces does not parse; an alias does.
-        CaretContext.Expr -> if (aloneInMapBraces(file, caret) || inStructBraces(before)) ALIAS else NAME
+        CaretContext.Expr -> if (aloneInMapBraces(file, caret) || StructBraces.at(before) != null) ALIAS else NAME
 
         is CaretContext.Dot -> when {
             // An operator after the dot is already the member's name, as in `&Kernel.+/2`.
@@ -187,44 +186,6 @@ private fun partsKey(key: ElixirKeywordKey): Boolean {
         PsiTreeUtil.getParentOfType(pair, ElixirMapArguments::class.java, true, *ARGUMENTS) == null &&
         Set.slotAt(key) == null
 }
-
-/**
- * Whether the nearest bracket open before the caret, [before] or a leaf before it, is a struct's `{`. A line is
- * read past only where it ends in a `,` or a bracket's open, as a struct's lines do; a string or sigil before
- * [before] is read past whole, its lines its own.
- */
-private fun inStructBraces(before: PsiElement?): Boolean {
-    if (before == null) return false
-    var depth = 0
-    var leaf: PsiElement? = before
-
-    while (leaf != null) {
-        val literal = PsiTreeUtil.getParentOfType(leaf, Quote::class.java, Sigil::class.java)
-
-        if (literal != null && !PsiTreeUtil.isAncestor(literal, before, false)) {
-            leaf = PsiTreeUtil.prevLeaf(literal)
-            continue
-        }
-
-        val type = leaf.elementType
-        if (type in CLOSING) {
-            depth++
-        } else if (type in OPENING) {
-            if (depth == 0) return type == ElixirTypes.OPENING_CURLY && leaf.parent?.parent is ElixirStructOperation
-            depth--
-        } else if (depth == 0 && leaf.textContains('\n') && !continuesLine(leaf)) {
-            return false
-        }
-
-        leaf = PsiTreeUtil.prevLeaf(leaf)
-    }
-
-    return false
-}
-
-/** Whether the line before [newline] ends in a `,` or a bracket's open, past what the lexer reads as white space and comments. */
-private fun continuesLine(newline: PsiElement): Boolean =
-    PsiTreeUtil.prevCodeLeaf(newline).elementType.let { it == ElixirTypes.COMMA || it in OPENING }
 
 /**
  * The dummy at [caret], just after a colon, [before]: a name where the colon starts an atom with nothing after it, so the
@@ -339,22 +300,6 @@ private fun surroundStart(text: CharSequence, at: Int): Int {
 private fun spaces(text: CharSequence, at: Int): Int = CharArrayUtil.shiftForward(text, at, CaretContext.SPACES)
 
 private const val OPERATOR_OR_DOT = "${CaretContext.OPERATOR_CHARACTERS}."
-
-private val OPENING = TokenSet.create(
-    ElixirTypes.OPENING_PARENTHESIS,
-    ElixirTypes.OPENING_BRACKET,
-    ElixirTypes.OPENING_CURLY,
-    ElixirTypes.OPENING_BIT,
-    ElixirTypes.INTERPOLATION_START,
-)
-
-private val CLOSING = TokenSet.create(
-    ElixirTypes.CLOSING_PARENTHESIS,
-    ElixirTypes.CLOSING_BRACKET,
-    ElixirTypes.CLOSING_CURLY,
-    ElixirTypes.CLOSING_BIT,
-    ElixirTypes.INTERPOLATION_END,
-)
 
 /** What holds a pair nearer than a map's braces would. */
 private val ARGUMENTS = arrayOf(

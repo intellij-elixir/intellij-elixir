@@ -80,6 +80,13 @@ interface CandidateSource {
     fun qualifiedExports(call: Call): QualifiedExports? = null
 
     /**
+     * The fields of the struct the alias [struct] names, `__struct__` left out; `null` where this source can't say, or
+     * it names no module whose struct can be read.
+     */
+    @RequiresReadLock
+    fun structFields(struct: QualifiableAlias): Set<String>? = null
+
+    /**
      * Each `only:` key the `import` [importCall] names that its module doesn't let it import, once, as that import
      * reported them where it ran once; `null` where this source can't say.
      */

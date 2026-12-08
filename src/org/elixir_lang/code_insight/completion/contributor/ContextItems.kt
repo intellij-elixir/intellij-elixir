@@ -17,8 +17,10 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Macro
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code_insight.completion.CaretContext
+import org.elixir_lang.code_insight.completion.FieldPoint
 import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.callableWith
+import org.elixir_lang.code_insight.completion.fieldLookupElements
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.declaration.CompletionPosition
@@ -64,11 +66,12 @@ internal class ContextItems : CompletionContributor() {
                     ?.let { prefixed.addAllElements(infixOperators(it, prefixed.prefixMatcher)) }
             }
 
-            CaretContext.Expr ->
-                if (typingAModifier(parameters.position)) bitstringModifiers(parameters, result, "")
+            CaretContext.Expr -> modifiersOrFields(parameters, result, "")
 
-            is CaretContext.LocalOrVar ->
-                if (typingAModifier(parameters.position)) bitstringModifiers(parameters, result, context.hint)
+            is CaretContext.LocalOrVar -> modifiersOrFields(parameters, result, context.hint)
+
+            // An update's first pair is typed after its `|`.
+            is CaretContext.OperatorCall -> if (context.operator == "|") structFields(parameters, result, "")
 
             is CaretContext.Operator ->
                 if (context.operator in MODIFIER_OPERATORS && typingAModifier(parameters.position)) {
@@ -114,10 +117,35 @@ internal class ContextItems : CompletionContributor() {
             is CaretContext.DotCall,
             is CaretContext.LocalArity,
             is CaretContext.ModuleAttribute,
-            is CaretContext.OperatorCall,
             -> {}
         }
     }
+}
+
+/** At a name with [hint] typed, a bitstring segment's modifiers where it is one, else a struct's [structFields]. */
+@RequiresReadLock
+private fun modifiersOrFields(parameters: CompletionParameters, result: CompletionResultSet, hint: String) {
+    if (typingAModifier(parameters.position)) {
+        bitstringModifiers(parameters, result, hint)
+    } else {
+        structFields(parameters, result, hint)
+    }
+}
+
+/**
+ * Where the caret is a struct's next key, with [hint] typed, and the source knows the struct's fields: only those, as
+ * IEx offers a struct's fields alone.
+ */
+@RequiresReadLock
+private fun structFields(parameters: CompletionParameters, result: CompletionResultSet, hint: String) {
+    val start = parameters.offset - hint.length
+    // The copy's dummy completes a struct the original leaves unparsed, as an update's `|` with nothing after it.
+    val point = (FieldPoint.at(parameters.originalFile, start) ?: FieldPoint.at(parameters.position.containingFile, start))
+        ?: return
+    val fields = sourceFor(Feature.COMPLETION).structFields(point.struct) ?: return
+
+    result.withPrefixMatcher(hint).addAllElements(fieldLookupElements(fields, point.given, hint))
+    result.stopHere()
 }
 
 /** IEx's block keywords: those a `do` block's keyword list takes, and `end`. */

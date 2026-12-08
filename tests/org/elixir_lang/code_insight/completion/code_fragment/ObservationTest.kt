@@ -75,6 +75,29 @@ class ObservationTest : PlatformTestCase() {
         )
     }
 
+    /**
+     * Where IEx offers a loaded struct's fields, as the next key, a typed one or the first after an update's `|`, an
+     * item without an element reads as a field where IEx gives its name as one, and as other where it doesn't.
+     */
+    fun testKindReadsAnElementlessItemAsAFieldWhereIExGivesItAsOne() {
+        if (!CodeFragmentOracleTestCase.baseline) return
+
+        val kinds = listOf("%URI{" to "%URI{}", "%URI{ho" to "%URI{ho}", "%URI{x | " to "%URI{x | }").associate { (prefix, text) ->
+            val answer = ask(text).points.map { it.decode() }.single { it.offset == prefix.length }
+
+            prefix to listOf("host", "intellij").map { kind(null, answer.cursor, answer.expanded[it]).first }
+        }
+
+        assertEquals(
+            mapOf(
+                "%URI{" to listOf(Kind.FIELD, Kind.OTHER),
+                "%URI{ho" to listOf(Kind.FIELD, Kind.OTHER),
+                "%URI{x | " to listOf(Kind.FIELD, Kind.OTHER),
+            ),
+            kinds,
+        )
+    }
+
     /** One completion copy per form the dummy lands in, each in a function body. */
     fun testHeadsAtTheDummy() {
         CompletionRecorder.register(testRootDisposable)

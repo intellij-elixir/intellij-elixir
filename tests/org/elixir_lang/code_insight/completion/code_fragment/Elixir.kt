@@ -3,6 +3,7 @@ package org.elixir_lang.code_insight.completion.code_fragment
 import com.ericsson.otp.erlang.OtpErlangAtom
 import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangLong
+import com.ericsson.otp.erlang.OtpErlangMap
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangString
 import com.ericsson.otp.erlang.OtpErlangTuple
@@ -22,6 +23,8 @@ class Asked(val parsed: OtpErlangObject, val points: List<Point>) {
      * @property atomStart whether an atom token of the whole case starts at a `:` just before the caret
      * @property expansion `IEx.Autocomplete.expand/2`'s answer at a `block_keyword_or_binary_operator` point, asked
      *   without the hint so a lone match still lists its entry; `null` at any other point
+     * @property fields `IEx.Autocomplete.expand/2`'s answer where it may offer a struct's fields: at an `:expr`, a
+     *   `local_or_var` asked without the hint, or the `|` of an update; `null` at any other point
      */
     class Point(
         val n: Int,
@@ -32,6 +35,7 @@ class Asked(val parsed: OtpErlangObject, val points: List<Point>) {
         val literal: OtpErlangObject,
         val atomStart: OtpErlangObject,
         val expansion: OtpErlangObject? = null,
+        val fields: OtpErlangObject? = null,
     ) {
         fun decode(): Answer =
             Answer(
@@ -42,7 +46,7 @@ class Asked(val parsed: OtpErlangObject, val points: List<Point>) {
                 surround?.let(::decodeSurround),
                 decodeBoolean(literal),
                 decodeBoolean(atomStart),
-                expansion?.let(::decodeExpansion).orEmpty(),
+                expansion?.let(::decodeExpansion).orEmpty() + fields?.let(::decodeFields).orEmpty(),
             )
     }
 }
@@ -51,7 +55,8 @@ class Asked(val parsed: OtpErlangObject, val points: List<Point>) {
  * A point's answers, decoded.
  *
  * @property expanded the kind of each name IEx expands at the point: an `:export` of arity 2 a [Kind.CALL], of
- *   another arity [Kind.OTHER], and a name written bare, as IEx writes a `:block_keyword`, a [Kind.KEYWORD]
+ *   another arity [Kind.OTHER], and a name written bare, as IEx writes a `:block_keyword`, a [Kind.KEYWORD]; where it
+ *   may offer a struct's fields, each name it writes as a keyword key a [Kind.FIELD]
  */
 class Answer(
     val n: Int,
@@ -73,6 +78,22 @@ private fun decodeExpansion(term: OtpErlangObject): Map<String, Kind> {
         EXPORT.matchEntire(text)?.destructured?.let { (name, arity) -> name to if (arity == "2") Kind.CALL else Kind.OTHER }
             ?: (text to Kind.KEYWORD)
     }
+}
+
+/**
+ * The names IEx writes as keyword keys, as it writes a struct's fields: each entry `name:`, or a lone match's hint
+ * `name: `, which it gives in place of the entry. Its other entries are no field, nor is a section, which IEx writes
+ * only where its entries' groups differ, as a struct's fields' never do.
+ */
+private fun decodeFields(term: OtpErlangObject): Map<String, Kind> {
+    val tuple = (term as? OtpErlangTuple)?.takeIf { it.arity() == 3 } ?: refuseExpansion(term)
+    val lone = charlist(tuple.elementAt(1)) ?: refuseExpansion(term)
+    val entries = list(tuple.elementAt(2), term).filterNot { it is OtpErlangMap }.map { charlist(it) ?: refuseExpansion(term) }
+    val keys = if (entries.isEmpty()) listOf(lone.removeSuffix(": ").takeIf { it != lone }) else entries.map { entry ->
+        entry.removeSuffix(":").takeIf { it != entry }
+    }
+
+    return keys.filterNotNull().associateWith { Kind.FIELD }
 }
 
 private fun list(term: OtpErlangObject, whole: OtpErlangObject): List<OtpErlangObject> =
@@ -122,7 +143,7 @@ private fun refuseContainer(term: OtpErlangObject): Nothing =
  * Asks Elixir, through one compile on the quoter's node, for `Code.string_to_quoted` of [text] and, at every
  * grapheme-cluster boundary, for `cursor_context`, `container_cursor_to_quoted`, `surround_context`, whether the text
  * before the caret ends inside a literal, whether an atom starts at the `:` before the caret, and what IEx expands
- * after an expression and a space. Elixir walks its own clusters, so its boundaries are the points.
+ * after an expression and a space and where it may offer a struct's fields. Elixir walks its own clusters, so its boundaries are the points.
  */
 fun ask(text: String): Asked {
     val bytes = text.toByteArray(Charsets.UTF_8)
@@ -144,6 +165,7 @@ fun ask(text: String): Asked {
             elements[5],
             elements[6],
             elements[7].takeUnless { it == OtpErlangAtom("nil") },
+            elements[8].takeUnless { it == OtpErlangAtom("nil") },
         )
     }
 
@@ -213,6 +235,19 @@ private fun source(bytes: ByteArray): String =
           _ -> nil
         end
 
+      fields =
+        case cursor do
+          bare when bare in [:expr, {:operator_call, ~c"|"}] ->
+            IEx.Autocomplete.expand(Enum.reverse(String.to_charlist(prefix)), self())
+
+          {:local_or_var, hint} ->
+            unhinted = binary_part(prefix, 0, byte_size(prefix) - byte_size(List.to_string(hint)))
+            IEx.Autocomplete.expand(Enum.reverse(String.to_charlist(unhinted)), self())
+
+          _ ->
+            nil
+        end
+
       prefix_lines = String.split(prefix, "\n")
 
       surround =
@@ -232,7 +267,8 @@ private fun source(bytes: ByteArray): String =
           literal?.(prefix),
           String.ends_with?(prefix, ":") and
             MapSet.member?(atom_starts, {length(prefix_lines), length(String.to_charlist(List.last(prefix_lines)))}),
-          expansion
+          expansion,
+          fields
         }
       )
     end

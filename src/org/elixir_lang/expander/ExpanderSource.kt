@@ -788,17 +788,49 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         if (call !is Qualified) return null
         val at = at(call, readsEnv = false) ?: return null
-        val exports = when (val located = located(at, call.qualifier())?.second ?: return null) {
-            is ProjectModules.Located.Compiled -> located.exports
-            is ProjectModules.Located.Source ->
-                known(at, located.result)?.takeIf { at.gaps.isEmpty() }?.let(LoadedModules::exports)
+        val exports =
+            loadedCopy<ModuleExports?>(at, call.qualifier(), { _, located -> located.exports }, LoadedModules::exports)
+
+        return (exports as? ModuleExports.Present)?.let(::qualifiedExports)
+    }
+
+    /** The fields of the struct the module [struct] names in its env has, as Elixir loads that module for its file. */
+    @RequiresReadLock
+    override fun structFields(struct: QualifiableAlias): Set<String>? {
+        ThreadingAssertions.assertReadAccess()
+
+        val at = at(struct, readsEnv = false) ?: return null
+        val loaded = loadedCopy<ModuleStruct?>(
+            at,
+            struct,
+            { module, _ -> at.holder.struct(at.file, module, at.inputs) },
+            LoadedModules::struct
+        )
+
+        return (loaded as? ModuleStruct.Present)?.fields
+    }
+
+    /**
+     * What is read of the copy of the module [qualifier] names in [at]'s env that Elixir loads for its file: a
+     * `.beam`'s by [compiled], a source module's by [source] from its expansion where that is known and [at] has no
+     * gap; `null` where that copy is not one module, or no [knownModule].
+     */
+    private fun <T> loadedCopy(
+        at: At,
+        qualifier: PsiElement,
+        compiled: (module: String, located: ProjectModules.Located.Compiled) -> T,
+        source: (ExpansionResult) -> T,
+    ): T? {
+        val (module, located) = located(at, qualifier) ?: return null
+
+        return when (located) {
+            is ProjectModules.Located.Compiled -> compiled(module, located)
+            is ProjectModules.Located.Source -> known(at, located.result)?.takeIf { at.gaps.isEmpty() }?.let(source)
             ProjectModules.Located.None,
             ProjectModules.Located.Assumed,
             ProjectModules.Located.Unknown,
             is ProjectModules.Located.Several -> null
         }
-
-        return (exports as? ModuleExports.Present)?.let(::qualifiedExports)
     }
 
     /**
