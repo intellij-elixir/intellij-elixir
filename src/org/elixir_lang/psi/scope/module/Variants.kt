@@ -147,14 +147,8 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
             entrance: PsiElement,
             namespaces: Set<String>,
             excluded: (PsiElement) -> Boolean
-        ): Collection<LookupElement> =
-            relativeLookupElements(entrance, namespaces.map { namespace -> org.elixir_lang.Module.split(namespace) }, excluded)
-
-        private fun relativeLookupElements(
-            entrance: PsiElement,
-            splitNamespaces: List<List<String>>,
-            excluded: (PsiElement) -> Boolean
         ): Collection<LookupElement> {
+            val splitNamespaces = namespaces.map { namespace -> org.elixir_lang.Module.split(namespace) }
             val lookupElementByLookupName = LookupElementByLookupName()
 
             for (name in modularNames(entrance)) {
