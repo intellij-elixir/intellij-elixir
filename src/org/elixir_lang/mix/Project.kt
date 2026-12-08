@@ -1,5 +1,6 @@
 package org.elixir_lang.mix
 
+import com.intellij.configurationStore.saveSettings
 import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetType
 import com.intellij.facet.impl.FacetUtil
@@ -173,6 +174,14 @@ object Project {
         } else {
             emptyList()
         }
+
+    /**
+     * Saves [project] once its modules are made or changed as it opens. Until then a close that cancels a running
+     * autosave loses their unsaved changes, and with them the module files.
+     */
+    suspend fun saveModules(project: Project) {
+        saveSettings(project, forceSavingAllSettings = true)
+    }
 
     /**
      * Syncs the Mix dependency libraries once [modules] are in [project]: at once when they all are, and otherwise once

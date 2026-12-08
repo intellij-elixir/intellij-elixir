@@ -36,6 +36,8 @@ import org.elixir_lang.sdk.choice.SdkChoiceEntry
 import org.elixir_lang.sdk.choice.SdkChoiceState
 import java.io.File
 import java.nio.file.Path
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 
 /**
  * Drives [DirectoryConfigurator] the way a small IDE's open does - through the platform's own
@@ -96,6 +98,16 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         )
     }
 
+    fun testTheRootModulesFacetIsOnDiskOnceConfigured() {
+        val appDir = createTempDir("mix_app")
+        stage(appDir, "mix.exs" to "test_app")
+
+        configureDirectory(appDir)
+
+        val moduleFile = File(module.moduleFilePath).takeIf(File::exists)?.readText().orEmpty()
+        assertTrue("the module file holds the Elixir facet: $moduleFile", "<facet type=\"Elixir\"" in moduleFile)
+    }
+
     fun testEachUmbrellaAppGetsItsModuleWithTheElixirFacet() {
         val umbrellaDir = umbrella()
         val titles = notifiedOn(project.messageBus, testRootDisposable) { it.title }
@@ -126,6 +138,18 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         assertEquals("backend's module file", File(dir, "backend/backend.iml").toPath(), Path.of(backend.moduleFilePath))
         assertNotNull("backend has the Elixir facet", elixirFacet(backend))
         assertFalse("backend's folder holds a .idea", File(dir, "backend/.idea").exists())
+    }
+
+    fun testEachAppBelowTheFoldersModuleIsOnDiskOnceConfigured() {
+        val dir = appsBelow()
+
+        configureDirectory(dir)
+
+        val projectFile = Path.of(project.projectFilePath!!).takeIf(Path::exists)?.readText().orEmpty()
+        for (app in listOf("alpha", "beta")) {
+            assertTrue("$app.iml is on disk", File(dir, "apps/$app/$app.iml").exists())
+            assertTrue("the project file names $app.iml: $projectFile", "/apps/$app/$app.iml\"" in projectFile)
+        }
     }
 
     fun testAProjectsFetchedDependenciesBelowTheFolderGetNoModule() {
