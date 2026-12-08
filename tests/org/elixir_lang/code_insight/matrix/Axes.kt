@@ -258,6 +258,8 @@ object Crossing {
                 } else {
                     applicability(scenario, Feature.COMPLETION_OFFERED, place)
                 }
+            scenario.form == "eex_function_from_computed_name" && place is Place.Head && !backing.compiled ->
+                Applicability.NotApplicable("a computed name is written nowhere in the source, so the caret falls on the call that computes it, not on a name")
             feature == Feature.DOCUMENTATION_LINK -> documentationLinkApplicability(scenario, place)
             place is Place.ModuleName -> Applicability.NotApplicable("a module's name is a place only a documentation link is followed from")
             feature == Feature.HIGHLIGHT_USAGES_IN_FILE -> applicability(scenario, Feature.FIND_USAGES, place)
