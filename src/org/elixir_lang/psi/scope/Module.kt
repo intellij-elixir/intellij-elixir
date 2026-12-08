@@ -10,6 +10,7 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
@@ -225,15 +226,21 @@ abstract class Module : PsiScopeProcessor {
 
         private fun MutableList<Call>.addArgumentModulars(element: PsiElement) {
             for (child in element.children) {
-                when (child) {
-                    is Call if isModular(child) -> add(child)
-                    // a function is given its `do` block and block keywords as values, so they are its arguments
-                    is ElixirDoBlock, is QuotableKeywordPair ->
-                        if ((child.selfOrEnclosingMacroCall()?.let(::selector) ?: PARENT) == PARENT) addArgumentModulars(child)
-                    is NonNumeric -> Unit
-                    else -> if (selector(child) != SELF) addArgumentModulars(child)
-                }
+                if (child is Call && isModular(child)) add(child) else if (!keepsItsAliases(child)) addArgumentModulars(child)
             }
         }
+
+        /**
+         * Whether the aliases the modules defined in [element] make hold only in it: a `&` capture, a macro's `do`,
+         * `else`, `after`, `rescue` or `catch` block, or a scope of its own, such as a `fn` or a `for`.
+         */
+        @RequiresReadLock
+        internal fun keepsItsAliases(element: PsiElement): Boolean =
+            when (element) {
+                // a function is given its `do` block and block keywords as values, so they are its arguments
+                is ElixirDoBlock, is QuotableKeywordPair -> (element.selfOrEnclosingMacroCall()?.let(::selector) ?: PARENT) != PARENT
+                is NonNumeric -> true
+                else -> selector(element) == SELF
+            }
     }
 }
