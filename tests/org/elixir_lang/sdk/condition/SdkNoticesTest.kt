@@ -1,0 +1,522 @@
+package org.elixir_lang.sdk.condition
+
+import com.intellij.notification.Notification
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.service
+import com.intellij.openapi.module.Module
+import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.project.DumbService
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ex.ProjectManagerEx
+import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.ui.popup.Balloon
+import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
+import com.intellij.testFramework.DumbModeTestUtils
+import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.common.runAll
+import com.intellij.testFramework.createTestOpenProjectOptions
+import com.intellij.testFramework.runInEdtAndGet
+import com.intellij.testFramework.runInEdtAndWait
+import kotlinx.coroutines.runBlocking
+import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
+import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.notifiedOn
+import org.elixir_lang.mix.DepsCheckerService
+import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.choice.FakeToolManager
+import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.choice.dispatchForAWhile
+import org.elixir_lang.sdk.elixir.SettingsPage
+import org.elixir_lang.tool_manager.ToolManagerOptIns
+import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
+import org.elixir_lang.tool_manager.ToolManagerSettings
+import java.io.File
+import java.nio.file.Path
+import java.util.Collections
+import java.util.concurrent.TimeUnit
+import javax.swing.JLabel
+
+/** IntelliJ IDEA, the status bar widget off: one notice per cause, told once per project session. */
+class SdkNoticesTest : HeavyTestCase() {
+    private lateinit var notices: List<Notification>
+    private lateinit var chooser: RecordedChooser
+    private var dumb: DumbModeTestUtils.EternalTaskShutdownToken? = null
+
+    /** Whether the IDE was dumb as each of the service's notices was posted. */
+    private val postedDumb: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
+
+    override fun setUpProject() {
+        super.setUpProject()
+        if (getTestName(false) == "TheFirstNoticesAfterOpenWaitForSmartMode") {
+            dumb = DumbModeTestUtils.startEternalDumbModeTask(project)
+        }
+    }
+
+    override fun setUp() {
+        super.setUp()
+        notices = notifiedOn(project.messageBus, testRootDisposable) { notification ->
+            if (notification.title in TITLES) postedDumb += DumbService.isDumb(project)
+            notification
+        }
+        chooser = RecordedChooser(testRootDisposable)
+    }
+
+    override fun tearDown() = runAll(
+        { dumb?.let(DumbModeTestUtils::endEternalDumbModeTask) },
+        { super.tearDown() },
+    )
+
+    /** The service's notices, live or not, in the order posted. */
+    private fun posted(from: List<Notification> = notices): List<Notification> =
+        synchronized(from) { from.filter { it.title in TITLES } }
+
+    /** The service's notices not expired, as their title, lines and links. */
+    private fun shown(from: List<Notification> = notices): List<Shown> = posted(from).filterNot(Notification::isExpired).map(::Shown)
+
+    /** Puts [notification]'s balloon on screen, as showing it does; hiding the balloon closes it. */
+    private fun onScreen(notification: Notification): Balloon = runInEdtAndGet {
+        JBPopupFactory.getInstance().createBalloonBuilder(JLabel(notification.title)).createBalloon().also(notification::setBalloon)
+    }
+
+    /**
+     * Shows [notifications] in order as the IDE frame's balloon layout does: a new balloon closes the one on screen from
+     * its notification group (`BalloonLayoutImpl.add` merges by group id).
+     */
+    private fun showAsThePlatformDoes(notifications: List<Notification>) {
+        for (notification in notifications) {
+            runInEdtAndWait {
+                notifications.filter { it !== notification && it.groupId == notification.groupId }.forEach { it.balloon?.hide(true) }
+            }
+            onScreen(notification)
+        }
+    }
+
+    fun testOneNoticePerCauseNamesEveryModuleAndSdkWithALineEach() {
+        elixirModule("hub")
+        elixirModule("alpha")
+        namingMissing(elixirModule("beta"), "Elixir 1.19.5")
+        val (gone, _) = paired("Gone")
+        on(elixirModule("gamma"), gone)
+        on(elixirModule("delta"), unpaired("Unpaired"))
+        on(elixirModule("epsilon"), elixirPairedBy("Paired deleted") { SdkFixtures.commitPairing(it, "Erlang 29.0.6") })
+        val (filesGone, filesGoneErlang) = paired("Erlang gone")
+        on(elixirModule("zeta"), filesGone)
+        deleteOnDisk(filesGoneErlang.homePath!!)
+        // Last: a home made after it would take its folder name again.
+        deleteOnDisk(gone.homePath!!)
+
+        rescan()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    ELIXIR_SDK_NOT_VALID,
+                    listOf(
+                        "alpha and hub have no Elixir SDK.",
+                        "beta uses Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine.",
+                        "gamma uses Elixir SDK 'Gone Elixir', whose home ${gone.homePath} doesn't exist. Was it uninstalled?",
+                    ),
+                    listOf(CHOOSE_ELIXIR_SDK),
+                ),
+                Shown(
+                    ERLANG_SDK_MISSING,
+                    listOf(
+                        "Unpaired has no Erlang SDK.",
+                        "Paired deleted's Erlang SDK 'Erlang 29.0.6' doesn't exist.",
+                        "Erlang gone Elixir's Erlang SDK 'Erlang gone Erlang' has no files: its home ${filesGoneErlang.homePath} doesn't exist.",
+                    ),
+                    listOf(CONFIGURE_SDKS),
+                ),
+            ),
+            shown(),
+        )
+        assertTrue("each is a warning that leaves the Notifications tool window once expired", posted().all {
+            it.type == NotificationType.WARNING && it.isRemoveWhenExpired
+        })
+        val groups = posted().map { it.groupId }
+        assertEquals("each is in a group of its own", groups.distinct(), groups)
+        assertTrue("each group is registered", groups.all(NotificationGroupManager.getInstance()::isGroupRegistered))
+    }
+
+    fun testModulesSharingAReasonAndANameShareALine() {
+        for (module in listOf("hub", "alpha", "beta")) namingMissing(elixirModule(module), "Elixir 1.19.5")
+        namingMissing(elixirModule("gamma"), "Elixir 1.17.3")
+        for (sdk in listOf("A", "B")) {
+            on(elixirModule("on $sdk"), unpaired(sdk))
+        }
+
+        rescan()
+
+        assertEquals(
+            listOf(
+                listOf(
+                    "alpha, beta and hub use Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine.",
+                    "gamma uses Elixir SDK 'Elixir 1.17.3', which doesn't exist on this machine.",
+                ),
+                listOf("A and B have no Erlang SDK."),
+            ),
+            shown().map(Shown::lines),
+        )
+    }
+
+    fun testANullOrUnreachableHomeSaysSo() {
+        val (_, erlang) = paired("Erlang for both")
+        removeTheDistribution()
+        val homeless = elixirOn("No home", null, erlang)
+        on(elixirModule("hub"), homeless)
+        val wsl = elixirOn("WSL Elixir", WSL_ELIXIR_HOME, erlang)
+        on(elixirModule("alpha"), wsl)
+        val wslErlang = erlang("WSL Erlang", WSL_ERLANG_HOME)
+        on(elixirModule("beta"), elixirPairedBy("Paired WSL") { SdkFixtures.commitPairing(it, wslErlang) })
+
+        rescan()
+
+        assertEquals(
+            listOf(
+                listOf(
+                    "alpha uses Elixir SDK 'WSL Elixir', whose home is in WSL distribution '$DISTRIBUTION', which is not installed.",
+                    "hub uses Elixir SDK 'No home', whose home doesn't exist.",
+                ),
+                listOf(
+                    "Paired WSL's Erlang SDK 'WSL Erlang' has no files: its home is in WSL distribution '$DISTRIBUTION', which is not installed.",
+                ),
+            ),
+            shown().map(Shown::lines),
+        )
+    }
+
+    fun testAfterOpenWithAMixProjectTheDepsCheckPostsNothingBesideTheNotices() {
+        val none = elixirModule("hub")
+        val missing = elixirModule("alpha").also { namingMissing(it, "Elixir 1.19.5") }
+        val unpaired = elixirModule("beta")
+            .also { on(it, unpaired("Unpaired")) }
+        val roots = listOf(none, missing, unpaired).map { module ->
+            val root = createTempDir(module.name)
+            File(root, "mix.exs").writeText("defmodule ${module.name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n")
+            LocalFileSystem.getInstance().refreshAndFindFileByIoFile(root)!!.also { PsiTestUtil.addContentRoot(module, it) }
+        }
+
+        rescan()
+        MixSyncTestHelpers.runSuspendOnPooledThread { project.service<DepsCheckerService>().runCheck("test", full = true) }
+        dispatchForAWhile()
+
+        assertEquals(
+            "the check read each root",
+            roots.map { it.url }.toSet(),
+            project.service<DepsCheckerService>().statusCacheKeys.intersect(roots.map { it.url }.toSet()),
+        )
+        assertEquals(listOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING), shown().map(Shown::title))
+        assertEquals(
+            "no deps notice beside them",
+            emptyList<String>(),
+            synchronized(notices) { notices.map { it.title } }.filter { it.startsWith("Mix deps check failed") },
+        )
+    }
+
+    fun testTheFirstNoticesAfterOpenWaitForSmartMode() {
+        elixirModule("hub")
+        val conditions = project.service<ProjectSdkConditions>()
+        val rescan = ApplicationManager.getApplication().executeOnPooledThread { runBlocking { conditions.rescan() } }
+
+        SdkFixtures.waitUntil("latest holds hub while dumb") { conditions.latest.value?.modules?.containsKey("hub") == true }
+        elixirModule("alpha")
+        SdkFixtures.waitUntil("latest holds alpha, added while dumb") { conditions.latest.value?.modules?.containsKey("alpha") == true }
+        dispatchForAWhile(millis = 1_000)
+        assertTrue("still dumb", DumbService.isDumb(project))
+        assertEquals("no notice while dumb", emptyList<Notification>(), posted())
+
+        DumbModeTestUtils.endEternalDumbModeTaskAndWaitForSmartMode(project, dumb!!)
+        dumb = null
+        PlatformTestUtil.waitWithEventsDispatching("rescan returns", { rescan.isDone }, 10)
+        rescan.get(0, TimeUnit.SECONDS)
+
+        assertEquals(listOf(listOf("alpha and hub have no Elixir SDK.")), shown().map(Shown::lines))
+        assertEquals("posted once smart", listOf(false), postedDumb)
+    }
+
+    fun testADismissedNoticeStaysAway() {
+        elixirModule("hub")
+        rescan()
+        posted().single().expire()
+
+        // A plain module added is a change the service scans for, and changes no member.
+        doCreateRealModule("plain")
+        rescan()
+
+        assertEquals(emptyList<Shown>(), shown())
+        assertEquals(1, posted().size)
+    }
+
+    fun testADismissedNoticeStaysAwayWhenAMemberIsFixed() {
+        val hub = elixirModule("hub")
+        elixirModule("alpha")
+        rescan()
+        posted().single().expire()
+
+        on(hub, paired("Working").first)
+        rescan()
+
+        assertEquals(emptyList<Shown>(), shown())
+        assertEquals(1, posted().size)
+    }
+
+    fun testANoticeWhoseBalloonClosedStaysAwayWhenAMemberIsFixed() {
+        val hub = elixirModule("hub")
+        elixirModule("alpha")
+        rescan()
+        val first = posted().single()
+        val balloon = onScreen(first)
+        runInEdtAndWait { balloon.hide() }
+
+        on(hub, paired("Working").first)
+        rescan()
+
+        assertEquals("one notice posted", 1, posted().size)
+        assertFalse("still in the Notifications tool window", first.isExpired)
+    }
+
+    fun testTwoCausesToldInOneScanStayOpenOnceBothShow() {
+        val hub = elixirModule("hub")
+        elixirModule("alpha")
+        on(elixirModule("beta"), unpaired("Unpaired"))
+        rescan()
+        val told = posted()
+        assertEquals(listOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING), told.map(Notification::getTitle))
+
+        showAsThePlatformDoes(told)
+
+        assertTrue("both still open once the second shows", told.all { it.balloon != null })
+        on(hub, paired("Working").first)
+        rescan()
+        assertEquals(
+            "the open notice is replaced by one naming the rest",
+            listOf(listOf("alpha has no Elixir SDK.")),
+            shown().filter { it.title == ELIXIR_SDK_NOT_VALID }.map(Shown::lines),
+        )
+    }
+
+    fun testANewMemberReplacesAnOpenNoticeWithOneNamingAll() {
+        elixirModule("hub")
+        rescan()
+        val first = posted().single()
+        onScreen(first)
+
+        elixirModule("alpha")
+        rescan()
+
+        assertTrue("the first expired", first.isExpired)
+        assertEquals(listOf(listOf("alpha and hub have no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    fun testANewMemberTellsADismissedNoticeAgainNamingAll() {
+        elixirModule("hub")
+        rescan()
+        posted().single().expire()
+
+        elixirModule("alpha")
+        rescan()
+
+        assertEquals(listOf(listOf("alpha and hub have no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    fun testAMemberFixedReplacesAnOpenNoticeWithOneNamingTheRest() {
+        val hub = elixirModule("hub")
+        elixirModule("alpha")
+        rescan()
+        val first = posted().single()
+        onScreen(first)
+
+        on(hub, paired("Working").first)
+        rescan()
+
+        assertTrue("the first expired", first.isExpired)
+        assertEquals(listOf(listOf("alpha has no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    fun testAFixedConditionExpiresItsNoticeAndItsReturnIsToldAgain() {
+        val hub = elixirModule("hub")
+        rescan()
+        val first = posted().single()
+
+        on(hub, paired("Working").first)
+        rescan()
+
+        assertTrue("the notice expired", first.isExpired)
+        assertEquals(emptyList<Shown>(), shown())
+
+        ModuleRootModificationUtil.setModuleSdk(hub, null)
+        rescan()
+
+        assertEquals(listOf(listOf("hub has no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    fun testAReopenedProjectTellsAStandingConditionAgain() {
+        val root = createTempDir("reopened").toPath()
+        var opened = openProject(root)
+        newElixirModule(opened, root, "hub")
+        rescan(opened)
+        val first = openedNotices.single()
+        assertEquals("hub has no Elixir SDK.", first.content)
+        first.expire()
+        PlatformTestUtil.saveProject(opened)
+        close(opened)
+
+        opened = openProject(root)
+        rescan(opened)
+
+        assertEquals(listOf(listOf("hub has no Elixir SDK.")), shown(openedNotices).map(Shown::lines))
+    }
+
+    fun testNoToolManagerAnswerGivesNoMiseLinkAndItsLaterOfferIsAddedToAnOpenNotice() {
+        val mise = FakeToolManager().install(testRootDisposable)
+        mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        PsiTestUtil.addContentRoot(hub, tempDir.createVirtualDir())
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        rescan()
+        val first = posted().single()
+        assertEquals("no mise link before the tool manager answers", listOf(CHOOSE_ELIXIR_SDK), Shown(first).links)
+        onScreen(first)
+
+        ToolManagerSdkCheckerService.getInstance(project)
+
+        SdkFixtures.waitUntil("mise's offer added: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        assertTrue("the first expired", first.isExpired)
+        assertEquals(listOf(listOf("hub has no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    fun testElixirSdkNotValidsChooseAsksTheChooserForItsModulesOnlyOnceClicked() {
+        val hub = elixirModule("hub")
+        val alpha = elixirModule("alpha")
+        on(elixirModule("beta"), unpaired("Unpaired"))
+        rescan()
+        assertEquals("no ask before a click", emptyList<List<Module>>(), chooser.chooserAsked)
+
+        click(posted().first { it.title == ELIXIR_SDK_NOT_VALID }, CHOOSE_ELIXIR_SDK)
+
+        assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
+    }
+
+    fun testErlangSdkMissingsConfigureSdksOpensTheSdksPage() {
+        on(elixirModule("hub"), unpaired("Unpaired"))
+        rescan()
+
+        click(posted().single(), CONFIGURE_SDKS)
+
+        assertEquals(listOf(project to SettingsPage.SDKS), chooser.settingsOpened)
+        assertEquals("no ask", emptyList<List<Module>>(), chooser.chooserAsked)
+    }
+
+    fun testAnOtpMismatchGetsOneNoticePerSdkWithItsLinks() {
+        val (mismatched, _) = otpMismatched()
+        val hub = elixirModule("hub").also { on(it, mismatched) }
+        val alpha = elixirModule("alpha").also { on(it, mismatched) }
+        on(elixirModule("beta"), paired("Working").first)
+
+        rescan()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    OTP_VERSION_MISMATCH,
+                    listOf("Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3. Mix may fail to start."),
+                    listOf(CHOOSE_ELIXIR_SDK, CONFIGURE_SDKS, DONT_WARN),
+                ),
+            ),
+            shown(),
+        )
+        assertEquals("no ask before a click", emptyList<List<Module>>(), chooser.chooserAsked)
+
+        click(posted().single(), CHOOSE_ELIXIR_SDK)
+        assertEquals("the covered modules on that SDK", listOf(listOf(alpha, hub)), chooser.chooserAsked)
+
+        click(posted().single(), CONFIGURE_SDKS)
+        assertEquals(listOf(project to SettingsPage.SDKS), chooser.settingsOpened)
+    }
+
+    fun testDontWarnForThisSdkExpiresItsNoticeHereAndInAnotherProjectOnTheSdk() {
+        val (mismatched, _) = otpMismatched()
+        on(elixirModule("hub"), mismatched)
+        val root = createTempDir("other").toPath()
+        var other = openProject(root)
+        newElixirModule(other, root, "other_hub", mismatched)
+        rescan()
+        rescan(other)
+        val here = posted().single()
+        val there = posted(openedNotices).single()
+
+        click(here, DONT_WARN)
+        rescan()
+        rescan(other)
+
+        assertTrue("its notice expired", here.isExpired)
+        assertEquals(emptyList<Shown>(), shown())
+        assertTrue("the other project's notice expired at its next scan", there.isExpired)
+
+        PlatformTestUtil.saveProject(other)
+        close(other)
+        other = openProject(root)
+        rescan(other)
+
+        assertEquals("nothing at the other's reopen", emptyList<Notification>(), posted(openedNotices))
+    }
+
+    /** The notices the project [openProject] last opened posts, from before its startup. */
+    private var openedNotices: List<Notification> = emptyList()
+
+    /** Opens the project at [root] until the test ends, recording its notices in [openedNotices] from before its startup. */
+    private fun openProject(root: Path): Project {
+        VfsRootAccess.allowRootAccess(testRootDisposable, root.toString())
+        openedNotices = emptyList()
+        val options = createTestOpenProjectOptions(beforeOpen = { opening ->
+            openedNotices = notifiedOn(opening.messageBus, opening) { it }
+        })
+        val opened = ProjectManagerEx.getInstanceEx().openProject(root, options)!!
+        Disposer.register(testRootDisposable) { if (!opened.isDisposed) PlatformTestUtil.forceCloseProjectWithoutSaving(opened) }
+        IndexingTestUtil.waitUntilIndexesAreReady(opened)
+        return opened
+    }
+
+    private fun close(opened: Project) {
+        assertTrue("precondition: the project closes", ProjectManagerEx.getInstanceEx().forceCloseProject(opened, save = false))
+    }
+
+    private fun newElixirModule(opened: Project, root: Path, name: String, sdk: Sdk? = null) {
+        val module = WriteAction.computeAndWait<Module, Throwable> {
+            ModuleManager.getInstance(opened).newModule(root.resolve("$name.iml"), ELIXIR_MODULE_TYPE_ID)
+        }
+        sdk?.let { on(module, it) }
+    }
+
+    /** A notice as the user sees it: its title, its lines and its links. */
+    private data class Shown(val title: String, val lines: List<String>, val links: List<String>) {
+        constructor(notification: Notification) : this(
+            notification.title,
+            notification.content.split("<br>").map(StringUtil::unescapeXmlEntities),
+            notification.actions.map { it.templateText.orEmpty() },
+        )
+    }
+
+    private companion object {
+        const val ELIXIR_SDK_NOT_VALID = "Elixir SDK not valid"
+        const val ERLANG_SDK_MISSING = "Erlang SDK missing"
+        const val OTP_VERSION_MISMATCH = "OTP version mismatch"
+        val TITLES = setOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING, OTP_VERSION_MISMATCH)
+
+        const val CHOOSE_ELIXIR_SDK = "Choose Elixir SDK..."
+        const val CONFIGURE_SDKS = "Configure SDKs"
+        const val CONFIGURE_FROM_MISE = "Configure from mise"
+        const val DONT_WARN = "Don't warn for this SDK"
+    }
+}

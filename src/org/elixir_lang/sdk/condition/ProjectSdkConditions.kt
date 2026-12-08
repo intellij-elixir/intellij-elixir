@@ -4,7 +4,11 @@ import com.intellij.facet.Facet
 import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetManagerListener
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.UI
+import com.intellij.openapi.application.asContextElement
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.application.smartReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
@@ -29,19 +33,24 @@ import com.intellij.ui.EditorNotifications
 import com.intellij.util.Function
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.isElixirOrErlangSdk
+import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
+import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -49,8 +58,8 @@ import kotlin.time.Duration.Companion.milliseconds
 data class ProjectSdkAnswer(val modules: Map<String, SdkCondition>)
 
 /**
- * Reads [SdkConditions] over the project's covered modules after each change that can alter one, and holds the answer
- * in [latest].
+ * Reads [SdkConditions] over the project's covered modules after each change that can alter one, holds the answer
+ * in [latest], and posts its notices through [SdkNotices].
  */
 @Service(Service.Level.PROJECT)
 class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) : Disposable {
@@ -63,12 +72,17 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     private val requested = MutableStateFlow(0L)
     private val answered = MutableStateFlow(0L)
 
+    /** The newest scan's request and answer, whose notices wait to be posted. */
+    private val scanned = MutableStateFlow<Pair<Long, ProjectSdkAnswer>?>(null)
+
     /**
      * The Elixir and Erlang SDK homes in the table at the last scan, as [installationKey]s; none while the project covers
      * no module.
      */
     @Volatile
     private var homes: Set<String> = emptySet()
+
+    private val notices = SdkNotices(project)
 
     init {
         val connection = project.messageBus.connect(scope)
@@ -100,7 +114,11 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             }
         })
 
+        // A tool manager's offer changes the "Elixir SDK not valid" notice's links.
+        ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.subscribeWithLatest(this) { request() }
+
         scope.launch { scans() }
+        scope.launch { posts() }
     }
 
     private fun touchesAHome(homes: Set<String>, event: VFileEvent): Boolean =
@@ -117,7 +135,10 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         return homes.any { home -> FileUtil.startsWith(key, home, true) || FileUtil.startsWith(home, key, true) }
     }
 
-    /** Scans again, and returns once that scan's answer is in [latest] and the editors' banners are updated if it moved. */
+    /**
+     * Scans again, and returns once that scan's answer is in [latest], the editors' banners are updated if it moved, and
+     * its notices are posted.
+     */
     suspend fun rescan() {
         val request = requested.updateAndGet { it + 1 }
         answered.first { it >= request }
@@ -142,9 +163,27 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             answer.value = now
             // The banners read the reader, so they are already right when its answer hasn't moved.
             if (changed) EditorNotifications.getInstance(project).updateAllNotifications()
+            scanned.value = request to now
+        }
+    }
+
+    /** Posts the notices of each scan's answer, the newest if several wait; the first scan's once indexing ends. */
+    private suspend fun posts() {
+        val answers = scanned.filterNotNull()
+        answers.first()
+        smartReadAction(project) {}
+        answers.collect { (request, answer) ->
+            val now = noticesOf(answer, offers())
+            // Posted off the EDT, a notice waits for any modal dialog to close, and meanwhile reads as dismissed. Posted
+            // from it at any modality, it shows at once.
+            withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { notices.post(now) }
             answered.value = request
         }
     }
+
+    /** The tool manager's installed pins by module, from its latest analysis. */
+    private fun offers(): Map<String, ToolManagerVersions> =
+        ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult?.tmAssignments.orEmpty()
 
     @RequiresReadLock
     private fun scan(): ProjectSdkAnswer =

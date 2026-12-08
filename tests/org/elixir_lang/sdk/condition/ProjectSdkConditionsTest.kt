@@ -3,11 +3,8 @@ package org.elixir_lang.sdk.condition
 import com.intellij.facet.impl.FacetUtil
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
-import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.projectRoots.ProjectJdkTable
-import com.intellij.openapi.projectRoots.Sdk
-import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
@@ -35,26 +32,23 @@ import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.util.ElixirCoroutineService
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
-import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
 /** IntelliJ IDEA, the status bar widget off: the service re-reads the conditions after each change that can alter one. */
 class ProjectSdkConditionsTest : HeavyTestCase() {
     private val conditions: ProjectSdkConditions get() = project.service()
 
-    private fun rescan() = MixSyncTestHelpers.runSuspendOnPooledThread { conditions.rescan() }
-
     private fun modules(): Map<String, SdkCondition>? = conditions.latest.value?.modules
 
-    /** Waits, with no [rescan], until a scan a change source requested answers [expected] for [module]. */
-    private fun awaitScanned(source: String, module: String, expected: SdkCondition) =
+    /**
+     * Waits, with no [rescan], until a scan a change source requested answers [expected] for [module], then rescans, so
+     * that scan's notices are posted before the project closes.
+     */
+    private fun awaitScanned(source: String, module: String, expected: SdkCondition) {
         SdkFixtures.waitUntil("$source re-scans: $module is $expected, latest ${modules()}") {
             modules()?.get(module) == expected
         }
-
-    private fun paired(name: String): Pair<Sdk, Sdk> =
-        SdkFixtures.registerPaired(name, SdkFixtures.erlangHome("27", "27.3.4"), SdkFixtures.elixirHome("1.18.4"), testRootDisposable)
-
-    private fun on(module: Module, sdk: Sdk) = ModuleRootModificationUtil.setModuleSdk(module, sdk)
+        rescan()
+    }
 
     fun testRescanAnswersEachCoveredModuleAndNoPlainOne() {
         elixirModule("hub")
@@ -115,7 +109,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
 
     fun testAnSdkAddedToTheTableReScans() {
         val hub = elixirModule("hub")
-        ModuleRootModificationUtil.updateModel(hub) { it.setInvalidSdk("Added Elixir", ElixirSdkType.instance.name) }
+        namingMissing(hub, "Added Elixir")
         rescan()
         assertEquals(Refused(ElixirSdkNotFound("hub", "Added Elixir")), modules()!!["hub"])
 
@@ -126,8 +120,8 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
 
     fun testAPairingCommittedReScans() {
         val hub = elixirModule("hub")
-        val elixir = SdkFixtures.register(SdkFixtures.elixirSdk("Unpaired", SdkFixtures.elixirHome("1.18.4")), testRootDisposable)
-        val erlang = SdkFixtures.register(SdkFixtures.erlangSdk("Erlang", SdkFixtures.erlangHome("27", "27.3.4")), testRootDisposable)
+        val elixir = unpaired("Unpaired")
+        val erlang = erlang("Erlang", SdkFixtures.erlangHome("27", "27.3.4"))
         on(hub, elixir)
         rescan()
         assertEquals(Refused(NoErlangSdk("Unpaired", Unpaired)), modules()!!["hub"])
@@ -139,9 +133,8 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
 
     fun testThePairedErlangSdkRemovedFromTheTableReScans() {
         val hub = elixirModule("hub")
-        val elixir = SdkFixtures.register(SdkFixtures.elixirSdk("Paired", SdkFixtures.elixirHome("1.18.4")), testRootDisposable)
         val erlang = SdkFixtures.register(SdkFixtures.erlangSdk("Removed Erlang", SdkFixtures.erlangHome("27", "27.3.4")))
-        SdkFixtures.commitPairing(elixir, erlang)
+        val elixir = elixirPairedBy("Paired") { SdkFixtures.commitPairing(it, erlang) }
         on(hub, elixir)
         rescan()
         assertEquals(Runs(elixir, erlang, emptyList()), modules()!!["hub"])
@@ -154,9 +147,8 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
     /** The Erlang SDK is no module's dependency, and a rename moves no home, so only the table tells of it. */
     fun testAnErlangSdkRenamedToThePairedNameReScans() {
         val hub = elixirModule("hub")
-        val elixir = SdkFixtures.register(SdkFixtures.elixirSdk("Paired by name", SdkFixtures.elixirHome("1.18.4")), testRootDisposable)
-        SdkFixtures.commitPairing(elixir, "Wanted Erlang")
-        val erlang = SdkFixtures.register(SdkFixtures.erlangSdk("Other Erlang", SdkFixtures.erlangHome("27", "27.3.4")), testRootDisposable)
+        val elixir = elixirPairedBy("Paired by name") { SdkFixtures.commitPairing(it, "Wanted Erlang") }
+        val erlang = erlang("Other Erlang", SdkFixtures.erlangHome("27", "27.3.4"))
         val erlangHome = erlang.homePath!!
         // Held and read already, as by another project, so the rename's re-ask reads nothing new and the store tells of nothing.
         SdkHomeHolds.getInstance().hold(testRootDisposable, listOf(erlangHome))

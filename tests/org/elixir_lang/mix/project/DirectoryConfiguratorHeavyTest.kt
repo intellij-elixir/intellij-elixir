@@ -2,6 +2,7 @@ package org.elixir_lang.mix.project
 
 import com.intellij.facet.FacetManager
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleType
@@ -34,6 +35,7 @@ import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.SdkChoiceEntry
 import org.elixir_lang.sdk.choice.SdkChoiceState
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.exists
@@ -110,7 +112,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
 
     fun testEachUmbrellaAppGetsItsModuleWithTheElixirFacet() {
         val umbrellaDir = umbrella()
-        val titles = notifiedOn(project.messageBus, testRootDisposable) { it.title }
+        val notices = notifiedOn(project.messageBus, testRootDisposable) { it.title to it.content }
 
         configureDirectory(umbrellaDir)
 
@@ -125,7 +127,13 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         for (each in umbrellaModules()) {
             assertNotNull("${each.name} has the Elixir facet", elixirFacet(each))
         }
-        assertEmpty("notifications posted", titles)
+        runBlocking { project.service<ProjectSdkConditions>().rescan() }
+        val names = umbrellaModules().map(Module::getName).sortedWith(String.CASE_INSENSITIVE_ORDER)
+        assertEquals(
+            "only the umbrella's Elixir SDK notice",
+            listOf("Elixir SDK not valid" to "${names[0]}, ${names[1]} and ${names[2]} have no Elixir SDK."),
+            synchronized(notices) { notices.toList() },
+        )
     }
 
     fun testASingleAppBelowTheFolderGetsItsModule() {
