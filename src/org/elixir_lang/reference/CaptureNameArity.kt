@@ -49,7 +49,7 @@ class CaptureNameArity(element: NonNumeric, val nameElement: Call, val arity: Ar
     override fun getVariants(): Array<Any> =
         when (nameElement) {
             is Unqualified ->
-                unqualifiedLookupElements(nameElement, appendParentheses = false).toTypedArray()
+                unqualifiedLookupElements(nameElement).toTypedArray()
 
             is Qualified ->
                 qualifiedLookupElements(CompletionPosition.Capture(nameElement), QualifiedName.CAPTURE).toTypedArray()

@@ -3,8 +3,11 @@ package org.elixir_lang.code_insight.completion.insert_handler
 import com.intellij.codeInsight.completion.InsertHandler
 import com.intellij.codeInsight.completion.InsertionContext
 import com.intellij.codeInsight.lookup.LookupElement
+import com.intellij.psi.PsiElement
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code.InspectAtom.Form
+import org.elixir_lang.code_insight.completion.captured
 import org.elixir_lang.code_insight.completion.contentAt
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
@@ -53,6 +56,13 @@ class QualifiedName private constructor(
 
         /** A keyword key being written in options: the key's name, then `: `. */
         val OPTION_KEY = QualifiedName(spelt(Form.KEY), call = false, after = ": ")
+
+        /**
+         * The name after `Mod.` at [element], the call or alias completion runs at: [CAPTURE] where it is [captured],
+         * else [CALL].
+         */
+        @RequiresReadLock
+        fun forName(element: PsiElement): QualifiedName = if (captured(element)) CAPTURE else CALL
 
         /** `apply(Mod, :"<caret>", args)`: the function atom's body, between the user's [delimiter]s. */
         private fun quotedAtom(delimiter: Char): QualifiedName =

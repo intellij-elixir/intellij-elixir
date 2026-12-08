@@ -38,13 +38,10 @@ import org.elixir_lang.model.psi.ElixirUsageQueries
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
-/**
- * What unqualified completion offers at [position], from what is visible there. [appendParentheses] is `false` where
- * the name is not a call, as in a capture.
- */
+/** What unqualified completion offers at [position], from what is visible there: a [captured] name without its call. */
 @RequiresReadLock
-fun unqualifiedLookupElements(position: Call, appendParentheses: Boolean = true): List<LookupElement> =
-    unqualifiedLookupElements(CompletionPosition.OfCall(position), appendParentheses)
+fun unqualifiedLookupElements(position: Call): List<LookupElement> =
+    unqualifiedLookupElements(CompletionPosition.OfCall(position), appendParentheses = !captured(position))
 
 /**
  * What unqualified completion offers at [position], from what is visible there that [take]s, as the file's Elixir

@@ -265,9 +265,13 @@ private fun moduleNameHead(context: CaretContext, parameters: CompletionParamete
 private fun wholeNamesEndingAt(file: PsiFile, caret: Int, dot: CaretContext.Dot): List<LookupElement> {
     val take = { visible: Visible -> visible.lookupName.startsWith(dot.hint) }
     val call = qualifiedCallAt(file, caret) ?: return emptyList()
-    if (dot.operator) return namesAlone(CompletionPosition.OfCall(call), take)
+    val position = CompletionPosition.OfCall(call)
 
-    return qualifiedLookupElements(CompletionPosition.OfCall(call), QualifiedName.CALL, take)
+    return if (dot.operator) {
+        namesAlone(position, take)
+    } else {
+        qualifiedLookupElements(position, QualifiedName.forName(call), take)
+    }
 }
 
 /** The qualified call whose name ends at [end]; `null` where none does. */
