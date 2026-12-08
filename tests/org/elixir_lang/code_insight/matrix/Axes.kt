@@ -182,6 +182,9 @@ fun specName(id: String): Boolean = id.startsWith("spec_")
 /** Whether [id] is the key of an `import`'s `only:`/`except:` list, which `generate.exs` marks `<owner>_key`. */
 fun importKey(id: String): Boolean = id.endsWith("_key")
 
+/** Whether [id] is the key of an `import` written in a `@moduledoc` or `@doc` code sample, which `generate.exs` marks `import_doc_sample_*_key`. */
+fun importDocSample(id: String): Boolean = id.startsWith("import_doc_sample_")
+
 /** The sites that are not calls of a definition at all. */
 private val NOT_CALLS = setOf("variable", "atom", "keyword")
 
@@ -301,6 +304,9 @@ object Crossing {
             place is Place.Marked && importKey(place.id) &&
                 feature in setOf(Feature.HIGHLIGHTING, Feature.PARAMETER_INFO, Feature.COMPLETION_OFFERED, Feature.COMPLETION_INSERTED) ->
                 Applicability.NotApplicable("an `only:`/`except:` key names a function by name and arity; it is not a call")
+            place is Place.Marked && importDocSample(place.id) &&
+                feature !in setOf(Feature.GO_TO_DECLARATION, Feature.FIND_USAGES, Feature.DIAGNOSTIC, Feature.RENAME) ->
+                Applicability.NotApplicable("a documentation sample is text the compiler never reads; only whether the IDE reads it as code is asked")
             place is Place.Marked && specName(place.id) &&
                 feature in setOf(Feature.HIGHLIGHTING, Feature.PARAMETER_INFO, Feature.COMPLETION_OFFERED, Feature.COMPLETION_INSERTED) ->
                 Applicability.NotApplicable("a `@spec` names a function in a type; it is not a call")
