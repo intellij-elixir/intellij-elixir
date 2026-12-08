@@ -238,18 +238,6 @@ object Notifier {
             .notify(project)
     }
 
-    fun mixDepsNoSdk(project: Project, moduleName: String) {
-        NotificationGroupManager
-            .getInstance()
-            .getNotificationGroup("Elixir")
-            .createNotification(
-                "No Elixir SDK found ($moduleName)",
-                "Please configure an Elixir SDK for this project before installing deps",
-                NotificationType.ERROR
-            )
-            .notify(project)
-    }
-
     fun mixDepsError(project: Project, moduleName: String, errorMessage: String) {
         NotificationGroupManager
             .getInstance()
@@ -321,9 +309,9 @@ object Notifier {
 /**
  * Fires the appropriate setup-SDK notification and returns the [Sdk] or null.
  *
- * - [ElixirSdkResolution.Ready] → returns the SDK, no notification.
- * - [ElixirSdkResolution.MissingElixirSdk] → fires [Notifier.error] "Missing module Elixir SDK".
- * - [ElixirSdkResolution.MissingErlangSdk] → delegates to [Notifier.elixirSdkMissingErlangDependency]
+ * - [ElixirSdkResolution.Ready] -> returns the SDK, no notification.
+ * - [ElixirSdkResolution.MissingElixirSdk] -> fires [Notifier.error] "Missing module Elixir SDK".
+ * - [ElixirSdkResolution.MissingErlangSdk] -> delegates to [Notifier.elixirSdkMissingErlangDependency]
  *   (deduplicated per-project, rich reason details).
  *
  * Callers that want custom failure handling (e.g. a different return type) should `when`-match

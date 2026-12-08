@@ -10,11 +10,9 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.mix.sync.MixEventClassifier
-import org.elixir_lang.sdk.elixir.findElixirSdkForRoot
 
 internal enum class MixRunConfigurationPreparationStatus {
     NO_ROOT,
-    NO_SDK,
     NO_MODULE,
     READY,
 }
@@ -41,14 +39,6 @@ internal fun prepareMixRunConfiguration(
 
     val rootName = projectRoot.name
     val rootPath = projectRoot.path
-
-    if (findElixirSdkForRoot(project, projectRoot) == null) {
-        return MixRunConfigurationPreparation(
-            status = MixRunConfigurationPreparationStatus.NO_SDK,
-            rootName = rootName,
-            rootPath = rootPath,
-        )
-    }
 
     val settings = createSettings(project, projectRoot)
         ?: return MixRunConfigurationPreparation(
