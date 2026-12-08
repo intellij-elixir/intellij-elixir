@@ -67,10 +67,7 @@ internal class FacetModelFixtures {
     fun register(name: String, roots: Roots, home: String? = null): Sdk =
         register(name, listOf(roots.ebin), listOf(roots.lib), home)
 
-    /**
-     * An Elixir SDK in the table with [classes] as its `CLASSES` roots and [sources] as its `SOURCES` roots; a [home]
-     * made by `SdkFixtures.elixirHome` is read by the versions store first.
-     */
+    /** An Elixir SDK in the table with [classes] as its `CLASSES` roots and [sources] as its `SOURCES` roots. */
     fun register(
         name: String,
         classes: List<VirtualFile> = emptyList(),

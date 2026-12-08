@@ -107,13 +107,28 @@ class EditorTest : PlatformTestCase() {
     fun testBrowsingToANewErlangHomeKeepsIt() {
         val homeA = SdkFixtures.erlangHomeWithEbin("26", "26.2.5")
         val homeB = SdkFixtures.erlangHomeWithEbin("27", "27.3.4")
-        val sdk = onEdt {
-            register(SdkFixtures.erlangSdk("Browsed Erlang", homeA))
-            SdksService.getInstance()!!.resetForTests()
-            model().findSdk("Browsed Erlang") as ProjectJdkImpl
-        }
+        val sdk = onEdt { erlangSdkCopy("Browsed Erlang", homeA) }
 
         assertBrowsingKeepsTheNewHome(sdk, homeA, homeB)
+    }
+
+    fun testTheEditorHoldsAHomeItWasGivenUntilItIsDisposed() {
+        val homeA = SdkFixtures.erlangHomeWithEbin("26", "26.2.5")
+        val homeB = SdkFixtures.erlangHomeWithEbin("27", "27.3.4")
+        val sdk = onEdt { erlangSdkCopy("Held Erlang", homeA) }
+        val editor = onEdt { editor(sdk).also { ConfigurableCardPanel.createConfigurableComponent(it) } }
+
+        onEdt { editor.doSetHomePath(homeB, sdk.sdkType as SdkType) }
+
+        assertTrue(
+            "the editor must hold a home it was given while it is open",
+            SdkFixtures.isWatched(homeB),
+        )
+        onEdt {
+            built -= editor
+            editor.disposeUIResources()
+            SdkFixtures.awaitUnwatched("closing the editor must release the home it was given", homeB)
+        }
     }
 
     fun testBrowsingToANewElixirHomeKeepsIt() {
@@ -285,6 +300,14 @@ class EditorTest : PlatformTestCase() {
     /** [SdkFixtures.pairedInTable], then the pages' model built afresh. */
     private fun pairedInTable(name: String): Pair<Sdk, Sdk> =
         SdkFixtures.pairedInTable(name, add = ::register).also { SdksService.getInstance()!!.resetForTests() }
+
+    /** An Erlang SDK [name] on [home] in the table, and the pages' model's copy of it, built afresh. */
+    private fun erlangSdkCopy(name: String, home: String): ProjectJdkImpl {
+        register(SdkFixtures.erlangSdk(name, home))
+        SdksService.getInstance()!!.resetForTests()
+
+        return model().findSdk(name) as ProjectJdkImpl
+    }
 
     private fun pairedElixirSdkCopy(
         name: String,

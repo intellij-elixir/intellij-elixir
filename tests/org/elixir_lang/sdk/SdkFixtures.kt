@@ -101,6 +101,7 @@ internal object SdkFixtures {
 
     @RequiresEdt
     fun register(sdk: Sdk, parentDisposable: Disposable): Sdk {
+        loadHome(sdk)
         WriteAction.run<Throwable> { ProjectJdkTable.getInstance().addJdk(sdk, parentDisposable) }
         waitForRegistrationFills()
         return sdk
@@ -109,9 +110,15 @@ internal object SdkFixtures {
     /** Adds [sdk] to the table for a test that removes it itself, as [TableSnapshot.restore] does. */
     @RequiresEdt
     fun register(sdk: Sdk): Sdk {
+        loadHome(sdk)
         SdkConfigurationUtil.addSdk(sdk)
         waitForRegistrationFills()
         return sdk
+    }
+
+    /** Loads [sdk]'s home into the VFS, as the file chooser that picked it does. */
+    private fun loadHome(sdk: Sdk) {
+        sdk.homePath?.let(LocalFileSystem.getInstance()::refreshAndFindFileByPath)
     }
 
     @RequiresEdt
@@ -120,9 +127,11 @@ internal object SdkFixtures {
 
     @RequiresEdt
     fun projectJdk(project: Project, name: String, parentDisposable: Disposable): Sdk =
-        jdk(name, parentDisposable).also {
-            WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = it }
-        }
+        makeProjectSdk(project, jdk(name, parentDisposable))
+
+    fun makeProjectSdk(project: Project, sdk: Sdk): Sdk = sdk.also {
+        WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = it }
+    }
 
     fun inheritingFacetModule(module: Module): Module = module.also {
         ModuleRootModificationUtil.setSdkInherited(it)
@@ -134,17 +143,81 @@ internal object SdkFixtures {
      * back: a later test in this JVM still has a registered SDK read, and its home loaded into the VFS.
      */
     fun installWatch(parentDisposable: Disposable) {
+        // Made first: a hold makes it, and its install would replace this one.
+        service<SdkVersionWatchLifetime>()
         SdkVersionWatchService.install(parentDisposable)
         Disposer.register(parentDisposable) { SdkVersionWatchService.install(service<SdkVersionWatchLifetime>()) }
     }
 
+    /** Whether the watch service would watch [home]'s installation. */
+    fun isWatched(home: String): Boolean = installationKey(home) in SdkVersionWatchService.homesToWatch()
+
+    /** Whether the watch's last rebuild watched [home]'s installation. */
+    fun isInBuiltWatch(home: String): Boolean = installationKey(home) in SdkVersionWatchService.watchedForTests()
+
+    /** After the watch has settled: [homes] are wanted, and the watch built since watches them. */
+    fun assertWatched(message: String, vararg homes: String) {
+        for (home in homes) {
+            TestCase.assertTrue("$message: $home", isWatched(home))
+            TestCase.assertTrue("$message, in the built watch: $home", isInBuiltWatch(home))
+        }
+    }
+
+    /** After the watch has settled: nothing wants [homes], and the watch built since left them out. */
+    fun assertUnwatched(message: String, vararg homes: String) {
+        for (home in homes) {
+            TestCase.assertFalse("$message: $home", isWatched(home))
+            TestCase.assertFalse("$message, in the built watch: $home", isInBuiltWatch(home))
+        }
+    }
+
+    /** Waits until [homes] are wanted and the watch built since watches them. */
+    @RequiresEdt
+    fun awaitWatched(message: String, vararg homes: String) =
+        waitUntil("$message: ${homes.toList()}") { homes.all { isWatched(it) && isInBuiltWatch(it) } }
+
+    /** Waits until nothing wants [homes] watched, then, once the watch settles, asserts its last rebuild left them. */
+    @RequiresEdt
+    fun awaitUnwatched(message: String, vararg homes: String) {
+        waitUntil("$message: ${homes.toList()}") { homes.none(::isWatched) }
+        watchSettles("the rewatch settles")
+        assertUnwatched(message, *homes)
+    }
+
+    /** [home]'s `OTP_VERSION` on disk, for a write behind the VFS's back. */
+    fun otpVersionOnDisk(home: String, releasesDir: String = "releases"): File =
+        File(home, "$releasesDir/27/OTP_VERSION")
+
+    /** The `OTP_VERSION` of the Erlang at [home], loaded into the VFS. */
+    fun otpVersionFile(home: String, releasesDir: String = "releases"): VirtualFile =
+        LocalFileSystem.getInstance()
+            .refreshAndFindFileByIoFile(otpVersionOnDisk(home, releasesDir))
+            .also { TestCase.assertNotNull("precondition: the version file is in the VFS", it) }!!
+
+    /** An Elixir SDK on [elixirHome] paired with an Erlang SDK on [erlangHome], the Erlang SDK registered first. */
+    @RequiresEdt
+    fun registerPaired(
+        name: String,
+        erlangHome: String,
+        elixirHome: String,
+        parentDisposable: Disposable,
+    ): Pair<Sdk, Sdk> {
+        val erlang = register(erlangSdk("$name Erlang", erlangHome), parentDisposable)
+        val elixir = register(elixirSdk("$name Elixir", elixirHome), parentDisposable)
+        commitPairing(elixir, erlang)
+        return elixir to erlang
+    }
+
     /**
-     * Waits for the reads that registering an SDK starts once a project's startup has installed the SDK table
-     * listeners, so none lands between a test's own store writes and its assertion.
+     * Waits for the re-ask of the open projects that registering an SDK starts once a project's startup has installed
+     * the SDK table listeners, so none of its reads lands between a test's own store writes and its assertion.
      */
     @RequiresEdt
-    fun waitForRegistrationFills() =
-        waitUntil("the registration fill finishes") { SdkVersionWatchService.isIdleForTests() }
+    fun waitForRegistrationFills() = watchSettles("the registration fill finishes")
+
+    /** Waits until the watch service has no fill, sweep, re-ask or rewatch left to run. */
+    @RequiresEdt
+    fun watchSettles(message: String) = waitUntil(message) { SdkVersionWatchService.isIdleForTests() }
 
     /** Waits out this session's own requests and pushes, so a flag set afterwards stands only for an earlier session. */
     @RequiresEdt

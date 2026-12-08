@@ -11,6 +11,7 @@ import com.intellij.openapi.options.UnnamedConfigurable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.ui.DialogPanel
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.panel
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.facet.sdk.ComboBox
 import org.elixir_lang.facet.sdk.Model
+import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
@@ -53,6 +55,11 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
 
     private var scope = newScope()
 
+    /** Holds the picked SDKs' homes while the page is open, until its component is disposed. */
+    private var holder = newHolder()
+
+    private fun newHolder() = Disposer.newDisposable("Elixir module SDK page homes")
+
     private fun newScope() =
         module.project.service<ElixirCoroutineService>().supervisedChildScope("ElixirFacetSdk")
     private val sdksService by lazy { SdksService.getInstance()!! }
@@ -71,6 +78,7 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
         // because as a child of the project's scope it would otherwise outlive the dialog.
         scope.cancel()
         scope = newScope()
+        holder = newHolder()
         sdkComboBox = ComboBox()
         statusLabel = JBLabel()
         val toolManagerButton = createToolManagerButton()
@@ -150,9 +158,9 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
         // Without this the UI dispatcher falls back to `NON_MODAL`, which queues behind the modal Settings dialog, so
         // the label would only be set once the dialog showing it had closed.
         val modality = ModalityState.current().asContextElement()
+        selectedHomePath?.let { SdkHomeHolds.getInstance().hold(holder, listOf(it)) }
 
         scope.launch {
-            // An SDK no open project's modules use has never been read, and "not recorded" classifies it invalid.
             selectedHomePath?.let { SdkVersionsFiller.fillIfUnread(it) }
             val summary = "<html>${ModuleSdkStatus.of(selected, sdkModel, selectedHomePath).summaryHtml()}</html>"
 
@@ -192,6 +200,7 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
 
     override fun disposeUIResources() {
         scope.cancel()
+        Disposer.dispose(holder)
         // Otherwise a later [createComponent] hands back a panel whose scope is cancelled and never updates.
         rootPanel = null
         // The combo's Model subscribes to the application-lifetime ProjectSdksModel; unsubscribe

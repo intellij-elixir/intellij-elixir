@@ -3,6 +3,7 @@ package org.elixir_lang.junit
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.logger
 import kotlinx.coroutines.job
+import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionWatchService
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -13,8 +14,8 @@ import org.junit.platform.launcher.TestIdentifier
 private val LOG = logger<SdkVersionsStoreReset>()
 
 /**
- * Empties [SdkVersionsStore] before every test. The store is application-wide, and a home one test leaves in it is
- * read, and its version files watched, by whichever tests share the JVM after it.
+ * Empties [SdkVersionsStore], and what [SdkHomeHolds] holds, before every test. The store is application-wide, and a
+ * home one test leaves in it is read, and its version files watched, by whichever tests share the JVM after it.
  *
  * Waits for the fills and rewatches earlier tests launched first: one finishing after the clear would write its home
  * into the next test's store, or rebuild the watch just stopped.
@@ -28,6 +29,7 @@ class SdkVersionsStoreReset : TestExecutionListener {
             awaitIdle(testIdentifier)
         } finally {
             store.clearForTests()
+            ApplicationManager.getApplication()?.getServiceIfCreated(SdkHomeHolds::class.java)?.clearForTests()
             SdkVersionWatchService.stopWatchingForTests()
         }
     }

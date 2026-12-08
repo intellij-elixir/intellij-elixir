@@ -167,7 +167,7 @@ class ErlangStepTest : PlatformTestCase() {
         val oldest = install("26", "26.2.5")
         val listed = SdkFixtures.erlangSdk("Step browse Erlang", newest)
         var browseFrom: String? = null
-        val step = ErlangStep({ listOf(newest, middle, oldest) }) { _, _, from, _, _ -> browseFrom = from; ErlangStepAnswer.Cancelled }
+        val step = ErlangStep({ listOf(newest, middle, oldest) }) { _, _, from, _, _, _ -> browseFrom = from; ErlangStepAnswer.Cancelled }
 
         step.ask(null, elixirHome, model(listed))
 
@@ -178,7 +178,7 @@ class ErlangStepTest : PlatformTestCase() {
         val complete = install("28", "28.1")
         val incomplete = SdkFixtures.erlangHomeWithEbin("27", "27.3.4")
         var listed: List<String>? = null
-        val step = ErlangStep({ listOf(complete, incomplete) }) { _, state, _, _, _ ->
+        val step = ErlangStep({ listOf(complete, incomplete) }) { _, state, _, _, _, _ ->
             listed = state.entries.map { it.home }
             ErlangStepAnswer.Cancelled
         }
@@ -186,6 +186,22 @@ class ErlangStepTest : PlatformTestCase() {
         step.ask(null, elixirHome, model())
 
         assertEquals(listOf(complete), listed)
+    }
+
+    fun testTheStepReleasesTheHomesItReadWhenItReturns() {
+        val scanned = install("28", "28.1")
+        val listedHome = install("27", "27.3.4")
+        val homes = listOf(elixirHome, listedHome, scanned)
+        var heldWhileAsking: List<String>? = null
+        val step = ErlangStep({ listOf(scanned) }) { _, _, _, _, _, _ ->
+            heldWhileAsking = homes.filter { SdkFixtures.isWatched(it) }
+            ErlangStepAnswer.Cancelled
+        }
+
+        step.ask(null, elixirHome, model(SdkFixtures.erlangSdk("Step held Erlang", listedHome)))
+
+        assertEquals("the step must hold the homes it read while it asks", homes, heldWhileAsking)
+        SdkFixtures.awaitUnwatched("the step must release the homes it read when it returns", *homes.toTypedArray())
     }
 
     /** The step's dialog state for [sdks], as the step builds it. */

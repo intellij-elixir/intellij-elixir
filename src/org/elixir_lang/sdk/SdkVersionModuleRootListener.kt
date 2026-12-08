@@ -9,7 +9,7 @@ import org.elixir_lang.util.ElixirCoroutineService
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Reads the installation of an already-registered SDK a module is pointed at, which the SDK table does not report; this
+ * Holds and reads the installations of the SDKs a module is pointed at, which the SDK table does not report; this
  * includes a module SDK corrected when the JPS model lands.
  */
 internal class SdkVersionModuleRootListener(private val project: Project) : ModuleRootListener {

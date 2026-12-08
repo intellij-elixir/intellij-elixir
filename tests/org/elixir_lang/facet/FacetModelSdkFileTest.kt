@@ -17,12 +17,11 @@ class FacetModelSdkFileTest : SmallIdeFacetTestCase() {
     private fun sdkFile(moduleName: String): PsiFile {
         val roots = models.roots(moduleName, testRootDisposable)
         val sdk = models.register("Facet Model SDK File Test $moduleName", roots, SdkFixtures.elixirHome("1.13.0"))
-        assertEquals(
-            "precondition: the SDK's version is read",
-            ElixirLanguageLevel.parse("1.13.0"),
-            PushedVersions.languageLevel(sdk),
-        )
         FacetModelFixtures.nameFacet(module, sdk.name)
+        // The project holds the SDK its facet names, so naming it reads its home.
+        SdkFixtures.waitUntil("precondition: the SDK's version is read") {
+            PushedVersions.languageLevel(sdk) == ElixirLanguageLevel.parse("1.13.0")
+        }
         settle()
 
         return ReadAction.nonBlocking(Callable { PsiManager.getInstance(project).findFile(roots.source)!! })

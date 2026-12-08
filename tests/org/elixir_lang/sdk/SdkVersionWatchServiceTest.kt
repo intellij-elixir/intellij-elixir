@@ -1,27 +1,37 @@
 package org.elixir_lang.sdk
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
+import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
-import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.beam.BeamBytes
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.sdk.SdkFixtures.elixirHome
 import org.elixir_lang.sdk.SdkFixtures.erlangHome
 import org.elixir_lang.sdk.SdkFixtures.erlangPrefixHome
+import org.elixir_lang.sdk.SdkFixtures.otpVersionFile
+import org.elixir_lang.sdk.SdkFixtures.otpVersionOnDisk
+import org.elixir_lang.sdk.elixir.OtpMajor
+import org.elixir_lang.sdk.erlang_dependent.Asked
+import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
+import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
 class SdkVersionWatchServiceTest : PlatformTestCase() {
     override fun tearDown() {
@@ -34,9 +44,10 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         }
     }
 
-    fun testEveryHomeTheStoreHoldsIsWatched() {
+    fun testEveryHeldHomeTheStoreHoldsIsWatched() {
         val erlang = erlangHome("27", "27.3.4")
         val elixir = elixirHome("1.20.5")
+        hold(erlang, elixir)
         runSuspendOnPooledThread {
             SdkVersionsFiller.fill(erlang)
             SdkVersionsFiller.fill(elixir)
@@ -50,12 +61,11 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
     @RequiresEdt
     fun testRemovingTheOnlySdkOnAHomeForgetsIt() {
         SdkFixtures.installWatch(testRootDisposable)
+        // Removing a paired Erlang SDK asks what to do with the Elixir SDKs paired with it.
+        ScriptedErlangStep(Asked(), ScriptedErlangStep.cancel).install(testRootDisposable)
         val home = erlangHome("27", "27.3.4")
-        val erlangSdk = SdkFixtures.register(
-            SdkFixtures.erlangSdk("Removed Erlang", home),
-            testRootDisposable,
-        )
-        SdkFixtures.waitUntil("precondition: adding the SDK reads its home") {
+        val erlangSdk = pointModuleAtPair("Removed", home)
+        SdkFixtures.waitUntil("precondition: the module's SDK reads its Erlang home") {
             SdkVersionsStore.getInstance().otpVersion(home) != null
         }
 
@@ -68,17 +78,20 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
 
     @RequiresEdt
     fun testRemovingOneOfTwoSdksOnAHomeKeepsIt() {
+        SdkFixtures.installWatch(testRootDisposable)
         val home = elixirHome("1.20.5")
         val removed = SdkFixtures.register(
             SdkFixtures.elixirSdk("Removed Elixir", home),
             testRootDisposable,
         )
-        SdkFixtures.register(SdkFixtures.elixirSdk("Kept Elixir", home), testRootDisposable)
-        runSuspendOnPooledThread { SdkVersionsFiller.fill(home) }
-        WriteAction.run<Throwable> { ProjectJdkTable.getInstance().removeJdk(removed) }
+        val kept = SdkFixtures.register(SdkFixtures.elixirSdk("Kept Elixir", home), testRootDisposable)
+        ModuleRootModificationUtil.setModuleSdk(module, kept)
+        SdkFixtures.waitUntil("precondition: the module's SDK reads its home") {
+            SdkVersionsStore.getInstance().elixirVersions(home) != null
+        }
 
-        // Driven directly: removal hands this to a coroutine, and asserting that nothing happened needs to know it ran.
-        runSuspendOnPooledThread { SdkVersionWatchService.forgetUnlessRegistered(home) }
+        WriteAction.run<Throwable> { ProjectJdkTable.getInstance().removeJdk(removed) }
+        SdkFixtures.watchSettles("the removal's re-ask finishes")
 
         assertNotNull(
             "two Elixir SDKs pairing one build with different Erlang SDKs share a home",
@@ -156,17 +169,11 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
 
     @RequiresEdt
     private fun assertAChangedVersionFileIsReadAgain(home: String, releasesDir: String) {
-        val erlangSdk = SdkFixtures.register(
-            SdkFixtures.erlangSdk("Watched For Changes", home),
-            testRootDisposable,
-        )
-        val elixirSdk = SdkFixtures.register(
-            SdkFixtures.elixirSdk("Watching Elixir", elixirHome("1.20.5")),
-            testRootDisposable,
-        )
-        SdkFixtures.commitPairing(elixirSdk, erlangSdk)
-        ModuleRootModificationUtil.setModuleSdk(module, elixirSdk)
+        pointModuleAtPair("Watched For Changes", home)
         SdkFixtures.installWatch(testRootDisposable)
+        SdkFixtures.waitUntil("precondition: the module holds its Erlang home") {
+            SdkFixtures.isWatched(home)
+        }
         // Driven rather than awaited: `install` starts the first watch on a coroutine, and a file rewritten before
         // that registration lands is a change nothing was watching for.
         runSuspendOnPooledThread {
@@ -189,9 +196,8 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
     fun testAVersionFileSharedByAPrefixAndItsNestedHomeIsReadAgainForBoth() {
         val prefix = erlangPrefixHome("27", "27.3.4")
         val nested = File(prefix, "lib/erlang").path
-        SdkFixtures.register(SdkFixtures.erlangSdk("Prefix Erlang", prefix), testRootDisposable)
-        SdkFixtures.register(SdkFixtures.erlangSdk("Nested Erlang", nested), testRootDisposable)
         SdkFixtures.installWatch(testRootDisposable)
+        hold(prefix, nested)
         runSuspendOnPooledThread {
             SdkVersionsFiller.fill(prefix)
             SdkVersionsFiller.fill(nested)
@@ -207,22 +213,17 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         }
     }
 
-    private fun otpVersionFile(home: String, releasesDir: String = "releases"): VirtualFile =
-        LocalFileSystem.getInstance()
-            .refreshAndFindFileByPath("${FileUtil.toSystemIndependentName(home)}/$releasesDir/27/OTP_VERSION")
-            .also { assertNotNull("precondition: the version file is in the VFS", it) }!!
-
     @RequiresEdt
     fun testAVersionFileChangedWhileTheWatchIsRebuiltIsReadAgain() {
         val home = erlangHome("27", "27.3.4")
+        val second = elixirHome("1.20.5")
         SdkFixtures.installWatch(testRootDisposable)
+        hold(home, second)
         runSuspendOnPooledThread {
             SdkVersionsFiller.fill(home)
             SdkVersionWatchService.rewatch()
         }
-        SdkFixtures.waitUntil("precondition: the watch on the first home is settled") {
-            SdkVersionWatchService.isIdleForTests()
-        }
+        SdkFixtures.watchSettles("precondition: the watch on the first home is settled")
         val otpVersionFile = otpVersionFile(home)
         SdkVersionWatchService.beforeWatchRebuiltForTests = {
             SdkVersionWatchService.beforeWatchRebuiltForTests = null
@@ -231,7 +232,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
 
         // A second home makes the watch rebuild, and the hook changes the first home's file as it does.
         runSuspendOnPooledThread {
-            SdkVersionsFiller.fill(elixirHome("1.20.5"))
+            SdkVersionsFiller.fill(second)
             SdkVersionWatchService.rewatch()
         }
 
@@ -246,6 +247,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         val first = Disposer.newDisposable(testRootDisposable, "first install")
         SdkVersionWatchService.install(first)
         SdkFixtures.installWatch(testRootDisposable)
+        hold(home)
 
         Disposer.dispose(first)
         // Read only now, so only the installation still live can build the watch on it.
@@ -276,7 +278,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         val home = erlangHome("27", "27.3.4")
         // Loaded first, as reading it earlier would have left it.
         val loaded = otpVersionFile(home)
-        val otpVersionFile = File(home, "releases/27/OTP_VERSION")
+        val otpVersionFile = otpVersionOnDisk(home)
 
         // Written behind the VFS's back: through the VFS would publish the change this test is asking the watch
         // to discover for itself.
@@ -333,10 +335,9 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
     /** A version file read while it is being written is blank; the write that completes it must still be read. */
     @RequiresEdt
     fun testAHomeReadWhileItsVersionFileWasBlankIsReadOnceItIsWritten() {
-        val home = erlangHome("27", "27.3.4")
-        File(home, "releases/27/OTP_VERSION").writeText("")
+        val home = blankHome().path
         SdkFixtures.installWatch(testRootDisposable)
-        SdkFixtures.register(SdkFixtures.erlangSdk("Blank Erlang", home), testRootDisposable)
+        hold(home)
         runSuspendOnPooledThread {
             SdkVersionsFiller.fill(home)
             SdkVersionWatchService.rewatch()
@@ -354,59 +355,167 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
     /** The write that completes a blank version file can land before the watch loads it, which then fires no event. */
     @RequiresEdt
     fun testAHomeWhoseBlankVersionFileWasWrittenBeforeItWasWatchedIsRead() {
-        val home = erlangHome("27", "27.3.4")
-        val otpVersionFile = File(home, "releases/27/OTP_VERSION")
-        otpVersionFile.writeText("")
+        val home = blankHome().path
+        val otpVersionFile = otpVersionOnDisk(home)
         SdkFixtures.installWatch(testRootDisposable)
         // Behind the VFS's back, so the watch loads the complete file as though nothing had changed.
         SdkVersionWatchService.beforeWatchRebuiltForTests = { otpVersionFile.writeText("27.3.7\n") }
 
-        SdkFixtures.register(SdkFixtures.erlangSdk("Written Erlang", home), testRootDisposable)
+        // Only this home is held and read, so the read that starts the watch is its blank one.
+        hold(home)
+        runSuspendOnPooledThread { SdkVersionsFiller.fill(home) }
 
         SdkFixtures.waitUntil("a home read blank must be read once its watch starts, in case the write came first") {
             SdkVersionsStore.getInstance().otpVersion(home) == "27.3.7"
         }
     }
 
-    /** A candidate home read while choosing an SDK answers nothing either, and no removal ever forgets it. */
-    fun testAHomeThatReadBlankIsNotWatchedOnceNoSdkUsesIt() {
-        val home = erlangHome("27", "27.3.4")
-        File(home, "releases/27/OTP_VERSION").writeText("")
-        SdkFixtures.installWatch(testRootDisposable)
-        runSuspendOnPooledThread { SdkVersionsFiller.fill(home) }
+    @RequiresEdt
+    fun testAHomeThatReadBlankIsNotWatchedOnceNothingHoldsIt() {
+        val home = blankHome()
 
-        rewatch()
-
-        assertFalse(
-            "a home no SDK uses must not stay watched",
-            installationKey(home) in SdkVersionWatchService.homesToWatch(),
-        )
+        assertReleasingABlankHomeUnwatchesIt(home.path, home.path)
     }
 
     /**
      * A home configured through a path that is not its canonical one, such as a symlink, is watched by its canonical
-     * path while it reads blank, and must stop being watched when its SDK goes, which names the configured path.
+     * path while it reads blank, and must stop being watched when its hold goes, which names the configured path.
      */
     @RequiresEdt
     fun testAHomeThatReadBlankIsForgottenByItsConfiguredPath() {
+        val home = blankHome()
+
+        assertReleasingABlankHomeUnwatchesIt(throughAnotherPath(home), home.path)
+    }
+
+    /** Holds [configured], fills it blank and releases it: [home], its canonical path, must stop being watched. */
+    @RequiresEdt
+    private fun assertReleasingABlankHomeUnwatchesIt(configured: String, home: String) {
+        val holder = Disposer.newDisposable(testRootDisposable, "blank home's holder")
+        holdBlank(configured, home, holder)
+
+        Disposer.dispose(holder)
+
+        SdkFixtures.awaitUnwatched("a home nothing holds any more must not stay watched", home)
+    }
+
+    /**
+     * A holder asks the store with the path it holds, so the write that completes a blank version file must answer that
+     * path too, or the home is neither found through it nor wanted by it once it stops being unanswered.
+     */
+    @RequiresEdt
+    fun testAHomeHeldThroughAnotherPathThatReadBlankAnswersThroughItOnceWritten() {
+        val home = blankHome()
+        val configured = throughAnotherPath(home)
+        holdBlank(configured, home.path)
+
+        WriteAction.run<Throwable> { VfsUtil.saveText(otpVersionFile(home.path), "27.3.7\n") }
+
+        SdkFixtures.waitUntil("the held path must answer once its blank version file is written") {
+            SdkVersionsStore.getInstance().otpVersion(configured) == "27.3.7"
+        }
+        SdkFixtures.watchSettles("the rewatch the answer requested settles")
+        assertTrue("a held home must stay in the built watch once it answers", SdkFixtures.isInBuiltWatch(home.path))
+    }
+
+    /** Once a home has answered through the path its holder holds, a change to its version file must answer there too. */
+    @RequiresEdt
+    fun testAHomeHeldThroughAnotherPathAnswersThroughItWhenItsVersionFileChanges() {
         val home = File(erlangHome("27", "27.3.4"))
-        File(home, "releases/27/OTP_VERSION").writeText("")
-        File(home.parentFile, "elsewhere").mkdirs()
-        val configured = "${home.parentFile.path}/elsewhere/../${home.name}"
+        val configured = throughAnotherPath(home)
         SdkFixtures.installWatch(testRootDisposable)
-        val sdk = SdkFixtures.register(SdkFixtures.erlangSdk("Blank Erlang", configured), testRootDisposable)
+        hold(configured)
         runSuspendOnPooledThread { SdkVersionsFiller.fill(configured) }
         rewatch()
-        assertTrue(
-            "precondition: the home is watched while it reads blank",
-            installationKey(home.path) in SdkVersionWatchService.homesToWatch(),
-        )
+        assertEquals("precondition: the held path answers", "27.3.4", SdkVersionsStore.getInstance().otpVersion(configured))
 
-        WriteAction.run<Throwable> { ProjectJdkTable.getInstance().removeJdk(sdk) }
+        WriteAction.run<Throwable> { VfsUtil.saveText(otpVersionFile(home.path), "27.3.5\n") }
 
-        SdkFixtures.waitUntil("a home no SDK uses any more must not stay watched") {
-            installationKey(home.path) !in SdkVersionWatchService.homesToWatch()
+        SdkFixtures.waitUntil("the held path must answer with the changed version") {
+            SdkVersionsStore.getInstance().otpVersion(configured) == "27.3.5"
         }
+    }
+
+    /**
+     * An answer stored through the canonical path, as a platform hook's read records one, answers that path only, so
+     * the path held through another spelling stays watched until a change to its version file answers it too.
+     */
+    @RequiresEdt
+    fun testAHomeHeldThroughAnotherPathThatReadBlankAnswersThroughItOnceItsCanonicalPathWasReadFirst() {
+        val home = blankHome()
+        val configured = throughAnotherPath(home)
+        holdBlank(configured, home.path)
+        // Stored without writing the file, so no refresh of a changed file answers the held path first.
+        SdkVersionsStore.getInstance().setOtpVersion(home.path, "27.3.4")
+        SdkFixtures.watchSettles("the rewatch the canonical answer requested settles")
+        assertNull("precondition: only the canonical path answers", SdkVersionsStore.getInstance().otpVersion(configured))
+
+        WriteAction.run<Throwable> { VfsUtil.saveText(otpVersionFile(home.path), "27.3.5\n") }
+
+        SdkFixtures.waitUntil("the held path must answer once its version file changes") {
+            SdkVersionsStore.getInstance().otpVersion(configured) == "27.3.5"
+        }
+    }
+
+    /**
+     * Once the holder of a symlinked spelling goes, the installation another holder still holds is watched by its own
+     * path: watched through the symlink, a symlink retargeted later would watch an install nothing holds.
+     */
+    @RequiresEdt
+    fun testASymlinkNothingHoldsAnyMoreIsNotWatchedThroughOnceRetargeted() {
+        val (home, other) = symlinkRetargetedAfterItsRelease()
+
+        rewatch()
+
+        val realOther = other.toRealPath()
+        assertTrue(
+            "an install nothing holds must not be watched through a symlink nothing holds: " +
+                SdkVersionWatchService.watchedForTests(),
+            SdkVersionWatchService.watchedForTests().none { Path.of(it).toRealPath() == realOther },
+        )
+        assertTrue("the installation still held must stay watched", SdkFixtures.isInBuiltWatch(home.toString()))
+    }
+
+    /**
+     * A symlinked spelling released while another holder keeps its installation is watched by nobody, so once it is
+     * held again it is read again: it may lead elsewhere now.
+     */
+    @RequiresEdt
+    fun testASymlinkHeldAgainAfterItsReleaseIsReadThroughItsNewTarget() {
+        val (_, _, link) = symlinkRetargetedAfterItsRelease()
+
+        hold(link.toString())
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(link.toString()) }
+
+        assertEquals(
+            "a symlink held again must be read through its new target",
+            "28.0.1",
+            SdkVersionsStore.getInstance().otpVersion(link.toString()),
+        )
+    }
+
+    /**
+     * A module pointed from an SDK on another spelling of an install to one on its own path still wants the install,
+     * but nothing holds the spelling any more: watched through it, a spelling retargeted later would watch elsewhere.
+     */
+    @RequiresEdt
+    fun testASpellingAModuleStopsUsingIsNotWatchedThoughItsInstallStaysInUse() {
+        val home = File(erlangHome("27", "27.3.4"))
+        val alias = throughAnotherPath(home)
+        val elixirHome = elixirHome("1.20.5")
+        SdkFixtures.installWatch(testRootDisposable)
+        val (throughAlias, _) = SdkFixtures.registerPaired("Through Alias", alias, elixirHome, testRootDisposable)
+        val (direct, _) = SdkFixtures.registerPaired("Direct", home.path, elixirHome, testRootDisposable)
+        ModuleRootModificationUtil.setModuleSdk(module, throughAlias)
+        SdkFixtures.awaitWatched("precondition: the module's spelling is watched", alias)
+
+        ModuleRootModificationUtil.setModuleSdk(module, direct)
+        SdkFixtures.waitUntil("precondition: the module holds the install's own path") {
+            installationKey(home.path) in SdkHomeHolds.getInstance().wantedHomes().held
+        }
+        SdkFixtures.watchSettles("the rewatch settles")
+
+        SdkFixtures.assertUnwatched("a spelling nothing holds any more must not stay watched", alias)
     }
 
     /**
@@ -429,17 +538,11 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         )
         timeline += snapshot("Elixir SDK registered", home)
         SdkFixtures.commitPairing(elixirSdk, erlangSdk)
-        // Registering reads the home once startup has installed the SDK table listeners, and `install` would then
-        // watch it.
-        SdkVersionsStore.getInstance().clearForTests()
-        SdkVersionWatchService.stopWatchingForTests()
         SdkFixtures.installWatch(testRootDisposable)
-        SdkFixtures.waitUntil("precondition: the installation's first watch settles") {
-            SdkVersionWatchService.isIdleForTests()
-        }
+        SdkFixtures.watchSettles("precondition: the installation's first watch settles")
         assertFalse(
             "precondition: nothing watches the home before a module uses it",
-            installationKey(home) in SdkVersionWatchService.homesToWatch(),
+            SdkFixtures.isWatched(home),
         )
         assertNull(
             "precondition: nothing has read the home before a module uses it",
@@ -480,6 +583,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
     @RequiresEdt
     fun testRewatchingAnUnchangedSetDoesNotRebuildTheWatch() {
         val home = elixirHome("1.20.5")
+        hold(home)
         runSuspendOnPooledThread { SdkVersionsFiller.fill(home) }
         SdkFixtures.installWatch(testRootDisposable)
 
@@ -505,6 +609,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
         }
         ApplicationManager.getApplication()
             .registerOrReplaceServiceInstance(WslCompatService::class.java, wsl, testRootDisposable)
+        hold(home)
         SdkVersionsStore.getInstance().setOtpVersion(home, "27.3.4")
         SdkFixtures.installWatch(testRootDisposable)
         rewatch()
@@ -513,6 +618,312 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
 
         installed = true
         assertTrue("a home the last rewatch could not watch is watched once it can be", rewatch())
+    }
+
+    /** What the platform's add-SDK flows and `SdkDetector`'s candidates do: ask a home's version with nothing holding it. */
+    @RequiresEdt
+    fun testAHomeReadWithNoHolderIsRecordedAndNeverWatched() {
+        val home = erlangHome("27", "27.3.4")
+        SdkFixtures.installWatch(testRootDisposable)
+
+        runSuspendOnPooledThread { ErlangSdkType.instance.getVersionString(home) }
+        rewatch()
+
+        assertEquals("a home read with no holder is recorded", "27.3.4", SdkVersionsStore.getInstance().otpVersion(home))
+        SdkFixtures.assertUnwatched("a home read with no holder must not be watched", home)
+    }
+
+    @RequiresEdt
+    fun testAHomeReadWithNoHolderSurvivesTheSweepThatFollowsIt() {
+        val unheld = readWithNoHolderThenSweep()
+
+        assertEquals(
+            "a home read with no holder must survive the sweep that follows it, so its reader finds it",
+            "27.3.4",
+            SdkVersionsStore.getInstance().otpVersion(unheld),
+        )
+    }
+
+    @RequiresEdt
+    fun testAHomeReadWithNoHolderIsForgottenAtTheSecondSweepAfterIt() {
+        val unheld = readWithNoHolderThenSweep()
+        assertNotNull(
+            "precondition: the first sweep keeps the home",
+            SdkVersionsStore.getInstance().otpVersion(unheld),
+        )
+
+        pointModuleAtANewElixirSdk("C")
+
+        assertNull(
+            "a home read with no holder must be forgotten once a whole sweep interval passes without a read",
+            SdkVersionsStore.getInstance().otpVersion(unheld),
+        )
+    }
+
+    /** An Erlang home read while the module holds Elixir SDK A's home, then one sweep, by pointing the module at B. */
+    @RequiresEdt
+    private fun readWithNoHolderThenSweep(): String {
+        val unheld = erlangHome("27", "27.3.4")
+        SdkFixtures.installWatch(testRootDisposable)
+        pointModuleAtANewElixirSdk("A")
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(unheld) }
+        pointModuleAtANewElixirSdk("B")
+        return unheld
+    }
+
+    /**
+     * Points the module at a new Elixir SDK on a home of its own, then waits for the module's hold to land and for the
+     * sweep releasing its previous SDK's home to finish, so two calls are two sweeps.
+     */
+    @RequiresEdt
+    private fun pointModuleAtANewElixirSdk(name: String) {
+        val home = elixirHome("1.20.5")
+        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk("Swept Elixir $name", home), testRootDisposable)
+        ModuleRootModificationUtil.setModuleSdk(module, sdk)
+        SdkFixtures.waitUntil("precondition: the module holds Elixir SDK $name's home") {
+            SdkFixtures.isWatched(home)
+        }
+        SdkFixtures.watchSettles("precondition: the sweep settles")
+    }
+
+    @RequiresEdt
+    fun testAHomeReadWithNoHolderIsReadAgainOnceHeld() {
+        val erlangHome = erlangHome("27", "27.3.4")
+        val elixirHome = elixirHome("1.20.5")
+        SdkFixtures.installWatch(testRootDisposable)
+        runSuspendOnPooledThread {
+            SdkVersionsFiller.fillIfUnread(erlangHome)
+            SdkVersionsFiller.fillIfUnread(elixirHome)
+        }
+        SdkFixtures.watchSettles("precondition: the watch settles")
+        assertEquals("precondition: the home was read", "27.3.4", SdkVersionsStore.getInstance().otpVersion(erlangHome))
+        // Behind the VFS's back: nothing watched the home, so nothing would have seen the change.
+        otpVersionOnDisk(erlangHome).writeText("27.3.8\n")
+
+        pointModuleAtPair("Taken Up", erlangHome, elixirHome)
+
+        SdkFixtures.waitUntil("a home taken up after it was read with no holder must be read again") {
+            SdkVersionsStore.getInstance().otpVersion(erlangHome) == "27.3.8"
+        }
+    }
+
+    @RequiresEdt
+    fun testAHomeTakenUpWhileItsVersionFileIsBlankIsReadAgainUntilItAnswers() {
+        val home = erlangHome("27", "27.3.4")
+        val versionFile = otpVersionOnDisk(home)
+        SdkFixtures.installWatch(testRootDisposable)
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(home) }
+        SdkFixtures.watchSettles("precondition: the watch settles")
+        takeUpWhileBlank(home)
+        versionFile.writeText("27.3.8\n")
+
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(home) }
+
+        assertEquals(
+            "a home taken up while its version file was blank must be read again until it answers",
+            "27.3.8",
+            SdkVersionsStore.getInstance().otpVersion(home),
+        )
+    }
+
+    @RequiresEdt
+    fun testAHomeTakenUpWhileItsVersionFileIsBlankIsReadOnceItsWatchStarts() {
+        val home = erlangHome("27", "27.3.4")
+        val versionFile = otpVersionOnDisk(home)
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(home) }
+        takeUpWhileBlank(home)
+        // The install's write completes after the blank read and before the watch loads the file, so no event fires.
+        SdkVersionWatchService.beforeWatchRebuiltForTests = { versionFile.writeText("27.3.8\n") }
+
+        SdkFixtures.installWatch(testRootDisposable)
+
+        SdkFixtures.waitUntil("a home taken up while its version file was blank must be read once its watch starts") {
+            SdkVersionsStore.getInstance().otpVersion(home) == "27.3.8"
+        }
+    }
+
+    /**
+     * Taken up through another spelling, the blank read keeps what an unheld read stored under the canonical path, so
+     * neither path reads as stale until it answers.
+     */
+    @RequiresEdt
+    fun testAHomeTakenUpThroughAnotherPathWhileBlankIsReadOnceItsWatchStarts() {
+        val home = File(erlangHome("27", "27.3.4"))
+        val alias = throughAnotherPath(home)
+        val versionFile = otpVersionOnDisk(home.path)
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(home.path) }
+        takeUpWhileBlank(home.path, held = alias)
+        SdkVersionWatchService.beforeWatchRebuiltForTests = { versionFile.writeText("27.3.8\n") }
+
+        SdkFixtures.installWatch(testRootDisposable)
+
+        SdkFixtures.waitUntil("a home taken up through another path while blank must be read once its watch starts") {
+            SdkVersionsStore.getInstance().otpVersion(alias) == "27.3.8"
+        }
+    }
+
+    /**
+     * A held spelling that read blank waits on its install, and an unheld read of the install before the watch starts
+     * answers the install's own path only, so the held spelling is read through it once the watch starts.
+     */
+    @RequiresEdt
+    fun testAHeldSpellingThatReadBlankIsReadOnceItsWatchStartsThoughItsInstallWasReadMeanwhile() {
+        assertAHeldSpellingThatReadBlankIsReadOnceItsWatchStarts()
+    }
+
+    /** As above, with a sweep between the install's read and the watch's start. */
+    @RequiresEdt
+    fun testAHeldSpellingThatReadBlankIsReadOnceItsWatchStartsThoughASweepRanMeanwhile() {
+        assertAHeldSpellingThatReadBlankIsReadOnceItsWatchStarts { SdkHomeHolds.getInstance().sweep {} }
+    }
+
+    /**
+     * Holds a spelling of a blank install and reads it blank, then completes the install's version file and reads the
+     * install with no holder. After [meanwhile], the watch starts and must read the spelling.
+     */
+    @RequiresEdt
+    private fun assertAHeldSpellingThatReadBlankIsReadOnceItsWatchStarts(meanwhile: () -> Unit = {}) {
+        val home = blankHome()
+        val alias = throughAnotherPath(home)
+        hold(alias)
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(alias) }
+        otpVersionOnDisk(home.path).writeText("27.3.5\n")
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(home.path) }
+        assertEquals(
+            "precondition: the install's own path answers",
+            "27.3.5",
+            SdkVersionsStore.getInstance().otpVersion(home.path),
+        )
+        assertNull("precondition: the held spelling has no answer", SdkVersionsStore.getInstance().otpVersion(alias))
+        meanwhile()
+
+        SdkFixtures.installWatch(testRootDisposable)
+
+        SdkFixtures.waitUntil("a held spelling that read blank must be read once its watch starts") {
+            SdkVersionsStore.getInstance().otpVersion(alias) == "27.3.5"
+        }
+    }
+
+    /** A held Elixir home read while its `Elixir.System.beam` was half written must be read once its watch starts. */
+    @RequiresEdt
+    fun testAnElixirHomeReadWhileItsSystemBeamWasHalfWrittenIsReadOnceItsWatchStarts() {
+        val home = elixirHome("1.20.5")
+        val beam = File(home, "lib/elixir/ebin/Elixir.System.beam").apply { writeText("not a beam yet") }
+        SdkFixtures.installWatch(testRootDisposable)
+        var majorBeforeTheWatch: OtpMajor? = null
+        // The beam's write completes after the read and before the first watch of the home loads it, so no event fires.
+        SdkVersionWatchService.beforeWatchRebuiltForTests = {
+            SdkVersionWatchService.beforeWatchRebuiltForTests = null
+            majorBeforeTheWatch = SdkVersionsStore.getInstance().elixirVersions(home)?.elixirOtpMajor
+            beam.writeBytes(BeamBytes.elixirSystemBeam())
+        }
+
+        hold(home)
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(home) }
+
+        SdkFixtures.waitUntil("an Elixir home whose beam was half written must be read once its watch starts") {
+            SdkVersionsStore.getInstance().elixirVersions(home)?.elixirOtpMajor is OtpMajor.Known
+        }
+        assertEquals("precondition: the half-written beam read as unread", OtpMajor.Unread, majorBeforeTheWatch)
+    }
+
+    @RequiresEdt
+    fun testAnSdkAddedThatNoProjectUsesIsNotRead() {
+        val home = erlangHome("27", "27.3.4")
+        SdkFixtures.installWatch(testRootDisposable)
+
+        SdkFixtures.register(SdkFixtures.erlangSdk("Unused Erlang", home), testRootDisposable)
+
+        assertNull(
+            "an SDK no open project uses must not be read when it is added",
+            SdkVersionsStore.getInstance().otpVersion(home),
+        )
+    }
+
+    /**
+     * Points the module at an Elixir SDK on [elixirHome] paired with an Erlang SDK on [erlangHome], and returns the
+     * Erlang SDK.
+     */
+    @RequiresEdt
+    private fun pointModuleAtPair(
+        name: String,
+        erlangHome: String,
+        elixirHome: String = SdkFixtures.elixirHome("1.20.5"),
+    ): Sdk {
+        val (elixirSdk, erlangSdk) = SdkFixtures.registerPaired(name, erlangHome, elixirHome, testRootDisposable)
+        ModuleRootModificationUtil.setModuleSdk(module, elixirSdk)
+        return erlangSdk
+    }
+
+    /** Holds [homes] until [holder] is disposed, as a settings surface would. */
+    private fun hold(vararg homes: String, holder: Disposable = testRootDisposable) =
+        SdkHomeHolds.getInstance().hold(holder, homes.toList())
+
+    /** An Erlang home whose `OTP_VERSION` is blank, as while an install is still writing it. */
+    private fun blankHome(): File =
+        File(erlangHome("27", "27.3.4")).also { otpVersionOnDisk(it.path).writeText("") }
+
+    /**
+     * Blanks [home]'s `OTP_VERSION` behind the VFS's back, as an install rewriting it leaves it while nothing watches
+     * the home, then holds it through [held] and reads it blank, which keeps the version recorded.
+     */
+    @RequiresEdt
+    private fun takeUpWhileBlank(home: String, held: String = home) {
+        otpVersionOnDisk(home).writeText("")
+        hold(held)
+        runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(held) }
+        assertEquals(
+            "precondition: a blank re-read keeps the version recorded",
+            "27.3.4",
+            SdkVersionsStore.getInstance().otpVersion(held),
+        )
+    }
+
+    /** [home] spelled through a sibling folder, so its configured path is not its canonical one. */
+    private fun throughAnotherPath(home: File): String {
+        File(home.parentFile, "elsewhere").mkdirs()
+        return "${home.parentFile.path}/elsewhere/../${home.name}"
+    }
+
+    /**
+     * Holds a symlink to an Erlang 27 home and that home, reads through the symlink, releases the symlink's hold and
+     * points the symlink at an Erlang 28 home. @return the 27 home, the 28 home and the symlink.
+     */
+    @RequiresEdt
+    private fun symlinkRetargetedAfterItsRelease(): Triple<Path, Path, Path> {
+        val home = File(erlangHome("27", "27.3.4")).toPath()
+        val other = File(erlangHome("28", "28.0.1")).toPath()
+        val link = FileUtil.createTempDirectory("sdk_link", null, true).toPath().resolve("current")
+        Files.createSymbolicLink(link, home)
+        SdkFixtures.installWatch(testRootDisposable)
+        val linkHolder = Disposer.newDisposable(testRootDisposable, "the symlink's holder")
+        hold(link.toString(), holder = linkHolder)
+        hold(home.toString())
+        runSuspendOnPooledThread { SdkVersionsFiller.fill(link.toString()) }
+        SdkFixtures.watchSettles("the rewatch the read requested settles")
+        assertTrue("precondition: the installation is watched", SdkFixtures.isInBuiltWatch(home.toString()))
+        assertEquals("precondition: the symlink answers", "27.3.4", SdkVersionsStore.getInstance().otpVersion(link.toString()))
+
+        Disposer.dispose(linkHolder)
+        SdkFixtures.watchSettles("the sweep and rewatch the release requested settle")
+        Files.delete(link)
+        Files.createSymbolicLink(link, other)
+        return Triple(home, other, link)
+    }
+
+    /** Installs the watch, holds [configured] by [holder] and fills it blank: [home], its canonical path, is watched. */
+    @RequiresEdt
+    private fun holdBlank(configured: String, home: String, holder: Disposable = testRootDisposable) {
+        SdkFixtures.installWatch(testRootDisposable)
+        hold(configured, holder = holder)
+        runSuspendOnPooledThread { SdkVersionsFiller.fill(configured) }
+        rewatch()
+        // The rewatch's catch-up reads the home blank, and must not record that read after a row's next step.
+        SdkFixtures.watchSettles("the reads the rewatch started settle")
+        assertTrue(
+            "precondition: the home is in the built watch while it reads blank",
+            SdkFixtures.isInBuiltWatch(home),
+        )
     }
 
     private fun rewatch(): Boolean = runSuspendOnPooledThread { SdkVersionWatchService.rewatch() }

@@ -1,5 +1,6 @@
 package org.elixir_lang.sdk.erlang_dependent
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
@@ -7,6 +8,8 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.use
 import com.intellij.ui.CollectionListModel
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.facet.SdksService
@@ -99,6 +102,7 @@ class ErlangStep internal constructor(
             browseFrom: String,
             asking: Sdk?,
             chooseAnotherInstall: ChooseAnotherInstall?,
+            holder: Disposable,
         ): ErlangStepAnswer
     }
 
@@ -123,17 +127,20 @@ class ErlangStep internal constructor(
         val sdkHomes = listable(sdks, inEnvironment).mapNotNull(Sdk::getHomePath)
         // A scanned folder with no `erl` to run, such as an unfinished install, would register an SDK that can't run.
         val scan = { installHomes(elixirHome).filter(ErlangSdkType.instance::isValidSdkHome) }
-        val scanned = SdkHomeChooser.scanUnderProgress("Looking for installed Erlangs", scan) { awaitScan ->
-            // The known homes the step can list are read while the scan runs.
-            SdkVersionsFiller.fillIfUnreadBlocking(listOf(elixirHome) + sdkHomes)
-            installs = awaitScan()
-            SdkVersionsFiller.fillIfUnreadBlocking(installs)
-        }
-        if (!scanned) return null
+        return Disposer.newDisposable("ErlangStep homes").use { holder ->
+            val scanned = SdkHomeChooser.scanUnderProgress("Looking for installed Erlangs", scan) { awaitScan ->
+                // The known homes the step can list are read while the scan runs.
+                SdkVersionsFiller.fillIfUnreadBlocking(listOf(elixirHome) + sdkHomes, heldBy = holder)
+                installs = awaitScan()
+                SdkVersionsFiller.fillIfUnreadBlocking(installs, heldBy = holder)
+            }
+            if (!scanned) return null
 
-        val browseFrom = SdkHomeChooser.firstUnregistered(installs, sdkHomes) ?: elixirHome
-        val answer = dialog.show(parent, state(elixirHome, sdks, installs, inEnvironment), browseFrom, asking, chooseAnotherInstall)
-        return (answer as? ErlangStepAnswer.Picked)?.let { sdkFor(it.entry, sdkModel) }
+            val browseFrom = SdkHomeChooser.firstUnregistered(installs, sdkHomes) ?: elixirHome
+            val state = state(elixirHome, sdks, installs, inEnvironment)
+            val answer = dialog.show(parent, state, browseFrom, asking, chooseAnotherInstall, holder)
+            (answer as? ErlangStepAnswer.Picked)?.let { sdkFor(it.entry, sdkModel) }
+        }
     }
 
     /**
@@ -165,13 +172,14 @@ class ErlangStep internal constructor(
             browseFrom: String,
             asking: Sdk?,
             chooseAnotherInstall: ChooseAnotherInstall?,
+            holder: Disposable,
         ): ErlangStepAnswer =
-            ErlangStepDialog(parent, state, asking, chooseAnotherInstall) { browse(browseFrom) }.showAndPick()
+            ErlangStepDialog(parent, state, asking, chooseAnotherInstall) { browse(browseFrom, holder) }.showAndPick()
 
-        private fun browse(browseFrom: String): String? {
+        private fun browse(browseFrom: String, holder: Disposable): String? {
             var chosen: String? = null
             SdkHomeChooser.chooseSdkHome(ErlangSdkType.instance, SdkHomeChooser.folderAt(browseFrom)) { chosen = it }
-            chosen?.let(SdkVersionsFiller::fillIfUnreadBlocking)
+            chosen?.let { SdkVersionsFiller.fillIfUnreadBlocking(it, heldBy = holder) }
             return chosen
         }
 

@@ -584,6 +584,24 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         SdkFixtures.waitUntil("the warning goes for the matching pick") { !page.otpWarning.isVisible }
     }
 
+    fun testAPageHoldsTheHomesItReadUntilItIsDisposed() {
+        onProjectStructure()
+        val erlang = installed("Held page Erlang", "26", "26.2.5")
+        val elixirHome = elixirInstall("1.18.4", "27")
+        val model = model(erlang, SdkFixtures.elixirSdk("Held page", elixirHome))
+        val page = open(model, "Held page")
+        val homes = listOf(elixirHome, erlang.homePath!!)
+
+        page.pick(erlang)
+
+        SdkFixtures.awaitWatched("a page must hold the homes it read while it is open", *homes.toTypedArray())
+
+        opened -= page.configurable
+        page.configurable.disposeUIResources()
+
+        SdkFixtures.awaitUnwatched("closing the page must release the homes only it read", *homes.toTypedArray())
+    }
+
     fun testTheLastOfTwoPicksIsStored() {
         onProjectStructure()
         val first = erlang("Field two picks first Erlang", "27", "27.3.4")

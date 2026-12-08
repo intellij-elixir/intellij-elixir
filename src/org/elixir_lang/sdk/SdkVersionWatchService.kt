@@ -2,10 +2,9 @@ package org.elixir_lang.sdk
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
-import com.intellij.openapi.projectRoots.ProjectJdkTable
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.Disposer
 import kotlinx.coroutines.CoroutineScope
@@ -28,117 +27,95 @@ import org.elixir_lang.sdk.wsl.wslCompat
 
 private val LOG = logger<SdkVersionWatchService>()
 
-/** Keeps [SdkVersionFileWatcher] watching every installation [SdkVersionsStore] holds. */
+/** Keeps [SdkVersionFileWatcher] watching every installation [SdkVersionsStore] holds that [SdkHomeHolds] wants. */
 internal object SdkVersionWatchService {
     /**
      * Only homes already read, or read without an answer: watching loads version files into the VFS, which boots a
      * stopped `\\wsl.localhost` distro, and a home that was read had its distro running at some point in this session.
+     * A stored home is watched as [SdkHomeHolds.WantedHomes.watches] says; an unanswered one by the home as configured.
      */
-    fun homesToWatch(): Set<String> = SdkVersionsStore.getInstance().homes() + unanswered.values
+    fun homesToWatch(): Set<String> {
+        val store = SdkVersionsStore.getInstance()
+        val wanted = SdkHomeHolds.getInstance().wantedHomes()
+
+        return wanted.followed(store.homes(), store) + wanted.held.mapNotNull(unanswered::get)
+    }
 
     /**
      * A home whose version files answered nothing, such as an `OTP_VERSION` read while an install was still writing
-     * it, is watched too, so the write that completes it is read.
+     * it, is watched too while it is held, so the write that completes it is read.
      */
     fun watchUnanswered(canonicalHomePath: String, homePath: String) {
         val canonicalKey = installationKey(canonicalHomePath) ?: return
         val key = installationKey(homePath) ?: return
-        val changed = synchronized(unanswered) {
-            unansweredWrites++
-            unanswered.put(key, canonicalKey) != canonicalKey
-        }
+        val changed = synchronized(unanswered) { unanswered.put(key, canonicalKey) != canonicalKey }
         if (changed) requestRewatch()
     }
 
-    /** Canonical home by configured home: an SDK that goes away names its home as configured, a symlink maybe. */
+    /** Canonical home by configured home: a holder names its home as configured, a symlink maybe. */
     private val unanswered = ConcurrentHashMap<String, String>()
-
-    /** Guarded by [unanswered]. */
-    private var unansweredWrites = 0L
 
     fun install(parentDisposable: Disposable) {
         val scope = service<ElixirAppCoroutineService>().supervisedChildScope("SdkVersionWatchService")
-        Disposer.register(parentDisposable) { scope.cancel() }
-        val installation = Installation(scope, parentDisposable)
-        // The previous installation's subscription and watch are held by its own scope and handle, so it would go on
-        // driving rewatch unless torn down here.
+        val disposable = Disposer.newDisposable(parentDisposable, "SdkVersionWatchService installation")
+        val installation = Installation(scope, disposable)
+        Disposer.register(disposable) {
+            scope.cancel()
+            // Cleared only while this installation is still the live one: otherwise disposing the first of two installs
+            // disables the second, and every later rewatch returns silently.
+            if (installed === installation) installed = null
+        }
+        // The previous installation's subscriptions and watch are held by its own disposable, so it would go on driving
+        // rewatch unless torn down here.
         val previous = installed
         installed = installation
-        previous?.watching?.getAndSet(null)?.let(Disposer::dispose)
-        previous?.scope?.cancel()
-        // Cleared only while this installation is still the live one: otherwise disposing the first of two installs
-        // disables the second, and every later rewatch returns silently.
-        Disposer.register(parentDisposable) { if (installed === installation) installed = null }
+        previous?.disposable?.let(Disposer::dispose)
 
         scope.launch { rewatch() }
 
-        val connection = ApplicationManager.getApplication().messageBus.connect(scope)
-        connection.subscribe(SdkVersionsListener.TOPIC, SdkVersionsListener { _, _ -> requestRewatch() })
-        connection
-            .subscribe(
-                ProjectJdkTable.JDK_TABLE_TOPIC,
-                object : ProjectJdkTable.Listener {
-                    // Published from inside the table's write action, so the filesystem work is launched.
-                    override fun jdkAdded(jdk: Sdk) {
-                        val homePath = jdk.homePath?.takeIf { jdk.isElixirOrErlangSdk() } ?: return
-                        scope.launch { SdkVersionsFiller.fillIfUnread(homePath) }
-                    }
+        ApplicationManager.getApplication().messageBus.connect(disposable)
+            .subscribe(SdkVersionsListener.TOPIC, SdkVersionsListener { _, _ -> requestRewatch() })
+        // A paired Erlang SDK is no module's dependency, so its commit fires no `rootsChanged` in the projects using
+        // it.
+        SdkTableChanges.follow(disposable, Sdk::isElixirOrErlangSdk) { _, _ -> requestReask() }
+    }
 
-                    override fun jdkRemoved(jdk: Sdk) {
-                        val homePath = jdk.homePath?.takeIf { jdk.isElixirOrErlangSdk() } ?: return
-                        scope.launch { forgetUnlessRegistered(homePath) }
-                    }
-                },
-            )
+    /** Asks each open project again which homes it uses. */
+    private fun requestReask() = collapsed(Installation::reaskPending) {
+        // Each on its own: one disposed meanwhile answers nothing, and the pass goes on.
+        for (project in ProjectManager.getInstance().openProjects) SdkVersionsFiller.fillUsedBy(project)
+    }
+
+    /** Forgets what a release left unwanted. */
+    fun requestSweep() = collapsed(Installation::sweepPending) {
+        SdkHomeHolds.getInstance().sweep { held -> synchronized(unanswered) { unanswered.keys.retainAll(held) } }
+        requestRewatch()
     }
 
     /**
-     * Two Elixir SDKs pairing one build with different Erlang SDKs share a home, so removing one leaves the
-     * installation in use. Lexical throughout: the store records which installation each spelling belongs to.
+     * Drops the homes the store has answered for, as configured, since they were recorded: a read through the canonical
+     * path answers that path only.
      */
-    internal suspend fun forgetUnlessRegistered(homePath: String) {
-        val store = SdkVersionsStore.getInstance()
-        val canonicalHome = store.canonicalHome(homePath) ?: return
-        val stillRegistered = readAction {
-            ProjectJdkTable.getInstance().allJdks
-                .any { it.isElixirOrErlangSdk() && store.canonicalHome(it.homePath) == canonicalHome }
-        }
-        if (!stillRegistered) {
-            store.forgetInstallation(canonicalHome, homePath)
-            requestRewatch()
-        }
-    }
-
-    /**
-     * Drops the homes the store has answered for since they were recorded, and those no SDK uses: a candidate home read
-     * while an SDK was being chosen answers nothing, and no SDK removal would ever forget it.
-     */
-    private suspend fun pruneUnanswered() {
+    private fun pruneUnanswered() {
         if (unanswered.isEmpty()) return
-        val stored = SdkVersionsStore.getInstance().homes()
-        synchronized(unanswered) { unanswered.values.removeAll(stored) }
-        val writes = synchronized(unanswered) { unansweredWrites }
-        val registered = readAction {
-            ProjectJdkTable.getInstance().allJdks
-                .filter { it.isElixirOrErlangSdk() }
-                .mapNotNullTo(HashSet()) { installationKey(it.homePath) }
-        }
-        // A home recorded since the table was read may be an SDK added since, so the pass after this one prunes.
-        val pruned = synchronized(unanswered) {
-            (unansweredWrites == writes).also { if (it) unanswered.keys.retainAll(registered) }
-        }
-        if (!pruned) requestRewatch()
+        // Read under the lock, so a home forgotten and then recorded unanswered again meanwhile is not dropped.
+        synchronized(unanswered) { unanswered.keys.removeAll(SdkVersionsStore.getInstance().homes()) }
     }
 
-    private fun requestRewatch() {
+    fun requestRewatch() = collapsed(Installation::rewatchPending) { rewatch() }
+
+    /**
+     * Runs [pass] on the installation's scope unless one is already pending: filling a project's homes records one
+     * after another. The [pending] flag is cleared before the pass, so a change landing while it runs still schedules
+     * the next.
+     */
+    private fun collapsed(pending: (Installation) -> AtomicBoolean, pass: suspend () -> Unit) {
         val installation = installed ?: return
-        // Collapsed: filling a project's homes records one after another. The flag is cleared before the pass, so a
-        // change landing while it runs still schedules the next one.
-        if (!installation.rewatchPending.compareAndSet(false, true)) return
+        if (!pending(installation).compareAndSet(false, true)) return
 
         installation.scope.launch {
-            installation.rewatchPending.set(false)
-            rewatch()
+            pending(installation).set(false)
+            pass()
         }
     }
 
@@ -158,14 +135,16 @@ internal object SdkVersionWatchService {
             }
             val lifetime = homes.takeIf { it.isNotEmpty() }?.let { Disposer.newDisposable("SdkVersionFileWatcher") }
             // `tryRegister`: the parent may already be disposed, and parenting on a disposed parent throws.
-            if (lifetime != null && !Disposer.tryRegister(installation.parentDisposable, lifetime)) {
+            if (lifetime != null && !Disposer.tryRegister(installation.disposable, lifetime)) {
                 Disposer.dispose(lifetime)
                 return@withLock false
             }
+            val previouslyWatched = installation.watched()
             // Cleared first because `lastUnreachable` is overwritten below: a throw must not leave the two describing
             // different watches.
-            val previouslyWatched = installation.lastWatched.getAndSet(null).orEmpty()
+            installation.lastWatched.set(null)
             installation.lastUnreachable = unreachable
+            val reachable = homes - unreachable
             if (lifetime == null) {
                 installation.watching.getAndSet(null)?.let(Disposer::dispose)
                 traceForTests { "rewatch disposed the previous watch; nothing to watch" }
@@ -181,10 +160,10 @@ internal object SdkVersionWatchService {
                 withContext(Dispatchers.IO) {
                     beforeWatchRebuiltForTests?.invoke()
                     // Only the reachable homes, so what is recorded as unreachable is what this watch left out.
-                    SdkVersionFileWatcher.watch(homes - unreachable, lifetime) { homePath ->
+                    SdkVersionFileWatcher.watch(reachable, lifetime) { homePath ->
                         traceForTests { "a version file under $homePath changed" }
                         installation.scope.launch {
-                            val changed = SdkVersionsFiller.fill(homePath, clearWhenUnreadable = true)
+                            val changed = fillUnderEachSpelling(homePath, clearWhenUnreadable = true)
                             traceForTests {
                                 val otp = SdkVersionsStore.getInstance().otpVersion(homePath)
                                 "re-read $homePath: changed $changed, OTP $otp"
@@ -198,18 +177,33 @@ internal object SdkVersionWatchService {
             }
             installation.watching.getAndSet(lifetime)?.let(Disposer::dispose)
             traceForTests { "rewatch built: ${watched.size} path(s) watched, and disposed the previous watch" }
-            // A write that completed a blank version file before this watch loaded it fires no event, so an unanswered
-            // home it has just started watching is read once.
-            val unansweredHomes = unanswered.values.toSet()
-            homes
-                .filter { it in unansweredHomes && it !in unreachable && it !in previouslyWatched }
-                .forEach { home ->
-                    installation.scope.launch { SdkVersionsFiller.fill(home, clearWhenUnreadable = true) }
-                }
+            // A write that completed a version file before this watch loaded it fires no event, so a home it has just
+            // started watching is read once while it is unread. It looks for a completed write, not a removal, so a
+            // read that finds nothing keeps what is stored. Asked again: a sweep since the watch was chosen may have
+            // forgotten a home, which then reads as unread, and reading it would record it again.
+            val stillWanted = homesToWatch()
+            reachable
+                .filter { it !in previouslyWatched && it in stillWanted }
+                .filterNot { SdkVersionsFiller.isRead(it, touches = false) }
+                .forEach { installation.scope.launch { fillUnderEachSpelling(it, clearWhenUnreadable = false) } }
             // Only after `watch` returns: it throws for a distro that stopped answering, and a recorded set is skipped.
             installation.lastWatched.set(homes)
             true
         }
+    }
+
+    /**
+     * Reads [home] under each other spelling it is stored or waited on by: a reader asks the store with the spelling it
+     * holds, and a held spelling wants [home] through it only once it is stored.
+     */
+    private suspend fun fillUnderEachSpelling(home: String, clearWhenUnreadable: Boolean): Boolean {
+        val store = SdkVersionsStore.getInstance()
+        val canonicalKey = installationKey(home)
+        val stored = store.homes().filterTo(HashSet()) { it != canonicalKey && store.canonicalHome(it) == canonicalKey }
+        val spellings = stored + unanswered.filterValues { it == canonicalKey }.keys
+        if (spellings.isEmpty()) return SdkVersionsFiller.fill(home, clearWhenUnreadable)
+
+        return SdkVersionsFiller.fillSpellings(home, spellings, clearWhenUnreadable)
     }
 
     @Volatile
@@ -222,11 +216,14 @@ internal object SdkVersionWatchService {
 
     /**
      * Whether the fills and rewatches the live installation launched have finished, for a test that must see the store
-     * settled. A replaced installation's fills are not counted, nor fills started outside the installation's scope, such
-     * as `fillUsedBy`'s.
+     * settled. A replaced installation's fills are not counted, nor fills started outside the installation's scope.
      */
     @TestOnly
     fun isIdleForTests(): Boolean = installed?.scope?.coroutineContext?.job?.children?.none() ?: true
+
+    /** The homes the last rebuild watched. */
+    @TestOnly
+    fun watchedForTests(): Set<String> = installed?.watched().orEmpty()
 
     /** Stops watching what [SdkVersionsStore.clearForTests] emptied, which it does without telling anyone. */
     @TestOnly
@@ -266,13 +263,18 @@ internal object SdkVersionWatchService {
      * [rewatches] serialises rewatches: interleaved, the one that read the older homes could finish last and install
      * them over the newer set, leaving a home unwatched.
      */
-    private class Installation(val scope: CoroutineScope, val parentDisposable: Disposable) {
+    private class Installation(val scope: CoroutineScope, val disposable: Disposable) {
         val watching = AtomicReference<Disposable?>()
         val lastWatched = AtomicReference<Set<String>?>()
         val rewatches = Mutex()
         val rewatchPending = AtomicBoolean(false)
+        val sweepPending = AtomicBoolean(false)
+        val reaskPending = AtomicBoolean(false)
 
         /** The homes the last rebuild skipped as unreachable, guarded by [rewatches]. */
         var lastUnreachable: Set<String> = emptySet()
+
+        /** The homes the last rebuild watched: those it was given, less the unreachable ones it left out. */
+        fun watched(): Set<String> = lastWatched.get().orEmpty() - lastUnreachable
     }
 }

@@ -384,6 +384,8 @@
 
 ### Bug Fixes
 
+- [#5007](https://github.com/intellij-elixir/intellij-elixir/pull/5007) [@sh41](https://github.com/sh41)
+  - **An Elixir or Erlang install stops being read and watched for version changes once no open project and no open SDK settings page uses it, so closing a project, moving an SDK to another home or pointing a module at another SDK no longer leaves the old install watched for the rest of the session, an SDK configured through a symlink shows its install's new version once a version file changes, and Refresh Active Elixir SDK also refreshes the project SDK when every module names its own.** Refs [#4895](https://github.com/intellij-elixir/intellij-elixir/issues/4895).
 - [#5008](https://github.com/intellij-elixir/intellij-elixir/pull/5008) [@sh41](https://github.com/sh41)
   - **Opening a Mix project's folder or `mix.exs` works the same way in every JetBrains IDE: every IDE asks whether to open `mix.exs` as a project or a file, names the module after its OTP app with its `.iml` beside `mix.exs`, and adds no `classes` output or Module Files Found question; a new project, opened or imported from Mix, keeps Settings for New Projects' Use Mix compiler; on IntelliJ IDEA each Mix module, including the New Project and New Module wizards', builds and tests in Mix's `_build`; and Project from Existing Sources lists the apps of the folder picked after going Back.** Refs [#4925](https://github.com/intellij-elixir/intellij-elixir/issues/4925).
 - [#5003](https://github.com/intellij-elixir/intellij-elixir/pull/5003) [@sh41](https://github.com/sh41)

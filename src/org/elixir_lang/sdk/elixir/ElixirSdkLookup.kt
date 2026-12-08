@@ -197,9 +197,8 @@ object ElixirSdkLookup {
     }
 
     /**
-     * Collects all distinct active Elixir SDKs across all modules in the project.
-     *
-     * Useful for SDK refresh actions and "does any Elixir SDK exist?" guards.
+     * The distinct Elixir SDKs [project] uses: each module's, and the project SDK, which a file in no module resolves
+     * to.
      */
     @RequiresReadLock
     fun resolveAll(project: Project): Set<Sdk> {
@@ -210,6 +209,7 @@ object ElixirSdkLookup {
             val sdk = resolve(module).sdk
             if (sdk != null) sdks.add(sdk)
         }
+        resolve(project).sdk?.let(sdks::add)
         return sdks
     }
 

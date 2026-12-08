@@ -1,5 +1,6 @@
 package org.elixir_lang.sdk
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.diagnostic.logger
@@ -47,16 +48,27 @@ internal object SdkVersionsFiller {
      */
     suspend fun fill(homePath: String, clearWhenUnreadable: Boolean = false): Boolean =
         isInstallationPath(homePath) &&
-            fillCanonical(withContext(Dispatchers.IO) { wslCompat.canonicalizePath(homePath) }, homePath, clearWhenUnreadable)
+            fillSpellings(
+                withContext(Dispatchers.IO) { wslCompat.canonicalizePath(homePath) },
+                listOf(homePath),
+                clearWhenUnreadable,
+            )
 
     /** For a caller that has already resolved the home: resolving a WSL home is uncached I/O. */
-    suspend fun fillCanonical(
+    suspend fun fillCanonical(canonicalHomePath: String): Boolean =
+        fillSpellings(canonicalHomePath, listOf(canonicalHomePath), clearWhenUnreadable = false)
+
+    /** Reads [canonicalHomePath] once and records it under each of [homePaths]. @return whether anything changed. */
+    suspend fun fillSpellings(
         canonicalHomePath: String,
-        homePath: String = canonicalHomePath,
-        clearWhenUnreadable: Boolean = false,
-    ): Boolean =
-        isInstallationPath(canonicalHomePath) &&
-            record(withContext(Dispatchers.IO) { detect(canonicalHomePath) }, homePath, clearWhenUnreadable)
+        homePaths: Collection<String>,
+        clearWhenUnreadable: Boolean,
+    ): Boolean {
+        if (!isInstallationPath(canonicalHomePath)) return false
+        val detected = withContext(Dispatchers.IO) { detect(canonicalHomePath) }
+
+        return homePaths.map { record(detected, it, clearWhenUnreadable) }.any { it }
+    }
 
     /**
      * An SDK created without a home has `""`, which, like a relative path, resolves against the IDE's working
@@ -66,7 +78,17 @@ internal object SdkVersionsFiller {
     private fun isInstallationPath(homePath: String): Boolean =
         homePath.isNotBlank() && (wslCompat.isWslUncPath(homePath) || File(homePath).isAbsolute)
 
-    private fun record(detected: DetectedVersions, homePath: String, clearWhenUnreadable: Boolean): Boolean {
+    private fun record(detected: DetectedVersions, homePath: String, clearWhenUnreadable: Boolean): Boolean =
+        SdkHomeHolds.getInstance().recording(
+            detected.canonicalHomePath,
+            homePath,
+            // The watch's own read is followed by its next event, so a blank one leaves nothing to read again.
+            current = detected.answered || clearWhenUnreadable,
+        ) {
+            recordUnmarked(detected, homePath, clearWhenUnreadable)
+        }
+
+    private fun recordUnmarked(detected: DetectedVersions, homePath: String, clearWhenUnreadable: Boolean): Boolean {
         val store = SdkVersionsStore.getInstance()
         // Each value is merged on its own, including the two inside ElixirVersions: a readable elixir.app does not make
         // an unreadable Elixir.System.beam mean the build reports no OTP major.
@@ -116,7 +138,7 @@ internal object SdkVersionsFiller {
         }
 
     suspend fun fillUsedBy(project: Project) {
-        val homePaths = readAction { homePathsUsedBy(project) }
+        val homePaths = readAction { heldUsedBy(project) }
         if (ApplicationManager.getApplication().isUnitTestMode) lastFillUsedBy = "${LocalTime.now()}: $homePaths"
         for (homePath in homePaths) {
             fillIfUnread(homePath)
@@ -137,12 +159,23 @@ internal object SdkVersionsFiller {
      * this thread.
      */
     fun fillUsedByBlocking(project: Project) {
-        fillIfUnreadBlocking(ApplicationManager.getApplication().runReadAction(Computable { homePathsUsedBy(project) }))
+        fillIfUnreadBlocking(ApplicationManager.getApplication().runReadAction(Computable { heldUsedBy(project) }))
+    }
+
+    /**
+     * Held inside the read action that reads them, so the hold lands wholly before the close's write action or wholly
+     * after it, when the project is disposed and answers nothing.
+     */
+    @RequiresReadLock
+    private fun heldUsedBy(project: Project): List<String> {
+        if (project.isDisposed) return emptyList()
+
+        return homePathsUsedBy(project).also { SdkHomeHolds.getInstance().holdOnly(project, it) }
     }
 
     /** Skips a home already read: resolving it again is uncached I/O, and a change to its files is the watcher's. */
     suspend fun fillIfUnread(homePath: String) {
-        if (!isRead(homePath)) fill(homePath)
+        if (!isRead(homePath, touches = true)) fill(homePath)
     }
 
     /**
@@ -151,10 +184,12 @@ internal object SdkVersionsFiller {
      * Before 2026.3, modal progress started inside a read action is handed a read permit, so the lock is checked again
      * inside it.
      */
-    fun fillIfUnreadBlocking(homePath: String) = fillIfUnreadBlocking(listOf(homePath))
+    fun fillIfUnreadBlocking(homePath: String, heldBy: Disposable? = null) =
+        fillIfUnreadBlocking(listOf(homePath), heldBy)
 
-    fun fillIfUnreadBlocking(homePaths: Collection<String>) {
-        val unread = homePaths.filter(::isInstallationPath).filterNot(::isRead)
+    fun fillIfUnreadBlocking(homePaths: Collection<String>, heldBy: Disposable? = null) {
+        heldBy?.let { SdkHomeHolds.getInstance().hold(it, homePaths) }
+        val unread = homePaths.filter(::isInstallationPath).filterNot { isRead(it, touches = true) }
         if (unread.isEmpty()) return
         val app = ApplicationManager.getApplication()
         // `holdsReadLock` is false under a write lock, so that is asked separately.
@@ -171,11 +206,14 @@ internal object SdkVersionsFiller {
         }
     }
 
-    /** An [OtpMajor.Unread] major counts as unread, so the beam is read again. */
-    private fun isRead(homePath: String): Boolean {
+    /**
+     * An [OtpMajor.Unread] major counts as unread, so the beam is read again. A fill that skips [homePath] [touches]
+     * it.
+     */
+    fun isRead(homePath: String, touches: Boolean): Boolean = SdkHomeHolds.getInstance().isRead(homePath, touches) {
         val store = SdkVersionsStore.getInstance()
 
-        return store.elixirVersions(homePath)?.let { it.elixirOtpMajor != OtpMajor.Unread } == true ||
+        store.elixirVersions(homePath)?.let { it.elixirOtpMajor != OtpMajor.Unread } == true ||
             store.otpVersion(homePath) != null
     }
 
@@ -195,6 +233,8 @@ internal object SdkVersionsFiller {
         val elixirVersion: String?,
         val elixirOtpMajor: OtpMajor,
         val otpRelease: Release?,
+        /** Whether the files gave any version: a read that gave none keeps what is stored. */
+        val answered: Boolean,
         val homeIsGone: Boolean,
     )
 
@@ -256,14 +296,16 @@ internal object SdkVersionsFiller {
         }
 
         val otpRelease = ErlangVersionDetector.detectReleaseAt(canonicalHome)
+        val answered = elixirVersion != null || otpRelease != null
 
         return DetectedVersions(
             canonicalHomePath = canonicalHome,
             elixirVersion = elixirVersion,
             elixirOtpMajor = elixirOtpMajor,
             otpRelease = otpRelease,
+            answered = answered,
             // Probed only when nothing read, which is the only case that can clear an entry.
-            homeIsGone = elixirVersion == null && otpRelease == null && homeIsGone(canonicalHome),
+            homeIsGone = !answered && homeIsGone(canonicalHome),
         )
     }
 }

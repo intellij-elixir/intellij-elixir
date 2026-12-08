@@ -7,9 +7,13 @@ import com.intellij.openapi.projectRoots.SdkAdditionalData
 import com.intellij.openapi.projectRoots.impl.DependentSdkType
 import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.OrderRootType
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.use
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 import org.elixir_lang.sdk.SdkHomeChooser
+import org.elixir_lang.sdk.SdkHomeHolds
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type.Companion.erlangSdkType
@@ -77,9 +81,14 @@ abstract class Type protected constructor(name: String) : DependentSdkType(name)
                     sdkCreatedCallback.accept(SdkConfigurationUtil.createSdk(sdks, elixirHome, this, null, null))
                     return@selectSdkHome
                 }
-                val erlangSdk = ErlangStep.getInstance().ask(parentComponent, elixirHome, sdkModel, chooseAnotherInstall = ::create)
-                    ?: return@selectSdkHome
-                val name = ElixirSdkType.suggestSdkNameFromStore(elixirHome, erlangSdk.homePath)
+                // Held until the name is read, because the step releases the homes it read as it returns.
+                val (erlangSdk, name) = Disposer.newDisposable("Elixir SDK add homes").use { naming ->
+                    SdkHomeHolds.getInstance().hold(naming, listOf(elixirHome))
+                    val erlangSdk = ErlangStep.getInstance().ask(parentComponent, elixirHome, sdkModel, chooseAnotherInstall = ::create)
+                        ?: return@selectSdkHome
+                    SdkVersionsFiller.fillIfUnreadBlocking(listOfNotNull(erlangSdk.homePath), heldBy = naming)
+                    erlangSdk to ElixirSdkType.suggestSdkNameFromStore(elixirHome, erlangSdk.homePath)
+                }
                 val elixirSdk = SdkConfigurationUtil.createSdk(sdks, elixirHome, this, null, name)
                 // Before the callback's `setupSdkPaths`, which reads the pick from `ERLANG_SDK_KEY`.
                 WriteAction.run<Throwable> { ElixirSdkMutation.applyDependencySelection(elixirSdk, erlangSdk, namedByPlugin = true) }
