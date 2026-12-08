@@ -762,35 +762,11 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
         )
 
     /**
-     * Where a row on an Erlang module refuses its arguments, the call declines with the row's text, and never runs the
-     * module's clauses, so no name/arity has two sources.
+     * A row decides each call of its name/arity: it answers, declines with its own text, or runs the module's clauses,
+     * never two of these. A version 1 set's clauses hash an element with `erlang:phash/2`, which isn't a native.
      */
-    fun testAVersion1SetsNewDeclines() =
-        assertDeclines(":sets.new(version: 1)", "sets:new/1 given the options [{version,1}] in sets:new([{version,1}])")
-
-    fun testAVersion1SetsFromListDeclines() =
-        assertDeclines(
-            ":sets.from_list([1], version: 1)",
-            "sets:from_list/2 given the options [{version,1}] in sets:from_list([1],[{version,1}])",
-        )
-
-    fun testSetsAddElementToATupleDeclines() =
-        assertDeclines(":sets.add_element(1, {:set})", "sets:add_element/2 of {set}, not a version 2 set in sets:add_element(1,{set})")
-
-    fun testSetsDelElementOfATupleDeclines() =
-        assertDeclines(":sets.del_element(1, {:set})", "sets:del_element/2 of {set}, not a version 2 set in sets:del_element(1,{set})")
-
-    fun testSetsIsElementOfATupleDeclines() =
-        assertDeclines(":sets.is_element(1, {:set})", "sets:is_element/2 of {set}, not a version 2 set in sets:is_element(1,{set})")
-
-    fun testSetsSizeOfATupleDeclines() =
-        assertDeclines(":sets.size({:set})", "sets:size/1 of {set}, not a version 2 set in sets:size({set})")
-
-    fun testSetsToListOfATupleDeclines() =
-        assertDeclines(":sets.to_list({:set})", "sets:to_list/1 of {set}, not a version 2 set in sets:to_list({set})")
-
-    fun testSetsUnionWithATupleDeclines() =
-        assertDeclines(":sets.union(%{}, {:set})", "sets:union/2 of {set}, not a version 2 set in sets:union(#{},{set})")
+    fun testAVersion1SetsFromListDeclinesAtPhash() =
+        assertDeclines(":sets.from_list([1], version: 1)", "erlang:phash/2 isn't a native in erlang:phash(1,16)")
 
     fun testRandUniformOfZeroDeclines() = assertDeclines(":rand.uniform(0)", "rand:uniform/1 of 0 in rand:uniform(0)")
 
@@ -815,27 +791,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             ":erlang.error(:x, [], [])",
             "erlang:error/3 before OTP 24 in erlang:error(x,[],[])",
             legLevel(otp = "23.3.4.20"),
-        )
-
-    fun testFileReadFile2BeforeOtp27Declines() =
-        assertDeclines(
-            ":file.read_file(\"x\", [])",
-            "file:read_file/2 before OTP 27 in file:read_file(#Bin<1>,[])",
-            legLevel(otp = "26.2.5.21"),
-        )
-
-    fun testElixirConfigIsBootstrapBeforeElixir113Declines() =
-        assertDeclines(
-            ":elixir_config.is_bootstrap()",
-            "elixir_config:is_bootstrap/0 before Elixir 1.13 in elixir_config:is_bootstrap()",
-            legLevel(elixir = "1.12.3"),
-        )
-
-    fun testElixirConfigIdentifierTokenizerBeforeElixir113Declines() =
-        assertDeclines(
-            ":elixir_config.identifier_tokenizer()",
-            "elixir_config:identifier_tokenizer/0 before Elixir 1.13 in elixir_config:identifier_tokenizer()",
-            legLevel(elixir = "1.12.3"),
         )
 
     /** A call of an export the compiler adds, which has no clauses, declines naming it as `f/a`. */
@@ -6947,6 +6902,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:system-info-endian", "defmacro m, do: (_ = :erlang.system_info(:endian); :ok)"),
             macro("native:system-info-otp-release", "defmacro m, do: (_ = :erlang.system_info(:otp_release); :ok)"),
             macro("native:system-info-other", "defmacro m, do: :erlang.system_info(:wordsize)", pins = DECLINED),
+            macro("native:system-get-env-not-a-binary", "defmacro m, do: System.get_env(:x)"),
             // `re:import/1` arrives in OTP 28.1 (`erlang/otp@efd5ef0c6c`); before, it is `undef`.
             macro(
                 "native:re-import-unknown",
@@ -9176,6 +9132,31 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:sets-del-element-not-a-set", "defmacro m, do: :sets.del_element(1, :a)"),
             macro("native:sets-is-element-not-a-set", "defmacro m, do: :sets.is_element(1, :a)"),
             macro("native:sets-to-list-not-a-set", "defmacro m, do: :sets.to_list(:a)"),
+            // Any other options or set runs `sets`' clauses: a version 1 set, a tuple, on every leg.
+            macro("native:sets-new-version-1", "defmacro m, do: Macro.escape(:sets.new(version: 1))"),
+            macro(
+                "native:sets-version-1-size-and-to-list",
+                """
+                defmacro m do
+                  s = :sets.new(version: 1)
+                  [:sets.size(s), :sets.to_list(s)]
+                end
+                """,
+            ),
+            // From OTP 28 version 2 is the default; before, adding an element to a version 1 set hashes it with
+            // `erlang:phash/2`, which has no native.
+            macro("native:sets-new-default", "defmacro m, do: Macro.escape(:sets.new([]))"),
+            macro(
+                "native:sets-from-list-default",
+                "defmacro m, do: Macro.escape(:sets.from_list([:a], []))",
+                pins = { _, level -> OPAQUE.takeIf { level.otp!! < OTP_28 } },
+            ),
+            macro("native:sets-add-element-of-a-tuple", "defmacro m, do: :sets.add_element(1, {:set})"),
+            macro("native:sets-del-element-of-a-tuple", "defmacro m, do: :sets.del_element(1, {:set})"),
+            macro("native:sets-is-element-of-a-tuple", "defmacro m, do: :sets.is_element(1, {:set})"),
+            macro("native:sets-size-of-a-tuple", "defmacro m, do: :sets.size({:set})"),
+            macro("native:sets-to-list-of-a-tuple", "defmacro m, do: :sets.to_list({:set})"),
+            macro("native:sets-union-with-a-tuple", "defmacro m, do: :sets.union(%{}, {:set})"),
             macro("native:unzip", "defmacro m, do: Macro.escape([:lists.unzip([{1, :a}, {2, :b}]), :lists.unzip([])])"),
             macro("native:unzip-non-pair", "defmacro m, do: :lists.unzip([{1, :a}, {1, 2, 3}])"),
             // `unzip/3` stops at the first element that isn't a pair, never reading the binary past it.
@@ -9512,6 +9493,11 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 caught(":file.read_file(\"$FILES/text.txt\", [:raw | :binary])"),
                 legs = READ_FILE_TAKES_OPTIONS::isSufficient,
             ),
+            macro(
+                "native:file-read-file-2-before-options",
+                "defmacro m, do: :file.read_file(\"$FILES/text.txt\", [])",
+                legs = { !READ_FILE_TAKES_OPTIONS.isSufficient(it) },
+            ),
             // `filelib:wildcard/1,2` lists each directory a part of the pattern reaches, `Path.wildcard/2` through
             // `Path.Wildcard`, which leaves out a name starting with a dot, unless `match_dot: true`.
             macro(
@@ -9627,6 +9613,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 "defmacro m, do: [Enum.member?(1..1_000_000_000, 1), Enum.any?(1..1_000_000_000), Enum.all?(1..3)]",
             ),
             macro("pure:enum-map", "defmacro m, do: Enum.map(%{a: 1}, fn {k, _} -> k end)"),
+            macro("pure:enum-map-over-a-map-set", "defmacro m, do: Enum.map(MapSet.new([2, 1]), &(&1 * 2))"),
             macro(
                 "pure:function-clause-arity",
                 """
@@ -11915,6 +11902,11 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 end
                 """,
                 legs = { MODULE_GET_LAST_ATTRIBUTE.isSufficient(it) },
+            ),
+            macro(
+                "called:get-last-attribute-before-1-15",
+                "defmacro m, do: Module.get_last_attribute(__CALLER__.module, :x)",
+                legs = { !MODULE_GET_LAST_ATTRIBUTE.isSufficient(it) },
             ),
             // From 1.20 `overridable?/2` guards its module, before which one that isn't an atom raises from its tables.
             macro(
@@ -14530,8 +14522,8 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:to-string-no-code-point", "defmacro m, do: to_string([55296])", pins = DECLINED),
             macro("native:to-string-incomplete", "defmacro m, do: to_string([<<195>>])", pins = DECLINED),
             // Elixir's static options, which its boot sets.
-            macro("native:identifier_tokenizer", "defmacro m, do: :elixir_config.identifier_tokenizer()", legs = STATIC_OPTIONS_IN_PERSISTENT_TERM::isSufficient),
-            macro("native:is_bootstrap", "defmacro m, do: :elixir_config.is_bootstrap()", legs = STATIC_OPTIONS_IN_PERSISTENT_TERM::isSufficient),
+            macro("native:identifier_tokenizer", "defmacro m, do: :elixir_config.identifier_tokenizer()"),
+            macro("native:is_bootstrap", "defmacro m, do: :elixir_config.is_bootstrap()"),
             macro(
                 "native:elixir_config-get",
                 "defmacro m, do: [:elixir_config.get(:identifier_tokenizer, :x), :elixir_config.get(:bootstrap)]",

@@ -44,8 +44,8 @@ class ModuleCounterTest {
         assertEquals(OtpErlangLong(1), nextCounter(OtpErlangLong(1)))
     }
 
-    private fun nextCounter(module: OtpErlangObject): OtpErlangObject? =
-        evaluation.natives.call("elixir_module", "next_counter", listOf(module))
+    private fun nextCounter(module: OtpErlangObject): OtpErlangObject =
+        evaluation.natives.call("elixir_module", "next_counter", listOf(module)).answer
 
     private companion object {
         const val MODULE = "Elixir.Case"

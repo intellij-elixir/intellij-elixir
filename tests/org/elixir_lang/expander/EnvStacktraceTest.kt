@@ -133,7 +133,7 @@ class EnvStacktraceTest {
         os: OS? = OS.Linux,
         unfollowedCodeRan: Boolean = false,
         runFile: String = "$ROOT/lib/foo.ex",
-    ): OtpErlangObject? {
+    ): OtpErlangObject {
         val run = Run(
             level, ExpansionObserver.NONE, { ModuleExports.Absent }, { ModuleStruct.Absent }, NO_APP_ENV,
             file = { runFile }, directories = directories, os = os,
@@ -141,14 +141,14 @@ class EnvStacktraceTest {
         if (unfollowedCodeRan) run.unfollowedCodeRan()
         val evaluation = Evaluation(NODE, ExState.empty(level), Env.empty(level, KernelImports(emptyList(), emptyList())), run)
 
-        return evaluation.natives.call("Elixir.Macro.Env", "stacktrace", listOf(env))
+        return evaluation.natives.call("Elixir.Macro.Env", "stacktrace", listOf(env)).answer
     }
 
-    private fun type(test: String, term: OtpErlangObject): OtpErlangObject? {
+    private fun type(test: String, term: OtpErlangObject): OtpErlangObject {
         val run = Run(level, ExpansionObserver.NONE, { ModuleExports.Absent }, { ModuleStruct.Absent }, NO_APP_ENV, os = OS.Linux)
         val evaluation = Evaluation(NODE, ExState.empty(level), Env.empty(level, KernelImports(emptyList(), emptyList())), run)
 
-        return evaluation.natives.call("erlang", test, listOf(term))
+        return evaluation.natives.call("erlang", test, listOf(term)).answer
     }
 
     private fun env(

@@ -17,6 +17,8 @@ import org.elixir_lang.expander.blockExpressions
 import org.elixir_lang.expander.children
 import org.elixir_lang.expander.escaped
 import org.elixir_lang.expander.interpreter.Evaluation.EvalEnv
+import org.elixir_lang.expander.interpreter.RowResult.Answered
+import org.elixir_lang.expander.interpreter.RowResult.RunsClauses
 import org.elixir_lang.expander.isSignedNumber
 import org.elixir_lang.language_level.ElixirLanguageFeature.CODE_INDENTATION_STARTS_LATER_LINES
 import org.elixir_lang.language_level.ElixirLanguageFeature.COMPILER_PARSES_COLUMNS
@@ -35,7 +37,7 @@ internal val CODE_READS = setOf("string_to_quoted!", "get_compiler_option")
  * `Code.require_file/1,2`, `eval_file/1,2`, `compile_file/1,2`, `eval_string/1,2,3` and `eval_quoted/1,2,3`: the one
  * site that runs the code those forms run, and what `ensure_compiled/1,!` reach of it; `string_to_quoted!/1,2`, which
  * parses as `eval_string` does; and `get_compiler_option(:parser_options)`. A form that isn't one of those, or an
- * argument whose error Elixir's clauses give, returns `null`, so `Code`'s clauses run.
+ * argument whose error Elixir's clauses give, runs `Code`'s clauses.
  */
 internal class CodeFollow(private val evaluation: Evaluation) {
     private val run get() = evaluation.run
@@ -43,25 +45,32 @@ internal class CodeFollow(private val evaluation: Evaluation) {
     private val level get() = run.level
 
     /** [key]'s form of `Code` answered. Each that only reads, writing nothing later code reads, is in [CODE_READS]. */
-    fun call(key: String, args: List<OtpErlangObject>): OtpErlangObject? =
+    fun call(key: String, args: List<OtpErlangObject>): RowResult =
         when (key) {
-            "require_file/1", "require_file/2" -> path(args)?.let(::requireFile)
-            "compile_file/1", "compile_file/2" -> path(args)?.let(::compileFile)
-            "eval_file/1", "eval_file/2" -> path(args)?.let(::evalFile)
+            "require_file/1", "require_file/2" -> following(args, ::requireFile)
+            "compile_file/1", "compile_file/2" -> following(args, ::compileFile)
+            "eval_file/1", "eval_file/2" -> following(args, ::evalFile)
             "eval_string/1", "eval_string/2", "eval_string/3" -> evalString(args)
             "eval_quoted/1", "eval_quoted/2", "eval_quoted/3" -> evalQuoted(args)
             "string_to_quoted!/1", "string_to_quoted!/2" -> stringToQuoted(args)
             "get_compiler_option/1" -> compilerOption(args[0])
             "put_compiler_option/2", "compiler_options/1" -> {
                 run.shared.compilerOptionsWritten = true
-                null
+                RunsClauses
             }
             "ensure_compiled/1", "ensure_compiled!/1" -> {
                 reachFollowsOf(args[0])
-                null
+                RunsClauses
             }
-            else -> null
+            else -> RunsClauses
         }
+
+    /** [follow] of the file [args] name, which the clauses raise on where it isn't a binary ([path]). */
+    private fun following(args: List<OtpErlangObject>, follow: (String) -> OtpErlangObject): RowResult {
+        val path = path(args) ?: return RunsClauses
+
+        return Answered(follow(path))
+    }
 
     /**
      * What [module]'s file's own follows loaded comes with it
@@ -146,24 +155,24 @@ internal class CodeFollow(private val evaluation: Evaluation) {
     }
 
     /** `eval_string/3`: the string parsed at the env's line, then evaluated as [evaluate] does. A string that doesn't parse raises. */
-    private fun evalString(args: List<OtpErlangObject>): OtpErlangObject? {
-        val text = textOf(args[0]) ?: return null
-        val binding = EvalBinding.of(args.getOrNull(1)) ?: return null
-        val env = evalEnv(args.getOrNull(2)) ?: return null
+    private fun evalString(args: List<OtpErlangObject>): RowResult {
+        val text = textOf(args[0]) ?: return RunsClauses
+        val binding = EvalBinding.of(args.getOrNull(1)) ?: return RunsClauses
+        val env = evalEnv(args.getOrNull(2)) ?: return RunsClauses
 
-        return evaluate(parsed(text, env.line ?: 1, 1, 0, "eval_string/3"), binding, env)
+        return Answered(evaluate(parsed(text, env.line ?: 1, 1, 0, "eval_string/3"), binding, env))
     }
 
     /**
      * `string_to_quoted!/1,2`: the string parsed as [evalString] parses it, from the options' `line:`, `column:` and
      * `indentation:`, and quoted with columns where `columns: true`. `file:`, `emit_warnings:`, `warnings:` and
      * `token_metadata: false` change nothing it gives; any other option declines, as does text holding a shape the
-     * lowering doesn't lower, whose AST isn't known. `null`, so `Code`'s clauses run, where the string isn't a binary or
-     * a list of code points, or the options aren't a list.
+     * lowering doesn't lower, whose AST isn't known. `Code`'s clauses run where the string isn't a binary or a list of
+     * code points, or the options aren't a list.
      */
-    private fun stringToQuoted(args: List<OtpErlangObject>): OtpErlangObject? {
-        val text = textOf(args[0]) ?: return null
-        val options = properElements(seen(args.getOrElse(1) { EMPTY })) ?: return null
+    private fun stringToQuoted(args: List<OtpErlangObject>): RowResult {
+        val text = textOf(args[0]) ?: return RunsClauses
+        val options = properElements(seen(args.getOrElse(1) { EMPTY })) ?: return RunsClauses
         // As `Keyword.get/3` and `lists:keyfind/3` read them, the first of a key; the tokenizer folds every `indentation:`.
         val read = LinkedHashMap<String, OtpErlangObject>()
         val indentations = mutableListOf<OtpErlangObject>()
@@ -201,9 +210,11 @@ internal class CodeFollow(private val evaluation: Evaluation) {
 
         val parserOptions = ParserOptions(columns = read["columns"]?.let(::seen) == TRUE)
 
-        return parsed(text, line, column, indentation, "string_to_quoted!").toOtp(parserOptions) { node, _ ->
-            if (node is ElixirAst.Placeholder && node.stopsExpansion) decline("string_to_quoted! of a shape with no lowering")
-        }
+        return Answered(
+            parsed(text, line, column, indentation, "string_to_quoted!").toOtp(parserOptions) { node, _ ->
+                if (node is ElixirAst.Placeholder && node.stopsExpansion) decline("string_to_quoted! of a shape with no lowering")
+            },
+        )
     }
 
     /** The text of [term], a UTF-8 binary or a proper list of code points; `null` where it is neither. */
@@ -239,27 +250,29 @@ internal class CodeFollow(private val evaluation: Evaluation) {
      * ([parserOptions][org.elixir_lang.expander.RunFiles.parserOptions]), where they give none from
      * [COMPILER_PARSES_COLUMNS] `[columns: true]`, before `[]`, and not known once a write of the options was reached or
      * code the expander doesn't follow may have run, which may have written them
-     * ([mayHaveRunUnfollowed][org.elixir_lang.expander.Run.mayHaveRunUnfollowed]). `null` for any other option, which
-     * varies with how Elixir runs.
+     * ([mayHaveRunUnfollowed][org.elixir_lang.expander.Run.mayHaveRunUnfollowed]). The clauses answer any other option,
+     * which varies with how Elixir runs.
      */
-    private fun compilerOption(key: OtpErlangObject): OtpErlangObject? {
-        if (seen(key) != atom("parser_options")) return null
-        if (run.shared.compilerOptionsWritten || run.mayHaveRunUnfollowed) return Unknown
+    private fun compilerOption(key: OtpErlangObject): RowResult {
+        if (seen(key) != atom("parser_options")) return RunsClauses
+        if (run.shared.compilerOptionsWritten || run.mayHaveRunUnfollowed) return Answered(Unknown)
 
-        return when (val project = run.files.parserOptions()) {
-            is Reading.Written -> project.value
-            Reading.Unknown, is Reading.Ambiguous -> Unknown
-            Reading.Absent -> if (COMPILER_PARSES_COLUMNS.isSufficient(level)) list(listOf(tuple(atom("columns"), TRUE))) else EMPTY
-        }
+        return Answered(
+            when (val project = run.files.parserOptions()) {
+                is Reading.Written -> project.value
+                Reading.Unknown, is Reading.Ambiguous -> Unknown
+                Reading.Absent -> if (COMPILER_PARSES_COLUMNS.isSufficient(level)) list(listOf(tuple(atom("columns"), TRUE))) else EMPTY
+            },
+        )
     }
 
     /** `eval_quoted/3`: the quoted code, evaluated as [evaluate] does. */
-    private fun evalQuoted(args: List<OtpErlangObject>): OtpErlangObject? {
-        val binding = EvalBinding.of(args.getOrNull(1)) ?: return null
-        val env = evalEnv(args.getOrNull(2)) ?: return null
+    private fun evalQuoted(args: List<OtpErlangObject>): RowResult {
+        val binding = EvalBinding.of(args.getOrNull(1)) ?: return RunsClauses
+        val env = evalEnv(args.getOrNull(2)) ?: return RunsClauses
         val forms = evaluation.code(args[0]) ?: decline("eval_quoted/3 of what isn't quoted, or is too large to copy")
 
-        return evaluate(forms, binding, env)
+        return Answered(evaluate(forms, binding, env))
     }
 
     /**

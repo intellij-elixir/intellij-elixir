@@ -47,6 +47,8 @@ import org.elixir_lang.expander.createdModule
 import org.elixir_lang.expander.forOptions
 import org.elixir_lang.expander.inheriting
 import org.elixir_lang.expander.givenAt
+import org.elixir_lang.expander.interpreter.RowResult.Answered
+import org.elixir_lang.expander.interpreter.RowResult.RunsClauses
 import org.elixir_lang.expander.isBitstringGenerator
 import org.elixir_lang.expander.isEmptyBlock
 import org.elixir_lang.expander.isCall
@@ -663,10 +665,10 @@ internal class Evaluation(
     }
 
     private fun keyfind(key: String, meta: OtpErlangObject) =
-        natives.call("lists", "keyfind", listOf(atom(key), ONE, meta))
+        natives.call("lists", "keyfind", listOf(atom(key), ONE, meta)).answer
 
     private fun keymember(key: String, meta: OtpErlangObject) {
-        natives.call("lists", "keymember", listOf(atom(key), ONE, meta))
+        natives.call("lists", "keymember", listOf(atom(key), ONE, meta)).answer
     }
 
     /** The module of the exception Elixir raises for [thrown], an `error`. */
@@ -1323,18 +1325,18 @@ internal class Evaluation(
 
     /**
      * `Module.create/3`: [args]' module compiled here, through the compile `defmodule` reaches, from the env its third
-     * argument gives and no variables, once its quoted body is code. `null`, for its clauses to raise, where Elixir's
-     * guards refuse the arguments or `:file` is missing. Its `binary` and the value of its last expression aren't known,
+     * argument gives and no variables, once its quoted body is code. Its clauses run, and raise, where Elixir's guards
+     * refuse the arguments or `:file` is missing. Its `binary` and the value of its last expression aren't known,
      * and the value may be or hold a module being compiled ([ModuleUnknown]).
      * A body, a name or an env that isn't known declines, and so does a module that stops; one that raises raises its
      * exception, whose fields aren't known. One that compiled where it may have raised isn't taken to have raised
      * ([assume]), and neither is the code the evaluator went on past to reach the call ([reachingAnEffect]).
      */
-    fun createModule(args: List<OtpErlangObject>): OtpErlangObject? {
-        val name = (seen(args[0]) as? OtpErlangAtom)?.atomValue() ?: return null
+    fun createModule(args: List<OtpErlangObject>): RowResult {
+        val name = (seen(args[0]) as? OtpErlangAtom)?.atomValue() ?: return RunsClauses
         val created = macroEnvOf(args[2])?.let { CreateEnv(evalEnv(it), generated = false) }
-            ?: createEnv(properElements(seen(args[2]))?.map(::seen) ?: return null)
-            ?: return null
+            ?: createEnv(properElements(seen(args[2]))?.map(::seen) ?: return RunsClauses)
+            ?: return RunsClauses
         val at = call as? ElixirAst.Call ?: decline("Module.create/3 outside a call")
         // The body is placed at the call that made the module, but for code a macro was given, which keeps its own.
         val body = code(args[1], callers = true) ?: decline("Module.create/3 of a body that isn't code")
@@ -1357,7 +1359,7 @@ internal class Evaluation(
             null -> {
                 if (!result.certain) assume()
 
-                tuple(atom("module"), atom(name), Unknown, ModuleUnknown)
+                Answered(tuple(atom("module"), atom(name), Unknown, ModuleUnknown))
             }
             is Expansion.Error -> raiseFieldsUnknown(
                 Expansion.Error.exception(outcome.kind, run.level) ?: decline("Module.create/3 of a body whose raise isn't known"),
@@ -1555,7 +1557,10 @@ internal class Evaluation(
 
         for (combination in combinations) {
             try {
-                values += natives.call(module, function, combination) ?: return null
+                values += when (val result = natives.call(module, function, combination)) {
+                    is Answered -> result.value
+                    RunsClauses -> return null
+                }
             } catch (thrown: Thrown) {
                 raised += thrown
             } catch (_: Declined) {
@@ -1789,10 +1794,13 @@ internal class Evaluation(
 
         val values = operands(args, frame)
 
-        return nativeResult(frame.module.module, name, values, marks = true, tail)
-            ?: calling(values, { Origin.Call(atom(frame.module.module), name, values) }) {
-                invoke(frame.module, definition, name, values, tail = tail)
-            }
+        return when (val result = nativeResult(frame.module.module, name, values, marks = true, tail)) {
+            is Answered -> result.value
+            RunsClauses ->
+                calling(values, { Origin.Call(atom(frame.module.module), name, values) }) {
+                    invoke(frame.module, definition, name, values, tail = tail)
+                }
+        }
     }
 
     private fun map(node: ElixirAst.Call, frame: Frame): OtpErlangObject {
@@ -2467,18 +2475,20 @@ internal class Evaluation(
         val module = (receiver as? OtpErlangAtom)?.atomValue()
             ?: badargOf("erlang", "apply", listOf(receiver, atom(function), list(args)))
 
-        nativeResult(module, function, args, marks, tail, guard)?.let { return it }
-
-        return if (marks) {
-            callingDefined(module, function, args, tail, guard)
-        } else {
-            defined(module, function, args, tail, guard)
+        return when (val result = nativeResult(module, function, args, marks, tail, guard)) {
+            is Answered -> result.value
+            RunsClauses ->
+                if (marks) {
+                    callingDefined(module, function, args, tail, guard)
+                } else {
+                    defined(module, function, args, tail, guard)
+                }
         }
     }
 
     /**
-     * [module]`.`[function]`(`[args]`)` where it is a native, else `null`, called by its module or from outside it
-     * alike. Its unknown result is a boolean not known where the call returns a boolean (Elixir's `returns_boolean`,
+     * [module]`.`[function]`(`[args]`)` where it is a native, else [RunsClauses], called by its module or from outside
+     * it alike. Its unknown result is a boolean not known where the call returns a boolean (Elixir's `returns_boolean`,
      * [returnsBooleanCall]), an integer not known where it returns only integers ([Natives.returnsInteger]), and else
      * came from a module being compiled where an argument it may return ([Natives.returnable]) gives one. In a [guard],
      * given a value a guard's call that may have raised gave ([GuardUnknown]), at any depth, it may fail as that one
@@ -2491,16 +2501,23 @@ internal class Evaluation(
         marks: Boolean,
         tail: Boolean,
         guard: Boolean = false,
-    ): OtpErlangObject? {
-        if (guard && anyHeld(args) { it === GuardUnknown }) return GuardUnknown
+    ): RowResult {
+        if (guard && anyHeld(args) { it === GuardUnknown }) return Answered(GuardUnknown)
 
-        return native(module, function, args, marks, tail, guard)?.let { result ->
-            when {
-                result !== Unknown -> result
-                natives.returnsInteger(module, function, args.size) -> UnknownInteger
-                returnsBooleanCall(module, function, args.size, run.level) -> UnknownBoolean
-                else -> unknownOf(natives.returnable(module, function, args))
-            }
+        return when (val result = native(module, function, args, marks, tail, guard)) {
+            is Answered ->
+                if (result.value !== Unknown) {
+                    result
+                } else {
+                    Answered(
+                        when {
+                            natives.returnsInteger(module, function, args.size) -> UnknownInteger
+                            returnsBooleanCall(module, function, args.size, run.level) -> UnknownBoolean
+                            else -> unknownOf(natives.returnable(module, function, args))
+                        },
+                    )
+                }
+            RunsClauses -> result
         }
     }
 
@@ -2521,12 +2538,12 @@ internal class Evaluation(
     }
 
     /**
-     * [module]`.`[function]`(`[args]`)` where it is a native, else `null`. Given a struct whose implementation it may
-     * call ([givenAStruct]), it may call code. Where it declines on a value not known, having called no code ([entered])
-     * and been given no struct, it may give what [givenUnknown] says. Where it declines, what it didn't return may hold
-     * the arguments it can return ([Natives.returnable]), and where it [marks] what it is given, it may have written
-     * what those it runs give it ([Natives.runs]) and the module it writes ([Natives.writes]). A write whose effect the
-     * walk applies declines, as its row applies it.
+     * [module]`.`[function]`(`[args]`)` where it is a native, else [RunsClauses]. Given a struct whose implementation
+     * it may call ([givenAStruct]), it may call code. Where it declines on a value not known, having called no code
+     * ([entered]) and been given no struct, it may give what [givenUnknown] says. Where it declines, what it didn't
+     * return may hold the arguments it can return ([Natives.returnable]), and where it [marks] what it is given, it may
+     * have written what those it runs give it ([Natives.runs]) and the module it writes ([Natives.writes]). A write whose
+     * effect the walk applies declines, as its row applies it.
      */
     private fun native(
         module: String,
@@ -2535,7 +2552,7 @@ internal class Evaluation(
         marks: Boolean,
         tail: Boolean,
         guard: Boolean,
-    ): OtpErlangObject? =
+    ): RowResult =
         marking(
             { Origin.Call(atom(module), function, args) },
             { declined -> nativeGave(declined, module, function, args, marks) },
@@ -2549,7 +2566,7 @@ internal class Evaluation(
             val struct = natives.dispatches(module, function, args.size)?.let { givenAStruct(it, args, marks) { null } } == true
             val before = entered
 
-            if (!struct) overPossible(module, function, args, guard)?.let { return@marking it }
+            if (!struct) overPossible(module, function, args, guard)?.let { return@marking Answered(it) }
 
             try {
                 natives.call(module, function, args, tail)
@@ -2557,7 +2574,7 @@ internal class Evaluation(
                 // Past a struct, it may have declined on the implementation it calls.
                 if (entered != before || struct) throw declined
 
-                givenUnknown(module, function, args, guard) ?: throw declined
+                Answered(givenUnknown(module, function, args, guard) ?: throw declined)
             }
         }
 
@@ -2732,7 +2749,8 @@ internal class Evaluation(
 
     /**
      * [call]'s value, where a decline in it escaped [callee] ([Declined.from]) and makes the marks [gives] makes: where
-     * its value is a tail call ([TailCall]), a decline in that call does both too, after its own.
+     * its value is a tail call ([TailCall]), or a row's answer that is one, a decline in that call does both too, after
+     * its own.
      */
     private inline fun <T> marking(
         crossinline callee: () -> Origin?,
@@ -2746,8 +2764,16 @@ internal class Evaluation(
         }
 
         @Suppress("UNCHECKED_CAST")
-        return if (value is TailCall) TailCall(value.evaluate) { gives(value.gives(it).from(callee)) } as T else value
+        return when (value) {
+            is TailCall -> value.marked { gives(it.from(callee)) } as T
+            is Answered -> if (value.value is TailCall) Answered(value.value.marked { gives(it.from(callee)) }) as T else value
+            else -> value
+        }
     }
+
+    /** This call, where a decline in it makes the marks [outer] makes, after its own. */
+    private inline fun TailCall.marked(crossinline outer: (Declined) -> Declined): TailCall =
+        TailCall(evaluate) { outer(gives(it)) }
 
     /**
      * [declined], escaping a call given [args], which may have written each module being compiled that [args] give it,
@@ -3229,7 +3255,7 @@ internal class Evaluation(
      * the end, and [IntoForm.COLLECTABLE] through `Collectable.into/1`, which takes each result as it comes.
      */
     private fun collection(intoForm: IntoForm, into: OtpErlangObject?): Collection {
-        val fromList = { results: List<OtpErlangObject> -> natives.call("maps", "from_list", listOf(list(results)))!! }
+        val fromList = { results: List<OtpErlangObject> -> natives.call("maps", "from_list", listOf(list(results))).answer }
 
         return when (intoForm) {
             IntoForm.LIST -> Collection({}, ::list)
