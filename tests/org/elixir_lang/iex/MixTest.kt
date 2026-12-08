@@ -124,7 +124,6 @@ class MixTest : PlatformTestCase() {
         ): ErlangSdkResult {
             val erlangSdk = erlangSdkByElixirSdk[elixirSdk]
                 ?: return ErlangSdkResult.Missing(
-                    elixirSdk,
                     MissingErlangSdkReason.NOT_FOUND,
                 )
             return ErlangSdkResult.Success(erlangSdk)

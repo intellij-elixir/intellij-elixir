@@ -2,6 +2,7 @@ package org.elixir_lang.dialyzer.service
 
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 
 interface DialyzerService : PersistentStateComponent<State> {
@@ -9,9 +10,9 @@ interface DialyzerService : PersistentStateComponent<State> {
     var elixirArguments: String
     var erlArguments: String
 
-    /** Whether [dialyzerWarnings] runs `mix dialyzer` for [module], given an SDK. */
     @RequiresReadLock
     fun runsDialyzer(module: Module): Boolean
 
-    fun dialyzerWarnings(module: Module) : List<DialyzerWarn>
+    /** Runs `mix dialyzer` for [module] with [elixirSdk], an SDK that runs. */
+    fun dialyzerWarnings(module: Module, elixirSdk: Sdk): List<DialyzerWarn>
 }

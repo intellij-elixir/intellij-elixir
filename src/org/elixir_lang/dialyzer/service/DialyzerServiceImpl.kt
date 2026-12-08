@@ -16,9 +16,8 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.Key
 import org.elixir_lang.Mix
 import org.elixir_lang.isElixirMixModule
-import org.elixir_lang.notification.setup_sdk.sdkOrNotify
 import org.elixir_lang.run.ensureWorkingDirectory
-import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.sdk.condition.SdkRefused
 import java.util.concurrent.Callable
 
 data class DialyzerWarn(
@@ -42,18 +41,17 @@ internal class DialyzerServiceImpl : DialyzerService {
     /** Only a Mix module runs `mix dialyzer`. */
     override fun runsDialyzer(module: Module): Boolean = module.isElixirMixModule()
 
-    override fun dialyzerWarnings(module: Module): List<DialyzerWarn> {
-        val (workingDirectory, sdk, project) = ReadAction.nonBlocking(Callable {
-            if (!runsDialyzer(module)) return@Callable null
-            val sdk = ElixirSdkLookup.resolveWithErlang(module).sdkOrNotify(module) ?: return@Callable null
-            Triple(ensureWorkingDirectory(module), sdk, module.project)
-        }).executeSynchronously() ?: return emptyList()
+    override fun dialyzerWarnings(module: Module, elixirSdk: Sdk): List<DialyzerWarn> {
+        val workingDirectory = ReadAction.nonBlocking(Callable { ensureWorkingDirectory(module) }).executeSynchronously()
 
-        return dialyzerWarnings(workingDirectory, sdk, project)
+        return dialyzerWarnings(workingDirectory, elixirSdk, module.project)
     }
 
     private fun dialyzerWarnings(workingDirectory: String, elixirSdk: Sdk, project: Project): List<DialyzerWarn> = try {
         parseDialyzerOutput(run(workingDirectory, elixirSdk, project))
+    } catch (_: SdkRefused) {
+        // Its Elixir SDK stopped running since it was read.
+        emptyList()
     } catch (ex: Exception) {
         throw DialyzerException("Error while running Dialyzer: ${ex.message}", ex)
     }
