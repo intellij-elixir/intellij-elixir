@@ -60,8 +60,12 @@ internal fun Notification.addLinks(links: List<SdkLink>): Notification = apply {
 internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManagerVersions>): List<Notice> {
     val refusals = answer.modules.values.filterIsInstance<Refused>().map(Refused::refusal)
 
-    return listOfNotNull(elixirSdkNotValid(refusals, offers), erlangSdkMissing(refusals)) + otpVersionMismatches(answer)
+    return noticesOf(refusals, offers) + otpVersionMismatches(answer)
 }
+
+/** The notices [refusals] give, one per cause; none for an Elixir SDK's home read through the SDK alone. */
+internal fun noticesOf(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>): List<Notice> =
+    listOfNotNull(elixirSdkNotValid(refusals, offers), erlangSdkMissing(refusals))
 
 private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>): Notice? {
     val members = refusals
@@ -183,20 +187,19 @@ internal fun toolManagerOffers(project: Project): Map<String, ToolManagerVersion
     ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult?.tmAssignments.orEmpty()
 
 /**
- * [notice]'s links, in the order shown, with [ask] asking the chooser for the modules found by name. A tool manager's
- * offer, which can come later, leads, so it never moves the others in a banner.
+ * [notice]'s links, in the order shown, with [ask] asking the chooser for the modules found by name; those that need a
+ * project are left out with no [project]. A tool manager's offer, which can come later, leads, so it never moves the
+ * others in a banner.
  */
-internal fun linksOf(
-    project: Project,
-    notice: Notice,
-    ask: (List<Module>) -> Unit = { modules -> SdkChoice.getInstance().ask(project, modules) },
-): List<SdkLink> =
-    when (val cause = notice.cause) {
-        NoticeCause.ElixirSdkNotValid -> listOfNotNull(configureFrom(project, notice.offer), choose(project, notice.modules, ask))
+internal fun linksOf(project: Project?, notice: Notice, ask: ((List<Module>) -> Unit)? = null): List<SdkLink> {
+    val choose = project?.let { choose(it, notice.modules, ask ?: { modules -> SdkChoice.getInstance().ask(it, modules) }) }
+
+    return when (val cause = notice.cause) {
+        NoticeCause.ElixirSdkNotValid -> listOfNotNull(project?.let { configureFrom(it, notice.offer) }, choose)
         NoticeCause.ErlangSdkMissing -> listOf(configureSdks())
-        is NoticeCause.OtpVersionMismatch ->
-            listOf(choose(project, notice.modules, ask), configureSdks(), dontWarn(cause.elixirSdk))
+        is NoticeCause.OtpVersionMismatch -> listOfNotNull(choose, configureSdks(), dontWarn(cause.elixirSdk))
     }
+}
 
 private fun configureFrom(project: Project, offer: Map<String, ToolManagerVersions>): SdkLink? {
     val toolManager = offer.values.firstOrNull()?.toolManagerName ?: return null

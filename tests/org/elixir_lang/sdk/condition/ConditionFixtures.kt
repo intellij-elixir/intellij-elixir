@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.condition
 
 import com.intellij.notification.Notification
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
@@ -12,15 +13,18 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.testFramework.runInEdtAndWait
+import com.intellij.util.messages.MessageBus
 import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -39,6 +43,18 @@ internal const val WSL_ERLANG_HOME = "//wsl.localhost/$DISTRIBUTION/usr/lib/erla
 /** Scans [project] again, and returns once its answer is held, its notices posted and its banners updated. */
 internal fun HeavyTestCase.rescan(project: Project = this.project) =
     MixSyncTestHelpers.runSuspendOnPooledThread { project.service<ProjectSdkConditions>().rescan() }
+
+/**
+ * The "Can't run" notices [bus] posts until [disposable] goes, each as its text and its links' labels, as they stand
+ * when called.
+ */
+internal fun cantRunNotices(bus: MessageBus, disposable: Disposable): () -> List<Pair<String, List<String>>> {
+    val notices = notifiedOn(bus, disposable) { notification ->
+        StringUtil.unescapeXmlEntities(notification.content) to notification.actions.map { it.templateText.orEmpty() }
+    }
+
+    return { synchronized(notices) { notices.filter { (text, _) -> text.startsWith("Can't run") } } }
+}
 
 /** Clicks [notification]'s link [link] in this test's project. */
 internal fun HeavyTestCase.click(notification: Notification, link: String) = runInEdtAndWait {
