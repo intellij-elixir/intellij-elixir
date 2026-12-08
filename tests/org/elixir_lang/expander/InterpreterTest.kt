@@ -6947,6 +6947,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:system-info-endian", "defmacro m, do: (_ = :erlang.system_info(:endian); :ok)"),
             macro("native:system-info-otp-release", "defmacro m, do: (_ = :erlang.system_info(:otp_release); :ok)"),
             macro("native:system-info-other", "defmacro m, do: :erlang.system_info(:wordsize)", pins = DECLINED),
+            macro("native:system-get-env-not-a-binary", "defmacro m, do: System.get_env(:x)"),
             // `re:import/1` arrives in OTP 28.1 (`erlang/otp@efd5ef0c6c`); before, it is `undef`.
             macro(
                 "native:re-import-unknown",
@@ -9627,6 +9628,7 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 "defmacro m, do: [Enum.member?(1..1_000_000_000, 1), Enum.any?(1..1_000_000_000), Enum.all?(1..3)]",
             ),
             macro("pure:enum-map", "defmacro m, do: Enum.map(%{a: 1}, fn {k, _} -> k end)"),
+            macro("pure:enum-map-over-a-map-set", "defmacro m, do: Enum.map(MapSet.new([2, 1]), &(&1 * 2))"),
             macro(
                 "pure:function-clause-arity",
                 """
@@ -11915,6 +11917,11 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 end
                 """,
                 legs = { MODULE_GET_LAST_ATTRIBUTE.isSufficient(it) },
+            ),
+            macro(
+                "called:get-last-attribute-before-1-15",
+                "defmacro m, do: Module.get_last_attribute(__CALLER__.module, :x)",
+                legs = { !MODULE_GET_LAST_ATTRIBUTE.isSufficient(it) },
             ),
             // From 1.20 `overridable?/2` guards its module, before which one that isn't an atom raises from its tables.
             macro(

@@ -567,6 +567,31 @@ class AttributeExpanderTest : ExpanderTestCase() {
             """.trimIndent(),
         )
 
+    /** As a last call, `:erlang.apply/2` of an `fn` that names the module, which writes an attribute and then declines. */
+    fun testALastApplyOfAnFnNamingTheModuleThatDeclinesLeavesALaterReadUnknown() =
+        assertALastCallThatDeclinesLeavesALaterReadUnknown(
+            """
+            defmodule H do
+              def a, do: :erlang.apply(fn -> Module.put_attribute(:"Elixir.C", :x, 1); Process.get(:k, 2) end, [])
+            end
+            """.trimIndent(),
+        )
+
+    /** As a last call, `:erlang.apply/3` given the module, whose function writes an attribute and then declines. */
+    fun testALastApply3GivenTheModuleThatDeclinesLeavesALaterReadUnknown() =
+        assertALastCallThatDeclinesLeavesALaterReadUnknown(
+            """
+            defmodule H do
+              def a, do: :erlang.apply(:"Elixir.H", :b, [:"Elixir.C"])
+
+              def b(mod) do
+                Module.put_attribute(mod, :x, 1)
+                Process.get(:k, 2)
+              end
+            end
+            """.trimIndent(),
+        )
+
     /** A `@deprecated` that isn't a binary raises at its write, so the walk stops there, a value a term can't hold too. */
     fun testADeprecatedThatIsntABinaryStopsAtItsWrite() =
         assertEvery(
@@ -2059,6 +2084,32 @@ class AttributeExpanderTest : ExpanderTestCase() {
             "@k",
             "k",
             "def f/0",
+        )
+
+    /** [h], an `H` whose `a/0` writes `@x` of `C` and then declines, leaves `C`'s later read of `@x` unknown. */
+    private fun assertALastCallThatDeclinesLeavesALaterReadUnknown(h: String) =
+        assertEvery(
+            "$h\n\n" + """
+            defmodule C do
+              @x 0
+              H.a()
+              def f, do: @x
+            end
+            """.trimIndent(),
+            """
+            top expanded {} next 0
+            module Elixir.H compiled
+            module Elixir.C stopped `defmodule C do
+              @x 0
+              H.a()
+              def f, do: @x
+            end`
+              write x 0 `@x 0`
+              write x 1 `H.a()`
+              read x in def f/0: unexpanded
+              final x: unknown
+              attributes f/0: impls [unknown]; doc unknown; deprecated unknown
+            """.trimIndent(),
         )
 
     /**
