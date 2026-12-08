@@ -3,6 +3,7 @@ package org.elixir_lang.code_insight
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.codeInspection.LocalInspectionEP
 import org.elixir_lang.declaration.expanderSwitchOn
 import org.elixir_lang.expander.LegSdk
 import com.intellij.lang.annotation.HighlightSeverity
@@ -312,6 +313,13 @@ private class Group(val scenario: Scenario) {
         // default. Both are enabled for every group rather than only the diagnostic cells, so that a complaint one
         // of them makes about a place the other is being asked about is visible instead of suppressed.
         myFixture.enableInspections(References(), UnresolvableModuleQualifier())
+        // `InvalidImport` is found by its short name so the matrix still compiles where the plugin has no such inspection.
+        myFixture.enableInspections(
+            *LocalInspectionEP.LOCAL_INSPECTION.extensionList
+                .filter { it.shortName == "InvalidImport" }
+                .map { it.instantiateTool() }
+                .toTypedArray(),
+        )
 
         scenario.callers.forEach { callerFiles[it] = myFixture.copyFileToProject(it) }
         scenario.modules.filterNot { it.compiled || it.source in callerFiles }.forEach { sourceFiles[it] = myFixture.copyFileToProject(it.source) }
@@ -572,7 +580,7 @@ private class Group(val scenario: Scenario) {
                 suggested,
                 said.flatMap(::namedArities).distinct().sorted()
             )
-        } else if (expected == listOf(Complaint.UNRESOLVED.name)) {
+        } else if (expected == listOf(Complaint.UNRESOLVED.name) && said.none { it.startsWith("cannot import ") }) {
             // The compiler names nothing - "undefined or private" of a private function says no more - so naming an arity
             // tells the developer of a function they cannot call.
             assertEquals(
