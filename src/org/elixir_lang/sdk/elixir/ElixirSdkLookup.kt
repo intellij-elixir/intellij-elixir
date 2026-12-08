@@ -29,7 +29,7 @@ import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResult
  * The result of resolving an Elixir SDK for a module, project, or PSI element.
  *
  * [Ready] carries the Elixir [Sdk] (and, when resolved via [ElixirSdkLookup.resolveWithErlang],
- * a verified Erlang dependency). [MissingElixirSdk] means no Elixir SDK is configured at all.
+ * a verified Erlang dependency). [MissingElixirSdk] means none is set, or the one named isn't in the table.
  * [MissingErlangSdk] means an Elixir SDK was found but its Erlang dependency is absent or broken;
  * the `detail` property carries the typed reason for rich user-facing messages.
  *
@@ -39,7 +39,8 @@ import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResult
  */
 sealed class ElixirSdkResolution {
     data class Ready(val sdk: Sdk) : ElixirSdkResolution()
-    data object MissingElixirSdk : ElixirSdkResolution()
+    /** [name] is the name the module or project stores, or empty when it stores none. */
+    data class MissingElixirSdk(val name: String) : ElixirSdkResolution()
     data class MissingErlangSdk(val detail: ErlangSdkResult.Missing) : ElixirSdkResolution()
 }
 
@@ -68,9 +69,9 @@ object ElixirSdkLookup {
     fun resolve(module: Module): ElixirSdkResolution {
         ownSdk(module)?.let { own ->
             LOG.trace { "ElixirSdkLookup.resolve(module='${module.name}'): own SDK '${own.name}' -> '${own.sdk?.name}'" }
-            return own.sdk?.let(ElixirSdkResolution::Ready) ?: ElixirSdkResolution.MissingElixirSdk
+            return own.sdk?.let(ElixirSdkResolution::Ready) ?: ElixirSdkResolution.MissingElixirSdk(own.name)
         }
-        if (isSmallIde) return ElixirSdkResolution.MissingElixirSdk
+        if (isSmallIde) return ElixirSdkResolution.MissingElixirSdk("")
 
         val projResolution = resolve(module.project)
         LOG.trace {
@@ -113,13 +114,17 @@ object ElixirSdkLookup {
 
     /** Resolves to [ElixirSdkResolution.Ready] or [ElixirSdkResolution.MissingElixirSdk]. */
     @RequiresReadLock
-    fun resolve(psiElement: PsiElement): ElixirSdkResolution {
+    fun resolve(psiElement: PsiElement): ElixirSdkResolution = resolveWithModule(psiElement).second
+
+    /** As [resolve], with the module [psiElement] is in, null when it is resolved from its project. */
+    @RequiresReadLock
+    fun resolveWithModule(psiElement: PsiElement): Pair<Module?, ElixirSdkResolution> {
         ThreadingAssertions.assertReadAccess()
         val project = psiElement.project
-        if (project.isDisposed) return ElixirSdkResolution.MissingElixirSdk
+        if (project.isDisposed) return null to ElixirSdkResolution.MissingElixirSdk("")
 
         val module = moduleFor(psiElement)
-        return if (module != null) resolve(module) else resolve(project)
+        return module to if (module != null) resolve(module) else resolve(project)
     }
 
     /**
@@ -145,8 +150,15 @@ object ElixirSdkLookup {
     /** Resolves to [ElixirSdkResolution.Ready] or [ElixirSdkResolution.MissingElixirSdk]. */
     @RequiresReadLock
     fun resolve(project: Project): ElixirSdkResolution {
-        val sdk = projectSdk(project)
-        return if (sdk != null) ElixirSdkResolution.Ready(sdk) else ElixirSdkResolution.MissingElixirSdk
+        val rootManager = ProjectRootManager.getInstance(project)
+        val sdk = rootManager.projectSdk
+        return when {
+            sdk?.sdkType === Type.instance -> ElixirSdkResolution.Ready(sdk)
+            // An Elixir project SDK the table doesn't hold.
+            sdk == null && rootManager.projectSdkTypeName == Type.instance.name ->
+                ElixirSdkResolution.MissingElixirSdk(rootManager.projectSdkName.orEmpty())
+            else -> ElixirSdkResolution.MissingElixirSdk("")
+        }
     }
 
     /**
@@ -159,7 +171,8 @@ object ElixirSdkLookup {
     @RequiresReadLock
     fun resolveWithErlang(module: Module): ElixirSdkResolution {
         ThreadingAssertions.assertReadAccess()
-        val elixirSdk = resolve(module).sdk ?: return ElixirSdkResolution.MissingElixirSdk
+        val resolution = resolve(module)
+        val elixirSdk = resolution.sdk ?: return resolution
         return when (val result = ErlangSdkResolver.getInstance().resolveErlangSdkResult(elixirSdk)) {
             is ErlangSdkResult.Success -> ElixirSdkResolution.Ready(elixirSdk)
             is ErlangSdkResult.Missing -> ElixirSdkResolution.MissingErlangSdk(result)
@@ -172,7 +185,8 @@ object ElixirSdkLookup {
     @RequiresReadLock
     fun resolveWithErlang(psiElement: PsiElement): ElixirSdkResolution {
         ThreadingAssertions.assertReadAccess()
-        val elixirSdk = resolve(psiElement).sdk ?: return ElixirSdkResolution.MissingElixirSdk
+        val resolution = resolve(psiElement)
+        val elixirSdk = resolution.sdk ?: return resolution
         return when (val result = ErlangSdkResolver.getInstance().resolveErlangSdkResult(elixirSdk)) {
             is ErlangSdkResult.Success -> ElixirSdkResolution.Ready(elixirSdk)
             is ErlangSdkResult.Missing -> ElixirSdkResolution.MissingErlangSdk(result)
@@ -225,9 +239,6 @@ object ElixirSdkLookup {
                 else -> sdk.sdkType === Type.instance
             }
         }
-
-    private fun projectSdk(project: Project): Sdk? =
-        ProjectRootManager.getInstance(project).projectSdk?.takeIf { it.sdkType === Type.instance }
 }
 
 @RequiresReadLock

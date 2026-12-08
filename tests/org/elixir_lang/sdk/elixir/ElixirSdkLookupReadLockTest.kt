@@ -48,7 +48,7 @@ class ElixirSdkLookupReadLockTest : PlatformTestCase() {
 
         // No Elixir SDK is configured in this fixture, so the lookup runs to completion and reports that
         // rather than throwing.
-        assertEquals(ElixirSdkResolution.MissingElixirSdk, resolution)
+        assertEquals(ElixirSdkResolution.MissingElixirSdk(""), resolution)
         assertNull(resolution.sdk)
     }
 }

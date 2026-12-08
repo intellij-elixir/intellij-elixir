@@ -685,7 +685,7 @@ class SdkRowsDialog(
     }
 
     /** Why a pick of [sdk] is refused, or null when it isn't. */
-    private fun refusal(sdk: Sdk): String? = if (sdk in refusals) refusals[sdk] else pairingRefusal(sdk).also { refusals[sdk] = it }
+    private fun refusal(sdk: Sdk): String? = if (sdk in refusals) refusals[sdk] else pairingRefusal(sdk)?.message.also { refusals[sdk] = it }
 
     /** The newest Elixir SDK in the model that a pick would not refuse, as the model's copy. */
     private fun newestWorkingElixir(): Sdk? = model.projectSdks.entries
