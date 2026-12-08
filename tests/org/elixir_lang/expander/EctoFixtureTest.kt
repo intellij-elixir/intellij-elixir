@@ -10,6 +10,7 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.util.system.OS
+import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.coverage.ExpanderProgress
 import org.elixir_lang.coverage.macroName
 import org.elixir_lang.expander.interpreter.charlistText
@@ -332,7 +333,7 @@ class EctoFixtureTest : HeavyTestCase() {
         val actual = File(compiled.project, "lib").listFiles()!!.sortedBy { it.name }.asSequence()
             .flatMap { ProjectModules.results(expansion(holder, corpus.psi(compiled.project, "lib/${it.name}"))).toList() }
             .flatMap { it.warnings }
-            .map(::rendered)
+            .map { rendered(it.warning) }
             .sorted()
 
         assertEquals(expected.joinToString("\n\n"), actual.joinToString("\n\n"))
@@ -428,6 +429,9 @@ class EctoFixtureTest : HeavyTestCase() {
                 is Warning.Emitted ->
                     (listOf(warning.message) + (warning.stacktrace as? OtpErlangList)?.elements().orEmpty().map(::entry))
                         .joinToString("\n")
+                is Warning.InvalidImport ->
+                    "cannot import ${InspectAtom.literal(warning.key.module)}.${warning.key.nameArity.name}/" +
+                        "${warning.key.nameArity.arity} because it is undefined or private line $line"
             }
         }
 

@@ -1339,6 +1339,15 @@ enum class ElixirLanguageFeature(
     ERLANG_IMPORT_DROPS_BEHAVIOUR_INFO(sinceElixir = "1.15.0-rc.0"),
 
     /**
+     * An `import`'s `only:` list warns of each key it didn't import, once what it imports is computed, so a special form
+     * that raises the conflict raises first. Before it, from [IMPORT_OPTION_MISTAKES_WARN], it warns of each key the
+     * module doesn't export, before the conflict is checked.
+     *
+     * `elixir-lang/elixir@d13f4155a` ("Do not warn unused imports twice, closes #13178"), first released in v1.16.0.
+     */
+    INVALID_IMPORT_READS_WHAT_IS_IMPORTED(sinceElixir = "1.16.0"),
+
+    /**
      * An `import` that would bring in a special form warns and leaves it out, keeping the module's entry even when
      * nothing else is left. Before it, it raises `special_form_conflict`.
      *

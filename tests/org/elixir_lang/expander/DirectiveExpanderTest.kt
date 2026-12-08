@@ -604,6 +604,48 @@ class DirectiveExpanderTest : ExpanderTestCase() {
             env(aliases = "[{M, M.A}]", requires = "[M]", functions = "[{M, [g: 1]}]"),
         )
 
+    // `only:` keys that name nothing importable
+
+    fun testAnUndefinedOnlyKeyIsRecordedOnEveryLeg() =
+        assertInvalidImports("import M, only: [nope: 1]") { if (isBefore(it, "1.15.0")) "error M.nope/1" else "warn M.nope/1" }
+
+    fun testEveryUndefinedOnlyKeyIsRecordedFrom1_15() =
+        assertInvalidImports("import M, only: [nope: 1, f: 1, nope: 2]") {
+            if (isBefore(it, "1.15.0")) "error M.nope/1" else "warn M.nope/1; warn M.nope/2"
+        }
+
+    fun testAnUndefinedKeyWrittenTwiceIsRecordedOnce() =
+        assertInvalidImports("import M, only: [nope: 1, nope: 1]") { if (isBefore(it, "1.15.0")) "none" else "warn M.nope/1" }
+
+    /** A miss: on 1.16 Elixir subtracts what was imported from the list as written, and so warns of the second `g: 1`. */
+    fun testADefinedKeyWrittenTwiceIsNotRecorded() = assertInvalidImports("import M, only: [g: 1, g: 1]") { "none" }
+
+    fun testFunctionAndMacroKeysAreNotRecorded() = assertInvalidImports("import M, only: [f: 1, mac: 1]") { "none" }
+
+    fun testASelectorIsNotRecorded() = assertInvalidImports("import M, only: :functions") { "none" }
+
+    fun testExceptKeysAreNotRecorded() = assertInvalidImports("import M, except: [nope: 1]") { "none" }
+
+    fun testTheModuleIsTheAliasExpanded() =
+        assertInvalidImports("alias M, as: N\nimport N, only: [nope: 1]") {
+            if (isBefore(it, "1.15.0")) "error M.nope/1" else "warn M.nope/1"
+        }
+
+    /** Before 1.17 a special form raises the conflict; from 1.17 it is dropped, so naming it imports nothing. */
+    fun testASpecialFormKeyIsRecordedFrom1_17() =
+        assertInvalidImports("import S, only: [quote: 1]") { if (isBefore(it, "1.17.0-rc.0")) "none" else "warn S.quote/1" }
+
+    /** 1.15 warns before the conflict raises; 1.16 raises it first. */
+    fun testAnUndefinedKeyBesideASpecialForm() =
+        assertInvalidImports("import S, only: [quote: 1, nope: 1]") {
+            when {
+                isBefore(it, "1.15.0") -> "error S.nope/1"
+                isBefore(it, "1.16.0") -> "warn S.nope/1"
+                isBefore(it, "1.17.0-rc.0") -> "none"
+                else -> "warn S.nope/1; warn S.quote/1"
+            }
+        }
+
     // threading
 
     fun testAnAliasInsideATupleOutlivesIt() {
@@ -641,6 +683,32 @@ class DirectiveExpanderTest : ExpanderTestCase() {
             }
         )
     }
+
+    /**
+     * The `only:` keys [code]'s `import` recorded as naming nothing importable, at each of [LEVELS] and the boundaries
+     * between them: the key its `invalid_import` error carries, then each warning's, sorted.
+     */
+    private fun assertInvalidImports(code: String, expected: (String) -> String) {
+        val versions = (LEVELS + listOf("1.15.0", "1.16.0", "1.17.0-rc.0")).sortedBy { ElixirLanguageLevel.of(it).elixir }
+
+        assertEquals(
+            versions.joinToString("\n") { "$it: ${expected(it)}" },
+            versions.joinToString("\n") { version ->
+                val level = ElixirLanguageLevel.of(version)
+                val run = Run(level, ExpansionObserver.NONE, exports, structs, NO_APP_ENV)
+                val expansion = Expander.expand(lower(code, level), ExState.empty(level), Env.empty(level, NO_KERNEL), run)
+                val error = (expansion as? Expansion.Error)?.invalidImport?.let { "error ${rendered(it)}" }
+                val warnings = run.warnings.map { (warning, joinsOnly) ->
+                    "warn ${rendered(warning as Warning.InvalidImport)}${if (joinsOnly) " joins only" else ""}"
+                }.sorted()
+
+                "$version: " + (listOfNotNull(error) + warnings).joinToString("; ").ifEmpty { "none" }
+            }
+        )
+    }
+
+    private fun rendered(invalid: Warning.InvalidImport): String =
+        "${invalid.key.module.removePrefix("Elixir.")}.${invalid.key.nameArity.name}/${invalid.key.nameArity.arity}"
 
     private companion object {
         const val FUNCTIONS = "[{M, [f: 1, f: 2, g: 1, sigil_x: 2, uses: 1]}]"

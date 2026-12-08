@@ -1,0 +1,7 @@
+<html>
+<body>
+<p>Reports a key in <code>import Module, only: [...]</code> that names no public function or macro of <code>Module</code>, as Elixir does with <code>cannot import Module.name/arity because it is undefined or private</code>.</p>
+<!-- tooltip end -->
+<p>It needs <strong>Run the expander</strong> on, and reports only where the expander knows Elixir expands the <code>import</code>: not where a macro may or may not generate it, nor in a module that may never be compiled, nor in documentation. Both arms of an <code>if</code> in a module body are expanded, so an <code>import</code> in either is reported. A key written as a tuple, <code>{:name, arity}</code>, is reported at the <code>import</code>. Before Elixir 1.15, which stops at the first such key with an error, only that key is reported.</p>
+</body>
+</html>

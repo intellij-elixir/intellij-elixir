@@ -74,6 +74,9 @@ internal class EnvIndex(private val top: Env) {
         byRange[key(origin.startOffset, origin.endOffset)]?.uncompiled = body.meta.origin.startOffset
     }
 
+    /** Whether a node whose origin is exactly [range] was entered, so [at] gives its own env, not an enclosing node's. */
+    fun entered(range: TextRange): Boolean = byRange.containsKey(key(range.startOffset, range.endOffset))
+
     /** [range]'s env as [placed] reads it. */
     fun at(range: TextRange): Env = placed(range).env
 

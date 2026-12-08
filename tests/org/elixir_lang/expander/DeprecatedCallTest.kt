@@ -200,7 +200,7 @@ class DeprecatedCallTest : ExpanderTestCase() {
     }
 
     private fun line(result: ExpansionResult): String {
-        val warnings = result.warnings.joinToString("; ", transform = ::render).ifEmpty { "none" }
+        val warnings = result.warnings.joinToString("; ") { render(it.warning) }.ifEmpty { "none" }
 
         return "${result.module.removePrefix("Elixir.")}: $warnings"
     }
@@ -214,6 +214,8 @@ class DeprecatedCallTest : ExpanderTestCase() {
                     "\"${warning.reason}\" line $line"
             is Warning.CompileEnv -> "compile_env ${warning.name}/${warning.arity} line $line"
             is Warning.Emitted -> "warn \"${warning.message}\" ${warning.stacktrace ?: "caller's"} line $line"
+            is Warning.InvalidImport ->
+                "invalid_import ${warning.key.module.removePrefix("Elixir.")}.${warning.key.nameArity.name}/${warning.key.nameArity.arity} line $line"
         }
     }
 

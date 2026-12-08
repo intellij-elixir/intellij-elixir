@@ -43,13 +43,13 @@ internal fun checkDeprecated(
         APPLICATION_ENV_IN_BODY.isSufficient(level) && receiver == APPLICATION -> {
             val inBody = env.function == null && (env.module != null || kind == CalledKind.MACRO)
 
-            if (inBody && name in APPLICATION_ENV) run.warnings += Warning.CompileEnv(call, name, arity)
+            if (inBody && name in APPLICATION_ENV) run.warn(Warning.CompileEnv(call, name, arity))
         }
         checked -> {
             val deprecated = (run.exports.of(receiver) as? ModuleExports.Present)?.deprecated as? Deprecations.Known
 
             deprecated?.reasons?.get(NameArity(name, arity))?.let {
-                run.warnings += Warning.Deprecated(call, receiver, name, arity, it)
+                run.warn(Warning.Deprecated(call, receiver, name, arity, it))
             }
         }
     }

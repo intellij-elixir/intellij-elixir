@@ -44,7 +44,7 @@ internal data class ExpansionResult(
     val table: DefinitionTable,
     val units: List<Unit>,
     val errors: List<Reported>,
-    val warnings: List<Warning>,
+    val warnings: List<Recorded>,
     val ended: Ended,
     val opaque: List<Expansion.Opaque>,
     val consulted: Set<String>,

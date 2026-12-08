@@ -553,7 +553,7 @@ internal class Evaluation(
 
     /** Records an `IO.warn` of [message] as the warning of the call being evaluated. */
     fun warn(message: String, stacktrace: OtpErlangObject?) {
-        run.warnings += Warning.Emitted(call, message, stacktrace)
+        run.warn(Warning.Emitted(call, message, stacktrace))
     }
 
     /**

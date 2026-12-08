@@ -15,6 +15,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.IMPLICIT_ALIAS_NEEDS
 import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_DISCARDS_SPECIAL_FORMS
 import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_ONLY_MACROS_WITHOUT_INFO
 import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_OPTION_MISTAKES_WARN
+import org.elixir_lang.language_level.ElixirLanguageFeature.INVALID_IMPORT_READS_WHAT_IS_IMPORTED
 import org.elixir_lang.language_level.ElixirLanguageFeature.INVALID_MULTI_ALIAS_BASE_RAISES
 import org.elixir_lang.language_level.ElixirLanguageFeature.REQUIRE_WARNS_AT_RUN_TIME
 import org.elixir_lang.language_level.ElixirLanguageFeature.SIGIL_FILTER_TOLERATES_ANY_NAME
@@ -723,6 +724,7 @@ private inline fun import(
     val level = run.level
     val exports = run.exports.of(module) as? ModuleExports.Present ?: return Expansion.Unported(call)
     val legacy = !IMPORT_OPTION_MISTAKES_WARN.isSufficient(level)
+    val readsImported = INVALID_IMPORT_READS_WHAT_IS_IMPORTED.isSufficient(level)
     val priorFunctions = env.functions.firstOrNull { it.module == module }
     val priorMacros = env.macros.firstOrNull { it.module == module }
     val options = Import.Filter.of(
@@ -750,11 +752,25 @@ private inline fun import(
             listOf(priorFunctions to exports.functions, priorMacros to exports.macros).any { (prior, exported) ->
                 (options.except == null || prior == null) && exported.any(::isUnclassifiedSigil)
             } -> return Expansion.Unported(call)
-        legacy && options.only.orEmpty().any { it !in functions && it !in exports.macros } ->
-            return Expansion.Error("invalid_import", call)
     }
 
-    val imported = filter.imports(Import.Imports(functions.toSet(), exports.macros.toSet()))
+    val exported = Import.Imports(functions.toSet(), exports.macros.toSet())
+
+    if (!readsImported) {
+        val unexported = options.only.orEmpty().filter { it !in exported.functions && it !in exported.macros }.distinct()
+
+        if (legacy) {
+            unexported.firstOrNull()?.let {
+                return Expansion.Error("invalid_import", call).apply {
+                    invalidImport = Warning.InvalidImport(call, module, it)
+                }
+            }
+        } else {
+            unexported.forEach { run.warn(Warning.InvalidImport(call, module, it)) }
+        }
+    }
+
+    val imported = filter.imports(exported)
     val exceptGiven = options.except != null
     val injectedBy = run.injecting?.takeIf { builtBy(call, it) }
     val newFunctions = if (selector == Import.Filter.Selector.MACROS) {
@@ -773,7 +789,14 @@ private inline fun import(
                 return Expansion.Error("special_form_conflict", call)
             }
     }
-    val added = (newFunctions + newMacros).any { it.module == module }
+    val moduleEntries = (newFunctions + newMacros).filter { it.module == module }
+    val added = moduleEntries.isNotEmpty()
+
+    if (readsImported && options.only != null) {
+        val used = moduleEntries.flatMap { it.nameArities }.toSet()
+
+        options.only.distinct().filterNot { it in used }.forEach { run.warn(Warning.InvalidImport(call, module, it)) }
+    }
 
     val importing = env.copy(functions = newFunctions, macros = newMacros)
 

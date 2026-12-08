@@ -38,10 +38,11 @@ internal object DeprecationWarnings {
         }
     }
 
-    /** The warnings of each module [file] compiled, in its order. */
-    fun of(file: FileExpansion): List<String> = file.modules.withNested().flatMap { it.warnings.map(::render) }
+    /** The warnings of each module [file] compiled, in its order, but for those [warningsIn] doesn't keep. */
+    fun of(file: FileExpansion): List<String> =
+        file.modules.withNested().flatMap { it.warnings.mapNotNull { recorded -> render(recorded.warning) } }
 
-    private fun render(warning: Warning): String {
+    private fun render(warning: Warning): String? {
         val line = lineOf(warning.at.meta)
 
         return when (warning) {
@@ -58,6 +59,7 @@ internal object DeprecationWarnings {
                 "Application.${warning.name}/${warning.arity} is discouraged in the module body, " +
                     "use Application.compile_env/3 instead line $line"
             is Warning.Emitted -> "${warning.message} line $line"
+            is Warning.InvalidImport -> null
         }
     }
 

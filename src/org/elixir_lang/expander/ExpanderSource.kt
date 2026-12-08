@@ -58,6 +58,7 @@ import org.elixir_lang.declaration.implementationsNamed
 import org.elixir_lang.declaration.canHaveRunMarker
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.declaration.testModule
+import org.elixir_lang.declaration.InvalidImport
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -799,6 +800,34 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return (exports as? ModuleExports.Present)?.let(::qualifiedExports)
     }
 
+    /**
+     * What the `import` [importCall] recorded of its `only:` keys where it ran in its module in this file: the key its
+     * `invalid_import` raised for, or each key it warned of. `null` where it was not entered itself, it is in no module,
+     * the expansion stopped in it, it may have run any number of times, or never, or it raised for anything else having
+     * warned of no key, as it may have raised before checking them.
+     */
+    @RequiresReadLock
+    override fun invalidImports(importCall: Call): List<InvalidImport>? {
+        ThreadingAssertions.assertReadAccess()
+
+        val at = at(importCall, readsEnv = false) ?: return null
+        if (!at.indexed.envs.entered(at.range)) return null
+        // A module that raised is located nowhere, so its result is read from this file's expansion.
+        val result = at.ownResult ?: return null
+        val raised = (result.ended as? ExpansionResult.Ended.Raised)?.error?.takeIf { it.at.meta.origin == at.range }
+
+        raised?.invalidImport?.let { return listOf(it.key) }
+
+        val warned = result.warnings.filter { (warning) -> warning is Warning.InvalidImport && warning.at.meta.origin == at.range }
+
+        return when {
+            warned.any(Recorded::joinsOnly) -> null
+            raised == null && !at.finished(importCall) -> null
+            raised != null && warned.isEmpty() -> null
+            else -> warned.map { (warning) -> (warning as Warning.InvalidImport).key }.distinct()
+        }
+    }
+
     /** [module] for [call]'s qualifier, an alias or not, read in the env [call] is entered in. */
     @RequiresReadLock
     override fun qualifiedModule(call: Qualified): QualifiedModule {
@@ -1006,6 +1035,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val uncertain: Uncertain? = if (readsEnv) placed.uncertain else null
         val gaps: MutableSet<Uncertain> = LinkedHashSet<Uncertain>().apply { uncertain?.let(::add) }
 
+        /** The result of the module [env] is in, as [expansion] holds it at [range]; `null` outside a module. */
+        val ownResult: ExpansionResult? get() = env.module?.let { expansion.resultAt(it, range) }
+
         /** Records [uncertain] as a gap, and finds nothing. */
         fun gap(uncertain: Uncertain): List<Nothing> {
             gaps.add(uncertain)
@@ -1148,11 +1180,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** The definitions of [name], or of every name when it is `null`, in the module body [at] is in. */
-    private fun ownDefined(at: At, name: String?): List<Defined> {
-        val module = at.env.module ?: return emptyList()
-
-        return definedInBody(at, at.expansion.resultAt(module, at.range), name)
-    }
+    private fun ownDefined(at: At, name: String?): List<Defined> =
+        if (at.env.module == null) emptyList() else definedInBody(at, at.ownResult, name)
 
     /** The definitions of [name] in [body], a module's, where what it defines is known. */
     private fun definedInBody(at: At, body: ExpansionResult?, name: String?): List<Defined> =
@@ -1713,7 +1742,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val modular = TestFinder.isModular(call)
         val results =
             if (modular) definedAt(at)
-            else listOfNotNull(at.env.module?.let { at.expansion.resultAt(it, at.range) })
+            else listOfNotNull(at.ownResult)
 
         if (results.isEmpty()) return null
 

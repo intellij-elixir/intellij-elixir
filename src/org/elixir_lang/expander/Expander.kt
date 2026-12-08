@@ -1079,7 +1079,12 @@ internal class Run(
     val errors = mutableListOf<Reported>()
 
     /** The warnings Elixir reported, in its order, as [errors] are kept. No state restore takes them back. */
-    val warnings = mutableListOf<Warning>()
+    val warnings = mutableListOf<Recorded>()
+
+    /** Records [warning], stamped with [joinsOnly] as it stands now. */
+    fun warn(warning: Warning) {
+        warnings += Recorded(warning, joinsOnly)
+    }
 
     /** How Elixir's own code raised after a reported error, if it did. */
     var crash: Crash? = null

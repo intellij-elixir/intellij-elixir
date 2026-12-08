@@ -1,6 +1,7 @@
 package org.elixir_lang.expander
 
 import org.elixir_lang.expander.interpreter.Thrown
+import org.elixir_lang.language_level.ElixirLanguageFeature.IMPORT_OPTION_MISTAKES_WARN
 import org.elixir_lang.language_level.ElixirLanguageFeature.INVALID_MODULE_NAME_IS_ARGUMENT_ERROR
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
@@ -40,6 +41,12 @@ sealed class Expansion {
      *   computed whose exception isn't known
      */
     data class Error(val kind: String?, val at: ElixirAst) : Stop() {
+        /**
+         * The `only:` key an `invalid_import` error is raised for, before [IMPORT_OPTION_MISTAKES_WARN]; from it each
+         * such key is a [Warning.InvalidImport] instead.
+         */
+        internal var invalidImport: Warning.InvalidImport? = null
+
         /** The raise as the evaluator ran it, where the error is one. In the body, as the raise isn't the answer. */
         internal var thrown: Thrown? = null
 
