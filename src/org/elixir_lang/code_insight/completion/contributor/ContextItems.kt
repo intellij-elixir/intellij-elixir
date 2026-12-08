@@ -28,7 +28,6 @@ import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.sourceFor
-import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.GeneralAtomReference
 import org.elixir_lang.model.psi.atom.contentTextRange
@@ -71,7 +70,20 @@ internal class ContextItems : CompletionContributor() {
 
             CaretContext.Expr -> modifiersOrFields(parameters, result, "")
 
-            is CaretContext.LocalOrVar -> modifiersOrFields(parameters, result, context.hint)
+            is CaretContext.LocalOrVar -> {
+                val head = definitionHead(context, parameters.position)
+
+                if (head != null) {
+                    result.withPrefixMatcher(context.hint).addAllElements(head)
+                } else {
+                    modifiersOrFields(parameters, result, context.hint)
+                }
+            }
+
+            // A name being declared carries no reference to offer what a clause written there may define. The hint is the
+            // name of the call the caret is an argument of, so nothing of the name is typed.
+            is CaretContext.LocalCall ->
+                definitionHead(context, parameters.position)?.let { result.withPrefixMatcher("").addAllElements(it) }
 
             // An update's first pair is typed after its `|`.
             is CaretContext.OperatorCall -> if (context.operator == "|") structFields(parameters, result, "")
@@ -117,7 +129,6 @@ internal class ContextItems : CompletionContributor() {
             CaretContext.None,
             is CaretContext.Struct,
             is CaretContext.UnquotedAtom,
-            is CaretContext.LocalCall,
             is CaretContext.AnonymousCall,
             is CaretContext.CaptureArg,
             is CaretContext.DotArity,
@@ -170,6 +181,16 @@ private fun otherModuleNames(
     return ModuleVariants.lookupElements(head.alias) { it in named || declaringModuleCall(it) in named }
 }
 
+/**
+ * Where [position] is in a [HeadAtCaret.Definition], what a clause written at its name may define, each name inserted
+ * alone, as its parameters follow: its module's definitions of its form, and its behaviours' callbacks of that form a
+ * written clause doesn't define; `null` where it is in none.
+ */
+@RequiresReadLock
+private fun definitionHead(context: CaretContext, position: PsiElement): List<LookupElement>? =
+    (HeadAtCaret.at(context, position) as? HeadAtCaret.Definition)
+        ?.let { namesAlone(CompletionPosition.DefinitionHead(it.call)) }
+
 /** IEx's block keywords: those a `do` block's keyword list takes, and `end`. */
 private val BLOCK_KEYWORDS = Macro.KEYWORD_BLOCK_KEYWORDS.toList() + "end"
 
@@ -202,7 +223,7 @@ private fun infixOperators(left: PsiElement, matcher: PrefixMatcher): List<Looku
     val level = ElixirLanguageLevelResolver.languageLevelFor(left)
     val names = InspectAtom.infixOperators(level).filterTo(LinkedHashSet(), matcher::prefixMatches)
     if (names.isEmpty()) return emptyList()
-    val defined = visibleOperators(left, level) { it.lookupName in names && it.callableWith(2) }
+    val defined = namesAlone(CompletionPosition.At(left)) { it.lookupName in names && it.callableWith(2) }
         .associateBy(LookupElement::getLookupString)
 
     return names.map { defined[it] ?: LookupElementBuilder.create(it) }
@@ -213,20 +234,18 @@ private fun infixOperators(left: PsiElement, matcher: PrefixMatcher): List<Looku
 private fun operatorsStartingWith(file: PsiFile, caret: Int, operator: String): List<LookupElement> =
     operatorsTypedAt(file, caret - operator.length) { it.lookupName.startsWith(operator) }
 
-/** [visibleOperators] at the left operand of an operator typed from [start]; none where there is no left operand. */
+/** [namesAlone] at the left operand of an operator typed from [start]; none where there is no left operand. */
 @RequiresReadLock
 private fun operatorsTypedAt(file: PsiFile, start: Int, take: (Visible) -> Boolean): List<LookupElement> =
-    leftOperandEnd(file, start)
-        ?.let { left -> visibleOperators(left, ElixirLanguageLevelResolver.languageLevelFor(left), take) }
-        .orEmpty()
+    leftOperandEnd(file, start)?.let { namesAlone(CompletionPosition.At(it), take) }.orEmpty()
 
-/** The definitions visible at [left] that [take], as items that insert their name alone, as [level] spells it. */
+/**
+ * The definitions visible at [position] that [take], as items that insert their name alone, as the file's Elixir spells
+ * them.
+ */
 @RequiresReadLock
-private fun visibleOperators(
-    left: PsiElement,
-    level: ElixirLanguageLevel,
-    take: (Visible) -> Boolean
-): List<LookupElement> = unqualifiedLookupElements(visibleAt(left).filter(take), appendParentheses = false, level)
+private fun namesAlone(position: CompletionPosition, take: (Visible) -> Boolean = { true }): List<LookupElement> =
+    unqualifiedLookupElements(position, appendParentheses = false, take)
 
 /** The definitions visible at [element], as its env sees them. */
 @RequiresReadLock

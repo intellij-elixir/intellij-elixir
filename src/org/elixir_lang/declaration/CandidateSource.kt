@@ -333,6 +333,15 @@ sealed class CompletionPosition {
         override val module: PsiElement? get() = null
     }
 
+    /**
+     * The name of the `def`, `defp`, `defmacro` or `defmacrop` [call] being written: the module's own definitions of
+     * that form, and the callbacks of its `@behaviour`s a clause written in it may define.
+     */
+    data class DefinitionHead(val call: Call) : CompletionPosition() {
+        override val element: PsiElement get() = call
+        override val module: PsiElement? get() = null
+    }
+
     /** The function [atom] of an MFA, whose module [module] names. */
     data class Mfa(val atom: ElixirAtom, override val module: PsiElement) : CompletionPosition() {
         override val element: PsiElement get() = atom

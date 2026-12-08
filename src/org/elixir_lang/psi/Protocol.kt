@@ -11,7 +11,6 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.KERNEL
-import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.jetbrains.annotations.Contract
 
 object Protocol {
@@ -40,21 +39,8 @@ object Protocol {
      */
     @RequiresReadLock
     @Contract(pure = true)
-    fun isHead(element: PsiElement): Boolean {
-        // Walk up through ALL Call ancestors to find the nearest CallDefinitionClause.
-        // `getParentOfType` alone is insufficient because intermediate non-CDC Calls (e.g. the inner
-        // `perform()` argument call inside `def perform()`) would be found first and rejected.
-        val defClause = generateSequence(element) { it.parent }
-            .filterIsInstance<Call>()
-            .firstOrNull { CallDefinitionClause.`is`(it) }
-            ?: return false
-
-        // Check if this clause is inside a defprotocol
-        val defprotocol = CallDefinitionClause.enclosingModularMacroCall(defClause) ?: return false
-
-        return `is`(defprotocol) &&
-            CallDefinitionClause.head(defClause)?.let { CallDefinitionHead.isOnName(it, element) } == true
-    }
+    fun isHead(element: PsiElement): Boolean =
+        CallDefinitionClause.namedAt(element)?.let(CallDefinitionClause::enclosingModularMacroCall)?.let(::`is`) == true
 
     /**
      * Each `defimpl` that implements [defprotocol], a `defprotocol` or a protocol's `.beam` module, as the source for

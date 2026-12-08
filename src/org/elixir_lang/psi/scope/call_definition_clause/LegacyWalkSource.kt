@@ -363,6 +363,8 @@ object LegacyWalkSource : CandidateSource {
             is CompletionPosition.AfterDot -> visibleAfterQualifier(position)
             is CompletionPosition.Capture -> visibleAfterModule(position, position.arity)
             is CompletionPosition.Mfa -> visibleAfterModule(position, null)
+            // The walk reads no behaviour.
+            is CompletionPosition.DefinitionHead -> emptyList()
         }
     }
 

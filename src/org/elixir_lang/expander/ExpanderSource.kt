@@ -210,21 +210,21 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * The `@callback`s and `@macrocallback`s of [name] in [module], [located], in each copy where it has several
-     * ([eachLocated]).
+     * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, in [module], [located], in
+     * each copy where it has several ([eachLocated]).
      */
-    private fun callbacks(at: At, located: ProjectModules.Located, module: String, name: String): List<Defined> =
+    private fun callbacks(at: At, located: ProjectModules.Located, module: String, name: String?): List<Defined> =
         eachLocated(at, located, module, { source -> callbacks(at, source, name) }) { compiled ->
             callbacks(at, compiled, module, name)
         }
 
     /**
-     * The `@callback`s and `@macrocallback`s of [name] that the source attached to [located] writes for [module], each
-     * declared at its `@callback`, and kept only where the `.beam`'s `behaviour_info(:callbacks)` lists it, so a
-     * module that is no behaviour has none; with no source attached, a [Uncertain.MODULE] gap, as the `.beam`'s aren't
-     * read.
+     * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, that the source attached
+     * to [located] writes for [module], each declared at its `@callback`, and kept only where the `.beam`'s
+     * `behaviour_info(:callbacks)` lists it, so a module that is no behaviour has none; with no source attached, a
+     * [Uncertain.MODULE] gap, as the `.beam`'s aren't read.
      */
-    private fun callbacks(at: At, located: ProjectModules.Located.Compiled, module: String, name: String): List<Defined> {
+    private fun callbacks(at: At, located: ProjectModules.Located.Compiled, module: String, name: String?): List<Defined> {
         val source = located.source ?: return at.gap(Uncertain.MODULE)
         val indexName = Module.indexName(module)
         val compiledWith = when (val behaviour = (located.exports as? ModuleExports.Present)?.behaviour) {
@@ -247,21 +247,21 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * The `@callback`s and `@macrocallback`s of [name] in [located]'s bag when its body ends. Each is declared where its
-     * definition would be ([defined]): at the `@callback` written in the module's own body, or for one a macro's output
-     * injected, where the macro writes it, else at the call of the macro.
+     * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, in [located]'s bag when its
+     * body ends. Each is declared where its definition would be ([defined]): at the `@callback` written in the module's
+     * own body, or for one a macro's output injected, where the macro writes it, else at the call of the macro.
      */
-    private fun callbacks(at: At, located: ProjectModules.Located.Source, name: String): List<Defined> {
+    private fun callbacks(at: At, located: ProjectModules.Located.Source, name: String?): List<Defined> {
         val result = located.result ?: return at.gap(Uncertain.MODULE)
         val attributes = result.attributes
         val heads = (attributes.callbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEF } +
             (attributes.macrocallbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEFMACRO }
 
-        return heads.filter { (head, _) -> head.nameArity.name == name }.mapNotNull { (head, definer) ->
+        return heads.filter { (head, _) -> name == null || head.nameArity.name == name }.mapNotNull { (head, definer) ->
             val placement = placement(at.reads, located.file, head.at, head.injected) ?: return@mapNotNull unplaced(at)
             val call = placement.call
             val declared = Declared.Source(Form.CALLBACK, CallDefinitionClause.sourceOrigin(call))
-            val declaration = Declaration(name, ArityKnowledge.Exact(head.nameArity.arity), definer.capabilities, declared)
+            val declaration = Declaration(head.nameArity.name, ArityKnowledge.Exact(head.nameArity.arity), definer.capabilities, declared)
 
             placement.defined(declaration, call.takeIf { placement.form == Form.CALLBACK }, Module.indexName(result.module))
         }
@@ -664,7 +664,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * At an unqualified call or an element that is not a call, the definitions of the module it is in, what its env
      * imports and `Kernel.SpecialForms`; after a qualifier, the public definitions of the module it names, as completion
-     * offers them ([eachNameOnce]), with a clause that takes a capture's arity for a capture.
+     * offers them ([eachNameOnce]), with a clause that takes a capture's arity for a capture; at a definition's head,
+     * [visibleAtDefinitionHead].
      */
     @RequiresReadLock
     override fun visible(position: CompletionPosition): List<Visible> {
@@ -689,6 +690,44 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is CompletionPosition.At -> visibleAt(position.element, inputs)
             is CompletionPosition.AfterDot, is CompletionPosition.Mfa -> visibleAfterQualifier(position, inputs, null)
             is CompletionPosition.Capture -> visibleAfterQualifier(position, inputs, position.arity)
+            is CompletionPosition.DefinitionHead -> visibleAtDefinitionHead(position.call, inputs)
+        }
+
+    /**
+     * At the name of [call], a `def`-form clause being written: the definitions of its module of the form [call] is
+     * written with, and those of its `@behaviour`s' callbacks, or macro callbacks, that are of that form and that no
+     * clause written in the module defines, an injected default not counting; [call]'s own name left out; each name once
+     * ([eachNameOnce]), as written, else an injected default, else a callback.
+     */
+    private fun visibleAtDefinitionHead(call: Call, inputs: ProjectModules.Inputs): List<Visible> {
+        val capabilities = CallDefinitionClause.capabilities(call) ?: return emptyList()
+        val at = at(call, inputs, readsEnv = true) ?: return emptyList()
+        val ofForm = { defined: Defined -> defined.declaration.capabilities == capabilities }
+        val (injected, written) = ownDefined(at, null).filter { it.element != call }.partition(Defined::injected)
+        val callbacks = behaviours(at).flatMap { behaviour -> callbacks(at, at.locate(behaviour), behaviour, null) }
+            .filter(ofForm)
+            .filter { callback ->
+                val arity = (callback.declaration.arity as? ArityKnowledge.Exact)?.arity
+
+                written.none { it.declaration.name == callback.declaration.name && it.admits(arity) }
+            }
+
+        return eachNameOnce(written.filter(ofForm), injected.filter(ofForm) + callbacks).mapNotNull { visible(it, null) }
+    }
+
+    /**
+     * The modules the `@behaviour`s of the module [at] is in name when its body ends, as atoms; none where they aren't
+     * known, with a [Uncertain.MODULE] gap.
+     */
+    private fun behaviours(at: At): List<String> =
+        when (val value = at.ownResult?.attributes?.behaviours) {
+            null -> emptyList()
+            is AttributeValue.Known -> when (val term = value.term) {
+                is Term.Atom -> listOf(term.name)
+                is Term.List -> term.elements.filterIsInstance<Term.Atom>().map(Term.Atom::name)
+                else -> emptyList()
+            }
+            is AttributeValue.Held, AttributeValue.Unknown -> at.gap(Uncertain.MODULE)
         }
 
     /**
@@ -726,10 +765,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * [defined] as completion offers a module's functions: of a source module's, the preferred head of each name its
-     * own clauses define, then one `defdelegate` or head placed at its macro's clause for each other name; each of a
-     * `.beam`'s.
+     * own clauses define, then for each other name one `defdelegate`, else a head placed at its macro's clause, else of
+     * [others]; each of a `.beam`'s.
      */
-    private fun eachNameOnce(defined: List<Defined>): List<Defined> {
+    private fun eachNameOnce(defined: List<Defined>, others: List<Defined> = emptyList()): List<Defined> {
         val (source, compiled) = sourceAndCompiled(defined)
         val (delegations, clauses) = source.partition { (it.declaration.declared as Declared.Source).form == Form.DELEGATION }
         val (own, placed) = clauses.partition {
@@ -738,7 +777,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val byElement = own.associateBy { it.element }
         val calls = own.map { it.element as Call }
 
-        return eachNameOnce(calls, (delegations + placed).map { it.declaration.name to it }) { _, clause ->
+        val rest = listOf(delegations, placed, others).flatten().map { it.declaration.name to it }
+
+        return eachNameOnce(calls, rest) { _, clause ->
             byElement.getValue(clause)
         } + compiled
     }

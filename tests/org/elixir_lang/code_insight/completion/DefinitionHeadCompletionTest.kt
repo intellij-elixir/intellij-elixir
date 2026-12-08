@@ -1,0 +1,226 @@
+package org.elixir_lang.code_insight.completion
+
+import com.intellij.codeInsight.lookup.LookupElementPresentation
+import com.intellij.openapi.application.ReadAction
+import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
+import org.elixir_lang.expander.attachSdkSources
+
+/**
+ * What basic completion offers at the name of a `def`, `defp`, `defmacro` or `defmacrop` being written in a module: the
+ * module's own definitions of that form, and where the form is `def` or `defmacro`, the callbacks, or macro callbacks,
+ * of its `@behaviour`s that no clause written in the module defines, each name inserted alone. A behaviour the SDK
+ * holds as a `.beam` gives its callbacks from the source attached to it, and none where none is. The expander keeps the
+ * behaviours and the definitions, and completion reads it only behind the harness's switch until it moves onto the
+ * expander; with the setting off the walk, which reads no behaviour, offers none of them, as before.
+ */
+class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
+    fun testADefHeadTheWalkOffersNone() = assertNoneOffered("def <caret>")
+
+    fun testADefHeadOffersTheCallbacksAndTheModulesPublicFunctionsWithTheExpanderBehindCompletion() =
+        withTheExpanderBehindCompletion {
+            configure("def <caret>")
+            val offered = myFixture.shownLookupStrings()
+
+            assertContainsElements(offered, "ping", "pong", "helper")
+            assertDoesntContain(offered, "mac", "secret", "own_macro")
+        }
+
+    fun testATypedNameTheWalkOffersNone() = assertNoneOffered("def p<caret>")
+
+    fun testATypedNameOffersThoseStartingWithItWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+        configure("def p<caret>")
+        val offered = myFixture.shownLookupStrings()
+
+        // The platform's matcher also matches a name with a word that has the typed text inside it, as `hel|p|er`.
+        assertEquals(listOf("ping", "pong"), offered.filter { it.startsWith("p") }.sorted())
+        assertDoesntContain(offered, "mac", "secret", "own_macro")
+    }
+
+    fun testATypedNameTheWalkInsertsNone() = assertNoneOffered("def pi<caret>")
+
+    fun testANameIsInsertedAloneWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+        configure("def pi<caret>")
+        myFixture.completeBasic()
+
+        assertTrue(myFixture.editor.document.text, myFixture.editor.document.text.contains("\n  def ping\nend\n"))
+    }
+
+    fun testACallbackAWrittenClauseDefinesTheWalkOffersNone() = assertNoneOffered("def pon<caret>")
+
+    fun testACallbackAWrittenClauseDefinesIsOfferedOnceAsThatClauseWithTheExpanderBehindCompletion() =
+        withTheExpanderBehindCompletion {
+            configure("def pon<caret>")
+            val items = myFixture.shownLookup().items
+
+            assertEquals(listOf("pong"), items.map { it.lookupString })
+            assertEquals("user.ex", ReadAction.computeBlocking<String?, Throwable> { items.single().psiElement?.containingFile?.name })
+        }
+
+    fun testADefmacroHeadTheWalkOffersNone() = assertNoneOffered("defmacro <caret>")
+
+    fun testADefmacroHeadOffersTheMacroCallbacksAndTheModulesPublicMacrosWithTheExpanderBehindCompletion() =
+        withTheExpanderBehindCompletion {
+            configure("defmacro <caret>")
+            val offered = myFixture.shownLookupStrings()
+
+            assertContainsElements(offered, "mac", "own_macro")
+            assertDoesntContain(offered, "ping", "pong", "helper", "secret")
+        }
+
+    fun testADefpHeadTheWalkOffersNone() = assertNoneOffered("defp <caret>")
+
+    fun testADefpHeadOffersTheModulesPrivateFunctionsAndNoCallbackWithTheExpanderBehindCompletion() =
+        withTheExpanderBehindCompletion {
+            configure("defp <caret>")
+            val offered = myFixture.shownLookupStrings()
+
+            assertContainsElements(offered, "secret")
+            assertDoesntContain(offered, "ping", "pong", "helper", "mac", "own_macro")
+        }
+
+    fun testTheNameBeingWrittenIsNotOffered() = assertNoneOffered("def zq<caret>")
+
+    fun testTheNameBeingWrittenIsNotOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+        configure("def zq<caret>")
+
+        assertEmpty(myFixture.shownLookupStrings())
+    }
+
+    fun testABodyIsNoHead() = assertNoneOffered("def f(x), do: pi<caret>")
+
+    fun testABodyIsNoHeadWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+        assertNoneOffered("def f(x), do: pi<caret>")
+    }
+
+    fun testACompiledBehaviourWithNoSourceOffersNoCallback() {
+        configureServer("@behaviour GenServer\n\n  def handle_<caret>")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), SERVER_CALLBACKS)
+    }
+
+    fun testACompiledBehaviourWithNoSourceOffersNoCallbackWithTheExpanderBehindCompletion() =
+        withTheExpanderBehindCompletion {
+            configureServer("@behaviour GenServer\n\n  def handle_<caret>")
+
+            assertDoesntContain(myFixture.shownLookupStrings(), SERVER_CALLBACKS)
+        }
+
+    fun testACompiledBehaviourWithItsSourceOffersItsCallbacksWithTheExpanderBehindCompletion() =
+        withTheExpanderBehindCompletion {
+            attachSdkSources(module)
+            configureServer("@behaviour GenServer\n\n  def handle_<caret>")
+
+            assertContainsElements(myFixture.shownLookupStrings(), SERVER_CALLBACKS)
+        }
+
+    fun testUseGenServerTheWalkOffersNoCallback() {
+        configureServer("use GenServer\n\n  def handle_cast(_request, state), do: {:noreply, state}\n\n  def <caret>")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "init", "handle_call")
+    }
+
+    fun testUseGenServerLeavesInitAndHandleCallOfferedWithTheExpanderBehindCompletion() =
+        withTheExpanderBehindCompletion {
+            attachSdkSources(module)
+            configureServer("use GenServer\n\n  def handle_cast(_request, state), do: {:noreply, state}\n\n  def <caret>")
+
+            assertContainsElements(myFixture.shownLookupStrings(), "init", "handle_call")
+        }
+
+    fun testUseGenServerOffersEachCallbackOnceWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+        attachSdkSources(module)
+        configureServer("use GenServer\n\n  def <caret>")
+
+        val offered = myFixture.shownLookupStringsOnce()
+
+        assertContainsElements(offered, "init", "handle_call", "handle_info", "terminate", "code_change")
+    }
+
+    fun testAFunctionOfSeveralClausesTheWalkOffersNone() {
+        configureServer("def two(1), do: 1\n  def two(2), do: 2\n\n  def <caret>")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "two")
+    }
+
+    fun testAFunctionOfSeveralClausesIsOfferedOnceWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+        configureServer("def two(1), do: 1\n  def two(2), do: 2\n\n  def <caret>")
+
+        assertContainsElements(myFixture.shownLookupStringsOnce(), "two")
+    }
+
+    fun testAFunctionWhoseFirstClauseIsNotItsHeadTheWalkOffersNone() {
+        configureServer(FIRST_CLAUSE_NOT_THE_HEAD)
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "two")
+    }
+
+    /** As completion offers a module's functions, a name stands for its bare head, not its first clause. */
+    fun testAFunctionWhoseFirstClauseIsNotItsHeadIsOfferedAsItsHeadWithTheExpanderBehindCompletion() =
+        withTheExpanderBehindCompletion {
+            configureServer(FIRST_CLAUSE_NOT_THE_HEAD)
+            val item = myFixture.shownLookup().items.single { it.lookupString == "two" }
+
+            assertEquals("def two(n)", ReadAction.computeBlocking<String?, Throwable> { item.psiElement?.text })
+            assertEquals("(n)", LookupElementPresentation.renderElement(item).tailText?.substringBefore(' '))
+        }
+
+    fun testADefHeadInAQuoteOffersNone() = assertNoneOffered("defmacro __using__(_) do\n    quote do\n      def <caret>\n    end\n  end")
+
+    fun testADefHeadInAQuoteOffersNoneWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+        assertNoneOffered("defmacro __using__(_) do\n    quote do\n      def <caret>\n    end\n  end")
+    }
+
+    fun testADefHeadInAProtocolOffersItsOtherFunctionsWithTheExpanderBehindCompletion() =
+        withTheExpanderBehindCompletion {
+            myFixture.configureByText("proto.ex", "defprotocol Proto do\n  def size(t)\n\n  def <caret>\nend\n")
+
+            assertContainsElements(myFixture.shownLookupStringsOnce(), "size")
+        }
+
+    fun testADefHeadInAProtocolTheWalkOffersNone() {
+        myFixture.configureByText("proto.ex", "defprotocol Proto do\n  def size(t)\n\n  def <caret>\nend\n")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "size")
+    }
+
+    /** [test] with the expander on and behind completion. */
+    private fun withTheExpanderBehindCompletion(test: () -> Unit) = withTheExpanderOn { withExpanderSwitch(test) }
+
+    private fun assertNoneOffered(head: String) {
+        configure(head)
+
+        assertDoesntContain(myFixture.shownLookupStrings(), NAMES)
+    }
+
+    private fun configure(head: String) {
+        myFixture.addFileToProject(
+            "lib/beh.ex",
+            "defmodule Beh do\n  @callback ping(term) :: term\n  @callback pong() :: term\n  @macrocallback mac(term) :: Macro.t()\nend\n"
+        )
+        myFixture.configureByText(
+            "user.ex",
+            "defmodule User do\n" +
+                "  @behaviour Beh\n\n" +
+                "  def pong, do: :ok\n" +
+                "  def helper(x), do: x\n" +
+                "  defp secret, do: :ok\n" +
+                "  defmacro own_macro(x), do: x\n\n" +
+                "  $head\n" +
+                "end\n"
+        )
+    }
+
+    private fun configureServer(body: String) {
+        myFixture.configureByText("server.ex", "defmodule Server do\n  $body\nend\n")
+    }
+
+    private companion object {
+        val NAMES = listOf("ping", "pong", "helper", "mac", "secret", "own_macro")
+        val SERVER_CALLBACKS = listOf("handle_call", "handle_cast", "handle_info", "handle_continue")
+
+        /** `two`'s first clause is `two/2`'s; its bare head, `two/1`'s, comes after. */
+        const val FIRST_CLAUSE_NOT_THE_HEAD =
+            "def two(a, b), do: {a, b}\n  def two(n)\n  def two(1), do: 1\n  def two(n), do: n\n\n  def <caret>"
+    }
+}

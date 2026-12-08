@@ -3,8 +3,10 @@ package org.elixir_lang.code_insight.completion
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.declaration.Definer
 import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
+import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.__module__.currentModularAt
@@ -25,6 +27,9 @@ internal sealed interface HeadAtCaret {
      */
     class Attribute(val name: Call) : HeadAtCaret
 
+    /** The name of a function or macro [call], a `def`, `defp`, `defmacro` or `defmacrop`, declares. */
+    class Definition(val call: Call) : HeadAtCaret
+
     companion object {
         /**
          * The [HeadAtCaret] the caret is in, where [context] is its [CaretContext] and [position] the leaf at it, in completion's
@@ -34,6 +39,7 @@ internal sealed interface HeadAtCaret {
         fun at(context: CaretContext, position: PsiElement): HeadAtCaret? = when (context) {
             is CaretContext.Alias, is CaretContext.Dot, is CaretContext.InsideAlias -> moduleName(position)
             is CaretContext.ModuleAttribute -> attribute(position)
+            is CaretContext.LocalCall, is CaretContext.LocalOrVar -> definition(position)
 
             CaretContext.Expr,
             CaretContext.None,
@@ -43,8 +49,6 @@ internal sealed interface HeadAtCaret {
             is CaretContext.DotArity,
             is CaretContext.DotCall,
             is CaretContext.LocalArity,
-            is CaretContext.LocalCall,
-            is CaretContext.LocalOrVar,
             is CaretContext.Operator,
             is CaretContext.OperatorArity,
             is CaretContext.OperatorCall,
@@ -78,6 +82,15 @@ internal sealed interface HeadAtCaret {
         }
 
         /**
+         * The clause whose head's name holds [position], where it is written with one of [DEFINERS] in a module, not in a
+         * `quote`.
+         */
+        private fun definition(position: PsiElement): Definition? =
+            CallDefinitionClause.namedAt(position)
+                ?.takeIf { CallDefinitionClause.definer(it) in DEFINERS && currentModularAt(it) != null }
+                ?.let(::Definition)
+
+        /**
          * The name holding [position], to the end of its segment, as the module reference takes it, where a module's
          * declaring call declares it.
          */
@@ -86,5 +99,7 @@ internal sealed interface HeadAtCaret {
 
             return declaringModuleCall(alias)?.let { ModuleName(alias, it) }
         }
+
+        private val DEFINERS = setOf(Definer.DEF, Definer.DEFP, Definer.DEFMACRO, Definer.DEFMACROP)
     }
 }

@@ -44,11 +44,24 @@ import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
  */
 @RequiresReadLock
 fun unqualifiedLookupElements(position: Call, capturedArity: Int? = null): List<LookupElement> =
+    unqualifiedLookupElements(CompletionPosition.OfCall(position), appendParentheses = capturedArity == null) {
+        capturedArity == null || it.callableWith(capturedArity)
+    }
+
+/**
+ * What unqualified completion offers at [position], from what is visible there that [take]s, as the file's Elixir
+ * spells it: each a call where [appendParentheses], else its name alone.
+ */
+@RequiresReadLock
+fun unqualifiedLookupElements(
+    position: CompletionPosition,
+    appendParentheses: Boolean,
+    take: (Visible) -> Boolean = { true }
+): List<LookupElement> =
     unqualifiedLookupElements(
-        sourceFor(Feature.COMPLETION).visible(position)
-            .filter { capturedArity == null || it.callableWith(capturedArity) },
-        appendParentheses = capturedArity == null,
-        ElixirLanguageLevelResolver.languageLevelFor(position)
+        sourceFor(Feature.COMPLETION).visible(position).filter(take),
+        appendParentheses,
+        ElixirLanguageLevelResolver.languageLevelFor(position.element)
     )
 
 /** Whether this may be called with [arity] arguments: an arity it brings in, else one its declaration admits. */
