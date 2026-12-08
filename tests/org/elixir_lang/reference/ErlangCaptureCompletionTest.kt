@@ -7,10 +7,11 @@ import java.io.File
 class ErlangCaptureCompletionTest : BeamLibraryTestCase() {
     override val ebinDirectory: File = File("testData/org/elixir_lang/model/psi/type/ebin").absoluteFile
 
-    fun testOffersEachNameOnceAndInsertsItBare() {
+    /** `atom_to_binary` is exported at two arities, each its own item, as after the module's dot in a call. */
+    fun testOffersEachExportAndInsertsItBare() {
         myFixture.assertCaptureCompletion(
             capture("atom_to_<caret>"),
-            listOf("atom_to_binary", "atom_to_list"),
+            listOf("atom_to_binary", "atom_to_binary", "atom_to_list"),
             "atom_to_list",
             capture("atom_to_list")
         )

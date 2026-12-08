@@ -68,8 +68,8 @@ class ExpanderSourceCompletionPositionHeavyTest : HeavyTestCase() {
         )
     }
 
-    /** `pick`'s first clause has another arity than the capture's, and `padded` has no clause of its arity. */
-    fun testAQualifiedCaptureSeesTheNamesWithAClauseOfItsArity() {
+    /** `padded` has no clause of the capture's arity, and is seen all the same. */
+    fun testAQualifiedCaptureSeesTheNamesOfEveryArity() {
         val position = atCompletion(
             """
             defmodule Arities do
@@ -87,13 +87,14 @@ class ExpanderSourceCompletionPositionHeavyTest : HeavyTestCase() {
         ) { leaf ->
             val reference = PsiTreeUtil.getParentOfType(leaf, NonNumeric::class.java)!!.reference as CaptureNameArity
 
-            CompletionPosition.Capture(reference.nameElement, reference.arity)
+            CompletionPosition.Capture(reference.nameElement)
         }
 
         assertEquals(
             """
             pad/1 line 4
-            pick/1 line 3
+            padded/2 line 5
+            pick/2 line 2
             """.trimIndent(),
             render(position),
         )

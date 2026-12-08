@@ -39,14 +39,12 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
 /**
- * What unqualified completion offers at [position], from what is visible there. [capturedArity] is the `/arity` of a
- * capture being completed: it keeps the names a capture of that arity may name, inserted without parentheses.
+ * What unqualified completion offers at [position], from what is visible there. [appendParentheses] is `false` where
+ * the name is not a call, as in a capture.
  */
 @RequiresReadLock
-fun unqualifiedLookupElements(position: Call, capturedArity: Int? = null): List<LookupElement> =
-    unqualifiedLookupElements(CompletionPosition.OfCall(position), appendParentheses = capturedArity == null) {
-        capturedArity == null || it.callableWith(capturedArity)
-    }
+fun unqualifiedLookupElements(position: Call, appendParentheses: Boolean = true): List<LookupElement> =
+    unqualifiedLookupElements(CompletionPosition.OfCall(position), appendParentheses)
 
 /**
  * What unqualified completion offers at [position], from what is visible there that [take]s, as the file's Elixir

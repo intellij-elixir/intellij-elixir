@@ -361,8 +361,7 @@ object LegacyWalkSource : CandidateSource {
                 }
             is CompletionPosition.At -> visibleByWalk(position.element, null)
             is CompletionPosition.AfterDot -> visibleAfterQualifier(position)
-            is CompletionPosition.Capture -> visibleAfterModule(position, position.arity)
-            is CompletionPosition.Mfa -> visibleAfterModule(position, null)
+            is CompletionPosition.Capture, is CompletionPosition.Mfa -> visibleAfterModule(position)
             // The walk reads no behaviour.
             is CompletionPosition.DefinitionHead -> emptyList()
         }
@@ -508,11 +507,11 @@ object LegacyWalkSource : CandidateSource {
     private fun visibleAfterQualifier(position: CompletionPosition): List<Visible> =
         position.module?.qualifierModulars()?.let(::callDefinitionClauseVisible).orEmpty()
 
-    /** The modulars [position]'s module names while being typed, with a clause of [arity] where it is not `null`. */
-    private fun visibleAfterModule(position: CompletionPosition, arity: Int?): List<Visible> =
+    /** The modulars [position]'s module names while being typed. */
+    private fun visibleAfterModule(position: CompletionPosition): List<Visible> =
         position.module
             ?.maybeModularNameToModulars(maxScope = position.element.containingFile, useCall = null, incompleteCode = true)
-            ?.let { callDefinitionClauseVisible(it, arity) }
+            ?.let(::callDefinitionClauseVisible)
             .orEmpty()
 
     /** [result]'s declarations as [use] finds them, from outside their module where [remote]. */

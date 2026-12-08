@@ -37,9 +37,9 @@ class CaptureNameArity(element: NonNumeric, val nameElement: Call, val arity: Ar
     }
 
     /**
-     * The callables that could complete the captured name at [nameElement]. A capture names a
-     * *function* of a specific [arity], written bare (the `/arity` follows), so names are offered
-     * without parentheses and only names declared at the requested arity are kept:
+     * The callables that could complete the captured name at [nameElement], of any arity, as Elixir's
+     * completion reads nothing after the caret. A capture's name is written bare (the `/arity`
+     * follows), so names are offered without parentheses:
      * - unqualified `&name/arity` - every function clause in scope (public and private, whole
      *   enclosing module, including forward-declared ones), the same scope a plain unqualified call
      *   sees;
@@ -49,10 +49,10 @@ class CaptureNameArity(element: NonNumeric, val nameElement: Call, val arity: Ar
     override fun getVariants(): Array<Any> =
         when (nameElement) {
             is Unqualified ->
-                unqualifiedLookupElements(nameElement, capturedArity = arity).toTypedArray()
+                unqualifiedLookupElements(nameElement, appendParentheses = false).toTypedArray()
 
             is Qualified ->
-                qualifiedLookupElements(CompletionPosition.Capture(nameElement, arity), QualifiedName.CAPTURE).toTypedArray()
+                qualifiedLookupElements(CompletionPosition.Capture(nameElement), QualifiedName.CAPTURE).toTypedArray()
 
             else -> emptyArray()
         }

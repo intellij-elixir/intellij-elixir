@@ -664,8 +664,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * At an unqualified call or an element that is not a call, the definitions of the module it is in, what its env
      * imports and `Kernel.SpecialForms`; after a qualifier, the public definitions of the module it names, as completion
-     * offers them ([eachNameOnce]), with a clause that takes a capture's arity for a capture; at a definition's head,
-     * [visibleAtDefinitionHead].
+     * offers them ([eachNameOnce]); at a definition's head, [visibleAtDefinitionHead].
      */
     @RequiresReadLock
     override fun visible(position: CompletionPosition): List<Visible> {
@@ -686,10 +685,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun visibleWith(position: CompletionPosition, inputs: ProjectModules.Inputs): List<Visible> =
         when (position) {
             is CompletionPosition.OfCall ->
-                if (position.call is Qualified) visibleAfterQualifier(position, inputs, null) else visibleAt(position.call, inputs)
+                if (position.call is Qualified) visibleAfterQualifier(position, inputs) else visibleAt(position.call, inputs)
             is CompletionPosition.At -> visibleAt(position.element, inputs)
-            is CompletionPosition.AfterDot, is CompletionPosition.Mfa -> visibleAfterQualifier(position, inputs, null)
-            is CompletionPosition.Capture -> visibleAfterQualifier(position, inputs, position.arity)
+            is CompletionPosition.AfterDot, is CompletionPosition.Capture, is CompletionPosition.Mfa ->
+                visibleAfterQualifier(position, inputs)
             is CompletionPosition.DefinitionHead -> visibleAtDefinitionHead(position.call, inputs)
         }
 
@@ -730,16 +729,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is AttributeValue.Held, AttributeValue.Unknown -> at.gap(Uncertain.MODULE)
         }
 
-    /**
-     * The public definitions of the [knownModule] [position] names, with a clause that takes [arity] arguments where it
-     * is not `null`, as a capture of that arity needs.
-     */
-    private fun visibleAfterQualifier(position: CompletionPosition, inputs: ProjectModules.Inputs, arity: Int?): List<Visible> {
+    /** The public definitions of the [knownModule] [position] names. */
+    private fun visibleAfterQualifier(position: CompletionPosition, inputs: ProjectModules.Inputs): List<Visible> {
         val at = at(position.element, inputs, readsEnv = true) ?: return emptyList()
         val module = position.module?.let { knownModule(at, it) } ?: return emptyList()
 
         return eachNameOnce(
-            ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) && it.admits(arity) },
+            ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) },
         ).mapNotNull { visible(it, null) }
     }
 

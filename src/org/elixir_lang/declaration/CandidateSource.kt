@@ -322,8 +322,8 @@ sealed class CompletionPosition {
             }
     }
 
-    /** The name of the qualified capture `&Mod.name/arity`, [name], at its [arity]. */
-    data class Capture(val name: Call, val arity: Int) : CompletionPosition() {
+    /** The name of the qualified capture `&Mod.name/arity`, [name]. */
+    data class Capture(val name: Call) : CompletionPosition() {
         override val element: PsiElement get() = name
         override val module: PsiElement? get() = (name as? QualifiedPsi)?.qualifier()
     }
