@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5018](https://github.com/intellij-elixir/intellij-elixir/pull/5018) [@sh41](https://github.com/sh41)
+  - **Basic completion offers what Elixir's own completion offers at more carets: a module name's next segment, module names at a `defmodule`, `defprotocol` or `defimpl` name, the attributes Elixir reserves after an `@` in a module's body, only operators at an operator, in a capture a function of any arity, inserted without parentheses, and before an operator with a space a function with its parentheses, as with no space; a capture's arity written in hexadecimal, octal or binary now resolves; and a name headed by `__MODULE__`, such as `__MODULE__.Child`, or an alias of one, now resolves under the module itself, and Find Usages counts it there only, even where an alias takes the module's name, as do a `defimpl`'s `for:` and protocol written so, and a `defimpl` without `for:`.** Refs [#4797](https://github.com/intellij-elixir/intellij-elixir/issues/4797).
+
 - [#5022](https://github.com/intellij-elixir/intellij-elixir/pull/5022) [@sh41](https://github.com/sh41)
   - **A module whose Elixir SDK is missing or can't run, or whose Erlang SDK's OTP differs from the one its Elixir was built for, gets one notice per problem, shared by every module or Elixir SDK with it, with the SDK status widget off too, and a run, Credo, Dialyzer, `mix new` or the dependency actions say why they can't start, with the notice's links.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
 
