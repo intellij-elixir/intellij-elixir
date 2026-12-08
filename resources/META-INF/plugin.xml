@@ -40,6 +40,7 @@
         <postStartupActivity implementation="org.elixir_lang.facet.StandInMigration"/>
         <postStartupActivity implementation="org.elixir_lang.sdk.elixir.SdkRenamesRepairAtOpen"/>
         <postStartupActivity implementation="org.elixir_lang.sdk.erlang.PairingRepairsStartup"/>
+        <postStartupActivity implementation="org.elixir_lang.sdk.condition.ProjectSdkConditionsStartup"/>
 
         <!--        <errorHandler implementation="org.elixir_lang.errorreport.Submitter"/>-->
         <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
