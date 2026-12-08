@@ -15,10 +15,10 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.common.runAll
+import org.elixir_lang.configuration.ElixirCompilerSettings
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
-import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.FakeToolManager
@@ -139,6 +139,28 @@ class BuilderCommitTest : HeavyTestCase() {
         assertFalse(ToolManagerSettings.getInstance(project).isChosen(toolManager))
     }
 
+    fun testCommitLeavesTheProjectsMixCompilerSettingAlone() {
+        val settings = ElixirCompilerSettings.getInstance(project)
+        settings.isUseMixCompilerEnabled = false
+        importing(app("alpha"))
+
+        commit()
+
+        assertFalse("Use Mix compiler", settings.isUseMixCompilerEnabled)
+    }
+
+    fun testAnotherFolderPickedAfterGoingBackListsItsOwnApps() {
+        app("alpha")
+        builder.setProjectRoot(umbrella)
+        assertEquals(listOf("alpha"), builder.list.map { it.name })
+        val other = tempDir.createVirtualDir("other")
+        mixExs(VfsTestUtil.createDir(other, "apps/beta"), "beta")
+
+        builder.setProjectRoot(other)
+
+        assertEquals(listOf("beta"), builder.list.map { it.name })
+    }
+
     fun testAModuleOfAnAppsNameElsewhereGivesTheAppItsPathName() {
         importing(app("alpha"))
         withModelHolding("alpha") { model ->
@@ -159,8 +181,8 @@ class BuilderCommitTest : HeavyTestCase() {
     }
 
     fun testAModuleOfTheRootAppsNameGivesItItsFolderName() {
-        val root = OtpApp(umbrella, mixExs(umbrella, "hub"))
-        builder.setPreScannedApps(umbrella, listOf(root))
+        mixExs(umbrella, "hub")
+        importing("hub")
         withModelHolding("hub") { model ->
             commit(model)
 
@@ -301,12 +323,11 @@ class BuilderCommitTest : HeavyTestCase() {
         return name
     }
 
-    /** The apps [names] found under the umbrella and all selected, each [app] made reused with its module file. */
+    /** The apps [names], as the import finds them in the umbrella and selects them, each [app] made reused with its module file. */
     private fun importing(vararg names: String) {
-        val apps = names.map { name ->
-            val root = appRoot(name)
-            OtpApp(root, root.findChild("mix.exs")!!)
-        }
+        builder.setProjectRoot(umbrella)
+        val apps = builder.list.filter { it.name in names }
+        builder.list = apps
         moduleNames = org.elixir_lang.mix.Project.moduleNameForOtpApps(apps, umbrella).mapKeys { it.key.name }
         for (app in apps.filter { it.name in reused }) {
             app.ideaModuleFile = VfsTestUtil.createFile(
@@ -319,7 +340,6 @@ class BuilderCommitTest : HeavyTestCase() {
                   |""".trimMargin(),
             )
         }
-        builder.setPreScannedApps(umbrella, apps)
     }
 
     /** The root of the app [name] under the umbrella's `apps/`. */

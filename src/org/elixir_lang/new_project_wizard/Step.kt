@@ -59,6 +59,10 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     override var mixNewSup by mixNewSupProperty
     override var mixNewUmbrella by mixNewUmbrellaProperty
 
+    /** The app `mix new` makes: `--app`, or when it is blank the folder's name, which is this step's name. */
+    private val otpAppName: String
+        get() = mixNewApp.ifBlank { name }
+
     // Based on [IntelliJNewProjectWizardStep.setupUI](https://github.com/JetBrains/intellij-community/blob/dcb0ce2edd2c3b1dffb7e60103898acd5b913cfb/java/idea-ui/src/com/intellij/ide/projectWizard/generators/IntelliJNewProjectWizardStep.kt#L77-L124)
     override fun setupUI(builder: Panel) {
         with(builder) {
@@ -72,28 +76,15 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
                         .bindText(mixNewAppProperty)
                         .align(AlignX.FILL)
                         .validationOnApply {
-                            if (mixNewApp.isBlank()) {
-                                val name = this@Step.name
-
-                                if (!name.matches(APPLICATION_NAME_REGEX)) {
-                                    error(
-                                        "Application name must start with a lowercase ASCII letter, followed by " +
-                                                "lowercase ASCII letters, numbers, or underscores, got: \"${name}\"" +
-                                                ". The application name is inferred from the path, if you'd like to" +
-                                                " explicitly name the application set --app"
-                                    )
-                                } else {
-                                    null
-                                }
-                            } else {
-                                if (!mixNewApp.matches(APPLICATION_NAME_REGEX)) {
-                                    error(
-                                        "Application name must start with a lowercase ASCII letter, followed by " +
-                                                "lowercase ASCII letters, numbers, or underscores."
-                                    )
-                                } else {
-                                    null
-                                }
+                            val rule = "Application name must start with a lowercase ASCII letter, followed by " +
+                                    "lowercase ASCII letters, numbers, or underscores"
+                            when {
+                                otpAppName.matches(APPLICATION_NAME_REGEX) -> null
+                                mixNewApp.isBlank() -> error(
+                                    "$rule, got: \"$otpAppName\". The application name is inferred from the path, " +
+                                            "if you'd like to explicitly name the application set --app"
+                                )
+                                else -> error("$rule.")
                             }
                         }
                 }.bottomGap(BottomGap.SMALL)
@@ -232,10 +223,8 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
             .sourcePath(projectDirectory, mixNewUmbrella)
             ?.let { listOf(com.intellij.openapi.util.Pair(it, "")) }
             .orEmpty()
-
-        MixNewOptions
-            .compilerOutputPath(projectDirectory, name, mixNewApp, mixNewUmbrella)
-            ?.let(builder::setCompilerOutputPath)
+        builder.otpAppName = otpAppName
+        builder.ownsBeams = !mixNewUmbrella
 
         return builder
     }

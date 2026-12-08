@@ -50,26 +50,4 @@ class MixNewOptionsTest : UnitTestCase() {
             MixNewOptions.sourcePath(projectDirectory, umbrella = true)
         )
     }
-
-    fun testCompilerOutputPathUsesTheApplicationName() {
-        assertEquals(
-            path("_build", "dev", "lib", "other_app", "ebin"),
-            MixNewOptions.compilerOutputPath(projectDirectory, name = "my_app", app = "other_app", umbrella = false)
-        )
-    }
-
-    fun testCompilerOutputPathFallsBackToTheProjectNameWhenAppIsBlank() {
-        assertEquals(
-            "a blank --app means mix infers the application name from the path, which is the project name",
-            path("_build", "dev", "lib", "my_app", "ebin"),
-            MixNewOptions.compilerOutputPath(projectDirectory, name = "my_app", app = "", umbrella = false)
-        )
-    }
-
-    fun testCompilerOutputPathIsAbsentForAnUmbrella() {
-        assertNull(
-            "an umbrella root compiles nothing; its children build to _build/dev/lib/<child>/ebin",
-            MixNewOptions.compilerOutputPath(projectDirectory, name = "my_app", app = "other_app", umbrella = true)
-        )
-    }
 }

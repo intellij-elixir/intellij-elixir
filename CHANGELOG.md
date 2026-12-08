@@ -381,6 +381,8 @@
 
 ### Bug Fixes
 
+- [#5008](https://github.com/intellij-elixir/intellij-elixir/pull/5008) [@sh41](https://github.com/sh41)
+  - **Opening a Mix project's folder or `mix.exs` works the same way in every JetBrains IDE: every IDE asks whether to open `mix.exs` as a project or a file, names the module after its OTP app with its `.iml` beside `mix.exs`, and adds no `classes` output or Module Files Found question; a new project, opened or imported from Mix, keeps Settings for New Projects' Use Mix compiler; on IntelliJ IDEA each Mix module, including the New Project and New Module wizards', builds and tests in Mix's `_build`; and Project from Existing Sources lists the apps of the folder picked after going Back.** Refs [#4925](https://github.com/intellij-elixir/intellij-elixir/issues/4925).
 - [#5003](https://github.com/intellij-elixir/intellij-elixir/pull/5003) [@sh41](https://github.com/sh41)
   - **Tab at the start of a line in a `@doc` or `@moduledoc` heredoc indents as far as in a Markdown file, counting from the closing `"""`.** Fixes [#4959](https://github.com/intellij-elixir/intellij-elixir/issues/4959).
 - [#4997](https://github.com/intellij-elixir/intellij-elixir/pull/4997) [@sh41](https://github.com/sh41)

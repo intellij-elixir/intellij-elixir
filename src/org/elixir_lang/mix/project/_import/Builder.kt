@@ -1,7 +1,5 @@
 package org.elixir_lang.mix.project._import
 
-import com.intellij.compiler.CompilerWorkspaceConfiguration
-import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.application.ex.ApplicationInfoEx
@@ -12,7 +10,6 @@ import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkTypeId
-import com.intellij.openapi.roots.CompilerModuleExtension
 import com.intellij.openapi.roots.ui.configuration.ModulesProvider
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.StringUtil
@@ -21,14 +18,13 @@ import com.intellij.openapi.vfs.newvfs.NewVirtualFile
 import com.intellij.packaging.artifacts.ModifiableArtifactModel
 import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.util.concurrency.annotations.RequiresEdt
-import org.elixir_lang.configuration.ElixirCompilerSettings
 import org.elixir_lang.mix.Icons
 import org.elixir_lang.mix.Project.createModulesForOtpApps
+import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.sdk.choice.TakesSdkPick
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.tool_manager.ToolManagerOptIns
-import java.io.File
 import java.io.IOException
 import javax.swing.Icon
 
@@ -40,14 +36,10 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
     private var myProjectRoot: VirtualFile? = null
     private var myFoundOtpApps = emptyList<OtpApp>()
     private var mySelectedOtpApps = emptyList<OtpApp>()
-    private var myIsImportingProject: Boolean = false
     private var myNeedsScan: Boolean = false
 
     override var elixirSdk: Sdk? = null
     override var toolManagerOptIns: ToolManagerOptIns? = null
-
-    /** File > Open's context, whose `projectJdk` the platform applies to the project after [validate]. */
-    var openContext: WizardContext? = null
 
     override fun getIcon(): Icon = Icons.PROJECT
     override fun getName(): String = "Mix"
@@ -76,7 +68,6 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
         myFoundOtpApps = emptyList()
         mySelectedOtpApps = emptyList()
         myNeedsScan = false
-        openContext = null
     }
 
     /**
@@ -84,9 +75,6 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
      *
      */
     override fun validate(currentProject: Project?, project: Project): Boolean {
-        // File > Open would otherwise make the newest JDK the project SDK.
-        openContext?.projectJdk = null
-
         if (!findIdeaModuleFiles(mySelectedOtpApps, myProjectRoot)) {
             return true
         }
@@ -127,47 +115,11 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
         modulesProvider: ModulesProvider,
         artifactModel: ModifiableArtifactModel?
     ): List<Module> {
-        val modules = createModulesForOtpApps(
-            project,
-            mySelectedOtpApps,
-            moduleModel,
-            { otpApp, rootModel ->
-                val compilerModuleExt = rootModel.getModuleExtension(CompilerModuleExtension::class.java)
-                compilerModuleExt.inheritCompilerOutputPath(false)
-                val ideaModuleDir = otpApp.root
-
-                val buildDir = if (myProjectRoot != null && myProjectRoot == ideaModuleDir) {
-                    ideaModuleDir
-                } else {
-                    ideaModuleDir.parent.parent
-                }
-
-                compilerModuleExt.setCompilerOutputPath(
-                    buildDir!!.toString() + StringUtil.replace(
-                        "/_build/dev/lib/" + otpApp.name + "/ebin",
-                        "/",
-                        File.separator
-                    )
-                )
-                compilerModuleExt.setCompilerOutputPathForTests(
-                    buildDir.toString() + StringUtil.replace(
-                        "/_build/test/lib/" + otpApp.name + "/ebin",
-                        "/",
-                        File.separator
-                    )
-                )
-                // output paths need to be included, so that they are indexed for Phoenix EEx Template Elixir Line Breakpoints
-                compilerModuleExt.isExcludeOutput = false
-            },
-            projectRoot = myProjectRoot
-        )
+        val modules = createModulesForOtpApps(project, mySelectedOtpApps, moduleModel, myProjectRoot)
 
         writePickTo(project, modules)
 
-        if (myIsImportingProject) {
-            ElixirCompilerSettings.getInstance(project).isUseMixCompilerEnabled = true
-        }
-        CompilerWorkspaceConfiguration.getInstance(project).CLEAR_OUTPUT_DIRECTORY = false
+        ModuleShape.getInstance().projectSettings(project)
 
         return modules
     }
@@ -178,21 +130,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
         }
 
         myProjectRoot = projectRoot
-        // Only mark for scan if we don't already have pre-scanned results for this root
-        if (myFoundOtpApps.isEmpty()) {
-            myNeedsScan = true
-        }
-    }
-
-    /**
-     * Set pre-scanned OTP apps to avoid slow I/O on EDT.
-     * Called from OpenProcessor.openProjectAsync() which runs in background.
-     */
-    fun setPreScannedApps(projectRoot: VirtualFile, apps: List<OtpApp>) {
-        myProjectRoot = projectRoot
-        myFoundOtpApps = apps
-        mySelectedOtpApps = apps
-        myNeedsScan = false
+        myNeedsScan = true
     }
 
     private fun scanProjectRoot(projectRoot: VirtualFile) {
@@ -209,10 +147,6 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
             }
         }
         com.intellij.openapi.progress.ProgressManager.getInstance().run(task)
-    }
-
-    fun setIsImportingProject(isImportingProject: Boolean) {
-        myIsImportingProject = isImportingProject
     }
 
     companion object {

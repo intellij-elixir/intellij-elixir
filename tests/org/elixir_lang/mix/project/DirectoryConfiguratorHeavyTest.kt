@@ -1,12 +1,14 @@
 package org.elixir_lang.mix.project
 
 import com.intellij.facet.FacetManager
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleType
 import com.intellij.openapi.module.ModuleTypeManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.CompilerModuleExtension
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
@@ -15,6 +17,7 @@ import com.intellij.platform.PlatformProjectOpenProcessor.Companion.runDirectory
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
@@ -138,13 +141,25 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     }
 
     fun testOnIntelliJIdeaEachAppBelowTheFolderGetsAnElixirModuleWithoutTheFacet() {
-        ProcessOutput.isSmallIdeOverride = false
+        onIntelliJIdea()
 
         configureDirectory(appsBelow())
 
         for (app in appsBelowModules()) {
             assertEquals("${app.name}'s module type", ELIXIR_MODULE_TYPE_ID, ModuleType.get(app).id)
             assertNull("${app.name}'s Elixir facet", elixirFacet(app))
+        }
+    }
+
+    fun testOnIntelliJIdeaEachAppBelowTheFolderGetsItsBuildOutput() {
+        onIntelliJIdea()
+        val dir = appsBelow()
+
+        configureDirectory(dir)
+
+        val build = getVirtualFile(dir)
+        for (app in appsBelowModules()) {
+            read { assertBuildsUnder(CompilerModuleExtension.getInstance(app)!!, build, app.name) }
         }
     }
 
@@ -214,7 +229,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     }
 
     fun testOnIntelliJIdeaTheOpenAsksOnceForTheAppsModules() {
-        ProcessOutput.isSmallIdeOverride = false
+        onIntelliJIdea()
 
         configureDirectory(appsBelow())
         recorded.awaitAsk()
@@ -229,6 +244,11 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         for (each in modules()) {
             assertNull("${each.name}'s facet SDK", storedName(each))
         }
+    }
+
+    private fun onIntelliJIdea() {
+        ProcessOutput.isSmallIdeOverride = false
+        ApplicationManager.getApplication().replaceService(ModuleShape::class.java, IdeaModuleShape(), testRootDisposable)
     }
 
     /** An umbrella `hub` with the apps `alpha` and `beta` under `apps/`, no `.idea` in it. */

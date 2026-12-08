@@ -10,11 +10,10 @@ import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleType
-import com.intellij.openapi.module.ModuleTypeManager
 import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.ModuleListener
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.roots.CompilerModuleExtension
 import com.intellij.openapi.roots.ContentEntry
 import com.intellij.openapi.roots.ModifiableRootModel
 import com.intellij.openapi.roots.ModuleRootManager
@@ -25,14 +24,15 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileVisitor
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.elixir_lang.Facet
-import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.mix.project.CANONICAL_FOLDER_MARKS
 import org.elixir_lang.mix.project.FolderMark
+import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
-import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 import org.elixir_lang.util.ElixirCoroutineService
 import java.io.EOFException
 import java.io.File
@@ -55,6 +55,13 @@ object Project {
     fun excludeDirFromContent(content: ContentEntry, root: VirtualFile, excludedDir: String) {
         content.addExcludeFolder("${root.url}/$excludedDir")
     }
+
+    /**
+     * [findOtpApps] off the EDT. The indicator `coroutineToIndicator` installs is backed by the calling coroutine's Job,
+     * so cancelling it, as a cancelled project open does, cancels the scan.
+     */
+    suspend fun findOtpApps(root: VirtualFile): List<OtpApp> =
+        withContext(Dispatchers.IO) { coroutineToIndicator { indicator -> findOtpApps(root, indicator) } }
 
     fun findOtpApps(root: VirtualFile, indicator: ProgressIndicator): List<OtpApp> {
         val importedOtpApps = mutableSetOf<OtpApp>()
@@ -126,8 +133,8 @@ object Project {
 
     /**
      * The modules of [otpApps], in [handedModuleModel] or else the project's: a module rooted at the app under its name
-     * or path name is reused, and each other app with no module file of its own is created and set up by
-     * [rootModelModifier]. A handed model is left to its caller to commit, as Project Structure commits its own on OK;
+     * or path name is reused, and each other app with no module file of its own is created in the [ModuleShape] of this
+     * IDE. A handed model is left to its caller to commit, as Project Structure commits its own on OK;
      * the project's is committed here. Each module gets the Elixir facet where its type takes one, one new in a handed
      * model into that model, and a reused one that takes it gets its Mix folders marked too.
      * The apps' Mix dependency libraries are synced once their model commits.
@@ -137,14 +144,13 @@ object Project {
         project: Project,
         otpApps: List<OtpApp>,
         handedModuleModel: ModifiableModuleModel?,
-        rootModelModifier: (OtpApp, ModifiableRootModel) -> Unit,
         projectRoot: VirtualFile?
     ): List<Module> =
         if (otpApps.isNotEmpty()) {
             val moduleModel = handedModuleModel ?: ModuleManager.getInstance(project).getModifiableModel()
             val moduleNames = moduleNameForOtpApps(otpApps, projectRoot)
             val (modules, rootModels) = otpApps
-                .map { createModuleForOtpApp(it, moduleModel, rootModelModifier, moduleNames.getValue(it), projectRoot) }
+                .map { createModuleForOtpApp(it, moduleModel, moduleNames.getValue(it), projectRoot) }
                 .unzip()
 
             WriteAction.run<Throwable> {
@@ -214,10 +220,6 @@ object Project {
         return adds
     }
 
-    /** The type of an OTP app's module: a small IDE has no `ELIXIR_MODULE` type, so its modules take the IDE's own. */
-    fun otpAppModuleTypeId(): String =
-        if (isSmallIde) ModuleTypeManager.getInstance().defaultModuleType.id else ELIXIR_MODULE_TYPE_ID
-
     /**
      * [otpApp]'s module. It takes the first of [moduleName], its [pathName], then that suffixed `-2`, `-3`, ... that is free or names a
      * module rooted at the app, which is then reused: a module of the name elsewhere, such as the one the platform names
@@ -226,7 +228,6 @@ object Project {
     private fun createModuleForOtpApp(
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
-        rootModelModifier: (OtpApp, ModifiableRootModel) -> Unit,
         moduleName: String,
         projectRoot: VirtualFile?
     ): Pair<Module, ModifiableRootModel?> {
@@ -236,29 +237,30 @@ object Project {
         return names.firstNotNullOf { name ->
             val named = moduleModel.findModuleByName(name)
             when {
-                named == null -> newModuleForOtpApp(otpApp, moduleModel, rootModelModifier, name, name == moduleName)
+                named == null -> newModuleForOtpApp(otpApp, moduleModel, name, name == moduleName, projectRoot)
                 otpApp.root in ModuleRootManager.getInstance(named).contentRoots -> named to null
                 else -> null
             }
         }.also { (module, _) -> otpApp.module = module }
     }
 
-    /** [otpApp]'s new module [name]. */
+    /** [otpApp]'s new module [name], of the project at [projectRoot]. */
     private fun newModuleForOtpApp(
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
-        rootModelModifier: (OtpApp, ModifiableRootModel) -> Unit,
         name: String,
-        isOwnName: Boolean
+        isOwnName: Boolean,
+        projectRoot: VirtualFile?
     ): Pair<Module, ModifiableRootModel?> {
-        val module = moduleModel.newModule("${otpApp.root.canonicalPath}${File.separator}/$name.iml", otpAppModuleTypeId())
+        val shape = ModuleShape.getInstance()
+        val module = moduleModel.newModule("${otpApp.root.canonicalPath}${File.separator}/$name.iml", shape.moduleTypeId())
 
         // The app's own module file is under its own name, so a path name's module has none.
         return module to if (otpApp.ideaModuleFile == null || !isOwnName) {
             val rootModel = ModuleRootManager.getInstance(module).modifiableModel
 
             addFolders(rootModel, otpApp.root)
-            rootModelModifier(otpApp, rootModel)
+            shape.buildOutput(rootModel, otpApp.root, projectRoot, otpApp.name, ownsBeams = true)
 
             rootModel
         } else {
@@ -267,7 +269,7 @@ object Project {
     }
 
     fun addFolders(modifiableRootModel: ModifiableRootModel, root: VirtualFile) {
-        clearExcludeOutput(modifiableRootModel)
+        ModuleShape.getInstance().includeOutput(modifiableRootModel)
 
         val content = modifiableRootModel.addContentEntry(root)
 
@@ -278,34 +280,6 @@ object Project {
                 FolderMark.EXCLUDED -> excludeDirFromContent(content, root, relativePath)
             }
         }
-    }
-
-    /**
-     * Turns off "exclude compiler output" for an Elixir module.
-     *
-     * Elixir compiles to `_build`, never to IntelliJ's compiler output, so excluding that output
-     * buys nothing - and the plugin ships a project converter whose only job is to strip the
-     * resulting `<exclude-output/>` from `ELIXIR_MODULE`s. Any module keeping the flag is therefore
-     * offered for "conversion" the next time its project is opened.
-     *
-     * Setting it explicitly matters even though `false` is the value we want. `JavaSettingsSerializer`
-     * writes `<exclude-output/>` for a module with **no** Java settings at all, and
-     * `JpsJavaModuleExtensionBridge.isExcludeOutput()` defaults to `true` for the same reason, so
-     * leaving the flag untouched produces the tag rather than omitting it. `JavaModuleBuilder`
-     * additionally sets it to `true` outright.
-     *
-     * Called from [addFolders], which every path that configures an Elixir module root goes
-     * through: the New Project wizard and the New Module wizard via
-     * [org.elixir_lang.module.ElixirModuleBuilder], and the import wizard and project-open
-     * processor via [createModulesForOtpApps].
-     *
-     * `CompilerModuleExtension` ships with the Java plugin, so it is absent in a small IDE such as
-     * RubyMine - where there is no `<exclude-output/>` to suppress in the first place.
-     */
-    private fun clearExcludeOutput(modifiableRootModel: ModifiableRootModel) {
-        modifiableRootModel
-            .getModuleExtension(CompilerModuleExtension::class.java)
-            ?.isExcludeOutput = false
     }
 
     /**
@@ -340,7 +314,7 @@ object Project {
             null
         }
 
-    private fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
+    internal fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
 
     /** The folder `mix deps.get` fetched the dependency [app] into, under the content root [contentRoot]; `null` where none. */
     internal fun depFolder(contentRoot: VirtualFile, app: String): VirtualFile? =

@@ -7,8 +7,7 @@ import java.nio.file.Paths
  * they can be asserted without running `mix new`.
  *
  * `--umbrella` selects a different kind of project rather than modifying one: the root declares
- * `apps_path:` instead of `app:`, so it has no `lib/` and compiles nothing of its own, and each
- * child application builds to `_build/dev/lib/<child>/ebin` instead.
+ * `apps_path:` instead of `app:`, so it has no `lib/`.
  */
 internal object MixNewOptions {
     /**
@@ -54,20 +53,5 @@ internal object MixNewOptions {
             null
         } else {
             Paths.get(projectDirectory, "lib").toString()
-        }
-
-    /**
-     * `null` for an umbrella root, which produces no `.beam` of its own, so that
-     * [com.intellij.ide.util.projectWizard.JavaModuleBuilder] inherits the compiler output path
-     * rather than pointing the module at a directory that never exists.
-     *
-     * [app] is blank whenever `--app` is left unset, which the wizard permits because `mix new`
-     * then infers the application name from the last segment of the path - that is [name].
-     */
-    fun compilerOutputPath(projectDirectory: String, name: String, app: String, umbrella: Boolean): String? =
-        if (umbrella) {
-            null
-        } else {
-            Paths.get(projectDirectory, "_build", "dev", "lib", app.ifBlank { name }, "ebin").toString()
         }
 }

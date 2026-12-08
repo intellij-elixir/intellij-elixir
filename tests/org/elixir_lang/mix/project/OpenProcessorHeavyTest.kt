@@ -1,5 +1,7 @@
 package org.elixir_lang.mix.project
 
+import com.intellij.compiler.CompilerWorkspaceConfiguration
+import com.intellij.configurationStore.saveSettings
 import com.intellij.ide.impl.ProjectUtil
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -11,11 +13,16 @@ import com.intellij.openapi.projectRoots.JavaSdk
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
+import com.intellij.openapi.roots.CompilerModuleExtension
+import com.intellij.openapi.roots.CompilerProjectExtension
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vcs.checkout.CheckoutListener
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.closeProjectAsync
@@ -23,6 +30,7 @@ import com.intellij.testFramework.createTestOpenProjectOptions
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
+import org.elixir_lang.configuration.ElixirCompilerSettings
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.read
 import org.elixir_lang.junit.writtenFolder
@@ -39,7 +47,7 @@ import kotlin.io.path.createParentDirectories
 import kotlin.io.path.writeText
 
 /**
- * A Mix project with no `.idea`, opened as File > Open on a folder and as Get from VCS opens a checkout: the open attaches
+ * A Mix project, opened as File > Open on a folder and as Get from VCS opens a checkout: the open attaches
  * no JDK and no earlier import's pick, and once the project is open the chooser asks for its modules' Elixir SDK.
  */
 class OpenProcessorHeavyTest : HeavyTestCase() {
@@ -115,6 +123,67 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         assertEquals(setOf("test_app", "backend"), ModuleManager.getInstance(project).modules.map(Module::getName).toSet())
     }
 
+    fun testAFolderWithAppsBelowAndNoMixExsGetsTheirBuildOutput() = opened(
+        ::fileOpen,
+        "apps/alpha/mix.exs" to mixExs("alpha"),
+        "apps/beta/mix.exs" to mixExs("beta"),
+        rootMixExs = false,
+    ) { project ->
+        val build = VfsUtil.findFile(Path.of(project.basePath!!), false)!!
+        for (app in listOf("alpha", "beta")) {
+            val module = ModuleManager.getInstance(project).findModuleByName(app)!!
+            read { assertBuildsUnder(CompilerModuleExtension.getInstance(module)!!, build, app) }
+        }
+        assertFalse("Clear output directory on rebuild", CompilerWorkspaceConfiguration.getInstance(project).CLEAR_OUTPUT_DIRECTORY)
+    }
+
+    fun testANewProjectTakesTheMixCompilerSettingForNewProjects() {
+        val used = newProjectsUseMixCompiler(false)
+        try {
+            opened(::fileOpen) { project ->
+                assertFalse("Use Mix compiler", ElixirCompilerSettings.getInstance(project).isUseMixCompilerEnabled)
+            }
+        } finally {
+            newProjectsUseMixCompiler(used)
+        }
+    }
+
+    fun testTheOpenedProjectHasNoProjectOutput() = opened(::fileOpen) { project ->
+        assertEquals("the project's output", null, CompilerProjectExtension.getInstance(project)!!.compilerOutputUrl)
+    }
+
+    fun testOpeningTheMixExsOfAProjectWithItsIdeaLeavesItAsItWas() {
+        val asked = askedAnsweringYes()
+
+        opened(
+            ::mixExsOpen,
+            ".idea/modules.xml" to MODULES_XML,
+            "test_app.iml" to TEST_APP_IML,
+        ) { project ->
+            assertEquals("the questions asked", emptyList<String>(), asked)
+            assertEquals("the project's output", null, CompilerProjectExtension.getInstance(project)!!.compilerOutputUrl)
+        }
+    }
+
+    fun testAStaleModuleFileWithNoIdeaIsReplacedWithoutAQuestion() {
+        val asked = askedAnsweringYes()
+
+        opened(::fileOpen, "test_app.iml" to TEST_APP_IML) { project ->
+            assertEquals("the questions asked", emptyList<String>(), asked)
+            assertEquals("test_app", module(project).name)
+        }
+    }
+
+    fun testOnIntelliJIdeaTheOpenedModulesHaveTheirBuildSettings() = opened(::fileOpen) { project ->
+        val build = VfsUtil.findFile(Path.of(project.basePath!!), false)!!
+        read {
+            val extension = CompilerModuleExtension.getInstance(module(project))!!
+            assertBuildsUnder(extension, build, "test_app")
+            assertFalse("the output is excluded", extension.isExcludeOutput)
+        }
+        assertFalse("Clear output directory on rebuild", CompilerWorkspaceConfiguration.getInstance(project).CLEAR_OUTPUT_DIRECTORY)
+    }
+
     fun testAModuleWithAnElixirSdkIsNotAsked() {
         val (a, b) = runInEdtAndGet { elixirModule("a") to elixirModule("b") }
         ModuleRootModificationUtil.setModuleSdk(b, elixir)
@@ -125,11 +194,19 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         recorded.assertChooserAskedFor(a)
     }
 
-    /** A Mix project with no `.idea`, holding [files] by path too, opened by [open], given to [body], then closed. */
-    private fun opened(open: (Path) -> Project, vararg files: Pair<String, String>, body: (Project) -> Unit) {
+    /**
+     * A folder holding [files] by path and, when [rootMixExs], a `mix.exs`, opened by [open], given to
+     * [body], then closed.
+     */
+    private fun opened(
+        open: (Path) -> Project,
+        vararg files: Pair<String, String>,
+        rootMixExs: Boolean = true,
+        body: (Project) -> Unit,
+    ) {
         assertContainsElements(ProjectJdkTable.getInstance().allJdks.toList(), jdk, elixir)
         val dir = createTempDir("mix_open").toPath()
-        for ((path, text) in listOf("mix.exs" to MIX_EXS) + files) {
+        for ((path, text) in listOfNotNull(("mix.exs" to MIX_EXS).takeIf { rootMixExs }) + files) {
             dir.resolve(path).createParentDirectories().writeText(text)
         }
         writtenFolder(dir.toFile())
@@ -144,9 +221,39 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
     }
 
     /** As File > Open on a folder ends. */
-    private fun fileOpen(dir: Path): Project = runBlocking {
-        ProjectUtil.openOrImportAsync(dir, createTestOpenProjectOptions().copy(projectRootDir = dir))
-    } ?: error("File > Open on $dir opened no project")
+    private fun fileOpen(dir: Path): Project = fileOpenOn(dir, dir)
+
+    /** As File > Open on the folder's `mix.exs` ends. */
+    private fun mixExsOpen(dir: Path): Project = fileOpenOn(dir.resolve("mix.exs"), dir)
+
+    /**
+     * As File > Open on [target], in the project folder [dir], ends. File > Open runs the directory configurators on a
+     * folder no other processor opens; the test options turn them off, and from 2026.3 the platform's processor keeps that.
+     */
+    private fun fileOpenOn(target: Path, dir: Path): Project = runBlocking {
+        ProjectUtil.openOrImportAsync(target, createTestOpenProjectOptions().copy(projectRootDir = dir, runConfigurators = true))
+    } ?: error("File > Open on $target opened no project")
+
+    /**
+     * Settings for New Projects' Use Mix compiler set to [use] and saved, as a new project takes it from the default
+     * project's file; returns the setting it replaced.
+     */
+    private fun newProjectsUseMixCompiler(use: Boolean): Boolean {
+        val defaultProject = ProjectManager.getInstance().defaultProject
+        val settings = ElixirCompilerSettings.getInstance(defaultProject)
+        val used = settings.isUseMixCompilerEnabled
+        settings.isUseMixCompilerEnabled = use
+        runBlocking { saveSettings(defaultProject, forceSavingAllSettings = true) }
+        return used
+    }
+
+    /** The messages of the questions asked from here on, each answered Yes. */
+    private fun askedAnsweringYes(): List<String> = mutableListOf<String>().also { asked ->
+        TestDialogManager.setTestDialog({ message ->
+            asked.add(message)
+            Messages.YES
+        }, testRootDisposable)
+    }
 
     /** As Get from VCS hands a checkout to the checkout listeners, under the indicator of its background task. */
     private fun getFromVcs(dir: Path): Project {
@@ -169,3 +276,23 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
     private fun assertNoProjectSdk(project: Project) =
         assertEquals("the project SDK", null, ProjectRootManager.getInstance(project).projectSdk?.name)
 }
+
+/** An `.idea` whose one module is `test_app.iml`, beside the project's `mix.exs`. */
+private const val MODULES_XML = $$"""<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/test_app.iml" filepath="$PROJECT_DIR$/test_app.iml" />
+    </modules>
+  </component>
+</project>
+"""
+
+private const val TEST_APP_IML = $$"""<?xml version="1.0" encoding="UTF-8"?>
+<module type="ELIXIR_MODULE" version="4">
+  <component name="NewModuleRootManager" inherit-compiler-output="true">
+    <content url="file://$MODULE_DIR$" />
+    <orderEntry type="sourceFolder" forTests="false" />
+  </component>
+</module>
+"""

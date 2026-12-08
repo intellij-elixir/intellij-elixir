@@ -36,7 +36,7 @@ import kotlin.time.TimeSource
  */
 
 /**
- * Cleans IntelliJ IDEA project configuration files and Mix build artifacts to force a fresh import.
+ * Cleans IntelliJ IDEA project configuration files and Mix build artifacts.
  *
  * This removes:
  * - .idea directory (contains project settings, workspace, etc.)
@@ -44,16 +44,12 @@ import kotlin.time.TimeSource
  * - deps directory (Mix dependencies)
  * - _build directory (Mix build artifacts)
  *
- * This ensures OpenProcessor.openProjectAsync() and Builder.commit() are called,
- * which properly sets up directory marks (source folders, exclude folders).
- *
  * @param projectPath The absolute file system path to the project directory
  * @param keepBuild Leaves `deps`, `_build` and `out`, for a project whose compiled beams are read
  */
 private fun cleanIdeaFiles(projectPath: String, keepBuild: Boolean) {
     step("Clean existing IntelliJ configuration and Mix build files") {
         val projectDir = java.io.File(projectPath)
-        // A module file left anywhere under the project stops the open at the "Module Files Found" dialog.
         val moduleFiles = if (keepBuild) {
             projectDir.walkTopDown().filter { it.extension == "iml" }.map { it.relativeTo(projectDir).path }.toList()
         } else {
@@ -84,9 +80,6 @@ private fun cleanIdeaFiles(projectPath: String, keepBuild: Boolean) {
  * This method uses the welcome screen to open a project by entering the path
  * in the file chooser dialog.
  *
- * IMPORTANT: Cleans any existing .idea folder and .iml files to force the OpenProcessor flow
- * and ensure proper project import with directory marks.
- *
  * @receiver Driver The UI test driver instance
  * @param path The absolute file system path to the project directory
  * @param keepBuild Leaves the project's compiled output in place
@@ -94,10 +87,6 @@ private fun cleanIdeaFiles(projectPath: String, keepBuild: Boolean) {
  * @throws Exception if the project cannot be opened or UI components are not found
  */
 fun Driver.openProjectAt(path: String, keepBuild: Boolean = false, ready: Duration = INDEXING_TIMEOUT) = step("Open project at $path") {
-    // Clean any existing IntelliJ configuration to force OpenProcessor flow
-    // Without this, IntelliJ opens the existing project config and bypasses
-    // OpenProcessor.openProjectAsync() and Builder.commit(), which means
-    // directory marks (source folders, exclude folders) are never set up
     cleanIdeaFiles(path, keepBuild)
 
     welcomeScreen {
