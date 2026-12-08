@@ -529,11 +529,7 @@ internal class Natives(private val evaluation: Evaluation) {
                     "get_cwd/0" -> Answered(workingDirectory())
                     "read_file/1" -> Answered(readFile(args[0]))
                     "read_file/2" ->
-                        if (READ_FILE_TAKES_OPTIONS.isSufficient(level)) {
-                            Answered(readFile(args[0], args[1]))
-                        } else {
-                            decline("file:read_file/2 before OTP 27")
-                        }
+                        if (READ_FILE_TAKES_OPTIONS.isSufficient(level)) Answered(readFile(args[0], args[1])) else RunsClauses
                     else -> RunsClauses
                 }
             },
@@ -4551,16 +4547,14 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /**
      * `elixir_config`'s readers of Elixir's static options ([STATIC_OPTIONS]): its own functions from
-     * [STATIC_OPTIONS_IN_PERSISTENT_TERM], which decline before it, and `get/1,2` before it. Every other option varies with how
-     * Elixir is run.
+     * [STATIC_OPTIONS_IN_PERSISTENT_TERM], and `get/1,2` before it. Every other option varies with how Elixir is run.
      */
     private fun config(key: String, args: List<OtpErlangObject>): RowResult {
         val persistent = STATIC_OPTIONS_IN_PERSISTENT_TERM.isSufficient(level)
-        fun absent(): Nothing = decline("elixir_config:$key before Elixir 1.13")
 
         return Answered(when (key) {
-            "is_bootstrap/0" -> if (persistent) STATIC_OPTIONS.getValue("bootstrap") else absent()
-            "identifier_tokenizer/0" -> if (persistent) STATIC_OPTIONS.getValue("identifier_tokenizer") else absent()
+            "is_bootstrap/0" -> if (persistent) STATIC_OPTIONS.getValue("bootstrap") else return RunsClauses
+            "identifier_tokenizer/0" -> if (persistent) STATIC_OPTIONS.getValue("identifier_tokenizer") else return RunsClauses
             "get/1", "get/2" ->
                 STATIC_OPTIONS[(seen(args[0]) as? OtpErlangAtom)?.atomValue()].takeUnless { persistent }
                     ?: decline("Elixir's option %s", args[0])

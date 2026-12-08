@@ -793,27 +793,6 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             legLevel(otp = "23.3.4.20"),
         )
 
-    fun testFileReadFile2BeforeOtp27Declines() =
-        assertDeclines(
-            ":file.read_file(\"x\", [])",
-            "file:read_file/2 before OTP 27 in file:read_file(#Bin<1>,[])",
-            legLevel(otp = "26.2.5.21"),
-        )
-
-    fun testElixirConfigIsBootstrapBeforeElixir113Declines() =
-        assertDeclines(
-            ":elixir_config.is_bootstrap()",
-            "elixir_config:is_bootstrap/0 before Elixir 1.13 in elixir_config:is_bootstrap()",
-            legLevel(elixir = "1.12.3"),
-        )
-
-    fun testElixirConfigIdentifierTokenizerBeforeElixir113Declines() =
-        assertDeclines(
-            ":elixir_config.identifier_tokenizer()",
-            "elixir_config:identifier_tokenizer/0 before Elixir 1.13 in elixir_config:identifier_tokenizer()",
-            legLevel(elixir = "1.12.3"),
-        )
-
     /** A call of an export the compiler adds, which has no clauses, declines naming it as `f/a`. */
     fun testACallOfAnExportWithNoClausesDeclinesNamingIt() =
         assertDeclines(
@@ -9514,6 +9493,11 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
                 caught(":file.read_file(\"$FILES/text.txt\", [:raw | :binary])"),
                 legs = READ_FILE_TAKES_OPTIONS::isSufficient,
             ),
+            macro(
+                "native:file-read-file-2-before-options",
+                "defmacro m, do: :file.read_file(\"$FILES/text.txt\", [])",
+                legs = { !READ_FILE_TAKES_OPTIONS.isSufficient(it) },
+            ),
             // `filelib:wildcard/1,2` lists each directory a part of the pattern reaches, `Path.wildcard/2` through
             // `Path.Wildcard`, which leaves out a name starting with a dot, unless `match_dot: true`.
             macro(
@@ -14538,8 +14522,8 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             macro("native:to-string-no-code-point", "defmacro m, do: to_string([55296])", pins = DECLINED),
             macro("native:to-string-incomplete", "defmacro m, do: to_string([<<195>>])", pins = DECLINED),
             // Elixir's static options, which its boot sets.
-            macro("native:identifier_tokenizer", "defmacro m, do: :elixir_config.identifier_tokenizer()", legs = STATIC_OPTIONS_IN_PERSISTENT_TERM::isSufficient),
-            macro("native:is_bootstrap", "defmacro m, do: :elixir_config.is_bootstrap()", legs = STATIC_OPTIONS_IN_PERSISTENT_TERM::isSufficient),
+            macro("native:identifier_tokenizer", "defmacro m, do: :elixir_config.identifier_tokenizer()"),
+            macro("native:is_bootstrap", "defmacro m, do: :elixir_config.is_bootstrap()"),
             macro(
                 "native:elixir_config-get",
                 "defmacro m, do: [:elixir_config.get(:identifier_tokenizer, :x), :elixir_config.get(:bootstrap)]",
