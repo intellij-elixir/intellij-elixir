@@ -5,7 +5,7 @@ import com.intellij.psi.PsiReference
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager.getCachedValue
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.psi.ElixirDecimalWholeNumber
+import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.impl.PsiNameIdentifierOwnerImpl
@@ -19,12 +19,12 @@ import org.elixir_lang.psi.operation.infix.Normalized as InfixNormalized
 import org.elixir_lang.reference.Arity
 import org.elixir_lang.reference.CaptureNameArity
 
-private fun ElixirDecimalWholeNumber.toArity(): Arity? = toBigInteger()?.toInt()
+private fun WholeNumber.toArity(): Arity? = toBigInteger()?.toInt()
 
 private fun NonNumeric.computeReference(): PsiReference? {
     val multiplication = (Normalized.operand(this) as? Multiplication)?.takeIf { it.writesArity() } ?: return null
     val arity =
-        (InfixNormalized.rightOperand(multiplication)?.stripAccessExpression() as? ElixirDecimalWholeNumber)?.toArity()
+        (InfixNormalized.rightOperand(multiplication)?.stripAccessExpression() as? WholeNumber)?.toArity()
             ?: return null
     val nameElement = InfixNormalized.leftOperand(multiplication) as? Call ?: return null
 

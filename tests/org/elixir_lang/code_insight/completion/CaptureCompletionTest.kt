@@ -75,6 +75,16 @@ class CaptureCompletionTest : ExpanderSettingTestCase() {
 
     fun testALocalNameDividedWithoutSpacesInACaptureIsACallWithTheExpanderOn() = withTheExpanderOn(::assertALocalNameDividedWithoutSpacesInACaptureIsACall)
 
+    fun testALocalNameBeforeAHexadecimalArityInsertsAlone() = assertALocalNameBeforeAHexadecimalArityInsertsAlone()
+
+    fun testALocalNameBeforeAHexadecimalArityInsertsAloneWithTheExpanderOn() =
+        withTheExpanderOn(::assertALocalNameBeforeAHexadecimalArityInsertsAlone)
+
+    fun testARemoteNameBeforeABinaryArityInsertsAlone() = assertARemoteNameBeforeABinaryArityInsertsAlone()
+
+    fun testARemoteNameBeforeABinaryArityInsertsAloneWithTheExpanderOn() =
+        withTheExpanderOn(::assertARemoteNameBeforeABinaryArityInsertsAlone)
+
     fun testALocalNameBeforeASlashWithNoArityYetInsertsAlone() = assertALocalNameBeforeASlashWithNoArityYetInsertsAlone()
 
     fun testALocalNameBeforeASlashWithNoArityYetInsertsAloneWithTheExpanderOn() =
@@ -128,6 +138,13 @@ class CaptureCompletionTest : ExpanderSettingTestCase() {
 
     private fun assertARemoteNameBeforeASlashContinuedOnTheNextLineIsACall() =
         assertChoosingName("mapper = &Mod.na<caret>/ \\\n$NEXT_STATEMENT", "mapper = &Mod.name(a, b)/ \\\n$NEXT_STATEMENT")
+
+    /** Elixir reads `0x1` as `1`, so `&name/0x1` is `&name/1`. */
+    private fun assertALocalNameBeforeAHexadecimalArityInsertsAlone() =
+        assertChoosingName("&na<caret>/0x1", "&name/0x1")
+
+    private fun assertARemoteNameBeforeABinaryArityInsertsAlone() =
+        assertChoosingName("&Mod.na<caret>/0b10", "&Mod.name/0b10")
 
     /** `/` before anything but an arity divides, so the name is a call's: `&(Mod.name(a, b) / &1)`. */
     private fun assertARemoteNameDividedInACaptureIsACall() =

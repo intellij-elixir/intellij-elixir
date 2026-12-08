@@ -289,6 +289,13 @@ class ResolveTest : ExpanderSettingTestCase() {
         assertResolves<CaptureNameArity>(DELEGATION, listOf("$DELEGATION (true)", "$TARGET (true)"))
     }
 
+    /** Elixir reads `0x1` as `1`, so `&f/0x1` captures `f/1`. */
+    fun testACaptureAtAHexadecimalArityResolvesToThatArity() {
+        myFixture.configureByText("m.ex", "defmodule M do\n  def f(a), do: a\n\n  def run, do: &<caret>f/0x1\nend\n")
+
+        assertResolves<CaptureNameArity>("m.ex:2: def f(a), do: a", listOf("m.ex:2: def f(a), do: a (true)"))
+    }
+
     /** The wrong-arity `def` is a candidate, never the target, and Find Usages offers the Symbol alone. */
     fun testACaptureAtAWrongArityIsNoTarget() {
         myFixture.configureByText("m.ex", "defmodule M do\n  def f(a), do: a\n\n  def run, do: &<caret>f/2\nend\n")
