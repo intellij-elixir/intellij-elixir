@@ -8,7 +8,6 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
@@ -31,6 +30,7 @@ import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.condition.deleteOnDisk
+import org.elixir_lang.sdk.condition.namingMissing
 import org.elixir_lang.sdk.condition.on
 import org.elixir_lang.sdk.condition.otpMismatched
 import org.elixir_lang.sdk.condition.paired
@@ -39,7 +39,6 @@ import org.elixir_lang.sdk.condition.unpaired
 import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.elixir.SettingsPage
-import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
@@ -164,7 +163,7 @@ class ProviderTest : HeavyTestCase() {
 
     fun testAModuleSdkMissingFromTheTableShowsTheBannerBesideAnElixirProjectSdk() {
         val elixirModule = elixirModule("elixir")
-        ModuleRootModificationUtil.updateModel(elixirModule) { it.setInvalidSdk("Elixir removed", Type.instance.name) }
+        namingMissing(elixirModule, "Elixir removed")
         elixirProjectSdk(project, "Elixir project", testRootDisposable)
 
         val panel = banner(project, elixirModule, tempDir.createVirtualDir())
