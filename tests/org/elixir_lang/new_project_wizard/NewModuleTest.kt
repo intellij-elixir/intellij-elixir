@@ -4,6 +4,7 @@ import com.intellij.ide.util.projectWizard.WizardContext
 import com.intellij.ide.wizard.NewProjectWizardBaseStep
 import com.intellij.ide.wizard.NewProjectWizardStep
 import com.intellij.ide.wizard.RootNewProjectWizardStep
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.ModifiableModuleModel
 import com.intellij.openapi.module.Module
@@ -39,6 +40,7 @@ import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE
 import org.elixir_lang.sdk.choice.TOOL_MANAGER_PROBE_LINE
 import org.elixir_lang.sdk.choice.replaceToolManagerEnvironments
 import org.elixir_lang.sdk.choice.waitFor
+import org.elixir_lang.sdk.condition.cantRunNotices
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.tool_manager.ToolManagerSettings
@@ -137,6 +139,26 @@ class NewModuleTest : HeavyTestCase() {
 
         assertEquals("asked", 1, question.asked)
         assertNull(failure)
+        assertTrue("the location mix new replaces was deleted", Files.isDirectory(directory))
+        assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
+    }
+
+    fun testWithAnElixirSdkThatCantRunMixNewSaysWhyInTheProjectAndMakesNothing() {
+        val refusals = cantRunNotices(project.messageBus, testRootDisposable)
+        val applicationRefusals = cantRunNotices(ApplicationManager.getApplication().messageBus, testRootDisposable)
+        val wizard = Wizard()
+        wizard.step.sdk = fakeSdk()
+        val directory = Path.of(wizard.location, "extra").also(Files::createDirectories)
+        wizard.step.context.setProjectFileDirectory(directory.toString())
+
+        val failure = runCatching { wizard.step.setupProject(project) }.exceptionOrNull()
+
+        assertNull(failure)
+        assertEquals(
+            listOf("Can't run 'mix new': Elixir SDK 'New module Elixir' has no Erlang SDK."),
+            refusals().map { it.first },
+        )
+        assertEquals(emptyList<Pair<String, List<String>>>(), applicationRefusals())
         assertTrue("the location mix new replaces was deleted", Files.isDirectory(directory))
         assertNull(ModuleManager.getInstance(project).findModuleByName("extra"))
     }
