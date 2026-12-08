@@ -17,13 +17,12 @@ import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
-import com.intellij.util.SystemProperties
 import com.intellij.util.ThrowableRunnable
 import org.elixir_lang.code_insight.GtduNavigation
 import org.elixir_lang.code_insight.gtduNavigationAtCaret
 import org.elixir_lang.declaration.CandidateSource
-import org.elixir_lang.declaration.SOURCE_PROPERTY
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.expanderSwitch
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
@@ -45,7 +44,6 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
     protected lateinit var myFixture: CodeInsightTestFixture
     protected lateinit var module: Module
     protected val project: Project get() = myFixture.project
-    private var savedProperty: String? = null
 
     /** The value [ask] and [answered] read unless named: the computing one. */
     protected open val source: CandidateSource get() = ExpanderSource
@@ -59,7 +57,7 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
     }
 
     override fun setUp() {
-        savedProperty = SystemProperties.setProperty(SOURCE_PROPERTY, null)
+        expanderSwitch(false, testRootDisposable)
         super.setUp()
 
         val factory = IdeaTestFixtureFactory.getFixtureFactory()
@@ -191,7 +189,6 @@ abstract class LegSdkFixtureTestCase : UsefulTestCase() {
             LegSdk.tearDown(module)
             myFixture.tearDown()
         } finally {
-            SystemProperties.setProperty(SOURCE_PROPERTY, savedProperty)
             super.tearDown()
         }
     }

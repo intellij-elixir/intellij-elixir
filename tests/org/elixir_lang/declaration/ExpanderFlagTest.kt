@@ -9,20 +9,10 @@ import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.elixir_lang.settings.RUN_EXPANDER_PROPERTY
 
 class ExpanderFlagTest : LightTestCase() {
-    private var savedProperty: String? = null
-
     override fun setUp() {
         super.setUp()
-        savedProperty = SystemProperties.setProperty(SOURCE_PROPERTY, null)
+        expanderSwitch(false, testRootDisposable)
         disableExpander(testRootDisposable)
-    }
-
-    override fun tearDown() {
-        try {
-            SystemProperties.setProperty(SOURCE_PROPERTY, savedProperty)
-        } finally {
-            super.tearDown()
-        }
     }
 
     fun testTheSettingIsOffByDefault() {
@@ -54,10 +44,10 @@ class ExpanderFlagTest : LightTestCase() {
     }
 
     fun testThePropertyIsTheWholeTableWithTheSettingOff() {
-        System.setProperty(SOURCE_PROPERTY, EXPANDER)
-
-        assertFalse(expanderFlagOn())
-        assertEquals(Feature.entries.associateWith(::expanderValueFor), Feature.entries.associateWith(::sourceFor))
+        underExpanderSwitch(true) {
+            assertFalse(expanderFlagOn())
+            assertEquals(Feature.entries.associateWith(::expanderValueFor), Feature.entries.associateWith(::sourceFor))
+        }
     }
 
     fun testEitherSwitchOpensThePath() {
@@ -70,11 +60,12 @@ class ExpanderFlagTest : LightTestCase() {
         assertTrue(expanderPathOn())
 
         state.enableExpander = false
-        System.setProperty(SOURCE_PROPERTY, EXPANDER)
-        assertTrue(expanderPathOn())
+        underExpanderSwitch(true) {
+            assertTrue(expanderPathOn())
 
-        state.enableExpander = true
-        assertTrue(expanderPathOn())
+            state.enableExpander = true
+            assertTrue(expanderPathOn())
+        }
     }
 
     fun testTheHelperRestoresTheSetting() {

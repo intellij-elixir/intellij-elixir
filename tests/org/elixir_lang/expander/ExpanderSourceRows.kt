@@ -12,17 +12,15 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
-import com.intellij.util.SystemProperties
 import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Declared
-import org.elixir_lang.declaration.EXPANDER
 import org.elixir_lang.declaration.Found
-import org.elixir_lang.declaration.SOURCE_PROPERTY
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.isContract
+import org.elixir_lang.declaration.underExpanderSwitch
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.WalkTestSupport
 import org.junit.Assert.assertEquals
@@ -152,18 +150,8 @@ internal object ExpanderSourceRows {
     }
 
     /** [block] with the features answered by [ExpanderSource]. */
-    fun <T> withExpanderSwitch(block: () -> T): T = withSwitch(EXPANDER, block)
+    fun <T> withExpanderSwitch(block: () -> T): T = underExpanderSwitch(true, block)
 
     /** [block] with the features answered as the Run the expander setting says, the switch cleared. */
-    fun <T> withoutExpanderSwitch(block: () -> T): T = withSwitch(null, block)
-
-    private fun <T> withSwitch(value: String?, block: () -> T): T {
-        val switch = SystemProperties.setProperty(SOURCE_PROPERTY, value)
-
-        return try {
-            block()
-        } finally {
-            SystemProperties.setProperty(SOURCE_PROPERTY, switch)
-        }
-    }
+    fun <T> withoutExpanderSwitch(block: () -> T): T = underExpanderSwitch(false, block)
 }

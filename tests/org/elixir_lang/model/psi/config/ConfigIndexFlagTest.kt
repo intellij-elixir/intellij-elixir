@@ -2,27 +2,23 @@ package org.elixir_lang.model.psi.config
 
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.util.SystemProperties
 import com.intellij.util.indexing.FileContentImpl
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.declaration.SOURCE_PROPERTY
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.expanderSwitch
 import org.elixir_lang.expander.LegSdk
 
 /** What the config index stores for a file does not depend on the Experimental setting. */
 class ConfigIndexFlagTest : PlatformTestCase() {
-    private var savedProperty: String? = null
-
     override fun setUp() {
         super.setUp()
-        savedProperty = SystemProperties.setProperty(SOURCE_PROPERTY, null)
+        expanderSwitch(false, testRootDisposable)
         LegSdk.setUp(module, testRootDisposable)
     }
 
     override fun tearDown() {
         try {
             LegSdk.tearDown(module)
-            SystemProperties.setProperty(SOURCE_PROPERTY, savedProperty)
         } finally {
             super.tearDown()
         }
