@@ -162,6 +162,88 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
         assertTrue("Expected the signature, got: $documentation", documentation?.contains("page_template(assigns)") == true)
     }
 
+    /** An EEx function with no `@doc` is documented as a `def` with none is: by its head and its module. */
+    fun testAnEExFunctionWithNoDocShowsItsHeadAndModule() = assertShowsInViews(false, RENDER, CALLS_RENDER, "render(assigns)", "Views")
+
+    fun testAnEExFunctionWithNoDocShowsItsHeadAndModuleWithTheExpanderOn() =
+        assertShowsInViews(true, RENDER, CALLS_RENDER, "render(assigns)", "Views")
+
+    fun testAnEExFunctionFromAFileWithNoDocShowsItsHeadAndModule() =
+        assertShowsInViews(false, RENDER_FROM_FILE, CALLS_RENDER, "render(assigns)", "Views")
+
+    fun testAnEExFunctionFromAFileWithNoDocShowsItsHeadAndModuleWithTheExpanderOn() =
+        assertShowsInViews(true, RENDER_FROM_FILE, CALLS_RENDER, "render(assigns)", "Views")
+
+    fun testARemoteUseOfAnEExFunctionWithNoDocShowsItsHeadAndModule() =
+        assertShowsInViews(false, RENDER, "", "render(assigns)", "Views", after = CALLER)
+
+    fun testARemoteUseOfAnEExFunctionWithNoDocShowsItsHeadAndModuleWithTheExpanderOn() =
+        assertShowsInViews(true, RENDER, "", "render(assigns)", "Views", after = CALLER)
+
+    fun testAnEmbedWithNoDocShowsItsHeadAndModule() = assertShowsInViews(false, EMBED_TEMPLATE, CALLS_TEMPLATE, "page_template(assigns)", "Views")
+
+    fun testAnEmbedWithNoDocShowsItsHeadAndModuleWithTheExpanderOn() =
+        assertShowsInViews(true, EMBED_TEMPLATE, CALLS_TEMPLATE, "page_template(assigns)", "Views")
+
+    fun testAnEmbeddedTextWithNoDocShowsItsHeadAndModule() = assertShowsInViews(false, EMBED_TEXT, CALLS_TEXT, "page_text()", "Views")
+
+    fun testAnEmbeddedTextWithNoDocShowsItsHeadAndModuleWithTheExpanderOn() =
+        assertShowsInViews(true, EMBED_TEXT, CALLS_TEXT, "page_text()", "Views")
+
+    fun testAnEExFunctionWithDocFalseShowsTheLine() =
+        assertShowsInViews(false, "@doc false\n  $RENDER", CALLS_RENDER, "render(assigns)", "Not part of the public API")
+
+    fun testAnEExFunctionWithDocFalseShowsTheLineWithTheExpanderOn() =
+        assertShowsInViews(true, "@doc false\n  $RENDER", CALLS_RENDER, "render(assigns)", "Not part of the public API")
+
+    fun testAnEExFunctionWithOnlyADeprecationShowsIt() =
+        assertShowsInViews(false, "@deprecated \"Use page/1.\"\n  $RENDER", CALLS_RENDER, "Use page/1.")
+
+    fun testAnEExFunctionWithOnlyADeprecationShowsItWithTheExpanderOn() =
+        assertShowsInViews(true, "@deprecated \"Use page/1.\"\n  $RENDER", CALLS_RENDER, "Use page/1.")
+
+    fun testAnEExFunctionWithOnlyASpecShowsIt() =
+        assertShowsInViews(false, "@spec render(map()) :: iodata()\n  $RENDER", CALLS_RENDER, "iodata()")
+
+    fun testAnEExFunctionWithOnlyASpecShowsItWithTheExpanderOn() =
+        assertShowsInViews(true, "@spec render(map()) :: iodata()\n  $RENDER", CALLS_RENDER, "iodata()")
+
+    fun testALinkInAModulesOwnDocumentationToItsEExFunctionOpensIt() = assertALinkInAModulesOwnDocumentationToItsEExFunctionOpensIt(expander = false)
+
+    fun testALinkInAModulesOwnDocumentationToItsEExFunctionOpensItWithTheExpanderOn() =
+        assertALinkInAModulesOwnDocumentationToItsEExFunctionOpensIt(expander = true)
+
+    private fun assertALinkInAModulesOwnDocumentationToItsEExFunctionOpensIt(expander: Boolean) {
+        useViewsMacros(expander)
+        myFixture.configureByText("views.ex", views("@moduledoc \"Views.\"\n\n  $RENDER", "", name = "Vi<caret>ews"))
+        val followed = myFixture.followedLinkAtCaret(project, "psi_element://Views.render/1")
+
+        assertTrue("Expected render/1's entry, got: $followed", followed?.contains("render(assigns)") == true)
+    }
+
+    /** Quick Documentation at the caret in [views] of [declaring] then [caller], followed by [after], contains each of [expected]. */
+    private fun assertShowsInViews(expander: Boolean, declaring: String, caller: String, vararg expected: String, after: String = "") {
+        useViewsMacros(expander)
+        val documentation = quickDocumentationIn("views.ex", views(declaring, caller) + after)
+
+        for (shown in expected) {
+            assertTrue("Expected $shown, got: $documentation", shown in documentation)
+        }
+    }
+
+    /** With the expander on, the SDK's `EEx` and `Mix.Generator`, else the stand-ins the walk reads by name. */
+    private fun useViewsMacros(expander: Boolean) {
+        if (expander) {
+            expanderOn()
+        } else {
+            myFixture.copyFileToProject("eex.ex")
+            myFixture.copyFileToProject("mix_generator.ex")
+        }
+    }
+
+    private fun views(declaring: String, caller: String, name: String = "Views"): String =
+        "defmodule $name do\n  require EEx\n  require Mix.Generator\n\n  $declaring\n\n  $caller\nend\n"
+
     private fun configureEExBesideADef(caller: String) {
         myFixture.copyFileToProject("eex.ex")
         myFixture.configureByText(
@@ -543,4 +625,15 @@ class EExFunctionQuickDocumentationTest : QuickDocumentationTestCase() {
           $caller
         end
         """.trimIndent()
+
+    private companion object {
+        const val RENDER = "EEx.function_from_string(:def, :render, \"<%= @a %>\", [:assigns])"
+        const val RENDER_FROM_FILE = "EEx.function_from_file(:def, :render, \"page.eex\", [:assigns])"
+        const val CALLS_RENDER = "def page(assigns), do: ren<caret>der(assigns)"
+        const val EMBED_TEMPLATE = "Mix.Generator.embed_template(:page, \"<%= @a %>\")"
+        const val CALLS_TEMPLATE = "def show(assigns), do: page_temp<caret>late(assigns)"
+        const val EMBED_TEXT = "Mix.Generator.embed_text(:page, \"text\")"
+        const val CALLS_TEXT = "def show, do: page_te<caret>xt()"
+        const val CALLER = "\ndefmodule Caller do\n  def calls(a), do: Views.ren<caret>der(a)\nend\n"
+    }
 }
