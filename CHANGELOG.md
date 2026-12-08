@@ -384,6 +384,8 @@
 
 ### Bug Fixes
 
+- [#5019](https://github.com/intellij-elixir/intellij-elixir/pull/5019) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, code Elixir runs while it compiles gets the answer or error Erlang gives, instead of stopping, from `:sets.new/1` given any options, `:sets.from_list/2` given options that make a version 2 set, `:sets.size/1` and `:sets.to_list/1` of a version 1 set, a `:sets` call given something that isn't a set, `:file.read_file/2` before OTP 27, and `:elixir_config.is_bootstrap/0` and `identifier_tokenizer/0` before Elixir 1.13.** Fixes [#5006](https://github.com/intellij-elixir/intellij-elixir/issues/5006).
 - [#5020](https://github.com/intellij-elixir/intellij-elixir/pull/5020) [@sh41](https://github.com/sh41)
   - **Quick Documentation at a function `Mix.Generator.embed_template` or `Mix.Generator.embed_text` defines, or `EEx.function_from_string` or `EEx.function_from_file` defines from bindings written as a list in its call, shows its head and module when no `@doc` is written above it, the "Not part of the public API" line under `@doc false`, and its `@spec` or `@deprecated` alone, and a link to it in its module's documentation opens it.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
 - [#5007](https://github.com/intellij-elixir/intellij-elixir/pull/5007) [@sh41](https://github.com/sh41)
