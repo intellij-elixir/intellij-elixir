@@ -62,9 +62,7 @@ class MixOpenerTest {
         }
 
         fun all() {
-            // The first project an IntelliJ IDEA launch opens saves only its workspace.xml on close, whichever row it is;
-            // two-words checks the module files on disk for the same open.
-            row("the folder", stageSources("folder/one", mixAppFiles("one")), app = "one", onMixExs = null, savesModuleFiles = !idea)
+            row("the folder", stageSources("folder/one", mixAppFiles("one")), app = "one", onMixExs = null)
             val asProject = stageSources("as-project/one", mixAppFiles("one"))
             row("Open as Project", asProject, app = "one", onMixExs = Button.PROJECT)
             row("Open as File", stageSources("as-file/one", mixAppFiles("one")), app = "one", onMixExs = Button.FILE)
@@ -73,11 +71,8 @@ class MixOpenerTest {
             row("two-words", stageSources("two-words", mixAppFiles("two_words")), app = "two_words", onMixExs = null)
         }
 
-        /**
-         * File > Open of [folder], or of its `mix.exs` answered [onMixExs], whose one OTP app is [app]; the module files on
-         * disk are checked when [savesModuleFiles].
-         */
-        private fun row(row: String, folder: Path, app: String, onMixExs: Button?, savesModuleFiles: Boolean = true) = with(driver) {
+        /** File > Open of [folder], or of its `mix.exs` answered [onMixExs], whose one OTP app is [app]. */
+        private fun row(row: String, folder: Path, app: String, onMixExs: Button?) = with(driver) {
             val watcher = WindowWatcher(this)
             runCatching {
                 closeAllProjects(startProject)
@@ -93,7 +88,7 @@ class MixOpenerTest {
                 val modals = watcher.stop() - EXPECTED_MODALS
                 rows.check(row, "no modal but the chooser: $modals", modals.isEmpty())
                 closeAllProjects(startProject)
-                if (opensProject) onDisk(row, folder, app, savesModuleFiles)
+                if (opensProject) onDisk(row, folder, app)
             }.onFailure { failure ->
                 runCatching { watcher.stop() }
                 rows.fail(row, failure)
@@ -101,7 +96,10 @@ class MixOpenerTest {
             }
         }
 
-        /** The project opened at [folder]: one module, [app], with its `.iml` beside `mix.exs`, and IDEA's build settings. */
+        /**
+         * The project opened at [folder]: one module, [app], with its `.iml` beside `mix.exs` and on disk before any close,
+         * and IDEA's build settings.
+         */
         private fun Driver.projectRow(row: String, folder: Path, app: String) {
             val project = waitNotNullOrNull { projectAt(folder) }
             rows.check(row, "a project opens at $folder", project != null)
@@ -109,6 +107,7 @@ class MixOpenerTest {
             if (!waitForIndicatorsOrChooser(project, 5.minutes) || chooserShows(15.seconds)) cancelDialogs(CHOOSER_TITLE)
             val modules = modules(project)
             rows.check(row, "one module, $app, its .iml beside mix.exs: $modules", modules == listOf(Module(app, folder.resolve("$app.iml"))))
+            moduleFilesOnDisk(row, folder, app, "while it is open")
             if (idea) {
                 val output = withReadAction { utility(CompilerProjectRef::class).getInstance(project)?.getCompilerOutputUrl() }
                 rows.check(row, "no project output: $output", output == null)
@@ -132,20 +131,20 @@ class MixOpenerTest {
             rows.check(row, "no .idea written", !folder.resolve(".idea").exists())
         }
 
-        /**
-         * Once closed, the project's files on disk name [app]'s `.iml` beside `mix.exs` when [savesModuleFiles], and IDEA's has
-         * no project output.
-         */
-        private fun onDisk(row: String, folder: Path, app: String, savesModuleFiles: Boolean) {
-            if (savesModuleFiles) {
-                val modulesXml = folder.resolve(".idea/modules.xml").takeIf(Path::exists)?.readText().orEmpty()
-                rows.check(row, "$app.iml is on disk beside mix.exs", folder.resolve("$app.iml").exists())
-                rows.check(row, $$"modules.xml names $PROJECT_DIR$/$$app.iml", $$"$PROJECT_DIR$/$$app.iml\"" in modulesXml)
-            }
+        /** Once closed, the project's files on disk name [app]'s `.iml` beside `mix.exs`, and IDEA's has no project output. */
+        private fun onDisk(row: String, folder: Path, app: String) {
+            moduleFilesOnDisk(row, folder, app, "once closed")
             if (idea) {
                 val miscXml = folder.resolve(".idea/misc.xml").takeIf(Path::exists)?.readText().orEmpty()
                 rows.check(row, "misc.xml has no project output", "<output " !in miscXml)
             }
+        }
+
+        /** [app]'s `.iml` is on disk beside `mix.exs` at [moment], and `modules.xml` names it. */
+        private fun moduleFilesOnDisk(row: String, folder: Path, app: String, moment: String) {
+            val modulesXml = folder.resolve(".idea/modules.xml").takeIf(Path::exists)?.readText().orEmpty()
+            rows.check(row, "$app.iml is on disk beside mix.exs $moment", folder.resolve("$app.iml").exists())
+            rows.check(row, $$"modules.xml names $PROJECT_DIR$/$$app.iml $$moment", $$"$PROJECT_DIR$/$$app.iml\"" in modulesXml)
         }
 
         private fun waitNotNullOrNull(find: () -> Project?): Project? =
@@ -212,11 +211,12 @@ private fun Driver.openTabs(): List<Path> = getOpenProjects().flatMap { project 
  */
 private fun Driver.closeAllProjects(startProject: String?) {
     fun others() = getOpenProjects().map { it.getBasePath() }.filter { it != startProject }
-    for (attempt in 1..5) {
+    repeat(5) {
         val open = others()
-        if (open.isEmpty()) break
-        invokeAction("CloseProject", now = false)
-        runCatching { waitFor("a project to close", 1.minutes) { others().size < open.size } }
+        if (open.isNotEmpty()) {
+            invokeAction("CloseProject", now = false)
+            runCatching { waitFor("a project to close", 1.minutes) { others().size < open.size } }
+        }
     }
     if (startProject == null) {
         waitFor("the welcome screen", 2.minutes) { getOpenProjects().isEmpty() && welcomeScreen().present() }

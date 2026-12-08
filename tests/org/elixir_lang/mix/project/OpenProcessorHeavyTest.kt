@@ -44,6 +44,8 @@ import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
 import java.nio.file.Path
 import kotlin.io.path.createParentDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
@@ -146,6 +148,13 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
         } finally {
             newProjectsUseMixCompiler(used)
         }
+    }
+
+    fun testANewProjectsModuleIsOnDiskOnceItOpens() = opened(::fileOpen) { project ->
+        val dir = Path.of(project.basePath!!)
+        assertTrue("test_app.iml is on disk", dir.resolve("test_app.iml").exists())
+        val modulesXml = dir.resolve(".idea/modules.xml").takeIf(Path::exists)?.readText().orEmpty()
+        assertTrue("modules.xml names test_app.iml: $modulesXml", $$"$PROJECT_DIR$/test_app.iml\"" in modulesXml)
     }
 
     fun testTheOpenedProjectHasNoProjectOutput() = opened(::fileOpen) { project ->

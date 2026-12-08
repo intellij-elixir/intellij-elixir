@@ -14,6 +14,7 @@ import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.Project.createModulesForOtpApps
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.isMixProject
+import org.elixir_lang.mix.Project.saveModules
 import javax.swing.Icon
 
 /**
@@ -50,6 +51,7 @@ class OpenProcessor : ProjectOpenProcessor() {
                 createModulesForOtpApps(project, otpApps, null, dir)
                 ModuleShape.getInstance().projectSettings(project)
             }
+            saveModules(project)
         }
 
         askAfterOpen(project)

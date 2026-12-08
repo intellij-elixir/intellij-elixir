@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import org.elixir_lang.mix.Project.createModulesForOtpApps
 import org.elixir_lang.mix.Project.findOtpApps
 import org.elixir_lang.mix.Project.makeElixirModule
+import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.Project.syncDepsOnceAdded
 
 /**
@@ -39,26 +40,31 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
         val foundOtpApps = findOtpApps(baseDir)
 
         val (rootApps, appsBelow) = foundOtpApps.partition { it.root == baseDir }
-        for (otpApp in rootApps) {
-            configureRootOtpApp(project, otpApp)
-        }
+        var changed = rootApps.map { configureRootOtpApp(project, it) }.any { it }
 
         // isProjectCreatedWithWizard is also true for an attach's throwaway project, whose app modules nothing loads and
         // whose ask nobody sees.
         if (!isProjectCreatedWithWizard) {
             configureOtpAppsBelow(project, appsBelow, baseDir)
-            if (foundOtpApps.isNotEmpty()) {
-                askAfterOpen(project)
-            }
+            changed = changed || appsBelow.isNotEmpty()
+        }
+
+        if (changed) {
+            saveModules(project)
+        }
+
+        if (!isProjectCreatedWithWizard && foundOtpApps.isNotEmpty()) {
+            askAfterOpen(project)
         }
     }
 
-    private suspend fun configureRootOtpApp(project: Project, otpApp: OtpApp) {
+    /** Gives the project's first module [otpApp]'s Elixir facet and Mix folders; whether it changed the module. */
+    private suspend fun configureRootOtpApp(project: Project, otpApp: OtpApp): Boolean {
         val module = readAction { ModuleManager.getInstance(project).modules.firstOrNull() }
 
         if (module == null) {
             LOG.debug("no module to attach the Elixir facet to in project $project")
-            return
+            return false
         }
 
         // The facet check shares the write action with the mutations it guards, so a second
@@ -68,6 +74,8 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
         if (added) {
             syncDepsOnceAdded(project, listOf(module))
         }
+
+        return added
     }
 
     /** Gives each of [otpApps] its own module, as IntelliJ IDEA's import makes them. */
