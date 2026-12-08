@@ -229,7 +229,8 @@ private fun rule(cursor: CursorContext, path: List<Step>?, scope: Scope, atomSta
         is LocalArity -> Rule(cursor.hint, setOf(CALL)) { it == cursor.hint }
         is LocalCall -> if (cursor.hint in ALIAS_ONLY) Rule("", setOf(MODULE)) else Rule("", setOf(VARIABLE, CALL))
         is CaptureArg -> Rule(null, null)
-        is ModuleAttribute -> Rule(cursor.hint, setOf(ATTRIBUTE))
+        // At `@| name` the span is the operator `@`, and IEx completes only the hint after it.
+        is ModuleAttribute -> Rule(cursor.hint, setOf(ATTRIBUTE), replacesOnlyItsPrefix = true)
         is Operator ->
             if (cursor.operator in BITSTRING_MODIFIER_OPERATORS && bitstringModifier(path)) {
                 Rule("", setOf(OTHER))

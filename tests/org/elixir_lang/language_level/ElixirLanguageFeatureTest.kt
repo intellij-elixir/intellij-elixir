@@ -337,6 +337,11 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             CLI_STARTED_BY_MODE to ("1.15.0" to "1.15.1"),
             IEX_STARTED_AS_USER_ALONE to ("1.16.3" to "1.17.0-rc.0"),
             ANSI_ENABLED_AFTER_START to ("1.14.5" to "1.15.0-rc.0"),
+            RESERVED_ATTRIBUTES to ("1.12.0-rc.0" to "1.12.0-rc.1"),
+            ENFORCE_KEYS_RESERVED to ("1.12.0-rc.0" to "1.12.0-rc.1"),
+            AFTER_VERIFY_RESERVED to ("1.13.4" to "1.14.0-rc.0"),
+            PROTOCOL_ATTRIBUTES_RESERVED to ("1.14.5" to "1.15.0-rc.0"),
+            UNDEFINED_IMPL_DESCRIPTION_RESERVED to ("1.17.3" to "1.18.0-rc.0"),
         )
 
         assertEquals(entries.filter { it.sinceElixir != null }.toSet(), boundaries.keys)
@@ -382,6 +387,7 @@ class ElixirLanguageFeatureTest : LightTestCase() {
             CLI_STARTED_BY_MODE to ("1.16.3" to "1.17.0-rc.0"),
             ANSI_ENABLED_AFTER_START to ("1.16.3" to "1.17.0-rc.0"),
             ANSI_ENABLED_FLAG to ("1.18.4" to "1.19.0-rc.0"),
+            ENFORCE_KEYS_RESERVED to ("1.13.4" to "1.14.0-rc.0"),
         )
 
         assertEquals(entries.filter { it.removedInElixir != null }.toSet(), removals.keys)

@@ -248,7 +248,7 @@ abstract class CodeFragmentOracleTestCase internal constructor(
         val lookup = myFixture.lookup as? LookupImpl ?: return emptyList()
         val items = ReadAction.computeBlocking<List<Item>, Throwable> {
             lookup.items.map { item ->
-                val (kind, owner) = kind(item.psiElement, answer.cursor, answer.expanded[item.lookupString])
+                val (kind, owner) = kind(item.psiElement, answer.expanded[item.lookupString])
 
                 Item(item.lookupString, lookup.itemPattern(item), kind, owner)
             }
