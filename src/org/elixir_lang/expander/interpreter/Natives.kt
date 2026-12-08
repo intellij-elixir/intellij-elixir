@@ -1730,42 +1730,34 @@ internal class Natives(private val evaluation: Evaluation) {
     }
 
     /**
-     * `sets` at version 2, the one `MapSet` asks for: a map from each element to `[]`, its keys compared exactly. A
-     * version 1 set, which is a tuple, or options that may ask for one, declines; any other term has no clause.
+     * `sets` at version 2, the one `MapSet` asks for: a map from each element to `[]`, its keys compared exactly, made
+     * where the options are exactly `[{version, 2}]`. Any other options or set runs `sets`' clauses.
      */
     private fun sets(key: String, args: List<OtpErlangObject>): RowResult {
-        fun checkVersion2(options: OtpErlangObject) {
-            if (properElements(seen(options))?.singleOrNull()?.let { equal(it, VERSION_2, true, level) } != true) {
-                decline("sets:$key given the options %s", options)
-            }
-        }
-        fun notVersion2(set: OtpErlangObject): Nothing = decline("sets:$key of %s, not a version 2 set", set)
-        // The set each of the other functions is given last.
-        fun set(): OtpErlangMap =
-            when (val seen = seen(args.last())) {
-                is OtpErlangMap -> seen
-                is OtpErlangTuple -> notVersion2(seen)
-                else -> functionClause("sets", key.substringBefore('/'), args)
-            }
+        fun version2(options: OtpErlangObject): Boolean =
+            properElements(seen(options))?.singleOrNull()?.let { equal(it, VERSION_2, true, level) } == true
+        // The version 2 set each of the other functions is given last.
+        fun onSet(answer: (OtpErlangMap) -> RowResult): RowResult {
+            val set = seen(args.last()) as? OtpErlangMap ?: return RunsClauses
 
-        return Answered(when (key) {
-            "new/1" -> {
-                checkVersion2(args[0])
-                mapOf(emptyList(), level)
+            return answer(set)
+        }
+
+        return when (key) {
+            "new/1" -> if (version2(args[0])) Answered(mapOf(emptyList(), level)) else RunsClauses
+            "from_list/2" -> if (version2(args[1])) maps("from_keys/2", listOf(args[0], EMPTY)) else RunsClauses
+            "add_element/2" -> onSet { maps("put/3", listOf(args[0], EMPTY, it)) }
+            "del_element/2" -> onSet { maps("remove/2", listOf(args[0], it)) }
+            "is_element/2" -> onSet { maps("is_key/2", listOf(args[0], it)) }
+            "size/1" -> onSet { Answered(integer(it.arity().toLong())) }
+            "to_list/1" -> onSet { maps("keys/1", listOf(it)) }
+            "union/2" -> {
+                val (left, right) = args.map(::seen)
+
+                if (left is OtpErlangMap && right is OtpErlangMap) maps("merge/2", listOf(left, right)) else RunsClauses
             }
-            "from_list/2" -> {
-                checkVersion2(args[1])
-                return maps("from_keys/2", listOf(args[0], EMPTY))
-            }
-            "add_element/2" -> return maps("put/3", listOf(args[0], EMPTY, set()))
-            "del_element/2" -> return maps("remove/2", listOf(args[0], set()))
-            "is_element/2" -> return maps("is_key/2", listOf(args[0], set()))
-            "size/1" -> integer(set().arity().toLong())
-            "to_list/1" -> return maps("keys/1", listOf(set()))
-            // Only two maps take the first clause; the other folds over the sets, and its failure is `size/1`'s.
-            "union/2" -> return maps("merge/2", args.map { seen(it) as? OtpErlangMap ?: notVersion2(it) })
-            else -> return RunsClauses
-        })
+            else -> RunsClauses
+        }
     }
 
     /** [map] without [key], as `maps:remove/2` gives it. */
