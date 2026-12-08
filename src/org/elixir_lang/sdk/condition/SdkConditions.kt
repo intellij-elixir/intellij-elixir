@@ -64,6 +64,5 @@ object SdkConditions {
             is ElixirSdkResolution.Ready -> of(resolution.sdk, holder)
             is ElixirSdkResolution.MissingElixirSdk ->
                 Refused(if (resolution.name.isEmpty()) NoElixirSdk(holder) else ElixirSdkNotFound(holder, resolution.name))
-            is ElixirSdkResolution.MissingErlangSdk -> error("resolve() never checks the Erlang SDK")
         }
 }
