@@ -556,7 +556,7 @@ internal class Bits(private val evaluation: Evaluation) {
 
     /** The size `expand_specs/7` infers for a pin of [value]: its `byte_size/1` for a binary, else its `bit_size/1`. */
     private fun pinnedSize(value: OtpErlangObject, spec: Spec): OtpErlangObject =
-        evaluation.natives.call("erlang", if (spec.type == Type.BINARY) "byte_size" else "bit_size", listOf(value))!!
+        evaluation.natives.call("erlang", if (spec.type == Type.BINARY) "byte_size" else "bit_size", listOf(value)).answer
 
     /** `{'::', _, [value, spec]}`, its spec read from the `-`-joined parts the expansion built. */
     private fun expanded(segment: ElixirAst): Pair<ElixirAst, Spec> {
