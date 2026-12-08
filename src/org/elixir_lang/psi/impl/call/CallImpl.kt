@@ -4,7 +4,6 @@ import com.intellij.openapi.project.DumbService
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.PsiReference
-import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
@@ -27,6 +26,7 @@ import org.elixir_lang.psi.impl.moduleName as quotedModuleName
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ARROW_OPERATOR_TOKEN_SET
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.operation.*
+import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.qualification.Qualified
 import org.elixir_lang.psi.qualification.Unqualified
 import org.elixir_lang.psi.scope.WhileIn.whileIn
@@ -74,40 +74,8 @@ private fun Call.isPseudoCall(): Boolean =
 /** Whether [this] is a type, as a call in a typespec is unless it is an `unquote`. */
 private fun Call.isTypespecType(): Boolean = ancestorTypeSpec() != null && !Unquote.`is`(this)
 
-private fun PsiElement.isCaptureNonNumericOperation(): Boolean =
-    when (this) {
-        is ElixirMatchedCaptureNonNumericOperation,
-        is ElixirUnmatchedCaptureNonNumericOperation ->
-            true
-
-        else ->
-            false
-    }
-
 private fun PsiElement.isSlashInCaptureNameSlashArity(): Boolean =
-    if (this is Infix &&
-        (this is ElixirMatchedMultiplicationOperation || this is ElixirUnmatchedMultiplicationOperation)
-    ) {
-        val operator = OperationNormalized.operator(this)
-        val divisionOperatorChildren = operator.node.getChildren(TokenSet.create(ElixirTypes.DIVISION_OPERATOR))
-
-        if (divisionOperatorChildren.isNotEmpty()) {
-            val rightOperand =
-                InfixNormalized.rightOperand(this)?.stripAccessExpression()
-
-            if (rightOperand is ElixirDecimalWholeNumber) {
-                val parent = this.parent
-
-                parent.isCaptureNonNumericOperation()
-            } else {
-                false
-            }
-        } else {
-            false
-        }
-    } else {
-        false
-    }
+    this is Multiplication && parent is NonNumeric && writesArity()
 
 
 private fun Call.computeCallableReference(): PsiReference? =
