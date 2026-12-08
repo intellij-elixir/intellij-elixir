@@ -38,8 +38,10 @@ import org.elixir_lang.psi.call.name.Function
  */
 internal class DummyIdentifier : CompletionContributor(), DumbAware {
     override fun beforeCompletion(context: CompletionInitializationContext) {
-        context.dummyIdentifier = dummy(context.file, context.startOffset)
-        tabEnd(context.file, context.startOffset)?.let {
+        val caretContext = CaretContext.at(context.file, context.startOffset)
+
+        context.dummyIdentifier = dummy(context.file, context.startOffset, caretContext)
+        tabEnd(context.file, context.startOffset, caretContext)?.let {
             context.replacementOffset = maxOf(it, context.selectionEndOffset)
         }
     }
@@ -67,14 +69,24 @@ private const val NOTHING = ""
 /** The calls after which IEx offers only module names. */
 private val ALIAS_ONLY_CALLS = setOf(Function.ALIAS, Function.IMPORT, Function.REQUIRE)
 
-private fun dummy(file: PsiFile, caret: Int): String {
+private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
     val before = CaretContext.leafBefore(file, caret)
-    val context = CaretContext.at(file, caret)
+    // Where Elixir reads the name or operator before the caret whole, none, but in a sigil's content, whose reader
+    // answers on a name.
+    fun afterWhole() = if (inContent(before, caret, Sigil::class.java)) NAME else NOTHING
 
     val dummy = when (context) {
         is CaretContext.BlockKeywordOrBinaryOperator,
         is CaretContext.Sigil,
         -> NOTHING
+
+        is CaretContext.DotArity,
+        is CaretContext.LocalArity,
+        is CaretContext.OperatorArity,
+        -> afterWhole()
+
+        // After `::` and `-` the copy reads a name as a bitstring segment's modifier.
+        is CaretContext.Operator -> if (context.modifier) NAME else afterWhole()
 
         CaretContext.None -> dummyAtNone(before, caret) ?: NOTHING
 
@@ -86,6 +98,7 @@ private fun dummy(file: PsiFile, caret: Int): String {
         is CaretContext.Dot -> when {
             // An operator after the dot is already the member's name, as in `&Kernel.+/2`.
             context.hint.isEmpty() && file.viewProvider.contents.getOrNull(caret)?.let { it in CaretContext.OPERATOR_CHARACTERS } == true -> NOTHING
+            context.whole -> afterWhole()
             // The alias's reference offers its nested modules beside its functions.
             context.receiver is CaretContext.Alias || context.receiver is CaretContext.InsideAlias -> ALIAS
             else -> NAME
@@ -103,12 +116,8 @@ private fun dummy(file: PsiFile, caret: Int): String {
         is CaretContext.InsideAlias,
         is CaretContext.AnonymousCall,
         is CaretContext.CaptureArg,
-        is CaretContext.DotArity,
         is CaretContext.DotCall,
-        is CaretContext.LocalArity,
         is CaretContext.ModuleAttribute,
-        is CaretContext.Operator,
-        is CaretContext.OperatorArity,
         is CaretContext.OperatorCall,
         -> NAME
     }
@@ -219,10 +228,11 @@ private fun inContent(before: PsiElement?, caret: Int, vararg kinds: Class<out P
 
 /**
  * Where Tab's replacement ends when the caret is inside a name or operator: in an atom's name, where [atomNameAt] says
- * it ends; else the end of the name or operator read from the character before the caret, up to the dot after it. Else
- * `null`, so the platform's end, the reference's after the caret, stands.
+ * it ends; else the end of the name or operator read from the character before the caret, up to the dot after it, the
+ * caret itself where an operator ends there, [context] being the caret's. Else `null`, so the platform's end, the
+ * reference's after the caret, stands.
  */
-private fun tabEnd(file: PsiFile, caret: Int): Int? {
+private fun tabEnd(file: PsiFile, caret: Int, context: CaretContext): Int? {
     if (caret == 0) return null
     (atomNameEnd(file.findElementAt(caret - 1), caret) ?: atomNameEnd(file.findElementAt(caret), caret))?.let { return it }
 
@@ -231,7 +241,11 @@ private fun tabEnd(file: PsiFile, caret: Int): Int? {
     val name = surroundEnd(file, start)
     val end = if (name > start) name else operatorEnd(file, text, start)
 
-    return end?.takeIf { it > caret }
+    // Where operators are offered at an operator's end, Tab replaces none of the operand after it, as Elixir's span ends
+    // there.
+    return end?.takeIf {
+        it > caret || it == caret && context is CaretContext.Operator && !offersModifiers(context, file.findElementAt(caret))
+    }
 }
 
 /**

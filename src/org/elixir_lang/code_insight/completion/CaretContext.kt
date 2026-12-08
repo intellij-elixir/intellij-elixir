@@ -43,6 +43,12 @@ sealed interface CaretContext {
     }
 
     data class Dot(val receiver: Receiver, val hint: String) : CaretContext, Receiver, AliasInside, StructInside {
+        /** Whether [hint] is an operator. */
+        val operator: Boolean get() = hint.firstOrNull()?.let { it in OPERATOR_CHARACTERS } == true
+
+        /** Whether [hint] is a name ending in `?` or `!`, or an [operator], which a name typed after it doesn't continue. */
+        val whole: Boolean get() = whole(hint) || operator
+
         override fun toString() = "{:dot, $receiver, ${charlist(hint)}}"
     }
 
@@ -87,6 +93,9 @@ sealed interface CaretContext {
     }
 
     data class Operator(val operator: String) : CaretContext {
+        /** Whether [operator] is one after which Elixir offers a bitstring segment's modifiers, `::` or `-`. */
+        val modifier: Boolean get() = operator == "::" || operator == "-"
+
         override fun toString() = "{:operator, ${charlist(operator)}}"
     }
 

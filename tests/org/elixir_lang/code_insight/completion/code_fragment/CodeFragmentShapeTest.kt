@@ -256,6 +256,17 @@ class CodeFragmentShapeTest {
     }
 
     @Test
+    fun testTheContainerIsComparedAtAnOperatorOnlyWhereIexReadsIt() {
+        val path = listOf(Step("=/2"))
+        val heads = listOf(Step("def/2"))
+
+        // IEx answers `x =|` from the operator alone, and reads the container only after `::` and `-`.
+        assertEquals(checks(AGREE, AGREE, NO_RULE, NO_RULE), judged(Operator("="), call("Kernel", "="), path = path, heads = heads).checks)
+        assertEquals(listOf("container"), failed(Operator("::"), call("Kernel", "::"), path = path, heads = heads))
+        assertEquals(listOf("container"), failed(Operator("-"), call("Kernel", "-"), path = path, heads = heads))
+    }
+
+    @Test
     fun testRuleOperatorArity() {
         val cursor = OperatorArity("+")
 

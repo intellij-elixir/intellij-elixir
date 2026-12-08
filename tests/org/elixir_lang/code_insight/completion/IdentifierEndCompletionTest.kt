@@ -6,7 +6,7 @@ import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * What Tab replaces: the rest of the name or operator the caret is in, as far as Elixir reads it, so a name's `?` or
- * `!` goes with it, and so does an operator right after a dot. Both settings agree: Tab's end is set before either
+ * `!` goes with it, and so does an operator right after a dot; at an operator's end, nothing after it. Both settings agree: Tab's end is set before either
  * source is asked.
  */
 class IdentifierEndCompletionTest : ExpanderSettingTestCase() {
@@ -65,20 +65,20 @@ class IdentifierEndCompletionTest : ExpanderSettingTestCase() {
     fun testTabAfterADotReplacesTheOperatorAfterItWithTheExpanderOn() =
         withTheExpanderOn(::assertTabAfterADotReplacesTheOperatorAfterIt)
 
-    fun testTabAfterAnOperatorReplacesTheNameAfterIt() = assertTabAfterAnOperatorReplacesTheNameAfterIt()
+    fun testTabAfterAnOperatorKeepsTheNameAfterIt() = assertTabAfterAnOperatorKeepsTheNameAfterIt()
 
-    fun testTabAfterAnOperatorReplacesTheNameAfterItWithTheExpanderOn() =
-        withTheExpanderOn(::assertTabAfterAnOperatorReplacesTheNameAfterIt)
+    fun testTabAfterAnOperatorKeepsTheNameAfterItWithTheExpanderOn() =
+        withTheExpanderOn(::assertTabAfterAnOperatorKeepsTheNameAfterIt)
 
-    fun testTabAfterAMinusReplacesTheNameAfterIt() = assertTabAfterAMinusReplacesTheNameAfterIt()
+    fun testTabAfterAMinusKeepsTheNameAfterIt() = assertTabAfterAMinusKeepsTheNameAfterIt()
 
-    fun testTabAfterAMinusReplacesTheNameAfterItWithTheExpanderOn() =
-        withTheExpanderOn(::assertTabAfterAMinusReplacesTheNameAfterIt)
+    fun testTabAfterAMinusKeepsTheNameAfterItWithTheExpanderOn() =
+        withTheExpanderOn(::assertTabAfterAMinusKeepsTheNameAfterIt)
 
-    fun testTabAfterACapturesAmpersandReplacesTheNameAfterIt() = assertTabAfterACapturesAmpersandReplacesTheNameAfterIt()
+    fun testTabAfterACapturesAmpersandKeepsTheNameAfterIt() = assertTabAfterACapturesAmpersandKeepsTheNameAfterIt()
 
-    fun testTabAfterACapturesAmpersandReplacesTheNameAfterItWithTheExpanderOn() =
-        withTheExpanderOn(::assertTabAfterACapturesAmpersandReplacesTheNameAfterIt)
+    fun testTabAfterACapturesAmpersandKeepsTheNameAfterItWithTheExpanderOn() =
+        withTheExpanderOn(::assertTabAfterACapturesAmpersandKeepsTheNameAfterIt)
 
     fun testTabBeforeACapturedOperatorsArityKeepsTheArity() = assertTabBeforeACapturedOperatorsArityKeepsTheArity()
 
@@ -117,8 +117,14 @@ class IdentifierEndCompletionTest : ExpanderSettingTestCase() {
         assertTab("  def f, do: :fo<caret>o@bar", "food", "  def f, do: :food")
     }
 
-    private fun assertTabInAnOperatorStartingWithAnExclamationMarkReplacesItsRest() =
-        assertTab("  def f(running), do: x !<caret>== y", "running", "  def f(running), do: x !running y")
+    private fun assertTabInAnOperatorStartingWithAnExclamationMarkReplacesItsRest() {
+        myFixture.addFileToProject("lib/bangs.ex", "defmodule Bangs do\n  def left != right, do: {left, right}\n  def left !== right, do: {left, right}\nend\n")
+        assertTab(
+            "  import Kernel, except: [!=: 2, !==: 2]\n  import Bangs\n  def f(x, y), do: x !<caret>== y",
+            "!=",
+            "  import Kernel, except: [!=: 2, !==: 2]\n  import Bangs\n  def f(x, y), do: x != y",
+        )
+    }
 
     private fun assertTabBeforeAnInterpolationKeepsIt() {
         CompletionRecorder.register(testRootDisposable)
@@ -143,8 +149,14 @@ class IdentifierEndCompletionTest : ExpanderSettingTestCase() {
             "  def run!(x), do: x\n  def running(x), do: x\n  def f, do: running(x)# keep",
         )
 
-    private fun assertTabInAnOperatorReplacesItsRest() =
-        assertTab("  def f(running), do: x -<caret>- y", "running", "  def f(running), do: x -running y")
+    private fun assertTabInAnOperatorReplacesItsRest() {
+        myFixture.addFileToProject("lib/dashes.ex", "defmodule Dashes do\n  def left -- right, do: {left, right}\n  def left --- right, do: {left, right}\nend\n")
+        assertTab(
+            "  import Kernel, except: [--: 2]\n  import Dashes\n  def f(x, y), do: x -<caret>- y",
+            "---",
+            "  import Kernel, except: [--: 2]\n  import Dashes\n  def f(x, y), do: x --- y",
+        )
+    }
 
     private fun assertTabAfterADotReplacesTheOperatorAfterIt() {
         myFixture.addFileToProject(
@@ -166,26 +178,23 @@ class IdentifierEndCompletionTest : ExpanderSettingTestCase() {
         assertEquals(arity, CompletionRecorder.record("&Kernel.|+/2") { myFixture.completeBasic() }.identifierEnd)
     }
 
-    private fun assertTabAfterAnOperatorReplacesTheNameAfterIt() =
-        assertTab(
-            "  def valid?(x), do: x\n  def validate(x), do: x\n  def f(x), do: !<caret>valid?(x)",
-            "validate",
-            "  def valid?(x), do: x\n  def validate(x), do: x\n  def f(x), do: !validate(x)",
-        )
+    private fun assertTabAfterAnOperatorKeepsTheNameAfterIt() =
+        assertTabEndsAtTheCaret("  def valid?(x), do: x\n  def f(x), do: !<caret>valid?(x)", "!|valid?(x)")
 
-    private fun assertTabAfterAMinusReplacesTheNameAfterIt() =
-        assertTab(
-            "  def size(x), do: x\n  def sized(x), do: x\n  def f(x), do: -<caret>size(x)",
-            "sized",
-            "  def size(x), do: x\n  def sized(x), do: x\n  def f(x), do: -sized(x)",
-        )
+    private fun assertTabAfterAMinusKeepsTheNameAfterIt() =
+        assertTabEndsAtTheCaret("  def size(x), do: x\n  def f(x), do: -<caret>size(x)", "-|size(x)")
 
-    private fun assertTabAfterACapturesAmpersandReplacesTheNameAfterIt() =
-        assertTab(
-            "  def local(x), do: x\n  def locally(x), do: x\n  def f, do: &<caret>local(&1)",
-            "locally",
-            "  def local(x), do: x\n  def locally(x), do: x\n  def f, do: &locally(&1)",
-        )
+    private fun assertTabAfterACapturesAmpersandKeepsTheNameAfterIt() =
+        assertTabEndsAtTheCaret("  def local(x), do: x\n  def f, do: &<caret>local(&1)", "&|local(&1)")
+
+    /** Only operators are offered after one, so Tab at [body]'s caret replaces the operator alone, as Elixir's span ends. */
+    private fun assertTabEndsAtTheCaret(body: String, description: String) {
+        CompletionRecorder.register(testRootDisposable)
+        configure(body)
+        val caret = myFixture.caretOffset
+
+        assertEquals(caret, CompletionRecorder.record(description) { myFixture.completeBasic() }.identifierEnd)
+    }
 
     /** Tab on [candidate] at [before]'s caret leaves [after]. */
     private fun assertTab(before: String, candidate: String, after: String) {

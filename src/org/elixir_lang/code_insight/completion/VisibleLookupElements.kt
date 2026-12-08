@@ -97,15 +97,19 @@ private fun lookupElement(visible: Visible, appendParentheses: Boolean): LookupE
     }
 
 /**
- * What completion offers at [position] after a qualifier, from what is visible there: one lookup for each entry,
- * including a name Elixir can write only quoted, written by [insertHandler]. The lookup points into the file being
- * edited, not into completion's copy of it.
+ * What completion offers at [position] after a qualifier, from what is visible there that [take]s: one lookup for each
+ * entry, including a name Elixir can write only quoted, written by [insertHandler]. The lookup points into the file
+ * being edited, not into completion's copy of it.
  */
 @RequiresReadLock
-fun qualifiedLookupElements(position: CompletionPosition, insertHandler: QualifiedName): List<LookupElement> {
+fun qualifiedLookupElements(
+    position: CompletionPosition,
+    insertHandler: QualifiedName,
+    take: (Visible) -> Boolean = { true }
+): List<LookupElement> {
     ThreadingAssertions.assertReadAccess()
 
-    return sourceFor(Feature.COMPLETION).visible(position).mapNotNull { visible ->
+    return sourceFor(Feature.COMPLETION).visible(position).filter(take).mapNotNull { visible ->
         builder(visible, visible.element.inOriginalFile())?.withInsertHandler(insertHandler)
     }
 }
