@@ -1328,7 +1328,11 @@ defmodule Matrix do
       {"import_functions", "import #{reference}, only: :functions", [{"import_functions", 2}]},
       # An `only:` key naming a private function is not an empty import: the compiler rejects the directive itself,
       # so the key, not a call, is what it complains about.
-      {"import_only_private", "import #{reference}, only: [#{name}: 1]", []}
+      {"import_only_private", "import #{reference}, only: [#{name}: 1]", []},
+      # The same key written as a tuple, which has no keyword pair to hold the complaint, and beside a pair the
+      # complaint is held at; the tuple there names a function nothing declares.
+      {"import_only_private_tuple", "import #{reference}, only: [{:#{name}, 1}]", []},
+      {"import_only_private_mixed", "import #{reference}, only: [{:#{name}_undeclared, 1}, #{name}: 1]", []}
     ]
   end
 
@@ -1419,8 +1423,50 @@ defmodule Matrix do
       end)
       |> Enum.unzip()
 
-    {[ok_path | rejected_paths] ++ directive_paths, ok_sites ++ key_sites ++ List.flatten(rejected_sites) ++ List.flatten(directive_sites)}
+    {doc_paths, doc_sites} = import_doc_sample_callers(form, directory, world, namespace, reference, name)
+
+    {[ok_path | rejected_paths] ++ directive_paths ++ doc_paths,
+     ok_sites ++ key_sites ++ List.flatten(rejected_sites) ++ List.flatten(directive_sites) ++ doc_sites}
   end
+
+  # An `import` whose `only:` key names a private function, written in a module that a `@moduledoc` or a `@doc` holds
+  # as a code sample: the compiler never sees it, so it says nothing, and the key names no function the IDE should
+  # read as a use of it.
+  defp import_doc_sample_callers(%{private: true}, directory, world, namespace, reference, name) do
+    path = Path.join(directory, Macro.underscore(world) <> "_import_doc_sample.ex")
+
+    sample = fn id ->
+      "  defmodule Sample do\n    import #{reference}, only: [#{name}: 1] # @#{id}\n  end"
+    end
+
+    source = """
+    # #{@header}
+    defmodule #{namespace}.ImportDocSample do
+      @moduledoc \"\"\"
+    #{sample.("import_doc_sample_moduledoc_key")}
+      \"\"\"
+
+      @doc \"\"\"
+    #{sample.("import_doc_sample_doc_key")}
+      \"\"\"
+      def documented, do: :ok
+    end
+    """
+
+    File.write!(path, source)
+
+    # Compiled for its own sake: a sample that failed to compile would not be one the compiler ignores.
+    compile_elixir(path, source)
+
+    sites =
+      path
+      |> import_key_sites(source, reference, name)
+      |> Enum.map(&Map.merge(&1, %{"binding" => nil, "visible" => []}))
+
+    {[path], sites}
+  end
+
+  defp import_doc_sample_callers(_form, _directory, _world, _namespace, _reference, _name), do: {[], []}
 
   # A caller per site of an import block world, each a module importing the declaring one inside the world's block and
   # calling it inside or after the block. What the block leaves visible at the call is read from `__ENV__` at the
@@ -2277,7 +2323,7 @@ defmodule Matrix do
   # A module per directive; a transitive one is preceded by the module the directive really sits in, which the
   # caller then imports.
   # Only an `only:`/`except:` directive has a key, marked `<owner>_key` after the site or variant it serves.
-  defp key_id(variant, owner) when variant in ["import_only", "import_except", "import_only_private", "import_functions_except", "import_except_functions"],
+  defp key_id(variant, owner) when variant in ["import_only", "import_except", "import_only_private", "import_only_private_tuple", "import_only_private_mixed", "import_functions_except", "import_except_functions"],
     do: owner <> "_key"
   defp key_id(_variant, _owner), do: nil
 
@@ -2358,13 +2404,18 @@ defmodule Matrix do
   defp import_key_sites(path, source, reference, name) do
     for {text, line} <- source |> String.split("\n") |> Enum.with_index(1),
         [_, id] <- [Regex.run(~r/# @(\w+_key)$/, text)] do
-      [{start, _}] = Regex.run(~r/\[#{Regex.escape(name)}: 1\]/u, text, return: :index)
+      # A pair is written `name: 1`, a tuple `{:name, 1}`; the site is the name, after the colon of the tuple's atom.
+      {start, skip} =
+        case Regex.run(~r/\{:#{Regex.escape(name)}, 1\}/u, text, return: :index) do
+          [{start, _}] -> {start, 2}
+          nil -> {Regex.run(~r/[\[ ]#{Regex.escape(name)}: 1\]/u, text, return: :index) |> hd() |> elem(0), 1}
+        end
 
       %{
         "id" => id,
         "file" => path,
         "line" => line,
-        "column" => utf16_length(binary_part(text, 0, start + 1)) + 1,
+        "column" => utf16_length(binary_part(text, 0, start + skip)) + 1,
         "name" => nfc(name),
         "arity" => 1,
         "binding" => %{"module" => reference, "name" => nfc(name), "arity" => 1, "kind" => "import_key"}

@@ -245793,7 +245793,10 @@
         "lib/callers/src/defp/w2_imports.ex",
         "lib/callers/src/defp/w2_import_whole.ex",
         "lib/callers/src/defp/w2_import_functions.ex",
-        "lib/callers/src/defp/w2_import_only_private.ex"
+        "lib/callers/src/defp/w2_import_only_private.ex",
+        "lib/callers/src/defp/w2_import_only_private_tuple.ex",
+        "lib/callers/src/defp/w2_import_only_private_mixed.ex",
+        "lib/callers/src/defp/w2_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -246011,6 +246014,54 @@
           "file": "lib/callers/src/defp/w2_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 32,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.W2.src_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/w2_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 65,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.W2.src_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/w2_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 32,
+          "file": "lib/callers/src/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 32,
+          "file": "lib/callers/src/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defp_w2_snoc",
           "visible": []
         }
@@ -246955,7 +247006,10 @@
         "lib/callers/src/defp/x_arity_separate_imports.ex",
         "lib/callers/src/defp/x_arity_separate_import_whole.ex",
         "lib/callers/src/defp/x_arity_separate_import_functions.ex",
-        "lib/callers/src/defp/x_arity_separate_import_only_private.ex"
+        "lib/callers/src/defp/x_arity_separate_import_only_private.ex",
+        "lib/callers/src/defp/x_arity_separate_import_only_private_tuple.ex",
+        "lib/callers/src/defp/x_arity_separate_import_only_private_mixed.ex",
+        "lib/callers/src/defp/x_arity_separate_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -247151,6 +247205,54 @@
           "file": "lib/callers/src/defp/x_arity_separate_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 44,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XAritySeparate.src_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_arity_separate_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 91,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XAritySeparate.src_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_arity_separate_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 44,
+          "file": "lib/callers/src/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 44,
+          "file": "lib/callers/src/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defp_x_arity_separate_snoc",
           "visible": []
         }
@@ -247727,7 +247829,10 @@
         "lib/callers/src/defp/x_defaults_imports.ex",
         "lib/callers/src/defp/x_defaults_import_whole.ex",
         "lib/callers/src/defp/x_defaults_import_functions.ex",
-        "lib/callers/src/defp/x_defaults_import_only_private.ex"
+        "lib/callers/src/defp/x_defaults_import_only_private.ex",
+        "lib/callers/src/defp/x_defaults_import_only_private_tuple.ex",
+        "lib/callers/src/defp/x_defaults_import_only_private_mixed.ex",
+        "lib/callers/src/defp/x_defaults_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -247895,6 +248000,54 @@
           "line": 3,
           "name": "src_defp_x_defaults_snoc",
           "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 39,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XDefaults.src_defp_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_defaults_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 80,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XDefaults.src_defp_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_defaults_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 39,
+          "file": "lib/callers/src/defp/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 39,
+          "file": "lib/callers/src/defp/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
+          "name": "src_defp_x_defaults_snoc",
+          "visible": []
         }
       ],
       "world": "x_defaults"
@@ -247908,7 +248061,10 @@
         "lib/callers/src/defp/x_defaults_head_imports.ex",
         "lib/callers/src/defp/x_defaults_head_import_whole.ex",
         "lib/callers/src/defp/x_defaults_head_import_functions.ex",
-        "lib/callers/src/defp/x_defaults_head_import_only_private.ex"
+        "lib/callers/src/defp/x_defaults_head_import_only_private.ex",
+        "lib/callers/src/defp/x_defaults_head_import_only_private_tuple.ex",
+        "lib/callers/src/defp/x_defaults_head_import_only_private_mixed.ex",
+        "lib/callers/src/defp/x_defaults_head_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -248138,6 +248294,54 @@
           "file": "lib/callers/src/defp/x_defaults_head_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 43,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XDefaultsHead.src_defp_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_defaults_head_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 89,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XDefaultsHead.src_defp_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_defaults_head_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 43,
+          "file": "lib/callers/src/defp/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 43,
+          "file": "lib/callers/src/defp/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defp_x_defaults_head_snoc",
           "visible": []
         }
@@ -278833,7 +279037,10 @@
         "lib/callers/src/defp/x_use_injected_imports.ex",
         "lib/callers/src/defp/x_use_injected_import_whole.ex",
         "lib/callers/src/defp/x_use_injected_import_functions.ex",
-        "lib/callers/src/defp/x_use_injected_import_only_private.ex"
+        "lib/callers/src/defp/x_use_injected_import_only_private.ex",
+        "lib/callers/src/defp/x_use_injected_import_only_private_tuple.ex",
+        "lib/callers/src/defp/x_use_injected_import_only_private_mixed.ex",
+        "lib/callers/src/defp/x_use_injected_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -279264,6 +279471,54 @@
           "file": "lib/callers/src/defp/x_use_injected_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defp_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 42,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XUseInjected.src_defp_x_use_injected_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_use_injected_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defp_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 87,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XUseInjected.src_defp_x_use_injected_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_use_injected_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defp_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 42,
+          "file": "lib/callers/src/defp/x_use_injected_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defp_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 42,
+          "file": "lib/callers/src/defp/x_use_injected_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defp_x_use_injected_snoc",
           "visible": []
         }
@@ -279717,7 +279972,10 @@
         "lib/callers/src/defp/x_use_injected_parens_imports.ex",
         "lib/callers/src/defp/x_use_injected_parens_import_whole.ex",
         "lib/callers/src/defp/x_use_injected_parens_import_functions.ex",
-        "lib/callers/src/defp/x_use_injected_parens_import_only_private.ex"
+        "lib/callers/src/defp/x_use_injected_parens_import_only_private.ex",
+        "lib/callers/src/defp/x_use_injected_parens_import_only_private_tuple.ex",
+        "lib/callers/src/defp/x_use_injected_parens_import_only_private_mixed.ex",
+        "lib/callers/src/defp/x_use_injected_parens_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -280148,6 +280406,54 @@
           "file": "lib/callers/src/defp/x_use_injected_parens_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defp_x_use_injected_parens_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 48,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XUseInjectedParens.src_defp_x_use_injected_parens_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_use_injected_parens_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defp_x_use_injected_parens_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 100,
+          "diagnostic": {
+            "message": "cannot import Src.Defp.XUseInjectedParens.src_defp_x_use_injected_parens_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defp/x_use_injected_parens_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defp_x_use_injected_parens_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 48,
+          "file": "lib/callers/src/defp/x_use_injected_parens_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defp_x_use_injected_parens_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 48,
+          "file": "lib/callers/src/defp/x_use_injected_parens_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defp_x_use_injected_parens_snoc",
           "visible": []
         }
@@ -336784,7 +337090,10 @@
         "lib/callers/src/defmacrop/w2_imports.ex",
         "lib/callers/src/defmacrop/w2_import_whole.ex",
         "lib/callers/src/defmacrop/w2_import_functions.ex",
-        "lib/callers/src/defmacrop/w2_import_only_private.ex"
+        "lib/callers/src/defmacrop/w2_import_only_private.ex",
+        "lib/callers/src/defmacrop/w2_import_only_private_tuple.ex",
+        "lib/callers/src/defmacrop/w2_import_only_private_mixed.ex",
+        "lib/callers/src/defmacrop/w2_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -337002,6 +337311,54 @@
           "file": "lib/callers/src/defmacrop/w2_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defmacrop_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 37,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.W2.src_defmacrop_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/w2_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defmacrop_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 75,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.W2.src_defmacrop_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/w2_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defmacrop_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 37,
+          "file": "lib/callers/src/defmacrop/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defmacrop_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 37,
+          "file": "lib/callers/src/defmacrop/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defmacrop_w2_snoc",
           "visible": []
         }
@@ -337918,7 +338275,10 @@
         "lib/callers/src/defmacrop/x_arity_separate_imports.ex",
         "lib/callers/src/defmacrop/x_arity_separate_import_whole.ex",
         "lib/callers/src/defmacrop/x_arity_separate_import_functions.ex",
-        "lib/callers/src/defmacrop/x_arity_separate_import_only_private.ex"
+        "lib/callers/src/defmacrop/x_arity_separate_import_only_private.ex",
+        "lib/callers/src/defmacrop/x_arity_separate_import_only_private_tuple.ex",
+        "lib/callers/src/defmacrop/x_arity_separate_import_only_private_mixed.ex",
+        "lib/callers/src/defmacrop/x_arity_separate_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -338114,6 +338474,54 @@
           "file": "lib/callers/src/defmacrop/x_arity_separate_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defmacrop_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 49,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XAritySeparate.src_defmacrop_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_arity_separate_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defmacrop_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 101,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XAritySeparate.src_defmacrop_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_arity_separate_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defmacrop_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 49,
+          "file": "lib/callers/src/defmacrop/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defmacrop_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 49,
+          "file": "lib/callers/src/defmacrop/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defmacrop_x_arity_separate_snoc",
           "visible": []
         }
@@ -338594,7 +339002,10 @@
         "lib/callers/src/defmacrop/x_defaults_imports.ex",
         "lib/callers/src/defmacrop/x_defaults_import_whole.ex",
         "lib/callers/src/defmacrop/x_defaults_import_functions.ex",
-        "lib/callers/src/defmacrop/x_defaults_import_only_private.ex"
+        "lib/callers/src/defmacrop/x_defaults_import_only_private.ex",
+        "lib/callers/src/defmacrop/x_defaults_import_only_private_tuple.ex",
+        "lib/callers/src/defmacrop/x_defaults_import_only_private_mixed.ex",
+        "lib/callers/src/defmacrop/x_defaults_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -338734,6 +339145,54 @@
           "line": 3,
           "name": "src_defmacrop_x_defaults_snoc",
           "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 44,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XDefaults.src_defmacrop_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_defaults_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defmacrop_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 90,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XDefaults.src_defmacrop_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_defaults_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defmacrop_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 44,
+          "file": "lib/callers/src/defmacrop/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defmacrop_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 44,
+          "file": "lib/callers/src/defmacrop/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
+          "name": "src_defmacrop_x_defaults_snoc",
+          "visible": []
         }
       ],
       "world": "x_defaults"
@@ -338747,7 +339206,10 @@
         "lib/callers/src/defmacrop/x_defaults_head_imports.ex",
         "lib/callers/src/defmacrop/x_defaults_head_import_whole.ex",
         "lib/callers/src/defmacrop/x_defaults_head_import_functions.ex",
-        "lib/callers/src/defmacrop/x_defaults_head_import_only_private.ex"
+        "lib/callers/src/defmacrop/x_defaults_head_import_only_private.ex",
+        "lib/callers/src/defmacrop/x_defaults_head_import_only_private_tuple.ex",
+        "lib/callers/src/defmacrop/x_defaults_head_import_only_private_mixed.ex",
+        "lib/callers/src/defmacrop/x_defaults_head_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -338935,6 +339397,54 @@
           "file": "lib/callers/src/defmacrop/x_defaults_head_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defmacrop_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 48,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XDefaultsHead.src_defmacrop_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_defaults_head_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defmacrop_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 99,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XDefaultsHead.src_defmacrop_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_defaults_head_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defmacrop_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 48,
+          "file": "lib/callers/src/defmacrop/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defmacrop_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 48,
+          "file": "lib/callers/src/defmacrop/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defmacrop_x_defaults_head_snoc",
           "visible": []
         }
@@ -368652,7 +369162,10 @@
         "lib/callers/src/defmacrop/x_use_injected_imports.ex",
         "lib/callers/src/defmacrop/x_use_injected_import_whole.ex",
         "lib/callers/src/defmacrop/x_use_injected_import_functions.ex",
-        "lib/callers/src/defmacrop/x_use_injected_import_only_private.ex"
+        "lib/callers/src/defmacrop/x_use_injected_import_only_private.ex",
+        "lib/callers/src/defmacrop/x_use_injected_import_only_private_tuple.ex",
+        "lib/callers/src/defmacrop/x_use_injected_import_only_private_mixed.ex",
+        "lib/callers/src/defmacrop/x_use_injected_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -369083,6 +369596,54 @@
           "file": "lib/callers/src/defmacrop/x_use_injected_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defmacrop_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XUseInjected.src_defmacrop_x_use_injected_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_use_injected_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defmacrop_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 97,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XUseInjected.src_defmacrop_x_use_injected_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_use_injected_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defmacrop_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "file": "lib/callers/src/defmacrop/x_use_injected_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defmacrop_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "file": "lib/callers/src/defmacrop/x_use_injected_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defmacrop_x_use_injected_snoc",
           "visible": []
         }
@@ -369536,7 +370097,10 @@
         "lib/callers/src/defmacrop/x_use_injected_parens_imports.ex",
         "lib/callers/src/defmacrop/x_use_injected_parens_import_whole.ex",
         "lib/callers/src/defmacrop/x_use_injected_parens_import_functions.ex",
-        "lib/callers/src/defmacrop/x_use_injected_parens_import_only_private.ex"
+        "lib/callers/src/defmacrop/x_use_injected_parens_import_only_private.ex",
+        "lib/callers/src/defmacrop/x_use_injected_parens_import_only_private_tuple.ex",
+        "lib/callers/src/defmacrop/x_use_injected_parens_import_only_private_mixed.ex",
+        "lib/callers/src/defmacrop/x_use_injected_parens_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -369967,6 +370531,54 @@
           "file": "lib/callers/src/defmacrop/x_use_injected_parens_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defmacrop_x_use_injected_parens_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 53,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XUseInjectedParens.src_defmacrop_x_use_injected_parens_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_use_injected_parens_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defmacrop_x_use_injected_parens_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 110,
+          "diagnostic": {
+            "message": "cannot import Src.Defmacrop.XUseInjectedParens.src_defmacrop_x_use_injected_parens_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defmacrop/x_use_injected_parens_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defmacrop_x_use_injected_parens_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 53,
+          "file": "lib/callers/src/defmacrop/x_use_injected_parens_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defmacrop_x_use_injected_parens_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 53,
+          "file": "lib/callers/src/defmacrop/x_use_injected_parens_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defmacrop_x_use_injected_parens_snoc",
           "visible": []
         }
@@ -422955,7 +423567,10 @@
         "lib/callers/src/defguardp/w2_imports.ex",
         "lib/callers/src/defguardp/w2_import_whole.ex",
         "lib/callers/src/defguardp/w2_import_functions.ex",
-        "lib/callers/src/defguardp/w2_import_only_private.ex"
+        "lib/callers/src/defguardp/w2_import_only_private.ex",
+        "lib/callers/src/defguardp/w2_import_only_private_tuple.ex",
+        "lib/callers/src/defguardp/w2_import_only_private_mixed.ex",
+        "lib/callers/src/defguardp/w2_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -423155,6 +423770,54 @@
           "file": "lib/callers/src/defguardp/w2_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "src_defguardp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 37,
+          "diagnostic": {
+            "message": "cannot import Src.Defguardp.W2.src_defguardp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defguardp/w2_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "src_defguardp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 75,
+          "diagnostic": {
+            "message": "cannot import Src.Defguardp.W2.src_defguardp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/src/defguardp/w2_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "src_defguardp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 37,
+          "file": "lib/callers/src/defguardp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "src_defguardp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 37,
+          "file": "lib/callers/src/defguardp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "src_defguardp_w2_snoc",
           "visible": []
         }
@@ -532635,7 +533298,10 @@
         "lib/callers/ex_dbgi/defp/w2_imports.ex",
         "lib/callers/ex_dbgi/defp/w2_import_whole.ex",
         "lib/callers/ex_dbgi/defp/w2_import_functions.ex",
-        "lib/callers/ex_dbgi/defp/w2_import_only_private.ex"
+        "lib/callers/ex_dbgi/defp/w2_import_only_private.ex",
+        "lib/callers/ex_dbgi/defp/w2_import_only_private_tuple.ex",
+        "lib/callers/ex_dbgi/defp/w2_import_only_private_mixed.ex",
+        "lib/callers/ex_dbgi/defp/w2_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -532853,6 +533519,54 @@
           "file": "lib/callers/ex_dbgi/defp/w2_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "ex_dbgi_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 35,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.W2.ex_dbgi_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/w2_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 72,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.W2.ex_dbgi_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/w2_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 35,
+          "file": "lib/callers/ex_dbgi/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_dbgi_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 35,
+          "file": "lib/callers/ex_dbgi/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "ex_dbgi_defp_w2_snoc",
           "visible": []
         }
@@ -533769,7 +534483,10 @@
         "lib/callers/ex_dbgi/defp/x_arity_separate_imports.ex",
         "lib/callers/ex_dbgi/defp/x_arity_separate_import_whole.ex",
         "lib/callers/ex_dbgi/defp/x_arity_separate_import_functions.ex",
-        "lib/callers/ex_dbgi/defp/x_arity_separate_import_only_private.ex"
+        "lib/callers/ex_dbgi/defp/x_arity_separate_import_only_private.ex",
+        "lib/callers/ex_dbgi/defp/x_arity_separate_import_only_private_tuple.ex",
+        "lib/callers/ex_dbgi/defp/x_arity_separate_import_only_private_mixed.ex",
+        "lib/callers/ex_dbgi/defp/x_arity_separate_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -533967,6 +534684,54 @@
           "line": 3,
           "name": "ex_dbgi_defp_x_arity_separate_snoc",
           "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.XAritySeparate.ex_dbgi_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/x_arity_separate_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 98,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.XAritySeparate.ex_dbgi_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/x_arity_separate_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "file": "lib/callers/ex_dbgi/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_dbgi_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "file": "lib/callers/ex_dbgi/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
+          "name": "ex_dbgi_defp_x_arity_separate_snoc",
+          "visible": []
         }
       ],
       "world": "x_arity_separate"
@@ -534101,7 +534866,10 @@
         "lib/callers/ex_dbgi/defp/x_defaults_imports.ex",
         "lib/callers/ex_dbgi/defp/x_defaults_import_whole.ex",
         "lib/callers/ex_dbgi/defp/x_defaults_import_functions.ex",
-        "lib/callers/ex_dbgi/defp/x_defaults_import_only_private.ex"
+        "lib/callers/ex_dbgi/defp/x_defaults_import_only_private.ex",
+        "lib/callers/ex_dbgi/defp/x_defaults_import_only_private_tuple.ex",
+        "lib/callers/ex_dbgi/defp/x_defaults_import_only_private_mixed.ex",
+        "lib/callers/ex_dbgi/defp/x_defaults_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -534241,6 +535009,54 @@
           "line": 3,
           "name": "ex_dbgi_defp_x_defaults_snoc",
           "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 42,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.XDefaults.ex_dbgi_defp_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/x_defaults_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 87,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.XDefaults.ex_dbgi_defp_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/x_defaults_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 42,
+          "file": "lib/callers/ex_dbgi/defp/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_dbgi_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 42,
+          "file": "lib/callers/ex_dbgi/defp/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
+          "name": "ex_dbgi_defp_x_defaults_snoc",
+          "visible": []
         }
       ],
       "world": "x_defaults"
@@ -534254,7 +535070,10 @@
         "lib/callers/ex_dbgi/defp/x_defaults_head_imports.ex",
         "lib/callers/ex_dbgi/defp/x_defaults_head_import_whole.ex",
         "lib/callers/ex_dbgi/defp/x_defaults_head_import_functions.ex",
-        "lib/callers/ex_dbgi/defp/x_defaults_head_import_only_private.ex"
+        "lib/callers/ex_dbgi/defp/x_defaults_head_import_only_private.ex",
+        "lib/callers/ex_dbgi/defp/x_defaults_head_import_only_private_tuple.ex",
+        "lib/callers/ex_dbgi/defp/x_defaults_head_import_only_private_mixed.ex",
+        "lib/callers/ex_dbgi/defp/x_defaults_head_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -534442,6 +535261,54 @@
           "file": "lib/callers/ex_dbgi/defp/x_defaults_head_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "ex_dbgi_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 46,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.XDefaultsHead.ex_dbgi_defp_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/x_defaults_head_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 96,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.XDefaultsHead.ex_dbgi_defp_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/x_defaults_head_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 46,
+          "file": "lib/callers/ex_dbgi/defp/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_dbgi_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 46,
+          "file": "lib/callers/ex_dbgi/defp/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "ex_dbgi_defp_x_defaults_head_snoc",
           "visible": []
         }
@@ -535517,7 +536384,10 @@
         "lib/callers/ex_dbgi/defp/x_use_injected_imports.ex",
         "lib/callers/ex_dbgi/defp/x_use_injected_import_whole.ex",
         "lib/callers/ex_dbgi/defp/x_use_injected_import_functions.ex",
-        "lib/callers/ex_dbgi/defp/x_use_injected_import_only_private.ex"
+        "lib/callers/ex_dbgi/defp/x_use_injected_import_only_private.ex",
+        "lib/callers/ex_dbgi/defp/x_use_injected_import_only_private_tuple.ex",
+        "lib/callers/ex_dbgi/defp/x_use_injected_import_only_private_mixed.ex",
+        "lib/callers/ex_dbgi/defp/x_use_injected_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -535948,6 +536818,54 @@
           "file": "lib/callers/ex_dbgi/defp/x_use_injected_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "ex_dbgi_defp_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 45,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.XUseInjected.ex_dbgi_defp_x_use_injected_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/x_use_injected_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 94,
+          "diagnostic": {
+            "message": "cannot import ExDbgi.Defp.XUseInjected.ex_dbgi_defp_x_use_injected_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_dbgi/defp/x_use_injected_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_dbgi_defp_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 45,
+          "file": "lib/callers/ex_dbgi/defp/x_use_injected_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_dbgi_defp_x_use_injected_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 45,
+          "file": "lib/callers/ex_dbgi/defp/x_use_injected_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "ex_dbgi_defp_x_use_injected_snoc",
           "visible": []
         }
@@ -603573,7 +604491,10 @@
         "lib/callers/ex_docs/defp/w2_imports.ex",
         "lib/callers/ex_docs/defp/w2_import_whole.ex",
         "lib/callers/ex_docs/defp/w2_import_functions.ex",
-        "lib/callers/ex_docs/defp/w2_import_only_private.ex"
+        "lib/callers/ex_docs/defp/w2_import_only_private.ex",
+        "lib/callers/ex_docs/defp/w2_import_only_private_tuple.ex",
+        "lib/callers/ex_docs/defp/w2_import_only_private_mixed.ex",
+        "lib/callers/ex_docs/defp/w2_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -603781,6 +604702,54 @@
           "file": "lib/callers/ex_docs/defp/w2_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "ex_docs_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 35,
+          "diagnostic": {
+            "message": "cannot import ExDocs.Defp.W2.ex_docs_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_docs/defp/w2_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_docs_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 72,
+          "diagnostic": {
+            "message": "cannot import ExDocs.Defp.W2.ex_docs_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_docs/defp/w2_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_docs_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 35,
+          "file": "lib/callers/ex_docs/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_docs_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 35,
+          "file": "lib/callers/ex_docs/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "ex_docs_defp_w2_snoc",
           "visible": []
         }
@@ -604687,7 +605656,10 @@
         "lib/callers/ex_docs/defp/x_arity_separate_imports.ex",
         "lib/callers/ex_docs/defp/x_arity_separate_import_whole.ex",
         "lib/callers/ex_docs/defp/x_arity_separate_import_functions.ex",
-        "lib/callers/ex_docs/defp/x_arity_separate_import_only_private.ex"
+        "lib/callers/ex_docs/defp/x_arity_separate_import_only_private.ex",
+        "lib/callers/ex_docs/defp/x_arity_separate_import_only_private_tuple.ex",
+        "lib/callers/ex_docs/defp/x_arity_separate_import_only_private_mixed.ex",
+        "lib/callers/ex_docs/defp/x_arity_separate_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -604885,6 +605857,54 @@
           "line": 3,
           "name": "ex_docs_defp_x_arity_separate_snoc",
           "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "diagnostic": {
+            "message": "cannot import ExDocs.Defp.XAritySeparate.ex_docs_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_docs/defp/x_arity_separate_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_docs_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 98,
+          "diagnostic": {
+            "message": "cannot import ExDocs.Defp.XAritySeparate.ex_docs_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_docs/defp/x_arity_separate_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_docs_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "file": "lib/callers/ex_docs/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_docs_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 47,
+          "file": "lib/callers/ex_docs/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
+          "name": "ex_docs_defp_x_arity_separate_snoc",
+          "visible": []
         }
       ],
       "world": "x_arity_separate"
@@ -605019,7 +606039,10 @@
         "lib/callers/ex_docs/defp/x_defaults_imports.ex",
         "lib/callers/ex_docs/defp/x_defaults_import_whole.ex",
         "lib/callers/ex_docs/defp/x_defaults_import_functions.ex",
-        "lib/callers/ex_docs/defp/x_defaults_import_only_private.ex"
+        "lib/callers/ex_docs/defp/x_defaults_import_only_private.ex",
+        "lib/callers/ex_docs/defp/x_defaults_import_only_private_tuple.ex",
+        "lib/callers/ex_docs/defp/x_defaults_import_only_private_mixed.ex",
+        "lib/callers/ex_docs/defp/x_defaults_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -605168,6 +606191,54 @@
           "line": 3,
           "name": "ex_docs_defp_x_defaults_snoc",
           "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 42,
+          "diagnostic": {
+            "message": "cannot import ExDocs.Defp.XDefaults.ex_docs_defp_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_docs/defp/x_defaults_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_docs_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 87,
+          "diagnostic": {
+            "message": "cannot import ExDocs.Defp.XDefaults.ex_docs_defp_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_docs/defp/x_defaults_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_docs_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 42,
+          "file": "lib/callers/ex_docs/defp/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_docs_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 42,
+          "file": "lib/callers/ex_docs/defp/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
+          "name": "ex_docs_defp_x_defaults_snoc",
+          "visible": []
         }
       ],
       "world": "x_defaults"
@@ -605181,7 +606252,10 @@
         "lib/callers/ex_docs/defp/x_defaults_head_imports.ex",
         "lib/callers/ex_docs/defp/x_defaults_head_import_whole.ex",
         "lib/callers/ex_docs/defp/x_defaults_head_import_functions.ex",
-        "lib/callers/ex_docs/defp/x_defaults_head_import_only_private.ex"
+        "lib/callers/ex_docs/defp/x_defaults_head_import_only_private.ex",
+        "lib/callers/ex_docs/defp/x_defaults_head_import_only_private_tuple.ex",
+        "lib/callers/ex_docs/defp/x_defaults_head_import_only_private_mixed.ex",
+        "lib/callers/ex_docs/defp/x_defaults_head_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -605365,6 +606439,54 @@
           "file": "lib/callers/ex_docs/defp/x_defaults_head_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "ex_docs_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 46,
+          "diagnostic": {
+            "message": "cannot import ExDocs.Defp.XDefaultsHead.ex_docs_defp_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_docs/defp/x_defaults_head_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_docs_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 96,
+          "diagnostic": {
+            "message": "cannot import ExDocs.Defp.XDefaultsHead.ex_docs_defp_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_docs/defp/x_defaults_head_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_docs_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 46,
+          "file": "lib/callers/ex_docs/defp/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_docs_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 46,
+          "file": "lib/callers/ex_docs/defp/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "ex_docs_defp_x_defaults_head_snoc",
           "visible": []
         }
@@ -668671,7 +669793,10 @@
         "lib/callers/ex_gen/defp/w2_imports.ex",
         "lib/callers/ex_gen/defp/w2_import_whole.ex",
         "lib/callers/ex_gen/defp/w2_import_functions.ex",
-        "lib/callers/ex_gen/defp/w2_import_only_private.ex"
+        "lib/callers/ex_gen/defp/w2_import_only_private.ex",
+        "lib/callers/ex_gen/defp/w2_import_only_private_tuple.ex",
+        "lib/callers/ex_gen/defp/w2_import_only_private_mixed.ex",
+        "lib/callers/ex_gen/defp/w2_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -668879,6 +670004,54 @@
           "file": "lib/callers/ex_gen/defp/w2_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "ex_gen_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 34,
+          "diagnostic": {
+            "message": "cannot import ExGen.Defp.W2.ex_gen_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_gen/defp/w2_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_gen_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 70,
+          "diagnostic": {
+            "message": "cannot import ExGen.Defp.W2.ex_gen_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_gen/defp/w2_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_gen_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 34,
+          "file": "lib/callers/ex_gen/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_gen_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 34,
+          "file": "lib/callers/ex_gen/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "ex_gen_defp_w2_snoc",
           "visible": []
         }
@@ -669785,7 +670958,10 @@
         "lib/callers/ex_gen/defp/x_arity_separate_imports.ex",
         "lib/callers/ex_gen/defp/x_arity_separate_import_whole.ex",
         "lib/callers/ex_gen/defp/x_arity_separate_import_functions.ex",
-        "lib/callers/ex_gen/defp/x_arity_separate_import_only_private.ex"
+        "lib/callers/ex_gen/defp/x_arity_separate_import_only_private.ex",
+        "lib/callers/ex_gen/defp/x_arity_separate_import_only_private_tuple.ex",
+        "lib/callers/ex_gen/defp/x_arity_separate_import_only_private_mixed.ex",
+        "lib/callers/ex_gen/defp/x_arity_separate_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -669983,6 +671159,54 @@
           "line": 3,
           "name": "ex_gen_defp_x_arity_separate_snoc",
           "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 46,
+          "diagnostic": {
+            "message": "cannot import ExGen.Defp.XAritySeparate.ex_gen_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_gen/defp/x_arity_separate_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_gen_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 96,
+          "diagnostic": {
+            "message": "cannot import ExGen.Defp.XAritySeparate.ex_gen_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_gen/defp/x_arity_separate_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_gen_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 46,
+          "file": "lib/callers/ex_gen/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_gen_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 46,
+          "file": "lib/callers/ex_gen/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
+          "name": "ex_gen_defp_x_arity_separate_snoc",
+          "visible": []
         }
       ],
       "world": "x_arity_separate"
@@ -670117,7 +671341,10 @@
         "lib/callers/ex_gen/defp/x_defaults_imports.ex",
         "lib/callers/ex_gen/defp/x_defaults_import_whole.ex",
         "lib/callers/ex_gen/defp/x_defaults_import_functions.ex",
-        "lib/callers/ex_gen/defp/x_defaults_import_only_private.ex"
+        "lib/callers/ex_gen/defp/x_defaults_import_only_private.ex",
+        "lib/callers/ex_gen/defp/x_defaults_import_only_private_tuple.ex",
+        "lib/callers/ex_gen/defp/x_defaults_import_only_private_mixed.ex",
+        "lib/callers/ex_gen/defp/x_defaults_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -670266,6 +671493,54 @@
           "line": 3,
           "name": "ex_gen_defp_x_defaults_snoc",
           "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 41,
+          "diagnostic": {
+            "message": "cannot import ExGen.Defp.XDefaults.ex_gen_defp_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_gen/defp/x_defaults_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_gen_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 85,
+          "diagnostic": {
+            "message": "cannot import ExGen.Defp.XDefaults.ex_gen_defp_x_defaults_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_gen/defp/x_defaults_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_gen_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 41,
+          "file": "lib/callers/ex_gen/defp/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_gen_defp_x_defaults_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 41,
+          "file": "lib/callers/ex_gen/defp/x_defaults_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
+          "name": "ex_gen_defp_x_defaults_snoc",
+          "visible": []
         }
       ],
       "world": "x_defaults"
@@ -670279,7 +671554,10 @@
         "lib/callers/ex_gen/defp/x_defaults_head_imports.ex",
         "lib/callers/ex_gen/defp/x_defaults_head_import_whole.ex",
         "lib/callers/ex_gen/defp/x_defaults_head_import_functions.ex",
-        "lib/callers/ex_gen/defp/x_defaults_head_import_only_private.ex"
+        "lib/callers/ex_gen/defp/x_defaults_head_import_only_private.ex",
+        "lib/callers/ex_gen/defp/x_defaults_head_import_only_private_tuple.ex",
+        "lib/callers/ex_gen/defp/x_defaults_head_import_only_private_mixed.ex",
+        "lib/callers/ex_gen/defp/x_defaults_head_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -670463,6 +671741,54 @@
           "file": "lib/callers/ex_gen/defp/x_defaults_head_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "ex_gen_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 45,
+          "diagnostic": {
+            "message": "cannot import ExGen.Defp.XDefaultsHead.ex_gen_defp_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_gen/defp/x_defaults_head_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "ex_gen_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 94,
+          "diagnostic": {
+            "message": "cannot import ExGen.Defp.XDefaultsHead.ex_gen_defp_x_defaults_head_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/ex_gen/defp/x_defaults_head_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "ex_gen_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 45,
+          "file": "lib/callers/ex_gen/defp/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "ex_gen_defp_x_defaults_head_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 45,
+          "file": "lib/callers/ex_gen/defp/x_defaults_head_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "ex_gen_defp_x_defaults_head_snoc",
           "visible": []
         }
@@ -730694,7 +732020,10 @@
         "lib/callers/erl_abst/defp/w2_imports.ex",
         "lib/callers/erl_abst/defp/w2_import_whole.ex",
         "lib/callers/erl_abst/defp/w2_import_functions.ex",
-        "lib/callers/erl_abst/defp/w2_import_only_private.ex"
+        "lib/callers/erl_abst/defp/w2_import_only_private.ex",
+        "lib/callers/erl_abst/defp/w2_import_only_private_tuple.ex",
+        "lib/callers/erl_abst/defp/w2_import_only_private_mixed.ex",
+        "lib/callers/erl_abst/defp/w2_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -730831,6 +732160,54 @@
           "file": "lib/callers/erl_abst/defp/w2_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "erl_abst_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 38,
+          "diagnostic": {
+            "message": "cannot import :erl_abst_defp_w2.erl_abst_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/erl_abst/defp/w2_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "erl_abst_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 76,
+          "diagnostic": {
+            "message": "cannot import :erl_abst_defp_w2.erl_abst_defp_w2_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/erl_abst/defp/w2_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "erl_abst_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 38,
+          "file": "lib/callers/erl_abst/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "erl_abst_defp_w2_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 38,
+          "file": "lib/callers/erl_abst/defp/w2_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "erl_abst_defp_w2_snoc",
           "visible": []
         }
@@ -731337,7 +732714,10 @@
         "lib/callers/erl_abst/defp/x_arity_separate_imports.ex",
         "lib/callers/erl_abst/defp/x_arity_separate_import_whole.ex",
         "lib/callers/erl_abst/defp/x_arity_separate_import_functions.ex",
-        "lib/callers/erl_abst/defp/x_arity_separate_import_only_private.ex"
+        "lib/callers/erl_abst/defp/x_arity_separate_import_only_private.ex",
+        "lib/callers/erl_abst/defp/x_arity_separate_import_only_private_tuple.ex",
+        "lib/callers/erl_abst/defp/x_arity_separate_import_only_private_mixed.ex",
+        "lib/callers/erl_abst/defp/x_arity_separate_import_doc_sample.ex"
       ],
       "modules": [
         {
@@ -731460,6 +732840,54 @@
           "file": "lib/callers/erl_abst/defp/x_arity_separate_import_only_private.ex",
           "id": "import_only_private_key",
           "line": 3,
+          "name": "erl_abst_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 52,
+          "diagnostic": {
+            "message": "cannot import :erl_abst_defp_x_arity_separate.erl_abst_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/erl_abst/defp/x_arity_separate_import_only_private_tuple.ex",
+          "id": "import_only_private_tuple_key",
+          "line": 3,
+          "name": "erl_abst_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 104,
+          "diagnostic": {
+            "message": "cannot import :erl_abst_defp_x_arity_separate.erl_abst_defp_x_arity_separate_snoc/1 because it is undefined or private",
+            "severity": "warning"
+          },
+          "file": "lib/callers/erl_abst/defp/x_arity_separate_import_only_private_mixed.ex",
+          "id": "import_only_private_mixed_key",
+          "line": 3,
+          "name": "erl_abst_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 52,
+          "file": "lib/callers/erl_abst/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_moduledoc_key",
+          "line": 5,
+          "name": "erl_abst_defp_x_arity_separate_snoc",
+          "visible": []
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 52,
+          "file": "lib/callers/erl_abst/defp/x_arity_separate_import_doc_sample.ex",
+          "id": "import_doc_sample_doc_key",
+          "line": 11,
           "name": "erl_abst_defp_x_arity_separate_snoc",
           "visible": []
         }
