@@ -4,7 +4,6 @@ import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.module.Module
@@ -16,34 +15,80 @@ import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.ui.EditorNotificationPanel
+import com.intellij.ui.EditorNotifications
+import com.intellij.ui.EditorNotificationsImpl
 import com.intellij.ui.HyperlinkLabel
 import com.intellij.util.ui.UIUtil
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertNotNull
+import junit.framework.TestCase.assertNull
+import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.read
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.condition.deleteOnDisk
+import org.elixir_lang.sdk.condition.on
+import org.elixir_lang.sdk.condition.otpMismatched
+import org.elixir_lang.sdk.condition.paired
+import org.elixir_lang.sdk.condition.rescan
+import org.elixir_lang.sdk.condition.unpaired
+import org.elixir_lang.sdk.elixir.ElixirVersions
+import org.elixir_lang.sdk.elixir.OtpMajor
+import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.elixir.Type
-import java.util.concurrent.Callable
+import org.elixir_lang.tool_manager.ToolManagerOptIns
+import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
+import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
+import org.elixir_lang.tool_manager.ToolManagerSettings
+import javax.swing.JComponent
 
 private const val CHOOSE = "Choose Elixir SDK..."
+private const val CONFIGURE_SDKS = "Configure SDKs"
+private const val DONT_WARN = "Don't warn for this SDK"
 
-/** The banner on an Elixir file under [root] in [module], which has no Elixir SDK and no tool-manager install. */
-private fun banner(project: Project, module: Module, root: VirtualFile): EditorNotificationPanel {
+/** An Elixir file under [root], a new content root of [module]. */
+private fun elixirFile(module: Module, root: VirtualFile): VirtualFile {
     PsiTestUtil.addContentRoot(module, root)
-    val file = VfsTestUtil.createFile(root, "banner.ex", "")
-    val panel = ReadAction.nonBlocking(Callable { Provider().collectNotificationData(project, file) }).executeSynchronously()
-        ?.apply(FileEditorManager.getInstance(project).openFile(file, false).first())
-    assertNotNull("the banner shows", panel)
-    return panel as EditorNotificationPanel
+    return VfsTestUtil.createFile(root, "banner.ex", "")
 }
+
+/** The banner on [file], or null when it shows none. */
+private fun bannerOrNull(project: Project, file: VirtualFile): EditorNotificationPanel? =
+    read { Provider().collectNotificationData(project, file) }
+        ?.apply(FileEditorManager.getInstance(project).openFile(file, false).first()) as EditorNotificationPanel?
+
+/** The banner the open editor on [file] shows once the editors' notifications have settled, or null when it shows none. */
+private fun openEditorsBanner(project: Project, file: VirtualFile): JComponent? {
+    val editor = FileEditorManager.getInstance(project).openFile(file, false).first()
+    val notifications = EditorNotifications.getInstance(project) as EditorNotificationsImpl
+    notifications.completeAsyncTasks()
+    return notifications.getNotificationPanels(editor).entries.singleOrNull { it.key == Provider::class.java }?.value
+}
+
+private fun banner(project: Project, file: VirtualFile): EditorNotificationPanel {
+    val panel = bannerOrNull(project, file)
+    assertNotNull("the banner shows", panel)
+    return panel!!
+}
+
+/** The banner on an Elixir file in [module], under [root]. */
+private fun banner(project: Project, module: Module, root: VirtualFile): EditorNotificationPanel = banner(project, elixirFile(module, root))
+
+private val EditorNotificationPanel.links: List<String>
+    get() = UIUtil.findComponentsOfType(this, HyperlinkLabel::class.java).map(HyperlinkLabel::getText)
+
+private fun EditorNotificationPanel.click(link: String) =
+    UIUtil.findComponentsOfType(this, HyperlinkLabel::class.java).single { it.text == link }.doClick()
 
 /** Clicks the [banner]'s one link, [CHOOSE]. */
 private fun clickBannersLink(project: Project, module: Module, root: VirtualFile) {
-    val link = UIUtil.findComponentsOfType(banner(project, module, root), HyperlinkLabel::class.java).single()
-    assertEquals(CHOOSE, link.text)
-    link.doClick()
+    val panel = banner(project, module, root)
+    assertEquals(listOf(CHOOSE), panel.links)
+    panel.click(CHOOSE)
 }
 
 /** Makes an Elixir SDK named [name], in the table until [disposable] goes, [project]'s SDK. */
@@ -52,7 +97,10 @@ private fun elixirProjectSdk(project: Project, name: String, disposable: Disposa
     WriteAction.run<Throwable> { ProjectRootManager.getInstance(project).projectSdk = sdk }
 }
 
-/** IntelliJ IDEA: the module panel and the project panel ask the chooser, as the notification's action does. */
+/** Gives [module] an Elixir facet. */
+private fun faceted(module: Module): Module = module.also { FacetModelFixtures.facet(it) }
+
+/** IntelliJ IDEA: the banner on an Elixir file says its module's SDK condition, with the notice's links. */
 class ProviderTest : HeavyTestCase() {
     private lateinit var recorded: RecordedChooser
 
@@ -69,8 +117,8 @@ class ProviderTest : HeavyTestCase() {
         recorded.assertChooserAskedFor(elixirModule)
     }
 
-    fun testTheProjectPanelAsksTheChooserForTheFilesModule() {
-        clickBannersLink(project, module, tempDir.createVirtualDir())
+    fun testAFacetedModulesBannerAsksTheChooserForTheFilesModule() {
+        clickBannersLink(project, faceted(module), tempDir.createVirtualDir())
 
         recorded.assertChooserAskedFor(module)
     }
@@ -92,8 +140,8 @@ class ProviderTest : HeavyTestCase() {
         assertEquals(listOf(elixirModule), recorded.chooserFocused)
     }
 
-    fun testTheProjectPanelFocusesTheFilesModule() {
-        clickBannersLink(project, module, tempDir.createVirtualDir())
+    fun testAFacetedModulesBannerFocusesTheFilesModule() {
+        clickBannersLink(project, faceted(module), tempDir.createVirtualDir())
 
         assertEquals(listOf(module), recorded.chooserFocused)
     }
@@ -107,16 +155,142 @@ class ProviderTest : HeavyTestCase() {
         assertEquals(listOf<Module?>(null), recorded.chooserFocused)
     }
 
+    fun testAnElixirModuleWithNoSdkSaysSo() {
+        val panel = banner(project, elixirModule("elixir"), tempDir.createVirtualDir())
+
+        assertEquals("elixir has no Elixir SDK.", panel.text)
+        assertEquals(listOf(CHOOSE), panel.links)
+    }
+
     fun testAModuleSdkMissingFromTheTableShowsTheBannerBesideAnElixirProjectSdk() {
         val elixirModule = elixirModule("elixir")
         ModuleRootModificationUtil.updateModel(elixirModule) { it.setInvalidSdk("Elixir removed", Type.instance.name) }
         elixirProjectSdk(project, "Elixir project", testRootDisposable)
 
-        assertEquals("Elixir Module SDK is not defined", banner(project, elixirModule, tempDir.createVirtualDir()).text)
+        val panel = banner(project, elixirModule, tempDir.createVirtualDir())
+
+        assertEquals("elixir's Elixir SDK 'Elixir removed' doesn't exist.", panel.text)
+        assertEquals(listOf(CHOOSE), panel.links)
+    }
+
+    fun testAnElixirSdkWhoseHomeIsGoneSaysSo() {
+        val elixirModule = elixirModule("elixir")
+        val (elixir, _) = paired("Homeless")
+        on(elixirModule, elixir)
+        val file = elixirFile(elixirModule, tempDir.createVirtualDir())
+        // Last: a home made after it would take its folder name again.
+        deleteOnDisk(elixir.homePath!!)
+
+        val panel = banner(project, file)
+
+        assertEquals("elixir's Elixir SDK '${elixir.name}': its home doesn't exist.", panel.text)
+        assertEquals(listOf(CHOOSE), panel.links)
+    }
+
+    fun testAnElixirSdkWithNoErlangSdkSaysSoAndConfigureSdksOpensTheSdksPage() {
+        val elixirModule = elixirModule("elixir")
+        on(elixirModule, unpaired("Unpaired"))
+
+        val panel = banner(project, elixirModule, tempDir.createVirtualDir())
+
+        assertEquals("Elixir SDK 'Unpaired' has no Erlang SDK.", panel.text)
+        assertEquals(listOf(CONFIGURE_SDKS), panel.links)
+        panel.click(CONFIGURE_SDKS)
+        assertEquals(listOf(project to SettingsPage.SDKS), recorded.settingsOpened)
+    }
+
+    fun testAnErlangSdkWhoseHomeIsGoneSaysSo() {
+        val elixirModule = elixirModule("elixir")
+        val (elixir, erlang) = paired("Erlang gone")
+        on(elixirModule, elixir)
+        val file = elixirFile(elixirModule, tempDir.createVirtualDir())
+        deleteOnDisk(erlang.homePath!!)
+
+        val panel = banner(project, file)
+
+        assertEquals("Elixir SDK '${elixir.name}': its Erlang SDK '${erlang.name}' has no files.", panel.text)
+        assertEquals(listOf(CONFIGURE_SDKS), panel.links)
+    }
+
+    fun testAnOtpMismatchSaysSoWithItsLinks() {
+        val elixirModule = elixirModule("elixir")
+        val (mismatched, _) = otpMismatched()
+        on(elixirModule, mismatched)
+        val file = elixirFile(elixirModule, tempDir.createVirtualDir())
+
+        val panel = banner(project, file)
+
+        assertEquals("Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3.", panel.text)
+        assertEquals(listOf(CHOOSE, CONFIGURE_SDKS, DONT_WARN), panel.links)
+        panel.click(CHOOSE)
+        assertEquals(listOf(listOf(elixirModule)), recorded.chooserAsked)
+        assertEquals(listOf<Module?>(elixirModule), recorded.chooserFocused)
+        panel.click(CONFIGURE_SDKS)
+        assertEquals(listOf(project to SettingsPage.SDKS), recorded.settingsOpened)
+
+        assertNotNull("the open editor shows the banner", openEditorsBanner(project, file))
+
+        panel.click(DONT_WARN)
+        rescan(project)
+
+        assertNull("the open editor shows no banner once the SDK's warning is off", openEditorsBanner(project, file))
+    }
+
+    fun testAWorkingSdkShowsNoBanner() {
+        val elixirModule = elixirModule("elixir")
+        on(elixirModule, paired("Working").first)
+
+        assertNull(bannerOrNull(project, elixirFile(elixirModule, tempDir.createVirtualDir())))
+    }
+
+    fun testAModuleNeitherElixirNorFacetedShowsNoBanner() {
+        assertNull(bannerOrNull(project, elixirFile(module, tempDir.createVirtualDir())))
+    }
+
+    fun testAToolManagersOfferLeadsTheLinks() {
+        val mise = FakeToolManager().install(testRootDisposable)
+        mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        // The analyser hears every scan only once it exists; tests run no startup activity, which starts the service.
+        val analyser = ToolManagerSdkAnalyser.getInstance(project)
+        ToolManagerSdkCheckerService.getInstance(project)
+        SdkFixtures.waitUntil("mise's offer for hub") { analyser.latestAnalysisResult?.tmAssignments?.get("hub")?.elixir?.installed == true }
+
+        assertEquals(listOf("Configure from ${mise.name}", CHOOSE), banner(project, file).links)
+    }
+
+    fun testAFixedConditionShowsNoBannerOnceRescanned() {
+        val elixirModule = elixirModule("elixir")
+        val file = elixirFile(elixirModule, tempDir.createVirtualDir())
+        rescan(project)
+        assertNotNull("the open editor shows the banner", openEditorsBanner(project, file))
+
+        on(elixirModule, paired("Fix").first)
+        rescan(project)
+
+        assertNull("the open editor shows no banner", openEditorsBanner(project, file))
+    }
+
+    fun testAConditionOnlyTheScanSeesShowsInTheOpenEditorOnceRescanned() {
+        val elixirModule = elixirModule("elixir")
+        val (elixir, _) = paired("Versions")
+        on(elixirModule, elixir)
+        val file = elixirFile(elixirModule, tempDir.createVirtualDir())
+        rescan(project)
+        assertNull("precondition: no banner while it runs", openEditorsBanner(project, file))
+
+        // Read versions change no module root, so only the scan updates the open editor.
+        SdkVersionsStore.getInstance().setElixirVersions(elixir.homePath!!, ElixirVersions("1.18.4", OtpMajor.Known("26")))
+        rescan(project)
+
+        val shown = openEditorsBanner(project, file) as EditorNotificationPanel?
+        assertEquals("Elixir 1.18.4 was built for OTP 26 but runs on Erlang 27.3.4.", shown?.text)
     }
 }
 
-/** A small IDE: the facet panel asks the chooser. */
+/** A small IDE: the banner names the facet's module. */
 class ProviderSmallIdeTest : SmallIdeFacetHeavyTestCase() {
     private lateinit var recorded: RecordedChooser
 
@@ -126,20 +300,20 @@ class ProviderSmallIdeTest : SmallIdeFacetHeavyTestCase() {
     }
 
     fun testTheFacetPanelAsksTheChooserForTheFilesModule() {
-        clickBannersLink(project, module, tempDir.createVirtualDir())
+        clickBannersLink(project, faceted(module), tempDir.createVirtualDir())
 
         recorded.assertChooserAskedFor(module)
     }
 
-    fun testAnElixirModulesBannerNamesTheFacet() {
+    fun testAnElixirModulesBannerNamesTheModule() {
         val elixirModule = elixirModule("elixir")
 
-        assertEquals("Elixir Facet SDK is not defined", banner(project, elixirModule, tempDir.createVirtualDir()).text)
+        assertEquals("elixir has no Elixir SDK.", banner(project, elixirModule, tempDir.createVirtualDir()).text)
     }
 
     fun testAFacetWithNoSdkShowsTheBannerBesideAnElixirProjectSdk() {
         elixirProjectSdk(project, "Elixir set in IntelliJ IDEA", testRootDisposable)
 
-        assertEquals("Elixir Facet SDK is not defined", banner(project, module, tempDir.createVirtualDir()).text)
+        assertEquals("${module.name} has no Elixir SDK.", banner(project, faceted(module), tempDir.createVirtualDir()).text)
     }
 }

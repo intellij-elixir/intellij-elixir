@@ -50,7 +50,6 @@ import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.isElixirOrErlangSdk
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
-import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -173,17 +172,13 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         answers.first()
         smartReadAction(project) {}
         answers.collect { (request, answer) ->
-            val now = noticesOf(answer, offers())
+            val now = noticesOf(answer, toolManagerOffers(project))
             // Posted off the EDT, a notice waits for any modal dialog to close, and meanwhile reads as dismissed. Posted
             // from it at any modality, it shows at once.
             withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { notices.post(now) }
             answered.value = request
         }
     }
-
-    /** The tool manager's installed pins by module, from its latest analysis. */
-    private fun offers(): Map<String, ToolManagerVersions> =
-        ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult?.tmAssignments.orEmpty()
 
     @RequiresReadLock
     private fun scan(): ProjectSdkAnswer =

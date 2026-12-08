@@ -16,6 +16,7 @@ import org.elixir_lang.sdk.condition.SdkCondition.Runs
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
+import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.util.WriteActions
@@ -177,13 +178,24 @@ private fun otpVersionMismatches(answer: ProjectSdkAnswer): List<Notice> =
             )
         }
 
-/** [notice]'s links, in the order shown. */
-internal fun linksOf(project: Project, notice: Notice): List<SdkLink> =
+/** The tool manager's installed pins by module, from its latest analysis. */
+internal fun toolManagerOffers(project: Project): Map<String, ToolManagerVersions> =
+    ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult?.tmAssignments.orEmpty()
+
+/**
+ * [notice]'s links, in the order shown, with [ask] asking the chooser for the modules found by name. A tool manager's
+ * offer, which can come later, leads, so it never moves the others in a banner.
+ */
+internal fun linksOf(
+    project: Project,
+    notice: Notice,
+    ask: (List<Module>) -> Unit = { modules -> SdkChoice.getInstance().ask(project, modules) },
+): List<SdkLink> =
     when (val cause = notice.cause) {
-        NoticeCause.ElixirSdkNotValid -> listOfNotNull(configureFrom(project, notice.offer), choose(project, notice.modules))
+        NoticeCause.ElixirSdkNotValid -> listOfNotNull(configureFrom(project, notice.offer), choose(project, notice.modules, ask))
         NoticeCause.ErlangSdkMissing -> listOf(configureSdks())
         is NoticeCause.OtpVersionMismatch ->
-            listOf(choose(project, notice.modules), configureSdks(), dontWarn(cause.elixirSdk))
+            listOf(choose(project, notice.modules, ask), configureSdks(), dontWarn(cause.elixirSdk))
     }
 
 private fun configureFrom(project: Project, offer: Map<String, ToolManagerVersions>): SdkLink? {
@@ -192,10 +204,10 @@ private fun configureFrom(project: Project, offer: Map<String, ToolManagerVersio
     return SdkLink("Configure from $toolManager") { ToolManagerSdkCheckerService.getInstance(project).configureSdks(offer) }
 }
 
-private fun choose(project: Project, modules: List<String>) =
+private fun choose(project: Project, modules: List<String>, ask: (List<Module>) -> Unit) =
     SdkLink("Choose Elixir SDK...") {
         val found = modules.mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
-        if (found.isNotEmpty()) SdkChoice.getInstance().ask(project, found)
+        if (found.isNotEmpty()) ask(found)
     }
 
 private fun configureSdks() = SdkLink("Configure SDKs") { event -> SdkSettingsOpener.getInstance().open(event, SettingsPage.SDKS) }
