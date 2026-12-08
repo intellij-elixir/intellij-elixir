@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5022](https://github.com/intellij-elixir/intellij-elixir/pull/5022) [@sh41](https://github.com/sh41)
+  - **A module whose Elixir SDK is missing or can't run, or whose Erlang SDK's OTP differs from the one its Elixir was built for, gets one notice per problem, shared by every module or Elixir SDK with it, with the SDK status widget off too, and a run, Credo, Dialyzer, `mix new` or the dependency actions say why they can't start, with the notice's links.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+
 - [#5010](https://github.com/intellij-elixir/intellij-elixir/pull/5010) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, an `import Module, only: [...]` key that names no public function or macro of `Module` is reported as Elixir reports it: "cannot import Module.name/arity because it is undefined or private".** Refs [#4765](https://github.com/intellij-elixir/intellij-elixir/issues/4765).
 
