@@ -5,6 +5,7 @@ import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.Lookup
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.impl.LookupImpl
+import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import org.elixir_lang.code_insight.completionStringsAtCaret
 
@@ -19,6 +20,16 @@ internal fun CodeInsightTestFixture.shownLookup(): LookupImpl {
 
 /** What completion shows at the caret, a lone item shown rather than inserted; none where no lookup is shown. */
 internal fun CodeInsightTestFixture.shownLookupStrings(): List<String> = shown { completionStringsAtCaret().orEmpty() }
+
+/**
+ * That [offered] holds each of [names], and only names' first segments, none with a `.`. It may hold more: with the
+ * expander on the leg's SDK is the module's, and the lookup's matcher also shows its names that hold the typed letters
+ * past their start.
+ */
+internal fun assertOnlyFirstSegments(offered: List<String>, vararg names: String) {
+    UsefulTestCase.assertContainsElements(offered, *names)
+    UsefulTestCase.assertEmpty(offered.filter { '.' in it })
+}
 
 /** [complete] run with a lone item shown rather than inserted. */
 private fun <T> shown(complete: () -> T): T =

@@ -106,11 +106,6 @@ object Module {
 
     fun prefix(name: String): List<String> = split(name).dropLast(1)
 
-    fun relative(ancestors: List<String>, descendant: String): List<String> {
-        val descendants = split(descendant)
-        return relative(ancestors, descendants)
-    }
-
     fun relative(ancestors: List<String>, descendants: List<String>): List<String> {
         return if (ancestors.size < descendants.size &&
                 ancestors.zip(descendants).all { (ancestor, descendent) -> ancestor == descendent }) {

@@ -9,15 +9,15 @@ ref	imported_macro	other	none	1
 ref	local_function	matched	clause	164
 ref	local_macro	matched	clause	1
 ref	remote_function	matched	callback+clause	4
-ref	remote_function	matched	clause	1250
+ref	remote_function	matched	clause	1251
 ref	remote_function	matched	delegation	7
 ref	remote_function	no use	none	84
 ref	remote_function	other	none	16
-ref	remote_function	nothing	none	33
+ref	remote_function	nothing	none	32
 ref	remote_macro	no use	none	44
-alias	-	matched	none	1584
+alias	-	matched	none	1587
 alias	-	no use	none	5
-alias	-	nothing	none	24
+alias	-	nothing	none	21
 def	def	matched	clause	17
 def	def	nothing	none	942
 def	defmacro	matched	clause	5

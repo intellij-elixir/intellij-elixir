@@ -25,6 +25,7 @@ import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.impl.whileInChildExpressions
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.scope.WhileIn.whileIn
+import org.elixir_lang.psi.scope.module.MultiResolve
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
 
 abstract class Module : PsiScopeProcessor {
@@ -50,7 +51,8 @@ abstract class Module : PsiScopeProcessor {
 
     /**
      * Decides whether `match` matches the criteria being searched for.  All other [.execute] methods
-     * eventually end here or [.executeOnAliasedName]
+     * eventually end here or [.executeOnAliasedName]. It is asked only where [modularName] stands for [modular] at the
+     * entrance ([MultiResolve.holdsAt]).
      *
      * @return `true` to keep processing; `false` to stop processing.
      */
@@ -157,9 +159,10 @@ abstract class Module : PsiScopeProcessor {
             if (state.get(ENTRANCE)?.containingFile?.context == match) {
                 executeOnViewModular(match, state)
             } else {
-                val keepProcessing = match.name?.let {
-                    executeOnModularName(match, it, state)
-                } ?: true
+                val keepProcessing = match.name
+                    ?.takeIf { MultiResolve.holdsAt(match, it, state.get(ENTRANCE)) }
+                    ?.let { executeOnModularName(match, it, state) }
+                    ?: true
 
                 // descend in modular to check for nested modulars in case their relative name is being used
                 keepProcessing && executeOnNestedModulars(match, state)

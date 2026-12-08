@@ -21,7 +21,6 @@ import org.elixir_lang.code_insight.completionAttemptAtCaret
  * |---|---|---|
  * | otherwise -> `Module(this)` | every unqualified struct name | construction, update, pattern |
  * | declaration name -> `null` | `defmodule Us<caret>` | the negative case |
- * | the two qualified branches | `%My<caret>.User{}`, `%My.Us<caret>{}` | no - see below |
  *
  * The first branch covers construction, update and pattern positions identically, so those three are
  * pinned separately only because a future contributor could gate completion on the enclosing
@@ -30,15 +29,7 @@ import org.elixir_lang.code_insight.completionAttemptAtCaret
  * **Every case accepts a candidate and asserts the resulting source**, rather than asserting over the
  * offered lookup strings. A candidate can be offered under a string that inserts something else, or
  * over a replacement range that does not cover what it replaces - both of which an assertion on the
- * strings passes. This class has a live example to hand: at `%My<caret>.User{}` the qualifier's own
- * candidates are offered fully qualified but replace only the head segment, so accepting one yields
- * `%My.User.User{}`, which every string-level assertion in this class would have called correct.
- *
- * **The qualified branches are deliberately absent.** Neither completes today, and neither failure is
- * specific to a struct name: `%My.Us<caret>{}`, `alias My.Us<caret>` and `My.Us<caret>.foo()` all
- * offer nothing, alongside the insertion fault above. Those belong to qualified-alias completion
- * rather than to struct names, and are filed as
- * [#3987](https://github.com/intellij-elixir/intellij-elixir/issues/3987).
+ * strings passes.
  */
 class StructNameCompletionTest : PlatformTestCase() {
     override fun setUp() {

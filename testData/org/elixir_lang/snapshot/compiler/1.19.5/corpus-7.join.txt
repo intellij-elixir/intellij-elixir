@@ -1,10 +1,10 @@
-ref	matched	5628
+ref	matched	5629
 ref	no use	246
 ref	other	2
-ref	nothing	69
-alias	matched	1663
+ref	nothing	68
+alias	matched	1666
 alias	no use	5
-alias	nothing	22
+alias	nothing	19
 def	matched	47
 def	nothing	871
 declaration	matched	55
@@ -48,9 +48,6 @@ nothing	ref	Module	concat	2	1	elixir/map_test.exs:372:22
 no use	alias	MapTest	1	elixir/map_test.exs:372:29
 no use	alias	DynamicUser	1	elixir/map_test.exs:372:38
 nothing	alias	User	2	elixir/map_test.exs:392:18
-nothing	alias	MapTest.LocalUser.NestedUser	2	elixir/map_test.exs:494:65
-nothing	alias	MapTest.LocalUser.Context	1	elixir/map_test.exs:495:12
-nothing	ref	MapTest.LocalUser.Context	new	0	1	elixir/map_test.exs:495:30
 no use	ref	URI	char_unreserved?	1	1	elixir/uri_test.exs:15:44
 nothing	ref	:rand	uniform	0	2	ex_unit/ex_unit/callbacks_test.exs:453:14
 nothing	alias	NonexistentModuleAtom	1	iex/iex/info_test.exs:59:24
