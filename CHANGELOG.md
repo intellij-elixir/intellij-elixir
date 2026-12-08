@@ -1245,6 +1245,8 @@
 
 ### Build / CI
 
+- [#5017](https://github.com/intellij-elixir/intellij-elixir/pull/5017) [@sh41](https://github.com/sh41)
+  - **Test runs with `-PdeclarationSource=expander` give the same failures every time: the tests that clear that switch put it back, and a test class that leaves an `org.elixir_lang.` system property changed now fails the build.** Fixes [#5016](https://github.com/intellij-elixir/intellij-elixir/issues/5016).
 - [#4990](https://github.com/intellij-elixir/intellij-elixir/pull/4990) [@sh41](https://github.com/sh41)
   - **`TemplateModuleLanguageLevelTest` highlights only once the SDK change it makes has settled, and opens its files without reporting the module's facet as changed, so no indexing scan starts while it highlights and fails it intermittently.** Fixes [#4988](https://github.com/intellij-elixir/intellij-elixir/issues/4988).
 - [#4985](https://github.com/intellij-elixir/intellij-elixir/pull/4985) [@sh41](https://github.com/sh41)
