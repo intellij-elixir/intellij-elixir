@@ -21,9 +21,8 @@ import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.testFramework.replaceService
-import com.intellij.util.SystemProperties
-import org.elixir_lang.declaration.SOURCE_PROPERTY
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.expanderSwitch
 import org.elixir_lang.elixir_surface.LegManifest.environment
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.expander.PhoenixCorpus
@@ -52,7 +51,6 @@ import kotlin.system.measureNanoTime
  */
 class HighlightingPassBudgetHeavyTest : HeavyTestCase() {
     private lateinit var corpus: PhoenixCorpus
-    private var savedSource: String? = null
     private var holder = Disposer.newDisposable()
     private var created = 0
     private val report by lazy { File("build/reports/highlighting-budget/${environment("ELIXIR_VERSION")}").apply { mkdirs() } }
@@ -70,7 +68,7 @@ class HighlightingPassBudgetHeavyTest : HeavyTestCase() {
     }
 
     override fun setUp() {
-        savedSource = SystemProperties.setProperty(SOURCE_PROPERTY, null)
+        expanderSwitch(false, testRootDisposable)
         super.setUp()
         disableMixDepsCheck(testRootDisposable)
         disableExpander(testRootDisposable)
@@ -90,11 +88,7 @@ class HighlightingPassBudgetHeavyTest : HeavyTestCase() {
             WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = null }
             LegSdk.tearDown(module)
         } finally {
-            try {
-                super.tearDown()
-            } finally {
-                SystemProperties.setProperty(SOURCE_PROPERTY, savedSource)
-            }
+            super.tearDown()
         }
     }
 

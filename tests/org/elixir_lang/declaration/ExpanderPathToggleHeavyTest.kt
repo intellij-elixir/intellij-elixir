@@ -21,7 +21,6 @@ import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
-import com.intellij.util.SystemProperties
 import org.elixir_lang.expander.ConfigHeavyTestCase
 import org.elixir_lang.expander.edit
 import org.elixir_lang.junit.pendingBackgroundWrite
@@ -39,7 +38,6 @@ import java.util.concurrent.Callable
  * behaviour pins.
  */
 class ExpanderPathToggleHeavyTest : ConfigHeavyTestCase() {
-    private var savedProperty: String? = null
     private lateinit var original: ElixirExperimentalSettings.State
     private var expanderBefore = false
     private var statusBarWidgetBefore = false
@@ -50,21 +48,17 @@ class ExpanderPathToggleHeavyTest : ConfigHeavyTestCase() {
         expanderBefore = original.enableExpander
         statusBarWidgetBefore = original.enableStatusBarWidget
         mixDepsCheckBefore = original.enableMixDepsCheck
-        savedProperty = SystemProperties.setProperty(SOURCE_PROPERTY, null)
+        expanderSwitch(false, testRootDisposable)
         super.setUp()
         original.enableExpander = false
     }
 
     /** The original state object goes back, not a copy: a helper that captured it restores into the object the application holds. */
     override fun tearDown() {
-        try {
-            original.enableExpander = expanderBefore
-            original.enableStatusBarWidget = statusBarWidgetBefore
-            if (ElixirExperimentalSettings.instance.state !== original) ElixirExperimentalSettings.instance.loadState(original)
-            super.tearDown()
-        } finally {
-            SystemProperties.setProperty(SOURCE_PROPERTY, savedProperty)
-        }
+        original.enableExpander = expanderBefore
+        original.enableStatusBarWidget = statusBarWidgetBefore
+        if (ElixirExperimentalSettings.instance.state !== original) ElixirExperimentalSettings.instance.loadState(original)
+        super.tearDown()
 
         assertEquals(
             "the mix deps check setting after the class",

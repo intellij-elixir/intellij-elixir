@@ -5,6 +5,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.util.use
+import com.intellij.util.SystemProperties
 import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.expander.ExpanderThreads.Companion.ASSERTION_KEY
 import org.elixir_lang.expander.LegSdk
@@ -72,6 +73,26 @@ internal fun eachExpanderSetting(parent: Disposable, test: (setting: String) -> 
         }
     }
 }
+
+/**
+ * Sets the switch that puts [ExpanderSource] behind every feature, `-PdeclarationSource`'s system property, when [on],
+ * or clears it, until [disposable] is disposed, which restores it. At most once per disposable: past a few hundred
+ * children a disposable disposes them in the order they were registered, which would leave the inner value.
+ */
+internal fun expanderSwitch(on: Boolean, disposable: Disposable) {
+    val original = SystemProperties.setProperty(SOURCE_PROPERTY, if (on) EXPANDER else null)
+    Disposer.register(disposable) { SystemProperties.setProperty(SOURCE_PROPERTY, original) }
+}
+
+/**
+ * [block] with [expanderSwitch] set as [on] says, restored when it returns or throws. Inline: a lambda in a JUnit 3 test
+ * method compiles to a `test...$lambda$0` method, which JUnit 3 runs as a test.
+ */
+internal inline fun <T> underExpanderSwitch(on: Boolean, block: () -> T): T =
+    Disposer.newDisposable().use {
+        expanderSwitch(on, it)
+        block()
+    }
 
 private fun setExpander(on: Boolean, disposable: Disposable) {
     val state = ElixirExperimentalSettings.instance.state

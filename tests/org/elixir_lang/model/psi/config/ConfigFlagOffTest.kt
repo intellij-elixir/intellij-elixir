@@ -4,11 +4,10 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiFile
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
-import com.intellij.util.SystemProperties
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.declaration.SOURCE_PROPERTY
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.expanderSwitch
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.model.psi.config.ConfigIndexing.Decided
 import org.elixir_lang.psi.call.Call
@@ -19,12 +18,11 @@ import org.elixir_lang.psi.call.Call
  * pinned here as well as the missing ones.
  */
 class ConfigFlagOffTest : PlatformTestCase() {
-    private var savedProperty: String? = null
     private var configured = false
 
     override fun setUp() {
         super.setUp()
-        savedProperty = SystemProperties.setProperty(SOURCE_PROPERTY, null)
+        expanderSwitch(false, testRootDisposable)
         disableMixDepsCheck(testRootDisposable)
         disableExpander(testRootDisposable)
         LegSdk.setUp(module, testRootDisposable)
@@ -34,7 +32,6 @@ class ConfigFlagOffTest : PlatformTestCase() {
     override fun tearDown() {
         try {
             LegSdk.tearDown(module)
-            SystemProperties.setProperty(SOURCE_PROPERTY, savedProperty)
         } finally {
             super.tearDown()
         }

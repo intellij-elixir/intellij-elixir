@@ -1,5 +1,6 @@
 package org.elixir_lang.junit.logs
 
+import com.intellij.util.SystemProperties
 import org.junit.platform.engine.DiscoverySelector
 import org.junit.platform.engine.TestExecutionResult
 import org.junit.platform.launcher.PostDiscoveryFilter
@@ -49,8 +50,7 @@ internal fun runNested(
             recorder,
         )
     } finally {
-        if (previousMode == null) System.clearProperty(UnexpectedLogs.MODE_PROPERTY)
-        else System.setProperty(UnexpectedLogs.MODE_PROPERTY, previousMode)
+        SystemProperties.setProperty(UnexpectedLogs.MODE_PROPERTY, previousMode)
     }
 
     return finished

@@ -9,7 +9,6 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
-import com.intellij.util.SystemProperties
 import org.elixir_lang.expander.ConfigHeavyTestCase
 import org.elixir_lang.expander.ModuleNamesTracker
 import org.elixir_lang.expander.ProjectModules
@@ -28,19 +27,9 @@ import java.util.concurrent.Callable
  * expander service. With it on, the same asks do.
  */
 class ExpanderOffHeavyTest : ConfigHeavyTestCase() {
-    private var savedProperty: String? = null
-
     override fun setUp() {
-        savedProperty = SystemProperties.setProperty(SOURCE_PROPERTY, null)
+        expanderSwitch(false, testRootDisposable)
         super.setUp()
-    }
-
-    override fun tearDown() {
-        try {
-            super.tearDown()
-        } finally {
-            SystemProperties.setProperty(SOURCE_PROPERTY, savedProperty)
-        }
     }
 
     fun testNoServiceStartsOnAConfigAskWithTheSettingOff() {

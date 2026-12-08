@@ -1,5 +1,6 @@
 org.elixir_lang.junit.ForkTimeline
 org.elixir_lang.junit.DefaultProjectDisposal
 org.elixir_lang.junit.SdkVersionsStoreReset
+org.elixir_lang.junit.PluginPropertyLeaks
 org.elixir_lang.junit.logs.UnexpectedLogsListener
 org.elixir_lang.junit.PlatformWarmUp
