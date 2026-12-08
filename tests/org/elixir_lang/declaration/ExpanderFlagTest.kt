@@ -92,6 +92,31 @@ class ExpanderFlagTest : LightTestCase() {
         }
     }
 
+    fun testTheSwitchHelperRestoresTheSwitch() {
+        assertTheSwitchHelperRestores(null)
+        underExpanderSwitch(true) { assertTheSwitchHelperRestores(EXPANDER) }
+        assertNull(System.getProperty(SOURCE_PROPERTY))
+    }
+
+    private fun assertTheSwitchHelperRestores(original: String?) {
+        assertEquals(original, System.getProperty(SOURCE_PROPERTY))
+
+        for (on in listOf(false, true)) {
+            val disposable = Disposer.newDisposable()
+
+            expanderSwitch(on, disposable)
+            assertEquals(if (on) EXPANDER else null, System.getProperty(SOURCE_PROPERTY))
+
+            Disposer.dispose(disposable)
+            assertEquals(original, System.getProperty(SOURCE_PROPERTY))
+
+            assertThrows(Thrown::class.java) { underExpanderSwitch(on) { throw Thrown() } }
+            assertEquals(original, System.getProperty(SOURCE_PROPERTY))
+        }
+    }
+
+    private class Thrown : RuntimeException()
+
     private fun defaultWithRunExpander(value: String?): Boolean {
         val saved = SystemProperties.setProperty(RUN_EXPANDER_PROPERTY, value)
         return try {

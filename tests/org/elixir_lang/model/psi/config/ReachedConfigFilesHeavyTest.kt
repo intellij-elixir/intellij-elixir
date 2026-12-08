@@ -7,9 +7,8 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileVisitor
 import com.intellij.testFramework.IndexingTestUtil
-import com.intellij.util.SystemProperties
-import org.elixir_lang.declaration.SOURCE_PROPERTY
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.expanderSwitch
 import org.elixir_lang.expander.ConfigHeavyTestCase
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.SdkInputs
@@ -22,20 +21,10 @@ import java.util.concurrent.Callable
  * because an import under a light fixture's `temp://` files declines.
  */
 class ReachedConfigFilesHeavyTest : ConfigHeavyTestCase() {
-    private var savedProperty: String? = null
-
     override fun setUp() {
-        savedProperty = SystemProperties.setProperty(SOURCE_PROPERTY, null)
+        expanderSwitch(false, testRootDisposable)
         super.setUp()
         enableExpander(testRootDisposable)
-    }
-
-    override fun tearDown() {
-        try {
-            super.tearDown()
-        } finally {
-            SystemProperties.setProperty(SOURCE_PROPERTY, savedProperty)
-        }
     }
 
     fun testAFileOnlyProdImportsCounts() {
