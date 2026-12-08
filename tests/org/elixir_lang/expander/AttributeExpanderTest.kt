@@ -464,7 +464,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
      * a later read of the attribute isn't known.
      */
     fun testALastCallGivenTheModuleThatDeclinesLeavesALaterReadUnknown() =
-        assertEvery(
+        assertALastCallThatDeclinesLeavesALaterReadUnknown(
             """
             defmodule H do
               def a, do: b(:"Elixir.C")
@@ -474,32 +474,12 @@ class AttributeExpanderTest : ExpanderTestCase() {
                 Process.get(:k, 2)
               end
             end
-
-            defmodule C do
-              @x 0
-              H.a()
-              def f, do: @x
-            end
-            """.trimIndent(),
-            """
-            top expanded {} next 0
-            module Elixir.H compiled
-            module Elixir.C stopped `defmodule C do
-              @x 0
-              H.a()
-              def f, do: @x
-            end`
-              write x 0 `@x 0`
-              write x 1 `H.a()`
-              read x in def f/0: unexpanded
-              final x: unknown
-              attributes f/0: impls [unknown]; doc unknown; deprecated unknown
             """.trimIndent(),
         )
 
     /** As a last call, a capture called with the module, which writes an attribute and then declines. */
     fun testALastCaptureCallGivenTheModuleThatDeclinesLeavesALaterReadUnknown() =
-        assertEvery(
+        assertALastCallThatDeclinesLeavesALaterReadUnknown(
             """
             defmodule H do
               def a, do: (&b/1).(:"Elixir.C")
@@ -509,32 +489,12 @@ class AttributeExpanderTest : ExpanderTestCase() {
                 Process.get(:k, 2)
               end
             end
-
-            defmodule C do
-              @x 0
-              H.a()
-              def f, do: @x
-            end
-            """.trimIndent(),
-            """
-            top expanded {} next 0
-            module Elixir.H compiled
-            module Elixir.C stopped `defmodule C do
-              @x 0
-              H.a()
-              def f, do: @x
-            end`
-              write x 0 `@x 0`
-              write x 1 `H.a()`
-              read x in def f/0: unexpanded
-              final x: unknown
-              attributes f/0: impls [unknown]; doc unknown; deprecated unknown
             """.trimIndent(),
         )
 
     /** As a last call, `:erlang.apply/2` of a capture, given the module, which writes an attribute and then declines. */
     fun testALastApplyOfACaptureGivenTheModuleThatDeclinesLeavesALaterReadUnknown() =
-        assertEvery(
+        assertALastCallThatDeclinesLeavesALaterReadUnknown(
             """
             defmodule H do
               def a, do: :erlang.apply(&b/1, [:"Elixir.C"])
@@ -544,26 +504,6 @@ class AttributeExpanderTest : ExpanderTestCase() {
                 Process.get(:k, 2)
               end
             end
-
-            defmodule C do
-              @x 0
-              H.a()
-              def f, do: @x
-            end
-            """.trimIndent(),
-            """
-            top expanded {} next 0
-            module Elixir.H compiled
-            module Elixir.C stopped `defmodule C do
-              @x 0
-              H.a()
-              def f, do: @x
-            end`
-              write x 0 `@x 0`
-              write x 1 `H.a()`
-              read x in def f/0: unexpanded
-              final x: unknown
-              attributes f/0: impls [unknown]; doc unknown; deprecated unknown
             """.trimIndent(),
         )
 
