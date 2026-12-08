@@ -148,7 +148,7 @@ object SourceFileDocsHelper {
 
             when (form) {
                 Form.CLAUSE, Form.DELEGATION, Form.EXCEPTION -> declaredDocs(call, form, remote, documented)
-                Form.EEX_FUNCTION_FROM, Form.GENERATOR_EMBED -> templateDocs(call, form, remote, documented)
+                Form.EEX_FUNCTION_FROM, Form.GENERATOR_EMBED -> declaredDocs(call, form, remote, documented) ?: ownDocs(call, form, documented)
                 Form.CALLBACK, null -> null
             }
         }
@@ -584,22 +584,17 @@ object SourceFileDocsHelper {
         return name + arity
     }
 
-    /**
-     * The docs of an EEx function or an embed: those of every function of its name, once its arities are known, else its
-     * own `@doc`. One with no `@doc` of its own has none.
-     */
+    /** The `@doc` written on the EEx function or embed [call] declares with [form], shown with its head, or `null` when it has none. */
     @RequiresReadLock
-    private fun templateDocs(call: Call, form: Form, remote: Boolean, used: Found?): FetchedDocs? =
+    private fun ownDocs(call: Call, form: Form, used: Found?): FetchedDocs? {
         // A name the call computes is not written, but the use found the function it names.
-        (templateHead(call, form) ?: used?.candidate?.declaration?.let { templateHead(it.name, it.arity.arityInterval()) })
-            ?.let { head -> ownDocs(call, head)?.let { own -> declaredDocs(call, form, remote, used) ?: own } }
+        val head = templateHead(call, form) ?: used?.candidate?.declaration?.let { templateHead(it.name, it.arity.arityInterval()) }
+            ?: return null
 
-    /** The `@doc` written on an EEx function or an embed, shown with [head], or `null` when it has none. */
-    @RequiresReadLock
-    private fun ownDocs(call: Call, head: String): FetchedDocs? =
-        enclosingModularMacroCall(call)?.let { modular ->
+        return enclosingModularMacroCall(call)?.let { modular ->
             DeclarationAttributes.of(call).documentation(moduleName(modular), head).takeIf { it.doc != null }
         }
+    }
 
     /**
      * [head] written with [name], the name Elixir gives the function: a name written as a quoted atom, or with a
