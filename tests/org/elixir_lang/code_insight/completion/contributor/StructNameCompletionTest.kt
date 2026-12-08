@@ -2,7 +2,6 @@ package org.elixir_lang.code_insight.completion.contributor
 
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completeCandidateAtCaret
-import org.elixir_lang.code_insight.completionAttemptAtCaret
 
 /**
  * Completion of a struct name - `%Us<caret>{}` completes to `%User{}`.
@@ -20,7 +19,7 @@ import org.elixir_lang.code_insight.completionAttemptAtCaret
  * | `computeReference` branch | Reached by | Pinned here |
  * |---|---|---|
  * | otherwise -> `Module(this)` | every unqualified struct name | construction, update, pattern |
- * | declaration name -> `null` | `defmodule Us<caret>` | the negative case |
+ * | declaration name -> `null` | `defmodule Us<caret>` | offered by the head, not the reference |
  *
  * The first branch covers construction, update and pattern positions identically, so those three are
  * pinned separately only because a future contributor could gate completion on the enclosing
@@ -195,34 +194,24 @@ class StructNameCompletionTest : PlatformTestCase() {
     }
 
     /**
-     * `defmodule Us<caret> do` - the negative. A declaration name deliberately carries no reference
-     * (`ModuleSymbolDeclarationProvider` anchors it instead), so nothing may be offered there. This
-     * is the case that pins the *shape* of the rule rather than one more instance of it: a change
-     * that made every [org.elixir_lang.psi.QualifiableAlias] complete would pass every other test
-     * here and fail this one.
-     *
-     * Asserts on the document as well as on the candidates, because "no popup opened" and "a lone
-     * candidate auto-inserted" are the same observation through the lookup strings alone - and the
-     * second would mean the editor had silently rewritten a module's declared name.
+     * `defmodule Us<caret> do` - a declaration name carries no reference (`ModuleSymbolDeclarationProvider`
+     * anchors it instead), and the module names are offered there as IEx offers them at that alias, by the
+     * head rather than a reference.
      */
-    fun testDefmoduleDeclarationNameCompletesNothing() {
-        val source = """
-            defmodule Us<caret> do
-            end
-        """.trimIndent().trim()
-
-        configure(source)
-
-        val attempt = myFixture.completionAttemptAtCaret()
-
-        assertEquals(
-            "Completion in a `defmodule` declaration name must leave the source alone",
-            source.replace("<caret>", ""),
-            attempt.text
+    fun testDefmoduleDeclarationNameCompletesToTheModuleName() {
+        configure(
+            """
+                defmodule Us<caret> do
+                end
+            """
         )
-        assertFalse(
-            "A `defmodule` declaration name must not offer existing modules, got: ${attempt.candidates}",
-            attempt.candidates.orEmpty().any { it == "User" || it == "UserProfile" }
+
+        assertCompletesTo(
+            """
+                defmodule UserProfile do
+                end
+            """,
+            "UserProfile"
         )
     }
 

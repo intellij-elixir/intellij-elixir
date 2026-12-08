@@ -18,6 +18,7 @@ import org.elixir_lang.Macro
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code_insight.completion.CaretContext
 import org.elixir_lang.code_insight.completion.FieldPoint
+import org.elixir_lang.code_insight.completion.HeadAtCaret
 import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.callableWith
 import org.elixir_lang.code_insight.completion.fieldLookupElements
@@ -33,7 +34,9 @@ import org.elixir_lang.model.psi.atom.GeneralAtomReference
 import org.elixir_lang.model.psi.atom.contentTextRange
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.scope.atom.Variants
+import org.elixir_lang.psi.scope.module.Variants as ModuleVariants
 import org.elixir_lang.reference.Callable
 
 /**
@@ -104,13 +107,17 @@ internal class ContextItems : CompletionContributor() {
                     result.withPrefixMatcher("").addAllElements(SIGIL_DELIMITERS.map(LookupElementBuilder::create))
                 }
 
+            // A declared name carries no reference to offer the module names an alias elsewhere is offered.
+            is CaretContext.Alias,
+            is CaretContext.Dot,
+            is CaretContext.InsideAlias,
+            -> (HeadAtCaret.at(context, parameters.position) as? HeadAtCaret.ModuleName)
+                ?.let { result.addAllElements(otherModuleNames(it, context, parameters)) }
+
             CaretContext.None,
             is CaretContext.Struct,
-            is CaretContext.Dot,
             is CaretContext.UnquotedAtom,
             is CaretContext.LocalCall,
-            is CaretContext.Alias,
-            is CaretContext.InsideAlias,
             is CaretContext.AnonymousCall,
             is CaretContext.CaptureArg,
             is CaretContext.DotArity,
@@ -146,6 +153,21 @@ private fun structFields(parameters: CompletionParameters, result: CompletionRes
 
     result.withPrefixMatcher(hint).addAllElements(fieldLookupElements(fields, point.given, hint))
     result.stopHere()
+}
+
+/**
+ * The module names an alias is offered at [head]'s name, but the module its call declares, in completion's copy and in
+ * the file, which is the one being named.
+ */
+@RequiresReadLock
+private fun otherModuleNames(
+    head: HeadAtCaret.ModuleName,
+    context: CaretContext,
+    parameters: CompletionParameters
+): Collection<LookupElement> {
+    val named = setOfNotNull(head.call, parameters.originalPosition?.let { (HeadAtCaret.at(context, it) as? HeadAtCaret.ModuleName)?.call })
+
+    return ModuleVariants.lookupElements(head.alias) { it in named || declaringModuleCall(it) in named }
 }
 
 /** IEx's block keywords: those a `do` block's keyword list takes, and `end`. */

@@ -28,9 +28,8 @@ fun QualifiableAlias.computeReference(): PsiPolyVariantReference? =
         null
     } else when (val parent = this.parent) {
         is QualifiableAlias ->
-            // If the `parent` goes beyond this element then this element is the outermost Qualifiable alias that is still
-            // ends in this element, so it represents the fully-qualified name.
-            if (textRange.endOffset < parent.textRange.endOffset) {
+            // The outermost alias ending where this one ends represents the fully-qualified name.
+            if (outermostEndingHere() === this) {
                 // The range in the element though should only be the final to match the guidance in
                 // `com.intellij.psi.PsiReference#getRangeInElement`, which appears necessary to make completion to
                 // work
@@ -42,6 +41,15 @@ fun QualifiableAlias.computeReference(): PsiPolyVariantReference? =
 
         else -> if (namesNoDeclaredModule()) null else Module(this)
     }
+
+/**
+ * The outermost alias holding this one that ends where it ends, whose reference stands for the name to that end:
+ * `Outer.In` in `Outer.In.Leaf` for `In`'s segment.
+ */
+fun QualifiableAlias.outermostEndingHere(): QualifiableAlias =
+    generateSequence(this) { alias ->
+        (alias.parent as? QualifiableAlias)?.takeIf { it.textRange.endOffset == alias.textRange.endOffset }
+    }.last()
 
 /**
  * The enclosing module declaration ([org.elixir_lang.psi.Module.isDeclaration]) whose declared name [name], an alias or an atom,

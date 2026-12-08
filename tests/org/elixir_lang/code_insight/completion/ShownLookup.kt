@@ -8,6 +8,7 @@ import com.intellij.codeInsight.lookup.impl.LookupImpl
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.junit.Assert.assertEquals
 
 /** The lookup open at the caret, else the one completion shows there, a lone item shown rather than inserted. */
 internal fun CodeInsightTestFixture.shownLookup(): LookupImpl {
@@ -20,6 +21,10 @@ internal fun CodeInsightTestFixture.shownLookup(): LookupImpl {
 
 /** What completion shows at the caret, a lone item shown rather than inserted; none where no lookup is shown. */
 internal fun CodeInsightTestFixture.shownLookupStrings(): List<String> = shown { completionStringsAtCaret().orEmpty() }
+
+/** [shownLookupStrings], each asserted shown once. */
+internal fun CodeInsightTestFixture.shownLookupStringsOnce(): List<String> =
+    shownLookupStrings().also { assertEquals("Offered more than once in $it", it.distinct(), it) }
 
 /**
  * That [offered] holds each of [names], and only names' first segments, none with a `.`. It may hold more: with the
