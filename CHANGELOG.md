@@ -384,6 +384,8 @@
 
 ### Bug Fixes
 
+- [#5020](https://github.com/intellij-elixir/intellij-elixir/pull/5020) [@sh41](https://github.com/sh41)
+  - **Quick Documentation at a function `Mix.Generator.embed_template` or `Mix.Generator.embed_text` defines, or `EEx.function_from_string` or `EEx.function_from_file` defines from bindings written as a list in its call, shows its head and module when no `@doc` is written above it, the "Not part of the public API" line under `@doc false`, and its `@spec` or `@deprecated` alone, and a link to it in its module's documentation opens it.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
 - [#5007](https://github.com/intellij-elixir/intellij-elixir/pull/5007) [@sh41](https://github.com/sh41)
   - **An Elixir or Erlang install stops being read and watched for version changes once no open project and no open SDK settings page uses it, so closing a project, moving an SDK to another home or pointing a module at another SDK no longer leaves the old install watched for the rest of the session, an SDK configured through a symlink shows its install's new version once a version file changes, and Refresh Active Elixir SDK also refreshes the project SDK when every module names its own.** Refs [#4895](https://github.com/intellij-elixir/intellij-elixir/issues/4895).
 - [#5008](https://github.com/intellij-elixir/intellij-elixir/pull/5008) [@sh41](https://github.com/sh41)
