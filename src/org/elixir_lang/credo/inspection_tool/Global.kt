@@ -100,7 +100,6 @@ internal class Global : GlobalInspectionTool() {
     override fun initialize(context: GlobalInspectionContext) = ProjectProcesses.newInspectionRun(context)
 
     private data class CredoRunOutcome(
-        val findingCount: Int,
         val failureSummary: String? = null,
         val warningSummary: String? = null,
     )
@@ -303,7 +302,6 @@ internal class Global : GlobalInspectionTool() {
 
         if (processOutput.isCancelled || processOutput.isTimeout) {
             return CredoRunOutcome(
-                findingCount = 0,
                 failureSummary = summarizeCredoOutput(combinedOutput.ifBlank { "Credo process did not complete." })
             )
         }
@@ -492,7 +490,6 @@ internal class Global : GlobalInspectionTool() {
         return when {
             fatalExecutionFailure && findingCount == 0 -> {
                 CredoRunOutcome(
-                    findingCount = 0,
                     failureSummary = summarizeCredoOutput(
                         combinedOutput.ifBlank { "Credo failed with exit code ${processOutput.exitCode}." }
                     )
@@ -501,13 +498,10 @@ internal class Global : GlobalInspectionTool() {
 
             fatalExecutionFailure -> {
                 // Keep findings, but warn that mix/compile errors may have made results incomplete.
-                CredoRunOutcome(
-                    findingCount = findingCount,
-                    warningSummary = summarizeCredoOutput(combinedOutput)
-                )
+                CredoRunOutcome(warningSummary = summarizeCredoOutput(combinedOutput))
             }
 
-            else -> CredoRunOutcome(findingCount = findingCount)
+            else -> CredoRunOutcome()
         }
     }
 
