@@ -7,7 +7,6 @@ import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
 import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
 import com.intellij.driver.sdk.ui.components.elements.dialog
 import com.intellij.driver.sdk.ui.components.elements.WindowUiComponent
-import com.intellij.driver.sdk.ui.components.elements.tree
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
@@ -693,8 +692,6 @@ class ProjectStructureDetectedTest {
         rows.check(row, "the Erlang SDK is in the table: $erlangs", erlang in erlangs)
         checkPaired(rows, row, elixir, erlang)
     }
-
-    private fun ProjectStructureUI.sdkRows(): List<String> = tree().collectExpandedPaths().map { it.path.last() }
 
     private fun Driver.dialogCount(): Int = ui.xx("//div[@class='MyDialog']").list().size
 

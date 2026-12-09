@@ -173,9 +173,8 @@ class Homes(val erlang: Home, val elixir: Home) {
             val elixirBVersion = otherVersion(elixirAVersion)
             setElixirVersion(elixirB, elixirBVersion)
 
-            // Normalized, or a `bin/..` in the Elixir home would leave no root "under" it and the A check would hold vacuously.
-            val erlangA = Path.of(IdeTestContext.erlangSdkPath).normalize().toString()
-            val elixirA = Path.of(IdeTestContext.elixirSdkPath).normalize().toString()
+            val erlangA = buildErlangHome
+            val elixirA = buildElixirHome
             return Homes(
                 Home(erlangA, erlangAVersion, erlangB.toString(), erlangBVersion),
                 Home(elixirA, elixirAVersion, elixirB.toString(), elixirBVersion),
@@ -195,8 +194,7 @@ class Homes(val erlang: Home, val elixir: Home) {
          */
         fun stageErlangInstall(): String {
             val erlang = Path.of(IdeTestContext.erlangSdkPath).normalize()
-            val otpVersion = otpVersionFile(erlang).readText().trim()
-            return copy(erlang, miseErlangInstalls().resolve(otpVersion)).toString()
+            return copy(erlang, miseErlangInstalls().resolve(otpVersion(erlang))).toString()
         }
 
         /**
@@ -440,11 +438,11 @@ fun UiComponent.browseHomeField() {
     field.keyboard { hotKey(KeyEvent.VK_SHIFT, KeyEvent.VK_ENTER) }
 }
 
-/** The home field's browse, which opens the SDK popup, whose add action opens the home chooser, choosing [home]. */
-fun UiComponent.browseHomeFromDisk(home: String) {
+/** The home field's browse, which opens the SDK popup, whose add action opens the home chooser titled [title], choosing [home]. */
+fun UiComponent.browseHomeFromDisk(home: String, title: String = SdkPage.ELIXIR.chooserTitle) {
     browseHomeField()
     driver.selectItemFromList("from disk")
-    driver.choosePath(SdkPage.ELIXIR.chooserTitle, home)
+    driver.choosePath(title, home)
 }
 
 /**
@@ -628,9 +626,18 @@ fun Driver.tableNames(): List<String> = withReadAction {
         .map { it.getName() }
 }
 
+/** The Erlang install the build resolves, normalized: a `bin/..` in a home would leave no root "under" it. */
+internal val buildErlangHome: String get() = Path.of(IdeTestContext.erlangSdkPath).normalize().toString()
+
+/** The Elixir install the build resolves, normalized as [buildErlangHome]. */
+internal val buildElixirHome: String get() = Path.of(IdeTestContext.elixirSdkPath).normalize().toString()
+
 /** The `OTP_VERSION` file of the Erlang install at [erlang]. */
 internal fun otpVersionFile(erlang: Path): Path =
     erlang.resolve("releases").listDirectoryEntries().single { Files.isDirectory(it) }.resolve("OTP_VERSION")
+
+/** The OTP release the Erlang install at [erlang] names in its `OTP_VERSION`. */
+internal fun otpVersion(erlang: Path): String = otpVersionFile(erlang).readText().trim()
 
 /** The version term in an Elixir install's `elixir.app`, the version its first group. */
 private val ELIXIR_VSN = Regex("""\{vsn,"([^"]+)"}""")
@@ -668,12 +675,20 @@ internal fun jdkXml(name: String, type: String, version: String, home: String, c
     """.trimIndent()
 }
 
+/** A seeded Elixir SDK's `additional` element: paired with [erlangName] at [erlangHome], under the plugin's marker when [namedByPlugin]. */
+internal fun pairedXml(erlangHome: String, erlangName: String, namedByPlugin: Boolean = false): String =
+    """<additional erlang-sdk-home-path="${escapeXmlEntities(erlangHome)}" erlang-sdk-name="${escapeXmlEntities(erlangName)}"${if (namedByPlugin) " named-by-plugin=\"true\"" else ""} />"""
+
 /** The SDK table in [configDir], holding [jdks], each from [jdkXml]. */
 internal fun writeJdkTable(configDir: Path, jdks: List<String>) {
     configDir.resolve("options").createDirectories().resolve("jdk.table.xml").writeText(
         "<application>\n<component name=\"ProjectJdkTable\">\n${jdks.joinToString("\n")}\n</component>\n</application>\n",
     )
 }
+
+/** The `file://` URLs of [home]'s `lib/<app>/ebin` folders: a seeded SDK's class roots. */
+internal fun ebins(home: String): List<String> =
+    Path.of(home).resolve("lib").listDirectoryEntries().map { it.resolve("ebin") }.filter(Files::isDirectory).sorted().map { "file://$it" }
 
 /** A seeded Elixir SDK saved with no additional data. */
 const val NO_DATA = "Elixir NoData"
@@ -683,7 +698,7 @@ const val NO_DATA = "Elixir NoData"
  * loads with null data.
  */
 fun seedElixirs(configDir: Path, vararg seeds: Pair<String, String>) {
-    val home = Path.of(IdeTestContext.elixirSdkPath).normalize().toString()
+    val home = buildElixirHome
     writeJdkTable(configDir, seeds.map { (name, additional) -> jdkXml(name, ELIXIR_SDK_TYPE_ID, "1.20.4", home, additional = additional) })
 }
 
