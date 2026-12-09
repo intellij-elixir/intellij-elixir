@@ -390,6 +390,8 @@
 
 ### Bug Fixes
 
+- [#5030](https://github.com/intellij-elixir/intellij-elixir/pull/5030) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, reading a module attribute whose value the plugin can't work out no longer stops the module's later compile-time checks, so a module such as `Req.Steps`, which reads its version in a doc, expands in full.** Refs [#4917](https://github.com/intellij-elixir/intellij-elixir/issues/4917).
 - [#5021](https://github.com/intellij-elixir/intellij-elixir/pull/5021) [@sh41](https://github.com/sh41)
   - **A Mix project opened as a new project keeps its modules when it is closed soon after opening.** Fixes [#4925](https://github.com/intellij-elixir/intellij-elixir/issues/4925).
 - [#5019](https://github.com/intellij-elixir/intellij-elixir/pull/5019) [@sh41](https://github.com/sh41)
