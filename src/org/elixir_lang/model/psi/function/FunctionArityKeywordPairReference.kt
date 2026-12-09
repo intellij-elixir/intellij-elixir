@@ -55,7 +55,7 @@ class FunctionArityKeywordPairReference(
 
     @RequiresReadLock
     private fun resolveFunctions(occurrence: FunctionArityKeywordPair.Occurrence): Collection<Symbol> =
-        named(occurrence).flatMap { UseSymbols.symbols(it, occurrence.name, occurrence.arity) }
+        named(occurrence).flatMap { UseSymbols.symbols(it, occurrence.name, occurrence.arity, host.containingFile) }
 
     @RequiresReadLock
     private fun resolveCallbacks(occurrence: FunctionArityKeywordPair.Occurrence): Collection<Symbol> =

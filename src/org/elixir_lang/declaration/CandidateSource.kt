@@ -236,17 +236,23 @@ internal fun Declaration.writesExport(entry: NameArity, macro: Boolean): Boolean
     capabilities.public && !isContract(this) && declaresEntry(entry, macro)
 
 /**
- * [this], a `.beam`'s definition, at each of [heads] that writes an export of it, in [module], declared as that head
- * declares it; `null` where none does.
+ * [this], a `.beam`'s definition, at each of [written], heads that write an export of it, in [module], declared and
+ * headed as each declares it.
  */
-internal fun Found.atHeadsWriting(heads: Iterable<WrittenHead>, module: String? = head.module): List<Found>? =
-    candidate.declaration.writtenBy(heads)?.map { written -> writtenAt(written, module) }
+internal fun Found.atWritten(written: List<WrittenHead>, module: String? = head.module): List<Found> =
+    written.map {
+        copy(
+            candidate = candidate.copy(declaration = it.declaration),
+            element = it.call,
+            head = Head(it.written, module, it.call, it.declaration.name, it.declaration.arity),
+        )
+    }
 
-/** Each of [heads] that writes an export of [this], a `.beam`'s definition; `null` where none does. */
-private fun Declaration.writtenBy(heads: Iterable<WrittenHead>): List<WrittenHead>? {
+/** Each head of [index] that writes an export of [this], a `.beam`'s definition; `null` where none does. */
+internal fun Declaration.writtenBy(index: NameIndex<WrittenHead>): List<WrittenHead>? {
     val arities = arity.arityInterval() ?: return null
 
-    return heads
+    return index.named(name)
         .filter { written -> arities.closed().any { written.declaration.writesExport(NameArity(name, it), capabilities.compileTime) } }
         .ifEmpty { null }
 }
@@ -263,7 +269,7 @@ private fun decompiledClauses(found: Found): List<Found>? {
     // The index name of the decompiled `defmodule` the clauses are written in.
     val module = (modular as? CanonicallyNamed)?.canonicalName() ?: found.head.module
 
-    return found.atHeadsWriting(NameIndex.of(modular).named(declaration.name), module)
+    return declaration.writtenBy(NameIndex.of(modular))?.let { found.atWritten(it, module) }
 }
 
 /**
@@ -273,20 +279,12 @@ private fun decompiledClauses(found: Found): List<Found>? {
  */
 @RequiresReadLock
 internal fun decompiledHeads(definition: PsiElement, declaration: Declaration): List<WrittenHead>? =
-    decompiledModule(definition)?.let { declaration.writtenBy(NameIndex.of(it).named(declaration.name)) }
+    decompiledModule(definition)?.let { declaration.writtenBy(NameIndex.of(it)) }
 
 /** The decompiled `defmodule` [definition], a `.beam`'s definition, is written in. */
 @RequiresReadLock
 private fun decompiledModule(definition: PsiElement): Call? =
     ((definition as? BeamCallDefinition)?.navigationElement as? Call)?.let(CallDefinitionClause::enclosingModularMacroCall)
-
-/** [this] at [written], a head its call writes in [module], declared and headed as that head declares it. */
-private fun Found.writtenAt(written: WrittenHead, module: String?): Found =
-    copy(
-        candidate = candidate.copy(declaration = written.declaration),
-        element = written.call,
-        head = Head(written.written, module, written.call, written.declaration.name, written.declaration.arity)
-    )
 
 /**
  * A name [element] a declaring call writes, how it presents, and why it may not be a name Elixir defines, [uncertain],

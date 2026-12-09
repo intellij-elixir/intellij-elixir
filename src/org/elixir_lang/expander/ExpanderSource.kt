@@ -55,7 +55,8 @@ import org.elixir_lang.declaration.importedArities
 import org.elixir_lang.declaration.admits
 import org.elixir_lang.declaration.declaresEntry
 import org.elixir_lang.declaration.writesExport
-import org.elixir_lang.declaration.atHeadsWriting
+import org.elixir_lang.declaration.atWritten
+import org.elixir_lang.declaration.writtenBy
 import org.elixir_lang.declaration.implementationsNamed
 import org.elixir_lang.declaration.canHaveRunMarker
 import org.elixir_lang.declaration.startLine
@@ -1893,25 +1894,35 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             .asReversed()
 
     /**
-     * [found], an index find of a `.beam`'s definition, at each head the one source its library or SDK attaches writes
-     * for it, declared as that head declares it; `null` where it is no such find, or no one source is attached or writes
-     * it. A find past where the env is known is the index's, so is never mapped where the expander found it.
+     * [found], an index find of a `.beam`'s definition, at its [attachedHeads]; `null` where it is no such find or has
+     * none. A find past where the env is known is the index's, so is never mapped where the expander found it.
      */
     @RequiresReadLock
     private fun atAttachedSource(use: Use, found: Found): List<Found>? {
         if (found.candidate.reach != Reach.INDEXED) return null
-        val declaration = found.candidate.declaration
-        val origin = (declaration.declared as? Declared.Compiled)?.origin ?: return null
         val definition = found.element as? CallDefinition ?: return null
-        val indexName = indexName(definition.parent) ?: return null
-        val atom = Module.atom(indexName) ?: return null
+        if (found.candidate.declaration.declared !is Declared.Compiled) return null
         Probe.count(Probe.Counter.LOCATED, 1)
         val asker = readAt(use).containingFile ?: return null
+
+        return attachedHeads(asker, definition, found.candidate.declaration)?.let(found::atWritten)
+    }
+
+    /**
+     * Each head that writes an export of [definition], a `.beam`'s definition declared as [declaration], in the one
+     * source its library or SDK attaches, as [asker]'s copies of its module pair it; `null` where no one source is
+     * attached, or it writes no export of [definition].
+     */
+    @RequiresReadLock
+    fun attachedHeads(asker: PsiFile, definition: CallDefinition, declaration: Declaration): List<WrittenHead>? {
+        val origin = (declaration.declared as? Declared.Compiled)?.origin ?: return null
+        val indexName = indexName(definition.parent) ?: return null
+        val atom = Module.atom(indexName) ?: return null
         val modules = ProjectModules.getInstance(asker.project)
         val source = modules.sourceOf(asker, atom, origin.file) ?: return null
         val heads = modules.read(source)?.let { NameIndex.of(it, indexName) } ?: return null
 
-        return found.atHeadsWriting(heads.named(declaration.name))
+        return declaration.writtenBy(heads)
     }
 
     /**
