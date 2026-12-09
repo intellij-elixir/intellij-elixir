@@ -32,7 +32,10 @@ import kotlin.time.Duration.Companion.seconds
 class SettingsAddTest {
     private val rows = Rows()
 
-    /** Detected Erlang installs of the OTP major before the Elixir install's, so that none is ever preselected. */
+    /**
+     * Detected Erlang installs of the OTP major before the Elixir install's, so that none is ever preselected, and the
+     * editor's banner warns of the mismatch once one is picked.
+     */
     @Test
     fun `adds on a project`() {
         launchPyCharm("SettingsAddTest-project") { homes ->
@@ -95,7 +98,7 @@ class SettingsAddTest {
         checkPaired(rows, ASKS, elixir, erlang)
         val table = tableNames()
         rows.check(ASKS, "the one OK saves both: $table", elixir in table && erlang in table)
-        checkWorksInAnEditor(rows, ASKS, SOURCE, homes.elixir.a, elixir, erlangHome, erlang)
+        checkWorksInAnEditor(rows, ASKS, SOURCE, homes.elixir.a, elixir, erlangHome, erlang, OTP_MISMATCH)
     }
 
     /**
@@ -147,7 +150,7 @@ class SettingsAddTest {
         val table = tableNames()
         rows.check(CANCEL, "Apply then Cancel keeps the Elixir SDK: $table", elixir in table)
         checkPaired(rows, CANCEL, elixir, erlang)
-        checkWorksInAnEditor(rows, CANCEL, SOURCE, homes.elixir.a, elixir, second, erlang)
+        checkWorksInAnEditor(rows, CANCEL, SOURCE, homes.elixir.a, elixir, second, erlang, OTP_MISMATCH)
     }
 
     /**
@@ -174,7 +177,7 @@ class SettingsAddTest {
         }
         val removed = appears("the removal", 10.seconds) { sdksAt(firstHome).isEmpty() }
         rows.check(REPLACED, "'-' on Internal Erlang SDKs removes '$replaced': ${sdksAt(firstHome)}", removed)
-        checkWorksInAnEditor(rows, REPLACED, SOURCE, homes.elixir.a, elixir, secondHome, erlang)
+        checkWorksInAnEditor(rows, REPLACED, SOURCE, homes.elixir.a, elixir, secondHome, erlang, OTP_MISMATCH)
     }
 
     /**
