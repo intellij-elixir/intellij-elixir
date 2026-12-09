@@ -136,6 +136,11 @@ internal class PairingRepairs : Disposable {
         }
         // Against the table, which holds what was committed: a model's copy of the Erlang SDK may not yet.
         ElixirSdkPathConfigurator.followErlangHome(rehomed)
+        // An open editor over a copy holds the roots it last read, which its next Apply would write back.
+        for (model in models) {
+            val copies = model.projectSdks.values
+            rehomed.filter { sdk -> copies.any { it === sdk } }.forEach { model.multicaster.sdkChanged(it, it.name) }
+        }
     }
 
     /** Pairs with [erlangSdk] the SDKs in [table] and [models] that store [was]; returns those paired at another home. */

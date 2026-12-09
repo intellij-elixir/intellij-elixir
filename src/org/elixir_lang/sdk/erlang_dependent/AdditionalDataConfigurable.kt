@@ -54,6 +54,7 @@ import org.elixir_lang.sdk.elixir.ElixirSdkValidation.hasErlangClasspathInRoots
 import org.elixir_lang.sdk.elixir.OtpMatch
 import org.elixir_lang.sdk.elixir.SdkList
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
+import org.elixir_lang.sdk.elixir.resetEditorFromCopy
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.ElixirPageEdits
 import org.elixir_lang.sdk.erlang.PairingRepairs
@@ -174,6 +175,11 @@ class AdditionalDataConfigurable(
                 // That editor set the paths up for it before firing.
                 pathsSetUpFor = newSdkHome
             }
+        }
+
+        // The plugin's own write to the copy, from outside this page.
+        override fun sdkChanged(sdk: Sdk, previousName: String?) {
+            if (sdk === elixirSdk) copyWritten(sdk, previousName)
         }
     }
 
@@ -443,8 +449,22 @@ class AdditionalDataConfigurable(
         }
     }
 
-    /** The list showing this page, found from the field on it. */
-    private fun sdkList(sdk: Sdk): SdkList? = SdkPageInDialog.getInstance().listOf(erlangSdkField.component, sdk)
+    /** The list holding this page: its dialog's tree, else the one showing the field on it. */
+    private fun sdkList(sdk: Sdk): SdkList? = SdkPageInDialog.getInstance().sdkListOf(sdkModel, erlangSdkField.component, sdk)
+
+    /**
+     * A rename reaches only the row, since it may come while this page holds edits still to apply. A re-root comes at
+     * Apply: on IntelliJ IDEA [sdk]'s editor, shown or not, takes it, which resets this page; on the small IDEs each
+     * page's `modelChanged` resets its editors.
+     */
+    private fun copyWritten(sdk: Sdk, previousName: String?) {
+        if (sdk.name == previousName) {
+            SdkPageInDialog.getInstance().treeOf(sdkModel)?.let { resetEditorFromCopy(it, sdk) }
+            return
+        }
+        sdkList(sdk)?.rename(sdk, sdk.name)
+        nameWritten = sdk.name
+    }
 
     /**
      * After the tree's own move to the added row. By then a new Model's page has left the window, which leaves the field

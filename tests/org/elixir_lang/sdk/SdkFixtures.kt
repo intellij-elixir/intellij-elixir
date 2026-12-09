@@ -31,6 +31,12 @@ import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.replaceService
 import com.intellij.ui.navigation.History
 import com.intellij.ui.navigation.Place
+import com.intellij.openapi.ui.MasterDetailsComponent
+import com.intellij.openapi.ui.NamedConfigurable
+import com.intellij.ui.treeStructure.Tree
+import javax.swing.JComponent
+import javax.swing.tree.DefaultMutableTreeNode
+import javax.swing.tree.DefaultTreeModel
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import junit.framework.TestCase
 import org.jdom.Element
@@ -412,15 +418,74 @@ internal object SdkFixtures {
     fun openEditor(project: Project, model: ProjectSdksModel, copy: Sdk): SdkEditor =
         SdkEditor(project, model, History(object : Place.Navigator {}), copy)
 
+    /** A tree of [editors], each in a node as `JdkListConfigurable.loadTree` puts its `JdkConfigurable`, by its copy. */
+    fun editorTree(editors: Map<Sdk, SdkEditor>): Tree {
+        // A bare root, as `findNodeByObject` reads only `MyNode`s.
+        val root = DefaultMutableTreeNode()
+        for ((copy, editor) in editors) root.add(MasterDetailsComponent.MyNode(EditorInTree(copy, editor)))
+        return Tree(DefaultTreeModel(root))
+    }
+
+    /** [editor] in a tree, its Name its display name, as `JdkConfigurable` holds it. */
+    private class EditorInTree(private val copy: Sdk, private val editor: SdkEditor) : NamedConfigurable<Sdk>() {
+        override fun getDisplayName(): String = editor.actualSdkName
+
+        override fun setDisplayName(name: String) {
+            editor.setNewSdkName(name)
+        }
+
+        override fun getEditableObject(): Sdk = copy
+
+        override fun getBannerSlogan(): String = displayName
+
+        override fun createOptionsPanel(): JComponent = editor.createComponent()!!
+
+        override fun isModified(): Boolean = editor.isModified
+
+        override fun apply() {
+            editor.apply()
+        }
+
+        override fun reset() {
+            editor.reset()
+        }
+    }
+
     /**
      * A Project Structure dialog's model, as IntelliJ IDEA's holds it, reset from the table, with [openEditors] open over
      * it; all disposed with [parent], the editors first.
      */
     @RequiresEdt
-    fun projectStructure(project: Project, parent: Disposable): ProjectSdksModel = ProjectSdksModel().also { model ->
-        model.reset(project)
+    fun projectStructure(project: Project, parent: Disposable): ProjectSdksModel = projectStructureEditors(project, parent).model
+
+    /** [projectStructure], with its editors. */
+    @RequiresEdt
+    fun projectStructureEditors(project: Project, parent: Disposable): ProjectStructureEditors {
+        val model = ProjectSdksModel().apply { reset(project) }
         // Registered first, so disposed after the editors.
         Disposer.register(parent, model::disposeUIResources)
-        openEditors(project, model, parent)
+        return ProjectStructureEditors(model, openEditors(project, model, parent))
+    }
+
+    /** [model] with an `SdkEditor` open on each of its copies, by copy, as Project Structure holds them. */
+    class ProjectStructureEditors(val model: ProjectSdksModel, val editors: Map<Sdk, SdkEditor>) {
+        /** [sdk]'s copy in [model]. */
+        fun copyOf(sdk: Sdk): Sdk = model.projectSdks.getValue(sdk)
+
+        fun editorOf(sdk: Sdk): SdkEditor = editors.getValue(copyOf(sdk))
+
+        /** [sdk]'s page: its editor's component. */
+        fun pageOf(sdk: Sdk): JComponent = editorOf(sdk).createComponent()!!
+
+        /** The editors that read modified applied, then the model, as Project Structure's Apply does, and its pass run. */
+        fun apply() {
+            editors.values.filter(SdkEditor::isModified).forEach(SdkEditor::apply)
+            applyTheModel()
+        }
+
+        fun applyTheModel() {
+            model.apply()
+            settle()
+        }
     }
 }

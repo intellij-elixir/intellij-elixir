@@ -23,9 +23,12 @@ internal object PluginsNames {
                 shownIn.mapNotNull { model -> ElixirPageEdits.copyIn(model, sdk)?.let { shownName(model, page, it) } }
         }
 
-    /** The Name [copy]'s row shows over [model] until Apply: in the list showing [page], else on [copy]'s open Elixir page. */
+    /**
+     * The Name [copy]'s row shows over [model] until Apply: in the dialog's tree, else in the list showing [page], else on
+     * [copy]'s open Elixir page.
+     */
     private fun shownName(model: SdkModel, page: JComponent?, copy: Sdk): String? =
-        page?.let { SdkPageInDialog.getInstance().listOf(it, copy) }?.nameOf(copy) ?: ElixirPageEdits.of(model, copy)?.nameShown
+        SdkPageInDialog.getInstance().sdkListOf(model, page, copy)?.nameOf(copy) ?: ElixirPageEdits.of(model, copy)?.nameShown
 
     /**
      * [name] for each of [homes] in order, each also unique over those given before it and over the names [kept] holds for
