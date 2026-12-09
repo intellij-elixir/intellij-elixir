@@ -1859,7 +1859,7 @@ private fun compile(
             is Pending.Definition -> run.stoppedIfTooDeep(pending.node, name) {
                 val unquoted = unquoted(pending, compiling, run, evaluates = !runEnded(), bindings = bindings)
 
-                ordered = unquoted.ordered
+                ordered = statement && unquoted.unnamedAt == null
 
                 val (owner, stored, called) = try {
                     val (owner, stored) = storeDefinition(pending, unquoted, compiling, run, expand = !runEnded())
