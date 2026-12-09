@@ -1251,6 +1251,8 @@
 
 ### Build / CI
 
+- [#5026](https://github.com/intellij-elixir/intellij-elixir/pull/5026) [@sh41](https://github.com/sh41)
+  - **A slow runner no longer times out a pull request's passing test leg: a leg outside a full run now gets 60 minutes for its tests instead of 40.** Fixes [#5023](https://github.com/intellij-elixir/intellij-elixir/issues/5023).
 - [#5017](https://github.com/intellij-elixir/intellij-elixir/pull/5017) [@sh41](https://github.com/sh41)
   - **Test runs with `-PdeclarationSource=expander` give the same failures every time: the tests that clear that switch put it back, and a test class that leaves an `org.elixir_lang.` system property changed now fails the build.** Fixes [#5016](https://github.com/intellij-elixir/intellij-elixir/issues/5016).
 - [#4990](https://github.com/intellij-elixir/intellij-elixir/pull/4990) [@sh41](https://github.com/sh41)
