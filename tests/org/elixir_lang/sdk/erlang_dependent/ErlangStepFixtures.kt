@@ -13,6 +13,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
+import com.intellij.openapi.projectRoots.SdkModificator
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.SdkComboBox
 import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
@@ -115,6 +117,27 @@ internal fun addAndPick(model: ProjectSdksModel, field: SdkComboBox, erlang: Sdk
     }
     return copy
 }
+
+/**
+ * As `SdkEditor`'s modificator, which holds its path lists and which it builds an SDK type's page over: it refuses additional
+ * data and a version. Its default methods reach the delegate through the ones it delegates.
+ */
+@Suppress("JavaDefaultMethodsNotOverriddenByDelegation")
+internal class EditorLists(delegate: SdkModificator) : SdkModificator by delegate {
+    override fun setSdkAdditionalData(data: com.intellij.openapi.projectRoots.SdkAdditionalData?) =
+        throw UnsupportedOperationException()
+
+    override fun setVersionString(versionString: String?) = throw UnsupportedOperationException()
+}
+
+/** As OK's `SdkEditor.apply` writes the editor's [lists] onto [copy], through a modificator of the copy's own. */
+internal fun commitEditorListsAsOkDoes(copy: Sdk, lists: SdkModificator) =
+    SdkFixtures.commit(copy) {
+        for (type in listOf(OrderRootType.CLASSES, OrderRootType.SOURCES)) {
+            removeRoots(type)
+            lists.getRoots(type).forEach { addRoot(it, type) }
+        }
+    }
 
 /** The SDK editor's home field on [page]. */
 internal fun homeField(page: JComponent): TextFieldWithBrowseButton =

@@ -107,11 +107,11 @@ internal object ErlangMoveRenames {
                     val old = key.name
                     // As a model's Apply writes it: a commit of the table SDK's own modificator fires `jdkNameChanged`
                     // while the SDK still reads its old name.
-                    val renamed = key.clone().also { it.sdkModificator.apply { this.name = name }.commitChanges() }
+                    val renamed = key.clone().also { commitOntoCopy(it) { this.name = name } }
                     jdkTable.updateJdk(key, renamed)
                     for (model in models) {
                         val copy = model.projectSdks[key]?.takeIf { it.name == old } ?: continue
-                        copy.sdkModificator.apply { this.name = name }.commitChanges()
+                        commitOntoCopy(copy) { this.name = name }
                         renamedCopies += Triple(model, copy, old)
                     }
                 }

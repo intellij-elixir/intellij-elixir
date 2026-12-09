@@ -7,6 +7,8 @@ import com.intellij.openapi.projectRoots.AdditionalDataConfigurable
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
+import com.intellij.openapi.projectRoots.SdkModificator
+import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.util.Condition
@@ -31,9 +33,12 @@ import javax.swing.JPanel
 /**
  * The plugin's Erlang SDK page's line: while the page's home field holds another home than the saved one, it names the
  * Elixir SDKs Apply would also rename, as [ErlangMoveRenames] names them, from the other pages' edits as they are each
- * time the page shows.
+ * time the page shows. Its Apply also sets a moved home's paths and version up ([HomeSetUp]).
  */
-internal class ErlangPageLine(sdkModel: SdkModel) : AdditionalDataConfigurable {
+internal class ErlangPageLine(
+    private val sdkModel: SdkModel,
+    sdkModificator: SdkModificator,
+) : AdditionalDataConfigurable {
     private val model = sdkModel as? ProjectSdksModel
 
     /** So the rename at Apply reaches this model's copies when no Elixir SDK's page was built. */
@@ -44,13 +49,24 @@ internal class ErlangPageLine(sdkModel: SdkModel) : AdditionalDataConfigurable {
 
     /** Also holds the homes the line reads until the page is disposed. */
     private val disposable = Disposer.newCheckedDisposable("Erlang SDK page's line")
+    private val homeSetUp = HomeSetUp(sdkModificator, disposable)
+    private val browseListener = object : SdkModel.Listener {
+        override fun sdkHomeSelected(sdk: Sdk, newSdkHome: String) {
+            homeSetUp.browsed(sdk, newSdkHome)
+        }
+    }
     private val scope = service<ElixirAppCoroutineService>().supervisedChildScope("ErlangPageLine")
     private var erlangSdk: Sdk? = null
     private var homeField: TextFieldWithBrowseButton? = null
     private var naming: Job? = null
 
+    init {
+        sdkModel.addListener(browseListener)
+    }
+
     override fun setSdk(sdk: Sdk) {
         erlangSdk = sdk
+        homeSetUp.stored(sdk)
     }
 
     override fun createComponent(): JComponent {
@@ -111,11 +127,18 @@ internal class ErlangPageLine(sdkModel: SdkModel) : AdditionalDataConfigurable {
     override fun isModified(): Boolean = false
 
     /** The table takes the home once the model applies, after this. */
-    override fun apply() = recomputeLater()
+    override fun apply() {
+        homeSetUp.followHome { (it.sdkType as SdkType).setupSdkPaths(it) }
+        reset()
+    }
 
-    override fun reset() = recomputeLater()
+    override fun reset() {
+        homeSetUp.stored(erlangSdk)
+        recomputeLater()
+    }
 
     override fun disposeUIResources() {
+        sdkModel.removeListener(browseListener)
         scope.cancel()
         Disposer.dispose(disposable)
         opened?.let(PairingRepairs.getInstance()::release)
