@@ -72,12 +72,12 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.impl.identifierTextRange
-import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.reference.CaptureNameArity
 import org.elixir_lang.reference.resolver.Callable as CallableResolver
+import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.psi.operation.capture.NonNumeric as CaptureNonNumeric
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
@@ -697,10 +697,10 @@ internal object ElixirUsageQueries {
             val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
             if (fqn == symbol.moduleName) return listOf(moduleNameUsage(alias, symbol))
 
-            // An `Elixir.`-rooted name is read literally: the aliases in scope and the module around it never apply.
-            if (moduleName(alias)?.absolute == true) return emptyList()
-
             if (!symbol.moduleName.endsWith(".$fqn")) return emptyList()
+
+            // A name no alias in scope applies to is the module it says ([ModuleResolver.writtenName]).
+            if (ModuleResolver.writtenName(alias).absolute) return emptyList()
 
             val named = LexicalAliases.named(alias)
 
