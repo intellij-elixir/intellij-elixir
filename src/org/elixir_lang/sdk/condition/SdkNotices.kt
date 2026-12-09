@@ -4,17 +4,19 @@ import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.currentOrDefaultProject
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.wm.WindowManager
 import com.intellij.util.concurrency.ThreadingAssertions
-import org.elixir_lang.Facet
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
-import org.elixir_lang.sdk.elixir.SdkSettingsOpener
-import org.elixir_lang.sdk.elixir.SettingsPage
+import org.elixir_lang.sdk.elixir.SdkPageInDialog
+import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerVersions
@@ -36,14 +38,16 @@ internal sealed class NoticeCause(val title: String) {
 /**
  * One cause's notice: its [members] (a module with its reason for [NoticeCause.ElixirSdkNotValid], an Elixir SDK with
  * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch]), its [lines], the
- * [modules] its links act on, and the tool manager's [offer] for them.
+ * [modules] its links act on, the tool manager's [offer] for them, and the Elixir SDK whose [page] its links open, if
+ * any. An OTP mismatch's links open its cause's Elixir SDK, so it has no [page].
  */
 internal data class Notice(
     val cause: NoticeCause,
     val members: Set<Any>,
     val lines: List<String>,
-    val modules: List<String>,
-    val offer: Map<String, ToolManagerVersions>,
+    val modules: List<String> = emptyList(),
+    val offer: Map<String, ToolManagerVersions> = emptyMap(),
+    val page: String? = null,
 )
 
 /** A link a notice offers: its label, and what a click does. */
@@ -81,6 +85,7 @@ private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, To
         lines,
         modules,
         offers.filterKeys(modules::contains),
+        null,
     )
 }
 
@@ -135,7 +140,7 @@ private fun erlangSdkMissing(refusals: List<SdkRefusal>): Notice? {
         .groupBy(NoErlangSdk::reason, NoErlangSdk::elixirSdk)
         .map { (reason, sdks) -> erlangLine(reason, sdks) }
 
-    return Notice(NoticeCause.ErlangSdkMissing, members.toSet(), lines, emptyList(), emptyMap())
+    return Notice(NoticeCause.ErlangSdkMissing, members.toSet(), lines, page = members.first().elixirSdk)
 }
 
 /** Where [erlangSdkMissing] puts this reason's line, as [ElixirReason.order] does for its notice. */
@@ -176,7 +181,6 @@ private fun otpVersionMismatches(answer: ProjectSdkAnswer): List<Notice> =
                 sorted.toSet(),
                 listOf("${mismatch.sentence} Mix may fail to start."),
                 sorted,
-                emptyMap(),
             )
         }
 
@@ -187,35 +191,64 @@ internal fun toolManagerOffers(project: Project): Map<String, ToolManagerVersion
 /**
  * [notice]'s links, in the order shown, with [ask] asking the chooser for the modules found by name; those that need a
  * project are left out with no [project]. A tool manager's offer, which can come later, leads, so it never moves the
- * others in a banner.
+ * others in a banner. Each link acts, when clicked, on the cause's notice [now]: a notification kept after its notice
+ * changed still holds the links made for the old one.
  */
-internal fun linksOf(project: Project?, notice: Notice, ask: ((List<Module>) -> Unit)? = null): List<SdkLink> {
-    val choose = project?.let { choose(it, notice.modules, ask ?: { modules -> SdkChoice.getInstance().ask(it, modules) }) }
+internal fun linksOf(
+    project: Project?,
+    notice: Notice,
+    now: () -> Notice = { notice },
+    ask: ((List<Module>) -> Unit)? = null,
+): List<SdkLink> {
+    val choose = project?.let { choose(it, { now().modules }, ask ?: { modules -> SdkChoice.getInstance().ask(it, modules) }) }
 
     return when (val cause = notice.cause) {
-        NoticeCause.ElixirSdkNotValid -> listOfNotNull(project?.let { configureFrom(it, notice.offer) }, choose)
-        NoticeCause.ErlangSdkMissing -> listOf(configureSdks())
-        is NoticeCause.OtpVersionMismatch -> listOfNotNull(choose, configureSdks(), dontWarn(cause.elixirSdk))
+        NoticeCause.ElixirSdkNotValid ->
+            listOfNotNull(project?.let { configureFrom(it, notice.offer) { now().offer } }, choose)
+        NoticeCause.ErlangSdkMissing -> listOf(chooseErlang(project) { now().page })
+        is NoticeCause.OtpVersionMismatch ->
+            listOfNotNull(choose, chooseErlang(project) { cause.elixirSdk }, dontWarn(cause.elixirSdk))
     }
 }
 
-private fun configureFrom(project: Project, offer: Map<String, ToolManagerVersions>): SdkLink? {
+/** A link configuring [offered]'s modules when clicked, shown while [offer] names a tool manager. */
+private fun configureFrom(
+    project: Project,
+    offer: Map<String, ToolManagerVersions>,
+    offered: () -> Map<String, ToolManagerVersions>,
+): SdkLink? {
     val toolManager = offer.values.firstOrNull()?.toolManagerName ?: return null
 
-    return SdkLink("Configure from $toolManager") { ToolManagerSdkCheckerService.getInstance(project).configureSdks(offer) }
+    return SdkLink("Configure from $toolManager") { ToolManagerSdkCheckerService.getInstance(project).configureSdks(offered()) }
 }
 
-private fun choose(project: Project, modules: List<String>, ask: (List<Module>) -> Unit) =
+/** A link asking the chooser for [named]'s modules when clicked. */
+private fun choose(project: Project, named: () -> List<String>, ask: (List<Module>) -> Unit) =
     SdkLink("Choose Elixir SDK...") {
-        val found = modules.mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
+        val found = named().mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
         if (found.isNotEmpty()) ask(found)
     }
 
-private fun configureSdks() = SdkLink("Configure SDKs") { event -> SdkSettingsOpener.getInstance().open(event, SettingsPage.SDKS) }
+private fun chooseErlang(project: Project?, elixirSdk: () -> String?) = openPage("Choose Erlang SDK...", project, elixirSdk)
+
+/**
+ * A link opening [elixirSdk]'s page in the SDK dialog, while it names one; with no project, as from the import, in the
+ * default project.
+ */
+private fun openPage(label: String, project: Project?, elixirSdk: () -> String?) =
+    SdkLink(label) { event ->
+        // A report keeps the name it was posted with, so the SDK may have been renamed since.
+        val sdk = elixirSdk()?.let(SdkRenames.getInstance()::sdkNamed) ?: return@SdkLink
+        val over = currentOrDefaultProject(event.project ?: project)
+        val parent = event.getData(PlatformCoreDataKeys.CONTEXT_COMPONENT)
+            ?: WindowManager.getInstance().suggestParentWindow(over)
+            ?: return@SdkLink
+        SdkPageInDialog.getInstance().editInSdkDialog(over, sdk, parent, made = false)
+    }
 
 private fun dontWarn(elixirSdk: String) =
     SdkLink("Don't warn for this SDK") {
-        Facet.sdkNamed(elixirSdk)?.let { sdk ->
+        SdkRenames.getInstance().sdkNamed(elixirSdk)?.let { sdk ->
             // An SDK change the service follows, so every open project's next scan drops the warning.
             WriteActions.runWriteAction { ElixirSdkMutation.setOtpMismatchWarningSuppressed(sdk, true) }
         }
@@ -254,7 +287,7 @@ internal class SdkNotices(private val project: Project) {
             notice.cause.title,
             notice.lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities),
             NotificationType.WARNING,
-        ).setRemoveWhenExpired(true).addLinks(linksOf(project, notice))
+        ).setRemoveWhenExpired(true).addLinks(linksOf(project, notice, now = { told[notice.cause]?.notice ?: notice }))
         told[notice.cause] = Told(notice, notification)
         notification.notify(project)
     }

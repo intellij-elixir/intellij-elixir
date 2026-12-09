@@ -48,7 +48,7 @@ class InspectionRefusalTest : InspectionTestCase() {
         val notice = runNotice(Credo::class)
 
         assertEquals("links", listOf("Choose Elixir SDK..."), notice.actions.map { it.templateText })
-        click(notice, "Choose Elixir SDK...")
+        click(notice, "Choose Elixir SDK...", project)
         assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
     }
 
@@ -58,7 +58,7 @@ class InspectionRefusalTest : InspectionTestCase() {
 
         val notice = runNotice(Credo::class)
 
-        assertEquals("links", listOf("Choose Elixir SDK...", "Configure SDKs"), notice.actions.map { it.templateText })
+        assertEquals("links", listOf("Choose Elixir SDK...", "Choose Erlang SDK..."), notice.actions.map { it.templateText })
     }
 
     fun testDialyzerReportsNoRefusalForAModuleWithNoMixExs() {

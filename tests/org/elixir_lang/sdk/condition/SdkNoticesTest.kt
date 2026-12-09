@@ -11,7 +11,9 @@ import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ex.ProjectManagerEx
+import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.ui.popup.Balloon
 import com.intellij.openapi.ui.popup.JBPopupFactory
@@ -36,6 +38,7 @@ import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.tool_manager.ToolManagerOptIns
@@ -51,6 +54,7 @@ import javax.swing.JLabel
 class SdkNoticesTest : HeavyTestCase() {
     private lateinit var notices: List<Notification>
     private lateinit var chooser: RecordedChooser
+    private lateinit var dialog: ScriptedSdkDialog
     private var dumb: DumbModeTestUtils.EternalTaskShutdownToken? = null
 
     /** Whether the IDE was dumb as each of the service's notices was posted. */
@@ -70,6 +74,7 @@ class SdkNoticesTest : HeavyTestCase() {
             notification
         }
         chooser = RecordedChooser(testRootDisposable)
+        dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
     }
 
     override fun tearDown() = runAll(
@@ -136,7 +141,7 @@ class SdkNoticesTest : HeavyTestCase() {
                         "Paired deleted's Erlang SDK 'Erlang 29.0.6' doesn't exist.",
                         "Erlang gone Elixir's Erlang SDK 'Erlang gone Erlang' has no files: its home ${filesGoneErlang.homePath} doesn't exist.",
                     ),
-                    listOf(CONFIGURE_SDKS),
+                    listOf(CHOOSE_ERLANG_SDK),
                 ),
             ),
             shown(),
@@ -412,19 +417,86 @@ class SdkNoticesTest : HeavyTestCase() {
         rescan()
         assertEquals("no ask before a click", emptyList<List<Module>>(), chooser.chooserAsked)
 
-        click(posted().first { it.title == ELIXIR_SDK_NOT_VALID }, CHOOSE_ELIXIR_SDK)
+        click(posted().first { it.title == ELIXIR_SDK_NOT_VALID }, CHOOSE_ELIXIR_SDK, project)
 
         assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
     }
 
-    fun testErlangSdkMissingsConfigureSdksOpensTheSdksPage() {
-        on(elixirModule("hub"), unpaired("Unpaired"))
+    fun testErlangSdkMissingsChooseErlangSdkOpensItsFirstElixirSdksPage() {
+        on(elixirModule("hub"), unpaired("B unpaired"))
+        on(elixirModule("alpha"), unpaired("A unpaired"))
         rescan()
 
-        click(posted().single(), CONFIGURE_SDKS)
+        click(posted().single(), CHOOSE_ERLANG_SDK, project)
 
-        assertEquals(listOf(project to SettingsPage.SDKS), chooser.settingsOpened)
+        assertEquals(listOf(ScriptedSdkDialog.Opened("A unpaired", made = false)), dialog.opened)
+        assertEquals("no settings opened", emptyList<Pair<Project?, SettingsPage>>(), chooser.settingsOpened)
         assertEquals("no ask", emptyList<List<Module>>(), chooser.chooserAsked)
+    }
+
+    /** A dismissed notice kept in the Notifications tool window opens the page of the SDK its cause names now. */
+    fun testADismissedErlangSdkMissingsChooseErlangSdkOpensTheElixirSdkItNamesNowOnceTheFirstIsRemoved() {
+        on(elixirModule("hub"), unpaired("B unpaired"))
+        val alpha = elixirModule("alpha")
+        val a = unpaired("A unpaired")
+        on(alpha, a)
+        rescan()
+        val first = posted().single()
+
+        on(alpha, paired("Working").first)
+        WriteAction.runAndWait<Throwable> { ProjectJdkTable.getInstance().removeJdk(a) }
+        rescan()
+        click(first, CHOOSE_ERLANG_SDK, project)
+
+        assertEquals("one notice posted", 1, posted().size)
+        assertEquals(listOf(ScriptedSdkDialog.Opened("B unpaired", made = false)), dialog.opened)
+    }
+
+    /** A dismissed notice kept in the Notifications tool window asks the chooser for the modules its cause names now. */
+    fun testADismissedElixirSdkNotValidsChooseAsksForTheModulesItNamesNowOnceOneIsFixed() {
+        val hub = elixirModule("hub")
+        val alpha = elixirModule("alpha")
+        rescan()
+        val first = posted().single()
+
+        on(alpha, paired("Working").first)
+        rescan()
+        click(first, CHOOSE_ELIXIR_SDK, project)
+
+        assertEquals("one notice posted", 1, posted().size)
+        assertEquals(listOf(listOf(hub)), chooser.chooserAsked)
+    }
+
+    /** A dismissed notice kept in the Notifications tool window configures only the modules its cause names now. */
+    fun testADismissedElixirSdkNotValidsConfigureFromLeavesAModuleFixedSinceAlone() {
+        val mise = FakeToolManager().install(testRootDisposable)
+        mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        PsiTestUtil.addContentRoot(hub, tempDir.createVirtualDir())
+        val alpha = elixirModule("alpha")
+        PsiTestUtil.addContentRoot(alpha, tempDir.createVirtualDir())
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        rescan()
+        // On screen, so the offer replaces it with a notice that holds the offer's link and is then dismissed.
+        onScreen(posted().single())
+        ToolManagerSdkCheckerService.getInstance(project)
+        SdkFixtures.waitUntil("mise's offer for both: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+        val first = posted().last()
+        val working = paired("Working").first
+        // The SDKs the click registers.
+        val table = SdkFixtures.TableSnapshot()
+
+        try {
+            on(alpha, working)
+            rescan()
+            click(first, CONFIGURE_FROM_MISE, project)
+
+            assertSame("none posted after it", first, posted().last())
+            assertNotNull("hub configured", ModuleRootManager.getInstance(hub).sdk)
+            assertEquals("alpha left on its own SDK", working.name, ModuleRootManager.getInstance(alpha).sdk?.name)
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
     }
 
     fun testAnOtpMismatchGetsOneNoticePerSdkWithItsLinks() {
@@ -440,18 +512,19 @@ class SdkNoticesTest : HeavyTestCase() {
                 Shown(
                     OTP_VERSION_MISMATCH,
                     listOf("$OTP_MISMATCH Mix may fail to start."),
-                    listOf(CHOOSE_ELIXIR_SDK, CONFIGURE_SDKS, DONT_WARN),
+                    listOf(CHOOSE_ELIXIR_SDK, CHOOSE_ERLANG_SDK, DONT_WARN),
                 ),
             ),
             shown(),
         )
         assertEquals("no ask before a click", emptyList<List<Module>>(), chooser.chooserAsked)
 
-        click(posted().single(), CHOOSE_ELIXIR_SDK)
+        click(posted().single(), CHOOSE_ELIXIR_SDK, project)
         assertEquals("the covered modules on that SDK", listOf(listOf(alpha, hub)), chooser.chooserAsked)
 
-        click(posted().single(), CONFIGURE_SDKS)
-        assertEquals(listOf(project to SettingsPage.SDKS), chooser.settingsOpened)
+        click(posted().single(), CHOOSE_ERLANG_SDK, project)
+        assertEquals("its Elixir SDK's page", listOf(ScriptedSdkDialog.Opened(mismatched.name, made = false)), dialog.opened)
+        assertEquals("no settings opened", emptyList<Pair<Project?, SettingsPage>>(), chooser.settingsOpened)
     }
 
     fun testDontWarnForThisSdkExpiresItsNoticeHereAndInAnotherProjectOnTheSdk() {
@@ -465,7 +538,7 @@ class SdkNoticesTest : HeavyTestCase() {
         val here = posted().single()
         val there = posted(openedNotices).single()
 
-        click(here, DONT_WARN)
+        click(here, DONT_WARN, project)
         rescan()
         rescan(other)
 
@@ -479,6 +552,24 @@ class SdkNoticesTest : HeavyTestCase() {
         rescan(other)
 
         assertEquals("nothing at the other's reopen", emptyList<Notification>(), posted(openedNotices))
+    }
+
+    /** "Don't warn for this SDK", clicked on a notice kept after its SDK is renamed, still quiets that SDK. */
+    fun testDontWarnForThisSdkFollowsTheSdksRename() {
+        val (mismatched, _) = otpMismatched()
+        on(elixirModule("hub"), mismatched)
+        rescan()
+        val kept = posted().single()
+
+        try {
+            SdkFixtures.renameInTable(mismatched.name, "Renamed Mismatched")
+            click(kept, DONT_WARN, project)
+            rescan()
+
+            assertEquals(emptyList<Shown>(), shown().filter { it.title == OTP_VERSION_MISMATCH })
+        } finally {
+            SdkFixtures.clearRenames()
+        }
     }
 
     /** The notices the project [openProject] last opened posts, from before its startup. */
@@ -524,7 +615,7 @@ class SdkNoticesTest : HeavyTestCase() {
         val TITLES = setOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING, OTP_VERSION_MISMATCH)
 
         const val CHOOSE_ELIXIR_SDK = "Choose Elixir SDK..."
-        const val CONFIGURE_SDKS = "Configure SDKs"
+        const val CHOOSE_ERLANG_SDK = "Choose Erlang SDK..."
         const val CONFIGURE_FROM_MISE = "Configure from mise"
         const val DONT_WARN = "Don't warn for this SDK"
     }
