@@ -132,7 +132,7 @@ class SdkNoticesTest : HeavyTestCase() {
                         "beta uses Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine.",
                         "gamma uses Elixir SDK 'Gone Elixir', whose home ${gone.homePath} doesn't exist. Was it uninstalled?",
                     ),
-                    listOf(CHOOSE_ELIXIR_SDK),
+                    listOf(CHOOSE_ELIXIR_SDK, EDIT_SDK),
                 ),
                 Shown(
                     ERLANG_SDK_MISSING,
@@ -173,6 +173,7 @@ class SdkNoticesTest : HeavyTestCase() {
             ),
             shown().map(Shown::lines),
         )
+        assertEquals("no home gone, so nothing to edit", listOf(CHOOSE_ELIXIR_SDK), shown().first().links)
     }
 
     fun testANullOrUnreachableHomeSaysSo() {
@@ -422,6 +423,23 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(listOf(alpha, hub)), chooser.chooserAsked)
     }
 
+    fun testElixirSdkNotValidsEditSdkOpensItsFirstGoneHomesSdksPage() {
+        elixirModule("alpha")
+        val (a, _) = paired("A gone")
+        on(elixirModule("gamma"), a)
+        val (b, _) = paired("B gone")
+        on(elixirModule("beta"), b)
+        // Last: a home made after it would take its folder name again.
+        deleteOnDisk(a.homePath!!)
+        deleteOnDisk(b.homePath!!)
+        rescan()
+
+        click(posted().single(), EDIT_SDK, project)
+
+        assertEquals("the SDK of the first module its home names", listOf(ScriptedSdkDialog.Opened(b.name, made = false)), dialog.opened)
+        assertEquals("no ask", emptyList<List<Module>>(), chooser.chooserAsked)
+    }
+
     fun testErlangSdkMissingsChooseErlangSdkOpensItsFirstElixirSdksPage() {
         on(elixirModule("hub"), unpaired("B unpaired"))
         on(elixirModule("alpha"), unpaired("A unpaired"))
@@ -497,6 +515,45 @@ class SdkNoticesTest : HeavyTestCase() {
         } finally {
             runInEdtAndWait { table.restore() }
         }
+    }
+
+    /** As a kept Erlang SDK missing does, a kept Elixir SDK not valid opens the gone home its cause names now. */
+    fun testADismissedElixirSdkNotValidsEditSdkOpensTheGoneHomeItNamesNowOnceTheFirstIsFixed() {
+        val (a, _) = paired("A gone")
+        val alpha = elixirModule("alpha")
+        on(alpha, a)
+        val (b, _) = paired("B gone")
+        on(elixirModule("beta"), b)
+        // Last: a home made after it would take its folder name again.
+        deleteOnDisk(a.homePath!!)
+        deleteOnDisk(b.homePath!!)
+        rescan()
+        val first = posted().single()
+
+        on(alpha, paired("Working").first)
+        rescan()
+        click(first, EDIT_SDK, project)
+
+        assertEquals("one notice posted", 1, posted().size)
+        assertEquals(listOf(ScriptedSdkDialog.Opened(b.name, made = false)), dialog.opened)
+    }
+
+    /** A kept Elixir SDK not valid that names no gone home since its one was fixed opens no page. */
+    fun testADismissedElixirSdkNotValidsEditSdkOpensNoPageOnceItNamesNoGoneHome() {
+        val (a, _) = paired("A gone")
+        val alpha = elixirModule("alpha")
+        on(alpha, a)
+        elixirModule("beta")
+        deleteOnDisk(a.homePath!!)
+        rescan()
+        val first = posted().single()
+
+        on(alpha, paired("Working").first)
+        rescan()
+        click(first, EDIT_SDK, project)
+
+        assertEquals("one notice posted", 1, posted().size)
+        assertEquals(emptyList<ScriptedSdkDialog.Opened>(), dialog.opened)
     }
 
     fun testAnOtpMismatchGetsOneNoticePerSdkWithItsLinks() {
@@ -616,6 +673,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         const val CHOOSE_ELIXIR_SDK = "Choose Elixir SDK..."
         const val CHOOSE_ERLANG_SDK = "Choose Erlang SDK..."
+        const val EDIT_SDK = "Edit SDK..."
         const val CONFIGURE_FROM_MISE = "Configure from mise"
         const val DONT_WARN = "Don't warn for this SDK"
     }

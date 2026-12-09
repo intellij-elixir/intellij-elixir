@@ -65,7 +65,7 @@ internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManager
     return noticesOf(refusals, offers) + otpVersionMismatches(answer)
 }
 
-/** The notices [refusals] give, one per cause; none for an Elixir SDK's home read through the SDK alone. */
+/** The notices [refusals] give, one per cause. */
 internal fun noticesOf(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>): List<Notice> =
     listOfNotNull(elixirSdkNotValid(refusals, offers), erlangSdkMissing(refusals))
 
@@ -73,7 +73,10 @@ private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, To
     val members = refusals
         .mapNotNull(ElixirMember::of)
         .sortedWith(compareBy({ it.reason.order }, { it.module.lowercase() }))
-        .ifEmpty { return null }
+    // An Elixir SDK's home read through the SDK alone names no module, so it gets no line, only its page.
+    val page = members.firstNotNullOfOrNull { (it.reason as? ElixirReason.HomeGone)?.sdk }
+        ?: refusals.firstNotNullOfOrNull { (it as? ElixirSdkHomeGone)?.sdk }
+    if (members.isEmpty() && page == null) return null
     val modules = members.map(ElixirMember::module)
     val lines = members
         .groupBy(ElixirMember::reason, ElixirMember::module)
@@ -85,7 +88,7 @@ private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, To
         lines,
         modules,
         offers.filterKeys(modules::contains),
-        null,
+        page,
     )
 }
 
@@ -200,11 +203,16 @@ internal fun linksOf(
     now: () -> Notice = { notice },
     ask: ((List<Module>) -> Unit)? = null,
 ): List<SdkLink> {
-    val choose = project?.let { choose(it, { now().modules }, ask ?: { modules -> SdkChoice.getInstance().ask(it, modules) }) }
+    val choose = project?.let {
+        choose(it, notice.modules, { now().modules }, ask ?: { modules -> SdkChoice.getInstance().ask(it, modules) })
+    }
 
     return when (val cause = notice.cause) {
-        NoticeCause.ElixirSdkNotValid ->
-            listOfNotNull(project?.let { configureFrom(it, notice.offer) { now().offer } }, choose)
+        NoticeCause.ElixirSdkNotValid -> listOfNotNull(
+            project?.let { configureFrom(it, notice.offer) { now().offer } },
+            choose,
+            notice.page?.let { editSdk(project) { now().page } },
+        )
         NoticeCause.ErlangSdkMissing -> listOf(chooseErlang(project) { now().page })
         is NoticeCause.OtpVersionMismatch ->
             listOfNotNull(choose, chooseErlang(project) { cause.elixirSdk }, dontWarn(cause.elixirSdk))
@@ -222,14 +230,20 @@ private fun configureFrom(
     return SdkLink("Configure from $toolManager") { ToolManagerSdkCheckerService.getInstance(project).configureSdks(offered()) }
 }
 
-/** A link asking the chooser for [named]'s modules when clicked. */
-private fun choose(project: Project, named: () -> List<String>, ask: (List<Module>) -> Unit) =
-    SdkLink("Choose Elixir SDK...") {
+/** A link asking the chooser for [named]'s modules when clicked, shown while [modules] names one. */
+private fun choose(project: Project, modules: List<String>, named: () -> List<String>, ask: (List<Module>) -> Unit): SdkLink? {
+    // With no module named, a click would find nothing to ask for.
+    if (modules.isEmpty()) return null
+
+    return SdkLink("Choose Elixir SDK...") {
         val found = named().mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
         if (found.isNotEmpty()) ask(found)
     }
+}
 
 private fun chooseErlang(project: Project?, elixirSdk: () -> String?) = openPage("Choose Erlang SDK...", project, elixirSdk)
+
+private fun editSdk(project: Project?, elixirSdk: () -> String?) = openPage("Edit SDK...", project, elixirSdk)
 
 /**
  * A link opening [elixirSdk]'s page in the SDK dialog, while it names one; with no project, as from the import, in the

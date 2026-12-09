@@ -7,6 +7,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.Elixir
@@ -87,9 +88,45 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
         deleteOnDisk(elixir.homePath!!)
 
         assertEquals(
-            listOf("Can't run 'Home gone': ${module.name}'s Elixir SDK '${elixir.name}': its home doesn't exist." to listOf("Choose Elixir SDK...")),
+            listOf("Can't run 'Home gone': ${module.name}'s Elixir SDK '${elixir.name}': its home doesn't exist." to listOf("Choose Elixir SDK...", "Edit SDK...")),
             refusalsRunning(mixConfiguration("Home gone")),
         )
+    }
+
+    /** The import, which has no project, can still open the page of an Elixir SDK whose home is gone. */
+    fun testTheImportsMixTasksWithTheElixirSdkHomeGoneOfferItsPage() {
+        val (elixir, _) = paired("Home gone")
+        deleteOnDisk(elixir.homePath!!)
+        val posted = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it }
+
+        val workingDirectory = workingDirectory()
+        onPooledThread { MixTaskRunner.runImportTasks(null, workingDirectory, elixir, ProcessStart.InFolder(Path.of(workingDirectory))) }
+
+        val report = synchronized(posted) { posted.single() }
+        assertEquals("Can't run 'mix local.hex': Elixir SDK '${elixir.name}': its home doesn't exist.", StringUtil.unescapeXmlEntities(report.content))
+        assertEquals(listOf("Edit SDK..."), report.actions.map { it.templateText })
+        click(report, "Edit SDK...", project = null)
+        assertEquals(listOf(ScriptedSdkDialog.Opened(elixir.name, made = false)), dialog.opened)
+    }
+
+    /** A report naming a module's gone home and an SDK's read alone opens the page of the SDK its line names. */
+    fun testARunReportsEditSdkOpensThePageOfTheSdkItsLineNames() {
+        val named = paired("A named").first
+        val alone = paired("B alone").first
+
+        val report = capturedNotifications(project) {
+            SdkRefusals.report(
+                project,
+                "mix test",
+                listOf(
+                    ElixirSdkHomeGone(null, alone.name, alone.homePath, null),
+                    ElixirSdkHomeGone(module.name, named.name, named.homePath, null),
+                ),
+            )
+        }.single()
+
+        click(report, "Edit SDK...", project)
+        assertEquals(listOf(ScriptedSdkDialog.Opened(named.name, made = false)), dialog.opened)
     }
 
     /** A report kept after the SDK it names is renamed opens that SDK's page under its new name. */

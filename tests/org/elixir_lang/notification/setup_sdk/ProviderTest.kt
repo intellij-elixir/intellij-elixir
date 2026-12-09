@@ -50,6 +50,7 @@ import javax.swing.JComponent
 
 private const val CHOOSE = "Choose Elixir SDK..."
 private const val CHOOSE_ERLANG = "Choose Erlang SDK..."
+private const val EDIT = "Edit SDK..."
 private const val DONT_WARN = "Don't warn for this SDK"
 
 /** An Elixir file under [root], a new content root of [module]. */
@@ -191,7 +192,9 @@ class ProviderTest : HeavyTestCase() {
         val panel = banner(project, file)
 
         assertEquals("elixir's Elixir SDK '${elixir.name}': its home doesn't exist.", panel.text)
-        assertEquals(listOf(CHOOSE), panel.links)
+        assertEquals(listOf(CHOOSE, EDIT), panel.links)
+        panel.click(EDIT)
+        assertEquals(listOf(ScriptedSdkDialog.Opened(elixir.name, made = false)), dialog.opened)
     }
 
     fun testAnElixirSdkWithNoErlangSdkSaysSoAndChooseErlangSdkOpensItsPage() {
