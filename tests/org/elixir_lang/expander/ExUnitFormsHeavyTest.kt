@@ -288,10 +288,7 @@ class ExUnitFormsHeavyTest : HeavyTestCase() {
          *   once the module's callbacks have run. The expander raises it too, but its lines don't say the callbacks ran.
          * - A module with a `doctest` is reported at it, whose tests aren't known. From 1.14 the tests after it are still
          *   defined ([AFTER_DOCTEST]), and the raise for a test defined twice, whether that name is defined not being known
-         *   there, is passed over. Before 1.14 a `doctest`'s `for` writes `@tag` where the expander doesn't run it, so the
-         *   first test's `Module.delete_attribute/2` isn't known, and the table ends there. So does it on every leg after a
-         *   `@tag` set before the `doctest`, which the first test after it reads, and after an attribute registered without
-         *   `accumulate`, which the test deletes.
+         *   there, is passed over.
          */
         fun pins(version: String): Map<String, List<String>> {
             val assumed = isBefore(version, "1.14.0") || !isBefore(version, "1.17.0")
@@ -324,7 +321,7 @@ class ExUnitFormsHeavyTest : HeavyTestCase() {
             "test/doc_test.exs" to true,
             "test/doctest_then_tests_test.exs" to true,
             "test/doctest_tagged_test.exs" to false,
-            "test/doctest_registered_test.exs" to false,
+            "test/doctest_registered_test.exs" to true,
         )
 
         /** A line saying how a module ended, or that its tests aren't known. */

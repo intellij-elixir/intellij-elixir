@@ -120,7 +120,8 @@ internal sealed interface EffectOutcome {
 /** One module's attributes as `Module`'s data tables hold them while its body runs (`Mo:426–463`). */
 internal class AttributeTable(private val level: ElixirLanguageLevel) {
     private sealed interface Entry {
-        data class Set(val value: AttributeValue) : Entry
+        /** @property evaluated what the evaluator gave for a write held as [AttributeValue.Unknown]; only `valueOf` reads it */
+        data class Set(val value: AttributeValue, val evaluated: OtpErlangObject? = null) : Entry
 
         /** Registered without `accumulate:` and never written. */
         data object Unset : Entry
@@ -227,18 +228,22 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
         /** Registered without `accumulate:` and never written. */
         data object Unset : Lookup
 
-        /** @property value an accumulating attribute's values, newest first */
-        data class Holds(val value: AttributeValue) : Lookup
+        /**
+         * @property value an accumulating attribute's values, newest first
+         * @property evaluated [Entry.Set.evaluated]
+         */
+        data class Holds(val value: AttributeValue, val evaluated: OtpErlangObject? = null) : Lookup
     }
 
     /** [name]'s row at this point, as `Module.get_attribute/3` and `Module.__get_attribute__` read it. */
     fun lookup(name: String): Lookup {
         if (isUnknown(name)) return Lookup.Holds(AttributeValue.Unknown)
 
-        return when (entries[name]) {
+        return when (val entry = entries[name]) {
             null -> Lookup.Absent
             Entry.Unset -> Lookup.Unset
-            else -> Lookup.Holds(value(name))
+            is Entry.Set -> Lookup.Holds(entry.value, entry.evaluated)
+            is Entry.Accumulate -> Lookup.Holds(value(name))
         }
     }
 
@@ -453,8 +458,8 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
         when (val prepared = prepare(name, term, held, statement = true)) {
             Prepared.Raise -> EffectOutcome.Raises(INVALID_ATTRIBUTE_VALUE)
             is Prepared.Metadata -> if (prepared.checked) EffectOutcome.Stored else EffectOutcome.Unchecked
-            is Prepared.Store.Checked -> EffectOutcome.Stored.also { store(name, prepared.value) }
-            is Prepared.Store.Unchecked -> EffectOutcome.Unchecked.also { store(name, prepared.value) }
+            is Prepared.Store ->
+                (if (prepared.checked) EffectOutcome.Stored else EffectOutcome.Unchecked).also { store(name, prepared.value, held) }
         }
 
     private sealed interface Prepared {
@@ -612,12 +617,12 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
             else -> false
         }
 
-    private fun store(name: String, value: AttributeValue) {
+    private fun store(name: String, value: AttributeValue, held: OtpErlangObject? = null) {
         val entry = entries[name]
 
         entries[name] =
             if (entry is Entry.Accumulate && name !in SET_DIRECTLY) Entry.Accumulate(entry.values + value)
-            else Entry.Set(value)
+            else Entry.Set(value, held.takeIf { value == AttributeValue.Unknown })
     }
 
     /** `Mod:1782–1799`: accumulating keeps no earlier value, and registering an attribute already there changes nothing else. */

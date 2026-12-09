@@ -736,9 +736,17 @@ internal class Natives(private val evaluation: Evaluation) {
     fun onlyReads(module: String, function: String, arity: Int): Boolean =
         module == "Elixir.Module" && Triple(module, function, arity) in RETURNABLE && ModuleEffects.target(module, function, arity, level) == null
 
-    /** The value of [module]'s attribute [name] here, `null` where it isn't known. */
+    /**
+     * The value of [module]'s attribute [name] here, `null` where it isn't known, a row held as unknown included,
+     * which `Module.get_attribute` reads as a value not known.
+     */
     fun attributeAt(module: String, name: String): OtpErlangObject? =
-        orOnDecline(null) { getAttribute(listOf(atom(module), atom(name)), NIL) }
+        orOnDecline(null) {
+            val args = listOf(atom(module), atom(name))
+            val row = lookup("get_attribute", args, guardsModule = true)
+
+            if (row is AttributeTable.Lookup.Holds && row.value == AttributeValue.Unknown) null else rowValue(row, args, NIL)
+        }
 
     /** Whether a delete of [module]'s attribute [name] is known to change nothing here. */
     fun deleteChangesNothing(module: String, name: String): Boolean =
@@ -2510,7 +2518,7 @@ internal class Natives(private val evaluation: Evaluation) {
                 if ((args.size == 4) == ATTRIBUTES_EXPANDED_LAZILY.isSufficient(level)) {
                     when (val row = lookup("__get_attribute__", args, guardsModule = false)) {
                         AttributeTable.Lookup.Absent, AttributeTable.Lookup.Unset -> NIL
-                        is AttributeTable.Lookup.Holds -> valueOf(row, args)
+                        is AttributeTable.Lookup.Holds -> valueOf(row)
                     }
                 } else {
                     return RunsClauses
@@ -2613,7 +2621,7 @@ internal class Natives(private val evaluation: Evaluation) {
     private fun deleted(args: List<OtpErlangObject>): OtpErlangObject =
         when (val row = lookup("delete_attribute", args, guardsModule = true)) {
             AttributeTable.Lookup.Absent, AttributeTable.Lookup.Unset -> NIL
-            is AttributeTable.Lookup.Holds -> valueOf(row, args)
+            is AttributeTable.Lookup.Holds -> valueOf(row)
         }
 
     /**
@@ -2622,15 +2630,19 @@ internal class Natives(private val evaluation: Evaluation) {
      * [last] value of an accumulating attribute, or [default] where it has none (`Mod:1545` and `:1953–1962` at v1.15.8,
      * `:1672` and `:2076–2085` at v1.20.4).
      */
-    private fun getAttribute(args: List<OtpErlangObject>, default: OtpErlangObject, last: Boolean = false): OtpErlangObject {
+    private fun getAttribute(args: List<OtpErlangObject>, default: OtpErlangObject, last: Boolean = false): OtpErlangObject =
+        rowValue(lookup(if (last) "get_last_attribute" else "get_attribute", args, guardsModule = true), args, default, last)
+
+    /** What `get_attribute` answers for [row], the one place that decides how a row reads. */
+    private fun rowValue(row: AttributeTable.Lookup, args: List<OtpErlangObject>, default: OtpErlangObject, last: Boolean = false): OtpErlangObject {
         val onlyUnset = GET_ATTRIBUTE_DEFAULT_ONLY_UNSET.isSufficient(level)
 
-        return when (val row = lookup(if (last) "get_last_attribute" else "get_attribute", args, guardsModule = true)) {
+        return when (row) {
             AttributeTable.Lookup.Absent -> default
             AttributeTable.Lookup.Unset ->
                 if (!onlyUnset || GET_ATTRIBUTE_DEFAULT_FOR_REGISTERED.isSufficient(level)) default else NIL
             is AttributeTable.Lookup.Holds -> {
-                val value = valueOf(row, args)
+                val value = valueOf(row)
 
                 when {
                     last && accumulates(args) -> cells(value)!!.first.firstOrNull() ?: default
@@ -2946,11 +2958,11 @@ internal class Natives(private val evaluation: Evaluation) {
     /** Whether [term] is an atom, declining where that isn't known. */
     private fun isAtom(term: OtpErlangObject): Boolean = typed(term) is OtpErlangAtom
 
-    private fun valueOf(row: AttributeTable.Lookup.Holds, args: List<OtpErlangObject>): OtpErlangObject =
+    private fun valueOf(row: AttributeTable.Lookup.Holds): OtpErlangObject =
         when (val value = row.value) {
             is AttributeValue.Known -> evaluation.otpOf(value.term)
             is AttributeValue.Held -> evaluation.held(value.value)
-            AttributeValue.Unknown -> decline("the value of %s's %s isn't known", args[0], args[1])
+            AttributeValue.Unknown -> row.evaluated?.let(evaluation::held) ?: ModuleUnknown
         }
 
     /**
