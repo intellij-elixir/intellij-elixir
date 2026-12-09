@@ -34,7 +34,7 @@ mockito-core = "5.25.0"
 kodein = "7.33.0"
 kotlinx-coroutines = "1.11.0"
 # buildSrc only: available memory for sizing the test forks. Never on the plugin or test runtime classpath.
-oshi = "7.8.1"
+oshi = "7.8.2"
 # Build only: the platform's threading-model instrumenter, which turns the threading annotations into checks, and the
 # ASM it is built against. Loaded only in an isolated worker class loader, never on the plugin or test classpath.
 threading-instrumenter = "261.27258.169"
