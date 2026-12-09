@@ -3313,6 +3313,34 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         assertEquals("Foo.f/1 INDEXED VALID via [] line 2 INDEX", candidates(file, "Foo.f(1)", "Foo.f(1)"))
     }
 
+    /**
+     * No `alias` rewrites a qualifier headed by `__MODULE__`, so past a stop it names only the module under the module
+     * itself, not one whose name ends in it, though no module of that name is compiled before the stop.
+     */
+    fun testPastAStopAModuleQualifiedQualifierGetsTheIndexsDefinitionsOnlyUnderTheModule() {
+        val file = file(
+            """
+            defmodule User do
+              1.f()
+              def go, do: __MODULE__.Child.f(1)
+            end
+
+            defmodule User.Child do
+              def f(a), do: a
+            end
+
+            defmodule A.User.Child do
+              def f(a), do: a
+            end
+            """
+        )
+
+        assertEquals(
+            "User.Child.f/1 INDEXED VALID via [] line 7 INDEX",
+            candidates(file, "__MODULE__.Child.f(1)", "__MODULE__.Child.f(1)")
+        )
+    }
+
     /** A `defdelegate` defines the function each of its heads names, so past a stop the index gives the head. */
     fun testPastAStopTheIndexGivesADelegationsHead() {
         val file = file(

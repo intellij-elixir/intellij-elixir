@@ -102,6 +102,7 @@ import org.jetbrains.annotations.TestOnly
 import java.util.EnumMap
 import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
 /**
  * Candidates from the expansion: the env each use was expanded in, the definition table of the module it is in, and
@@ -643,14 +644,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * Whether a module may be the one the alias [qualifier] names, as an `alias` may name it: the alias itself, or
-     * one whose name ends in `.` and the alias; only the module it spells after `Elixir.`, which no `alias` expands;
-     * `null` where [qualifier] isn't an alias.
+     * one whose name ends in `.` and the alias; only the module it names where no `alias` applies to it
+     * ([ModuleResolver.writtenName]); `null` where [qualifier] isn't an alias.
      */
     private fun aliasNames(qualifier: PsiElement): ((String) -> Boolean)? =
-        (qualifier.stripAccessExpressionAndParentheses() as? QualifiableAlias)?.fullyQualifiedName()?.let { alias ->
-            val rooted = Module.inspectedAlias(alias)
-            val suffix = ".$alias"
-            if (rooted != null) { module -> module == rooted } else { module -> module == alias || module.endsWith(suffix) }
+        (qualifier.stripAccessExpressionAndParentheses() as? QualifiableAlias)?.let { alias ->
+            val (name, absolute) = ModuleResolver.writtenName(alias)
+            val suffix = ".$name"
+            if (absolute) { module -> module == name } else { module -> module == name || module.endsWith(suffix) }
         }
 
     /** Whether a module is the one [at] is in, by its index name. */
