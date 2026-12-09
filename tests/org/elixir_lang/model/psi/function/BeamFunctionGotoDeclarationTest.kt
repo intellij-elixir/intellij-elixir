@@ -134,15 +134,30 @@ class BeamFunctionGotoDeclarationTest : ExpanderSettingBeamLibraryTestCase() {
         assertGoToDeclarationThroughALibrarysSourceDelegationLandsOnEveryTargetClause()
     }
 
-    private fun assertGoToDeclarationThroughALibrarysSourceDelegationLandsOnEveryTargetClause() {
+    /** kaffy 0.9.1 `layout_view.ex:8`: an `only:` key lands where a call of what it names lands. */
+    fun testGoToDeclarationFromAnOnlyKeyThroughALibrarysSourceDelegationLandsOnEveryTargetClause() {
+        assertGoToDeclarationThroughALibrarysSourceDelegationLandsOnEveryTargetClause(ONLY_KEY)
+    }
+
+    fun testGoToDeclarationFromAnOnlyKeyThroughALibrarysSourceDelegationLandsOnEveryTargetClauseWithTheExpanderOn() = withTheExpanderOn {
+        assertGoToDeclarationThroughALibrarysSourceDelegationLandsOnEveryTargetClause(ONLY_KEY)
+    }
+
+    private fun assertGoToDeclarationThroughALibrarysSourceDelegationLandsOnEveryTargetClause(
+        caller: String = "defmodule Caller do\n  def run, do: Delegating.<caret>f(1)\nend\n",
+    ) {
         val library = File(testDataPath, "library_delegation").absoluteFile
         val root = { name: String -> LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(library, name))!! }
         BeamLibraryFixture.addLibrary(project, module, "library-delegation", listOf(root("ebin")), listOf(root("lib")))
-        myFixture.configureByText("caller.ex", "defmodule Caller do\n  def run, do: Delegating.<caret>f(1)\nend\n")
+        myFixture.configureByText("caller.ex", caller)
 
         assertEquals(
             listOf("delegating.ex: def f(0), do: 0", "delegating.ex: def f(x), do: x"),
             myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().let { (file, _, text) -> "$file: $text" } },
         )
+    }
+
+    private companion object {
+        const val ONLY_KEY = "defmodule Caller do\n  import Delegating, only: [<caret>f: 1]\n  def run, do: f(1)\nend\n"
     }
 }

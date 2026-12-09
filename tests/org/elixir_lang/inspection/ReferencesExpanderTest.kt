@@ -73,6 +73,21 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         )
     }
 
+    /** req 0.5.17 `lib/req/finch.ex:228`, a call of a function defined in each branch of an `if` at `:283-287`. */
+    fun testACallOfAFunctionDefinedInBranchesTheExpanderCannotChooseIsNotReported() {
+        myFixture.addFileToProject("mix.exs", REQ_MIX_PROJECT)
+
+        assertEquals(
+            emptyList<String>(),
+            reports(
+                "defmodule Req.Finch do\n  defp finch_stream_into_self(headers) do\n    headers = handle_finch_headers(headers)\n    headers\n  end\n\n" +
+                    "  if Req.MixProject.legacy_headers_as_lists?() do\n    defp handle_finch_headers(headers), do: headers\n  else\n" +
+                    "    defp handle_finch_headers(headers), do: finch_fields_to_map(headers)\n  end\n\n" +
+                    "  defp finch_fields_to_map(fields), do: Map.new(fields)\nend"
+            ),
+        )
+    }
+
     fun testAFunctionAnUnquotedNameDefinesIsNotReported() =
         assertEquals(
             emptyList<String>(),
@@ -932,6 +947,10 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
         const val OPAQUE = "defmodule Opaque do\n  defmacro m, do: Code.string_to_quoted!(System.get_env(\"OPAQUE\") || \"nil\")\nend\n"
         const val MOD = "defmodule Mod do\n  defmacro mac(x), do: x\nend\n"
         const val TEST_ONLY = "if Mix.env() == :test do\n  defmodule TestOnly do\n    def f, do: 1\n  end\nend\n"
+        /** req 0.5.17 `mix.exs`, as far as `lib/req/finch.ex` reads it. */
+        const val REQ_MIX_PROJECT =
+            "defmodule Req.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :req]\n\n" +
+                "  def legacy_headers_as_lists? do\n    Application.get_env(:req, :legacy_headers_as_lists, false)\n  end\nend\n"
         const val UNRESOLVED = "Does not resolve to anything"
         const val INVALID = "Only resolves to invalid results"
     }
