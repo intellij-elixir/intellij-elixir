@@ -2516,10 +2516,7 @@ internal class Natives(private val evaluation: Evaluation) {
             "has_attribute?/2" -> hasAttribute(args)
             "__get_attribute__/3", "__get_attribute__/4" ->
                 if ((args.size == 4) == ATTRIBUTES_EXPANDED_LAZILY.isSufficient(level)) {
-                    when (val row = lookup("__get_attribute__", args, guardsModule = false)) {
-                        AttributeTable.Lookup.Absent, AttributeTable.Lookup.Unset -> NIL
-                        is AttributeTable.Lookup.Holds -> valueOf(row)
-                    }
+                    rowValue(lookup("__get_attribute__", args, guardsModule = false), args, NIL)
                 } else {
                     return RunsClauses
                 }
@@ -2619,10 +2616,7 @@ internal class Natives(private val evaluation: Evaluation) {
 
     /** `delete_attribute/2`'s value: the row [args] name, as `get_attribute/2` finds it, `nil` where there is none. */
     private fun deleted(args: List<OtpErlangObject>): OtpErlangObject =
-        when (val row = lookup("delete_attribute", args, guardsModule = true)) {
-            AttributeTable.Lookup.Absent, AttributeTable.Lookup.Unset -> NIL
-            is AttributeTable.Lookup.Holds -> valueOf(row)
-        }
+        rowValue(lookup("delete_attribute", args, guardsModule = true), args, NIL)
 
     /**
      * `Module.get_attribute/2,3` (`Mod:1637–1639` at v1.20.4, `Mod:1232–1237` at v1.11.4): [default] for an attribute
