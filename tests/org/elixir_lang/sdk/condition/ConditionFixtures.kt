@@ -128,10 +128,15 @@ internal fun UsefulTestCase.otpMismatched(
     val pair = SdkFixtures.registerPaired(name, erlangHome, elixirHome, testRootDisposable)
     // The registration's own read of the homes would overwrite the versions set below.
     SdkFixtures.waitForRegistrationFills()
-    SdkVersionsStore.getInstance().setElixirVersions(elixirHome, ElixirVersions("1.20.4", OtpMajor.Known("29")))
-    SdkVersionsStore.getInstance().setOtpVersion(erlangHome, "28.3")
+    readOtpMismatch(erlangHome, elixirHome)
     return pair
 }
 
 /** What an Elixir SDK's condition warns of with [otpMismatched]'s versions. */
 internal const val OTP_MISMATCH = "Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3."
+
+/** [otpMismatched]'s versions, as read from [erlangHome] and [elixirHome]: Erlang 28.3, and Elixir 1.20.4 built for OTP 29. */
+internal fun readOtpMismatch(erlangHome: String, elixirHome: String) {
+    SdkVersionsStore.getInstance().setElixirVersions(elixirHome, ElixirVersions("1.20.4", OtpMajor.Known("29")))
+    SdkVersionsStore.getInstance().setOtpVersion(erlangHome, "28.3")
+}

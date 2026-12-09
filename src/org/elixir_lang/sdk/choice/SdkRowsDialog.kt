@@ -43,6 +43,10 @@ import org.elixir_lang.facet.SdksService
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
+import org.elixir_lang.sdk.SdkVersionsListener
+import org.elixir_lang.sdk.condition.SdkCondition
+import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.otpMismatch
 import org.elixir_lang.sdk.elixir.AddsPairedOnTheirPage
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Target
@@ -99,10 +103,25 @@ class SdkRowsDialog(
     /** Why a pick of each table SDK is refused, or null when it isn't, worked out once per SDK as the table holds it. */
     private val refusals: MutableMap<Sdk, String?> = FactoryMap.create { sdk -> pairingRefusal(sdk)?.message }
 
+    /**
+     * What a pick of each table SDK no refusal stops may fail on, or null with nothing, worked out as [refusals] is, and
+     * again once an SDK's versions are read.
+     */
+    private val warnings: MutableMap<Sdk, String?> = FactoryMap.create { sdk ->
+        ReadAction.computeBlocking<SdkCondition, Throwable> { SdkConditions.of(sdk) }.otpMismatch?.sentence
+    }
+
     init {
         model.addListener(object : SdkModel.Listener {
             override fun sdkAdded(sdk: Sdk) = added(sdk)
         })
+        // An SDK's versions are read off the thread that registers it, so a warning worked out before then is read again.
+        ApplicationManager.getApplication().messageBus.connect(disposable).subscribe(
+            SdkVersionsListener.TOPIC,
+            SdkVersionsListener { _, _ ->
+                ApplicationManager.getApplication().invokeLater({ warnings.clear() }, ModalityState.any())
+            },
+        )
     }
 
     /**
@@ -626,6 +645,7 @@ class SdkRowsDialog(
      */
     private fun followTable(touched: Collection<Sdk>) {
         refusals.clear()
+        warnings.clear()
         val picked = rows.associateWith { tableSdkOf(it.combo.selectedItem) }
         val opened = rows.associateWith { tableSdkOf(it.initial) }
         for (sdk in touched) model.projectSdks[sdk]?.let(::dropCopy)
@@ -661,7 +681,7 @@ class SdkRowsDialog(
     /**
      * Each row whose module OK would give an SDK a pick refuses, or set to inherit no Elixir SDK, or whose split apps OK
      * would give no SDK, saying why: refused at OK once the user changed it, outlined but allowed while unchanged. Each
-     * row giving a refused SDK shows its Edit SDK....
+     * row giving a refused SDK shows its Edit SDK.... A row giving an SDK whose OTP doesn't match warns, OK allowed.
      */
     @VisibleForTesting
     public override fun doValidateAll(): List<ValidationInfo> = rows.mapNotNull { row ->
@@ -675,7 +695,7 @@ class SdkRowsDialog(
             // OK makes an entry the row holds before it reads the pick, and says itself when it makes none.
             row.splits.isNotEmpty() && row.pick == null && !row.holdsEntry -> "No Elixir SDK to give ${row.splits.keys.joinToString { it.name }}."
             else -> null
-        } ?: return@mapNotNull null
+        } ?: return@mapNotNull given?.let(warnings::get)?.let { ValidationInfo(it, row.combo).asWarning().withOKEnabled() }
         ValidationInfo(reason, row.combo).let { if (row.changed) it else it.withOKEnabled() }
     }
 
