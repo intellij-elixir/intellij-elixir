@@ -39,15 +39,15 @@ class ObservationTest : PlatformTestCase() {
         val inner = calls.single { Stub.isModular(it) && it.text.startsWith("defmodule Inner") }
         val f = calls.single { DefinitionDeclaration.`is`(it) }
 
-        assertEquals(Kind.MODULE to "Outer.Inner", kind(inner, Expr))
-        assertEquals(Kind.CALL to "Outer.Inner", kind(f, Expr))
+        assertEquals(Kind.MODULE to "Outer.Inner", kind(inner))
+        assertEquals(Kind.CALL to "Outer.Inner", kind(f))
     }
 
     fun testKindNamesAnErlangModule() {
         myFixture.configureByText("erlang.ex", ":lis<caret>")
         myFixture.complete(CompletionType.BASIC)
         val kinds = ReadAction.computeBlocking<List<Pair<Kind, String?>>, Throwable> {
-            myFixture.lookupElements.orEmpty().map { kind(it.psiElement, UnquotedAtom("lis")) }
+            myFixture.lookupElements.orEmpty().map { kind(it.psiElement) }
         }
 
         assertTrue("$kinds", Kind.MODULE to ":lists" in kinds)
@@ -59,7 +59,7 @@ class ObservationTest : PlatformTestCase() {
 
         val answer = ask("defmodule Outer do\nend\n").points.map { it.decode() }.single { it.offset == 16 }
         val kinds = listOf("do", "when", "not in", "\\\\", "/", "intellij").associateWith {
-            kind(null, answer.cursor, answer.expanded[it]).first
+            kind(null, answer.expanded[it]).first
         }
 
         assertEquals(
@@ -74,6 +74,58 @@ class ObservationTest : PlatformTestCase() {
             kinds,
         )
     }
+
+    /**
+     * Where IEx offers a loaded struct's fields, as the next key, a typed one or the first after an update's `|`, an
+     * item without an element reads as a field where IEx gives its name as one, and as other where it doesn't.
+     */
+    fun testKindReadsAnElementlessItemAsAFieldWhereIExGivesItAsOne() {
+        if (!CodeFragmentOracleTestCase.baseline) return
+
+        val kinds = kindsAt(
+            listOf("%URI{" to "%URI{}", "%URI{ho" to "%URI{ho}", "%URI{x | " to "%URI{x | }"),
+            listOf("host", "intellij"),
+        )
+
+        assertEquals(
+            mapOf(
+                "%URI{" to listOf(Kind.FIELD, Kind.OTHER),
+                "%URI{ho" to listOf(Kind.FIELD, Kind.OTHER),
+                "%URI{x | " to listOf(Kind.FIELD, Kind.OTHER),
+            ),
+            kinds,
+        )
+    }
+
+    /**
+     * At a module attribute, bare or a struct's name, an item without an element reads as an attribute where
+     * `Module.reserved_attributes/0` on the oracle's Elixir names it, and as other where it doesn't.
+     */
+    fun testKindReadsAnElementlessItemAsAnAttributeWhereElixirReservesIt() {
+        if (!CodeFragmentOracleTestCase.baseline) return
+
+        val kinds = kindsAt(listOf("@" to "@", "@mo" to "@mo", "%@mo" to "%@mo{}"), listOf("moduledoc", "protocol", "intellij"))
+
+        assertEquals(
+            mapOf(
+                "@" to listOf(Kind.ATTRIBUTE, Kind.ATTRIBUTE, Kind.OTHER),
+                "@mo" to listOf(Kind.ATTRIBUTE, Kind.ATTRIBUTE, Kind.OTHER),
+                "%@mo" to listOf(Kind.ATTRIBUTE, Kind.ATTRIBUTE, Kind.OTHER),
+            ),
+            kinds,
+        )
+    }
+
+    /**
+     * For each prefix and the text asked with it, the kind of each of [names] as an item without an element, at the
+     * point the oracle reads where the prefix ends.
+     */
+    private fun kindsAt(cases: List<Pair<String, String>>, names: List<String>): Map<String, List<Kind>> =
+        cases.associate { (prefix, text) ->
+            val answer = ask(text).points.map { it.decode() }.single { it.offset == prefix.length }
+
+            prefix to names.map { kind(null, answer.expanded[it]).first }
+        }
 
     /** One completion copy per form the dummy lands in, each in a function body. */
     fun testHeadsAtTheDummy() {

@@ -14,18 +14,17 @@ import java.io.File
  * Completion for function-capture names: `&<prefix>/arity` should offer the callables that could
  * complete a capture at the caret.
  *
- * A capture references a *function* of a specific arity - `&foo/2` is only valid when `foo/2` exists.
- * [org.elixir_lang.reference.CaptureNameArity.getVariants] offers the in-scope callables of the
- * requested arity: for an unqualified capture, the enclosing module's public and private functions
- * (including ones defined later); for a qualified capture (`&Mod.fun/arity`), the target module's
- * public functions. Each name is inserted bare (no parentheses), and the requested `/arity` filters
- * the offered names.
+ * [org.elixir_lang.reference.CaptureNameArity.getVariants] offers the in-scope callables of every
+ * arity, as Elixir's completion does, which reads nothing after the caret: for an unqualified
+ * capture, the enclosing module's public and private functions (including ones defined later); for
+ * a qualified capture (`&Mod.fun/arity`), the target module's public functions. Each name is
+ * inserted bare (no parentheses).
  *
  * These tests drive the real completion popup / auto-insert and assert that user-visible behaviour:
  *   - local public and private functions are offered,
  *   - forward-referenced (defined-later) functions are offered,
  *   - a sole candidate auto-inserts,
- *   - the requested `/arity` filters the offered names,
+ *   - a name is offered whatever `/arity` is written after it,
  *   - qualified captures (`&Mod.fun/arity`) offer the remote module's functions, each inserted as Elixir writes
  *     a name after `Mod.`,
  * and the negatives guard that a capture never offers local variables or leaks an unrelated module's
@@ -75,10 +74,9 @@ class CaptureNameArityCompletionTest : PlatformTestCase() {
         myFixture.checkResult(inRun("&unique_name/0"))
     }
 
-    /* Arity awareness: `/arity` is part of the capture syntax, so only names with a clause of that
-     * arity should be offered - offering an arity-mismatched name suggests an invalid capture. */
+    /* The `/arity` after the caret narrows nothing: Elixir's completion reads nothing after the caret. */
 
-    fun testFiltersByRequestedArity() {
+    fun testOffersANameOfAnotherArity() {
         myFixture.configureByText(
             "test.ex",
             """
@@ -96,10 +94,7 @@ class CaptureNameArityCompletionTest : PlatformTestCase() {
 
         val strings = myFixture.completionStringsAtCaret().orEmpty()
 
-        assertTrue("gather_first has a /0 clause and must be offered for &gather/0; got: $strings",
-            strings.containsAll(listOf("gather_first", "gather_second")))
-        assertFalse("gather_single has no /0 clause and must not be offered for &gather/0; got: $strings",
-            strings.contains("gather_single"))
+        assertSameElements(strings, "gather_first", "gather_second", "gather_single")
     }
 
     /* Qualified capture: `&Mod.fun/arity` should offer the remote module's functions. */
@@ -164,72 +159,76 @@ class CaptureNameArityCompletionTest : PlatformTestCase() {
         val definitions = "def snoc, do: :ok\n  def snoc(q, x), do: {q, x}"
         myFixture.configureByText("test.ex", remoteCapture(definitions, "sno<caret>", 2))
 
-        assertEquals(CompletionAttempt(null, remoteCapture(definitions, "snoc", 2)), myFixture.completionAttemptAtCaret())
+        assertEquals(
+            CompletionAttempt(listOf("snoc", "snoc"), remoteCapture(definitions, "sno", 2)),
+            myFixture.completionAttemptAtCaret()
+        )
     }
 
     fun testQualifiedCaptureOffersADelegateWhoseFirstDelegationHasAnotherArity() {
         val definitions = "defdelegate snoc, to: Other\n  defdelegate snoc(q, x), to: Other"
         myFixture.configureByText("test.ex", remoteCapture(definitions, "sno<caret>", 2))
 
-        assertEquals(CompletionAttempt(null, remoteCapture(definitions, "snoc", 2)), myFixture.completionAttemptAtCaret())
+        assertEquals(
+            CompletionAttempt(listOf("snoc", "snoc"), remoteCapture(definitions, "sno", 2)),
+            myFixture.completionAttemptAtCaret()
+        )
     }
 
-    /* Arity of every declaring form: a capture is offered a name only at an arity Elixir defines it with. */
+    /* Every declaring form: a capture is offered its name whatever arity is written after it. */
 
-    fun testAnOnlyImportOffersOnlyTheArityItBringsIn() {
+    fun testAnOnlyImportsNameIsOfferedAtAnyArity() {
         val pad = { arity: Int ->
             "defmodule Pad do\n  def pad(a, b \\\\ 1), do: {a, b}\nend\n\n" +
                 "defmodule Test do\n  import Pad, only: [pad: 1]\n\n  def run do\n    &pa<caret>/$arity\n  end\nend"
         }
 
         assertEquals(listOf("pad"), capturesOffered(pad(1)))
-        assertEquals(emptyList<String>(), capturesOffered(pad(2)))
+        assertEquals(listOf("pad"), capturesOffered(pad(2)))
     }
 
-    fun testAnExceptionsFunctionsAreOfferedAtTheirArity() {
+    fun testAnExceptionsFunctionsAreOfferedAtAnyArity() {
         assertEquals(listOf("exception"), capturesOffered(capture("defexception [:message]", "excep", 1)))
-        assertEquals(emptyList<String>(), capturesOffered(capture("defexception [:message]", "excep", 2)))
+        assertEquals(listOf("exception"), capturesOffered(capture("defexception [:message]", "excep", 2)))
     }
 
-    fun testAnEmbeddedTemplateIsOfferedAtItsArity() {
+    fun testAnEmbeddedTemplateIsOfferedAtAnyArity() {
         val definitions = "Mix.Generator.embed_template(:greet, \"Hello\")"
 
         assertEquals(listOf("greet_template"), capturesOffered(capture(definitions, "greet", 1), MIX_GENERATOR))
-        assertEquals(emptyList<String>(), capturesOffered(capture(definitions, "greet", 0), MIX_GENERATOR))
-        assertEquals(emptyList<String>(), capturesOffered(capture(definitions, "greet", 2), MIX_GENERATOR))
+        assertEquals(listOf("greet_template"), capturesOffered(capture(definitions, "greet", 0), MIX_GENERATOR))
+        assertEquals(listOf("greet_template"), capturesOffered(capture(definitions, "greet", 2), MIX_GENERATOR))
     }
 
-    fun testAnEmbeddedTextIsOfferedAtItsArity() {
+    fun testAnEmbeddedTextIsOfferedAtAnyArity() {
         val definitions = "Mix.Generator.embed_text(:notice, \"Hi\")"
 
         assertEquals(listOf("notice_text"), capturesOffered(capture(definitions, "notice", 0), MIX_GENERATOR))
-        assertEquals(emptyList<String>(), capturesOffered(capture(definitions, "notice", 1), MIX_GENERATOR))
+        assertEquals(listOf("notice_text"), capturesOffered(capture(definitions, "notice", 1), MIX_GENERATOR))
     }
 
-    fun testAnEExFunctionIsOfferedAtItsArity() {
+    fun testAnEExFunctionIsOfferedAtAnyArity() {
         val definitions = "require EEx\n  EEx.function_from_string(:def, :sample, \"<%= a %>\", [:a])"
 
         assertEquals(listOf("sample"), capturesOffered(capture(definitions, "samp", 1), EEX))
-        assertEquals(emptyList<String>(), capturesOffered(capture(definitions, "samp", 0), EEX))
+        assertEquals(listOf("sample"), capturesOffered(capture(definitions, "samp", 0), EEX))
     }
 
-    fun testAnEExFunctionWhoseBindingsHaveATailIsOfferedAtItsArity() {
+    fun testAnEExFunctionWhoseBindingsHaveATailIsOfferedAtAnyArity() {
         val definitions = "require EEx\n  EEx.function_from_string(:def, :sample, \"<%= a %>\", [:a | [:b]])"
 
-        assertEquals(emptyList<String>(), capturesOffered(capture(definitions, "samp", 1), EEX))
+        assertEquals(listOf("sample"), capturesOffered(capture(definitions, "samp", 1), EEX))
         assertEquals(listOf("sample"), capturesOffered(capture(definitions, "samp", 2), EEX))
     }
 
-    /** A tail that is not a literal list leaves the arity open from the bindings before it. */
-    fun testAnEExFunctionWhoseBindingsHaveAnUnknownTailIsOfferedFromItsBindings() {
+    fun testAnEExFunctionWhoseBindingsHaveAnUnknownTailIsOfferedAtAnyArity() {
         val definitions = "require EEx\n  EEx.function_from_string(:def, :sample, \"<%= a %>\", [:a | rest()])"
 
-        assertEquals(emptyList<String>(), capturesOffered(capture(definitions, "samp", 0), EEX))
+        assertEquals(listOf("sample"), capturesOffered(capture(definitions, "samp", 0), EEX))
         assertEquals(listOf("sample"), capturesOffered(capture(definitions, "samp", 1), EEX))
         assertEquals(listOf("sample"), capturesOffered(capture(definitions, "samp", 3), EEX))
     }
 
-    /** Bindings that are not a literal list leave the arity unknown, so any arity is kept. */
     fun testAnEExFunctionOfUnknownArityIsOfferedAtAnyArity() {
         val definitions = "require EEx\n  EEx.function_from_string(:def, :sample, \"<%= a %>\", bindings())"
 
@@ -237,14 +236,13 @@ class CaptureNameArityCompletionTest : PlatformTestCase() {
         assertEquals(listOf("sample"), capturesOffered(capture(definitions, "samp", 3), EEX))
     }
 
-    fun testAnOpenHeadIsOfferedFromItsMinimumArity() {
+    fun testAnOpenHeadIsOfferedAtAnyArity() {
         val definitions = "def splat(a, b, unquote_splicing(rest)), do: {a, b}"
 
-        assertEquals(emptyList<String>(), capturesOffered(capture(definitions, "spla", 1)))
+        assertEquals(listOf("splat"), capturesOffered(capture(definitions, "spla", 1)))
         assertEquals(listOf("splat"), capturesOffered(capture(definitions, "spla", 2)))
     }
 
-    /** A head whose name `unquote` gives has no declaration, so it is kept at any arity. */
     fun testAnUnquotedNameHeadIsOffered() {
         val unquoted =
             "defmodule Test do\n  for name <- [:alpha] do\n    def unquote(name)(a), do: a\n  end\n\n" +
@@ -253,9 +251,9 @@ class CaptureNameArityCompletionTest : PlatformTestCase() {
         assertEquals(listOf("unquote"), capturesOffered(unquoted))
     }
 
-    fun testACallbackIsOfferedAtItsArity() {
+    fun testACallbackIsOfferedAtAnyArity() {
         assertEquals(listOf("handle"), capturesOffered(capture("@callback handle(term) :: term", "hand", 1)))
-        assertEquals(emptyList<String>(), capturesOffered(capture("@callback handle(term) :: term", "hand", 2)))
+        assertEquals(listOf("handle"), capturesOffered(capture("@callback handle(term) :: term", "hand", 2)))
     }
 
     /* Negatives: a fix must not offer things that are not valid capture names. */

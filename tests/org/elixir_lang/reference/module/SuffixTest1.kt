@@ -1,24 +1,16 @@
 package org.elixir_lang.reference.module
 
-import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.psi.PsiPolyVariantReference
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.code_insight.completion.shownLookupStrings
 import org.elixir_lang.psi.ElixirAlias
 
 class SuffixTest : PlatformTestCase() {
+    /** With no qualifier, the alias is offered and not the module it names, as IEx offers the alias alone. */
     fun testCompletion() {
         myFixture.configureByFiles("completion.ex", "suffix.ex")
-        myFixture.complete(CompletionType.BASIC, 1)
-        val strings = myFixture.lookupElementStrings
-        assertTrue(
-                strings!!.containsAll(
-                        listOf( // unaliased name
-                                "Prefix.Suffix",  // aliased name
-                                "Suffix"
-                        )
-                )
-        )
-        assertEquals(2, strings.size)
+
+        assertSameElements(myFixture.shownLookupStrings(), "Suffix")
     }
 
     fun testReference() {

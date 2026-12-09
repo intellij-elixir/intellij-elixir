@@ -60,15 +60,15 @@ class VisibleTest : PlatformTestCase() {
         }
     }
 
-    /** `pick`'s first clause has another arity than the capture's, and `padded` has no clause of its arity. */
+    /** `padded` has no clause of the capture's arity, and is seen all the same. */
     fun testAQualifiedCaptureSeesWhatCaptureCompletionOffers() {
         myFixture.configureByFile("declaration/visible/arities.ex")
         myFixture.configureByFile("declaration/visible/capture.ex")
 
-        assertSeesWhatIsOffered(setOf("pad", "pick")) { leaf ->
+        assertSeesWhatIsOffered(setOf("pad", "padded", "pick")) { leaf ->
             val reference = PsiTreeUtil.getParentOfType(leaf, NonNumeric::class.java)!!.reference as CaptureNameArity
 
-            CompletionPosition.Capture(reference.nameElement, reference.arity)
+            CompletionPosition.Capture(reference.nameElement)
         }
     }
 

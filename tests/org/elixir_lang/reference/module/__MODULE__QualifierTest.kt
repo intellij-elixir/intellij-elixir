@@ -12,6 +12,7 @@ import org.elixir_lang.code_insight.completionStringsAtCaret
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows
 import org.elixir_lang.psi.NamedElement
+import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QualifiedAlias
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.call.Call
@@ -48,6 +49,8 @@ class __MODULE__QualifierTest : BeamLibraryTestCase() {
         (reference as PsiPolyVariantReference).multiResolve(false).mapNotNull { it.element as? Call }
 
     private fun resolvedCallsAtCaret(): List<Call> = resolvedCalls(myFixture.file.findReferenceAt(myFixture.caretOffset))
+
+    private fun resolvedModuleLinesAtCaret(): List<String> = firstLines(resolvedCallsAtCaret().filter { Stub.isModular(it) })
 
     private fun resolvedModularTexts(): List<String> = firstLines(resolvedModulars())
 
@@ -361,14 +364,126 @@ class __MODULE__QualifierTest : BeamLibraryTestCase() {
             resolvedAfterAliasIn("alias __MODULE__.Socket\n\n  def new, do: %<caret>Socket{}")
         )
 
+    fun testAnAliasOfAModuleQualifiedNameIsUnderTheModuleNotAnAliasOfItsName() =
+        assertEquals(
+            listOf("defmodule Repro.Missing.Leaf do"),
+            resolvedAfterAliasingTheModulesNameIn("alias __MODULE__.Missing, as: M\n\n  def f, do: M.<caret>Leaf")
+        )
+
+    fun testAModuleQualifiedNameIsUnderTheModuleNotAnAliasOfItsName() =
+        assertEquals(
+            listOf("defmodule Repro.Missing.Leaf do"),
+            resolvedAfterAliasingTheModulesNameIn("def f, do: __MODULE__.Missing.<caret>Leaf")
+        )
+
+    /** In `defmodule Inner` nested in `Outer`, `__MODULE__` is `Outer.Inner`, so `__MODULE__.Child` is `Outer.Inner.Child`. */
+    fun testAModuleQualifiedNameInANestedModuleIsUnderItsFullName() {
+        myFixture.addFileToProject("child.ex", "defmodule Outer.Inner.Child do\nend\n")
+        myFixture.addFileToProject("other.ex", "defmodule Inner.Child do\nend\n")
+        myFixture.configureByText(
+            "outer.ex",
+            "defmodule Outer do\n  defmodule Inner do\n    def f, do: __MODULE__.<caret>Child\n  end\nend\n"
+        )
+
+        assertEquals(listOf("defmodule Outer.Inner.Child do"), resolvedModuleLinesAtCaret())
+    }
+
+    /** At the top level `__MODULE__` is `nil`, which Elixir drops, so `__MODULE__.Child` is `Child`. */
+    fun testAModuleQualifiedNameAtTheTopLevelIsTheNameAlone() {
+        myFixture.addFileToProject("child.ex", "defmodule Child do\nend\n")
+        myFixture.configureByText("top.ex", "__MODULE__.<caret>Child\n")
+
+        assertEquals(listOf("defmodule Child do"), resolvedModuleLinesAtCaret())
+    }
+
+    /** A `defimpl` for a list defines a module for each type, so its `__MODULE__` names no one module. */
+    fun testAModuleQualifiedNameInADefimplForAListNamesNoOneModule() {
+        myFixture.addFileToProject("a_child.ex", "defmodule P.A.Child do\nend\n")
+        myFixture.addFileToProject("b_child.ex", "defmodule P.B.Child do\nend\n")
+        myFixture.configureByText("impl.ex", "defimpl P, for: [A, B] do\n  def f(_), do: __MODULE__.<caret>Child\nend\n")
+
+        assertEquals(emptyList<String>(), resolvedModuleLinesAtCaret())
+    }
+
+    /** In a `quote`, `__MODULE__` is the module the code is injected into, not the module that quotes it. */
+    fun testAModuleQualifiedNameInAUsingQuoteIsNotUnderTheQuotingModule() {
+        myFixture.addFileToProject("child.ex", "defmodule Lib.Child do\nend\n")
+        myFixture.configureByText(
+            "lib.ex",
+            "defmodule Lib do\n  defmacro __using__(_) do\n    quote do\n      def f, do: __MODULE__.<caret>Child\n    end\n  end\nend\n"
+        )
+
+        assertEquals(emptyList<String>(), resolvedModuleLinesAtCaret())
+    }
+
+    /**
+     * `unquote(__MODULE__)` in a `quote` in `defmodule Inner` nested in `Outer` is `Outer.Inner`, so an `alias` of it
+     * `as: Self` makes `Self.Child` `Outer.Inner.Child`.
+     */
+    fun testAnAliasOfAnUnquotedModuleInANestedModuleIsUnderItsFullName() {
+        myFixture.addFileToProject("child.ex", "defmodule Outer.Inner.Child do\nend\n")
+        myFixture.addFileToProject("other.ex", "defmodule Inner.Child do\nend\n")
+        myFixture.configureByText("outer.ex", nestedUsing("alias unquote(__MODULE__), as: Self\n        def f, do: Self.<caret>Child"))
+
+        assertEquals(listOf("defmodule Outer.Inner.Child do"), resolvedModuleLinesAtCaret())
+    }
+
+    /** The `as:` value of an `alias` of `unquote(__MODULE__)` in `defmodule Inner` nested in `Outer` names `Outer.Inner`. */
+    fun testTheAsValueOfAnAliasOfAnUnquotedModuleInANestedModuleNamesItsFullName() {
+        myFixture.configureByText("outer.ex", nestedUsing("alias unquote(__MODULE__), as: Self"))
+        val self = PsiTreeUtil.findChildrenOfType(myFixture.file, QualifiableAlias::class.java).single { it.text == "Self" }
+
+        assertEquals("Outer.Inner", UnaliasedName.unaliasedName(self))
+    }
+
+    /** `unquote(__MODULE__)` in a `quote` is the quoting module, so `unquote(__MODULE__).Child` is the module under it. */
+    fun testAModuleQualifiedNameUnderAnUnquotedModuleInAQuoteIsUnderTheQuotingModule() {
+        myFixture.addFileToProject("child.ex", "defmodule Lib.Child do\nend\n")
+        myFixture.configureByText(
+            "lib.ex",
+            "defmodule Lib do\n  defmacro m do\n    quote do\n      unquote(__MODULE__).<caret>Child\n    end\n  end\nend\n"
+        )
+
+        assertEquals(listOf("defmodule Lib.Child do"), resolvedModuleLinesAtCaret())
+    }
+
+    /**
+     * `unquote(__MODULE__)` in a `quote` in a `defimpl` for a list is the `defimpl`'s `__MODULE__`, which names no one
+     * module, so the `as:` value of an `alias` of it names none.
+     */
+    fun testTheAsValueOfAnAliasOfAnUnquotedModuleInADefimplForAListNamesNoModule() {
+        myFixture.configureByText(
+            "impl.ex",
+            "defimpl P, for: [A, B] do\n  defmacro m do\n    quote do\n      alias unquote(__MODULE__), as: Self\n    end\n  end\nend\n"
+        )
+        val self = PsiTreeUtil.findChildrenOfType(myFixture.file, QualifiableAlias::class.java).single { it.text == "Self" }
+
+        assertNull(UnaliasedName.unaliasedName(self))
+    }
+
+    /** `defmodule Outer` holding `defmodule Inner`, whose `__using__` quotes [body]. */
+    private fun nestedUsing(body: String): String =
+        "defmodule Outer do\n  defmodule Inner do\n    defmacro __using__(_) do\n      quote do\n        $body\n      end\n    end\n  end\nend\n"
+
+    /**
+     * The modules the caret's reference resolves to in `defmodule Repro`, whose body is `alias Other, as: Repro` and then
+     * [body], with `Repro.Missing.Leaf` and `Other.Missing.Leaf` each in its own file. `__MODULE__` is `Repro` itself,
+     * which no alias rewrites.
+     */
+    private fun resolvedAfterAliasingTheModulesNameIn(body: String): List<String> {
+        myFixture.addFileToProject("leaf.ex", "defmodule Repro.Missing.Leaf do\nend\n")
+        myFixture.addFileToProject("other.ex", "defmodule Other.Missing.Leaf do\nend\n")
+        myFixture.configureByText("repro.ex", "defmodule Repro do\n  alias Other, as: Repro\n  $body\nend\n")
+
+        return resolvedModuleLinesAtCaret()
+    }
+
     /** The modules the caret's reference resolves to in `defmodule Repro`, whose body is [body], with `Repro.Socket` in its own file. */
     private fun resolvedAfterAliasIn(body: String): List<String> {
         myFixture.addFileToProject("socket.ex", "defmodule Repro.Socket do\n  defstruct []\nend\n")
         myFixture.configureByText("repro.ex", "defmodule Repro do\n  $body\nend\n")
 
-        return resolvedCallsAtCaret()
-            .filter { Stub.isModular(it) }
-            .let(::firstLines)
+        return resolvedModuleLinesAtCaret()
     }
 
     fun testQuoteArgumentModuleIsEnclosingModule() {

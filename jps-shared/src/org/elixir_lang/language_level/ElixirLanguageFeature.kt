@@ -581,6 +581,43 @@ enum class ElixirLanguageFeature(
     HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS(sinceElixir = "1.20.0-rc.0"),
 
     /**
+     * `Module.reserved_attributes/0` lists the attributes Elixir reserves.
+     *
+     * `elixir-lang/elixir@c13335ffd` (#10926), first released in v1.12.0-rc.1.
+     */
+    RESERVED_ATTRIBUTES(sinceElixir = "1.12.0-rc.1"),
+
+    /**
+     * `Module.reserved_attributes/0` names `enforce_keys`.
+     *
+     * `elixir-lang/elixir@c13335ffd` (#10926), first released in v1.12.0-rc.1, and no longer from
+     * `elixir-lang/elixir@562113720` ("Lazily expand module attributes to avoid compile-time deps"), first released in
+     * v1.14.0-rc.0, until [PROTOCOL_ATTRIBUTES_RESERVED] names it again.
+     */
+    ENFORCE_KEYS_RESERVED(sinceElixir = "1.12.0-rc.1", removedInElixir = "1.14.0-rc.0"),
+
+    /**
+     * `Module.reserved_attributes/0` names `after_verify`.
+     *
+     * `elixir-lang/elixir@4056be1d4` ("Add @after_verify callback"), first released in v1.14.0-rc.0.
+     */
+    AFTER_VERIFY_RESERVED(sinceElixir = "1.14.0-rc.0"),
+
+    /**
+     * `Module.reserved_attributes/0` names `enforce_keys`, `fallback_to_any`, `for` and `protocol`.
+     *
+     * `elixir-lang/elixir@14c55d15a` ("Add missing reserved attributes", #12546), first released in v1.15.0-rc.0.
+     */
+    PROTOCOL_ATTRIBUTES_RESERVED(sinceElixir = "1.15.0-rc.0"),
+
+    /**
+     * `Module.reserved_attributes/0` names `undefined_impl_description`.
+     *
+     * `elixir-lang/elixir@1f9870864` ("Add @undefined_impl_description"), first released in v1.18.0-rc.0.
+     */
+    UNDEFINED_IMPL_DESCRIPTION_RESERVED(sinceElixir = "1.18.0-rc.0"),
+
+    /**
      * `maybe` and `else` are reserved words, which Erlang prints quoted, once OTP enables the `maybe_expr` feature by
      * default from OTP 27.0-rc1 (`erlang/otp@5d45a0d9c`). The OTP running Elixir decides, not the Elixir release or the
      * OTP its build targeted.

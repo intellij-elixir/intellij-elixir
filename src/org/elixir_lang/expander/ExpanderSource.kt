@@ -25,6 +25,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.system.OS
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.stubs.ModuleStub
+import org.elixir_lang.code_insight.Beside
+import org.elixir_lang.code_insight.completion.captured
 import org.elixir_lang.code_insight.eachNameOnce
 import org.elixir_lang.declaration.Answer
 import org.elixir_lang.declaration.Applicability
@@ -102,6 +104,7 @@ import org.jetbrains.annotations.TestOnly
 import java.util.EnumMap
 import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
 /**
  * Candidates from the expansion: the env each use was expanded in, the definition table of the module it is in, and
@@ -209,21 +212,21 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * The `@callback`s and `@macrocallback`s of [name] in [module], [located], in each copy where it has several
-     * ([eachLocated]).
+     * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, in [module], [located], in
+     * each copy where it has several ([eachLocated]).
      */
-    private fun callbacks(at: At, located: ProjectModules.Located, module: String, name: String): List<Defined> =
+    private fun callbacks(at: At, located: ProjectModules.Located, module: String, name: String?): List<Defined> =
         eachLocated(at, located, module, { source -> callbacks(at, source, name) }) { compiled ->
             callbacks(at, compiled, module, name)
         }
 
     /**
-     * The `@callback`s and `@macrocallback`s of [name] that the source attached to [located] writes for [module], each
-     * declared at its `@callback`, and kept only where the `.beam`'s `behaviour_info(:callbacks)` lists it, so a
-     * module that is no behaviour has none; with no source attached, a [Uncertain.MODULE] gap, as the `.beam`'s aren't
-     * read.
+     * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, that the source attached
+     * to [located] writes for [module], each declared at its `@callback`, and kept only where the `.beam`'s
+     * `behaviour_info(:callbacks)` lists it, so a module that is no behaviour has none; with no source attached, a
+     * [Uncertain.MODULE] gap, as the `.beam`'s aren't read.
      */
-    private fun callbacks(at: At, located: ProjectModules.Located.Compiled, module: String, name: String): List<Defined> {
+    private fun callbacks(at: At, located: ProjectModules.Located.Compiled, module: String, name: String?): List<Defined> {
         val source = located.source ?: return at.gap(Uncertain.MODULE)
         val indexName = Module.indexName(module)
         val compiledWith = when (val behaviour = (located.exports as? ModuleExports.Present)?.behaviour) {
@@ -246,21 +249,21 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * The `@callback`s and `@macrocallback`s of [name] in [located]'s bag when its body ends. Each is declared where its
-     * definition would be ([defined]): at the `@callback` written in the module's own body, or for one a macro's output
-     * injected, where the macro writes it, else at the call of the macro.
+     * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, in [located]'s bag when its
+     * body ends. Each is declared where its definition would be ([defined]): at the `@callback` written in the module's
+     * own body, or for one a macro's output injected, where the macro writes it, else at the call of the macro.
      */
-    private fun callbacks(at: At, located: ProjectModules.Located.Source, name: String): List<Defined> {
+    private fun callbacks(at: At, located: ProjectModules.Located.Source, name: String?): List<Defined> {
         val result = located.result ?: return at.gap(Uncertain.MODULE)
         val attributes = result.attributes
         val heads = (attributes.callbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEF } +
             (attributes.macrocallbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEFMACRO }
 
-        return heads.filter { (head, _) -> head.nameArity.name == name }.mapNotNull { (head, definer) ->
+        return heads.filter { (head, _) -> name == null || head.nameArity.name == name }.mapNotNull { (head, definer) ->
             val placement = placement(at.reads, located.file, head.at, head.injected) ?: return@mapNotNull unplaced(at)
             val call = placement.call
             val declared = Declared.Source(Form.CALLBACK, CallDefinitionClause.sourceOrigin(call))
-            val declaration = Declaration(name, ArityKnowledge.Exact(head.nameArity.arity), definer.capabilities, declared)
+            val declaration = Declaration(head.nameArity.name, ArityKnowledge.Exact(head.nameArity.arity), definer.capabilities, declared)
 
             placement.defined(declaration, call.takeIf { placement.form == Form.CALLBACK }, Module.indexName(result.module))
         }
@@ -643,14 +646,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * Whether a module may be the one the alias [qualifier] names, as an `alias` may name it: the alias itself, or
-     * one whose name ends in `.` and the alias; only the module it spells after `Elixir.`, which no `alias` expands;
-     * `null` where [qualifier] isn't an alias.
+     * one whose name ends in `.` and the alias; only the module it names where no `alias` applies to it
+     * ([ModuleResolver.writtenName]); `null` where [qualifier] isn't an alias.
      */
     private fun aliasNames(qualifier: PsiElement): ((String) -> Boolean)? =
-        (qualifier.stripAccessExpressionAndParentheses() as? QualifiableAlias)?.fullyQualifiedName()?.let { alias ->
-            val rooted = Module.inspectedAlias(alias)
-            val suffix = ".$alias"
-            if (rooted != null) { module -> module == rooted } else { module -> module == alias || module.endsWith(suffix) }
+        (qualifier.stripAccessExpressionAndParentheses() as? QualifiableAlias)?.let { alias ->
+            val (name, absolute) = ModuleResolver.writtenName(alias)
+            val suffix = ".$name"
+            if (absolute) { module -> module == name } else { module -> module == name || module.endsWith(suffix) }
         }
 
     /** Whether a module is the one [at] is in, by its index name. */
@@ -663,7 +666,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * At an unqualified call or an element that is not a call, the definitions of the module it is in, what its env
      * imports and `Kernel.SpecialForms`; after a qualifier, the public definitions of the module it names, as completion
-     * offers them ([eachNameOnce]), with a clause that takes a capture's arity for a capture.
+     * offers them ([eachNameOnce]); at a definition's head, [visibleAtDefinitionHead].
      */
     @RequiresReadLock
     override fun visible(position: CompletionPosition): List<Visible> {
@@ -684,22 +687,58 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun visibleWith(position: CompletionPosition, inputs: ProjectModules.Inputs): List<Visible> =
         when (position) {
             is CompletionPosition.OfCall ->
-                if (position.call is Qualified) visibleAfterQualifier(position, inputs, null) else visibleAt(position.call, inputs)
+                if (position.call is Qualified) visibleAfterQualifier(position, inputs) else visibleAt(position.call, inputs)
             is CompletionPosition.At -> visibleAt(position.element, inputs)
-            is CompletionPosition.AfterDot, is CompletionPosition.Mfa -> visibleAfterQualifier(position, inputs, null)
-            is CompletionPosition.Capture -> visibleAfterQualifier(position, inputs, position.arity)
+            is CompletionPosition.AfterDot, is CompletionPosition.Capture, is CompletionPosition.Mfa ->
+                visibleAfterQualifier(position, inputs)
+            is CompletionPosition.DefinitionHead -> visibleAtDefinitionHead(position.call, inputs)
         }
 
     /**
-     * The public definitions of the [knownModule] [position] names, with a clause that takes [arity] arguments where it
-     * is not `null`, as a capture of that arity needs.
+     * At the name of [call], a `def`-form clause being written: the definitions of its module of the form [call] is
+     * written with, and those of its `@behaviour`s' callbacks, or macro callbacks, that are of that form and that no
+     * clause written in the module defines, an injected default not counting; [call]'s own name left out; each name once
+     * ([eachNameOnce]), as written, else an injected default, else a callback.
      */
-    private fun visibleAfterQualifier(position: CompletionPosition, inputs: ProjectModules.Inputs, arity: Int?): List<Visible> {
+    private fun visibleAtDefinitionHead(call: Call, inputs: ProjectModules.Inputs): List<Visible> {
+        val capabilities = CallDefinitionClause.capabilities(call) ?: return emptyList()
+        val at = at(call, inputs, readsEnv = true) ?: return emptyList()
+        val ofForm = { defined: Defined -> defined.declaration.capabilities == capabilities }
+        val (injected, written) = ownDefined(at, null).filter { it.element != call }.partition(Defined::injected)
+        val callbacks = behaviours(at).flatMap { behaviour -> callbacks(at, at.locate(behaviour), behaviour, null) }
+            .filter(ofForm)
+            .filter { callback ->
+                val arity = (callback.declaration.arity as? ArityKnowledge.Exact)?.arity
+
+                written.none { it.declaration.name == callback.declaration.name && it.admits(arity) }
+            }
+
+        return eachNameOnce(written.filter(ofForm), injected.filter(ofForm) + callbacks).mapNotNull { visible(it, null) }
+    }
+
+    /**
+     * The modules the `@behaviour`s of the module [at] is in name when its body ends, as atoms; none where they aren't
+     * known, with a [Uncertain.MODULE] gap.
+     */
+    private fun behaviours(at: At): List<String> =
+        when (val value = at.ownResult?.attributes?.behaviours) {
+            null -> emptyList()
+            is AttributeValue.Known -> when (val term = value.term) {
+                is Term.Atom -> listOf(term.name)
+                is Term.List -> term.elements.filterIsInstance<Term.Atom>().map(Term.Atom::name)
+                else -> emptyList()
+            }
+            is AttributeValue.Held, AttributeValue.Unknown -> at.gap(Uncertain.MODULE)
+        }
+
+    /** The public definitions of the [knownModule] [position] names. */
+    private fun visibleAfterQualifier(position: CompletionPosition, inputs: ProjectModules.Inputs): List<Visible> {
         val at = at(position.element, inputs, readsEnv = true) ?: return emptyList()
         val module = position.module?.let { knownModule(at, it) } ?: return emptyList()
 
         return eachNameOnce(
-            ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) && it.admits(arity) },
+            ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) },
+            byArity = captured(position.element),
         ).mapNotNull { visible(it, null) }
     }
 
@@ -725,10 +764,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * [defined] as completion offers a module's functions: of a source module's, the preferred head of each name its
-     * own clauses define, then one `defdelegate` or head placed at its macro's clause for each other name; each of a
-     * `.beam`'s.
+     * own clauses define, then for each other name one `defdelegate`, else a head placed at its macro's clause, else of
+     * [others]; each of a `.beam`'s. With [byArity], each name and definition once, as at a capture.
      */
-    private fun eachNameOnce(defined: List<Defined>): List<Defined> {
+    private fun eachNameOnce(
+        defined: List<Defined>,
+        others: List<Defined> = emptyList(),
+        byArity: Boolean = false
+    ): List<Defined> {
         val (source, compiled) = sourceAndCompiled(defined)
         val (delegations, clauses) = source.partition { (it.declaration.declared as Declared.Source).form == Form.DELEGATION }
         val (own, placed) = clauses.partition {
@@ -737,7 +780,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val byElement = own.associateBy { it.element }
         val calls = own.map { it.element as Call }
 
-        return eachNameOnce(calls, (delegations + placed).map { it.declaration.name to it }) { _, clause ->
+        val rest = listOf(delegations, placed, others).flatten()
+            .map { Beside(it.declaration.name, it.declaration.arity.arityInterval(), it) }
+
+        return eachNameOnce(calls, rest, byArity) { _, clause ->
             byElement.getValue(clause)
         } + compiled
     }
@@ -787,17 +833,49 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         if (call !is Qualified) return null
         val at = at(call, readsEnv = false) ?: return null
-        val exports = when (val located = located(at, call.qualifier())?.second ?: return null) {
-            is ProjectModules.Located.Compiled -> located.exports
-            is ProjectModules.Located.Source ->
-                known(at, located.result)?.takeIf { at.gaps.isEmpty() }?.let(LoadedModules::exports)
+        val exports =
+            loadedCopy<ModuleExports?>(at, call.qualifier(), { _, located -> located.exports }, LoadedModules::exports)
+
+        return (exports as? ModuleExports.Present)?.let(::qualifiedExports)
+    }
+
+    /** The fields of the struct the module [struct] names in its env has, as Elixir loads that module for its file. */
+    @RequiresReadLock
+    override fun structFields(struct: QualifiableAlias): Set<String>? {
+        ThreadingAssertions.assertReadAccess()
+
+        val at = at(struct, readsEnv = false) ?: return null
+        val loaded = loadedCopy<ModuleStruct?>(
+            at,
+            struct,
+            { module, _ -> at.holder.struct(at.file, module, at.inputs) },
+            LoadedModules::struct
+        )
+
+        return (loaded as? ModuleStruct.Present)?.fields
+    }
+
+    /**
+     * What is read of the copy of the module [qualifier] names in [at]'s env that Elixir loads for its file: a
+     * `.beam`'s by [compiled], a source module's by [source] from its expansion where that is known and [at] has no
+     * gap; `null` where that copy is not one module, or no [knownModule].
+     */
+    private fun <T> loadedCopy(
+        at: At,
+        qualifier: PsiElement,
+        compiled: (module: String, located: ProjectModules.Located.Compiled) -> T,
+        source: (ExpansionResult) -> T,
+    ): T? {
+        val (module, located) = located(at, qualifier) ?: return null
+
+        return when (located) {
+            is ProjectModules.Located.Compiled -> compiled(module, located)
+            is ProjectModules.Located.Source -> known(at, located.result)?.takeIf { at.gaps.isEmpty() }?.let(source)
             ProjectModules.Located.None,
             ProjectModules.Located.Assumed,
             ProjectModules.Located.Unknown,
             is ProjectModules.Located.Several -> null
         }
-
-        return (exports as? ModuleExports.Present)?.let(::qualifiedExports)
     }
 
     /**

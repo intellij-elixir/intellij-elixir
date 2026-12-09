@@ -15,6 +15,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
 import org.elixir_lang.psi.operation.Operation
@@ -27,9 +28,8 @@ fun QualifiableAlias.computeReference(): PsiPolyVariantReference? =
         null
     } else when (val parent = this.parent) {
         is QualifiableAlias ->
-            // If the `parent` goes beyond this element then this element is the outermost Qualifiable alias that is still
-            // ends in this element, so it represents the fully-qualified name.
-            if (textRange.endOffset < parent.textRange.endOffset) {
+            // The outermost alias ending where this one ends represents the fully-qualified name.
+            if (outermostEndingHere() === this) {
                 // The range in the element though should only be the final to match the guidance in
                 // `com.intellij.psi.PsiReference#getRangeInElement`, which appears necessary to make completion to
                 // work
@@ -41,6 +41,15 @@ fun QualifiableAlias.computeReference(): PsiPolyVariantReference? =
 
         else -> if (namesNoDeclaredModule()) null else Module(this)
     }
+
+/**
+ * The outermost alias holding this one that ends where it ends, whose reference stands for the name to that end:
+ * `Outer.In` in `Outer.In.Leaf` for `In`'s segment.
+ */
+fun QualifiableAlias.outermostEndingHere(): QualifiableAlias =
+    generateSequence(this) { alias ->
+        (alias.parent as? QualifiableAlias)?.takeIf { it.textRange.endOffset == alias.textRange.endOffset }
+    }.last()
 
 /**
  * The enclosing module declaration ([org.elixir_lang.psi.Module.isDeclaration]) whose declared name [name], an alias or an atom,
@@ -195,29 +204,32 @@ private fun PsiReference.toModulars(resolved: PsiElement): Set<PsiNamedElement> 
     }
 
 object QualifiableAliasImpl {
-    /** The name of [qualifiableAlias] with the qualifiers around it, each call qualifier named by [callQualifierName]. */
+    /**
+     * The name of [qualifiableAlias] with the qualifiers around it, each call qualifier named by [nameOfCall]: by default
+     * [callQualifierName], with a placeholder segment where it names no one module.
+     */
     @Contract(pure = true)
     @JvmStatic
     @JvmOverloads
     fun fullyQualifiedName(
         qualifiableAlias: QualifiableAlias,
-        callQualifierName: (Call) -> String = ::resolvedQualifierName
+        nameOfCall: (Call) -> String = { callQualifierName(it) ?: "?" }
     ): String =
         prependQualifiers(
             qualifiableAlias.parent,
             qualifiableAlias,
-            selfQualifiedName(qualifiableAlias, callQualifierName),
-            callQualifierName
+            selfQualifiedName(qualifiableAlias, nameOfCall),
+            nameOfCall
         )
 
     /**
      * The name of [qualifiableAlias] with each call qualifier, such as `__MODULE__` in `__MODULE__.Endpoint`, named by
-     * [callQualifierName].
+     * [nameOfCall].
      *
      * [com.intellij.psi.PsiNamedElement.getName] of a [QualifiedAlias] whose qualifier is a call is its text, which
      * matches nothing in the module name index.
      */
-    internal fun selfQualifiedName(qualifiableAlias: QualifiableAlias, callQualifierName: (Call) -> String): String {
+    internal fun selfQualifiedName(qualifiableAlias: QualifiableAlias, nameOfCall: (Call) -> String): String {
         if (qualifiableAlias !is QualifiedAlias) {
             return qualifiableAlias.name ?: "?"
         }
@@ -230,30 +242,51 @@ object QualifiableAliasImpl {
             ?.name
 
         return if (qualifier != null && relativeName != null) {
-            nest(qualifierName(qualifier, callQualifierName), relativeName)
+            under(qualifierName(qualifier, nameOfCall), relativeName)
         } else {
             qualifiableAlias.name ?: "?"
         }
     }
 
     /** The module name contributed by [qualifier], the left operand of a qualified alias or qualified call. */
-    private fun qualifierName(qualifier: PsiElement, callQualifierName: (Call) -> String): String =
+    private fun qualifierName(qualifier: PsiElement, nameOfCall: (Call) -> String): String =
         when (val strippedQualifier = qualifier.stripAccessExpression()) {
-            is QualifiedAlias -> selfQualifiedName(strippedQualifier, callQualifierName)
+            is QualifiedAlias -> selfQualifiedName(strippedQualifier, nameOfCall)
             is QualifiableAlias -> strippedQualifier.name ?: "?"
-            is Call -> callQualifierName(strippedQualifier)
+            is Call -> nameOfCall(strippedQualifier)
             else -> "?"
         }
 
-    /** The module [call] resolves to, as a qualifier names it: a placeholder segment for no module, or more than one. */
+    /**
+     * The module [call] names as a qualifier, null where it names no one module. `__MODULE__` is the module
+     * [CanonicallyNamedImpl.enclosingModuleNames] gives: at the top level the empty segment, since Elixir drops `nil`,
+     * and none in a `defimpl` for a list. Any other call is the module it resolves to, by its canonical names, so one
+     * that resolves to a `defimpl` for a list names none either.
+     */
     @RequiresReadLock
-    fun resolvedQualifierName(call: Call): String = call.maybeModularNameToModulars().singleOrNull()?.name ?: "?"
+    fun callQualifierName(call: Call): String? =
+        if (__MODULE__.`is`(call)) {
+            when (val names = CanonicallyNamedImpl.enclosingModuleNames(SyntacticCall.of(call))) {
+                null -> ""
+                else -> names.singleOrNull()
+            }
+        } else {
+            call.maybeModularNameToModulars()
+                .flatMapTo(mutableSetOf()) { modular ->
+                    (modular as? Call)?.let { SyntacticCall.of(it).canonicalNameSet() } ?: setOfNotNull(modular.name)
+                }
+                .singleOrNull()
+        }
+
+    /** [relative] under [qualifier], or alone under the empty segment a top-level `__MODULE__` gives. */
+    private fun under(qualifier: String, relative: String): String =
+        if (qualifier.isEmpty()) relative else nest(qualifier, relative)
 
     private fun prependQualifiers(
         ancestor: PsiElement,
         previousAncestor: PsiElement,
         accumulator: String,
-        callQualifierName: (Call) -> String
+        nameOfCall: (Call) -> String
     ): String =
         when (ancestor) {
             // being inside arguments to a call end qualifiers
@@ -285,7 +318,7 @@ object QualifiableAliasImpl {
             is ElixirBracketArguments -> accumulator
 
             is ElixirAccessExpression, is ElixirMultipleAliases ->
-                prependQualifiers(ancestor.parent, ancestor, accumulator, callQualifierName)
+                prependQualifiers(ancestor.parent, ancestor, accumulator, nameOfCall)
 
             is QualifiedAlias, is Qualified, is QualifiedMultipleAliases -> {
                 val children = ancestor.children
@@ -297,7 +330,7 @@ object QualifiableAliasImpl {
                         // ancestor was qualifier, so it is only the qualifier's name
                         accumulator
                     } else {
-                        nest(qualifierName(qualifier, callQualifierName), accumulator)
+                        under(qualifierName(qualifier, nameOfCall), accumulator)
                     }
                 } else {
                     // A qualified alias still missing its qualifier while being typed

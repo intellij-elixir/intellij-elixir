@@ -80,6 +80,13 @@ interface CandidateSource {
     fun qualifiedExports(call: Call): QualifiedExports? = null
 
     /**
+     * The fields of the struct the alias [struct] names, `__struct__` left out; `null` where this source can't say, or
+     * it names no module whose struct can be read.
+     */
+    @RequiresReadLock
+    fun structFields(struct: QualifiableAlias): Set<String>? = null
+
+    /**
      * Each `only:` key the `import` [importCall] names that its module doesn't let it import, once, as that import
      * reported them where it ran once; `null` where this source can't say.
      */
@@ -315,14 +322,23 @@ sealed class CompletionPosition {
             }
     }
 
-    /** The name of the qualified capture `&Mod.name/arity`, [name], at its [arity]. */
-    data class Capture(val name: Call, val arity: Int) : CompletionPosition() {
+    /** The name of the qualified capture `&Mod.name/arity`, [name]. */
+    data class Capture(val name: Call) : CompletionPosition() {
         override val element: PsiElement get() = name
         override val module: PsiElement? get() = (name as? QualifiedPsi)?.qualifier()
     }
 
     /** An [element] that is not a call, such as a sigil's `~` or an operator's left operand: what its env sees. */
     data class At(override val element: PsiElement) : CompletionPosition() {
+        override val module: PsiElement? get() = null
+    }
+
+    /**
+     * The name of the `def`, `defp`, `defmacro` or `defmacrop` [call] being written: the module's own definitions of
+     * that form, and the callbacks of its `@behaviour`s a clause written in it may define.
+     */
+    data class DefinitionHead(val call: Call) : CompletionPosition() {
+        override val element: PsiElement get() = call
         override val module: PsiElement? get() = null
     }
 

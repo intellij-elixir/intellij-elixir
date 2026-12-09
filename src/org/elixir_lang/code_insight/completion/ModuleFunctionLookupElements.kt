@@ -5,6 +5,7 @@ import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.code_insight.Beside
 import org.elixir_lang.code_insight.eachNameOnce
 import org.elixir_lang.declaration.Applicability
 import org.elixir_lang.declaration.Declaration
@@ -17,24 +18,20 @@ import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Delegation
 import org.elixir_lang.psi.CallDefinitionClause as CallDefinitionClausePsi
-import org.elixir_lang.Arity
-import org.elixir_lang.NameArityInterval
 
 /**
  * The functions a set of [modulars] offers when completing a **remote** reference, each entry with what it declares:
- * one entry per public function name, preferring bare function heads. Only public (exported) functions are offered
- * because a remote / MFA dispatch (`Mod.fun(...)`, `apply(Mod, :fun, args)`, `{Mod, :fun, arity}`) can never reach a
- * private function, which is callable only through a local unqualified call inside its own module. Source modules
- * ([Call]) and BEAM-decompiled modules ([BeamModule]) are handled; any other element type yields nothing.
- *
- * @param arity when not `null`, only names with a definition of that arity are offered, as a capture `&Mod.name/arity`
- *   needs.
+ * one entry per public function name, or with [byArity] per name and definition, as at a capture, preferring bare
+ * function heads. Only public (exported) functions are offered because a remote / MFA dispatch (`Mod.fun(...)`,
+ * `apply(Mod, :fun, args)`, `{Mod, :fun, arity}`) can never reach a private function, which is callable only through a
+ * local unqualified call inside its own module. Source modules ([Call]) and BEAM-decompiled modules ([BeamModule]) are
+ * handled; any other element type yields nothing.
  */
 @RequiresReadLock
-fun callDefinitionClauseVisible(modulars: Collection<PsiElement>, arity: Arity? = null): List<Visible> {
+fun callDefinitionClauseVisible(modulars: Collection<PsiElement>, byArity: Boolean): List<Visible> {
     ThreadingAssertions.assertReadAccess()
 
-    return offers(modulars, arity).map(Offer::visible)
+    return modulars.flatMap { offers(it, byArity) }.map(Offer::visible)
 }
 
 /** One function name a modular offers, from the [element] that declares it: [form] is `null` for a `.beam` export. */
@@ -52,31 +49,20 @@ private class Offer(val name: String, val element: PsiElement, val form: Form?) 
     }
 }
 
-private fun offers(modulars: Collection<PsiElement>, arity: Arity? = null): List<Offer> =
-    modulars.flatMap { offers(it, arity) }
-
-private fun offers(scope: PsiElement, arity: Arity? = null): List<Offer> = when (scope) {
-    is Call -> offers(scope, arity)
-    is BeamModule -> offers(scope, arity)
+private fun offers(scope: PsiElement, byArity: Boolean): List<Offer> = when (scope) {
+    is Call -> offers(scope, byArity)
+    is BeamModule -> offers(scope)
     else -> emptyList()
 }
 
-/** Whether [arity] is unconstrained or within [nameArityInterval]'s arities. */
-private fun ofArity(nameArityInterval: NameArityInterval, arity: Arity?): Boolean =
-    arity == null || arity in nameArityInterval.arityInterval
-
-private fun offers(scope: Call, arity: Arity?): List<Offer> {
+private fun offers(scope: Call, byArity: Boolean): List<Offer> {
     val childCalls = CallDefinitionClausePsi.modularChildCalls(scope)
 
     val publicClauses = childCalls
         .filter { CallDefinitionClausePsi.`is`(it) }
         .filter { CallDefinitionClausePsi.capabilities(it)?.let(Applicability::remotelyCallable) == true }
-        .filter { clause ->
-            val nameArityInterval = CallDefinitionClausePsi.nameArityInterval(clause, ResolveState.initial())
-            nameArityInterval != null && ofArity(nameArityInterval, arity)
-        }
 
-    return eachNameOnce(publicClauses, delegationOffers(childCalls, arity)) { name, clause -> Offer(name, clause, Form.CLAUSE) }
+    return eachNameOnce(publicClauses, delegationOffers(childCalls), byArity) { name, clause -> Offer(name, clause, Form.CLAUSE) }
 }
 
 /**
@@ -85,7 +71,7 @@ private fun offers(scope: Call, arity: Arity?): List<Offer> {
  * `Delegation.is` and `CallDefinitionClause.is` are disjoint, so delegates need their own pass or they
  * are never offered. Visibility is not filtered because there is no `defdelegatep`.
  */
-private fun delegationOffers(childCalls: List<Call>, arity: Arity?): List<Pair<String, Offer>> =
+private fun delegationOffers(childCalls: List<Call>): List<Beside<Offer>> =
     childCalls
         .filter { Delegation.`is`(it) }
         .mapNotNull { delegation ->
@@ -93,14 +79,12 @@ private fun delegationOffers(childCalls: List<Call>, arity: Arity?): List<Pair<S
                 .finalArguments()
                 ?.takeIf { it.size == 2 }
                 ?.let { arguments -> CallDefinitionHead.nameArityInterval(arguments[0], ResolveState.initial()) }
-                ?.takeIf { ofArity(it, arity) }
-                ?.name
-                ?.let { name -> name to Offer(name, delegation, Form.DELEGATION) }
+                ?.let { (name, arities) -> Beside(name, arities, Offer(name, delegation, Form.DELEGATION)) }
         }
 
-private fun offers(moduleImpl: BeamModule, arity: Arity?): List<Offer> =
+private fun offers(moduleImpl: BeamModule): List<Offer> =
     moduleImpl.callDefinitions()
-        .filter { it.isExported && ofArity(it.nameArityInterval, arity) }
+        .filter { it.isExported }
         .mapNotNull { callDefinition ->
             callDefinition.exportedName()?.let { Offer(it, callDefinition, null) }
         }

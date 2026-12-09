@@ -37,7 +37,7 @@ class CallDefinitionClause : CompletionProvider<CompletionParameters>() {
                 resultSet
             }
 
-            modularsResultSet.addAllElements(qualifiedLookupElements(position, QualifiedName.CALL))
+            modularsResultSet.addAllElements(qualifiedLookupElements(position, QualifiedName.forName(position.element)))
         }
     }
 }

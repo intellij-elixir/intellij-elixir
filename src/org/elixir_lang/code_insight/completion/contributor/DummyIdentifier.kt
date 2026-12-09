@@ -9,11 +9,11 @@ import com.intellij.openapi.project.DumbAware
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiWhiteSpace
-import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.elementType
 import com.intellij.util.text.CharArrayUtil
 import org.elixir_lang.code_insight.completion.CaretContext
+import org.elixir_lang.code_insight.completion.StructBraces
 import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.atomNameAt
 import org.elixir_lang.code_insight.completion.contentAt
@@ -26,7 +26,6 @@ import org.elixir_lang.psi.ElixirMapArguments
 import org.elixir_lang.psi.ElixirMapOperation
 import org.elixir_lang.psi.ElixirNoParenthesesArguments
 import org.elixir_lang.psi.ElixirParenthesesArguments
-import org.elixir_lang.psi.ElixirStructOperation
 import org.elixir_lang.psi.ElixirTuple
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.Quote
@@ -39,8 +38,10 @@ import org.elixir_lang.psi.call.name.Function
  */
 internal class DummyIdentifier : CompletionContributor(), DumbAware {
     override fun beforeCompletion(context: CompletionInitializationContext) {
-        context.dummyIdentifier = dummy(context.file, context.startOffset)
-        tabEnd(context.file, context.startOffset)?.let {
+        val caretContext = CaretContext.at(context.file, context.startOffset)
+
+        context.dummyIdentifier = dummy(context.file, context.startOffset, caretContext)
+        tabEnd(context.file, context.startOffset, caretContext)?.let {
             context.replacementOffset = maxOf(it, context.selectionEndOffset)
         }
     }
@@ -68,25 +69,36 @@ private const val NOTHING = ""
 /** The calls after which IEx offers only module names. */
 private val ALIAS_ONLY_CALLS = setOf(Function.ALIAS, Function.IMPORT, Function.REQUIRE)
 
-private fun dummy(file: PsiFile, caret: Int): String {
+private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
     val before = CaretContext.leafBefore(file, caret)
-    val context = CaretContext.at(file, caret)
+    // Where Elixir reads the name or operator before the caret whole, none, but in a sigil's content, whose reader
+    // answers on a name.
+    fun afterWhole() = if (inContent(before, caret, Sigil::class.java)) NAME else NOTHING
 
     val dummy = when (context) {
         is CaretContext.BlockKeywordOrBinaryOperator,
         is CaretContext.Sigil,
         -> NOTHING
 
+        is CaretContext.DotArity,
+        is CaretContext.LocalArity,
+        is CaretContext.OperatorArity,
+        -> afterWhole()
+
+        // After `::` and `-` the copy reads a name as a bitstring segment's modifier.
+        is CaretContext.Operator -> if (context.modifier) NAME else afterWhole()
+
         CaretContext.None -> dummyAtNone(before, caret) ?: NOTHING
 
         is CaretContext.Struct -> ALIAS
 
         // A name alone in a map's braces does not parse; an alias does.
-        CaretContext.Expr -> if (aloneInMapBraces(file, caret) || inStructBraces(before)) ALIAS else NAME
+        CaretContext.Expr -> if (aloneInMapBraces(file, caret) || StructBraces.at(before) != null) ALIAS else NAME
 
         is CaretContext.Dot -> when {
             // An operator after the dot is already the member's name, as in `&Kernel.+/2`.
             context.hint.isEmpty() && file.viewProvider.contents.getOrNull(caret)?.let { it in CaretContext.OPERATOR_CHARACTERS } == true -> NOTHING
+            context.whole -> afterWhole()
             // The alias's reference offers its nested modules beside its functions.
             context.receiver is CaretContext.Alias || context.receiver is CaretContext.InsideAlias -> ALIAS
             else -> NAME
@@ -104,12 +116,8 @@ private fun dummy(file: PsiFile, caret: Int): String {
         is CaretContext.InsideAlias,
         is CaretContext.AnonymousCall,
         is CaretContext.CaptureArg,
-        is CaretContext.DotArity,
         is CaretContext.DotCall,
-        is CaretContext.LocalArity,
         is CaretContext.ModuleAttribute,
-        is CaretContext.Operator,
-        is CaretContext.OperatorArity,
         is CaretContext.OperatorCall,
         -> NAME
     }
@@ -189,44 +197,6 @@ private fun partsKey(key: ElixirKeywordKey): Boolean {
 }
 
 /**
- * Whether the nearest bracket open before the caret, [before] or a leaf before it, is a struct's `{`. A line is
- * read past only where it ends in a `,` or a bracket's open, as a struct's lines do; a string or sigil before
- * [before] is read past whole, its lines its own.
- */
-private fun inStructBraces(before: PsiElement?): Boolean {
-    if (before == null) return false
-    var depth = 0
-    var leaf: PsiElement? = before
-
-    while (leaf != null) {
-        val literal = PsiTreeUtil.getParentOfType(leaf, Quote::class.java, Sigil::class.java)
-
-        if (literal != null && !PsiTreeUtil.isAncestor(literal, before, false)) {
-            leaf = PsiTreeUtil.prevLeaf(literal)
-            continue
-        }
-
-        val type = leaf.elementType
-        if (type in CLOSING) {
-            depth++
-        } else if (type in OPENING) {
-            if (depth == 0) return type == ElixirTypes.OPENING_CURLY && leaf.parent?.parent is ElixirStructOperation
-            depth--
-        } else if (depth == 0 && leaf.textContains('\n') && !continuesLine(leaf)) {
-            return false
-        }
-
-        leaf = PsiTreeUtil.prevLeaf(leaf)
-    }
-
-    return false
-}
-
-/** Whether the line before [newline] ends in a `,` or a bracket's open, past what the lexer reads as white space and comments. */
-private fun continuesLine(newline: PsiElement): Boolean =
-    PsiTreeUtil.prevCodeLeaf(newline).elementType.let { it == ElixirTypes.COMMA || it in OPENING }
-
-/**
  * The dummy at [caret], just after a colon, [before]: a name where the colon starts an atom with nothing after it, so the
  * copy reads an atom; none where the atom goes on past the caret, as in `:+` or `:"quoted"`, or the colon is a keyword
  * key's, `::` or a character's, where a name would change what the copy reads.
@@ -258,10 +228,11 @@ private fun inContent(before: PsiElement?, caret: Int, vararg kinds: Class<out P
 
 /**
  * Where Tab's replacement ends when the caret is inside a name or operator: in an atom's name, where [atomNameAt] says
- * it ends; else the end of the name or operator read from the character before the caret, up to the dot after it. Else
- * `null`, so the platform's end, the reference's after the caret, stands.
+ * it ends; else the end of the name or operator read from the character before the caret, up to the dot after it, the
+ * caret itself where an operator ends there, [context] being the caret's. Else `null`, so the platform's end, the
+ * reference's after the caret, stands.
  */
-private fun tabEnd(file: PsiFile, caret: Int): Int? {
+private fun tabEnd(file: PsiFile, caret: Int, context: CaretContext): Int? {
     if (caret == 0) return null
     (atomNameEnd(file.findElementAt(caret - 1), caret) ?: atomNameEnd(file.findElementAt(caret), caret))?.let { return it }
 
@@ -270,7 +241,11 @@ private fun tabEnd(file: PsiFile, caret: Int): Int? {
     val name = surroundEnd(file, start)
     val end = if (name > start) name else operatorEnd(file, text, start)
 
-    return end?.takeIf { it > caret }
+    // Where operators are offered at an operator's end, Tab replaces none of the operand after it, as Elixir's span ends
+    // there.
+    return end?.takeIf {
+        it > caret || it == caret && context is CaretContext.Operator && !offersModifiers(context, file.findElementAt(caret))
+    }
 }
 
 /**
@@ -339,22 +314,6 @@ private fun surroundStart(text: CharSequence, at: Int): Int {
 private fun spaces(text: CharSequence, at: Int): Int = CharArrayUtil.shiftForward(text, at, CaretContext.SPACES)
 
 private const val OPERATOR_OR_DOT = "${CaretContext.OPERATOR_CHARACTERS}."
-
-private val OPENING = TokenSet.create(
-    ElixirTypes.OPENING_PARENTHESIS,
-    ElixirTypes.OPENING_BRACKET,
-    ElixirTypes.OPENING_CURLY,
-    ElixirTypes.OPENING_BIT,
-    ElixirTypes.INTERPOLATION_START,
-)
-
-private val CLOSING = TokenSet.create(
-    ElixirTypes.CLOSING_PARENTHESIS,
-    ElixirTypes.CLOSING_BRACKET,
-    ElixirTypes.CLOSING_CURLY,
-    ElixirTypes.CLOSING_BIT,
-    ElixirTypes.INTERPOLATION_END,
-)
 
 /** What holds a pair nearer than a map's braces would. */
 private val ARGUMENTS = arrayOf(

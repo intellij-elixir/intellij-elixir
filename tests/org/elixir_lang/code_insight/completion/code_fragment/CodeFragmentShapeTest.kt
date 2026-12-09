@@ -256,6 +256,17 @@ class CodeFragmentShapeTest {
     }
 
     @Test
+    fun testTheContainerIsComparedAtAnOperatorOnlyWhereIexReadsIt() {
+        val path = listOf(Step("=/2"))
+        val heads = listOf(Step("def/2"))
+
+        // IEx answers `x =|` from the operator alone, and reads the container only after `::` and `-`.
+        assertEquals(checks(AGREE, AGREE, NO_RULE, NO_RULE), judged(Operator("="), call("Kernel", "="), path = path, heads = heads).checks)
+        assertEquals(listOf("container"), failed(Operator("::"), call("Kernel", "::"), path = path, heads = heads))
+        assertEquals(listOf("container"), failed(Operator("-"), call("Kernel", "-"), path = path, heads = heads))
+    }
+
+    @Test
     fun testRuleOperatorArity() {
         val cursor = OperatorArity("+")
 
@@ -426,6 +437,10 @@ class CodeFragmentShapeTest {
         // At `a ~|> b` the span is the operator `~>`: IEx inserts a letter at the caret and a `~` operator over the `~`.
         assertEquals(none, failed(Sigil(""), call("Kernel", "", "x"), call("Kernel", "~", "~>>"), span = Span(232, 234), caret = 233, identifierEnd = 234))
         assertEquals(listOf("prefix", "range begin"), failed(Sigil(""), call("Kernel", "~", "x"), span = Span(232, 234), caret = 233, identifierEnd = 234))
+        // At `@| spaced` the span is the operator `@`: IEx inserts the attribute's name after it, never over the `@`.
+        assertEquals(none, failed(ModuleAttribute(""), attribute("moduledoc", ""), span = Span(27, 28), caret = 28, identifierEnd = 28))
+        assertEquals(listOf("prefix", "range begin"), failed(ModuleAttribute(""), attribute("moduledoc", "@"), span = Span(27, 28), caret = 28, identifierEnd = 28))
+        assertEquals(none, failed(ModuleAttribute("mo"), attribute("moduledoc", "mo"), span = Span(26, 28), caret = 28, identifierEnd = 28))
     }
 
     @Test

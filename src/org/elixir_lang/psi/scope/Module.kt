@@ -10,6 +10,7 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
@@ -24,6 +25,7 @@ import org.elixir_lang.psi.impl.selfOrEnclosingMacroCall
 import org.elixir_lang.psi.impl.whileInChildExpressions
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.scope.WhileIn.whileIn
+import org.elixir_lang.psi.scope.module.MultiResolve
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
 
 abstract class Module : PsiScopeProcessor {
@@ -49,7 +51,8 @@ abstract class Module : PsiScopeProcessor {
 
     /**
      * Decides whether `match` matches the criteria being searched for.  All other [.execute] methods
-     * eventually end here or [.executeOnAliasedName]
+     * eventually end here or [.executeOnAliasedName]. It is asked only where [modularName] stands for [modular] at the
+     * entrance ([MultiResolve.holdsAt]).
      *
      * @return `true` to keep processing; `false` to stop processing.
      */
@@ -156,9 +159,10 @@ abstract class Module : PsiScopeProcessor {
             if (state.get(ENTRANCE)?.containingFile?.context == match) {
                 executeOnViewModular(match, state)
             } else {
-                val keepProcessing = match.name?.let {
-                    executeOnModularName(match, it, state)
-                } ?: true
+                val keepProcessing = match.name
+                    ?.takeIf { MultiResolve.holdsAt(match, it, state.get(ENTRANCE)) }
+                    ?.let { executeOnModularName(match, it, state) }
+                    ?: true
 
                 // descend in modular to check for nested modulars in case their relative name is being used
                 keepProcessing && executeOnNestedModulars(match, state)
@@ -225,15 +229,21 @@ abstract class Module : PsiScopeProcessor {
 
         private fun MutableList<Call>.addArgumentModulars(element: PsiElement) {
             for (child in element.children) {
-                when (child) {
-                    is Call if isModular(child) -> add(child)
-                    // a function is given its `do` block and block keywords as values, so they are its arguments
-                    is ElixirDoBlock, is QuotableKeywordPair ->
-                        if ((child.selfOrEnclosingMacroCall()?.let(::selector) ?: PARENT) == PARENT) addArgumentModulars(child)
-                    is NonNumeric -> Unit
-                    else -> if (selector(child) != SELF) addArgumentModulars(child)
-                }
+                if (child is Call && isModular(child)) add(child) else if (!keepsItsAliases(child)) addArgumentModulars(child)
             }
         }
+
+        /**
+         * Whether the aliases the modules defined in [element] make hold only in it: a `&` capture, a macro's `do`,
+         * `else`, `after`, `rescue` or `catch` block, or a scope of its own, such as a `fn` or a `for`.
+         */
+        @RequiresReadLock
+        internal fun keepsItsAliases(element: PsiElement): Boolean =
+            when (element) {
+                // a function is given its `do` block and block keywords as values, so they are its arguments
+                is ElixirDoBlock, is QuotableKeywordPair -> (element.selfOrEnclosingMacroCall()?.let(::selector) ?: PARENT) != PARENT
+                is NonNumeric -> true
+                else -> selector(element) == SELF
+            }
     }
 }

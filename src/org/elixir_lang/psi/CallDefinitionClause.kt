@@ -254,18 +254,17 @@ object CallDefinitionClause {
      * Returns `true` if [element] is at or within the name/head of any call-definition clause -
      * i.e. inside the `foo(args)` head in `def foo(args)`. Used to suppress reference providers
      * that must not fire on declaration names.
-     *
-     * Mirrors [org.elixir_lang.psi.Protocol.isHead] but applies to all `CallDefinitionClause`
-     * contexts, not just `defprotocol` bodies.
      */
     @RequiresReadLock
-    fun isHead(element: PsiElement): Boolean {
-        val defClause = generateSequence(element) { it.parent }
+    fun isHead(element: PsiElement): Boolean = namedAt(element) != null
+
+    /** The call-definition clause whose head's name [element] is at or within; `null` where it is in none. */
+    @RequiresReadLock
+    fun namedAt(element: PsiElement): Call? =
+        generateSequence(element) { it.parent }
             .filterIsInstance<Call>()
             .firstOrNull { `is`(it) }
-            ?: return false
-        return head(defClause)?.let { CallDefinitionHead.isOnName(it, element) } == true
-    }
+            ?.takeIf { clause -> head(clause)?.let { CallDefinitionHead.isOnName(it, element) } == true }
 
     /**
      * The name and arities of the function this clause belongs to.  Multiple arities occur when default arguments are

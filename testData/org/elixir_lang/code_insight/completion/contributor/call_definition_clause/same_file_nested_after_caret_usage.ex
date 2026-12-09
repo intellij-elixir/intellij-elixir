@@ -1,6 +1,6 @@
 defmodule Outer do
   def run do
-    Inner.<caret>
+    Outer.Inner.<caret>
   end
 
   defmodule Inner do

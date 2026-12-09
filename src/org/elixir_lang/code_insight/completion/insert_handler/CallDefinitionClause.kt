@@ -8,8 +8,8 @@ import com.intellij.codeInsight.template.Template
 import com.intellij.codeInsight.template.TemplateManager
 import com.intellij.codeInsight.template.impl.TextExpression
 import com.intellij.openapi.util.Key
-import com.intellij.openapi.util.TextRange
 import com.intellij.psi.ResolveState
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.Arity
 import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.beam.decompiler.generatedArguments
@@ -19,6 +19,7 @@ import org.elixir_lang.declaration.Form
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
@@ -38,13 +39,12 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
     override fun handleInsert(context: InsertionContext, item: LookupElement) {
         val tailOffset = context.tailOffset
         val document = context.document
-        val documentTextLength = document.textLength
 
-        val insertParentheses = if (documentTextLength > tailOffset) {
-            val firstChar = document.getText(TextRange(tailOffset, tailOffset + 1))[0]
-            firstChar != ' ' && firstChar != '(' && firstChar != '['
-        } else {
-            true
+        val insertParentheses = when (document.charsSequence.getOrNull(tailOffset)) {
+            '(', '[' -> false
+            // a space starts the arguments of a call without parentheses, as in `name x`, but not an operator's
+            ' ' -> leftOperand(context)
+            else -> true
         }
 
         if (insertParentheses) {
@@ -66,6 +66,14 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
                 .getInstance(context.project)
                 .autoPopupParameterInfo(context.editor, null)
         }
+    }
+
+    /** Whether the name just inserted is an operator's left operand, as `name` is in `name / x`. */
+    private fun leftOperand(context: InsertionContext): Boolean {
+        context.commitDocument()
+        val call = PsiTreeUtil.getParentOfType(context.file.findElementAt(context.startOffset), Call::class.java)
+
+        return call != null && (call.parent as? Infix)?.leftOperand() == call
     }
 
     private fun insertParameterTemplate(context: InsertionContext, offset: Int, parameters: List<String>) {

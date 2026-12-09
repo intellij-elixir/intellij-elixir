@@ -4,23 +4,16 @@ import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiPolyVariantReference
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.code_insight.completion.shownLookupStrings
 import org.elixir_lang.psi.ElixirAlias
 import java.lang.Exception
 
 class MultipleAliasTest : PlatformTestCase() {
+    /** With no qualifier, the alias is offered and not the module it names, as IEx offers the alias alone. */
     fun testCompletion() {
         myFixture.configureByFiles("completion.ex", "multiple_alias_aye.ex", "multiple_alias_bee.ex")
-        myFixture.complete(CompletionType.BASIC, 1)
-        val strings = myFixture.lookupElementStrings
-        assertTrue(
-                strings!!.containsAll(
-                        listOf( // unaliased names
-                                "Prefix.MultipleAliasAye",  // aliased name
-                                "MultipleAliasAye"
-                        )
-                )
-        )
-        assertEquals(2, strings.size)
+
+        assertSameElements(myFixture.shownLookupStrings(), "MultipleAliasAye")
     }
 
     fun testCompletionInSideCurlies() {

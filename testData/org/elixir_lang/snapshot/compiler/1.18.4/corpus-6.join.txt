@@ -3,9 +3,9 @@ ref	no use	726
 ref	arity	4
 ref	other	15
 ref	nothing	187
-alias	matched	1871
+alias	matched	1872
 alias	other	5
-alias	nothing	74
+alias	nothing	73
 def	matched	64
 def	nothing	538
 declaration	matched	79
@@ -34,7 +34,6 @@ nothing	ref	IO.ANSI	red	0	2	elixir/inspect/algebra_test.exs:166:39
 nothing	ref	IO.ANSI	reset	0	1	elixir/inspect/algebra_test.exs:167:42
 nothing	ref	IO.ANSI	cyan	0	1	elixir/inspect/algebra_test.exs:174:40
 nothing	ref	:erl_anno	new	1	6	elixir/kernel/docs_test.exs:260:33
-nothing	alias	Kernel.DocsTest.SampleDocs.SampleBehaviour	1	elixir/kernel/docs_test.exs:266:29
 no use	ref	Kernel	to_string	1	41	elixir/kernel/docs_test.exs:375:41
 nothing	ref	:erlang	term_to_binary	1	1	elixir/kernel/docs_test.exs:377:31
 nothing	ref	Kernel.Overridable	undefined_function	0	1	elixir/kernel/overridable_test.exs:37:5

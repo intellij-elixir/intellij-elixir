@@ -3,12 +3,16 @@ package org.elixir_lang.psi.scope.module
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.util.RecursionManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.concat
 import org.elixir_lang.Module.split
 import org.elixir_lang.psi.*
+import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.CanonicallyNamed
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.moduleName
@@ -20,6 +24,8 @@ import org.elixir_lang.reference.module.UnaliasedName
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
 class MultiResolve internal constructor(private val name: String, private val incompleteCode: Boolean) : Module() {
+    private val namePartList = split(name)
+
     /**
      * Decides whether `match` matches the criteria being searched for.  All other [.execute] methods
      * eventually end here.
@@ -39,8 +45,6 @@ class MultiResolve internal constructor(private val name: String, private val in
             // `alias Foo.SSH, as: FSSH`
             addUnaliased(match, state, emptyList())
         } else {
-            val namePartList = split(name)
-
             // alias Foo.SSH, then SSH.Key is name; `require Foo, as: M` serves `M.Key` as `alias Foo, as: M` does
             if (aliasedName == namePartList[0]) {
                 addUnaliased(match, state, namePartList.drop(1))
@@ -56,6 +60,19 @@ class MultiResolve internal constructor(private val name: String, private val in
         if (modularName.startsWith(name)) {
             val validResult = modularName == name
             resolveResultOrderedSet.add(modular, modularName, validResult, state.visitedElementSet())
+        } else if (namePartList.size > 1 &&
+            namePartList[0] == modularName.substringBefore('.') &&
+            !DumbService.isDumb(modular.project)
+        ) {
+            // `defmodule Ns.Leaf` in `Outer` aliases `Ns` to `Outer.Ns`, so `Ns.Other` is `Outer.Ns.Other`
+            nestedAliasHead(modular, modularName)?.let { head ->
+                addResolved(
+                    modular,
+                    concat(listOf(head) + namePartList.drop(1)),
+                    state.putVisitedElement(modular).visitedElementSet(),
+                    inScope = false
+                )
+            }
         }
 
         return resolveResultOrderedSet.keepProcessing(incompleteCode)
@@ -72,26 +89,26 @@ class MultiResolve internal constructor(private val name: String, private val in
     private fun addUnaliased(match: PsiNamedElement, state: ResolveState, tail: List<String>) {
         if (DumbService.isDumb(match.project)) return
 
-        // only an `as:` directive sets ALIAS_CALL or REQUIRE_CALL
-        val (head, unaliased) = when (val directive = state.get(ALIAS_CALL) ?: state.get(REQUIRE_CALL)) {
-            null -> UnaliasedName.unaliasedName(match) to match
-            else -> Alias.aliasTargetName(directive) to (Alias.firstArgument(directive) as? PsiNamedElement ?: match)
-        }
         // An alias of something that is not a module resolves to nothing
-        head ?: return
+        val head = head(match, state) ?: return
+        val unaliased = target(match, state)
 
         val visitedElementSet = state.putVisitedElement(match).putVisitedElement(unaliased).visitedElementSet()
         val unaliasedName = concat(listOf(head) + tail)
 
-        // A name is read through the aliases before it, as Elixir reads it: `alias NS.Foo` then `require Foo, as: M`
-        // gives `NS.Foo`, though a `Foo` is defined too. (e.g. `alias MyNamespace.Referenced; alias Referenced, as:
-        // Refd` - resolving `Refd` follows Referenced -> MyNamespace.Referenced.) An `Elixir.`-rooted name is the
-        // module it says, and a first argument that is no alias is not looked up among them.
-        val inScope = (unaliased is QualifiableAlias || unaliased is ElixirAtom) && moduleName(unaliased)?.absolute != true
-
         // the name looked for holds the segments after the alias's own: `Target.Missing` is not `Target`
+        addResolved(unaliased, unaliasedName, visitedElementSet, readInScope(unaliased))
+    }
+
+    /** Adds what [unaliasedName] resolves to from [entrance], each reached through [visitedElementSet]. */
+    private fun addResolved(
+        entrance: PsiElement,
+        unaliasedName: String,
+        visitedElementSet: Set<PsiElement>,
+        inScope: Boolean
+    ) {
         RECURSION_GUARD.doPreventingRecursion(unaliasedName, false) {
-            for (result in ModuleResolver.resolveAll(unaliased, unaliasedName, incompleteCode, inScope)) {
+            for (result in ModuleResolver.resolveAll(entrance, unaliasedName, incompleteCode, inScope)) {
                 val resolvedElement = result.element
 
                 resolveResultOrderedSet.add(
@@ -107,6 +124,73 @@ class MultiResolve internal constructor(private val name: String, private val in
     companion object {
         private val RECURSION_GUARD =
                 RecursionManager.createGuard<String>("org.elixir_lang.psi.scope.module.MultiResolve")
+
+        /**
+         * The module the alias [match] stands for: an `as:` directive's first argument where [state] carries the
+         * directive, else [match]'s own name. Null where it names no module.
+         */
+        @RequiresReadLock
+        internal fun head(match: PsiNamedElement, state: ResolveState): String? =
+            when (val directive = asDirective(state)) {
+                null -> UnaliasedName.unaliasedName(match)
+                else -> Alias.aliasTargetName(directive)
+            }
+
+        /** Where the module the alias [match] stands for is written: an `as:` directive's first argument, else [match]. */
+        @RequiresReadLock
+        internal fun target(match: PsiNamedElement, state: ResolveState): PsiNamedElement =
+            asDirective(state)?.let { Alias.firstArgument(it) as? PsiNamedElement } ?: match
+
+        /**
+         * Whether the name [target] writes is read through the aliases before it, as Elixir reads it: `alias NS.Foo` then
+         * `require Foo, as: M` gives `NS.Foo`, though a `Foo` is defined too. An `Elixir.`-rooted name is the module it
+         * says, as is a `__MODULE__`-headed one ([ModuleResolver.writtenName]), and a first argument that is no alias is
+         * not looked up among them.
+         */
+        @RequiresReadLock
+        internal fun readInScope(target: PsiElement): Boolean =
+            when (target) {
+                is QualifiableAlias -> !ModuleResolver.writtenName(target).absolute
+                is ElixirAtom -> moduleName(target)?.absolute != true
+                else -> false
+            }
+
+        /** The `alias` or `require` whose `as:` gave the name [state] is at; only an `as:` directive sets either. */
+        private fun asDirective(state: ResolveState): Call? = state.get(ALIAS_CALL) ?: state.get(REQUIRE_CALL)
+
+        /**
+         * The module a nested [modular], written [name], aliases its first segment to, as Elixir's `defmodule` does:
+         * `Outer.Ns` for `defmodule Ns.Leaf` in `Outer`; `null` where [modular] is not nested, or [name] is `Elixir.`- or
+         * `__MODULE__`-headed.
+         */
+        @RequiresReadLock
+        internal fun nestedAliasHead(modular: PsiElement, name: String): String? {
+            val canonicalName = (modular as? CanonicallyNamed)?.canonicalName() ?: return null
+
+            return canonicalName
+                .takeIf { it.endsWith(".$name") }
+                ?.removeSuffix(name.removePrefix(name.substringBefore('.')))
+        }
+
+        /**
+         * Whether [name], what [modular] is written with, stands for it at [entrance], as Elixir's `defmodule` aliases
+         * lexically: a module that is not nested always; a nested one from its `defmodule` on, its own body included,
+         * in the scope that [keepsItsAliases] around it.
+         */
+        @RequiresReadLock
+        internal fun holdsAt(modular: PsiElement, name: String, entrance: PsiElement?): Boolean {
+            if (entrance?.containingFile != modular.containingFile) return true
+
+            // The lexical test first: it is cheaper than the canonical name `nestedAliasHead` builds, and its offset
+            // test than the walk to the scope.
+            return entrance.textRange.startOffset >= modular.textRange.startOffset &&
+                PsiTreeUtil.isAncestor(aliasScope(modular), entrance, false) ||
+                nestedAliasHead(modular, name) == null
+        }
+
+        /** The element around [modular] that [keepsItsAliases], or its file. */
+        private fun aliasScope(modular: PsiElement): PsiElement =
+            generateSequence(modular.parent) { it.parent }.first { it is PsiFile || keepsItsAliases(it) }
 
         fun resolveResults(name: String,
                            incompleteCode: Boolean,

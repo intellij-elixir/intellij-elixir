@@ -38,17 +38,25 @@ import org.elixir_lang.model.psi.ElixirUsageQueries
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
+/** What unqualified completion offers at [position], from what is visible there: a [captured] name without its call. */
+@RequiresReadLock
+fun unqualifiedLookupElements(position: Call): List<LookupElement> =
+    unqualifiedLookupElements(CompletionPosition.OfCall(position), appendParentheses = !captured(position))
+
 /**
- * What unqualified completion offers at [position], from what is visible there. [capturedArity] is the `/arity` of a
- * capture being completed: it keeps the names a capture of that arity may name, inserted without parentheses.
+ * What unqualified completion offers at [position], from what is visible there that [take]s, as the file's Elixir
+ * spells it: each a call where [appendParentheses], else its name alone.
  */
 @RequiresReadLock
-fun unqualifiedLookupElements(position: Call, capturedArity: Int? = null): List<LookupElement> =
+fun unqualifiedLookupElements(
+    position: CompletionPosition,
+    appendParentheses: Boolean,
+    take: (Visible) -> Boolean = { true }
+): List<LookupElement> =
     unqualifiedLookupElements(
-        sourceFor(Feature.COMPLETION).visible(position)
-            .filter { capturedArity == null || it.callableWith(capturedArity) },
-        appendParentheses = capturedArity == null,
-        ElixirLanguageLevelResolver.languageLevelFor(position)
+        sourceFor(Feature.COMPLETION).visible(position).filter(take),
+        appendParentheses,
+        ElixirLanguageLevelResolver.languageLevelFor(position.element)
     )
 
 /** Whether this may be called with [arity] arguments: an arity it brings in, else one its declaration admits. */
@@ -84,15 +92,19 @@ private fun lookupElement(visible: Visible, appendParentheses: Boolean): LookupE
     }
 
 /**
- * What completion offers at [position] after a qualifier, from what is visible there: one lookup for each entry,
- * including a name Elixir can write only quoted, written by [insertHandler]. The lookup points into the file being
- * edited, not into completion's copy of it.
+ * What completion offers at [position] after a qualifier, from what is visible there that [take]s: one lookup for each
+ * entry, including a name Elixir can write only quoted, written by [insertHandler]. The lookup points into the file
+ * being edited, not into completion's copy of it.
  */
 @RequiresReadLock
-fun qualifiedLookupElements(position: CompletionPosition, insertHandler: QualifiedName): List<LookupElement> {
+fun qualifiedLookupElements(
+    position: CompletionPosition,
+    insertHandler: QualifiedName,
+    take: (Visible) -> Boolean = { true }
+): List<LookupElement> {
     ThreadingAssertions.assertReadAccess()
 
-    return sourceFor(Feature.COMPLETION).visible(position).mapNotNull { visible ->
+    return sourceFor(Feature.COMPLETION).visible(position).filter(take).mapNotNull { visible ->
         builder(visible, visible.element.inOriginalFile())?.withInsertHandler(insertHandler)
     }
 }

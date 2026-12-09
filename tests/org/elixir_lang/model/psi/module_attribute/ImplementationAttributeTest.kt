@@ -88,6 +88,48 @@ class ImplementationAttributeTest : PlatformTestCase() {
         assertEquals("P", ModuleSymbol.moduleNameText(declaration))
     }
 
+    /** `for: __MODULE__.Missing` is under the module itself, which `alias Other, as: Repro` doesn't rewrite. */
+    fun testGotoDeclarationOnForWithAModuleQualifiedForAfterAnAliasOfTheModulesNameLandsUnderTheModule() {
+        myFixture.configureByText(
+            "for_module_qualified.ex",
+            underAnAliasOfTheModulesName("defimpl P, for: __MODULE__.Missing do\n    def f(x), do: @f<caret>or\n  end")
+        )
+
+        val declaration = myFixture.assertGotoDeclarationLandsIn("Repro", "a defmodule declaration") { Module.`is`(it) }
+
+        assertEquals("Repro.Missing", ModuleSymbol.moduleNameText(declaration))
+    }
+
+    /** Without `for:`, `@for` is the module itself, which `alias Other, as: Repro` doesn't rewrite. */
+    fun testGotoDeclarationOnForWithoutForAfterAnAliasOfTheModulesNameLandsOnTheModule() {
+        myFixture.configureByText(
+            "for_omitted_module_aliased.ex",
+            underAnAliasOfTheModulesName("defimpl P do\n    def f(x), do: @f<caret>or\n  end")
+        )
+
+        val declaration = myFixture.assertGotoDeclarationLandsIn("Repro", "a defmodule declaration") { Module.`is`(it) }
+
+        assertEquals("Repro", ModuleSymbol.moduleNameText(declaration))
+    }
+
+    /**
+     * `defimpl __MODULE__.P` implements the protocol under the module itself, which `alias Other, as: Repro` doesn't
+     * rewrite.
+     */
+    fun testGotoDeclarationOnProtocolWithAModuleQualifiedProtocolAfterAnAliasOfTheModulesNameLandsUnderTheModule() {
+        myFixture.configureByText(
+            "protocol_module_qualified.ex",
+            underAnAliasOfTheModulesName(
+                "defimpl __MODULE__.P, for: Missing do\n    def f(x), do: @pro<caret>tocol\n  end"
+            )
+        )
+
+        val declaration =
+            myFixture.assertGotoDeclarationLandsIn("Repro", "a defprotocol declaration") { Protocol.`is`(it) }
+
+        assertEquals("Repro.P", ModuleSymbol.moduleNameText(declaration))
+    }
+
     fun testGotoDeclarationOnForWithoutForLandsOnEnclosingModule() {
         assertGotoDeclarationOnForLandsOnModule("goto_declaration_implicit_for_omitted.ex", "ImplicitForOuter")
     }
@@ -281,6 +323,38 @@ class ImplementationAttributeTest : PlatformTestCase() {
         myFixture.assertGotoDeclarationLandsIn(moduleNameText, "a defmodule declaration") { Module.`is`(it) }
     }
 }
+
+/**
+ * [defimpl] in `defmodule Repro` under `alias Other, as: Repro`, with the module `Missing` and the protocol `P` each
+ * defined at the top level, under `Repro` and under `Other`.
+ */
+private fun underAnAliasOfTheModulesName(defimpl: String): String =
+    """
+    defprotocol P do
+      def f(x)
+    end
+
+    defprotocol Other.P do
+      def f(x)
+    end
+
+    defprotocol Repro.P do
+      def f(x)
+    end
+
+    defmodule Missing do
+    end
+
+    defmodule Other.Missing do
+    end
+
+    defmodule Repro.Missing do
+    end
+
+    defmodule Other do
+    end
+
+    """.trimIndent() + "\n\ndefmodule Repro do\n  alias Other, as: Repro\n\n  $defimpl\nend\n"
 
 /** `defimpl P, for: [forValue]` under `alias NS.Foo`, the caret on its `@for`. */
 private fun implementationOfPForUnderAnAliasOfNsFoo(forValue: String): String =

@@ -1,11 +1,11 @@
-ref	matched	4586
+ref	matched	4587
 ref	no use	205
 ref	other	16
-ref	nothing	343
-alias	matched	1462
+ref	nothing	342
+alias	matched	1465
 alias	no use	5
 alias	other	37
-alias	nothing	24
+alias	nothing	21
 def	matched	53
 def	nothing	886
 declaration	matched	62
@@ -76,9 +76,6 @@ other	alias	LocalPoint	1	elixir/map_test.exs:418:15
 other	alias	LocalUser	1	elixir/map_test.exs:435:13
 other	alias	NestedUser	1	elixir/map_test.exs:436:15
 other	alias	Context	1	elixir/map_test.exs:446:15
-nothing	alias	MapTest.LocalUser.NestedUser	2	elixir/map_test.exs:454:65
-nothing	alias	MapTest.LocalUser.Context	1	elixir/map_test.exs:455:12
-nothing	ref	MapTest.LocalUser.Context	new	0	1	elixir/map_test.exs:455:29
 nothing	ref	:ets	new	2	2	elixir/module/locals_tracker_test.exs:9:15
 nothing	ref	:ets	insert	2	1	elixir/module/locals_tracker_test.exs:84:9
 other	alias	NoPrivate	1	elixir/module/locals_tracker_test.exs:115:13

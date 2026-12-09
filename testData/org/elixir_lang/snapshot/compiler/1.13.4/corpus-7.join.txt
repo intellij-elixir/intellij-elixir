@@ -1,10 +1,10 @@
-ref	matched	4746
+ref	matched	4747
 ref	no use	208
 ref	other	17
-ref	nothing	344
-alias	matched	1505
+ref	nothing	343
+alias	matched	1508
 alias	no use	5
-alias	nothing	24
+alias	nothing	21
 def	matched	54
 def	nothing	927
 declaration	matched	63
@@ -55,9 +55,6 @@ nothing	ref	Module	concat	2	1	elixir/map_test.exs:347:22
 no use	alias	MapTest	1	elixir/map_test.exs:347:29
 no use	alias	DynamicUser	1	elixir/map_test.exs:347:38
 nothing	alias	User	2	elixir/map_test.exs:367:18
-nothing	alias	MapTest.LocalUser.NestedUser	2	elixir/map_test.exs:456:65
-nothing	alias	MapTest.LocalUser.Context	1	elixir/map_test.exs:457:12
-nothing	ref	MapTest.LocalUser.Context	new	0	1	elixir/map_test.exs:457:30
 nothing	ref	:ets	new	2	2	elixir/module/locals_tracker_test.exs:9:16
 nothing	ref	:ets	insert	2	1	elixir/module/locals_tracker_test.exs:84:10
 nothing	ref	Module.LocalsTrackerTest.NoPrivate	module_info	1	1	elixir/module/locals_tracker_test.exs:122:22

@@ -14,24 +14,33 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import com.intellij.util.text.CharArrayUtil
 import org.elixir_lang.Macro
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code_insight.completion.CaretContext
+import org.elixir_lang.code_insight.completion.FieldPoint
+import org.elixir_lang.code_insight.completion.HeadAtCaret
 import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.callableWith
+import org.elixir_lang.code_insight.completion.fieldLookupElements
+import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
+import org.elixir_lang.code_insight.completion.qualifiedLookupElements
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.sourceFor
-import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.GeneralAtomReference
 import org.elixir_lang.model.psi.atom.contentTextRange
 import org.elixir_lang.psi.ElixirAtom
+import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.scope.atom.Variants
+import org.elixir_lang.psi.scope.module.Variants as ModuleVariants
 import org.elixir_lang.reference.Callable
 
 /**
@@ -64,30 +73,40 @@ internal class ContextItems : CompletionContributor() {
                     ?.let { prefixed.addAllElements(infixOperators(it, prefixed.prefixMatcher)) }
             }
 
-            CaretContext.Expr ->
-                if (typingAModifier(parameters.position)) bitstringModifiers(parameters, result, "")
+            CaretContext.Expr -> modifiersOrFields(parameters, result, "")
 
-            is CaretContext.LocalOrVar ->
-                if (typingAModifier(parameters.position)) bitstringModifiers(parameters, result, context.hint)
+            is CaretContext.LocalOrVar -> {
+                val head = definitionHead(context, parameters.position)
+
+                if (head != null) {
+                    result.withPrefixMatcher(context.hint).addAllElements(head)
+                } else {
+                    modifiersOrFields(parameters, result, context.hint)
+                }
+            }
+
+            // A name being declared carries no reference to offer what a clause written there may define. The hint is the
+            // name of the call the caret is an argument of, so nothing of the name is typed.
+            is CaretContext.LocalCall ->
+                definitionHead(context, parameters.position)?.let { result.withPrefixMatcher("").addAllElements(it) }
+
+            // An update's first pair is typed after its `|`.
+            is CaretContext.OperatorCall -> if (context.operator == "|") structFields(parameters, result, "")
 
             is CaretContext.Operator ->
-                if (context.operator in MODIFIER_OPERATORS && typingAModifier(parameters.position)) {
+                if (offersModifiers(context, parameters.position)) {
                     bitstringModifiers(parameters, result, "")
                 } else {
                     result.withPrefixMatcher(context.operator)
                         .addAllElements(operatorsStartingWith(file, caret, context.operator))
+                    // Elixir offers only operators here, where the copy's name after `::` or `-` is no operand.
+                    result.stopHere()
                 }
 
-            // Elixir lists the operator written before the `/` and inserts nothing.
-            is CaretContext.OperatorArity -> {
-                val operator = context.operator
-                val unchanged = Unchanged(parameters.editor.document.immutableCharSequence)
-
-                result.withPrefixMatcher(operator).addAllElements(
-                    operatorsTypedAt(file, caret - operator.length - 1) { it.lookupName == operator }
-                        .map { LookupElementDecorator.withInsertHandler(it, unchanged) }
-                )
-            }
+            // Elixir lists the definitions named before the `/` and inserts nothing.
+            is CaretContext.DotArity -> namedBeforeSlash(parameters, result, context.hint, qualified = true)
+            is CaretContext.LocalArity -> namedBeforeSlash(parameters, result, context.hint, qualified = false)
+            is CaretContext.OperatorArity -> namedBeforeSlash(parameters, result, context.operator, qualified = false)
 
             is CaretContext.Sigil ->
                 if (context.hint.isEmpty()) {
@@ -101,30 +120,66 @@ internal class ContextItems : CompletionContributor() {
                     result.withPrefixMatcher("").addAllElements(SIGIL_DELIMITERS.map(LookupElementBuilder::create))
                 }
 
+            is CaretContext.Alias, is CaretContext.InsideAlias -> moduleNameHead(context, parameters, result)
+
+            // The copy has no dummy after a whole name, so no reference of its offers the module's functions.
+            is CaretContext.Dot ->
+                if (context.whole) {
+                    result.withPrefixMatcher(context.hint).addAllElements(wholeNamesEndingAt(file, caret, context))
+                } else {
+                    moduleNameHead(context, parameters, result)
+                }
+
             CaretContext.None,
             is CaretContext.Struct,
-            is CaretContext.Dot,
             is CaretContext.UnquotedAtom,
-            is CaretContext.LocalCall,
-            is CaretContext.Alias,
-            is CaretContext.InsideAlias,
             is CaretContext.AnonymousCall,
             is CaretContext.CaptureArg,
-            is CaretContext.DotArity,
             is CaretContext.DotCall,
-            is CaretContext.LocalArity,
             is CaretContext.ModuleAttribute,
-            is CaretContext.OperatorCall,
             -> {}
         }
     }
 }
 
+/** At a name with [hint] typed, a bitstring segment's modifiers where it is one, else a struct's [structFields]. */
+@RequiresReadLock
+private fun modifiersOrFields(parameters: CompletionParameters, result: CompletionResultSet, hint: String) {
+    if (typingAModifier(parameters.position)) {
+        bitstringModifiers(parameters, result, hint)
+    } else {
+        structFields(parameters, result, hint)
+    }
+}
+
+/**
+ * Where the caret is a struct's next key, with [hint] typed, and the source knows the struct's fields: only those, as
+ * IEx offers a struct's fields alone.
+ */
+@RequiresReadLock
+private fun structFields(parameters: CompletionParameters, result: CompletionResultSet, hint: String) {
+    val start = parameters.offset - hint.length
+    // The copy's dummy completes a struct the original leaves unparsed, as an update's `|` with nothing after it.
+    val point = (FieldPoint.at(parameters.originalFile, start) ?: FieldPoint.at(parameters.position.containingFile, start))
+        ?: return
+    val fields = sourceFor(Feature.COMPLETION).structFields(point.struct) ?: return
+
+    result.withPrefixMatcher(hint).addAllElements(fieldLookupElements(fields, point.given, hint))
+    result.stopHere()
+}
+
+/**
+ * Where [position] is in a [HeadAtCaret.Definition], what a clause written at its name may define, each name inserted
+ * alone, as its parameters follow: its module's definitions of its form, and its behaviours' callbacks of that form a
+ * written clause doesn't define; `null` where it is in none.
+ */
+@RequiresReadLock
+private fun definitionHead(context: CaretContext, position: PsiElement): List<LookupElement>? =
+    (HeadAtCaret.at(context, position) as? HeadAtCaret.Definition)
+        ?.let { namesAlone(CompletionPosition.DefinitionHead(it.call)) }
+
 /** IEx's block keywords: those a `do` block's keyword list takes, and `end`. */
 private val BLOCK_KEYWORDS = Macro.KEYWORD_BLOCK_KEYWORDS.toList() + "end"
-
-/** The operators after which Elixir offers a bitstring segment's modifiers. */
-private val MODIFIER_OPERATORS = setOf("::", "-")
 
 /** IEx's bitstring modifiers. */
 private val BITSTRING_MODIFIERS = listOf(
@@ -152,31 +207,108 @@ private fun infixOperators(left: PsiElement, matcher: PrefixMatcher): List<Looku
     val level = ElixirLanguageLevelResolver.languageLevelFor(left)
     val names = InspectAtom.infixOperators(level).filterTo(LinkedHashSet(), matcher::prefixMatches)
     if (names.isEmpty()) return emptyList()
-    val defined = visibleOperators(left, level) { it.lookupName in names && it.callableWith(2) }
+    val defined = namesAlone(CompletionPosition.At(left)) { it.lookupName in names && it.callableWith(2) }
         .associateBy(LookupElement::getLookupString)
 
     return names.map { defined[it] ?: LookupElementBuilder.create(it) }
 }
 
-/** [operatorsTypedAt] that start with [operator], which is typed just before [caret]. */
+/**
+ * Lists the definitions named [name], written before the `/` just before the caret, inserting nothing: where
+ * [qualified], after the module's dot, the module's; else those visible where it is written.
+ */
+@RequiresReadLock
+private fun namedBeforeSlash(
+    parameters: CompletionParameters,
+    result: CompletionResultSet,
+    name: String,
+    qualified: Boolean
+) {
+    val file = parameters.originalFile
+    val text = file.viewProvider.contents
+    // Elixir reads past spaces on either side of the `/`.
+    val slash = CharArrayUtil.shiftBackward(text, parameters.offset - 1, CaretContext.SPACES)
+    val nameEnd = CharArrayUtil.shiftBackward(text, slash - 1, CaretContext.SPACES) + 1
+    val take = { visible: Visible -> visible.lookupName == name }
+    val named = if (qualified) {
+        qualifiedCallAt(file, nameEnd)?.let { namesAlone(CompletionPosition.OfCall(it), take) }.orEmpty()
+    } else {
+        namesTypedAt(file, nameEnd - name.length, take)
+    }
+    val unchanged = Unchanged(parameters.editor.document.immutableCharSequence)
+
+    result.withPrefixMatcher(name).addAllElements(named.map { LookupElementDecorator.withInsertHandler(it, unchanged) })
+}
+
+/**
+ * At a declared name, which carries no reference to offer them, the module names an alias elsewhere is offered, but the
+ * module its call declares, in completion's copy and in the file, which is the one being named.
+ */
+@RequiresReadLock
+private fun moduleNameHead(context: CaretContext, parameters: CompletionParameters, result: CompletionResultSet) {
+    val head = HeadAtCaret.at(context, parameters.position) as? HeadAtCaret.ModuleName ?: return
+    val named =
+        setOfNotNull(head.call, parameters.originalPosition?.let { (HeadAtCaret.at(context, it) as? HeadAtCaret.ModuleName)?.call })
+    // Only an item of the copy or the file can be one of those calls, so no other file's tree is loaded to ask.
+    val files = named.mapTo(HashSet(), PsiElement::getContainingFile)
+
+    result.addAllElements(
+        ModuleVariants.lookupElements(head.alias) { it.containingFile in files && (it in named || declaringModuleCall(it) in named) }
+    )
+}
+
+/**
+ * The definitions starting with [dot]'s whole name of the module before the dot of the qualified call whose name ends
+ * at [caret]: an operator inserted alone, a name as one typed after the dot is, a call, or alone where it is captured.
+ */
+@RequiresReadLock
+private fun wholeNamesEndingAt(file: PsiFile, caret: Int, dot: CaretContext.Dot): List<LookupElement> {
+    val take = { visible: Visible -> visible.lookupName.startsWith(dot.hint) }
+    val call = qualifiedCallAt(file, caret) ?: return emptyList()
+    val position = CompletionPosition.OfCall(call)
+
+    return if (dot.operator) {
+        namesAlone(position, take)
+    } else {
+        qualifiedLookupElements(position, QualifiedName.forName(call), take)
+    }
+}
+
+/** The qualified call whose name ends at [end]; `null` where none does. */
+@RequiresReadLock
+private fun qualifiedCallAt(file: PsiFile, end: Int): Call? =
+    CaretContext.leafBefore(file, end)
+        ?.let { PsiTreeUtil.getParentOfType(it, Call::class.java) }
+        ?.takeIf { it is Qualified }
+
+/** [namesTypedAt] that start with [operator], which is typed just before [caret]. */
 @RequiresReadLock
 private fun operatorsStartingWith(file: PsiFile, caret: Int, operator: String): List<LookupElement> =
-    operatorsTypedAt(file, caret - operator.length) { it.lookupName.startsWith(operator) }
+    namesTypedAt(file, caret - operator.length) { it.lookupName.startsWith(operator) }
 
-/** [visibleOperators] at the left operand of an operator typed from [start]; none where there is no left operand. */
+/**
+ * [namesAlone] where an operator, or a name before a `/`, is typed from [start]: at the end of its left operand, else,
+ * where that ends an earlier statement or there is none, at its own first leaf.
+ */
 @RequiresReadLock
-private fun operatorsTypedAt(file: PsiFile, start: Int, take: (Visible) -> Boolean): List<LookupElement> =
-    leftOperandEnd(file, start)
-        ?.let { left -> visibleOperators(left, ElixirLanguageLevelResolver.languageLevelFor(left), take) }
-        .orEmpty()
+private fun namesTypedAt(file: PsiFile, start: Int, take: (Visible) -> Boolean): List<LookupElement> {
+    val text = file.viewProvider.contents
+    val left = leftOperandEnd(file, start)
+        ?.takeUnless { left ->
+            left.node.elementType == ElixirTypes.SEMICOLON ||
+                text.subSequence(left.textRange.endOffset, start).contains('\n')
+        }
 
-/** The definitions visible at [left] that [take], as items that insert their name alone, as [level] spells it. */
+    return (left ?: file.findElementAt(start))?.let { namesAlone(CompletionPosition.At(it), take) }.orEmpty()
+}
+
+/**
+ * The definitions visible at [position] that [take], as items that insert their name alone, as the file's Elixir spells
+ * them.
+ */
 @RequiresReadLock
-private fun visibleOperators(
-    left: PsiElement,
-    level: ElixirLanguageLevel,
-    take: (Visible) -> Boolean
-): List<LookupElement> = unqualifiedLookupElements(visibleAt(left).filter(take), appendParentheses = false, level)
+private fun namesAlone(position: CompletionPosition, take: (Visible) -> Boolean = { true }): List<LookupElement> =
+    unqualifiedLookupElements(position, appendParentheses = false, take)
 
 /** The definitions visible at [element], as its env sees them. */
 @RequiresReadLock
@@ -198,6 +330,13 @@ private fun moduleAtomAt(position: PsiElement): ElixirAtom? =
 /** Whether the name holding the dummy at [position], in completion's copy, is a bitstring segment's modifier. */
 private fun typingAModifier(position: PsiElement): Boolean =
     PsiTreeUtil.getParentOfType(position, Call::class.java)?.let { Callable.isBitStreamSegmentOption(it) } == true
+
+/**
+ * Whether Elixir offers a bitstring segment's modifiers, not operators, at [context]: after its `::` or `-`, where the
+ * name at [element] is a segment's modifier.
+ */
+internal fun offersModifiers(context: CaretContext.Operator, element: PsiElement?): Boolean =
+    context.modifier && element != null && typingAModifier(element)
 
 /**
  * Offers the bitstring modifiers starting with [hint] that the segment's type does not already hold, in place of the

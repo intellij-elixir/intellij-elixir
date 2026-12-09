@@ -6,10 +6,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.partial
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.QualifiableAliasImpl
-import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
-import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.indexName
 
 object UnaliasedName {
@@ -30,14 +27,7 @@ object UnaliasedName {
     @RequiresReadLock
     fun firstArgumentName(first: PsiElement): String? =
             when (first) {
-                is Call if __MODULE__.`is`(first) -> moduleName(first)
-                is Call ->
-                    first
-                        .maybeModularNameToModulars(null)
-                        .mapNotNull { it.name }
-                        .toSet()
-                        .singleOrNull()
-
+                is Call -> moduleName(first)
                 is ElixirAtom -> first.indexName()
                 is QualifiableAlias -> aliasedName(first)
                 // Anything else, such as a string, names no module
@@ -45,40 +35,23 @@ object UnaliasedName {
             }
 
     /**
-     * The module [qualifiableAlias] names, as Elixir quotes it: `Elixir.Foo` is `Foo`, and `.Foo` is `Foo`. Null when a
-     * qualifier names no one module.
+     * The module [qualifiableAlias] names, as Elixir quotes it: `Elixir.Foo` is `Foo`. Null when a qualifier names no one
+     * module.
      */
     private fun aliasedName(qualifiableAlias: QualifiableAlias): String? {
         var named = true
         val name = QualifiableAliasImpl.fullyQualifiedName(qualifiableAlias) { call ->
-            callQualifierName(call) ?: "".also { named = false }
+            QualifiableAliasImpl.callQualifierName(call) ?: "".also { named = false }
         }
 
         return if (named) partial(name) else null
     }
 
     /**
-     * The module a `__MODULE__` call names, as a module's name expands it: `?` in a `quote`, whose caller's it is. Null
-     * at the top level, where it is `nil`, and where it names no one module, as in a `defimpl` for a list or for `[]`.
+     * The module [call] names, as [QualifiableAliasImpl.callQualifierName] names it: for `__MODULE__`, `?` in a `quote`,
+     * whose caller's it is. Null where it names no one module, and for `__MODULE__` at the top level, where it is `nil`.
      */
-    private fun moduleName(call: Call): String? = moduleNames(call)?.singleOrNull()
-
-    private fun moduleNames(call: Call): Set<String>? =
-            CanonicallyNamedImpl.enclosingModuleNames(SyntacticCall.of(call))
-
-    /**
-     * As a qualifier, a top-level `__MODULE__` is the empty segment that [partial] drops, as Elixir drops `nil`. Null
-     * where it names no one module.
-     */
-    private fun callQualifierName(call: Call): String? =
-            if (__MODULE__.`is`(call)) {
-                when (val names = moduleNames(call)) {
-                    null -> ""
-                    else -> names.singleOrNull()
-                }
-            } else {
-                QualifiableAliasImpl.resolvedQualifierName(call)
-            }
+    private fun moduleName(call: Call): String? = QualifiableAliasImpl.callQualifierName(call)?.ifEmpty { null }
 
     private fun unaliasedName(qualifiableAlias: QualifiableAlias): String? =
             when (val position = Alias.position(qualifiableAlias)) {

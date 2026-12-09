@@ -131,6 +131,71 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         assertEquals(1, nonDeclarationUsageCountFrom("Foo.Bar", A_ROOTED_MEMBER_OF_FOO))
     }
 
+    /**
+     * In `Outer.Repro`, `__MODULE__.Missing` is `Outer.Repro.Missing`, which no alias rewrites, so after a `use`, which may
+     * store any alias, and `alias X.Outer`, it is not a usage of `X.Outer.Repro.Missing`; `Outer.Repro.Missing` there is.
+     */
+    fun testFindUsagesOnAModuleDoesNotCountAModuleHeadedNameAfterAnAliasOfItsExpansionsFirstSegment() {
+        assertEquals(
+            1,
+            nonDeclarationUsageCountFrom(
+                "X.Outer.Repro.Missing",
+                """
+                defmodule X.Outer.Repro.Missing do
+                end
+
+                defmodule Outer.Repro do
+                  use Foo
+                  alias X.Outer
+
+                  def f, do: __MODULE__.Missing
+                  def g, do: Outer.Repro.Missing
+                end
+                """.trimIndent()
+            )
+        )
+    }
+
+    /** In `defmodule Inner` nested in `Outer`, `__MODULE__.Child` is `Outer.Inner.Child`. */
+    fun testFindUsagesOnAModuleCountsAModuleHeadedNameInANestedModule() {
+        assertEquals(
+            1,
+            nonDeclarationUsageCountFrom(
+                "Outer.Inner.Child",
+                """
+                defmodule Outer.Inner.Child do
+                end
+
+                defmodule Outer do
+                  defmodule Inner do
+                    def f, do: __MODULE__.Child
+                  end
+                end
+                """.trimIndent()
+            )
+        )
+    }
+
+    /** In `defmodule Inner` nested in `Outer`, `__MODULE__.Child` is `Outer.Inner.Child`, not a top-level `Inner.Child`. */
+    fun testFindUsagesOnAModuleDoesNotCountAModuleHeadedNameInANestedModuleOfItsLastSegments() {
+        assertEquals(
+            0,
+            nonDeclarationUsageCountFrom(
+                "Inner.Child",
+                """
+                defmodule Inner.Child do
+                end
+
+                defmodule Outer do
+                  defmodule Inner do
+                    def f, do: __MODULE__.Child
+                  end
+                end
+                """.trimIndent()
+            )
+        )
+    }
+
     /** A `defmodule Inner` in `A` is not named by a written `Elixir.Inner` in `A`: that is a top-level `Inner`. */
     fun testFindUsagesOnANestedModuleDoesNotCountARootedNameOfItsLastSegment() {
         assertEquals(

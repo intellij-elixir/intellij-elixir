@@ -401,7 +401,7 @@ public class ElixirParserUtil extends GeneratedParserUtilBase {
         }
     }
 
-    private static final TokenSet GROUP_OPENERS = TokenSet.create(
+    public static final TokenSet GROUP_OPENERS = TokenSet.create(
             ElixirTypes.DO,
             ElixirTypes.FN,
             ElixirTypes.INTERPOLATION_START,
@@ -411,7 +411,7 @@ public class ElixirParserUtil extends GeneratedParserUtilBase {
             ElixirTypes.OPENING_PARENTHESIS
     );
 
-    private static final TokenSet GROUP_CLOSERS = TokenSet.create(
+    public static final TokenSet GROUP_CLOSERS = TokenSet.create(
             ElixirTypes.CLOSING_BIT,
             ElixirTypes.CLOSING_BRACKET,
             ElixirTypes.CLOSING_CURLY,
