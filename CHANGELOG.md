@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5031](https://github.com/intellij-elixir/intellij-elixir/pull/5031) [@sh41](https://github.com/sh41)
+  - **A notice, banner or "Can't run" report for an Elixir SDK with no working Erlang SDK, or whose OTP doesn't match its Erlang SDK, offers "Choose Erlang SDK..." to open that Elixir SDK's page, one for an Elixir SDK whose home is gone offers "Edit SDK...", and the Elixir SDK chooser warns when a picked SDK's OTP doesn't match, still allowing OK.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+
 - [#5028](https://github.com/intellij-elixir/intellij-elixir/pull/5028) [@sh41](https://github.com/sh41)
   - **An Erlang SDK moved to another home renames, at Apply, the Elixir SDKs the plugin named after it, and its page names them beforehand; in IntelliJ IDEA it also takes the new home's code paths and version, and the Elixir SDKs on it take those code paths.** Refs [#4877](https://github.com/intellij-elixir/intellij-elixir/issues/4877).
 
