@@ -34,6 +34,7 @@ import com.intellij.ui.components.panels.HorizontalLayout
 import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.containers.FactoryMap
 import com.intellij.util.text.VersionComparatorUtil
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
@@ -96,7 +97,7 @@ class SdkRowsDialog(
         field = RowsModel().apply { reset(project) }
 
     /** Why a pick of each table SDK is refused, or null when it isn't, worked out once per SDK as the table holds it. */
-    private val refusals = HashMap<Sdk, String?>()
+    private val refusals: MutableMap<Sdk, String?> = FactoryMap.create { sdk -> pairingRefusal(sdk)?.message }
 
     init {
         model.addListener(object : SdkModel.Listener {
@@ -665,7 +666,7 @@ class SdkRowsDialog(
     @VisibleForTesting
     public override fun doValidateAll(): List<ValidationInfo> = rows.mapNotNull { row ->
         val given = row.given
-        val refused = given?.let(::refusal)
+        val refused = given?.let(refusals::get)
         row.edit.isVisible = refused != null
         val reason = when {
             given != null -> refused
@@ -684,14 +685,11 @@ class SdkRowsDialog(
         if (SdkPageInDialog.getInstance().editInSdkDialog(project, sdk, rowsPanel, made = false)) followTable(setOf(sdk))
     }
 
-    /** Why a pick of [sdk] is refused, or null when it isn't. */
-    private fun refusal(sdk: Sdk): String? = if (sdk in refusals) refusals[sdk] else pairingRefusal(sdk)?.message.also { refusals[sdk] = it }
-
     /** The newest Elixir SDK in the model that a pick would not refuse, as the model's copy. */
     private fun newestWorkingElixir(): Sdk? = model.projectSdks.entries
         .filter { (sdk, _) -> sdk.sdkType === Type.instance }
         .sortedWith { a, b -> VersionComparatorUtil.compare(b.key.versionString, a.key.versionString) }
-        .firstOrNull { refusal(it.key) == null }
+        .firstOrNull { refusals[it.key] == null }
         ?.value
 
     /** Clicks OK, as the user does. */
@@ -730,7 +728,7 @@ class SdkRowsDialog(
             // Making it can pair an SDK the table had, so the model's copy and its refusal are read afresh.
             val found = (made as? PinsModel.Found)?.sdk
             found?.let { followTable(setOf(it)) }
-            val sdk = found?.takeIf { refusal(it) == null }
+            val sdk = found?.takeIf { refusals[it] == null }
             for (row in same) {
                 row.made = sdk
                 if (sdk != null) continue
