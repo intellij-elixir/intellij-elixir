@@ -69,7 +69,8 @@ object ElixirSdkMutation {
      * the old name when it was renamed, or by its name and the old home when its home moved. The home is the pairing's
      * identity, so a pairing left at the old home would go to whatever Erlang SDK is registered there. A pairing that
      * names another SDK in [sdks] by its name and its home is that SDK's, as when another Erlang SDK took the old name
-     * and an earlier repair paired its Elixir SDKs under it.
+     * and an earlier repair paired its Elixir SDKs under it. [home] is [erlangSdk]'s home after the edit, which a page's
+     * copy takes only at its Apply.
      */
     fun storesPairingBefore(
         data: SdkAdditionalData,
@@ -77,9 +78,10 @@ object ElixirSdkMutation {
         erlangSdk: Sdk,
         previousName: String,
         previousHome: String?,
+        home: String? = erlangSdk.homePath,
     ): Boolean {
         val renamedFrom = previousName.takeIf { it != erlangSdk.name }
-        val movedFrom = previousHome?.takeUnless { wslCompat.pathsEqualWslAware(it, erlangSdk.homePath) }
+        val movedFrom = previousHome?.takeUnless { wslCompat.pathsEqualWslAware(it, home) }
         val storedName = data.getErlangSdkName()
         return (renamedFrom != null && storedName == renamedFrom ||
             storedName == erlangSdk.name && wslCompat.pathsEqualWslAware(data.getErlangSdkHomePath(), movedFrom)) &&

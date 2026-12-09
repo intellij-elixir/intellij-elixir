@@ -228,9 +228,12 @@ class SdkAdditionalData :
         cachedErlangSdk = sdk
     }
 
-    /** Whether [sdk] has both the stored name and the stored home: the pick the user made among the SDKs at that home. */
-    internal fun names(sdk: Sdk?): Boolean =
-        sdk != null && sdk.name == erlangSdkName && wslCompat.pathsEqualWslAware(sdk.homePath, erlangSdkHomePath)
+    /**
+     * Whether [sdk] has both the stored name and the stored home: the pick the user made among the SDKs at that home. [home] is
+     * [sdk]'s home after an edit, which a page's copy takes only at its Apply.
+     */
+    internal fun names(sdk: Sdk?, home: String? = sdk?.homePath): Boolean =
+        sdk != null && sdk.name == erlangSdkName && wslCompat.pathsEqualWslAware(home, erlangSdkHomePath)
 
     internal fun getCachedErlangSdk(): Sdk? = cachedErlangSdk
 

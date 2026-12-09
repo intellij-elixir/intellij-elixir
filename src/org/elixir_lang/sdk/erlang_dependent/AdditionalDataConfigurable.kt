@@ -30,7 +30,6 @@ import com.intellij.openapi.wm.IdeFocusManager
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresEdt
-import com.intellij.util.text.UniqueNameGenerator
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.update.UiNotifyConnector
@@ -56,7 +55,9 @@ import org.elixir_lang.sdk.elixir.OtpMatch
 import org.elixir_lang.sdk.elixir.SdkList
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
+import org.elixir_lang.sdk.erlang.ElixirPageEdits
 import org.elixir_lang.sdk.erlang.PairingRepairs
+import org.elixir_lang.sdk.erlang.PluginsNames
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ElixirAppCoroutineService
 import org.elixir_lang.util.ReadActions
@@ -205,6 +206,7 @@ class AdditionalDataConfigurable(
 
     override fun setSdk(sdk: Sdk) {
         LOG.debug("[setSdk] Setting Elixir SDK: ${sdk.name} (additionalData=${sdk.sdkAdditionalData?.javaClass?.simpleName})")
+        if (elixirSdk == null) ElixirPageEdits.register(edits)
         elixirSdk = sdk
         nameWritten = sdk.name
         pathsSetUpFor = sdk.homePath
@@ -377,7 +379,7 @@ class AdditionalDataConfigurable(
         val sdk = elixirSdk ?: return
         val home = pageHome ?: return
         val list = sdkList(sdk) ?: return
-        if (list.nameOf(sdk) != nameWritten) return
+        if (typed(list.nameOf(sdk))) return
         val erlangHome = erlangSdk?.homePath
         if (madeInThisDialog(sdk)) return renameUnique(sdk, list, home, erlangHome)
         if (sdk.elixirAdditionalData?.isNamedByPlugin() != true) return
@@ -392,7 +394,13 @@ class AdditionalDataConfigurable(
         if (owedFollow !== follow) return
         owedFollow = null
         val sdk = elixirSdk ?: return
-        if (follow.list.nameOf(sdk) == nameWritten) renameUnique(sdk, follow.list, follow.home, follow.erlangHome)
+        if (!typed(follow.list.nameOf(sdk))) renameUnique(sdk, follow.list, follow.home, follow.erlangHome)
+    }
+
+    /** The follow owed, if any, left unmade. */
+    private fun dropOwedFollow() {
+        owedFollow?.job?.cancel()
+        owedFollow = null
     }
 
     /** The rename a follow still owes, made now, onto the copy too: the editor has already written its Name to it. */
@@ -406,11 +414,33 @@ class AdditionalDataConfigurable(
     }
 
     private fun renameUnique(sdk: Sdk, list: SdkList, home: String, erlangHome: String?) {
-        val others = sdkModel.sdks.filter { it !== sdk }.map { list.nameOf(it) ?: it.name }.toSet()
-        val suggested = ElixirSdkType.suggestSdkNameFromStore(home, erlangHome)
-        val name = UniqueNameGenerator.generateUniqueName(suggested, "", "", " (", ")") { it !in others }
+        val others = PluginsNames.taken(sdkModel.sdks.asList(), listOf(sdk), listOf(sdkModel), erlangSdkField.component)
+        nameRow(list, sdk, PluginsNames.name(home, erlangHome, others))
+    }
+
+    /** Whether [name] is the user's: not the one this page last gave the row, or was last reset to. */
+    private fun typed(name: String?): Boolean = name != nameWritten
+
+    /** [sdk]'s row named [name], as this page last gave it. */
+    private fun nameRow(list: SdkList, sdk: Sdk, name: String) {
         list.rename(sdk, name)
         nameWritten = name
+    }
+
+    /** This page's edits, for an Erlang SDK's move to read before they reach the copy. */
+    private val edits = object : ElixirPageEdits {
+        override val model: SdkModel get() = sdkModel
+        override val copy: Sdk get() = elixirSdk!!
+        override val nameShown: String get() = sdkList(copy)?.nameOf(copy) ?: copy.name
+        override fun typed(name: String): Boolean = this@AdditionalDataConfigurable.typed(name)
+        override val pendingHome: String? get() = this@AdditionalDataConfigurable.pendingHome
+        override val pendingPick: Sdk? get() = erlangSdkField.selectedSdk.takeIf { pairingPicked }
+
+        override fun followTo(name: String) {
+            val list = sdkList(copy) ?: return
+            dropOwedFollow()
+            nameRow(list, copy, name)
+        }
     }
 
     /** The list showing this page, found from the field on it. */
@@ -463,8 +493,8 @@ class AdditionalDataConfigurable(
         if (pairsOnThePage && myElixirSdk.sdkAdditionalData == null && !SdkAdditionalData.unchangedSavedCopy(myElixirSdk, sdkModel)) {
             installEmptyPairing(myElixirSdk)
         }
-        // A name other than the one this page last gave, or was last reset to, is the user's: the plugin no longer names it.
-        if (myElixirSdk.elixirAdditionalData?.isNamedByPlugin() == true && myElixirSdk.name != nameWritten) {
+        // The plugin no longer names an SDK whose Name the user typed.
+        if (myElixirSdk.elixirAdditionalData?.isNamedByPlugin() == true && typed(myElixirSdk.name)) {
             WriteActions.runWriteAction { ElixirSdkMutation.unmarkNamedByPlugin(myElixirSdk) }
         }
         // The small IDEs' editor stores its home field's text, the platform's a system-independent path.
@@ -518,8 +548,7 @@ class AdditionalDataConfigurable(
 
     /** What the combo, the checkbox and the path lists show is now what the SDK stores. */
     private fun markStored() {
-        owedFollow?.job?.cancel()
-        owedFollow = null
+        dropOwedFollow()
         rootsAsStored = elixirSdk?.let(::rootsOf).orEmpty()
         pathsSetUpFor = elixirSdk?.homePath
         pendingHome = null
@@ -595,6 +624,7 @@ class AdditionalDataConfigurable(
         otpScope?.cancel()
         otpScope = null
         sdkModel.removeListener(sdkModelListener)
+        ElixirPageEdits.unregister(edits)
         opened?.let(PairingRepairs.getInstance()::release)
         opened = null
         madeByTheField.clear()
