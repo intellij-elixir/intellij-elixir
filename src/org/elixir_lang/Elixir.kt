@@ -23,7 +23,6 @@ object Elixir {
                 ElixirSdkSnapshot.of(elixirSdk),
                 CliTool.ELIXIR,
                 extraErlangArguments = erlArgumentList,
-                project = project,
             )
         val commandLine = baseCommandLine(false, environment, workingDirectory, project)
         commandLine.exePath = args.exePath

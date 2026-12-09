@@ -20,8 +20,8 @@ import org.elixir_lang.Mix
 import org.elixir_lang.code_style.CodeStyleSettings
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.psi.ElixirFile
-import org.elixir_lang.sdk.elixir.ElixirSdkLookup
-import org.elixir_lang.sdk.elixir.sdk
+import org.elixir_lang.sdk.condition.SdkCondition
+import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.trust.ProjectProcesses
 import java.io.FileNotFoundException
 import java.nio.charset.StandardCharsets
@@ -45,7 +45,8 @@ internal class MixFormatFormattingService : AsyncDocumentFormattingService() {
         val project = formattingContext.project
 
         val workingDirectory = workingDirectory(psiFile) ?: return null
-        val sdk = ReadAction.nonBlocking(Callable { ElixirSdkLookup.resolveWithErlang(psiFile).sdk }).executeSynchronously() ?: return null
+        val sdk = ReadAction.nonBlocking(Callable { (SdkConditions.of(psiFile) as? SdkCondition.Runs)?.elixir }).executeSynchronously()
+            ?: return null
 
         if (!ProjectProcesses.mayStart(project)) {
             // This runs inside the reformat's write command, so the question waits for the command to end.

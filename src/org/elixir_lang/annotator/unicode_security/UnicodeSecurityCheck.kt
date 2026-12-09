@@ -9,6 +9,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageFeature.*
 import org.elixir_lang.parser.isAsciiLetter
 import org.elixir_lang.parser.isAsciiWordCharacter
+import org.elixir_lang.util.inSentence
 import java.text.Normalizer
 import java.util.BitSet
 
@@ -236,7 +237,7 @@ internal object UnicodeSecurityCheck {
             .groupBy({ (_, scriptSet) -> table.scriptNames(scriptSet) }, { (codePoint, _) -> codePoint })
             .map { (names, members) ->
                 val distinct = members.distinct()
-                "${distinct.joinToString(", ", transform = ::character)} ${if (distinct.size == 1) "is" else "are"} ${either(names)}"
+                "${distinct.joinToString(", ", transform = ::character)} ${if (distinct.size == 1) "is" else "are"} ${names.inSentence("or")}"
             }
 
         return if (others.isEmpty()) null else (others + "the rest is ${table.scriptNames(meant).joinToString(" and ")}").joinToString("; ")
@@ -273,9 +274,6 @@ internal object UnicodeSecurityCheck {
         )
 
     private fun character(codePoint: Int) = "U+%04X %s".format(codePoint, String(Character.toChars(codePoint)))
-
-    private fun either(names: List<String>) =
-        if (names.size == 1) names.single() else names.dropLast(1).joinToString(", ") + " or " + names.last()
 
     private fun hexadecimal(text: String) = text.codePoints().toArray().joinToString("") { " 0x%05X".format(it) }
 

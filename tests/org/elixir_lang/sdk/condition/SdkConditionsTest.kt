@@ -1,0 +1,251 @@
+package org.elixir_lang.sdk.condition
+
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.module.Module
+import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.psi.PsiManager
+import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.VfsTestUtil
+import junit.framework.TestCase.assertTrue
+import org.elixir_lang.facet.FacetModelFixtures
+import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
+import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.logs.expectReadAccessErrorOffLock
+import org.elixir_lang.junit.read
+import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.condition.NoErlangSdk.Reason.FilesGone
+import org.elixir_lang.sdk.condition.NoErlangSdk.Reason.NotFound
+import org.elixir_lang.sdk.condition.NoErlangSdk.Reason.Unpaired
+import org.elixir_lang.sdk.condition.SdkCondition.Refused
+import org.elixir_lang.sdk.condition.SdkCondition.Runs
+import org.elixir_lang.sdk.elixir.ElixirSdkMutation
+import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
+
+private fun of(module: Module): SdkCondition = read { SdkConditions.of(module) }
+
+private fun of(sdk: Sdk): SdkCondition = read { SdkConditions.of(sdk) }
+
+private fun covers(module: Module): Boolean = read { SdkConditions.covers(module) }
+
+/** IntelliJ IDEA: a module reads its own Elixir entry, else the project SDK. */
+class SdkConditionsTest : HeavyTestCase() {
+    fun testNoSdkGivesNoElixirSdk() {
+        val hub = elixirModule("hub")
+
+        assertEquals(Refused(NoElixirSdk("hub")), of(hub))
+    }
+
+    fun testAnOwnEntryNamingAMissingSdkGivesElixirSdkNotFound() {
+        val hub = elixirModule("hub")
+        namingMissing(hub, "Elixir 1.19.5")
+
+        assertEquals(Refused(ElixirSdkNotFound("hub", "Elixir 1.19.5")), of(hub))
+    }
+
+    fun testADanglingElixirProjectSdkNameGivesElixirSdkNotFoundForAModuleWithNoOwnEntry() {
+        val hub = elixirModule("hub")
+        WriteAction.run<Throwable> {
+            ProjectRootManager.getInstance(project).setProjectSdkName("Elixir 1.19.5", ElixirSdkType.instance.name)
+        }
+
+        assertEquals(Refused(ElixirSdkNotFound("hub", "Elixir 1.19.5")), of(hub))
+    }
+
+    fun testAWorkingPairingRuns() {
+        val hub = elixirModule("hub")
+        val (elixir, erlang) = paired("Working")
+        on(hub, elixir)
+
+        assertEquals(Runs(elixir, erlang, emptyList()), of(hub))
+    }
+
+    fun testAnOtp29ElixirOnErlang28RunsWithAnOtpMismatchWarning() {
+        val (elixir, erlang) = otpMismatched()
+
+        val condition = of(elixir)
+
+        assertEquals(Runs(elixir, erlang, listOf(OtpMismatch(elixir.name, "1.20.4", "29", "28.3"))), condition)
+        assertEquals(
+            "Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3.",
+            (condition as Runs).warnings.single().sentence,
+        )
+    }
+
+    fun testASuppressedOtpMismatchRunsWithNoWarning() {
+        val (elixir, erlang) = otpMismatched()
+        WriteAction.run<Throwable> { ElixirSdkMutation.setOtpMismatchWarningSuppressed(elixir, true) }
+
+        assertEquals(Runs(elixir, erlang, emptyList()), of(elixir))
+    }
+
+    fun testAHomeDeletedOnDiskGivesElixirSdkHomeGoneWithItsPath() {
+        val hub = elixirModule("hub")
+        val (elixir, _) = paired("Gone")
+        on(hub, elixir)
+        val home = elixir.homePath!!
+
+        deleteOnDisk(home)
+
+        assertEquals(Refused(ElixirSdkHomeGone("hub", elixir.name, home, null)), of(hub))
+    }
+
+    fun testANullHomeGivesElixirSdkHomeGoneWithNoPath() {
+        val hub = elixirModule("hub")
+        val (_, erlang) = paired("Erlang for null")
+        val elixir = elixirOn("No home", null, erlang)
+        on(hub, elixir)
+
+        assertEquals(Refused(ElixirSdkHomeGone("hub", "No home", null, null)), of(hub))
+    }
+
+    fun testAHomeInAWslDistributionThatIsNotInstalledGivesItsName() {
+        val hub = elixirModule("hub")
+        val (_, erlang) = paired("Erlang for WSL")
+        removeTheDistribution()
+        val elixir = elixirOn("WSL Elixir", WSL_ELIXIR_HOME, erlang)
+        on(hub, elixir)
+
+        assertEquals(Refused(ElixirSdkHomeGone("hub", "WSL Elixir", WSL_ELIXIR_HOME, DISTRIBUTION)), of(hub))
+    }
+
+    fun testNoPairingIsUnpaired() {
+        val elixir = unpaired("Unpaired")
+
+        assertEquals(Refused(NoErlangSdk("Unpaired", Unpaired)), of(elixir))
+    }
+
+    fun testAPairingWithANonErlangSdkIsUnpaired() {
+        val jdk = SdkFixtures.jdk("A JDK", testRootDisposable)
+        val elixir = elixirPairedBy("Paired with a JDK") { SdkFixtures.commitPairing(it, jdk.name) }
+
+        assertEquals(Refused(NoErlangSdk("Paired with a JDK", Unpaired)), of(elixir))
+    }
+
+    fun testAPairingWithAHomelessErlangSdkIsUnpaired() {
+        val erlang = erlang("Homeless Erlang", null)
+        val elixir = elixirPairedBy("Paired homeless") { SdkFixtures.commitPairing(it, erlang) }
+
+        assertEquals(Refused(NoErlangSdk("Paired homeless", Unpaired)), of(elixir))
+    }
+
+    fun testAPairingWithADeletedErlangSdkIsNotFoundWithItsName() {
+        val elixir = elixirPairedBy("Paired deleted") { SdkFixtures.commitPairing(it, "Erlang 29.0.6") }
+
+        assertEquals(Refused(NoErlangSdk("Paired deleted", NotFound("Erlang 29.0.6"))), of(elixir))
+    }
+
+    fun testAnErlangHomeDeletedOnDiskIsFilesGoneWithItsHome() {
+        val (elixir, erlang) = paired("Erlang gone")
+        val home = erlang.homePath!!
+
+        deleteOnDisk(home)
+
+        assertEquals(Refused(NoErlangSdk(elixir.name, FilesGone(erlang.name, home, null))), of(elixir))
+    }
+
+    fun testAnErlangHomeInAWslDistributionThatIsNotInstalledIsFilesGoneWithItsName() {
+        removeTheDistribution()
+        val erlang = erlang("WSL Erlang", WSL_ERLANG_HOME)
+        val elixir = elixirPairedBy("Paired WSL") { SdkFixtures.commitPairing(it, erlang) }
+
+        assertEquals(
+            Refused(NoErlangSdk("Paired WSL", FilesGone("WSL Erlang", WSL_ERLANG_HOME, DISTRIBUTION))),
+            of(elixir),
+        )
+    }
+
+    fun testAnSdkWhoseErlangAndOwnHomeAreBothBrokenGivesNoErlangSdk() {
+        val (elixir, erlang) = paired("Both gone")
+
+        deleteOnDisk(erlang.homePath!!)
+        deleteOnDisk(elixir.homePath!!)
+
+        assertEquals(Refused(NoErlangSdk(elixir.name, FilesGone(erlang.name, erlang.homePath, null))), of(elixir))
+    }
+
+    fun testCoversAnElixirModuleAndAFacetedModuleButNotAPlainOne() {
+        val hub = elixirModule("hub")
+        val faceted = createModule("faceted").also(FacetModelFixtures::facet)
+
+        assertTrue("an ELIXIR_MODULE", covers(hub))
+        assertTrue("a faceted module", covers(faceted))
+        assertFalse("a plain module", covers(module))
+    }
+
+    fun testAPlainModuleWithNoSdkGivesNoElixirSdk() {
+        assertEquals(Refused(NoElixirSdk(module.name)), of(module))
+    }
+
+    fun testAPlainModuleRunsOnAWorkingElixirProjectSdk() {
+        val (elixir, erlang) = paired("Project")
+        SdkFixtures.makeProjectSdk(project, elixir)
+
+        assertEquals(Runs(elixir, erlang, emptyList()), of(module))
+    }
+
+    fun testAFileReadsItsModule() {
+        val hub = elixirModule("hub")
+        val root = tempDir.createVirtualDir()
+        PsiTestUtil.addContentRoot(hub, root)
+        val file = VfsTestUtil.createFile(root, "hub.ex", "")
+        val psiFile = read { PsiManager.getInstance(project).findFile(file)!! }
+
+        assertEquals(Refused(NoElixirSdk("hub")), read { SdkConditions.of(psiFile) })
+    }
+
+    // The `of` overloads' callees, `ElixirSdkLookup.resolve` and the Erlang SDK resolver, check the same lock, so a test
+    // on them would pin those.
+    fun testCoversAssertsItsReadLock() {
+        val hub = elixirModule("hub")
+
+        expectReadAccessErrorOffLock { SdkConditions.covers(hub) }
+    }
+}
+
+/** A small IDE: a module reads its facet's SDK alone. */
+class SdkConditionsSmallIdeTest : SmallIdeFacetHeavyTestCase() {
+    fun testAFacetWithNoSdkGivesNoElixirSdk() {
+        FacetModelFixtures.facet(module)
+
+        assertEquals(Refused(NoElixirSdk(module.name)), of(module))
+    }
+
+    fun testAFacetNamingAMissingSdkGivesElixirSdkNotFound() {
+        FacetModelFixtures.nameFacet(module, "Elixir 1.19.5")
+
+        assertEquals(Refused(ElixirSdkNotFound(module.name, "Elixir 1.19.5")), of(module))
+    }
+
+    fun testAFacetOnAWorkingPairingRuns() {
+        val (elixir, erlang) = paired("Facet")
+        FacetModelFixtures.assign(module, elixir)
+
+        assertEquals(Runs(elixir, erlang, emptyList()), of(module))
+    }
+
+    fun testAFacetsSdkHomeDeletedOnDiskGivesElixirSdkHomeGone() {
+        val (elixir, _) = paired("Facet gone")
+        FacetModelFixtures.assign(module, elixir)
+        val home = elixir.homePath!!
+
+        deleteOnDisk(home)
+
+        assertEquals(Refused(ElixirSdkHomeGone(module.name, elixir.name, home, null)), of(module))
+    }
+
+    fun testAFacetsSdkWithNoErlangGivesNoErlangSdk() {
+        val elixir = unpaired("Facet unpaired")
+        FacetModelFixtures.assign(module, elixir)
+
+        assertEquals(Refused(NoErlangSdk("Facet unpaired", Unpaired)), of(module))
+    }
+
+    fun testCoversAFacetedModuleButNotAPlainOne() {
+        assertFalse("a plain module", covers(module))
+
+        FacetModelFixtures.facet(module)
+
+        assertTrue("a faceted module", covers(module))
+    }
+}

@@ -25,9 +25,6 @@ class InstallMixDependenciesAction : AnAction() {
                 onNoRoot = {
                     Notifier.mixDepsError(project, project.name, "Could not determine project root directory")
                 },
-                onNoSdk = { rootName ->
-                    Notifier.mixDepsNoSdk(project, rootName)
-                },
                 onNoModule = { rootName, rootPath ->
                     Notifier.mixDepsError(project, rootName, "Could not determine module for $rootPath")
                 },

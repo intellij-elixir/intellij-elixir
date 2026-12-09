@@ -1,12 +1,13 @@
 package org.elixir_lang.run
 
-import com.intellij.execution.CantRunException
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.CommandLineState
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
+import org.elixir_lang.sdk.condition.SdkRefusals
+import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.trust.ProjectProcesses
 
 abstract class WslSafeCommandLineState<T>(
@@ -24,8 +25,8 @@ abstract class WslSafeCommandLineState<T>(
         val commandLine =
             try {
                 configuration.commandLine()
-            } catch (e: CantRunException.CustomProcessedCantRunException) {
-                // Already reported where it can be fixed; `handleExecutionException` would report it again.
+            } catch (e: SdkRefused) {
+                SdkRefusals.report(configuration.project, configuration.name, listOf(e.refusal))
                 throw e
             } catch (e: ExecutionException) {
                 handleExecutionException(e)

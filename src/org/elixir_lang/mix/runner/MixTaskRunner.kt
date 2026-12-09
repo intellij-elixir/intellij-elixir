@@ -1,6 +1,5 @@
 package org.elixir_lang.mix.runner
 
-import com.intellij.execution.CantRunException
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.ProcessEvent
@@ -15,6 +14,8 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.Key
 import org.elixir_lang.Mix
 import org.elixir_lang.jps.shared.tool_manager.ToolManagerEnvironmentResolver
+import org.elixir_lang.sdk.condition.SdkRefusals
+import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.trust.ProcessStart
 
 private val LOG = logger<MixTaskRunner>()
@@ -60,7 +61,8 @@ object MixTaskRunner {
                 override fun run(indicator: ProgressIndicator) {
                     try {
                         executeMixTask(indicator, mix, task, *taskParameters)
-                    } catch (_: CantRunException.CustomProcessedCantRunException) {
+                    } catch (e: SdkRefused) {
+                        SdkRefusals.report(null, "mix $task", listOf(e.refusal))
                         canGoOn = false
                     } catch (e: ExecutionException) {
                         LOG.warn("Mix task '$task' failed", e)

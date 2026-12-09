@@ -2,17 +2,11 @@ package org.elixir_lang.notification.setup_sdk
 
 import com.intellij.execution.ExecutionException
 import com.intellij.notification.Notification
-import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.vfs.VirtualFile
-import org.elixir_lang.sdk.elixir.ElixirSdkResolution
-import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResult
-import org.elixir_lang.sdk.erlang_dependent.MissingErlangSdkReason
-import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.jetbrains.annotations.TestOnly
 import java.util.Collections
 import java.util.WeakHashMap
@@ -23,8 +17,6 @@ object Notifier {
     const val MIX_DEPS_OUTDATED_TITLE: String = "Mix deps outdated"
     private const val MIX_DEPS_GROUP_ID: String = "Elixir Mix Deps"
     private val mixDepsNotifications: MutableMap<Project, ActiveMixDeps> =
-        Collections.synchronizedMap(WeakHashMap())
-    private val missingErlangSdkNotifications: MutableMap<Project, Notification> =
         Collections.synchronizedMap(WeakHashMap())
 
     fun mixSettings(module: Module, executionException: ExecutionException) {
@@ -46,7 +38,7 @@ object Notifier {
         )
     }
 
-    fun error(module: Module, title: String, content: String) {
+    private fun error(module: Module, title: String, content: String) {
         val project = module.project
 
         NotificationGroupManager
@@ -238,18 +230,6 @@ object Notifier {
             .notify(project)
     }
 
-    fun mixDepsNoSdk(project: Project, moduleName: String) {
-        NotificationGroupManager
-            .getInstance()
-            .getNotificationGroup("Elixir")
-            .createNotification(
-                "No Elixir SDK found ($moduleName)",
-                "Please configure an Elixir SDK for this project before installing deps",
-                NotificationType.ERROR
-            )
-            .notify(project)
-    }
-
     fun mixDepsError(project: Project, moduleName: String, errorMessage: String) {
         NotificationGroupManager
             .getInstance()
@@ -261,86 +241,5 @@ object Notifier {
             )
             .notify(project)
     }
-
-    fun elixirSdkMissingErlangDependency(project: Project?, missing: ErlangSdkResult.Missing) {
-        if (project != null && missingErlangSdkNotifications.containsKey(project)) {
-            return
-        }
-
-        val settingsTarget = SdkSettingsOpener.getInstance().targetName()
-        val details = when (missing.reason) {
-            MissingErlangSdkReason.NOT_CONFIGURED ->
-                "Elixir SDK '<b>${missing.elixirSdkName}</b>' does not have an Erlang SDK configured."
-
-            MissingErlangSdkReason.NOT_FOUND ->
-                if (missing.erlangSdkName.isNullOrBlank()) {
-                    "Elixir SDK '<b>${missing.elixirSdkName}</b>' references an Erlang SDK that cannot be found."
-                } else {
-                    "Elixir SDK '<b>${missing.elixirSdkName}</b>' references Erlang SDK '<b>${missing.erlangSdkName}</b>' which cannot be found."
-                }
-
-            MissingErlangSdkReason.INVALID_TYPE ->
-                if (missing.erlangSdkName.isNullOrBlank()) {
-                    "Elixir SDK '<b>${missing.elixirSdkName}</b>' references an SDK that is not an Erlang SDK."
-                } else {
-                    "Elixir SDK '<b>${missing.elixirSdkName}</b>' references SDK '<b>${missing.erlangSdkName}</b>' which is not an Erlang SDK."
-                }
-
-            MissingErlangSdkReason.MISSING_HOME_PATH ->
-                if (missing.erlangSdkName.isNullOrBlank()) {
-                    "Elixir SDK '<b>${missing.elixirSdkName}</b>' references an Erlang SDK with no home path."
-                } else {
-                    "Elixir SDK '<b>${missing.elixirSdkName}</b>' references Erlang SDK '<b>${missing.erlangSdkName}</b>' with no home path."
-                }
-        }
-        val notification =
-            NotificationGroupManager
-                .getInstance()
-                .getNotificationGroup("Elixir")
-                .createNotification(
-                    "Elixir SDK missing Erlang SDK",
-                    "$details Configure it in $settingsTarget.",
-                    NotificationType.WARNING
-                )
-                .addAction(NotificationAction.create("Configure SDKs") { event, _ ->
-                    SdkSettingsOpener.getInstance().open(event)
-                })
-                .whenExpired {
-                    if (project != null) {
-                        missingErlangSdkNotifications.remove(project)
-                    }
-                }
-
-        if (project != null) {
-            missingErlangSdkNotifications[project] = notification
-        }
-        notification.notify(project)
-    }
 }
 
-/**
- * Fires the appropriate setup-SDK notification and returns the [Sdk] or null.
- *
- * - [ElixirSdkResolution.Ready] → returns the SDK, no notification.
- * - [ElixirSdkResolution.MissingElixirSdk] → fires [Notifier.error] "Missing module Elixir SDK".
- * - [ElixirSdkResolution.MissingErlangSdk] → delegates to [Notifier.elixirSdkMissingErlangDependency]
- *   (deduplicated per-project, rich reason details).
- *
- * Callers that want custom failure handling (e.g. a different return type) should `when`-match
- * the [ElixirSdkResolution] directly and avoid calling this function.
- */
-fun ElixirSdkResolution.sdkOrNotify(module: Module): Sdk? = when (this) {
-    is ElixirSdkResolution.Ready -> sdk
-    is ElixirSdkResolution.MissingElixirSdk -> {
-        Notifier.error(
-            module,
-            "Missing module Elixir SDK",
-            "There is no configured Elixir SDK for the module ${module.name} or its project ${module.project.name}"
-        )
-        null
-    }
-    is ElixirSdkResolution.MissingErlangSdk -> {
-        Notifier.elixirSdkMissingErlangDependency(module.project, detail)
-        null
-    }
-}

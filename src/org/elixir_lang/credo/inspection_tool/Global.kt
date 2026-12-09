@@ -9,7 +9,6 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.module.Module
@@ -17,6 +16,7 @@ import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
+import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
@@ -26,13 +26,12 @@ import org.elixir_lang.credo.Action
 import org.elixir_lang.isElixirMixModule
 import org.elixir_lang.jps.shared.ParametersList
 import org.elixir_lang.mix.Project
-import org.elixir_lang.notification.setup_sdk.sdkOrNotify
-import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.sdk.condition.SdkRefusals
+import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.trust.ProjectProcesses
 import java.nio.charset.StandardCharsets
 import java.nio.file.InvalidPathException
 import java.nio.file.Paths
-import java.util.concurrent.Callable
 
 // Phase 2 location parsing: try the most specific location shape first to avoid path/line ambiguity.
 // lib/level_web/ui/empty_state.ex:1:11: R: Modules should have a @moduledoc tag.
@@ -101,7 +100,6 @@ internal class Global : GlobalInspectionTool() {
     override fun initialize(context: GlobalInspectionContext) = ProjectProcesses.newInspectionRun(context)
 
     private data class CredoRunOutcome(
-        val findingCount: Int,
         val failureSummary: String? = null,
         val warningSummary: String? = null,
     )
@@ -154,19 +152,28 @@ internal class Global : GlobalInspectionTool() {
             }
         }
 
+        val elixirSdks = SdkRefusals.elixirSdksOrReport(project, "mix credo") { selectedWorkingDirectories.map { it.first } }
+
         // On this background thread, holding no lock.
-        if (selectedWorkingDirectories.isNotEmpty() && !ProjectProcesses.askOncePerRun(globalContext)) return
+        if (elixirSdks.isEmpty() || !ProjectProcesses.askOncePerRun(globalContext)) return
 
         for ((module, workingDirectory) in selectedWorkingDirectories) {
             ProgressManager.checkCanceled()
+            val elixirSdk = elixirSdks[module] ?: continue
 
-            val outcome = runWorkingDirectoryInspection(
-                manager,
-                globalContext,
-                problemDescriptionsProcessor,
-                module,
-                workingDirectory
-            )
+            val outcome = try {
+                runWorkingDirectoryInspection(
+                    manager,
+                    globalContext,
+                    problemDescriptionsProcessor,
+                    module,
+                    elixirSdk,
+                    workingDirectory
+                )
+            } catch (_: SdkRefused) {
+                // Its Elixir SDK stopped running since it was read.
+                continue
+            }
 
             outcome.failureSummary?.let { summary ->
                 executionFailures.add(CredoExecutionIssue(module, workingDirectory, summary))
@@ -233,12 +240,9 @@ internal class Global : GlobalInspectionTool() {
         globalContext: GlobalInspectionContext,
         problemDescriptionsProcessor: ProblemDescriptionsProcessor,
         module: Module,
+        elixirSdk: Sdk,
         workingDirectory: String,
     ): CredoRunOutcome {
-        val elixirSdk = ReadAction.nonBlocking(Callable {
-            ElixirSdkLookup.resolveWithErlang(module).sdkOrNotify(module)
-        }).executeSynchronously()
-            ?: return CredoRunOutcome(findingCount = 0) // notification already fired by sdkOrNotify
         val project = module.project
 
         val service = org.elixir_lang.credo.Service.getInstance(project)
@@ -298,7 +302,6 @@ internal class Global : GlobalInspectionTool() {
 
         if (processOutput.isCancelled || processOutput.isTimeout) {
             return CredoRunOutcome(
-                findingCount = 0,
                 failureSummary = summarizeCredoOutput(combinedOutput.ifBlank { "Credo process did not complete." })
             )
         }
@@ -487,7 +490,6 @@ internal class Global : GlobalInspectionTool() {
         return when {
             fatalExecutionFailure && findingCount == 0 -> {
                 CredoRunOutcome(
-                    findingCount = 0,
                     failureSummary = summarizeCredoOutput(
                         combinedOutput.ifBlank { "Credo failed with exit code ${processOutput.exitCode}." }
                     )
@@ -496,13 +498,10 @@ internal class Global : GlobalInspectionTool() {
 
             fatalExecutionFailure -> {
                 // Keep findings, but warn that mix/compile errors may have made results incomplete.
-                CredoRunOutcome(
-                    findingCount = findingCount,
-                    warningSummary = summarizeCredoOutput(combinedOutput)
-                )
+                CredoRunOutcome(warningSummary = summarizeCredoOutput(combinedOutput))
             }
 
-            else -> CredoRunOutcome(findingCount = findingCount)
+            else -> CredoRunOutcome()
         }
     }
 

@@ -116,9 +116,9 @@ internal fun takenInFor(sdk: Sdk, made: Boolean, edit: () -> Boolean): Boolean {
 
 /** Makes [pins] into an Elixir SDK as the tool manager named [manager] does, under modal progress over [parent]. */
 @RequiresEdt
-internal fun modelUnderProgress(project: Project, parent: JComponent, manager: String, pins: ToolManagerVersions): PinsModel =
+internal fun modelUnderProgress(parent: JComponent, manager: String, pins: ToolManagerVersions): PinsModel =
     runWithModalProgressBlocking(ModalTaskOwner.component(parent), "Configuring Elixir SDK from $manager") {
-        ToolManagerPins.model(checkNotNull(pins.elixir).installPath, listOf(pins), project, parent)
+        ToolManagerPins.model(checkNotNull(pins.elixir).installPath, listOf(pins), parent)
     }
 
 /** [component]'s modality, read on the EDT whatever modality is up. */
@@ -302,7 +302,7 @@ class SdkChoiceState @RequiresEdt constructor(
         if (radio is Taken) return
         val offer = offer ?: return
         val before = selected?.sdk
-        val sdks = when (val model = modelUnderProgress(project, parent, offer.manager.displayName, offer.versions)) {
+        val sdks = when (val model = modelUnderProgress(parent, offer.manager.displayName, offer.versions)) {
             is PinsModel.Found -> listOf(model.sdk)
             is PinsModel.Several -> model.sdks
             PinsModel.None -> emptyList()

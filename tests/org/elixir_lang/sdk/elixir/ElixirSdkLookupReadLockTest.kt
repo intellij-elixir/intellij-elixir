@@ -5,6 +5,9 @@ import com.intellij.psi.PsiFile
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.junit.logs.expectReadAccessErrorOffLock
 import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.sdk.condition.NoElixirSdk
+import org.elixir_lang.sdk.condition.SdkCondition.Refused
+import org.elixir_lang.sdk.condition.SdkConditions
 import java.util.concurrent.Callable
 
 /**
@@ -35,20 +38,13 @@ class ElixirSdkLookupReadLockTest : PlatformTestCase() {
         expectReadAccessErrorOffLock { ElixirSdkLookup.resolve(project) }
     }
 
-    /**
-     * The idiom `MixFormatFormattingService.createFormattingTask` uses. Dropping that wrapper is what
-     * makes this test red, so it pins the caller and not only the check inside the lookup.
-     */
-    fun testResolveWithErlangInsideNonBlockingReadActionResolves() {
+    /** The idiom `MixFormatFormattingService.createFormattingTask` uses. */
+    fun testTheFilesConditionInsideNonBlockingReadActionResolves() {
         val file = elixirFile()
 
-        val resolution = onPooledThread {
-            ReadAction.nonBlocking(Callable { ElixirSdkLookup.resolveWithErlang(file) }).executeSynchronously()
-        }
+        val condition = onPooledThread { ReadAction.nonBlocking(Callable { SdkConditions.of(file) }).executeSynchronously() }
 
-        // No Elixir SDK is configured in this fixture, so the lookup runs to completion and reports that
-        // rather than throwing.
-        assertEquals(ElixirSdkResolution.MissingElixirSdk, resolution)
-        assertNull(resolution.sdk)
+        // No Elixir SDK is configured in this fixture, so the reader runs to completion and says so rather than throwing.
+        assertEquals(Refused(NoElixirSdk(myFixture.module.name)), condition)
     }
 }

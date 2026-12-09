@@ -61,7 +61,6 @@ object Mix {
                 CliTool.MIX,
                 extraElixirArguments = elixirParameters,
                 extraErlangArguments = erlParameters,
-                project = project,
                 ansiEnabled = ansiEnabled,
             )
         val commandLine = baseCommandLine(

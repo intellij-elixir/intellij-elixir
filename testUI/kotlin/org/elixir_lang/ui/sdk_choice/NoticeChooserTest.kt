@@ -1,0 +1,72 @@
+package org.elixir_lang.ui.sdk_choice
+
+import com.intellij.driver.client.Driver
+import com.intellij.driver.sdk.ui.components.common.ideFrame
+import com.intellij.driver.sdk.ui.components.common.welcomeScreen
+import com.intellij.driver.sdk.ui.components.elements.balloon
+import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
+import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
+import org.elixir_lang.ui.framework.core.inProjectStructureSdks
+import org.elixir_lang.ui.sdk_settings.LIST_REMOVE
+import org.elixir_lang.ui.sdk_settings.Rows
+import org.elixir_lang.ui.sdk_settings.appears
+import org.elixir_lang.ui.sdk_settings.applyRemovalAskingNothing
+import org.elixir_lang.ui.sdk_settings.checkResolvesInAnEditor
+import org.elixir_lang.ui.sdk_settings.closeProjectStructure
+import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.launchIdea
+import org.elixir_lang.ui.sdk_settings.openInThisWindow
+import org.elixir_lang.ui.sdk_settings.resolvableSource
+import org.elixir_lang.ui.sdk_settings.selectSdk
+import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * IntelliJ IDEA, the status bar widget off: deleting the open module's Elixir SDK from the table raises "Elixir SDK not
+ * valid", whose "Choose Elixir SDK..." asks the chooser; the pick resolves the standard library and Erlang's.
+ */
+class NoticeChooserTest {
+    @Test
+    fun `the notice's Choose Elixir SDK asks the chooser`() {
+        val rows = Rows()
+        val row = "notice"
+        launchIdea("NoticeChooserTest") { homes ->
+            val (erlang, elixir) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
+            lateinit var doomed: String
+            welcomeScreen { doomed = addElixirSdkFromDisk(homes.elixir.b, erlang) }
+            val iml = moduleIml("ELIXIR_MODULE", sdk = ModuleSdkEntry.Own(doomed))
+            val project = stageProject(NAME, iml, mapOf(SOURCE_PATH to resolvableSource(MODULE)))
+            runCatching {
+                openInThisWindow(project)
+                ideFrame {
+                    inProjectStructureSdks {
+                        selectSdk(doomed)
+                        x(LIST_REMOVE).click()
+                        applyRemovalAskingNothing(rows, row, doomed, homes.elixir.b, CHOOSER_TITLE)
+                    }
+                    val notice = balloon(TITLE)
+                    rows.check(row, "the notice shows", appears("the notice", 2.minutes) { notice.present() })
+                    notice.x { byVisibleText(CHOOSE_LABEL) }.click()
+                }
+                rows.check(row, "the notice asks the chooser", chooserShows(30.seconds))
+                pickInChooser(rows, row, elixir, erlang)
+                checkResolvesInAnEditor(rows, row, SOURCE_PATH, homes.elixir.a, homes.erlang.a)
+            }.onFailure { failure -> failed(rows, row, failure) }
+        }
+        rows.assertAllHeld()
+    }
+
+    private fun Driver.failed(rows: Rows, row: String, failure: Throwable) =
+        failedErlangStepRow(rows, row, failure) {
+            cancelDialogs(CHOOSER_TITLE)
+            closeProjectStructure()
+        }
+
+    private companion object {
+        const val NAME = "notice_chooser"
+        const val MODULE = "NoticeChooser"
+        const val SOURCE_PATH = "lib/$NAME.ex"
+        const val TITLE = "Elixir SDK not valid"
+    }
+}

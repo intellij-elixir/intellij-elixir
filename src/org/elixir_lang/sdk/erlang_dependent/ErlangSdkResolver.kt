@@ -59,7 +59,7 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
     override fun resolveErlangSdkResult(elixirSdk: Sdk, sdkModel: SdkModel?): ErlangSdkResult {
         val elixirName = elixirSdk.name
         val additionalData = elixirSdk.elixirAdditionalData
-            ?: return ErlangSdkResult.Missing(elixirSdk, MissingErlangSdkReason.NOT_CONFIGURED)
+            ?: return ErlangSdkResult.Missing(MissingErlangSdkReason.NOT_CONFIGURED)
 
         // Check cache first. One at the stored home that the stored name doesn't name is looked up again: the named one
         // may have been added or renamed there since.
@@ -68,7 +68,6 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
             if (!outranked && isValidAndExists(cached, sdkModel)) {
                 if (cached.homePath.isNullOrBlank()) {
                     return ErlangSdkResult.Missing(
-                        elixirSdk,
                         MissingErlangSdkReason.MISSING_HOME_PATH,
                         cached.name,
                     )
@@ -88,7 +87,7 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
                 logger.debug { "[$elixirName] Found Erlang SDK by home path: ${found.name}" }
                 additionalData.setCachedErlangSdk(found)
                 if (found.homePath.isNullOrBlank()) {
-                    return ErlangSdkResult.Missing(elixirSdk, MissingErlangSdkReason.MISSING_HOME_PATH, found.name)
+                    return ErlangSdkResult.Missing(MissingErlangSdkReason.MISSING_HOME_PATH, found.name)
                 }
                 return ErlangSdkResult.Success(found)
             }
@@ -97,7 +96,7 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
 
         // 2. Name-based fallback (legacy configs without erlangSdkHomePath)
         val configuredName = additionalData.getErlangSdkName()?.takeIf { it.isNotBlank() }
-            ?: return ErlangSdkResult.Missing(elixirSdk, MissingErlangSdkReason.NOT_CONFIGURED)
+            ?: return ErlangSdkResult.Missing(MissingErlangSdkReason.NOT_CONFIGURED)
 
         logger.debug { "[$elixirName] Falling back to name lookup: $configuredName" }
         val found = erlangSdkNamed(configuredName, sdkModel)
@@ -106,7 +105,7 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
             additionalData.setCachedErlangSdk(found)
             ErlangPairingHeal.schedule(elixirSdk, found)
             if (found.homePath.isNullOrBlank()) {
-                return ErlangSdkResult.Missing(elixirSdk, MissingErlangSdkReason.MISSING_HOME_PATH, found.name)
+                return ErlangSdkResult.Missing(MissingErlangSdkReason.MISSING_HOME_PATH, found.name)
             }
             return ErlangSdkResult.Success(found)
         }
@@ -121,7 +120,7 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
             else -> MissingErlangSdkReason.NOT_FOUND
         }
 
-        return ErlangSdkResult.Missing(elixirSdk, reason, configuredName)
+        return ErlangSdkResult.Missing(reason, configuredName)
     }
 
     private fun isValidAndExists(sdk: Sdk, sdkModel: SdkModel?): Boolean {
@@ -210,15 +209,5 @@ enum class MissingErlangSdkReason {
 
 sealed class ErlangSdkResult {
     data class Success(val sdk: Sdk) : ErlangSdkResult()
-    data class Missing(
-        val elixirSdkName: String,
-        val reason: MissingErlangSdkReason,
-        val erlangSdkName: String? = null,
-    ) : ErlangSdkResult() {
-        constructor(
-            elixirSdk: Sdk,
-            reason: MissingErlangSdkReason,
-            erlangSdkName: String? = null,
-        ) : this(elixirSdk.name, reason, erlangSdkName)
-    }
+    data class Missing(val reason: MissingErlangSdkReason, val erlangSdkName: String? = null) : ErlangSdkResult()
 }

@@ -5,6 +5,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiFile
 import org.elixir_lang.model.psi.ElixirRenameTarget
+import org.elixir_lang.util.inSentence
 import java.util.*
 
 /**
@@ -27,9 +28,7 @@ class WrongArityUse(
 
     override fun useRefusal(): String {
         val callable = arities.map { "$name/$it" } + listOfNotNull(from?.let { "$name/$it and up" })
-        val listed = if (callable.size == 1) callable.single() else "${callable.dropLast(1).joinToString(", ")} and ${callable.last()}"
-
-        return "no $name/$arity can be called here; $listed can"
+        return "no $name/$arity can be called here; ${callable.inSentence()} can"
     }
 
     override fun presentation(): TargetPresentation = TargetPresentation.builder("$name/$arity").presentation()

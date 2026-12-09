@@ -17,6 +17,7 @@ import com.intellij.xml.util.XmlStringUtil
 import org.elixir_lang.dialyzer.service.DialyzerService
 import org.elixir_lang.dialyzer.service.DialyzerWarn
 import org.elixir_lang.psi.impl.document
+import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.trust.ProjectProcesses
 import java.util.concurrent.Callable
 
@@ -52,10 +53,12 @@ internal class Global : GlobalInspectionTool() {
 
         val moduleSet = moduleSet(scope)
         val service = scope.project.getService(DialyzerService::class.java)
+        val elixirSdks = SdkRefusals.elixirSdksOrReport(scope.project, "mix dialyzer") { moduleSet.filter(service::runsDialyzer) }
         // On this background thread, holding no lock.
-        val dialyzed = ReadAction.nonBlocking(Callable { moduleSet.filter(service::runsDialyzer) }).executeSynchronously()
-        if (dialyzed.isNotEmpty() && !ProjectProcesses.askOncePerRun(globalContext)) return
-        val dialyzerWarnsByModule = dialyzed.associateWith { service.dialyzerWarnings(it).toMutableList() }
+        if (elixirSdks.isEmpty() || !ProjectProcesses.askOncePerRun(globalContext)) return
+        val dialyzerWarnsByModule = elixirSdks.mapValues { (module, elixirSdk) ->
+            service.dialyzerWarnings(module, elixirSdk).toMutableList()
+        }
 
         scope.accept(object : PsiElementVisitor() {
             override fun visitFile(file: PsiFile) {

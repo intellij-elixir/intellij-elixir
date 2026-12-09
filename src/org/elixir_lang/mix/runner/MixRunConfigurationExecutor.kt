@@ -24,7 +24,6 @@ internal suspend fun runMixRunConfiguration(
     createSettings: (Project, VirtualFile) -> RunnerAndConfigurationSettings?,
     listenerDisposableName: String,
     onNoRoot: () -> Unit,
-    onNoSdk: (String) -> Unit,
     onNoModule: (String, String?) -> Unit,
     onProcessTerminated: (Int, String) -> Unit,
     onException: (String, String) -> Unit,
@@ -39,11 +38,6 @@ internal suspend fun runMixRunConfiguration(
         when (preparation.status) {
             MixRunConfigurationPreparationStatus.NO_ROOT -> {
                 onNoRoot()
-                return
-            }
-
-            MixRunConfigurationPreparationStatus.NO_SDK -> {
-                onNoSdk(errorRootName)
                 return
             }
 
@@ -68,6 +62,10 @@ internal suspend fun runMixRunConfiguration(
             project.messageBus.connect(listenerDisposable).subscribe(
                 ExecutionManager.EXECUTION_TOPIC,
                 object : ExecutionListener {
+                    override fun processNotStarted(executorId: String, env: ExecutionEnvironment) {
+                        if (env.runProfile === settings.configuration) Disposer.dispose(listenerDisposable)
+                    }
+
                     override fun processTerminated(
                         executorId: String,
                         env: ExecutionEnvironment,

@@ -16,6 +16,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.debugger.settings.stepping.ModuleFilter
 import org.elixir_lang.mix.ensureMostSpecificSdk
 import org.elixir_lang.run.configuration.Module
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ReadActions
 import org.jdom.Element
@@ -280,8 +282,10 @@ private fun ensureModule(workingDirectory: String, project: Project): com.intell
 private fun workingDirectory(module: com.intellij.openapi.module.Module): String? =
         ModuleRootManager.getInstance(module).contentRoots.firstOrNull()?.path
 
+/** The code paths of this module's Elixir SDK, whether or not it can run, as a release runs on its own runtime. */
 @RequiresReadLock
-private fun com.intellij.openapi.module.Module.sdkPaths(): List<String> = ensureMostSpecificSdk(this).paths()
+private fun com.intellij.openapi.module.Module.sdkPaths(): List<String> =
+    (ElixirSdkLookup.resolve(this).sdk ?: ensureMostSpecificSdk(this)).paths()
 
 @RequiresReadLock
 private fun Sdk.paths(): List<String> =

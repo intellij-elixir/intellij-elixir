@@ -81,7 +81,7 @@ class ToolManagerPinsTest : HeavyTestCase() {
     private fun model(erlang: ToolEntry?): PinsModel {
         val sharing = listOf(versions(elixir = ToolEntry("1.18.4", elixirHome, true), erlang = erlang))
         return runWithModalProgressBlocking(ModalTaskOwner.project(project), "Pins") {
-            ToolManagerPins.model(elixirHome, sharing, project, null)
+            ToolManagerPins.model(elixirHome, sharing, null)
         }
     }
 

@@ -685,7 +685,7 @@ class SdkRowsDialog(
     }
 
     /** Why a pick of [sdk] is refused, or null when it isn't. */
-    private fun refusal(sdk: Sdk): String? = if (sdk in refusals) refusals[sdk] else pairingRefusal(sdk).also { refusals[sdk] = it }
+    private fun refusal(sdk: Sdk): String? = if (sdk in refusals) refusals[sdk] else pairingRefusal(sdk)?.message.also { refusals[sdk] = it }
 
     /** The newest Elixir SDK in the model that a pick would not refuse, as the model's copy. */
     private fun newestWorkingElixir(): Sdk? = model.projectSdks.entries
@@ -726,7 +726,7 @@ class SdkRowsDialog(
         while (holding.isNotEmpty()) {
             val pins = holding.first().heldPins!!
             val (same, rest) = holding.partition { it.heldPins!!.samePins(pins) }
-            val made = modelUnderProgress(project, rowsPanel, managerName(pins), pins)
+            val made = modelUnderProgress(rowsPanel, managerName(pins), pins)
             // Making it can pair an SDK the table had, so the model's copy and its refusal are read afresh.
             val found = (made as? PinsModel.Found)?.sdk
             found?.let { followTable(setOf(it)) }

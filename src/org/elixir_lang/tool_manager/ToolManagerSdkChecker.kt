@@ -380,7 +380,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
 
             for ((installPath, sharing) in assignments.values.groupBy { it.elixir?.installPath }) {
                 val elixirPath = installPath ?: continue
-                when (val model = ToolManagerPins.model(elixirPath, sharing, project, null)) {
+                when (val model = ToolManagerPins.model(elixirPath, sharing, null)) {
                     is PinsModel.Found -> elixirSdkByInstallPath[elixirPath] = model.sdk
                     is PinsModel.Several -> severalOnInstall += elixirPath
                     PinsModel.None -> {}

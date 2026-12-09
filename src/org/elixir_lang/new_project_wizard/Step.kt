@@ -33,6 +33,8 @@ import org.elixir_lang.sdk.choice.SdkChoicePanel
 import org.elixir_lang.sdk.choice.follow
 import org.elixir_lang.sdk.choice.pickRefusal
 import org.elixir_lang.sdk.choice.wizardChooserPanel
+import org.elixir_lang.sdk.condition.SdkRefusals
+import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.toolManagerEnvironment
 import org.elixir_lang.trust.ProcessStart
@@ -166,6 +168,8 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
             super.setupProject(project)
 
             commitModule(project, sdk)
+        } catch (e: SdkRefused) {
+            SdkRefusals.report(project, "mix new", listOf(e.refusal))
         } catch (e: ExecutionException) {
             Logger.getInstance(javaClass).warn("mix new failed", e)
             throw e

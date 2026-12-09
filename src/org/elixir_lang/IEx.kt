@@ -34,7 +34,6 @@ object IEx {
                 snapshot,
                 CliTool.IEX,
                 extraErlangArguments = erlArgumentList,
-                project = project,
             )
         val commandLine = baseCommandLine(true, environment, workingDirectory, project, sdkEnvironment)
         commandLine.exePath = args.exePath

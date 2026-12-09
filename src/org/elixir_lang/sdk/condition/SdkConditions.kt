@@ -1,0 +1,68 @@
+package org.elixir_lang.sdk.condition
+
+import com.intellij.openapi.module.Module
+import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.psi.PsiElement
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.isElixirModule
+import org.elixir_lang.sdk.choice.Pairing
+import org.elixir_lang.sdk.choice.PairingRefusal
+import org.elixir_lang.sdk.choice.pairing
+import org.elixir_lang.sdk.condition.SdkCondition.Refused
+import org.elixir_lang.sdk.condition.SdkCondition.Runs
+import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.sdk.elixir.ElixirSdkResolution
+import org.elixir_lang.sdk.elixir.ElixirSdkValidation
+
+/**
+ * The one place that decides whether a module, a file or an Elixir SDK has a working SDK. Which SDK a module reads is
+ * [ElixirSdkLookup.resolve]'s, and whether an Elixir SDK works is the chooser's [pairing].
+ */
+object SdkConditions {
+    /** Whether a condition of [module] is told without being asked: an Elixir module, or one with the Elixir facet. */
+    @RequiresReadLock
+    fun covers(module: Module): Boolean = module.isElixirModule()
+
+    @RequiresReadLock
+    fun of(module: Module): SdkCondition = of(module.name, ElixirSdkLookup.resolve(module))
+
+    @RequiresReadLock
+    fun of(elixirSdk: Sdk): SdkCondition = of(elixirSdk, null)
+
+    /** [elixirSdk]'s condition, its home's refusal naming [holder], the module or project that reads it, if any. */
+    private fun of(elixirSdk: Sdk, holder: String?): SdkCondition =
+        when (val pairing = pairing(elixirSdk)) {
+            is Pairing.Works -> Runs(elixirSdk, pairing.erlang, listOfNotNull(otpMismatch(elixirSdk, pairing.erlang)))
+            PairingRefusal.ErlangUnpaired -> Refused(NoErlangSdk(elixirSdk.name, NoErlangSdk.Reason.Unpaired))
+            is PairingRefusal.ErlangNotFound ->
+                Refused(NoErlangSdk(elixirSdk.name, NoErlangSdk.Reason.NotFound(pairing.erlang)))
+            is PairingRefusal.ErlangHomeGone ->
+                Refused(
+                    NoErlangSdk(
+                        elixirSdk.name,
+                        NoErlangSdk.Reason.FilesGone(pairing.erlang, pairing.home, pairing.distribution),
+                    ),
+                )
+            is PairingRefusal.ElixirHomeGone ->
+                Refused(ElixirSdkHomeGone(holder, elixirSdk.name, pairing.home, pairing.distribution))
+        }
+
+    /** As [of] for the module [psiElement] is in, else for its project. */
+    @RequiresReadLock
+    fun of(psiElement: PsiElement): SdkCondition {
+        val (module, resolution) = ElixirSdkLookup.resolveWithModule(psiElement)
+        return of(module?.name ?: psiElement.project.name, resolution)
+    }
+
+    private fun otpMismatch(elixirSdk: Sdk, erlang: Sdk): OtpMismatch? =
+        ElixirSdkValidation.otpMismatchOf(elixirSdk, erlang)?.let { mismatch ->
+            OtpMismatch(elixirSdk.name, mismatch.elixirVersion, mismatch.elixirOtpMajor, mismatch.otpVersion)
+        }
+
+    private fun of(holder: String, resolution: ElixirSdkResolution): SdkCondition =
+        when (resolution) {
+            is ElixirSdkResolution.Ready -> of(resolution.sdk, holder)
+            is ElixirSdkResolution.MissingElixirSdk ->
+                Refused(if (resolution.name.isEmpty()) NoElixirSdk(holder) else ElixirSdkNotFound(holder, resolution.name))
+        }
+}

@@ -1,5 +1,11 @@
 package org.elixir_lang.notification.setup_sdk
 
+import com.intellij.ide.DataManager
+import com.intellij.openapi.actionSystem.ActionPlaces
+import com.intellij.openapi.actionSystem.ActionUiKind
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleUtilCore
@@ -11,15 +17,18 @@ import com.intellij.ui.EditorNotificationProvider
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.sdk.choice.SdkChoice
-import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
-import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Target
-import org.elixir_lang.sdk.elixir.ElixirSdkLookup
-import org.elixir_lang.sdk.elixir.sdk
-import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
-import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
+import org.elixir_lang.sdk.condition.Notice
+import org.elixir_lang.sdk.condition.ProjectSdkAnswer
+import org.elixir_lang.sdk.condition.SdkCondition.Refused
+import org.elixir_lang.sdk.condition.SdkCondition.Runs
+import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.linksOf
+import org.elixir_lang.sdk.condition.noticesOf
+import org.elixir_lang.sdk.condition.toolManagerOffers
 import java.util.function.Function
 import javax.swing.JComponent
 
+/** An Elixir file's banner: its module's SDK refusal or first warning, with that condition's notice's links. */
 internal class Provider : EditorNotificationProvider {
     override fun collectNotificationData(
         project: Project,
@@ -34,68 +43,36 @@ internal class Provider : EditorNotificationProvider {
         if (psiFile.language !== ElixirLanguage) return null
 
         val module = ModuleUtilCore.findModuleForPsiElement(psiFile) ?: return null
-        if (ElixirSdkLookup.resolve(module).sdk != null) return null
+        if (!SdkConditions.covers(module)) return null
+        val condition = SdkConditions.of(module)
+        // The condition's notice decides whether there is a banner, and its sentence what it says.
+        val notice = noticesOf(ProjectSdkAnswer(mapOf(module.name to condition)), toolManagerOffers(project)).firstOrNull()
+            ?: return null
+        val sentence = when (condition) {
+            is Refused -> condition.refusal.sentence
+            is Runs -> condition.warnings.first().sentence
+        }
 
-        // No SDK configured. Mise-based suggestion is handled by the status bar widget's
-        // notification scan (ElixirEditorBasedSdkWidget), which runs off the read lock on
-        // Dispatchers.IO and surfaces a balloon notification with a one-click configure action.
-        // This panel remains as a persistent per-file indicator for manual setup, but is a candidate
-        // for removal in the future if the Experimental Widget becomes stable.
-        return when (ElixirSdkAssignment.target(module)) {
-            Target.FACET -> Function { createModulePanel(project, module, "Elixir Facet SDK is not defined") }
-            Target.MODULE_SDK -> Function { createModulePanel(project, module, "Elixir Module SDK is not defined") }
-            Target.PROJECT_SDK -> Function { createProjectPanel(project, module) }
+        return Function { panel(project, module, sentence, notice) }
+    }
+}
+
+/** The banner for [module]: [sentence], then [notice]'s links. */
+private fun panel(project: Project, module: Module, sentence: String, notice: Notice): EditorNotificationPanel =
+    EditorNotificationPanel().apply {
+        text = sentence
+        val links = linksOf(project, notice) { modules -> SdkChoice.getInstance().ask(project, modules, this, focus = module) }
+        for (link in links) {
+            createActionLabel(link.label) { link.click(event(project, this)) }
         }
     }
+
+/** The event a notice's link would get, from [panel]'s context in [project]. */
+private fun event(project: Project, panel: EditorNotificationPanel): AnActionEvent {
+    val context = SimpleDataContext.builder()
+        .setParent(DataManager.getInstance().getDataContext(panel))
+        .add(CommonDataKeys.PROJECT, project)
+        .build()
+
+    return AnActionEvent.createEvent(context, null, ActionPlaces.UNKNOWN, ActionUiKind.NONE, null)
 }
-
-private fun createModulePanel(
-    project: Project,
-    module: Module,
-    text: String,
-): EditorNotificationPanel =
-    EditorNotificationPanel().apply {
-        this.text = text
-        // Added before the "Choose" label so it renders to its LEFT. The links panel is right-anchored
-        // (BorderLayout.EAST) and packs left->right by add order, so the last-added label stays pinned
-        // to the right edge. Adding the (delayed) tool-manager label last would shift "Choose" left
-        // ~10s after startup when the mise scan completes; adding it first keeps "Choose" fixed.
-        addConfigureFromToolManagerLabel(project, module)
-        addChooseLabel(project, module)
-    }
-
-/**
- * Adds a "Configure from &lt;tool manager&gt;" action label to this panel when the tool manager
- * (e.g. mise) has an installed Elixir version available for [module]. No-op when the tool-manager
- * subsystem is unavailable, disabled, or has no assignment for the module.
- *
- * Reads the cached (immutable) analysis snapshot, which is safe under the platform read lock in
- * which `collectNotificationData` runs. When the first scan has not completed yet the label is
- * simply absent; [ToolManagerSdkAnalyser] re-renders banners via `updateAllNotifications()` once
- * analysis completes. Clicking configures the SDK via [ToolManagerSdkCheckerService.configureSdks]
- * (which on small IDEs assigns the Facet SDK).
- */
-private fun EditorNotificationPanel.addConfigureFromToolManagerLabel(project: Project, module: Module) {
-    val analyser = ToolManagerSdkAnalyser.getInstanceIfRegistered(project) ?: return
-    val versions = analyser.latestAnalysisResult
-        ?.tmAssignments
-        ?.get(module.name)
-        ?.takeIf { it.elixir?.installed == true }
-        ?: return
-
-    createActionLabel("Configure from ${versions.toolManagerName}") {
-        ToolManagerSdkCheckerService.getInstance(project).configureSdks(mapOf(module.name to versions))
-    }
-}
-
-private fun EditorNotificationPanel.addChooseLabel(project: Project, module: Module) {
-    createActionLabel("Choose Elixir SDK...") {
-        SdkChoice.getInstance().ask(project, listOf(module), this, focus = module)
-    }
-}
-
-private fun createProjectPanel(project: Project, module: Module): EditorNotificationPanel =
-    EditorNotificationPanel().apply {
-        text = "Elixir SDK is not defined"
-        addChooseLabel(project, module)
-    }

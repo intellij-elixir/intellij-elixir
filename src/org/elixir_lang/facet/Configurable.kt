@@ -23,9 +23,9 @@ import org.elixir_lang.facet.sdk.Model
 import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsListener
+import org.elixir_lang.sdk.condition.toolManagerOffers
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
 import org.elixir_lang.sdk.elixir.summaryHtml
-import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import javax.swing.JButton
@@ -115,12 +115,7 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
      * differently) untouched.
      */
     private fun createToolManagerButton(): JButton? {
-        val analyser = ToolManagerSdkAnalyser.getInstanceIfRegistered(project) ?: return null
-        val versions = analyser.latestAnalysisResult
-            ?.tmAssignments
-            ?.get(module.name)
-            ?.takeIf { it.elixir?.installed == true }
-            ?: return null
+        val versions = toolManagerOffers(project)[module.name] ?: return null
 
         return JButton("Configure from ${versions.toolManagerName}").apply {
             addActionListener {

@@ -1,14 +1,18 @@
 package org.elixir_lang.cli
 
-import com.intellij.execution.CantRunException
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.util.system.OS
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.jps.shared.cli.CliTool
 import org.elixir_lang.junit.logs.UnexpectedLogsRule
+import org.elixir_lang.junit.read
+import org.elixir_lang.sdk.condition.NoErlangSdk
+import org.elixir_lang.sdk.condition.OtpMismatch
+import org.elixir_lang.sdk.condition.SdkCondition
+import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.SdkRefused
+import org.elixir_lang.sdk.condition.otpMismatched
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
-import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResult
-import org.elixir_lang.sdk.erlang_dependent.MissingErlangSdkReason
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -148,16 +152,30 @@ class CliArgumentsTest(private val targetOS: OS) : PlatformTestCase() {
     @Test
     fun testArgsOrThrowMissingErlangSdkThrows() {
         val elixirHome = createElixirHome("elixir")
-        val missing = ErlangSdkResult.Missing("1.18.4", MissingErlangSdkReason.NOT_FOUND, "Erlang SDK")
+        val refusal = NoErlangSdk("1.18.4", NoErlangSdk.Reason.NotFound("Erlang SDK"))
 
-        assertThrows(CantRunException.CustomProcessedCantRunException::class.java) {
+        assertThrows(SdkRefused::class.java) {
             CliArguments.argsOrThrow(
-                snapshot = ElixirSdkSnapshot("1.18.4", elixirHome.toString(), "1.18.4", null, missing),
+                snapshot = ElixirSdkSnapshot("1.18.4", elixirHome.toString(), "1.18.4", null, refusal),
                 tool = CliTool.MIX,
                 os = targetOS,
-                project = null,
             )
         }
+    }
+
+    /** An Elixir built for another OTP release than its Erlang SDK's is warned of, and still runs. */
+    @Test
+    fun testArgsOrThrowWithAnOtpMismatchRuns() {
+        val elixirHome = createElixirHome(*elixirLibs.toTypedArray())
+        val (elixir, _) = otpMismatched("OTP mismatch", erlangHome.toString(), elixirHome.toString())
+        assertEquals(
+            listOf(OtpMismatch(elixir.name, "1.20.4", "29", "28.3")),
+            read { (SdkConditions.of(elixir) as SdkCondition.Runs).warnings },
+        )
+
+        val args = CliArguments.argsOrThrow(ElixirSdkSnapshot.of(elixir), CliTool.MIX, os = targetOS)
+
+        assertEquals(erlangExec, args.exePath)
     }
 
     private fun expectedErlExecPath(erlangHome: Path, os: OS): String {

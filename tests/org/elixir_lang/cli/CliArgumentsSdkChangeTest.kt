@@ -3,6 +3,7 @@ package org.elixir_lang.cli
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.Mix
 import org.elixir_lang.PlatformTestCase
@@ -40,16 +41,21 @@ class CliArgumentsSdkChangeTest : PlatformTestCase() {
             OLD_HOME, "1.18.4", erlangSdk.homePath!!, CliTool.MIX, emptyList(), emptyList(), effectiveOS(elixirSdk.homePath), true,
         )
 
-        val args = whileTheSdkChangesDuringItsProbe { CliArguments.argsOrThrow(ElixirSdkSnapshot.of(elixirSdk), CliTool.MIX, project = project) }
+        val snapshot = ElixirSdkSnapshot.of(elixirSdk)
+        changeTheSdk()
 
-        assertEquals(expected, args)
+        assertEquals(expected, onPooledThread { CliArguments.argsOrThrow(snapshot, CliTool.MIX) })
     }
 
-    fun testMix() = assertOfTheOldHome(whileTheSdkChangesDuringItsProbe { Mix.commandLine(emptyMap(), null, elixirSdk, project = project) })
+    fun testMix() = assertOfTheOldHome(
+        whileTheSdkChangesAsTheWorkingDirectoryIsProbed { workingDirectory ->
+            Mix.commandLine(emptyMap(), workingDirectory, elixirSdk, project = project)
+        },
+    )
 
     fun testIExMix() = assertOfTheOldHome(
-        whileTheSdkChangesDuringItsProbe {
-            org.elixir_lang.iex.Mix.commandLine(emptyMap(), null, elixirSdk, emptyList(), emptyList(), project)
+        whileTheSdkChangesAsTheWorkingDirectoryIsProbed { workingDirectory ->
+            org.elixir_lang.iex.Mix.commandLine(emptyMap(), workingDirectory, elixirSdk, emptyList(), emptyList(), project)
         },
     )
 
@@ -64,28 +70,33 @@ class CliArgumentsSdkChangeTest : PlatformTestCase() {
         assertEmpty(strings.filter { NEW_HOME in it })
     }
 
-    private fun <T> whileTheSdkChangesDuringItsProbe(build: () -> T): T {
+    /** Gives the Elixir SDK the new home and version. */
+    private fun changeTheSdk() = ApplicationManager.getApplication().invokeAndWait {
+        SdkFixtures.commit(elixirSdk) {
+            homePath = NEW_HOME
+            versionString = "1.14.5"
+        }
+    }
+
+    /** Builds a command line in a working directory, changing the SDK as that directory is probed, after the SDK is read. */
+    private fun <T> whileTheSdkChangesAsTheWorkingDirectoryIsProbed(build: (workingDirectory: String) -> T): T {
+        val workingDirectory = FileUtil.createTempDirectory("sdk-change", null, true).path
         val changed = AtomicBoolean()
         ApplicationManager.getApplication().registerOrReplaceServiceInstance(
             WslCompatService::class.java,
             object : WslCompatService by MockWslCompatService() {
                 override fun requireReachable(path: String, what: String) {
-                    if (changed.compareAndSet(false, true)) {
+                    if (path == workingDirectory && changed.compareAndSet(false, true)) {
                         // A commit waits for a read lock held here, so it would hang rather than fail.
-                        assertFalse("the SDK's home was probed under a read lock", ApplicationManager.getApplication().isReadAccessAllowed)
-                        ApplicationManager.getApplication().invokeAndWait {
-                            SdkFixtures.commit(elixirSdk) {
-                                homePath = NEW_HOME
-                                versionString = "1.14.5"
-                            }
-                        }
+                        assertFalse("the working directory was probed under a read lock", ApplicationManager.getApplication().isReadAccessAllowed)
+                        changeTheSdk()
                     }
                 }
             },
             testRootDisposable,
         )
 
-        val built = onPooledThread { runCatching(build) }.getOrThrow()
+        val built = onPooledThread { runCatching { build(workingDirectory) } }.getOrThrow()
 
         assertTrue("the SDK was not changed while its command line was built", changed.get())
         return built

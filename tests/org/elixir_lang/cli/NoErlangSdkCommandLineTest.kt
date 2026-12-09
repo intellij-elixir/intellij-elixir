@@ -1,10 +1,14 @@
 package org.elixir_lang.cli
 
-import com.intellij.execution.CantRunException
+import com.intellij.execution.executors.DefaultRunExecutor
+import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.Elixir
 import org.elixir_lang.IEx
@@ -13,16 +17,26 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.dialyzer.service.DialyzerServiceImpl
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
+import org.elixir_lang.junit.read
 import org.elixir_lang.mix.runner.MixTaskRunner
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.condition.ElixirSdkHomeGone
+import org.elixir_lang.sdk.condition.NoErlangSdk
+import org.elixir_lang.sdk.condition.SdkRefusal
+import org.elixir_lang.sdk.condition.SdkRefused
+import org.elixir_lang.sdk.condition.cantRunNotices
+import org.elixir_lang.sdk.condition.deleteOnDisk
+import org.elixir_lang.sdk.condition.elixirOn
+import org.elixir_lang.sdk.condition.erlang
+import org.elixir_lang.sdk.condition.paired
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.trust.ProcessStart
 import java.nio.file.Path
 
 /**
- * An Elixir SDK with no Erlang SDK fails its command line, from any thread and with no lock of the caller's, with the
- * [CantRunException] that already told the user.
+ * An Elixir SDK with no working Erlang SDK fails its command line, from any thread and with no lock of the caller's, with
+ * [SdkRefused] and nothing posted; a feature the user started says why.
  */
 class NoErlangSdkCommandLineTest : PlatformTestCase() {
     private lateinit var elixirSdk: Sdk
@@ -40,39 +54,115 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
         )
     }
 
-    fun testMix() = assertFailsForTheMissingErlangSdk { Mix.commandLine(emptyMap(), workingDirectory(), elixirSdk, project = project) }
+    fun testMix() = assertRefused(unpaired) { Mix.commandLine(emptyMap(), workingDirectory(), elixirSdk, project = project) }
 
-    fun testElixir() = assertFailsForTheMissingErlangSdk { Elixir.commandLine(emptyMap(), workingDirectory(), elixirSdk, project = project) }
+    fun testElixir() = assertRefused(unpaired) { Elixir.commandLine(emptyMap(), workingDirectory(), elixirSdk, project = project) }
 
-    fun testIEx() = assertFailsForTheMissingErlangSdk { IEx.commandLine(emptyMap(), workingDirectory(), elixirSdk, emptyList(), project) }
+    fun testIEx() = assertRefused(unpaired) { IEx.commandLine(emptyMap(), workingDirectory(), elixirSdk, emptyList(), project) }
 
     fun testAMixRunConfiguration() {
         ModuleRootModificationUtil.setModuleSdk(module, elixirSdk)
-        val configuration =
-            org.elixir_lang.mix.Configuration("No Erlang", project, org.elixir_lang.mix.configuration.Factory).apply {
-                configurationModule.module = module
-                workingDirectory = workingDirectory()
-            }
+        val configuration = mixConfiguration("No Erlang")
 
-        assertFailsForTheMissingErlangSdk { configuration.commandLine() }
+        assertRefused(unpaired) { configuration.commandLine() }
     }
 
-    /** The import, which has no project to tell once, reports the missing Erlang SDK once rather than for each task. */
+    fun testAMixRunConfigurationWithNoElixirSdkSaysWhy() {
+        ModuleRootModificationUtil.setModuleSdk(module, null)
+
+        assertEquals(
+            listOf("Can't run 'No SDK': ${module.name} has no Elixir SDK." to listOf("Choose Elixir SDK...")),
+            refusalsRunning(mixConfiguration("No SDK")),
+        )
+    }
+
+    fun testAMixRunConfigurationWithItsElixirSdkHomeGoneSaysWhy() {
+        val (elixir, _) = paired("Home gone")
+        ModuleRootModificationUtil.setModuleSdk(module, elixir)
+        deleteOnDisk(elixir.homePath!!)
+
+        assertEquals(
+            listOf("Can't run 'Home gone': ${module.name}'s Elixir SDK '${elixir.name}': its home doesn't exist." to listOf("Choose Elixir SDK...")),
+            refusalsRunning(mixConfiguration("Home gone")),
+        )
+    }
+
+    /** The import, which has no project, says why its first task can't run, and runs no other. */
     fun testTheImportsMixTasks() {
-        val titles = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
+        val texts = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { StringUtil.unescapeXmlEntities(it.content) }
 
         val workingDirectory = workingDirectory()
         onPooledThread { MixTaskRunner.runImportTasks(null, workingDirectory, elixirSdk, ProcessStart.InFolder(Path.of(workingDirectory))) }
 
-        assertEquals(listOf("Elixir SDK missing Erlang SDK"), titles.toList())
+        assertEquals(listOf("Can't run 'mix local.hex': Elixir SDK 'No Erlang Elixir' has no Erlang SDK."), texts.toList())
     }
 
-    fun testDialyzer() = assertFailsForTheMissingErlangSdk { DialyzerServiceImpl().commandLine(workingDirectory(), elixirSdk, project) }
+    fun testElixirWithANullHomeThrowsSdkRefused() {
+        val homeless = elixirOn("No home", null, erlang("Erlang", SdkFixtures.erlangHome("27", "27.3.4")))
 
-    private fun assertFailsForTheMissingErlangSdk(build: () -> Any) {
+        assertRefused(ElixirSdkHomeGone(null, "No home", null, null)) {
+            Elixir.commandLine(emptyMap(), workingDirectory(), homeless, project = project)
+        }
+    }
+
+    fun testDialyzer() = assertRefused(unpaired) { DialyzerServiceImpl().commandLine(workingDirectory(), elixirSdk, project) }
+
+    /** A release runs on its own runtime, so its debugger still leaves out the code of an Elixir SDK that can't run. */
+    fun testADebuggedReleaseListsTheCodePathsOfItsElixirSdkThatCantRun() {
+        val ebin = LocalFileSystem.getInstance().refreshAndFindFileByPath("${elixirSdk.homePath}/lib/elixir/ebin")!!
+        SdkFixtures.commit(elixirSdk) { addRoot(ebin, OrderRootType.CLASSES) }
+        ModuleRootModificationUtil.setModuleSdk(module, elixirSdk)
+
+        assertEquals(Result.success(listOf(ebin.path)), releaseSdkPaths())
+    }
+
+    /** The debugger stops a release with no Elixir SDK with the message of the failure, which says why. */
+    fun testADebuggedReleaseWithNoElixirSdkSaysWhy() {
+        ModuleRootModificationUtil.setModuleSdk(module, null)
+
+        val message = releaseSdkPaths().exceptionOrNull()?.message.orEmpty()
+
+        assertTrue("\"$message\" says why", message.endsWith("${module.name} has no Elixir SDK."))
+    }
+
+    /** The refusal of [elixirSdk], which has no Erlang SDK. */
+    private val unpaired: SdkRefusal get() = NoErlangSdk(elixirSdk.name, NoErlangSdk.Reason.Unpaired)
+
+    /** [build] fails with [SdkRefused] for [expected], and posts nothing, to the project or with none. */
+    private fun assertRefused(expected: SdkRefusal, build: () -> Any) {
+        val titles = notifiedOn(project.messageBus, testRootDisposable) { it.title }
+        val appTitles = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
+
         val failure = onPooledThread { runCatching(build).exceptionOrNull() }
 
-        assertInstanceOf(failure, CantRunException.CustomProcessedCantRunException::class.java)
+        assertEquals(expected, (failure as? SdkRefused)?.refusal)
+        assertEquals("nothing posted", emptyList<String>(), synchronized(titles) { titles.toList() } + synchronized(appTitles) { appTitles.toList() })
+    }
+
+    /** The code paths a Distillery release of [module] gives its debugger, or why it can't. */
+    private fun releaseSdkPaths(): Result<List<String>> {
+        val release = org.elixir_lang.distillery.Configuration("Release", project, org.elixir_lang.distillery.configuration.Factory).apply {
+            configurationModule.module = module
+        }
+
+        return onPooledThread { runCatching { read(release::sdkPaths) } }
+    }
+
+    private fun mixConfiguration(name: String) =
+        org.elixir_lang.mix.Configuration(name, project, org.elixir_lang.mix.configuration.Factory).apply {
+            configurationModule.module = module
+            workingDirectory = workingDirectory()
+        }
+
+    /** Runs [configuration], which [SdkRefused] stops, and returns the "Can't run" notices posted on the project bus, with their links. */
+    private fun refusalsRunning(configuration: org.elixir_lang.mix.Configuration): List<Pair<String, List<String>>> {
+        val refusals = cantRunNotices(project.messageBus, testRootDisposable)
+        val executor = DefaultRunExecutor.getRunExecutorInstance()
+        val environment = ExecutionEnvironmentBuilder.create(project, executor, configuration).build()
+
+        assertThrows(SdkRefused::class.java) { configuration.getState(executor, environment)!!.execute(executor, environment.runner) }
+
+        return refusals()
     }
 
     private fun workingDirectory(): String = FileUtil.createTempDirectory("no-erlang", null, true).path

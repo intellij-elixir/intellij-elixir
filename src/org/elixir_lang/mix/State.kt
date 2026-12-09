@@ -10,11 +10,18 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.run.ElixirProcessHandler
 import org.elixir_lang.run.WslSafeCommandLineState
-import org.elixir_lang.sdk.elixir.ElixirSdkLookup
-import org.elixir_lang.sdk.elixir.sdk
+import org.elixir_lang.sdk.condition.SdkCondition.Refused
+import org.elixir_lang.sdk.condition.SdkCondition.Runs
+import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.SdkRefused
 
+/** [module]'s Elixir SDK, or [SdkRefused] without one that works. */
 @RequiresReadLock
-fun ensureMostSpecificSdk(module: Module): Sdk = ElixirSdkLookup.resolve(module).sdk ?: throw MissingSdk(module)
+fun ensureMostSpecificSdk(module: Module): Sdk =
+    when (val condition = SdkConditions.of(module)) {
+        is Runs -> condition.elixir
+        is Refused -> throw SdkRefused(condition.refusal)
+    }
 
 /**
  * https://github.com/ignatov/intellij-erlang/blob/master/src/org/intellij/erlang/rebar/runner/RebarRunningState.java

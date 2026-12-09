@@ -18,7 +18,8 @@ import org.elixir_lang.trust.untrusted
 class ToolManagerNoticeTest : HeavyTestCase() {
     private val mise = FakeToolManager()
     private lateinit var notices: List<Notification>
-    private val shown: List<String> get() = synchronized(notices) { notices.map { it.content } }
+    // The widget's, not the SDK conditions' notices beside them.
+    private val shown: List<String> get() = synchronized(notices) { notices.filter { it.groupId == "Elixir SDK" }.map { it.content } }
     private lateinit var scope: CoroutineScope
 
     override fun setUp() {
