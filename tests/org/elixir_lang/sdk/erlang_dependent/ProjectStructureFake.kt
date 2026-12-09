@@ -7,6 +7,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.testFramework.replaceService
 import com.intellij.ui.treeStructure.Tree
+import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.elixir.SdkList
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.sdkListIn
@@ -53,6 +54,10 @@ internal class ProjectStructureFake(private val onProject: Project?) : SdkPageIn
     fun type(sdk: Sdk, name: String) {
         inTree(sdk)?.rename(sdk, name) ?: names.set(sdk, name)
     }
+
+    /** [SdkFixtures.projectStructureEditors] over [project], disposed with [parent], their editors in [tree]. */
+    fun openEditors(project: Project, parent: Disposable): SdkFixtures.ProjectStructureEditors =
+        SdkFixtures.projectStructureEditors(project, parent).also { tree = SdkFixtures.editorTree(it.editors) }
 
     companion object {
         /** The fake, in place of the application's [SdkPageInDialog] until [parentDisposable] is disposed. */

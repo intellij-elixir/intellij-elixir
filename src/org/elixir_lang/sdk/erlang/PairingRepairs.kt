@@ -11,6 +11,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import kotlinx.coroutines.CoroutineScope
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkTableChanges.Kind
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
@@ -21,13 +22,14 @@ import java.util.IdentityHashMap
 
 /**
  * Pairs the Elixir SDKs that store an Erlang SDK's old name or home with it once a commit to the table renames or moves
- * it, in the table and in every open model's copies, and sets up their code paths again.
+ * it, in the table and in every open model's copies, and sets up their code paths again. Those the plugin names after a
+ * moved Erlang SDK take its name for the new home ([ErlangMoveRenames]).
  *
  * It runs after the commit's write action: a model's Apply writes each copy over its SDK in table order in one write
  * action, so a repair made at the Erlang SDK's event would be written over by its Elixir SDKs' stale copies.
  */
 @Service
-internal class PairingRepairs : Disposable {
+internal class PairingRepairs(private val scope: CoroutineScope) : Disposable {
     /** An Erlang SDK's name and home, as its Elixir SDKs store them. */
     data class Pairing(val name: String, val home: String?) {
         // `pathsEqualWslAware` is false for a blank path, so a blank home left as it was would read as a move.
@@ -131,6 +133,7 @@ internal class PairingRepairs : Disposable {
         }
         if (changed.isEmpty()) return
         val table = ProjectJdkTable.getInstance().allJdks.asList()
+        val moves = ErlangMoveRenames.before(changed, table, models)
         val rehomed = WriteAction.compute<List<Sdk>, Throwable> {
             changed.flatMap { (erlangSdk, was) -> repair(erlangSdk, was, table, models) }
         }
@@ -141,6 +144,7 @@ internal class PairingRepairs : Disposable {
             val copies = model.projectSdks.values
             rehomed.filter { sdk -> copies.any { it === sdk } }.forEach { model.multicaster.sdkChanged(it, it.name) }
         }
+        ErlangMoveRenames.rename(moves, models, scope, this)
     }
 
     /** Pairs with [erlangSdk] the SDKs in [table] and [models] that store [was]; returns those paired at another home. */

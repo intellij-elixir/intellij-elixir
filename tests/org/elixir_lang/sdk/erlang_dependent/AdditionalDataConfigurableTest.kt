@@ -1580,7 +1580,7 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         val component = configurable.createComponent()
         configurable.reset()
         opened += configurable
-        markShown(component)
+        SdkFixtures.showBesideTabs(component)
 
         return Page(
             model,

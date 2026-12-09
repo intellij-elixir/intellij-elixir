@@ -20,14 +20,13 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.ComponentValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TestDialogManager
+import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.replaceService
-import com.intellij.ui.ComponentUtil
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.EventDispatcher
 import com.intellij.util.ui.UIUtil
-import com.intellij.util.ui.update.UiNotifyConnector
 import junit.framework.TestCase
 import org.elixir_lang.cli.getExecutableFilepathWslSafe
 import org.elixir_lang.jps.shared.cli.CliTool
@@ -117,15 +116,12 @@ internal fun addAndPick(model: ProjectSdksModel, field: SdkComboBox, erlang: Sdk
     return copy
 }
 
+/** The SDK editor's home field on [page]. */
+internal fun homeField(page: JComponent): TextFieldWithBrowseButton =
+    UIUtil.findComponentOfType(page, TextFieldWithBrowseButton::class.java)!!
+
 /** The Erlang SDK field on an Elixir SDK's [page]. */
 internal fun erlangSdkField(page: JComponent): ComboBox<*> = UIUtil.findComponentOfType(page, ComboBox::class.java)!!
-
-/** As a dialog shows [component], a turn after building it. */
-internal fun markShown(component: JComponent) {
-    ComponentUtil.forceMarkAsShowing(component, true)
-    UiNotifyConnector.forceNotifyIsShown(component)
-    SdkFixtures.settle()
-}
 
 /** The suppress OTP mismatch warning checkbox on an Elixir SDK's [page]. */
 internal fun suppressCheckBox(page: JComponent): JBCheckBox =

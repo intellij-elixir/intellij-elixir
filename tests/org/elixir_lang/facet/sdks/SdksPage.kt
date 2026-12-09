@@ -22,7 +22,6 @@ import org.elixir_lang.sdk.erlang_dependent.addAndPick
 import org.elixir_lang.sdk.erlang_dependent.assertFieldAsksForAnErlang
 import org.elixir_lang.sdk.erlang_dependent.assertFieldDoesNotAskForAnErlang
 import org.elixir_lang.sdk.erlang_dependent.erlangSdkField
-import org.elixir_lang.sdk.erlang_dependent.markShown
 import org.elixir_lang.sdk.erlang_dependent.pickInField
 import org.elixir_lang.sdk.erlang_dependent.shownInField
 import org.elixir_lang.sdk.erlang_dependent.suppressCheckBox
@@ -60,7 +59,7 @@ internal class SdksPage(private val configurable: Configurable, private val open
      * section: the path editors' tabs need a window to be shown in.
      */
     fun view(copy: ProjectJdkImpl) {
-        markShown(labels(copy).single { it.text == "Internal Erlang SDK:" }.parent as JComponent)
+        SdkFixtures.showBesideTabs(labels(copy).single { it.text == "Internal Erlang SDK:" }.parent as JComponent)
     }
 
     /** Selects [sdk] and browses its editor to [home], as the home chooser's callback does. */

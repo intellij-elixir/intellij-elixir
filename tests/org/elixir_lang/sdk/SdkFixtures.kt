@@ -35,6 +35,11 @@ import com.intellij.openapi.ui.MasterDetailsComponent
 import com.intellij.openapi.ui.NamedConfigurable
 import com.intellij.ui.treeStructure.Tree
 import javax.swing.JComponent
+import com.intellij.ui.ComponentUtil
+import com.intellij.ui.tabs.impl.JBTabsImpl
+import com.intellij.util.ui.UIUtil
+import com.intellij.util.ui.update.UiNotifyConnector
+import java.awt.Component
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
 import com.intellij.util.concurrency.annotations.RequiresEdt
@@ -46,6 +51,10 @@ import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.NoProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SdkRenames
+import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.sdk.wsl.wslCompat
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
@@ -372,6 +381,24 @@ internal object SdkFixtures {
     @RequiresEdt
     fun settle() = PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
+    /**
+     * As a dialog shows [page], a turn after building it. Its `JBTabs` are left unnotified: their `showNotify` needs a glass
+     * pane a headless page has none of.
+     */
+    fun showBesideTabs(page: JComponent) {
+        fun show(component: Component) {
+            if (component !is JComponent) return
+            ComponentUtil.forceMarkAsShowing(component, true)
+            if (UIUtil.uiTraverser(component).filter(JBTabsImpl::class.java).isEmpty) {
+                UiNotifyConnector.forceNotifyIsShown(component)
+            } else {
+                component.components.forEach(::show)
+            }
+        }
+        show(page)
+        settle()
+    }
+
     /** [block] with a modal dialog open, as Settings and Project Structure are. */
     // The platform has no public way to enter a modality without showing a window.
     @Suppress("JetBrainsInternalApiUsage")
@@ -384,6 +411,24 @@ internal object SdkFixtures {
         } finally {
             LaterInvocator.leaveModal(dialog)
         }
+    }
+
+    /**
+     * Holds the version read of [home] off the EDT, so whatever waits for it waits, until the returned function is called
+     * or [disposable] is disposed.
+     */
+    fun holdReadOf(home: String, disposable: Disposable): () -> Unit {
+        val real = wslCompat
+        val released = CountDownLatch(1)
+        val held = object : WslCompatService by real {
+            override fun canonicalizePath(path: String): String {
+                if (path == home && !ApplicationManager.getApplication().isDispatchThread) released.await(30, TimeUnit.SECONDS)
+                return real.canonicalizePath(path)
+            }
+        }
+        Disposer.register(disposable, released::countDown)
+        ApplicationManager.getApplication().replaceService(WslCompatService::class.java, held, disposable)
+        return released::countDown
     }
 
     @RequiresEdt
