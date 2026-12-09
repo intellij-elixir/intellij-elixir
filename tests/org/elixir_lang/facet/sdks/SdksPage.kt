@@ -10,7 +10,6 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.UsefulTestCase
-import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.ui.UIUtil
 import javax.swing.JComponent
 import javax.swing.JLabel
@@ -22,9 +21,11 @@ import org.elixir_lang.sdk.erlang_dependent.SAVE_HINT
 import org.elixir_lang.sdk.erlang_dependent.addAndPick
 import org.elixir_lang.sdk.erlang_dependent.assertFieldAsksForAnErlang
 import org.elixir_lang.sdk.erlang_dependent.assertFieldDoesNotAskForAnErlang
+import org.elixir_lang.sdk.erlang_dependent.erlangSdkField
 import org.elixir_lang.sdk.erlang_dependent.markShown
 import org.elixir_lang.sdk.erlang_dependent.pickInField
 import org.elixir_lang.sdk.erlang_dependent.shownInField
+import org.elixir_lang.sdk.erlang_dependent.suppressCheckBox
 
 /** One SDKs page, as a Settings tab: built and reset, then closed by [cancel]. [open] holds it while it is open. */
 internal class SdksPage(private val configurable: Configurable, private val open: MutableCollection<SdksPage>) {
@@ -93,10 +94,7 @@ internal class SdksPage(private val configurable: Configurable, private val open
     }
 
     /** Clicks the shown editor's "Suppress OTP version mismatch warning" checkbox. */
-    fun clickSuppressOtpWarning() =
-        UIUtil.findComponentsOfType(shownEditor.createComponent(), JBCheckBox::class.java)
-            .single { it.text == "Suppress OTP version mismatch warning" }
-            .doClick()
+    fun clickSuppressOtpWarning() = suppressCheckBox(shownEditor.createComponent()).doClick()
 
     /** Selects the Elixir SDK [sdk] and picks [erlang]'s copy in its editor's Erlang SDK field. */
     fun pickErlang(sdk: Sdk, erlang: Sdk) = pickErlang(copy(sdk), copy(erlang))
@@ -105,8 +103,7 @@ internal class SdksPage(private val configurable: Configurable, private val open
     fun pickErlang(copy: ProjectJdkImpl, erlang: Sdk) = pickInField(erlangField(copy), erlang)
 
     /** [copy]'s editor's Erlang SDK field. */
-    fun erlangField(copy: ProjectJdkImpl): ComboBox<*> =
-        UIUtil.findComponentOfType(show(copy).createComponent(), ComboBox::class.java)!!
+    fun erlangField(copy: ProjectJdkImpl): ComboBox<*> = erlangSdkField(show(copy).createComponent())
 
     /** [copy]'s editor's Erlang SDK field, the platform's, as Project Structure's page has. */
     fun platformErlangField(copy: ProjectJdkImpl): SdkComboBox =

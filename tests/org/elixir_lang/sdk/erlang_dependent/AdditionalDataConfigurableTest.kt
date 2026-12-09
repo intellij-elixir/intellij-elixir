@@ -30,6 +30,7 @@ import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.codePaths
 import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
+import org.elixir_lang.sdk.SdkFixtures.paths
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.SdkList
@@ -1585,8 +1586,8 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
             model,
             configurable,
             elixirSdk,
-            UIUtil.findComponentOfType(component, ComboBox::class.java)!!,
-            UIUtil.findComponentOfType(component, JBCheckBox::class.java)!!,
+            erlangSdkField(component),
+            suppressCheckBox(component),
             modificator,
             component,
         )
@@ -1707,8 +1708,6 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         elixirInstall(vsn, "29").also { check(File(it, "lib/elixir/lib").mkdirs()) }
 
     private fun versionAt(home: String): String = ElixirSdkType.instance.getVersionString(home)
-
-    private fun paths(roots: Array<out VirtualFile>): List<String> = roots.map { it.path }
 
     /** An Elixir 1.20.4 SDK built for OTP 29, paired with [erlang], which the plugin named. */
     private fun marked(name: String, erlang: Sdk): Sdk =

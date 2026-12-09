@@ -95,9 +95,12 @@ internal object SdkFixtures {
         TestCase.assertEquals("the old home's code paths", emptyList<String>(), codePathsUnder(elixir, oldHome))
     }
 
+    /** The paths of [roots]. */
+    fun paths(roots: Array<out VirtualFile>): List<String> = roots.map { it.path }
+
     /** The paths of [roots] under [home]. */
     fun pathsUnder(roots: Array<out VirtualFile>, home: String): List<String> =
-        roots.map { it.path }.filter { FileUtil.isAncestor(FileUtil.toSystemIndependentName(home), it, false) }
+        paths(roots).filter { FileUtil.isAncestor(FileUtil.toSystemIndependentName(home), it, false) }
 
     @RequiresEdt
     fun register(sdk: Sdk, parentDisposable: Disposable): Sdk {
@@ -401,10 +404,13 @@ internal object SdkFixtures {
     @RequiresEdt
     fun openEditors(project: Project, model: ProjectSdksModel, parent: Disposable): Map<Sdk, SdkEditor> =
         model.projectSdks.values.associateWith { copy ->
-            SdkEditor(project, model, History(object : Place.Navigator {}), copy).also {
-                Disposer.register(parent, it::disposeUIResources)
-            }
+            openEditor(project, model, copy).also { Disposer.register(parent, it::disposeUIResources) }
         }
+
+    /** An `SdkEditor` on [copy], [model]'s, as `JdkListConfigurable.loadTree` builds one; its caller disposes it. */
+    @RequiresEdt
+    fun openEditor(project: Project, model: ProjectSdksModel, copy: Sdk): SdkEditor =
+        SdkEditor(project, model, History(object : Place.Navigator {}), copy)
 
     /**
      * A Project Structure dialog's model, as IntelliJ IDEA's holds it, reset from the table, with [openEditors] open over

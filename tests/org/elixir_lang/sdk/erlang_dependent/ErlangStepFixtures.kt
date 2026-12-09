@@ -24,7 +24,9 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.replaceService
 import com.intellij.ui.ComponentUtil
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.EventDispatcher
+import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.update.UiNotifyConnector
 import junit.framework.TestCase
 import org.elixir_lang.cli.getExecutableFilepathWslSafe
@@ -115,12 +117,19 @@ internal fun addAndPick(model: ProjectSdksModel, field: SdkComboBox, erlang: Sdk
     return copy
 }
 
+/** The Erlang SDK field on an Elixir SDK's [page]. */
+internal fun erlangSdkField(page: JComponent): ComboBox<*> = UIUtil.findComponentOfType(page, ComboBox::class.java)!!
+
 /** As a dialog shows [component], a turn after building it. */
 internal fun markShown(component: JComponent) {
     ComponentUtil.forceMarkAsShowing(component, true)
     UiNotifyConnector.forceNotifyIsShown(component)
     SdkFixtures.settle()
 }
+
+/** The suppress OTP mismatch warning checkbox on an Elixir SDK's [page]. */
+internal fun suppressCheckBox(page: JComponent): JBCheckBox =
+    UIUtil.findComponentsOfType(page, JBCheckBox::class.java).single { it.text == "Suppress OTP version mismatch warning" }
 
 /** A dialog's model holding [sdks], as `reset` would from a table holding only them. */
 internal fun model(vararg sdks: Sdk): ProjectSdksModel = ProjectSdksModel().apply { sdks.forEach(::addSdk) }
