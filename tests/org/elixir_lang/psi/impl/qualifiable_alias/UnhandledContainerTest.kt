@@ -17,7 +17,7 @@ class UnhandledContainerTest : PlatformTestCase() {
     }
 
     fun testCallQualifierResolvingToNoModuleIsAPlaceholder() {
-        assertFullyQualifiedName("__MODULE__.Fo<caret>o\n", "?.Foo")
+        assertFullyQualifiedName("unquote(name).Fo<caret>o\n", "?.Foo")
     }
 
     private fun assertFullyQualifiedName(text: String, expected: String) {

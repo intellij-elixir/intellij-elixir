@@ -31,6 +31,7 @@ import org.elixir_lang.psi.Require
 import org.elixir_lang.psi.Use
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ModuleName
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.scope.VisitedElementSetResolveResult
 import org.elixir_lang.psi.scope.module.MultiResolve
@@ -51,12 +52,21 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
     }
 
     /**
-     * The module [alias] names as written: a name rooted at `Elixir` is the module it says ([moduleName]'s `absolute`), which
-     * no `alias` in scope applies to, and any other name goes through the aliases in scope.
+     * The module [alias] names as written, [ModuleName.absolute] where no `alias` in scope applies to it: a name rooted at
+     * `Elixir` is the module it says, a name headed by `__MODULE__` is under the module itself, which no `alias` rewrites,
+     * and any other name goes through the aliases in scope.
      */
     @RequiresReadLock
-    fun writtenName(alias: QualifiableAlias): ModuleName =
-        moduleName(alias)?.takeIf { it.absolute } ?: ModuleName(alias.fullyQualifiedName(), absolute = false)
+    fun writtenName(alias: QualifiableAlias): ModuleName {
+        val written = moduleName(alias)
+
+        return when {
+            written?.absolute == true -> written
+            written != null && CanonicallyNamedImpl.isModuleRelative(written.name) ->
+                ModuleName(alias.fullyQualifiedName(), absolute = true)
+            else -> ModuleName(alias.fullyQualifiedName(), absolute = false)
+        }
+    }
 
     /** [resolvePreferred] for [module], through the aliases in scope unless it is absolute. */
     @RequiresReadLock

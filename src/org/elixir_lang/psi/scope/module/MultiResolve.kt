@@ -86,8 +86,13 @@ class MultiResolve internal constructor(private val name: String, private val in
         // A name is read through the aliases before it, as Elixir reads it: `alias NS.Foo` then `require Foo, as: M`
         // gives `NS.Foo`, though a `Foo` is defined too. (e.g. `alias MyNamespace.Referenced; alias Referenced, as:
         // Refd` - resolving `Refd` follows Referenced -> MyNamespace.Referenced.) An `Elixir.`-rooted name is the
-        // module it says, and a first argument that is no alias is not looked up among them.
-        val inScope = (unaliased is QualifiableAlias || unaliased is ElixirAtom) && moduleName(unaliased)?.absolute != true
+        // module it says, as is a `__MODULE__`-headed one ([ModuleResolver.writtenName]), and a first argument that is no
+        // alias is not looked up among them.
+        val inScope = when (unaliased) {
+            is QualifiableAlias -> !ModuleResolver.writtenName(unaliased).absolute
+            is ElixirAtom -> moduleName(unaliased)?.absolute != true
+            else -> false
+        }
 
         // the name looked for holds the segments after the alias's own: `Target.Missing` is not `Target`
         RECURSION_GUARD.doPreventingRecursion(unaliasedName, false) {
