@@ -19,6 +19,7 @@ import org.elixir_lang.configuration.ElixirCompilerSettings
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.FakeToolManager
@@ -45,6 +46,8 @@ class BuilderCommitTest : HeavyTestCase() {
         super.setUp()
         table = SdkFixtures.TableSnapshot()
         toolManager.install(testRootDisposable)
+        // Its installs' `erl` is an empty file, which Windows can't start, so a deps check on a `mix.exs` here fails.
+        disableMixDepsCheck(testRootDisposable)
         umbrella = tempDir.createVirtualDir("umbrella")
     }
 

@@ -32,6 +32,7 @@ import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.project.found.stageUmbrella
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.elixir.ProjectStructureSdkPage
@@ -149,6 +150,8 @@ class SdkRowsDialogTest : HeavyTestCase() {
         table = SdkFixtures.TableSnapshot()
         asked.recordMessages(testRootDisposable)
         toolManager.install(testRootDisposable)
+        // Its installs' `erl` is an empty file, which Windows can't start, so a deps check on a `mix.exs` here fails.
+        disableMixDepsCheck(testRootDisposable)
         // The platform's own detection skips, warning, when run synchronously as in tests.
         detects(null, testRootDisposable)
     }
