@@ -57,16 +57,13 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
      * and any other name goes through the aliases in scope.
      */
     @RequiresReadLock
-    fun writtenName(alias: QualifiableAlias): ModuleName {
-        val written = moduleName(alias)
+    fun writtenName(alias: QualifiableAlias): ModuleName =
+        moduleName(alias)?.let { writtenName(it, alias.fullyQualifiedName()) }
+            ?: ModuleName(alias.fullyQualifiedName(), absolute = false)
 
-        return when {
-            written?.absolute == true -> written
-            written != null && CanonicallyNamedImpl.isModuleRelative(written.name) ->
-                ModuleName(alias.fullyQualifiedName(), absolute = true)
-            else -> ModuleName(alias.fullyQualifiedName(), absolute = false)
-        }
-    }
+    /** [writtenName] of a module [written], its `__MODULE__` head expanded to [expanded]. */
+    fun writtenName(written: ModuleName, expanded: String): ModuleName =
+        if (written.absolute) written else ModuleName(expanded, CanonicallyNamedImpl.isModuleRelative(written.name))
 
     /** [resolvePreferred] for [module], through the aliases in scope unless it is absolute. */
     @RequiresReadLock

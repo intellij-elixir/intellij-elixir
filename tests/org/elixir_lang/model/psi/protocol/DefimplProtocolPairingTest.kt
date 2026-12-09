@@ -137,6 +137,14 @@ class DefimplProtocolPairingTest : ExpanderSettingTestCase() {
         assertEquals(RENAMED_X_P, underTheAssertionKey(testRootDisposable) { renameFrom("y.ex", TWO_PROTOCOLS_NAMED_P) })
     }
 
+    fun testAModuleQualifiedImplementationAfterAnAliasOfTheModulesNameWithTheSettingOff() =
+        assertEquals(readings("yp.ex", 1), readings(MODULE_QUALIFIED))
+
+    /** `defimpl __MODULE__.P` in `Y` implements `Y.P`, which `alias X, as: Y` doesn't rewrite. */
+    fun testAModuleQualifiedImplementationAfterAnAliasOfTheModulesNameWithTheSettingOn() = withTheExpanderOn {
+        assertEquals(readings("yp.ex", 1), readings(MODULE_QUALIFIED))
+    }
+
     /** With the setting on, a `defimpl`'s protocol is the expander's reading, which needs an SDK. */
     fun testAnImplementationOfAnAsAliasHasNoProtocolWithTheSettingOnAndNoSdk() {
         enableExpander(testRootDisposable)
@@ -237,5 +245,10 @@ class DefimplProtocolPairingTest : ExpanderSettingTestCase() {
                 "  defimpl P, for: Map do\n    def p(_), do: @proto<caret>col\n  end\nend\n",
         )
         val TOP_LEVEL_AND_NESTED = listOf("p.ex" to TOP_LEVEL_PROTOCOL) + NESTED
+        val MODULE_QUALIFIED = listOf(
+            "x.ex" to ALIASED_PROTOCOL,
+            "yp.ex" to "defprotocol Y.P do\n  def p(x)\nend\n",
+            "y.ex" to "defmodule Y do\n  alias X, as: Y\n\n  defimpl __MODULE__.P, for: Map do\n    def p(_), do: @proto<caret>col\n  end\nend\n",
+        )
     }
 }

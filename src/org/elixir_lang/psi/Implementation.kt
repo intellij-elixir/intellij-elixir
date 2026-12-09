@@ -69,9 +69,9 @@ object Implementation {
     fun forModuleNames(call: Call): Collection<ModuleName>? = forModuleNames(SyntacticCall.of(call))
 
     /**
-     * The modules the implementation is for, each as written ([ModuleName.absolute] for one rooted at `Elixir`, which no
-     * `alias` in scope applies to): empty for `for: []`, but `null` when there is no module to name, as for a top-level
-     * `defimpl` without `for:`. Without `for:`, Elixir implements the protocol for `__MODULE__`.
+     * The modules the implementation is for, each as written ([ModuleResolver.writtenName]): empty for `for: []`, but
+     * `null` when there is no module to name, as for a top-level `defimpl` without `for:`. Without `for:`, Elixir
+     * implements the protocol for `__MODULE__`.
      */
     @RequiresReadLock
     fun forModuleNames(call: SyntacticCall): Collection<ModuleName>? {
@@ -84,7 +84,7 @@ object Implementation {
                 .flatMap { forName ->
                     CanonicallyNamedImpl.expandModuleNames(forName.name, call)
                         .filterNotNull()
-                        .map { forName.copy(name = it) }
+                        .map { ModuleResolver.writtenName(forName, it) }
                 }
                 .takeIf { it.isNotEmpty() }
         }
@@ -182,11 +182,11 @@ object Implementation {
     @RequiresReadLock
     fun protocolModuleName(call: Call): ModuleName? = protocolModuleName(SyntacticCall.of(call))
 
-    /** The protocol, as written ([ModuleName.absolute] for one rooted at `Elixir`), with a `__MODULE__` head expanded. */
+    /** The protocol, as written ([ModuleResolver.writtenName]). */
     @RequiresReadLock
     fun protocolModuleName(call: SyntacticCall): ModuleName? =
         call.protocolModuleName()?.let { written ->
-            CanonicallyNamedImpl.expandModule(written.name, call)?.let { written.copy(name = it) }
+            CanonicallyNamedImpl.expandModule(written.name, call)?.let { ModuleResolver.writtenName(written, it) }
         }
 
     @RequiresReadLock
