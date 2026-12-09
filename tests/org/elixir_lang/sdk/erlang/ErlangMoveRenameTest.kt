@@ -2,7 +2,6 @@ package org.elixir_lang.sdk.erlang
 
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkType
-import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.projectRoots.ui.SdkEditor
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.util.Disposer
@@ -15,14 +14,14 @@ import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdks.SdksPage
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.inADialog
-import org.elixir_lang.sdk.SdkFixtures.register
 import org.elixir_lang.sdk.SdkFixtures.settle
 import org.elixir_lang.sdk.SdkFixtures.showBesideTabs
 import org.elixir_lang.sdk.SdkFixtures.storedErlangHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.SdkVersionsStore
-import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.SdkRenames
+import org.elixir_lang.sdk.erlang.ErlangMoveTable.Companion.WORK
+import org.elixir_lang.sdk.erlang.ErlangMoveTable.Companion.nameFor
 import org.elixir_lang.sdk.erlang_dependent.ProjectStructureFake
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
@@ -32,7 +31,6 @@ import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.erlang_dependent.pickInField
 import org.elixir_lang.sdk.erlang_dependent.suppressCheckBox
 import java.util.concurrent.TimeUnit
-import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.facet.sdks.elixir.Configurable as ElixirSdksConfigurable
 import org.elixir_lang.facet.sdks.erlang.Configurable as ErlangSdksConfigurable
@@ -77,28 +75,10 @@ class ErlangMoveRenameTest : PlatformTestCase() {
     )
 
     /** (a): the plugin's type. P and P2 renamed in the table and the model's copy; U and R not. */
-    fun testAMoveRenamesThePluginsElixirSdks() {
-        val staged = stage()
-        val newHome = asStored(install("26", "26.2.5"))
-
-        inADialog {
-            moveAndApply(staged.e, newHome)
-
-            assertRenamed(staged, newHome)
-        }
-    }
+    fun testAMoveRenamesThePluginsElixirSdks() = assertAMoveRenames(stage())
 
     /** (b): as (a), with E of intellij-erlang's type. */
-    fun testAMoveOfIntellijErlangsTypeRenamesThePluginsElixirSdks() {
-        val staged = stage(intellijErlang)
-        val newHome = asStored(install("26", "26.2.5"))
-
-        inADialog {
-            moveAndApply(staged.e, newHome)
-
-            assertRenamed(staged, newHome)
-        }
-    }
+    fun testAMoveOfIntellijErlangsTypeRenamesThePluginsElixirSdks() = assertAMoveRenames(stage(intellijErlang))
 
     fun testAMoveRenameReachesTheRecord() {
         val staged = stage()
@@ -166,9 +146,9 @@ class ErlangMoveRenameTest : PlatformTestCase() {
 
         inADialog {
             moveAndApply(staged.e, newHome)
+            awaitRename(staged.p, pluginsName(newHome))
 
-            assertEquals("P", pluginsName(newHome), staged.p.name)
-            assertEquals("P2", "${pluginsName(newHome)} (2)", staged.p2.name)
+            assertEquals("P2", "${pluginsName(newHome)} (2)", staged.p2!!.name)
         }
     }
 
@@ -483,18 +463,19 @@ class ErlangMoveRenameTest : PlatformTestCase() {
         val newHome = asStored(install("26", "26.2.5"))
         val elixirPage = SdksPage(ElixirSdksConfigurable(), pages)
         val pCopy = SdksPage.copy(staged.p)
-        val p2Copy = SdksPage.copy(staged.p2)
+        val p2 = staged.p2!!
+        val p2Copy = SdksPage.copy(p2)
         elixirPage.rename(pCopy, MINE)
         elixirPage.view(p2Copy)
-        elixirPage.pickErlang(staged.p2, staged.f)
+        elixirPage.pickErlang(p2, staged.f)
         SdkFixtures.waitUntil("P2's Name follows the pick") { elixirPage.nameShown(p2Copy) == "${pluginsName(erlangB)} (2)" }
 
         moveOnTheErlangPage(staged.e, newHome)
         elixirPage.apply()
 
         assertEquals(MINE, staged.p.name)
-        assertEquals(staged.f.name, storedErlangName(staged.p2))
-        assertEquals("${pluginsName(erlangB)} (2)", staged.p2.name)
+        assertEquals(staged.f.name, storedErlangName(p2))
+        assertEquals("${pluginsName(erlangB)} (2)", p2.name)
     }
 
     /**
@@ -557,17 +538,24 @@ class ErlangMoveRenameTest : PlatformTestCase() {
     /** The suppress checkbox on [sdk]'s page. */
     private fun suppressOf(sdk: Sdk): JBCheckBox = suppressCheckBox(projectStructure.pageOf(sdk))
 
-    private fun assertRenamed(staged: Staged, newHome: String) {
+    /** [staged]'s E moved to a new home and applied: the plugin's names follow, the user's and F's pairing stay. */
+    private fun assertAMoveRenames(staged: ErlangMoveTable) {
+        val newHome = asStored(install("26", "26.2.5"))
         val pNew = pluginsName(newHome)
-        assertEquals("E is at the new home", newHome, staged.e.homePath)
-        assertEquals("P in the table", pNew, staged.p.name)
-        assertEquals("P's copy in the model", pNew, copyOf(staged.p).name)
-        assertEquals("P's editor", pNew, editorOf(staged.p).actualSdkName)
-        assertEquals("P2 in the table", "$pNew (2)", staged.p2.name)
-        assertEquals("U keeps the user's name", WORK, staged.u.name)
-        assertEquals("R, paired with F, keeps its name", staged.oldR, staged.r.name)
-        assertEquals("P is paired at the new home", newHome, storedErlangHome(staged.p))
-        assertMarked(staged.p)
+
+        inADialog {
+            moveAndApply(staged.e, newHome)
+            awaitRename(staged.p, pNew)
+
+            assertEquals("E is at the new home", newHome, staged.e.homePath)
+            assertEquals("P's copy in the model", pNew, copyOf(staged.p).name)
+            assertEquals("P's editor", pNew, editorOf(staged.p).actualSdkName)
+            assertEquals("P2 in the table", "$pNew (2)", staged.p2!!.name)
+            assertEquals("U keeps the user's name", WORK, staged.u.name)
+            assertEquals("R, paired with F, keeps its name", staged.oldR, staged.r.name)
+            assertEquals("P is paired at the new home", newHome, storedErlangHome(staged.p))
+            assertMarked(staged.p)
+        }
     }
 
     /** [erlang]'s copy moved to [newHome], as its editor's Apply writes a browse, then applied as Project Structure's Apply does. */
@@ -590,7 +578,7 @@ class ErlangMoveRenameTest : PlatformTestCase() {
     }
 
     /** E's move applied, then [secondApply], each leaving P under the plugin's name for the new home. */
-    private fun assertASecondApplyKeepsTheNewName(secondApply: (Staged) -> Unit) {
+    private fun assertASecondApplyKeepsTheNewName(secondApply: (ErlangMoveTable) -> Unit) {
         val staged = stage()
         val newHome = asStored(install("26", "26.2.5"))
         val newName = pluginsName(newHome)
@@ -611,33 +599,13 @@ class ErlangMoveRenameTest : PlatformTestCase() {
     /** [home] as the SDK table stores a home, with `/` on every OS, so it compares equal to what the plugin reads back. */
     private fun asStored(home: String): String = FileUtil.toSystemIndependentName(home)
 
-    private class Staged(val e: Sdk, val f: Sdk, val p: Sdk, val p2: Sdk, val u: Sdk, val r: Sdk) {
-        val elixirs = listOf(p, p2, u, r)
-        val oldP: String = p.name
-        val oldR: String = r.name
-    }
-
-    /**
-     * E, of [erlangType], at Erlang A, and F at Erlang B, each with its code paths; on one Elixir home, P and P2 paired with
-     * E under the plugin's name and that with ` (2)`, U paired with E as `work`, and R paired with F under the plugin's name,
-     * each set up for its pairing; P, P2 and R carry the plugin's marker, P only when [markP].
-     */
-    private fun stageTable(erlangType: SdkType = ErlangSdkType.instance, markP: Boolean = true): Staged {
-        val e = SdkFixtures.withCodePaths(register(SdkFixtures.erlangSdk("E", erlangA, erlangType)))
-        val f = SdkFixtures.withCodePaths(register(SdkFixtures.erlangSdk("F", erlangB)))
-        fun elixir(name: String, erlang: Sdk, marked: Boolean): Sdk =
-            SdkFixtures.commitPairing(register(SdkFixtures.elixirSdk(name, elixirHome)), erlang, namedByPlugin = marked)
-                .also(ElixirSdkPathConfigurator::configure)
+    /** [ErlangMoveTable.stage]'s table with P2, E of [erlangType] and P marked when [markP], its renames forgotten. */
+    private fun stageTable(erlangType: SdkType = ErlangSdkType.instance, markP: Boolean = true): ErlangMoveTable {
         val pName = pluginsName(erlangA)
         assertTrue("precondition: the plugin's name names the Erlang: '$pName'", "(Erlang 27.3.4)" in pName)
-        val p = elixir(pName, e, markP)
-        val p2 = elixir("$pName (2)", e, marked = true)
-        val u = elixir(WORK, e, marked = false)
-        val r = elixir(pluginsName(erlangB), f, marked = true)
-        SdkFixtures.waitForRegistrationFills()
-        settle()
+        val staged = ErlangMoveTable.stage(elixirHome, erlangA, erlangB, withP2 = true, erlangType, markP)
         SdkFixtures.clearRenames()
-        return Staged(e, f, p, p2, u, r)
+        return staged
     }
 
     /**
@@ -647,8 +615,8 @@ class ErlangMoveRenameTest : PlatformTestCase() {
     private fun stage(
         erlangType: SdkType = ErlangSdkType.instance,
         markP: Boolean = true,
-        beforeReset: (Staged) -> Unit = {},
-    ): Staged {
+        beforeReset: (ErlangMoveTable) -> Unit = {},
+    ): ErlangMoveTable {
         val fake = ProjectStructureFake.install(project, testRootDisposable)
         val staged = stageTable(erlangType, markP).also(beforeReset)
         projectStructure = fake.openEditors(project, dialog)
@@ -658,17 +626,14 @@ class ErlangMoveRenameTest : PlatformTestCase() {
     }
 
     /** [stageTable] on a small IDE, the SDK pages' model built afresh. */
-    private fun stageOnSettings(): Staged {
+    private fun stageOnSettings(): ErlangMoveTable {
         SdkFixtures.asSmallIde(testRootDisposable)
         return stageTable().also { SdksService.getInstance()!!.resetForTests() }
     }
 
     private companion object {
-        const val WORK = "work"
         const val MINE = "mine"
         const val U_TYPED = "work2"
         const val E_RENAMED = "E renamed"
-
-        fun nameFor(home: String, erlangHome: String): String = ElixirSdkType.suggestSdkNameFromStore(home, erlangHome)
     }
 }

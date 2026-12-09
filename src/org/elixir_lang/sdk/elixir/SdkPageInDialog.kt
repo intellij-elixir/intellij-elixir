@@ -59,6 +59,9 @@ interface SdkPageInDialog {
      */
     fun treeOf(sdkModel: SdkModel): Tree?
 
+    /** Whether Apply over [sdkModel] applies every SDK's page at once: a dialog's does, Settings' each SDK type's on its own. */
+    fun appliesEveryPage(sdkModel: SdkModel): Boolean = treeOf(sdkModel) != null
+
     /** The list holding [sdk]'s page over [sdkModel]: the tree [treeOf] gives, shown or not, else the one showing [page]. */
     fun sdkListOf(sdkModel: SdkModel, page: JComponent?, sdk: Sdk): SdkList? =
         treeOf(sdkModel)?.let { sdkListIn(it, sdk) } ?: page?.let { listOf(it, sdk) }

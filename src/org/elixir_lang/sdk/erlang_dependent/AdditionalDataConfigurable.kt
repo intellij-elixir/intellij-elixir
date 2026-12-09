@@ -23,6 +23,7 @@ import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.ComponentValidator
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.ui.ValidationInfo
+import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.openapi.util.Condition
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
@@ -33,6 +34,7 @@ import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.update.UiNotifyConnector
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -325,26 +327,14 @@ class AdditionalDataConfigurable(
         }
         updateWarningLabel()
         updateOtpMismatchWarning()
-        UiNotifyConnector.doWhenFirstShown(wholePanel, { listenToTheHomeField(wholePanel) }, validatorDisposable)
+        // IntelliJ IDEA's browse sets the SDK editor's home field but fires no `sdkHomeSelected`.
+        UiNotifyConnector.doWhenFirstShown(
+            wholePanel,
+            { listenToHomeFieldBeside(wholePanel, validatorDisposable) { homeChanged(it.trim()) } },
+            validatorDisposable,
+        )
 
         return wholePanel
-    }
-
-    /**
-     * The SDK editor's home field, beside this page in the editor's panel: IntelliJ IDEA's browse sets it but fires no
-     * `sdkHomeSelected`. Heard later, once the editor has finished with the change.
-     */
-    private fun listenToTheHomeField(panel: JComponent) {
-        val field = generateSequence(panel.parent) { it.parent }
-            .firstNotNullOfOrNull { ancestor -> ancestor.components.firstNotNullOfOrNull { it as? TextFieldWithBrowseButton } }
-            ?: return
-        field.whenTextChanged(validatorDisposable) { text ->
-            ApplicationManager.getApplication().invokeLater(
-                { homeChanged(text.trim()) },
-                ModalityState.any(),
-                Condition<Any?> { validatorDisposable.isDisposed },
-            )
-        }
     }
 
     /** [home] is the one the Model takes at Apply: the OTP warning reads it, and the name follows it. */
@@ -738,22 +728,8 @@ class AdditionalDataConfigurable(
         }
     }
 
-    /** Reads [homes]' versions and then [read] on [otpDetectionDispatcher], and hands [read]'s result to [onEdt]. */
-    private fun <T> afterVersionsRead(homes: List<String>, read: () -> T, onEdt: (T) -> Unit): Job {
-        hold(homes)
-
-        return otpScope().launch {
-            val result = withContext(otpDetectionDispatcher) {
-                homes.forEach { SdkVersionsFiller.fillIfUnread(it) }
-                read()
-            }
-
-            // Unqualified UI dispatch defaults to nonModal, which would hold the update until this
-            // modal dialog closes. any() is only legal because [onEdt] touches no PSI, VFS or
-            // project model - keep it that way.
-            withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { onEdt(result) }
-        }
-    }
+    private fun <T> afterVersionsRead(homes: List<String>, read: () -> T, onEdt: (T) -> Unit): Job =
+        otpScope().afterVersionsRead(validatorDisposable, otpDetectionDispatcher, homes, read, onEdt)
 
     private fun hideOtpMismatchWarning() {
         otpMismatchWarningLabel.isVisible = false
@@ -792,4 +768,52 @@ internal fun preselection(
         .filter { (_, home) -> ElixirSdkValidation.otpMatch(elixirHome, home) == OtpMatch.Match }
         .maxWithOrNull(compareBy { (_, home) -> store.otpRelease(home) })
         ?.first
+}
+
+/**
+ * Holds [homes] under [holder], reads their versions and then [read] on [dispatcher], and hands [read]'s result to [onEdt]:
+ * an SDK page's update once the versions it reads are in.
+ */
+internal fun <T> CoroutineScope.afterVersionsRead(
+    holder: Disposable,
+    dispatcher: CoroutineDispatcher,
+    homes: List<String>,
+    read: () -> T,
+    onEdt: (T) -> Unit,
+): Job {
+    SdkHomeHolds.getInstance().hold(holder, homes)
+
+    return launch {
+        val result = withContext(dispatcher) {
+            homes.forEach { SdkVersionsFiller.fillIfUnread(it) }
+            read()
+        }
+
+        // Unqualified UI dispatch defaults to nonModal, which would hold the update until this
+        // modal dialog closes. any() is only legal because [onEdt] touches no PSI, VFS or
+        // project model - keep it that way.
+        withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { onEdt(result) }
+    }
+}
+
+/**
+ * The SDK editor's home field, in an ancestor of [panel], an SDK type's own page, which calls [changed] with each text it
+ * takes until [disposable] is disposed: later, once the editor has finished with the change.
+ */
+internal fun listenToHomeFieldBeside(
+    panel: JComponent,
+    disposable: CheckedDisposable,
+    changed: (String) -> Unit,
+): TextFieldWithBrowseButton? {
+    val field = generateSequence(panel.parent) { it.parent }
+        .firstNotNullOfOrNull { ancestor -> ancestor.components.firstNotNullOfOrNull { it as? TextFieldWithBrowseButton } }
+        ?: return null
+    field.whenTextChanged(disposable) { text ->
+        ApplicationManager.getApplication().invokeLater(
+            { changed(text) },
+            ModalityState.any(),
+            Condition<Any?> { disposable.isDisposed },
+        )
+    }
+    return field
 }

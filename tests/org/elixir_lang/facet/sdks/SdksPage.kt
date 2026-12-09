@@ -7,7 +7,6 @@ import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.SdkComboBox
 import com.intellij.openapi.ui.ComboBox
-import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.util.ui.UIUtil
@@ -22,6 +21,7 @@ import org.elixir_lang.sdk.erlang_dependent.addAndPick
 import org.elixir_lang.sdk.erlang_dependent.assertFieldAsksForAnErlang
 import org.elixir_lang.sdk.erlang_dependent.assertFieldDoesNotAskForAnErlang
 import org.elixir_lang.sdk.erlang_dependent.erlangSdkField
+import org.elixir_lang.sdk.erlang_dependent.homeField
 import org.elixir_lang.sdk.erlang_dependent.pickInField
 import org.elixir_lang.sdk.erlang_dependent.shownInField
 import org.elixir_lang.sdk.erlang_dependent.suppressCheckBox
@@ -67,7 +67,7 @@ internal class SdksPage(private val configurable: Configurable, private val open
 
     /** Selects [copy] and types [home] into its editor's home field, as a browse there sets it. */
     fun typeHome(copy: ProjectJdkImpl, home: String) {
-        UIUtil.findComponentOfType(show(copy).createComponent(), TextFieldWithBrowseButton::class.java)!!.text = home
+        homeField(show(copy).createComponent()).text = home
     }
 
     /** Selects [sdk] and types [name] into its editor's Name field. */
