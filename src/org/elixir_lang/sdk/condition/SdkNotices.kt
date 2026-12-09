@@ -12,7 +12,6 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
-import org.elixir_lang.sdk.condition.SdkCondition.Runs
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
@@ -166,7 +165,7 @@ private fun erlangLine(reason: NoErlangSdk.Reason, elixirSdks: List<String>): St
 private fun otpVersionMismatches(answer: ProjectSdkAnswer): List<Notice> =
     answer.modules
         .mapNotNull { (module, condition) ->
-            (condition as? Runs)?.warnings?.filterIsInstance<OtpMismatch>()?.firstOrNull()?.let { module to it }
+            condition.otpMismatch?.let { module to it }
         }
         .groupBy({ it.second }, { it.first })
         .entries
