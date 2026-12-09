@@ -3,6 +3,7 @@ package org.elixir_lang.expander
 import com.intellij.openapi.util.TextRange
 import org.elixir_lang.NameArity
 import org.elixir_lang.expander.DefinitionTable.Kind
+import org.elixir_lang.expander.DefinitionTable.Position
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
@@ -71,7 +72,7 @@ class DefinitionTableTest {
         val table = DefinitionTable(LEVEL)
         val first = node(1)
 
-        table.define("f", 1, Kind.DEF, first, first, 1, 0, ordered = true, checksClauses = true)
+        table.define("f", 1, Kind.DEF, first, first, 1, 0, Position.STATEMENT, checksClauses = true)
         define(table, "f", 1, line = 3)
 
         assertEntries(table, "f/1 def line 1 clauses 2")
@@ -91,22 +92,55 @@ class DefinitionTableTest {
     }
 
     @Test
-    fun `an unordered clause makes its definition unordered`() {
+    fun `a clause at a statement and one in an unchosen branch make a certain definition`() {
         val table = DefinitionTable(LEVEL)
 
         define(table, "f", 1)
-        define(table, "f", 1, line = 3, ordered = false)
+        define(table, "f", 1, line = 3, position = Position.UNCHOSEN)
         define(table, "g", 1, line = 5)
 
-        assertEntries(table, "f/1 def line 1 clauses 2 unordered", "g/1 def line 5 clauses 1")
+        assertEntries(table, "f/1 def line 1 clauses 2 certain", "g/1 def line 5 clauses 1")
+    }
+
+    @Test
+    fun `clauses each in an unchosen branch make an unchosen definition`() {
+        val table = DefinitionTable(LEVEL)
+
+        define(table, "f", 1, position = Position.UNCHOSEN)
+        define(table, "f", 1, line = 3, position = Position.UNCHOSEN)
+
+        assertEntries(table, "f/1 def line 1 clauses 2 unchosen")
+    }
+
+    /** req 0.5.17 `lib/req/fields.ex:9-21`: `new_without_normalize/1`'s bodiless head, then a clause in each branch. */
+    @Test
+    fun `a bodiless head at a statement and clauses each in an unchosen branch make an unchosen definition`() {
+        val table = DefinitionTable(LEVEL)
+
+        define(table, "f", 1, clauses = 0)
+        define(table, "f", 1, line = 3, position = Position.UNCHOSEN)
+        define(table, "f", 1, line = 5, position = Position.UNCHOSEN)
+
+        assertEntries(table, "f/1 def line 1 clauses 2 unchosen")
+    }
+
+    @Test
+    fun `a certain definition stays certain whatever clause follows`() {
+        val table = DefinitionTable(LEVEL)
+
+        define(table, "f", 1, position = Position.UNCHOSEN)
+        define(table, "f", 1, line = 3)
+        define(table, "f", 1, line = 5, position = Position.UNCHOSEN)
+
+        assertEntries(table, "f/1 def line 1 clauses 3 certain")
     }
 
     @Test
     fun `an unnamed definition is listed apart`() {
         val table = DefinitionTable(LEVEL)
 
-        assertEquals(null, table.define(null, 1, Kind.DEFP, node(4), node(4), 1, 1, ordered = false, checksClauses = true))
-        assertEquals(null, table.define(null, 1, Kind.DEF, node(6), node(6), 1, 1, ordered = true, checksClauses = true))
+        assertEquals(null, table.define(null, 1, Kind.DEFP, node(4), node(4), 1, 1, Position.UNCHOSEN, checksClauses = true))
+        assertEquals(null, table.define(null, 1, Kind.DEF, node(6), node(6), 1, 1, Position.STATEMENT, checksClauses = true))
         assertEntries(table)
         assertEquals(
             listOf(DefinitionTable.Unnamed(Kind.DEFP, 4, statement = false), DefinitionTable.Unnamed(Kind.DEF, 6, true)),
@@ -164,7 +198,7 @@ class DefinitionTableTest {
     fun `a definition without its default arities keeps its defaults`() {
         val table = DefinitionTable(LEVEL)
 
-        table.restore("f", 2, Kind.DEF, listOf(DefinitionTable.Head(node(1), node(1), null, null)), 1, 1, ordered = true)
+        table.restore("f", 2, Kind.DEF, listOf(DefinitionTable.Head(node(1), node(1), null, null)), 1, 1, Position.STATEMENT)
 
         assertEntries(table, "f/2 def line 1 clauses 1 defaults 1 unchecked")
         assertEquals("duplicate_defaults", define(table, "f", 2, line = 2, defaults = 1))
@@ -285,9 +319,9 @@ class DefinitionTableTest {
         line: Int = 1,
         clauses: Int = 1,
         defaults: Int = 0,
-        ordered: Boolean = true,
+        position: Position = Position.STATEMENT,
         checksClauses: Boolean = true,
-    ): String? = node(line).let { table.define(name, arity, kind, it, it, clauses, defaults, ordered, checksClauses) }
+    ): String? = node(line).let { table.define(name, arity, kind, it, it, clauses, defaults, position, checksClauses) }
 
     private fun node(line: Int): ElixirAst {
         val position = Meta.Position(line, 3)
@@ -305,7 +339,7 @@ class DefinitionTableTest {
                 "${key.name}/${key.arity} ${entry.kind.name.lowercase()} line ${entry.line} clauses ${entry.clauses}" +
                     (if (entry.defaults > 0) " defaults ${entry.defaults}" else "") +
                     (if (entry.default) " default" else "") +
-                    (if (entry.ordered) "" else " unordered") +
+                    (if (entry.ordered) "" else " ${entry.position.name.lowercase()}") +
                     (if (entry.checksClauses) "" else " unchecked")
             },
         )

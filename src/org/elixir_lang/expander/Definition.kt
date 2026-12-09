@@ -1017,7 +1017,7 @@ internal fun storeDefinition(
     compiling.definitionMovedTo = movedTo(takeFile(definition, compiling), unquoted.head, definition.env, run)
 
     if (unnamedAt != null) {
-        compiling.table.define(null, 0, kind, node, unquoted.head, 0, 0, definition.statement, definition.checksClauses)
+        compiling.table.define(null, 0, kind, node, unquoted.head, 0, 0, definition.position, definition.checksClauses)
 
         return Owner.Definition(kind, null, 0) to Expansion.Unported(unnamedAt)
     }
@@ -1115,7 +1115,7 @@ private fun store(
         unquoted.head,
         if (unquoted.body == null) 0 else 1,
         defaults,
-        unquoted.ordered,
+        definition.position,
         definition.checksClauses,
         definition.delegatesTo,
         definition.injectedBy?.let { Injected(it, run.placedAt[definition.node]) },

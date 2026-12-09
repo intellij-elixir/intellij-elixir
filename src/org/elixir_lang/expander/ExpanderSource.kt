@@ -1626,10 +1626,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun defined(at: At, file: ElixirFile, result: ExpansionResult, name: String?): List<Defined> =
         NameIndex.of(result.table).named(name).flatMap { (nameArity, entry) ->
             val recordedDoc = recordedDoc(result, nameArity)
-
-            entry.heads.mapNotNull { head ->
+            val heads = entry.heads.mapNotNull { head ->
                 defined(at, file, result.module, nameArity, entry.kind, entry.defaults, head, recordedDoc) ?: unplaced(at)
             }
+
+            if (entry.position == DefinitionTable.Position.UNCHOSEN) heads.map { it.marked(Uncertain.UNCHOSEN) } else heads
         }
 
     /**

@@ -17,6 +17,7 @@ import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.V1
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.AbstractCodeCompileOptions
 import org.elixir_lang.expander.DefinitionTable.Entry
 import org.elixir_lang.expander.DefinitionTable.Kind
+import org.elixir_lang.expander.DefinitionTable.Position
 import org.elixir_lang.expander.erl.ErlClauses
 import org.elixir_lang.expander.interpreter.cells
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -171,7 +172,7 @@ private fun put(
  * [at], the head it was read with, as its call.
  */
 private fun entry(table: DefinitionTable, kind: Kind, at: ElixirAst, clauses: Int, defaults: Int, default: Boolean): Entry =
-    Entry(kind, listOf(DefinitionTable.Head(at, table.stored(at), null, null)), clauses, defaults, default, ordered = true, checksClauses = false)
+    Entry(kind, listOf(DefinitionTable.Head(at, table.stored(at), null, null)), clauses, defaults, default, Position.STATEMENT, checksClauses = false)
 
 /**
  * The head [key]'s debug info [clause] is written with: a call of [key]'s name, which isn't read as the special form it

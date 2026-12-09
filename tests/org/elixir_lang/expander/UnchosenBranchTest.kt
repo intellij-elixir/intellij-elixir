@@ -44,8 +44,8 @@ class UnchosenBranchTest : ExpanderSettingTestCase() {
         myFixture.configureByText("js.ex", JS)
 
         assertEquals(
-            listOf("Elixir.Jason.Encoder.Phoenix.LiveView.JS encode/2 ordered", "Elixir.Jason.Encoder.Phoenix.LiveView.JS __impl__/1 ordered"),
-            implEntries(),
+            listOf("encode/2 statement", "__impl__/1 statement"),
+            entries("Elixir.Jason.Encoder.Phoenix.LiveView.JS"),
         )
     }
 
@@ -102,24 +102,47 @@ class UnchosenBranchTest : ExpanderSettingTestCase() {
         assertTrue("Expected handle_finch_headers among $offered", "handle_finch_headers" in offered)
     }
 
+    /**
+     * req 0.5.17 `lib/req/request.ex:468`, `&Req.Fields.new_without_normalize/1`, whose bodiless head is at a statement
+     * of `lib/req/fields.ex` (`:9`) and whose clauses are in both branches of `if @legacy?` (`:11-21`).
+     */
+    fun testACaptureOfAFunctionWithABodilessHeadAndClausesInUnchosenBranchesIsNavigableOnly() {
+        myFixture.addFileToProject("lib/req/fields.ex", REQ_FIELDS)
+        myFixture.configureByText("request.ex", REQ_REQUEST)
+        val documentation = myFixture.quickDocumentationAtCaret(project).orEmpty()
+
+        assertEquals(
+            "go to [fields.ex:12, fields.ex:16, fields.ex:9] | rename [] | find usages [] | could not confirm true",
+            "go to ${goTo()} | rename ${myFixture.renameTargetsAtCaret()} | " +
+                "find usages ${myFixture.searchTargetsAtCaret(project)} | could not confirm ${PLAIN_LINE in documentation}",
+        )
+    }
+
+    /**
+     * A `defdelegate` on each branch of a module-body `if` the expander can't choose, as req's `@legacy?` is, is
+     * unchosen, while one at a statement of the same body is not.
+     */
+    fun testADelegationOnEachBranchTheExpanderCannotChooseIsUnchosen() {
+        myFixture.configureByText("headers.ex", DELEGATING_HEADERS)
+
+        assertEquals(listOf("g/1 statement", "f/1 unchosen"), entries("Elixir.Headers"))
+    }
+
     /** Go To's targets at the caret, each as `file:line`, sorted. */
     private fun goTo(): List<String> =
         myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().location }.sorted()
 
-    /**
-     * The table entries of `Jason.Encoder`'s impl for `Phoenix.LiveView.JS` in the open file's expansion, each as
-     * `module name/arity` and whether it is ordered.
-     */
-    private fun implEntries(): List<String> =
+    /** The table entries of [module] in the open file's expansion, each as `name/arity position`. */
+    private fun entries(module: String): List<String> =
         read {
             val file = myFixture.file as ElixirFile
             val inputs = (SdkInputs.getInstance(project).inputsFor(file) as SdkInputs.Answer.Ready).inputs
 
             ProjectModules.getInstance(project).expansion(file, inputs).modules.withNested()
-                .filter { it.module == "Elixir.Jason.Encoder.Phoenix.LiveView.JS" }
+                .filter { it.module == module }
                 .flatMap { result ->
                     result.table.entries.map { (nameArity, entry) ->
-                        "${result.module} ${nameArity.name}/${nameArity.arity} ${if (entry.ordered) "ordered" else "unordered"}"
+                        "${nameArity.name}/${nameArity.arity} ${entry.position.name.lowercase()}"
                     }
                 }
         }
@@ -186,6 +209,63 @@ class UnchosenBranchTest : ExpanderSettingTestCase() {
                 Enum.reduce(fields, %{}, fn {name, value}, acc ->
                   Map.update(acc, name, [value], &(&1 ++ [value]))
                 end)
+              end
+            end
+            """.trimIndent()
+
+        val DELEGATING_HEADERS =
+            """
+            defmodule Headers do
+              @legacy? Req.MixProject.legacy_headers_as_lists?()
+
+              defdelegate g(x), to: List, as: :wrap
+
+              if @legacy? do
+                defdelegate f(x), to: List, as: :wrap
+              else
+                defdelegate f(x), to: Enum, as: :to_list
+              end
+            end
+            """.trimIndent()
+
+        val REQ_FIELDS =
+            """
+            defmodule Req.Fields do
+              @moduledoc false
+              # Conveniences for working with HTTP Fields, i.e. HTTP Headers and HTTP Trailers.
+
+              @legacy? Req.MixProject.legacy_headers_as_lists?()
+
+              # Legacy behaviour previously used in Req.Request.new.
+              # I plan to use Req.Fields.new, i.e. normalize.
+              def new_without_normalize(enumerable)
+
+              if @legacy? do
+                def new_without_normalize(enumerable) do
+                  Enum.to_list(enumerable)
+                end
+              else
+                def new_without_normalize(enumerable) do
+                  Map.new(enumerable, fn {key, value} ->
+                    {key, List.wrap(value)}
+                  end)
+                end
+              end
+            end
+            """.trimIndent()
+
+        val REQ_REQUEST =
+            """
+            defmodule Req.Request do
+              def new(options \\ []) do
+                options =
+                  options
+                  |> Keyword.validate!([:method, :url, :headers, :body, :adapter, :options])
+                  |> Keyword.update(:url, URI.new!(""), &URI.parse/1)
+                  |> Keyword.update(:headers, Req.Fields.new([]), &Req.Fields.new_without<caret>_normalize/1)
+                  |> Keyword.update(:options, %{}, &Map.new/1)
+
+                struct!(__MODULE__, options)
               end
             end
             """.trimIndent()

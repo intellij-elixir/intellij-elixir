@@ -1047,7 +1047,11 @@ internal sealed interface Pending {
         val delegatesTo: DefinitionTable.Delegation? = null,
         val injectedBy: ElixirAst.Call?,
         val followed: Boolean = false,
-    ) : Pending
+    ) : Pending {
+        /** Where [node] is in the module body: at a statement, or in code the expander didn't run. */
+        val position: DefinitionTable.Position
+            get() = if (statement) DefinitionTable.Position.STATEMENT else DefinitionTable.Position.UNCHOSEN
+    }
 
     /**
      * What a macro does to its module's table when the body runs, at [node]'s place among the definitions.
