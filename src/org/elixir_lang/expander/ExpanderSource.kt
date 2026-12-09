@@ -25,6 +25,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.system.OS
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.stubs.ModuleStub
+import org.elixir_lang.code_insight.Beside
+import org.elixir_lang.code_insight.completion.captured
 import org.elixir_lang.code_insight.eachNameOnce
 import org.elixir_lang.declaration.Answer
 import org.elixir_lang.declaration.Applicability
@@ -736,6 +738,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         return eachNameOnce(
             ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) },
+            byArity = captured(position.element),
         ).mapNotNull { visible(it, null) }
     }
 
@@ -762,9 +765,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * [defined] as completion offers a module's functions: of a source module's, the preferred head of each name its
      * own clauses define, then for each other name one `defdelegate`, else a head placed at its macro's clause, else of
-     * [others]; each of a `.beam`'s.
+     * [others]; each of a `.beam`'s. With [byArity], each name and definition once, as at a capture.
      */
-    private fun eachNameOnce(defined: List<Defined>, others: List<Defined> = emptyList()): List<Defined> {
+    private fun eachNameOnce(
+        defined: List<Defined>,
+        others: List<Defined> = emptyList(),
+        byArity: Boolean = false
+    ): List<Defined> {
         val (source, compiled) = sourceAndCompiled(defined)
         val (delegations, clauses) = source.partition { (it.declaration.declared as Declared.Source).form == Form.DELEGATION }
         val (own, placed) = clauses.partition {
@@ -773,9 +780,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val byElement = own.associateBy { it.element }
         val calls = own.map { it.element as Call }
 
-        val rest = listOf(delegations, placed, others).flatten().map { it.declaration.name to it }
+        val rest = listOf(delegations, placed, others).flatten()
+            .map { Beside(it.declaration.name, it.declaration.arity.arityInterval(), it) }
 
-        return eachNameOnce(calls, rest) { _, clause ->
+        return eachNameOnce(calls, rest, byArity) { _, clause ->
             byElement.getValue(clause)
         } + compiled
     }

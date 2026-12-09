@@ -68,7 +68,7 @@ class ExpanderSourceCompletionPositionHeavyTest : HeavyTestCase() {
         )
     }
 
-    /** `padded` has no clause of the capture's arity, and is seen all the same. */
+    /** `padded` has no clause of the capture's arity, and is seen all the same; `pick` is seen at each arity. */
     fun testAQualifiedCaptureSeesTheNamesOfEveryArity() {
         val position = atCompletion(
             """
@@ -94,6 +94,7 @@ class ExpanderSourceCompletionPositionHeavyTest : HeavyTestCase() {
             """
             pad/1 line 4
             padded/2 line 5
+            pick/1 line 3
             pick/2 line 2
             """.trimIndent(),
             render(position),

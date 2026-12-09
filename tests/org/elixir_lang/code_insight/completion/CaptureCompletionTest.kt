@@ -1,12 +1,14 @@
 package org.elixir_lang.code_insight.completion
 
+import com.intellij.codeInsight.lookup.LookupElementPresentation
 import org.elixir_lang.code_insight.completeCandidateAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
- * What choosing a captured name inserts: the name alone, as Elixir writes a capture, whether or not the `/arity` is
- * written yet, unqualified or after a module's dot. Where the capture's operand is a call with its arguments, the name
- * is a call's. Both settings agree: where the name is inserted decides how, not which source offered it.
+ * What a capture offers, each arity of a name, and what choosing a captured name inserts: the name alone, as Elixir
+ * writes a capture, whether or not the `/arity` is written yet, unqualified or after a module's dot. Where the capture's
+ * operand is a call with its arguments, the name is a call's. Both settings agree: where the name is inserted decides
+ * how, not which source offered it.
  */
 class CaptureCompletionTest : ExpanderSettingTestCase() {
     fun testALocalNameInsertsAlone() = assertALocalNameInsertsAlone()
@@ -60,6 +62,20 @@ class CaptureCompletionTest : ExpanderSettingTestCase() {
 
     fun testALocalNameDividedOnTwoLinesInACaptureIsACallWithTheExpanderOn() =
         withTheExpanderOn(::assertALocalNameDividedOnTwoLinesInACaptureIsACall)
+
+    fun testARemoteNameBeforeItsArityIsOfferedForEachArity() = assertARemoteNameBeforeItsArityIsOfferedForEachArity()
+
+    fun testARemoteNameBeforeItsArityIsOfferedForEachArityWithTheExpanderOn() =
+        withTheExpanderOn(::assertARemoteNameBeforeItsArityIsOfferedForEachArity)
+
+    fun testARemoteNameIsOfferedForEachArity() = assertARemoteNameIsOfferedForEachArity()
+
+    fun testARemoteNameIsOfferedForEachArityWithTheExpanderOn() = withTheExpanderOn(::assertARemoteNameIsOfferedForEachArity)
+
+    fun testARemoteNameOutsideACaptureIsOfferedOnce() = assertARemoteNameOutsideACaptureIsOfferedOnce()
+
+    fun testARemoteNameOutsideACaptureIsOfferedOnceWithTheExpanderOn() =
+        withTheExpanderOn(::assertARemoteNameOutsideACaptureIsOfferedOnce)
 
     fun testALocalNameBeforeAnotherExpressionInACaptureIsACall() = assertALocalNameBeforeAnotherExpressionInACaptureIsACall()
 
@@ -158,6 +174,40 @@ class CaptureCompletionTest : ExpanderSettingTestCase() {
 
     private fun assertALocalNameDividedOnTwoLinesInACaptureIsACall() =
         assertChoosingName("&(na<caret> /\n  &1)", "&(name(a) /\n  &1)")
+
+    private fun assertARemoteNameBeforeItsArityIsOfferedForEachArity() =
+        assertOffered("&Mod.ru<caret>/2", "run(a)", "run(a, b)", "rune(a)")
+
+    private fun assertARemoteNameIsOfferedForEachArity() = assertOffered("&Mod.ru<caret>", "run(a)", "run(a, b)", "rune(a)")
+
+    private fun assertARemoteNameOutsideACaptureIsOfferedOnce() = assertOffered("Mod.ru<caret>", "run(a)", "rune(a)")
+
+    /** What completion offers at [code] in a module calling `Mod`, which defines `run/1`, `run/2` and `rune/1`: each name with its parameters. */
+    private fun assertOffered(code: String, vararg offered: String) {
+        myFixture.configureByText(
+            "capture.ex",
+            """
+            defmodule Mod do
+              def run(a), do: a
+              def run(a, b), do: {a, b}
+              def rune(a), do: a
+            end
+
+            defmodule Test do
+              def go do
+                $code
+              end
+            end
+            """.trimIndent()
+        )
+
+        assertSameElements(
+            myFixture.completeBasic().orEmpty().map { element ->
+                LookupElementPresentation.renderElement(element).let { "${it.itemText}${it.tailText?.substringBefore(" (")}" }
+            },
+            *offered
+        )
+    }
 
     private fun assertALocalNameBeforeAnotherExpressionInACaptureIsACall() =
         assertChoosingName("&(na<caret>; &1)", "&(name(a); &1)")

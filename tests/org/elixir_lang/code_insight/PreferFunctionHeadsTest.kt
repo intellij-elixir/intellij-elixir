@@ -32,6 +32,6 @@ class PreferFunctionHeadsTest : PlatformTestCase() {
 
         val clauses = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java).filter { it.functionName() == "def" }
 
-        return preferFunctionHeads(clauses).getValue("f").text.substringBefore(", do:").trim()
+        return preferFunctionHeads(clauses).getValue(Offered("f", null)).text.substringBefore(", do:").trim()
     }
 }

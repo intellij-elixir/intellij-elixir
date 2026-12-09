@@ -18,6 +18,7 @@ import org.elixir_lang.declaration.definition
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.documentation.Documented
 import org.elixir_lang.documentation.BeamDocsHelper
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
 
@@ -30,15 +31,15 @@ import org.elixir_lang.psi.call.Call
  * while implementation clauses like `def map_every([], nth, _fun) when is_integer(nth) and nth > 1, do: []`
  * have pattern-matched literals and guards that are implementation details.
  *
- * Groups by **name only**, collapsing different arities into one entry.
- * Use for completion where one entry per function name is desired.
+ * Groups by name, collapsing different arities into one entry, or with [byArity] by name and definition
+ * ([ArityInterval.definition]), as a capture offers each arity of a name.
  *
- * @return a map from function name to the best representative clause
+ * @return a map from each group's [Offered] to the best representative clause
  */
-fun preferFunctionHeads(clauses: Iterable<Call>): Map<String, Call> =
+fun preferFunctionHeads(clauses: Iterable<Call>, byArity: Boolean = false): Map<Offered, Call> =
     clauses
         .mapNotNull { call -> CallDefinitionClause.nameArityInterval(call, ResolveState.initial())?.let { call to it } }
-        .groupBy { (_, nameArityInterval) -> nameArityInterval.name }
+        .groupBy { (_, nameArityInterval) -> Offered.of(nameArityInterval.name, nameArityInterval.arityInterval, byArity) }
         .mapValues { (_, group) ->
             preferHead(
                 group,
@@ -48,15 +49,36 @@ fun preferFunctionHeads(clauses: Iterable<Call>): Map<String, Call> =
             ).first
         }
 
-/**
- * One entry per function name of a module, as completion offers them: [head] of each [preferFunctionHeads] pick of
- * [clauses], then, for each name no clause has, the first of [delegations] by that name.
- */
-fun <T> eachNameOnce(clauses: Iterable<Call>, delegations: Iterable<Pair<String, T>>, head: (String, Call) -> T): List<T> {
-    val heads = preferFunctionHeads(clauses)
+/** What one completion entry stands for: a function's [name], and with `byArity` its [definition] too. */
+data class Offered(val name: String, val definition: Pair<Int, Boolean>?) {
+    companion object {
+        fun of(name: String, arities: ArityInterval?, byArity: Boolean): Offered =
+            Offered(name, arities?.takeIf { byArity }?.definition())
+    }
+}
 
-    return heads.map { (name, clause) -> head(name, clause) } +
-        delegations.filter { (name, _) -> name !in heads }.distinctBy { (name, _) -> name }.map { (_, delegation) -> delegation }
+/** An entry offered beside a module's clauses, [named] with the [arities] it covers, where those are known. */
+class Beside<T>(val named: String, val arities: ArityInterval?, val entry: T)
+
+/**
+ * One entry per function name of a module, as completion offers them, or with [byArity] per name and definition: [head]
+ * of each [preferFunctionHeads] pick of [clauses], then, for each name, or name and definition, no clause has, the
+ * first of [besides].
+ */
+fun <T> eachNameOnce(
+    clauses: Iterable<Call>,
+    besides: Iterable<Beside<T>>,
+    byArity: Boolean,
+    head: (String, Call) -> T
+): List<T> {
+    val heads = preferFunctionHeads(clauses, byArity)
+
+    return heads.map { (offered, clause) -> head(offered.name, clause) } +
+        besides
+            .map { Offered.of(it.named, it.arities, byArity) to it.entry }
+            .filter { (offered, _) -> offered !in heads }
+            .distinctBy { (offered, _) -> offered }
+            .map { (_, entry) -> entry }
 }
 
 /**

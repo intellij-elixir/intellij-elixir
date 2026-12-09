@@ -159,14 +159,20 @@ class CaptureNameArityCompletionTest : PlatformTestCase() {
         val definitions = "def snoc, do: :ok\n  def snoc(q, x), do: {q, x}"
         myFixture.configureByText("test.ex", remoteCapture(definitions, "sno<caret>", 2))
 
-        assertEquals(CompletionAttempt(null, remoteCapture(definitions, "snoc", 2)), myFixture.completionAttemptAtCaret())
+        assertEquals(
+            CompletionAttempt(listOf("snoc", "snoc"), remoteCapture(definitions, "sno", 2)),
+            myFixture.completionAttemptAtCaret()
+        )
     }
 
     fun testQualifiedCaptureOffersADelegateWhoseFirstDelegationHasAnotherArity() {
         val definitions = "defdelegate snoc, to: Other\n  defdelegate snoc(q, x), to: Other"
         myFixture.configureByText("test.ex", remoteCapture(definitions, "sno<caret>", 2))
 
-        assertEquals(CompletionAttempt(null, remoteCapture(definitions, "snoc", 2)), myFixture.completionAttemptAtCaret())
+        assertEquals(
+            CompletionAttempt(listOf("snoc", "snoc"), remoteCapture(definitions, "sno", 2)),
+            myFixture.completionAttemptAtCaret()
+        )
     }
 
     /* Every declaring form: a capture is offered its name whatever arity is written after it. */
