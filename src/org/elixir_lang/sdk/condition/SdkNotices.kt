@@ -7,9 +7,9 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.util.concurrency.ThreadingAssertions
+import org.elixir_lang.Facet
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
@@ -20,7 +20,6 @@ import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.util.WriteActions
 import org.elixir_lang.util.inSentence
-import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
 /**
  * What one notice is about: a condition, and for an OTP mismatch, its Elixir SDK. Its [title] names its notification
@@ -216,7 +215,7 @@ private fun configureSdks() = SdkLink("Configure SDKs") { event -> SdkSettingsOp
 
 private fun dontWarn(elixirSdk: String) =
     SdkLink("Don't warn for this SDK") {
-        ProjectJdkTable.getInstance().findJdk(elixirSdk, ElixirSdkType.instance.name)?.let { sdk ->
+        Facet.sdkNamed(elixirSdk)?.let { sdk ->
             // An SDK change the service follows, so every open project's next scan drops the warning.
             WriteActions.runWriteAction { ElixirSdkMutation.setOtpMismatchWarningSuppressed(sdk, true) }
         }
