@@ -30,6 +30,8 @@ import org.elixir_lang.declaration.decompiledHeads
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.passed
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.expander.ExpanderSource
+import org.elixir_lang.expander.WrittenHead
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.contentTextRange
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
@@ -293,12 +295,12 @@ internal object UseSymbols {
 
     /**
      * The Symbols [definition] has for [name] at [arity], built as a use's are: a definition is a use of a target that
-     * is one of them.
+     * is one of them. A `.beam`'s definition is at the heads a call of it from [asker] lands on.
      */
     @RequiresReadLock
-    fun symbols(definition: PsiElement, name: String, arity: Int): List<Symbol> =
+    fun symbols(definition: PsiElement, name: String, arity: Int, asker: PsiFile? = null): List<Symbol> =
         declarations(definition, name, arity).flatMap { declaration ->
-            DeclaringForm.namedHead(definition, declaration)?.let { writtenSymbols(definition, it, declaration, arity) }.orEmpty()
+            DeclaringForm.namedHead(definition, declaration)?.let { writtenSymbols(definition, it, declaration, arity, asker) }.orEmpty()
         }
 
     /** The declarations [definition], a declaring call or a compiled definition, makes for [name] at an arity that admits [arity]. */
@@ -315,7 +317,13 @@ internal object UseSymbols {
 
     /** The Symbols of [declaration], which [definition] makes under its [written] head, at [arity]. */
     @RequiresReadLock
-    private fun writtenSymbols(definition: PsiElement, written: PsiElement, declaration: Declaration, arity: Int): List<Symbol> =
+    private fun writtenSymbols(
+        definition: PsiElement,
+        written: PsiElement,
+        declaration: Declaration,
+        arity: Int,
+        asker: PsiFile? = null,
+    ): List<Symbol> =
         when (val declared = declaration.declared) {
             is Declared.Source -> {
                 val call = definition as? Call
@@ -330,11 +338,27 @@ internal object UseSymbols {
                 }
             }
             is Declared.Compiled ->
-                decompiledHeads(definition, declaration)
+                compiledHeads(definition, declaration, asker)
                     ?.flatMap { clause -> clause.written?.let { writtenSymbols(clause.call, it, clause.declaration, arity) }.orEmpty() }
                     ?: ((definition as? BeamCallDefinition)?.navigationElement as? Call)
                         ?.let { symbols(it, CallDefinitionClause.nameIdentifier(it), declaration, arity) }
         }.orEmpty()
+
+    /**
+     * The heads [definition], a `.beam`'s definition declared as [declaration], is written at, where a call of it from
+     * [asker] lands: with Run the expander on, in the source its library or SDK attaches, else in its decompiled source.
+     */
+    @RequiresReadLock
+    private fun compiledHeads(definition: PsiElement, declaration: Declaration, asker: PsiFile?): List<WrittenHead>? {
+        val attached =
+            if (asker != null && definition is BeamCallDefinition) {
+                (sourceFor(Feature.SYMBOL_REFERENCES) as? ExpanderSource)?.attachedHeads(asker, definition, declaration)
+            } else {
+                null
+            }
+
+        return attached ?: decompiledHeads(definition, declaration)
+    }
 
     /** The text a rename replaces: an atom's content, without its `:` or quotes, or the whole name. */
     @RequiresReadLock

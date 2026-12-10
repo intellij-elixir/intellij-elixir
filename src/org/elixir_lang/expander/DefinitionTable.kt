@@ -25,6 +25,21 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         }
     }
 
+    /** Where a definition's clauses are in the module body, as far as the expander can say which of them run. */
+    enum class Position {
+        /** Each clause is at a statement of the module body. */
+        STATEMENT,
+
+        /** Some clause is at a statement, and some in code the expander didn't run. */
+        CERTAIN,
+
+        /** Each clause is in module-body code the expander didn't run, so none is known to be defined. */
+        UNCHOSEN;
+
+        /** The position of a definition whose clauses are at this and at [other]. */
+        fun with(other: Position): Position = if (this == other) this else CERTAIN
+    }
+
     /**
      * One definition.
      *
@@ -33,7 +48,7 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
      * @property defaults the most defaults any of its heads gave
      * @property default whether only a default arity of another definition stored it: a written head stored at that
      * arity makes it a definition of its own
-     * @property ordered whether each of its clauses was defined at a statement of the module body
+     * @property position where its clauses are in the module body
      * @property checksClauses whether its last head is checked for clauses: one with no `unquote` and no `context`
      */
     data class Entry(
@@ -42,9 +57,12 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         val clauses: Int,
         val defaults: Int,
         val default: Boolean,
-        val ordered: Boolean,
+        val position: Position,
         val checksClauses: Boolean,
     ) {
+        /** Whether each of its clauses was defined at a statement of the module body. */
+        val ordered: Boolean get() = position == Position.STATEMENT
+
         /** Its first head. */
         val at: ElixirAst get() = heads.first().at
 
@@ -138,8 +156,8 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
      * `elixir_def:store_definition/10`: a head of [name] and [arity], or of no known name when [name] is `null`, with
      * [clauses] clauses and [defaults] defaults, then a clause for each default arity: the kind of the error the store
      * raises, if it raises, in which case nothing more is stored. [at] is the `def*` call and [head] the head it stores.
-     * For an unnamed head, [ordered] is whether it is a statement of the module body. [delegation] is the head's, not
-     * its default arities'. [injected] is how a macro's output injected the head and its default arities.
+     * [delegation] is the head's, not its default arities'. [injected] is how a macro's output injected the head and its
+     * default arities.
      */
     fun define(
         name: String?,
@@ -149,13 +167,13 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         head: ElixirAst,
         clauses: Int,
         defaults: Int,
-        ordered: Boolean,
+        position: Position,
         checksClauses: Boolean,
         delegation: Delegation? = null,
         injected: Injected? = null,
     ): String? {
         if (name == null) {
-            unnamed += Unnamed(kind, lineOf(at.meta), ordered)
+            unnamed += Unnamed(kind, lineOf(at.meta), position == Position.STATEMENT)
 
             return null
         }
@@ -167,13 +185,13 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         val nameArity = NameArity(name, arity)
         val defined = Head(at, stored, delegation, injected)
 
-        store(nameArity, kind, listOf(defined), clauses, defaults, default = false, ordered, checksClauses)?.let { return it }
+        store(nameArity, kind, listOf(defined), clauses, defaults, default = false, position, checksClauses)?.let { return it }
         written.getOrPut(nameArity) { mutableListOf() } += Written(kind, defaults, defined)
 
         val storedDefault = storedDefault(stored)
 
         for (defaultArity in defaultArities(arity, defaults)) {
-            store(NameArity(name, defaultArity), kind, listOf(Head(at, storedDefault, null, injected)), 1, 0, default = true, ordered, checksClauses = false)
+            store(NameArity(name, defaultArity), kind, listOf(Head(at, storedDefault, null, injected)), 1, 0, default = true, position, checksClauses = false)
                 ?.let { return it }
         }
 
@@ -196,8 +214,8 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
      * definition as it was, with no check against the defaults of another arity and no clause for its default arities,
      * which were never taken. The kind of the error the store raises, if it raises.
      */
-    fun restore(name: String, arity: Int, kind: Kind, heads: List<Head>, clauses: Int, defaults: Int, ordered: Boolean): String? =
-        store(NameArity(name, arity), kind, heads, clauses, defaults, default = false, ordered, checksClauses = false)
+    fun restore(name: String, arity: Int, kind: Kind, heads: List<Head>, clauses: Int, defaults: Int, position: Position): String? =
+        store(NameArity(name, arity), kind, heads, clauses, defaults, default = false, position, checksClauses = false)
 
     /** [entry] as a compiled module holds [nameArity], with none of a definition's checks, which its compile passed. */
     fun put(nameArity: NameArity, entry: Entry) {
@@ -212,7 +230,8 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
 
     /**
      * `elixir_def:store_definition/11`: every head is kept, the most defaults, and the last head's [checksClauses].
-     * A store of another kind raises `changed_kind`, and a second with defaults `duplicate_defaults`.
+     * A store of another kind raises `changed_kind`, and a second with defaults `duplicate_defaults`. The position is
+     * its clauses': a bodiless head, which stores none, leaves it to them.
      */
     private fun store(
         nameArity: NameArity,
@@ -221,7 +240,7 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
         clauses: Int,
         defaults: Int,
         default: Boolean,
-        ordered: Boolean,
+        position: Position,
         checksClauses: Boolean,
     ): String? {
         if (defaults > 0) defaultRows.getOrPut(nameArity.name) { mutableListOf() } += nameArity.arity to defaults
@@ -230,7 +249,7 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
 
         entries[nameArity] =
             if (stored == null) {
-                Entry(kind, heads, clauses, defaults, default, ordered, checksClauses)
+                Entry(kind, heads, clauses, defaults, default, position, checksClauses)
             } else {
                 if (stored.kind != kind) return "changed_kind"
                 if (defaults > 0 && stored.defaults > 0) return "duplicate_defaults"
@@ -240,7 +259,11 @@ internal class DefinitionTable(private val level: ElixirLanguageLevel) {
                     clauses = stored.clauses + clauses,
                     defaults = maxOf(stored.defaults, defaults),
                     default = stored.default && default,
-                    ordered = stored.ordered && ordered,
+                    position = when {
+                        clauses == 0 -> stored.position
+                        stored.clauses == 0 -> position
+                        else -> stored.position.with(position)
+                    },
                     checksClauses = checksClauses,
                 )
             }

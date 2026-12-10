@@ -301,7 +301,6 @@ internal class Fragment(
  * @property stop the first other fragment whose value isn't code, or is placed nowhere
  * @property bodyUnknown whether a body fragment has no value ([Held.leavesBodyUnknown]), so the body isn't expanded:
  *   each such fragment stands in [body] as [Unknown]
- * @property ordered whether the `def*` call is a statement of the module body, and named
  * @property raised what the escape raises, which ends the module body before the definition is stored
  */
 internal class Unquoted(
@@ -309,7 +308,6 @@ internal class Unquoted(
     val body: ElixirAst?,
     val unnamedAt: ElixirAst?,
     val stop: ElixirAst?,
-    val ordered: Boolean,
     val raised: Expansion? = null,
     val bodyUnknown: Boolean = false,
 )
@@ -335,7 +333,7 @@ internal fun unquoted(
         if (definition.followed || definition.fragments != null) node?.let { copied(it, run) } else node
 
     val fragments = definition.fragments
-        ?: return Unquoted(own(definition.head)!!, own(definition.body), null, null, definition.statement)
+        ?: return Unquoted(own(definition.head)!!, own(definition.body), null, null)
     val name = nameFragment(definition.head)
     val replacements = IdentityHashMap<ElixirAst, ElixirAst>()
     val splices = IdentityHashMap<ElixirAst, List<ElixirAst>>()
@@ -427,7 +425,7 @@ internal fun unquoted(
             }
 
             if (evaluated is Evaluated.Raised) {
-                return Unquoted(definition.head, definition.body, null, null, definition.statement, Expansion.Error(evaluated.exception, fragment.call))
+                return Unquoted(definition.head, definition.body, null, null, Expansion.Error(evaluated.exception, fragment.call))
             }
 
             val holding = Held(fragment, known, evaluated)
@@ -457,7 +455,7 @@ internal fun unquoted(
             val escaped = if (checking.leavesBodyUnknown && !checking.inputUnknown) null else checked(checking, leftTerm)
 
             if (escaped is Evaluated.Raised) {
-                return Unquoted(definition.head, definition.body, null, null, definition.statement, Expansion.Error(escaped.exception, call))
+                return Unquoted(definition.head, definition.body, null, null, Expansion.Error(escaped.exception, call))
             }
 
             val value = (escaped as? Evaluated.Value)?.value
@@ -494,7 +492,6 @@ internal fun unquoted(
         own(if (fragments.escapesBody) definition.body?.let { substitute(it, replacements, splices) } else definition.body),
         unnamedAt,
         stopsAt,
-        definition.statement && unnamedAt == null,
         bodyUnknown = bodyUnknown,
     )
 }
@@ -1017,7 +1014,7 @@ internal fun storeDefinition(
     compiling.definitionMovedTo = movedTo(takeFile(definition, compiling), unquoted.head, definition.env, run)
 
     if (unnamedAt != null) {
-        compiling.table.define(null, 0, kind, node, unquoted.head, 0, 0, definition.statement, definition.checksClauses)
+        compiling.table.define(null, 0, kind, node, unquoted.head, 0, 0, definition.position, definition.checksClauses)
 
         return Owner.Definition(kind, null, 0) to Expansion.Unported(unnamedAt)
     }
@@ -1115,7 +1112,7 @@ private fun store(
         unquoted.head,
         if (unquoted.body == null) 0 else 1,
         defaults,
-        unquoted.ordered,
+        definition.position,
         definition.checksClauses,
         definition.delegatesTo,
         definition.injectedBy?.let { Injected(it, run.placedAt[definition.node]) },

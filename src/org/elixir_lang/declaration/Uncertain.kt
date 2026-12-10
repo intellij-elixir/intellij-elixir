@@ -17,6 +17,9 @@ enum class Uncertain {
     /** The module has more than one copy, and which one Elixir loads is unknown: the definition is in one of them. */
     SEVERAL,
 
+    /** Each clause of the definition is in module-body code the expander didn't run, such as a branch it couldn't choose. */
+    UNCHOSEN,
+
     /** The definition was found by the name index alone, so whether the use reaches it is unknown. */
     INDEX,
 

@@ -42,7 +42,7 @@ internal object Documented {
          */
         fun unconfirmed(everyCopyShown: Boolean): Boolean =
             when (found?.uncertain) {
-                Uncertain.STOP, Uncertain.OPAQUE, Uncertain.UNREACHED, Uncertain.INDEX -> true
+                Uncertain.STOP, Uncertain.OPAQUE, Uncertain.UNREACHED, Uncertain.INDEX, Uncertain.UNCHOSEN -> true
                 Uncertain.SEVERAL -> copies.isEmpty() || !everyCopyShown
                 // An absence's marks, which no find carries.
                 Uncertain.MODULE, Uncertain.NO_EXPANSION, Uncertain.UNPLACED, Uncertain.ASSUMED, null -> false

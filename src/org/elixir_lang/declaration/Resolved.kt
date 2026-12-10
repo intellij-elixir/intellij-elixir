@@ -105,7 +105,7 @@ object Resolved {
     internal fun takes(feature: Feature, uncertain: Uncertain?, bound: Boolean): Boolean =
         when (uncertain) {
             null, Uncertain.STOP, Uncertain.OPAQUE, Uncertain.UNREACHED -> true
-            Uncertain.SEVERAL -> feature.takesUncertain
+            Uncertain.SEVERAL, Uncertain.UNCHOSEN -> feature.takesUncertain
             Uncertain.INDEX -> feature.takesUncertain && !bound
             // An absence's marks, which no find or written name carries.
             Uncertain.MODULE, Uncertain.NO_EXPANSION, Uncertain.UNPLACED, Uncertain.ASSUMED -> true

@@ -73,7 +73,10 @@ private fun defdelegate(
             null
         }
 
-        run.queueOutput(from, node, ordered = true, queued = { binds + delegation })
+        run.queueOutput(from, node, compiling.isStatement(node), queued = { binds + delegation }) { _, statement, _ ->
+            delegates.statement = statement
+            null
+        }
     }
 
     return expansion
@@ -155,6 +158,9 @@ private sealed interface Head {
 private class Delegates(private val node: ElixirAst.Call, private val env: Env, private val level: ElixirLanguageLevel) {
     private val s = Synthetic(node.meta)
 
+    /** Whether the walk ran the call as a statement, which the output's effect sets and each head's `@doc` and `def` read. */
+    var statement = false
+
     /** [queued], what the output queued for one iteration, replaced by what each head of [funs] queues with [opts]. */
     fun each(funs: ElixirAst, opts: ElixirAst, queued: List<Pending>): List<Pending> {
         val attribute = queued.getOrNull(0) as? Pending.Attribute
@@ -197,7 +203,7 @@ private class Delegates(private val node: ElixirAst.Call, private val env: Env, 
             for (head in heads) {
                 when (val taken = take(head, target, function, rotate)) {
                     is Head.Defined -> {
-                        add(Pending.Attribute(delegateDoc(taken), attribute.at, statement = true))
+                        add(Pending.Attribute(delegateDoc(taken), attribute.at, statement))
                         add(named(definition, taken))
                     }
                     is Head.Raises -> {
@@ -274,14 +280,14 @@ private class Delegates(private val node: ElixirAst.Call, private val env: Env, 
         return Effect.Write("doc", Term.Pair(line, Term.List(listOf(Term.Pair(Term.Atom("delegate_to"), delegation)))))
     }
 
-    /** The `def` the output queued, with its head and body as the loop's unquotes give them for [head]. */
+    /** The `def` the output queued, with its head and body as the loop's unquotes give them for [head], at [statement]. */
     private fun named(queued: Pending.Definition, head: Head.Defined): Pending.Definition {
         val line = Meta.Key.Entry("line", Meta.Value.Integer(lineOf(node.meta).toLong()))
         val call = ElixirAst.Call(s.meta(listOf(line)), s.atom(head.name), head.arguments)
         val body = s.keywords(listOf("do" to s.remoteCall(head.target, head.function, head.calls, listOf(line))))
 
         return Pending.Definition(
-            queued.kind, queued.node, call, body, fragments = null, queued.env, statement = true, checksClauses = false,
+            queued.kind, queued.node, call, body, fragments = null, queued.env, statement, checksClauses = false,
             delegatesTo = DefinitionTable.Delegation(head.target, head.function),
             injectedBy = queued.injectedBy,
         )
