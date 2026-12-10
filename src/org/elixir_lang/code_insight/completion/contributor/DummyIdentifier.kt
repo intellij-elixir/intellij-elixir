@@ -104,7 +104,6 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
             else -> NAME
         }
 
-        // The call's reference reads the whole name as the prefix.
         is CaretContext.LocalOrVar -> if (CaretContext.whole(context.hint)) NOTHING else NAME
 
         is CaretContext.UnquotedAtom -> if (context.hint.isEmpty()) dummyAfterColon(file, before, caret) else NAME

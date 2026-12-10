@@ -269,10 +269,10 @@ class VisibleTest : PlatformTestCase() {
         }
     }
 
-    /** `Callable.getVariants` offers call definitions only at an unqualified call. */
+    /** What completion offers at [call], with no name typed in it. */
     private fun offered(call: Call): List<LookupElement> =
         when (call) {
-            is Unqualified -> unqualifiedLookupElements(call)
+            is Unqualified -> unqualifiedLookupElements(call, "")
             is Qualified -> qualifiedLookupElements(CompletionPosition.OfCall(call), QualifiedName.CALL)
             else -> emptyList()
         }

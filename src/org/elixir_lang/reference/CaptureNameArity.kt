@@ -9,16 +9,11 @@ import com.intellij.psi.ResolveResult
 import com.intellij.psi.impl.source.resolve.ResolveCache
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
-import org.elixir_lang.code_insight.completion.qualifiedLookupElements
-import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
-import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.operation.Prefix
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.qualification.Qualified
-import org.elixir_lang.psi.qualification.Unqualified
 import org.elixir_lang.reference.resolver.CaptureNameArity as Resolver
 
 typealias Arity = Int
@@ -35,27 +30,6 @@ class CaptureNameArity(element: NonNumeric, val nameElement: Call, val arity: Ar
         }
         rangeInElement = nameRange.shiftLeft(element.textRange.startOffset)
     }
-
-    /**
-     * The callables that could complete the captured name at [nameElement], of any arity, as Elixir's
-     * completion reads nothing after the caret. A capture's name is written bare (the `/arity`
-     * follows), so names are offered without parentheses:
-     * - unqualified `&name/arity` - every function clause in scope (public and private, whole
-     *   enclosing module, including forward-declared ones), the same scope a plain unqualified call
-     *   sees;
-     * - qualified `&Mod.name/arity` - the public functions of the module(s) `Mod` resolves to, the
-     *   same set remote `Mod.<caret>` completion offers.
-     */
-    override fun getVariants(): Array<Any> =
-        when (nameElement) {
-            is Unqualified ->
-                unqualifiedLookupElements(nameElement).toTypedArray()
-
-            is Qualified ->
-                qualifiedLookupElements(CompletionPosition.Capture(nameElement), QualifiedName.CAPTURE).toTypedArray()
-
-            else -> emptyArray()
-        }
 
     override fun multiResolve(incompleteCode: Boolean): Array<ResolveResult> =
        resolveWithCaching(myElement.project, this, incompleteCode)
