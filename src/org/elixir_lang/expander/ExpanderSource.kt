@@ -71,7 +71,6 @@ import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.Alias
-import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
@@ -2046,12 +2045,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun indexName(module: BeamModule): String? =
         ((module as? StubBasedPsiElement<*>)?.stub as? ModuleStub<*>)?.canonicalNameSet()?.singleOrNull()
 
-    /** Whether an `import` of [arities] brings in [defined] at any of its arities, an unknown arity being any. */
-    private fun bringsIn(defined: Defined, arities: List<Int>): Boolean {
-        val interval = defined.declaration.arity.arityInterval() ?: ArityInterval(0)
-
-        return arities.any { it in interval }
-    }
+    /** Whether an `import` of [arities] brings in [defined] at any of its arities. */
+    private fun bringsIn(defined: Defined, arities: List<Int>): Boolean = arities.any(defined.declaration.arity::admits)
 
     /** The module [qualifier] names, in the env at [at] where the expansion didn't reach it. */
     private fun receiver(at: At, qualifier: PsiElement): String? =
