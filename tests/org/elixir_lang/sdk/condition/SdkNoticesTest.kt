@@ -15,6 +15,7 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.ui.popup.Balloon
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
@@ -40,6 +41,7 @@ import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
+import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
@@ -629,6 +631,70 @@ class SdkNoticesTest : HeavyTestCase() {
         }
     }
 
+    fun testABrokenClasspathGetsOneNoticeWhoseRefreshReReadsTheSdksItNamesAlone() {
+        val broken = pairedWithABrokenClasspath("Broken")
+        val (other, _) = paired("Other")
+        val marker = SdkFixtures.addedRoot()
+        SdkFixtures.commit(other) { addRoot(marker, OrderRootType.CLASSES) }
+        on(elixirModule("hub"), broken)
+        on(elixirModule("alpha"), other)
+
+        rescan()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    ELIXIR_SDK_WARNING,
+                    listOf(
+                        "Elixir SDK 1.18.4: Missing Elixir ebin paths or classpath entries; " +
+                            "Erlang SDK classpath entries missing - reopen SDK settings to fix.",
+                    ),
+                    listOf(REFRESH_ELIXIR_SDK),
+                ),
+            ),
+            shown(),
+        )
+        val notice = posted().single()
+        assertTrue("its group is registered", NotificationGroupManager.getInstance().isGroupRegistered(notice.groupId))
+
+        click(notice, REFRESH_ELIXIR_SDK, project)
+
+        assertFalse("its class roots read again", broken.rootProvider.getFiles(OrderRootType.CLASSES).isEmpty())
+        assertTrue("an SDK it doesn't name left as it was", marker in other.rootProvider.getFiles(OrderRootType.CLASSES))
+        SdkFixtures.waitUntil("the scan the click asks for expires the notice") { notice.isExpired }
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
+    fun testRefreshElixirSdkGivesTheElixirSdkItsErlangSdksRefreshedClasspath() {
+        val (elixir, erlang) = paired("Both")
+        breakClasspath(elixir)
+        breakClasspath(erlang)
+        on(elixirModule("hub"), elixir)
+
+        rescan()
+        val notice = posted().single()
+
+        click(notice, REFRESH_ELIXIR_SDK, project)
+
+        assertTrue(
+            "the Elixir SDK's class roots hold its Erlang SDK's, read again first",
+            ElixirSdkValidation.hasErlangClasspathInElixirSdk(elixir, erlang),
+        )
+        SdkFixtures.waitUntil("the scan the click asks for expires the notice") { notice.isExpired }
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
+    fun testABrokenClasspathIsNotToldForAnSdkWhoseHomeIsGone() {
+        val (gone, _) = paired("Gone")
+        breakClasspath(gone)
+        on(elixirModule("hub"), gone)
+        deleteOnDisk(gone.homePath!!)
+
+        rescan()
+
+        assertEquals(listOf(ELIXIR_SDK_NOT_VALID), shown().map(Shown::title))
+    }
+
     /** The notices the project [openProject] last opened posts, from before its startup. */
     private var openedNotices: List<Notification> = emptyList()
 
@@ -669,12 +735,14 @@ class SdkNoticesTest : HeavyTestCase() {
         const val ELIXIR_SDK_NOT_VALID = "Elixir SDK not valid"
         const val ERLANG_SDK_MISSING = "Erlang SDK missing"
         const val OTP_VERSION_MISMATCH = "OTP version mismatch"
-        val TITLES = setOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING, OTP_VERSION_MISMATCH)
+        const val ELIXIR_SDK_WARNING = "Elixir SDK Warning"
+        val TITLES = setOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING, OTP_VERSION_MISMATCH, ELIXIR_SDK_WARNING)
 
         const val CHOOSE_ELIXIR_SDK = "Choose Elixir SDK..."
         const val CHOOSE_ERLANG_SDK = "Choose Erlang SDK..."
         const val EDIT_SDK = "Edit SDK..."
         const val CONFIGURE_FROM_MISE = "Configure from mise"
         const val DONT_WARN = "Don't warn for this SDK"
+        const val REFRESH_ELIXIR_SDK = "Refresh Elixir SDK"
     }
 }

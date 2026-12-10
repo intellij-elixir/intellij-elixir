@@ -96,7 +96,7 @@ object ElixirSdkValidation {
     }
 
     // -------------------------------------------------------------------------
-    // Erlang classpath presence checks
+    // Classpath presence checks
     // -------------------------------------------------------------------------
 
     /**
@@ -120,11 +120,18 @@ object ElixirSdkValidation {
      * come from the UI-side [com.intellij.openapi.projectRoots.SdkModificator] rather than
      * the persisted SDK.
      */
-    fun hasErlangClasspathInRoots(classRoots: Array<VirtualFile>, erlangSdk: Sdk): Boolean {
-        val erlangHomePath = erlangSdk.homePath ?: return false
+    fun hasErlangClasspathInRoots(classRoots: Array<VirtualFile>, erlangSdk: Sdk): Boolean =
+        hasRootUnderHome(classRoots, erlangSdk)
+
+    /** Returns `true` when [classRoots] contains at least one file rooted under the Elixir SDK's home directory. */
+    fun hasElixirClasspathInRoots(classRoots: Array<VirtualFile>, elixirSdk: Sdk): Boolean =
+        hasRootUnderHome(classRoots, elixirSdk)
+
+    private fun hasRootUnderHome(classRoots: Array<VirtualFile>, sdk: Sdk): Boolean {
+        val homePath = sdk.homePath ?: return false
         // No refresh: a root under the home puts the home in the VFS already, and a refresh fires its events in a write
         // action, which throws inside the read action the settings page resets in.
-        val erlangHomePathVf = wslCompat.findFileByPath(FileUtil.toSystemIndependentName(erlangHomePath)) ?: return false
-        return classRoots.any { root -> VfsUtilCore.isAncestor(erlangHomePathVf, root, true) }
+        val home = wslCompat.findFileByPath(FileUtil.toSystemIndependentName(homePath)) ?: return false
+        return classRoots.any { root -> VfsUtilCore.isAncestor(home, root, true) }
     }
 }

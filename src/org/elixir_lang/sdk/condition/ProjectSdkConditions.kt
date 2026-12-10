@@ -53,8 +53,17 @@ import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import kotlin.time.Duration.Companion.milliseconds
 
-/** One scan's answer: the [SdkCondition] of each module [SdkConditions.covers], by its name. */
-data class ProjectSdkAnswer(val modules: Map<String, SdkCondition>)
+/**
+ * One scan's answer: the [SdkCondition] of each module [SdkConditions.covers], by its name; condition 10, each Elixir SDK
+ * that runs whose classpath is broken, by its name.
+ */
+data class ProjectSdkAnswer(
+    val modules: Map<String, SdkCondition>,
+    val classpaths: Map<String, BrokenClasspath> = emptyMap(),
+)
+
+/** An Elixir SDK's broken classpath: its [version] as notices name it, and each of its classpath's [issues]. */
+data class BrokenClasspath(val version: String, val issues: List<String>)
 
 /**
  * Reads [SdkConditions] over the project's covered modules after each change that can alter one, holds the answer
@@ -143,18 +152,20 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         answered.first { it >= request }
     }
 
-    private fun request() = requested.update { it + 1 }
+    /** Asks for a scan, as a change can. */
+    internal fun request() = requested.update { it + 1 }
 
     @OptIn(FlowPreview::class)
     private suspend fun scans() {
         // Before the JPS sync, a scan would read the model the sync then overwrites.
         awaitJpsProjectLoaded(project)
         requested.debounce(DEBOUNCE).collect { request ->
-            val (now, watched) = readAction {
-                val now = scan()
+            val (read, watched) = readAction {
+                val read = scan()
                 // No home can change the answer of a project that covers no module.
-                now to if (now.modules.isEmpty()) emptySet() else tableHomes()
+                read to if (read.modules.isEmpty()) emptySet() else tableHomes()
             }
+            val now = read.copy(classpaths = brokenClasspaths(read.modules.values.filterIsInstance<SdkCondition.Runs>()))
             // A project disposed meanwhile, as a light test's is between tests, has no editors to update.
             if (project.isDisposed) return@collect
             homes = watched

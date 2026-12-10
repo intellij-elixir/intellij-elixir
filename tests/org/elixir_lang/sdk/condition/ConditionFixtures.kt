@@ -13,6 +13,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -45,6 +46,10 @@ internal const val WSL_ERLANG_HOME = "//wsl.localhost/$DISTRIBUTION/usr/lib/erla
 /** Scans [project] again, and returns once its answer is held, its notices posted and its banners updated. */
 internal fun HeavyTestCase.rescan(project: Project = this.project) =
     MixSyncTestHelpers.runSuspendOnPooledThread { project.service<ProjectSdkConditions>().rescan() }
+
+/** Waits, with no [rescan], until [project]'s latest answer meets [condition]. */
+internal fun awaitAnswer(project: Project, message: String, condition: (ProjectSdkAnswer) -> Boolean) =
+    SdkFixtures.waitUntil(message) { project.service<ProjectSdkConditions>().latest.value?.let(condition) == true }
 
 /**
  * The "Can't run" notices [bus] posts until [disposable] goes, each as its text and its links' labels, as they stand
@@ -92,9 +97,34 @@ internal fun deleteOnDisk(home: String) {
     assertNull("the VFS no longer has $home", LocalFileSystem.getInstance().findFileByPath(home))
 }
 
-/** An Elixir SDK [name] on a home on disk, paired with an Erlang SDK on a home on disk. */
-internal fun UsefulTestCase.paired(name: String): Pair<Sdk, Sdk> =
-    SdkFixtures.registerPaired(name, SdkFixtures.erlangHome("27", "27.3.4"), SdkFixtures.elixirHome("1.18.4"), testRootDisposable)
+/**
+ * A working Elixir SDK "[name] Elixir" on [elixirHome], paired with the Erlang SDK "[name] Erlang" on [erlangHome],
+ * each with its class roots, so no condition stands for it.
+ */
+internal fun UsefulTestCase.paired(
+    name: String,
+    erlangHome: String = SdkFixtures.erlangHomeWithEbin("27", "27.3.4"),
+    elixirHome: String = SdkFixtures.elixirHome("1.18.4"),
+): Pair<Sdk, Sdk> {
+    val (erlang, elixir) = SdkFixtures.pairedInTable(
+        "$name Elixir",
+        erlangHome,
+        "$name Erlang",
+        add = { SdkFixtures.register(it, testRootDisposable) },
+        elixirHomePath = elixirHome,
+    )
+    return elixir to erlang
+}
+
+/** Empties [elixir]'s class roots, as a classpath lost from the SDK table: condition 10. */
+internal fun breakClasspath(elixir: Sdk) = SdkFixtures.commit(elixir) { removeRoots(OrderRootType.CLASSES) }
+
+/** The Elixir SDK of [paired] [name], at 1.18.4, with its class roots emptied. */
+internal fun UsefulTestCase.pairedWithABrokenClasspath(name: String): Sdk =
+    paired(name).first.also {
+        SdkFixtures.commit(it) { versionString = "1.18.4" }
+        breakClasspath(it)
+    }
 
 /** An Elixir SDK on a home on disk, paired by [pair], which is given the Elixir SDK. */
 internal fun UsefulTestCase.elixirPairedBy(name: String, pair: (Sdk) -> Unit): Sdk =
@@ -119,18 +149,20 @@ internal fun UsefulTestCase.erlang(name: String, home: String?): Sdk =
         testRootDisposable,
     )
 
-/** An Elixir 1.20.4 built for OTP 29, paired with Erlang 28.3, as the Elixir SDK [name], on [erlangHome] and [elixirHome]. */
+/**
+ * An Elixir 1.20.4 built for OTP 29, paired with Erlang 28.3, as the Elixir SDK "[name] Elixir", on [erlangHome] and
+ * [elixirHome], each with its class roots.
+ */
 internal fun UsefulTestCase.otpMismatched(
     name: String = "Mismatched",
-    erlangHome: String = SdkFixtures.erlangHome("28", "28.3"),
+    erlangHome: String = SdkFixtures.erlangHomeWithEbin("28", "28.3"),
     elixirHome: String = SdkFixtures.elixirHome("1.20.4"),
-): Pair<Sdk, Sdk> {
-    val pair = SdkFixtures.registerPaired(name, erlangHome, elixirHome, testRootDisposable)
-    // The registration's own read of the homes would overwrite the versions set below.
-    SdkFixtures.waitForRegistrationFills()
-    readOtpMismatch(erlangHome, elixirHome)
-    return pair
-}
+): Pair<Sdk, Sdk> =
+    paired(name, erlangHome, elixirHome).also {
+        // The registration's own read of the homes would overwrite the versions set below.
+        SdkFixtures.waitForRegistrationFills()
+        readOtpMismatch(erlangHome, elixirHome)
+    }
 
 /** What an Elixir SDK's condition warns of with [otpMismatched]'s versions. */
 internal const val OTP_MISMATCH = "Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3."

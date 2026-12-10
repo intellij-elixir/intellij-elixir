@@ -78,6 +78,8 @@ object SdkEbinPaths {
                     }
                 }
             }
+        } catch (_: NoSuchFileException) {
+            // A home with no lib folder, or one deleted since it was read, has no ebin.
         } catch (ioException: IOException) {
             LOGGER.error(ioException)
         }

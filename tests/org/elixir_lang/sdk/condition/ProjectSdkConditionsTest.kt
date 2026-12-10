@@ -5,7 +5,9 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.projectRoots.ProjectJdkTable
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -44,9 +46,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
      * that scan's notices are posted before the project closes.
      */
     private fun awaitScanned(source: String, module: String, expected: SdkCondition) {
-        SdkFixtures.waitUntil("$source re-scans: $module is $expected, latest ${modules()}") {
-            modules()?.get(module) == expected
-        }
+        awaitAnswer(project, "$source re-scans: $module is $expected, latest ${modules()}") { it.modules[module] == expected }
         rescan()
     }
 
@@ -228,6 +228,47 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             "the Erlang home deleted next",
             "hub",
             Refused(NoErlangSdk(elixir.name, FilesGone(erlang.name, erlang.homePath!!, null))),
+        )
+    }
+
+    fun testABrokenClasspathOfAnSdkThatRunsIsInLatest() {
+        val broken = pairedWithABrokenClasspath("Broken")
+        on(elixirModule("hub"), broken)
+        on(elixirModule("alpha"), paired("Working").first)
+
+        rescan()
+
+        assertEquals(
+            mapOf(
+                broken.name to BrokenClasspath(
+                    "1.18.4",
+                    listOf("Missing Elixir ebin paths or classpath entries", "Erlang SDK classpath entries missing - reopen SDK settings to fix"),
+                ),
+            ),
+            conditions.latest.value?.classpaths,
+        )
+    }
+
+    fun testAClasspathKeepingOnlyItsErlangRootsIsBrokenInLatest() {
+        val (elixir, erlang) = paired("Erlang only")
+        val home = elixir.homePath!!
+        SdkFixtures.commit(elixir) {
+            versionString = "1.18.4"
+            val elixirRoots = getRoots(OrderRootType.CLASSES).filter { FileUtil.isAncestor(home, it.path, false) }
+            assertFalse("precondition: the SDK has class roots under its home", elixirRoots.isEmpty())
+            elixirRoots.forEach { removeRoot(it, OrderRootType.CLASSES) }
+        }
+        assertTrue(
+            "precondition: the Erlang SDK's roots stay",
+            SdkFixtures.hasErlangClasspath(elixir, erlang),
+        )
+        on(elixirModule("hub"), elixir)
+
+        rescan()
+
+        assertEquals(
+            mapOf(elixir.name to BrokenClasspath("1.18.4", listOf("Missing Elixir ebin paths or classpath entries"))),
+            conditions.latest.value?.classpaths,
         )
     }
 

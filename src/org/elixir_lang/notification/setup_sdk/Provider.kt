@@ -6,6 +6,7 @@ import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleUtilCore
@@ -19,6 +20,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.condition.Notice
 import org.elixir_lang.sdk.condition.ProjectSdkAnswer
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.condition.SdkCondition.Runs
 import org.elixir_lang.sdk.condition.SdkConditions
@@ -28,7 +30,10 @@ import org.elixir_lang.sdk.condition.toolManagerOffers
 import java.util.function.Function
 import javax.swing.JComponent
 
-/** An Elixir file's banner: its module's SDK refusal or first warning, with that condition's notice's links. */
+/**
+ * An Elixir file's banner: its module's SDK refusal or first warning, else its Elixir SDK's broken classpath, with that
+ * condition's notice's links.
+ */
 internal class Provider : EditorNotificationProvider {
     override fun collectNotificationData(
         project: Project,
@@ -45,12 +50,15 @@ internal class Provider : EditorNotificationProvider {
         val module = ModuleUtilCore.findModuleForPsiElement(psiFile) ?: return null
         if (!SdkConditions.covers(module)) return null
         val condition = SdkConditions.of(module)
-        // The condition's notice decides whether there is a banner, and its sentence what it says.
-        val notice = noticesOf(ProjectSdkAnswer(mapOf(module.name to condition)), toolManagerOffers(project)).firstOrNull()
-            ?: return null
+        val latest = project.service<ProjectSdkConditions>().latest.value
+        val classpaths = (condition as? Runs)?.let { runs -> latest?.classpaths?.filterKeys(runs.elixir.name::equals) }
+        val answer = ProjectSdkAnswer(mapOf(module.name to condition), classpaths.orEmpty())
+        // The first notice decides whether there is a banner; its condition's sentence, else its lines, what it says.
+        val notice = noticesOf(answer, toolManagerOffers(project)).firstOrNull() ?: return null
         val sentence = when (condition) {
             is Refused -> condition.refusal.sentence
-            is Runs -> condition.warnings.first().sentence
+            is Runs if condition.warnings.isNotEmpty() -> condition.warnings.first().sentence
+            else -> notice.lines.joinToString(" ")
         }
 
         return Function { panel(project, module, sentence, notice) }

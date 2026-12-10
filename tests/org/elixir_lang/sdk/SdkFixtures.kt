@@ -48,6 +48,7 @@ import org.jdom.Element
 import java.io.File
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 import org.elixir_lang.sdk.elixir.NoProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SdkRenames
@@ -71,6 +72,10 @@ internal object SdkFixtures {
     /** An install prefix, as `make install PREFIX=<prefix>` lays one out: its `OTP_VERSION` is under `lib/erlang/releases`. */
     fun erlangPrefixHome(major: String, otpVersion: String): String =
         erlangHome(major, otpVersion, "lib/erlang/releases")
+
+    /** Whether [elixirSdk]'s class roots hold one under [erlangSdk]'s home. */
+    fun hasErlangClasspath(elixirSdk: Sdk, erlangSdk: Sdk): Boolean =
+        ElixirSdkValidation.hasErlangClasspathInRoots(elixirSdk.rootProvider.getFiles(OrderRootType.CLASSES), erlangSdk)
 
     /** An Erlang install, in a directory named [name] when given, as the version string may show a home's name. */
     fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases", name: String? = null): String {

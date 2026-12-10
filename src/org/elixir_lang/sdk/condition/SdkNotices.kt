@@ -5,6 +5,7 @@ import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
@@ -12,6 +13,7 @@ import com.intellij.openapi.project.currentOrDefaultProject
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.wm.WindowManager
 import com.intellij.util.concurrency.ThreadingAssertions
+import org.elixir_lang.action.refreshElixirSdks
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
@@ -33,13 +35,16 @@ internal sealed class NoticeCause(val title: String) {
     data object ErlangSdkMissing : NoticeCause("Erlang SDK missing")
 
     data class OtpVersionMismatch(val elixirSdk: String) : NoticeCause("OTP version mismatch")
+
+    data object ElixirSdkWarning : NoticeCause("Elixir SDK Warning")
 }
 
 /**
  * One cause's notice: its [members] (a module with its reason for [NoticeCause.ElixirSdkNotValid], an Elixir SDK with
- * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch]), its [lines], the
- * [modules] its links act on, the tool manager's [offer] for them, and the Elixir SDK whose [page] its links open, if
- * any. An OTP mismatch's links open its cause's Elixir SDK, so it has no [page].
+ * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an Elixir SDK for
+ * [NoticeCause.ElixirSdkWarning]), its [lines], the [modules] its links act on, the tool manager's [offer] for them, the
+ * Elixir SDK whose [page] its links open, if any. An Elixir SDK warning's links refresh its [members]. An OTP mismatch's
+ * links open its cause's Elixir SDK, so it has no [page].
  */
 internal data class Notice(
     val cause: NoticeCause,
@@ -62,7 +67,7 @@ internal fun Notification.addLinks(links: List<SdkLink>): Notification = apply {
 internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManagerVersions>): List<Notice> {
     val refusals = answer.modules.values.filterIsInstance<Refused>().map(Refused::refusal)
 
-    return noticesOf(refusals, offers) + otpVersionMismatches(answer)
+    return noticesOf(refusals, offers) + otpVersionMismatches(answer) + listOfNotNull(elixirSdkWarning(answer))
 }
 
 /** The notices [refusals] give, one per cause. */
@@ -187,6 +192,14 @@ private fun otpVersionMismatches(answer: ProjectSdkAnswer): List<Notice> =
             )
         }
 
+/** The broken classpaths' notice: a line for each Elixir SDK whose classpath is broken. */
+private fun elixirSdkWarning(answer: ProjectSdkAnswer): Notice? {
+    val broken = answer.classpaths.entries.sortedBy { it.key.lowercase() }.ifEmpty { return null }
+    val lines = broken.map { (_, classpath) -> "Elixir SDK ${classpath.version}: ${classpath.issues.joinToString("; ")}." }
+
+    return Notice(NoticeCause.ElixirSdkWarning, broken.mapTo(linkedSetOf()) { it.key }, lines)
+}
+
 /** The tool manager's installed pins by module, from its latest analysis. */
 internal fun toolManagerOffers(project: Project): Map<String, ToolManagerVersions> =
     ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult?.tmAssignments.orEmpty()
@@ -216,8 +229,18 @@ internal fun linksOf(
         NoticeCause.ErlangSdkMissing -> listOf(chooseErlang(project) { now().page })
         is NoticeCause.OtpVersionMismatch ->
             listOfNotNull(choose, chooseErlang(project) { cause.elixirSdk }, dontWarn(cause.elixirSdk))
+        NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
     }
 }
+
+/** A link setting [sdks]' paths up again from their homes when clicked, then scanning again. */
+private fun refresh(project: Project, sdks: () -> List<String>) =
+    SdkLink("Refresh Elixir SDK") {
+        // A notice keeps the names it was posted with, so an SDK may have been renamed since.
+        val found = sdks().mapNotNullTo(mutableSetOf(), SdkRenames.getInstance()::sdkNamed)
+        if (found.isNotEmpty()) refreshElixirSdks(project, found)
+        project.service<ProjectSdkConditions>().request()
+    }
 
 /** A link configuring [offered]'s modules when clicked, shown while [offer] names a tool manager. */
 private fun configureFrom(
