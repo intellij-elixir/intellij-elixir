@@ -26,6 +26,16 @@ class ResolveTest : ExpanderSettingTestCase() {
         assertResolves<Callable>(null, listOf("m.ex:2: def f(a), do: a (false)"))
     }
 
+    /**
+     * `module_info/0` is added by the compiler and may only be called as a remote, and the special-form import is
+     * `Kernel.SpecialForms`' macros, so a local call has no candidate.
+     */
+    fun testALocalCallOfACompilerAddedFunctionHasNoCandidateWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText("m.ex", "defmodule M do\n  def run, do: <caret>module_info()\nend\n")
+
+        assertResolves<Callable>(null, emptyList())
+    }
+
     fun testSeveralValidClausesGiveTheFirst() {
         myFixture.configureByText(
             "m.ex",

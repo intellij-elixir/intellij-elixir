@@ -342,7 +342,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     ): List<Found> {
         val file = element.containingFile as? ElixirFile ?: return emptyList()
         if (DumbService.isDumb(file.project)) return emptyList()
-        val indexed = indexed(file, name, isOwn, wanted)
+        val indexed = indexed(file, name, remote, isOwn, wanted)
 
         val reached = beside(null, emptyList(), indexed, name, arity, remote, everyClause = use is Use.Link)
 
@@ -387,7 +387,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 addAll(imported(at, at.file, at.env.imports, name, use.arity, emptySet()))
                 addAll(specialForms(at, name, use.arity))
                 if (name != null && wanted != null) {
-                    val indexed = indexed(at.file, name, isOwn, wanted)
+                    val indexed = indexed(at.file, name, remote = false, isOwn, wanted)
                     addAll(beside(at, this, indexed, name, use.arity, remote = false))
                 }
             }
@@ -610,7 +610,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val key = Module.indexName(module).takeIf { isUnknown(at, module, located) }
         if (key == null && aliased == null) return found
 
-        val indexed = indexed(at.file, name, ownModule, wanted = { it == key || aliased?.invoke(it) == true })
+        val indexed = indexed(at.file, name, remote, ownModule, wanted = { it == key || aliased?.invoke(it) == true })
 
         return found + beside(at, found, indexed, name, arity, remote, everyClause)
     }
@@ -813,7 +813,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         )
 
         // A key may name nothing in scope, so each is read for what it defines.
-        return unknown(known, names.flatMap { name -> ProgressManager.checkCanceled(); indexed(file, name, own, wanted) })
+        return unknown(known, names.flatMap { name -> ProgressManager.checkCanceled(); indexed(file, name, remote = false, own, wanted) })
     }
 
     private fun visible(defined: Defined, importedArities: Set<Int>?, envUncertain: Uncertain? = null): Visible =
@@ -1374,11 +1374,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * `Kernel.SpecialForms`' declarations of [name], or of every name when it is `null`, at the arities Elixir takes
-     * each at, which its declared arities leave out.
+     * `Kernel.SpecialForms`' macros named [name], or of every name when it is `null`, at the arities Elixir takes each
+     * at, which its declared arities leave out. Its `__info__/1` and `module_info/0,1` are the compilers' functions,
+     * called only as a remote.
      */
     private fun specialFormsDefined(at: At, name: String?): List<Defined> =
-        ofModule(at, SPECIAL_FORMS, name).map { defined ->
+        ofModule(at, SPECIAL_FORMS, name).filter { it.declaration.capabilities.compileTime }.map { defined ->
             val arity = specialFormArity(defined.declaration.name, at.inputs.level) ?: return@map defined
 
             defined.copy(declaration = defined.declaration.copy(arity = arity))
@@ -1567,14 +1568,41 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * The name index's definitions of [name] at every arity in [file]'s scope, in each module [wanted] takes, each
      * [Uncertain.INDEX], for the use's applicability to judge: the public ones, and the private ones of each module [own]
-     * takes, the modules the use is in.
+     * takes, the modules the use is in. Where the use isn't [remote], none the compilers add, which no `import` brings in.
      */
-    private fun indexed(file: PsiFile, name: String, own: (String) -> Boolean, wanted: (String) -> Boolean): List<Defined> =
+    private fun indexed(
+        file: PsiFile,
+        name: String,
+        remote: Boolean,
+        own: (String) -> Boolean,
+        wanted: (String) -> Boolean,
+    ): List<Defined> =
         indexed(file, name).filter { defined ->
             defined.declaration.name == name &&
                 wanted(defined.module) &&
+                (remote || !compilersAdd(defined)) &&
                 (Applicability.remotelyCallable(defined.declaration.capabilities) || own(defined.module))
         }
+
+    /**
+     * Whether the compilers added [defined] to its module, as [compilerAdded] decides, so Elixir's `import` leaves it out:
+     * a source definition is written, and a compiled one's module wrote what its `.beam` lists.
+     */
+    private fun compilersAdd(defined: Defined): Boolean {
+        val declaration = defined.declaration
+        val declared = declaration.declared
+
+        return declaration.arity.listing().arities.any { arity ->
+            val nameArity = NameArity(declaration.name, arity)
+
+            compilerAdded(nameArity) {
+                when (declared) {
+                    is Declared.Source -> setOf(nameArity)
+                    is Declared.Compiled -> writtenDefinitions(declared.origin.file)
+                }
+            }
+        }
+    }
 
     /**
      * What the name index defines [name] as in [file]'s resolve scope, held on [file] until a tracker of

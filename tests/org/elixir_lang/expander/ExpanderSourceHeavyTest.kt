@@ -1413,6 +1413,61 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
     }
 
     /**
+     * Past a stop, a local call of what the compilers add to a module finds none of the index's, as Elixir's `import`
+     * brings in no `module_info/0,1`, `behaviour_info/1` or `__info__/1`.
+     */
+    fun testPastAStopALocalCallOfWhatTheCompilersAddFindsNothing() {
+        val file = file(
+            """
+            defmodule Outer do
+              def f do
+                defmodule Inner do
+                  def m, do: module_info()
+                  def i, do: __info__(:functions)
+                  def b, do: behaviour_info(:callbacks)
+                end
+              end
+            end
+            """
+        )
+
+        assertEquals(
+            listOf("", "", ""),
+            listOf("module_info()", "__info__(:functions)", "behaviour_info(:callbacks)").map { candidates(file, it, it) },
+        )
+    }
+
+    /**
+     * Past a stop, a local call of a `behaviour_info/1` a module's source writes finds it: Elixir's `import` leaves out
+     * only the one the compilers add.
+     */
+    fun testPastAStopALocalCallOfABehaviourInfoASourceWritesFindsIt() {
+        val (file) = files(
+            listOf(
+                """
+                defmodule Outer do
+                  def f do
+                    defmodule Inner do
+                      def b, do: behaviour_info(:callbacks)
+                    end
+                  end
+                end
+                """,
+                """
+                defmodule Own do
+                  def behaviour_info(:callbacks), do: []
+                end
+                """,
+            )
+        )
+
+        assertEquals(
+            "Own.behaviour_info/1 INDEXED VALID via [] line 2 INDEX",
+            candidates(file, "behaviour_info(:callbacks)", "behaviour_info(:callbacks)"),
+        )
+    }
+
+    /**
      * A qualifier that is a macro call is not the receiver of a call the macro builds. In a module body an attribute is
      * read by `Module.__get_attribute__`, known only when the body runs, so it names no module, even one that defines
      * the function.

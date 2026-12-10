@@ -80,6 +80,28 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         assertContainsElements(withExpanderSwitch { offered("do: oth<caret>") }, "other_fun")
     }
 
+    /** Past a stop, no `module_info` is offered: Elixir's `import` brings in none of what the compilers add. */
+    fun testPastAStopNoModuleInfoIsOfferedWithTheExpanderBehindCompletion() = assertNotOfferedPastAStop("module_i", "module_info")
+
+    /** Past a stop, no `__info__` is offered: Elixir's `import` brings in none of what the compilers add. */
+    fun testPastAStopNoInfoIsOfferedWithTheExpanderBehindCompletion() = assertNotOfferedPastAStop("__inf", "__info__")
+
+    /** Past a stop, no `behaviour_info` is offered: Elixir's `import` brings in none of what the compilers add. */
+    fun testPastAStopNoBehaviourInfoIsOfferedWithTheExpanderBehindCompletion() =
+        assertNotOfferedPastAStop("behaviour_i", "behaviour_info")
+
+    /**
+     * Past a stop, a `behaviour_info` a module's source writes is offered, and no other: Elixir's `import` leaves out only
+     * the one the compilers add.
+     */
+    fun testPastAStopABehaviourInfoASourceWritesIsOfferedWithTheExpanderBehindCompletion() {
+        enableExpander(testRootDisposable)
+        myFixture.addFileToProject("lib/own.ex", "defmodule Own do\n  def behaviour_info(:callbacks), do: []\nend\n")
+        pastAStop("def go, do: be")
+
+        assertEquals(listOf("own.ex"), withExpanderSwitch { offeredFiles("do: be<caret>", "behaviour_info") })
+    }
+
     /**
      * Past a stop, a micro sign typed reads the index as Elixir reads it: from 1.14 as a Greek mu, so `μb` is offered;
      * before, as a letter of its own, so it isn't.
@@ -241,6 +263,14 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
             "lib/other.ex",
             "defmodule Other do\n  def other_fun(a), do: a\n  def struct!(a), do: a\n  def run!(a), do: a\nend\n",
         )
+    }
+
+    /** That completion past a stop, with the expander behind it, at [prefix] offers no [name]. */
+    private fun assertNotOfferedPastAStop(prefix: String, name: String) {
+        enableExpander(testRootDisposable)
+        pastAStop("def go, do: $prefix")
+
+        assertDoesntContain(withExpanderSwitch { offered("do: $prefix<caret>") }, name)
     }
 
     /** A caller whose [definitions] follow a call of `M.m()`, a stop. */
