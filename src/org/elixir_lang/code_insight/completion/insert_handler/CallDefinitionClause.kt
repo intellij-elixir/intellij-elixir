@@ -8,21 +8,21 @@ import com.intellij.codeInsight.template.Template
 import com.intellij.codeInsight.template.TemplateManager
 import com.intellij.codeInsight.template.impl.TextExpression
 import com.intellij.openapi.util.Key
-import com.intellij.psi.ResolveState
+import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.Arity
 import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.beam.decompiler.generatedArguments
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.code_insight.Signature
+import org.elixir_lang.declaration.Declaration
+import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Type
-import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
-import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.Callback
 
 /**
@@ -32,8 +32,7 @@ import org.elixir_lang.structure_view.element.Callback
  * target with no parameters still gets a bare `()`.
  *
  * Attached by the two remote/BEAM qualified and `defdelegate` sites through [QualifiedName], and for every form
- * unqualified completion offers by [org.elixir_lang.code_insight.completion.unqualifiedLookupElements]. The target
- * PSI shape differs by form, so [parameters] dispatches on it independently of whatever produced the [LookupElement].
+ * unqualified completion offers by [org.elixir_lang.code_insight.completion.unqualifiedLookupElements].
  */
 class CallDefinitionClause private constructor(private val arity: Arity?) : InsertHandler<LookupElement> {
     override fun handleInsert(context: InsertionContext, item: LookupElement) {
@@ -101,17 +100,20 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
      * same as a target already known to take none.
      */
     private fun parameters(item: LookupElement): List<String>? =
-        item.getUserData(PLACED)?.let(::placedAtArity) ?: when (val psiElement = item.psiElement) {
-            is BeamCallDefinition -> Signature.parametersAt(psiElement)
-            is Call -> callParameters(psiElement, item.lookupString)
-            else -> null
-        }
+        item.getUserData(PLACED)?.let(::placedAtArity)
+            ?: item.getUserData(DECLARATION)?.let { declaration -> item.psiElement?.let { declaredParameters(it, declaration) } }
 
-    private fun callParameters(call: Call, name: String): List<String>? =
-        when (val form = DeclaringForm.syntacticForm(call) ?: DeclaringForm.resolvingForm(call, ResolveState.initial())) {
-            Form.CALLBACK -> callbackParameters(call)
-            null -> null
-            else -> Declarations.named(form, call, name)?.let { Signature.declaredBy(call, it) }?.parameters?.let(::atArity)
+    /** The parameters [element] writes [declaration] with. */
+    private fun declaredParameters(element: PsiElement, declaration: Declaration): List<String>? =
+        when (val declared = declaration.declared) {
+            is Declared.Compiled -> (element as? BeamCallDefinition)?.let(Signature::parametersAt)
+            is Declared.Source -> (element as? Call)?.let { call ->
+                if (declared.form == Form.CALLBACK) {
+                    callbackParameters(call)
+                } else {
+                    Signature.declaredBy(call, declaration)?.parameters?.let(::atArity)
+                }
+            }
         }
 
     /**
@@ -149,6 +151,9 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
          * head naming it.
          */
         val PLACED: Key<List<String>> = Key.create("org.elixir_lang.code_insight.completion.insert_handler.PLACED")
+
+        /** The declaration of a lookup's [org.elixir_lang.declaration.Visible], whose element writes its parameters. */
+        val DECLARATION: Key<Declaration> = Key.create("org.elixir_lang.code_insight.completion.insert_handler.DECLARATION")
 
         fun at(arity: Arity?): CallDefinitionClause = arity?.let(::CallDefinitionClause) ?: WHOLE_HEAD
     }
