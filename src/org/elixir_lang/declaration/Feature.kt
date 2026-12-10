@@ -94,8 +94,8 @@ fun sourceFor(feature: Feature): CandidateSource =
             Feature.REFERENCES_INSPECTION,
             Feature.IMPORT_INSPECTION,
             Feature.IMPLEMENTATIONS,
-            Feature.EX_UNIT_TESTS -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
-            Feature.COMPLETION,
+            Feature.EX_UNIT_TESTS,
+            Feature.COMPLETION -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
             Feature.FIND_USAGES_AND_RENAME,
             Feature.STRUCTURE_VIEW,
             Feature.HEEX_COMPONENTS -> LegacyWalkSource

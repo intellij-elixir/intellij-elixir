@@ -191,6 +191,11 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
     fun testAfterAnUnquotedModuleNothingIsOfferedWithTheExpanderOn() =
         withTheExpanderOn(::assertAfterAnUnquotedModuleNothingIsOffered)
 
+    fun testAfterATopLevelModuleNothingIsOffered() = assertAfterATopLevelModuleNothingIsOffered()
+
+    fun testAfterATopLevelModuleNothingIsOfferedWithTheExpanderOn() =
+        withTheExpanderOn(::assertAfterATopLevelModuleNothingIsOffered)
+
     fun testAfterAnUnquotedModuleInADefimplForAListNoTypesModuleIsOffered() =
         assertAfterAnUnquotedModuleInADefimplForAListNoTypesModuleIsOffered()
 
@@ -236,6 +241,14 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
         )
 
         assertDoesntContain(myFixture.shownLookupStrings(), "Child")
+    }
+
+    /** Outside any module `__MODULE__.|` offers nothing. */
+    private fun assertAfterATopLevelModuleNothingIsOffered() {
+        myFixture.addFileToProject("lib/child.ex", "defmodule Child do\nend\n")
+        myFixture.configureByText("top.exs", "__MODULE__.<caret>\n")
+
+        assertEmpty(myFixture.shownLookupStrings())
     }
 
     /**

@@ -4,8 +4,9 @@ import org.elixir_lang.code_insight.completionStringsAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
- * What basic completion offers where the copy's dummy decides what the code around the caret parses as. Both
- * settings give the same answers: the dummy is chosen before either source is asked.
+ * What basic completion offers where the copy's dummy decides what the code around the caret parses as: the dummy is
+ * chosen before either source is asked. In a struct's braces the expander offers the fields not yet given, as IEx
+ * does, where the walk offers module names.
  */
 class CaretDummyCompletionTest : ExpanderSettingTestCase() {
     override fun setUp() {
@@ -14,7 +15,7 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
             "lib/unique_struct.ex",
             """
             defmodule UniqueStruct do
-              defstruct [:a]
+              defstruct [:a, :b]
             end
             """.trimIndent()
         )
@@ -26,10 +27,11 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
     fun testBeforeADefinitionsNameNoModuleNameIsOfferedWithTheExpanderOn() =
         withTheExpanderOn(::assertBeforeADefinitionsNameNoModuleNameIsOffered)
 
-    fun testInAStructsBracesModuleNamesAreOffered() = assertInAStructsBracesModuleNamesAreOffered()
+    fun testInAStructsBracesModuleNamesAreOffered() = assertOffered(STRUCT_BRACES, "UniqueStruct")
 
-    fun testInAStructsBracesModuleNamesAreOfferedWithTheExpanderOn() =
-        withTheExpanderOn(::assertInAStructsBracesModuleNamesAreOffered)
+    fun testInAStructsBracesItsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertFieldsOffered(STRUCT_BRACES, "a", "b")
+    }
 
     fun testInAMapsBracesModuleNamesAreOffered() = assertInAMapsBracesModuleNamesAreOffered()
 
@@ -46,27 +48,33 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
     fun testInAMapsBracesBeforeAFormFeedModuleNamesAreOfferedWithTheExpanderOn() =
         withTheExpanderOn(::assertInAMapsBracesBeforeAFormFeedModuleNamesAreOffered)
 
-    fun testInAStructsBracesAfterAFormFeedModuleNamesAreOffered() = assertInAStructsBracesAfterAFormFeedModuleNamesAreOffered()
+    fun testInAStructsBracesAfterAFormFeedModuleNamesAreOffered() =
+        assertOffered(STRUCT_BRACES_AFTER_A_FORM_FEED, "UniqueStruct")
 
-    fun testInAStructsBracesAfterAFormFeedModuleNamesAreOfferedWithTheExpanderOn() =
-        withTheExpanderOn(::assertInAStructsBracesAfterAFormFeedModuleNamesAreOffered)
+    fun testInAStructsBracesAfterAFormFeedItsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertFieldsOffered(STRUCT_BRACES_AFTER_A_FORM_FEED, "a", "b")
+    }
 
     fun testInAStructsBracesOnTheirOwnLineModuleNamesAreOffered() =
-        assertInAStructsBracesOnTheirOwnLineModuleNamesAreOffered()
+        assertOffered(STRUCT_BRACES_ON_THEIR_OWN_LINE, "UniqueStruct")
 
-    fun testInAStructsBracesOnTheirOwnLineModuleNamesAreOfferedWithTheExpanderOn() =
-        withTheExpanderOn(::assertInAStructsBracesOnTheirOwnLineModuleNamesAreOffered)
+    fun testInAStructsBracesOnTheirOwnLineItsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertFieldsOffered(STRUCT_BRACES_ON_THEIR_OWN_LINE, "a", "b")
+    }
 
     fun testInAStructsBracesAfterAPairOnTheLineBeforeModuleNamesAreOffered() =
-        assertInAStructsBracesAfterAPairOnTheLineBeforeModuleNamesAreOffered()
+        assertOffered(STRUCT_BRACES_AFTER_A_PAIR, "UniqueStruct")
 
-    fun testInAStructsBracesAfterAPairOnTheLineBeforeModuleNamesAreOfferedWithTheExpanderOn() =
-        withTheExpanderOn(::assertInAStructsBracesAfterAPairOnTheLineBeforeModuleNamesAreOffered)
+    fun testInAStructsBracesAfterAPairOnTheLineBeforeTheFieldsNotGivenAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertFieldsOffered(STRUCT_BRACES_AFTER_A_PAIR, "b")
+    }
 
-    fun testInAStructsBracesAfterAHeredocModuleNamesAreOffered() = assertInAStructsBracesAfterAHeredocModuleNamesAreOffered()
+    fun testInAStructsBracesAfterAHeredocModuleNamesAreOffered() =
+        assertOffered(STRUCT_BRACES_AFTER_A_HEREDOC, "UniqueStruct")
 
-    fun testInAStructsBracesAfterAHeredocModuleNamesAreOfferedWithTheExpanderOn() =
-        withTheExpanderOn(::assertInAStructsBracesAfterAHeredocModuleNamesAreOffered)
+    fun testInAStructsBracesAfterAHeredocItsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertFieldsOffered(STRUCT_BRACES_AFTER_A_HEREDOC, "a", "b")
+    }
 
     fun testInAMapsBracesOnTheirOwnLineModuleNamesAreOffered() = assertInAMapsBracesOnTheirOwnLineModuleNamesAreOffered()
 
@@ -74,10 +82,11 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
         withTheExpanderOn(::assertInAMapsBracesOnTheirOwnLineModuleNamesAreOffered)
 
     fun testInAStructsBracesAfterACommentLineModuleNamesAreOffered() =
-        assertInAStructsBracesAfterACommentLineModuleNamesAreOffered()
+        assertOffered(STRUCT_BRACES_AFTER_A_COMMENT_LINE, "UniqueStruct")
 
-    fun testInAStructsBracesAfterACommentLineModuleNamesAreOfferedWithTheExpanderOn() =
-        withTheExpanderOn(::assertInAStructsBracesAfterACommentLineModuleNamesAreOffered)
+    fun testInAStructsBracesAfterACommentLineItsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertFieldsOffered(STRUCT_BRACES_AFTER_A_COMMENT_LINE, "a", "b")
+    }
 
     fun testInAMapsBracesAfterACommentLineModuleNamesAreOffered() = assertInAMapsBracesAfterACommentLineModuleNamesAreOffered()
 
@@ -197,27 +206,11 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(offered(), "UniqueStruct")
     }
 
-    private fun assertInAStructsBracesModuleNamesAreOffered() =
-        assertOffered("  def f, do: %UniqueStruct{<caret>}", "UniqueStruct")
-
     private fun assertInAMapsBracesModuleNamesAreOffered() =
         assertOffered("  def f, do: %{<caret>}", "UniqueStruct")
 
-    private fun assertInAStructsBracesOnTheirOwnLineModuleNamesAreOffered() =
-        assertOffered("  def f do\n    %UniqueStruct{\n      <caret>\n    }\n  end", "UniqueStruct")
-
-    private fun assertInAStructsBracesAfterAPairOnTheLineBeforeModuleNamesAreOffered() =
-        assertOffered("  def f do\n    %UniqueStruct{a: 1,\n      <caret>}\n  end", "UniqueStruct")
-
-    private fun assertInAStructsBracesAfterAHeredocModuleNamesAreOffered() =
-        assertOffered("  def f do\n    %UniqueStruct{\n      doc: \"\"\"\n      text\n      \"\"\",\n      <caret>\n    }\n  end", "UniqueStruct")
-
     private fun assertInAMapsBracesOnTheirOwnLineModuleNamesAreOffered() =
         assertOffered("  def f do\n    %{\n      <caret>\n    }\n  end", "UniqueStruct")
-
-    /** The lexer reads a form feed as white space, so the line still ends in the braces' `{`. */
-    private fun assertInAStructsBracesAfterAFormFeedModuleNamesAreOffered() =
-        assertOffered("  def f do\n    %UniqueStruct{\u000C # note\n      <caret>\n    }\n  end", "UniqueStruct")
 
     /** The lexer reads a form feed as white space, so the caret is still all the braces hold. */
     private fun assertInAMapsBracesAfterAFormFeedModuleNamesAreOffered() =
@@ -225,9 +218,6 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
 
     private fun assertInAMapsBracesBeforeAFormFeedModuleNamesAreOffered() =
         assertOffered("  def f do\n    %{\n      <caret>\u000C\n    }\n  end", "UniqueStruct")
-
-    private fun assertInAStructsBracesAfterACommentLineModuleNamesAreOffered() =
-        assertOffered("  def f do\n    %UniqueStruct{\n      # note\n      <caret>\n    }\n  end", "UniqueStruct")
 
     private fun assertInAMapsBracesAfterACommentLineModuleNamesAreOffered() =
         assertOffered("  def f do\n    %{\n      # note\n      <caret>\n    }\n  end", "UniqueStruct")
@@ -259,6 +249,15 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
         configure(body)
 
         assertContainsElements(offered(), *names)
+    }
+
+    /** At [body]'s caret, in `%UniqueStruct{}`, [fields] are offered, and neither another field nor a module name. */
+    private fun assertFieldsOffered(body: String, vararg fields: String) {
+        configure(body)
+
+        val offered = myFixture.shownLookupStrings()
+        assertContainsElements(offered, *fields)
+        assertDoesntContain(offered, listOf("a", "b", "UniqueStruct", "UniqueOther") - fields.toSet())
     }
 
     private fun assertInsideAnAliasModuleNamesStartingWithItsTypedPartAreOffered() =
@@ -344,5 +343,17 @@ class CaretDummyCompletionTest : ExpanderSettingTestCase() {
 
     private fun configure(body: String) {
         myFixture.configureByText("caret.ex", "defmodule Caret do\n$body\nend\n")
+    }
+
+    private companion object {
+        const val STRUCT_BRACES = "  def f, do: %UniqueStruct{<caret>}"
+        const val STRUCT_BRACES_ON_THEIR_OWN_LINE = "  def f do\n    %UniqueStruct{\n      <caret>\n    }\n  end"
+        const val STRUCT_BRACES_AFTER_A_PAIR = "  def f do\n    %UniqueStruct{a: 1,\n      <caret>}\n  end"
+        const val STRUCT_BRACES_AFTER_A_HEREDOC =
+            "  def f do\n    %UniqueStruct{\n      doc: \"\"\"\n      text\n      \"\"\",\n      <caret>\n    }\n  end"
+
+        /** The lexer reads a form feed as white space, so the line still ends in the braces' `{`. */
+        const val STRUCT_BRACES_AFTER_A_FORM_FEED = "  def f do\n    %UniqueStruct{\u000C # note\n      <caret>\n    }\n  end"
+        const val STRUCT_BRACES_AFTER_A_COMMENT_LINE = "  def f do\n    %UniqueStruct{\n      # note\n      <caret>\n    }\n  end"
     }
 }

@@ -18,6 +18,7 @@ import org.elixir_lang.declaration.Answer
 import org.elixir_lang.declaration.Applicability
 import org.elixir_lang.documentation.MarkdownFlavourDescriptor
 import org.elixir_lang.declaration.CandidateSource
+import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.EXPANDER_FEATURES
 import org.elixir_lang.declaration.Feature
@@ -2423,6 +2424,30 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
             ),
             answers,
         )
+    }
+
+    /**
+     * With no SDK, a local call and completion read the name index for any module's function, but none of what the
+     * compilers add, which Elixir's `import` leaves out; a qualified call still finds it in the module it names.
+     */
+    fun testWithNoSdkALocalUseReadsNoneOfWhatTheCompilersAdd() {
+        val caller = file("defmodule Caller do\n  def l, do: module_info()\n  def q, do: :lists.module_info()\n  def c, do: module_i\nend\n")
+        ModuleRootModificationUtil.setModuleSdk(module, null)
+
+        val (found, offered) = withBeamLibrary(project, module, testRootDisposable, "stdlib", legBeam("lists")!!) {
+            val found = listOf("l, do: module_info()", "q, do: :lists.module_info()").map { context ->
+                val call = context.substringAfter("do: ")
+
+                read { ExpanderSource.answer(use(caller, context, call), false) }.found.map(::name)
+            }
+            val position = CompletionPosition.OfCall(ExpanderSourceRows.call(caller, "c, do: module_i\n", "module_i"), "module_i")
+
+            found to read { ExpanderSource.visible(position) }.map { it.lookupName }
+        }
+
+        assertEquals(emptyList<String>(), found[0])
+        assertContainsElements(found[1], ":lists.module_info/0")
+        assertDoesntContain(offered, "module_info")
     }
 
     /** With no SDK, while the IDE indexes, the name index can't be read, so a call has no finds. */

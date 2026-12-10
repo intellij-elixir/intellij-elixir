@@ -15,6 +15,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.EditorTestUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.LoggedErrorProcessor
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.util.ThrowableRunnable
 import junit.framework.Test
@@ -248,13 +249,15 @@ abstract class CodeFragmentOracleTestCase internal constructor(
         val lookup = myFixture.lookup as? LookupImpl ?: return emptyList()
         val items = ReadAction.computeBlocking<List<Item>, Throwable> {
             lookup.items.map { item ->
-                val (kind, owner) = kind(item.psiElement, answer.expanded[item.lookupString])
+                val (kind, owner) = kind(item, answer.expanded[item.lookupString])
 
                 Item(item.lookupString, lookup.itemPattern(item), kind, owner)
             }
         }
 
         lookup.hideLookup(true)
+        // The cases run in one EDT event: what each item's expensive renderer posts back runs here, not after the last case.
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
         return items
     }

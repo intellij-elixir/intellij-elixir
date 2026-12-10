@@ -525,6 +525,11 @@ class CallDefinitionClauseTest : PlatformTestCase() {
     /** In a `quote`, `hel|` offers the `helper/1` the same quote defines and inserts its parameter. */
     fun testLocalCallOfAFunctionTheSameQuoteDefinesInsertsItsParameter() = assertSameQuoteInsertion()
 
+    fun testLocalCallOfAFunctionTheSameQuoteDefinesInsertsItsParameterWithTheExpanderOn() {
+        org.elixir_lang.declaration.enableExpander(module, testRootDisposable)
+        assertSameQuoteInsertion()
+    }
+
     private fun assertSameQuoteInsertion() {
         val text = { use: String ->
             """
