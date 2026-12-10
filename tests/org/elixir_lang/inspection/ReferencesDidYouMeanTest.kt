@@ -22,6 +22,13 @@ class ReferencesDidYouMeanTest : ExpanderSettingTestCase() {
         )
     }
 
+    fun testARemoteCallToANameWithACharacterAddedIsOfferedTheName() {
+        assertEquals("$UNRESOLVED. Did you mean: snoc/2?", reportOn("Mr.snoc_(q, x)", SNOC_))
+    }
+
+    fun testARemoteCallToANameWithACharacterAddedIsOfferedTheNameWithTheExpanderOn() =
+        withTheExpanderOn { testARemoteCallToANameWithACharacterAddedIsOfferedTheName() }
+
     fun testEveryArityOfANearNameIsOffered() {
         assertEquals(
             "$UNRESOLVED. Did you mean: snoc/1, snoc/2?",
@@ -124,5 +131,8 @@ class ReferencesDidYouMeanTest : ExpanderSettingTestCase() {
     private companion object {
         const val UNRESOLVED = "Does not resolve to anything"
         const val INVALID = "Only resolves to invalid results"
+
+        /** `Mr.snoc/2`, called as `Mr.snoc_(q, x)`. */
+        const val SNOC_ = "defmodule Mr do\n  def snoc(q, x), do: [x | q]\nend\n\ndefmodule U do\n  def run(q, x), do: Mr.snoc_(q, x)\nend\n"
     }
 }
