@@ -119,6 +119,9 @@ object Resolved {
             Uncertain.MODULE, Uncertain.NO_EXPANSION, Uncertain.UNPLACED, Uncertain.ASSUMED -> true
         }
 
+    /** Whether [found] is a definition the module holds, or one the name index finds, not what it imports. */
+    fun inModule(found: Found): Boolean = found.candidate.reach.held || found.candidate.reach == Reach.INDEXED
+
     /** An MFA is called at runtime from another module, so it reaches only a function that module exports. */
     private fun reaches(use: Use, found: Found): Boolean =
         use !is Use.Remote ||

@@ -24,6 +24,11 @@ class SigilCompletionTest : ExpanderSettingTestCase() {
     fun testATildeAtATopLevelOffersTheImportedSigilsLettersWithTheExpanderOn() =
         withTheExpanderOn(::assertATildeAtATopLevelOffersTheImportedSigilsLetters)
 
+    fun testASigilOfTwoClausesOffersItsLetterOnce() = assertASigilOfTwoClausesOffersItsLetterOnce()
+
+    fun testASigilOfTwoClausesOffersItsLetterOnceWithTheExpanderOn() =
+        withTheExpanderOn(::assertASigilOfTwoClausesOffersItsLetterOnce)
+
     fun testChoosingALetterWritesTheSigil() = assertChoosingALetterWritesTheSigil()
 
     fun testChoosingALetterWritesTheSigilWithTheExpanderOn() = withTheExpanderOn(::assertChoosingALetterWritesTheSigil)
@@ -79,6 +84,27 @@ class SigilCompletionTest : ExpanderSettingTestCase() {
         )
 
         assertContainsElements(myFixture.lookupStringsWithPattern(""), "x")
+    }
+
+    /** `sigil_z` is one function written in two clauses, so `~z` is one item, as `sigil_z` is one. */
+    private fun assertASigilOfTwoClausesOffersItsLetterOnce() {
+        configure(
+            """
+            defmodule Twice do
+              def sigil_z(string, []), do: string
+              def sigil_z(string, _modifiers), do: string
+            end
+
+            defmodule Outer do
+              def g(x) do
+                import Twice
+                inspect(~<caret>)
+              end
+            end
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("z"), myFixture.lookupStringsWithPattern("").filter { it == "z" })
     }
 
     private fun assertChoosingALetterWritesTheSigil() {

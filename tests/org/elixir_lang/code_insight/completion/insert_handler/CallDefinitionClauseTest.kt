@@ -177,8 +177,11 @@ class CallDefinitionClauseTest : PlatformTestCase() {
         )
     }
 
-    /** The inserted placeholder is the parameter as Elixir writes a head: on one line, with no comment. */
-    fun testLocalClauseWithACommentInAParameterInsertsTheParameterWithoutIt() {
+    /**
+     * A clause whose parameter is a pattern, with a comment in it, inserts the name Elixir records for that parameter,
+     * `arg`, as `Code.fetch_docs` gives it, not the pattern's text.
+     */
+    fun testLocalClauseWithACommentInAParameterInsertsTheRecordedName() {
         myFixture.configureByText(
             "test.ex",
             """
@@ -196,8 +199,8 @@ class CallDefinitionClauseTest : PlatformTestCase() {
         myFixture.completeSoleCandidateAtCaret()
 
         assertTrue(
-            "Expected `pair({a, b})` with no comment; got:\n${myFixture.file.text}",
-            myFixture.file.text.contains("    pair({a, b})\n")
+            "Expected `pair(arg)`; got:\n${myFixture.file.text}",
+            myFixture.file.text.contains("    pair(arg)\n")
         )
     }
 

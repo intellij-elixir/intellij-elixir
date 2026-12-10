@@ -403,6 +403,14 @@ data class Head(val written: PsiElement?, val module: String?, val placedBy: Cal
 }
 
 /**
+ * The modular holding the call that places [element] in its module, [placedBy] (a [Head.placedBy]): the one holding
+ * the `use` for what a `use` injects, else the one [element] is written in.
+ */
+@RequiresReadLock
+fun placedIn(placedBy: Call?, element: PsiElement): Call? =
+    (placedBy ?: element as? Call)?.let { CallDefinitionClause.enclosingModularMacroCall(it) }
+
+/**
  * A use's [found], and why their holding nothing Elixir reaches may not prove the use reaches nothing, [absence],
  * `null` where it does.
  */
@@ -502,8 +510,7 @@ fun Found.definition(): Found.Definition =
  * no atom value. [importedArities] are the arities of [declaration]'s closed interval that the `import` it was reached
  * through brings in, `null` when no `import` reached it, that `import` brings in every arity of the interval, or the
  * interval is not closed; [declaration]'s arity stays the whole interval. [head] is the head that declares it, where the
- * source gives one: the walk places no head, so gives none. [uncertain] is why it may not be what Elixir defines, `null`
- * where it is: the walk marks nothing.
+ * source gives one. [uncertain] is why it may not be what Elixir defines, `null` where it is: the walk marks nothing.
  */
 data class Visible(
     val lookupName: String,
