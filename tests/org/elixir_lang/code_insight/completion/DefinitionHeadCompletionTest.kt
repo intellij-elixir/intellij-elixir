@@ -84,6 +84,30 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
         assertEmpty(myFixture.shownLookupStrings())
     }
 
+    fun testANameWithAGuardAfterTheCaretTheWalkOffersNone() {
+        configureServer(GUARDED)
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "later")
+    }
+
+    fun testANameWithAGuardAfterTheCaretOffersTheModulesLaterFunctionsWithTheExpanderOn() = withTheExpanderOn {
+        configureServer(GUARDED)
+
+        assertContainsElements(myFixture.shownLookupStrings(), "later")
+    }
+
+    fun testANameWithADefaultAfterTheCaretTheWalkOffersNone() {
+        configureServer(DEFAULTED)
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "later")
+    }
+
+    fun testANameWithADefaultAfterTheCaretOffersTheModulesLaterFunctionsWithTheExpanderOn() = withTheExpanderOn {
+        configureServer(DEFAULTED)
+
+        assertContainsElements(myFixture.shownLookupStrings(), "later")
+    }
+
     fun testABodyIsNoHead() = assertNoneOffered("def f(x), do: pi<caret>")
 
     fun testABodyIsNoHeadWithTheExpanderOn() = withTheExpanderOn {
@@ -212,6 +236,12 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
     private companion object {
         val NAMES = listOf("ping", "pong", "helper", "mac", "secret", "own_macro")
         val SERVER_CALLBACKS = listOf("handle_call", "handle_cast", "handle_info", "handle_continue")
+
+        /** A caret before a guarded head's name, and a function written after it. */
+        const val GUARDED = "def <caret>zz(x) when x > 1 do\n    x\n  end\n\n  def later(y), do: y"
+
+        /** A caret before the name of a head with a default, and a function written after it. */
+        const val DEFAULTED = "def <caret>zz(x \\\\ 1), do: x\n\n  def later(y), do: y"
 
         /** `two`'s first clause is `two/2`'s; its bare head, `two/1`'s, comes after. */
         const val FIRST_CLAUSE_NOT_THE_HEAD =
