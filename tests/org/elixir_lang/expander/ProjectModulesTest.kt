@@ -321,9 +321,11 @@ class ProjectModulesTest : PlatformTestCase() {
         edit(project, dep, "defmodule B do\n  import LoadedCopy.Dep\nend\ndefmodule LoadedCopy.Dep do\n  def f, do: 1\nend\n")
         val rendered = render(dep, expansion(holder, dep))
 
+        // What depends on the module that raised waits on it compiling, so it is located where it is written.
         assertEquals(
-            "exports Absent\nlocated None\nB raised",
-            "exports $exports\nlocated $located\n" + if (rendered.contains("Elixir.B raised unloaded_module")) "B raised" else rendered,
+            "exports Absent\nlocated Source dep.ex\nB raised",
+            "exports $exports\nlocated ${(located as? ProjectModules.Located.Source)?.let { "Source ${it.file.name}" } ?: located}\n" +
+                if (rendered.contains("Elixir.B raised unloaded_module")) "B raised" else rendered,
         )
     }
 

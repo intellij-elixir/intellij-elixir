@@ -110,6 +110,24 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
         assertEquals("Expected no docs, got: $documentation", "", documentation)
     }
 
+    /** A half-typed name, an undefined variable, leaves a function of the same module documented at a call of it. */
+    fun testAFunctionOfAModuleWithAnUndefinedVariableIsDocumented() =
+        assertDocumentedBesideAnError("def go, do: s<caret>um(1, 2) + su")
+
+    /** A module whose body raised after defining a function still documents it at a call of it. */
+    fun testAFunctionOfAModuleWhoseBodyRaisedIsDocumented() =
+        assertDocumentedBesideAnError("def go, do: s<caret>um(1, 2)\n  defoverridable nope: 0")
+
+    private fun assertDocumentedBesideAnError(after: String) {
+        expanderOn()
+        myFixture.configureByText("sums.ex", "defmodule Sums do\n  @doc \"Sums.\"\n  def sum(a, b), do: a + b\n  $after\nend\n")
+
+        val documentation = quickDocumentationAtCaret().orEmpty()
+
+        assertTrue("Expected sum's docs, got: $documentation", "Sums." in documentation)
+        assertTrue("Expected sum's head, got: $documentation", "sum(a, b)" in documentation)
+    }
+
     fun testEachCopyOfAModuleIsItsOwnEntry() {
         expanderOn()
         configureTwice()

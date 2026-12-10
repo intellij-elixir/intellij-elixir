@@ -606,9 +606,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
     }
 
     /**
-     * A module body that stops, raising or at what isn't ported, answers what it defined before the stop. Elixir loads
-     * no module whose body raised for certain, nor one with an error in a function, so another module reaches neither;
-     * a module that may have been loaded answers what it defined.
+     * A module body that stops, raising or at what isn't ported, answers what it defined before the stop.
      */
     fun testAStoppedModuleBodyAnswersWhatItDefinedBeforeTheStop() {
         val file = file(
@@ -680,10 +678,11 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
                     "Tainted.target/1 INDEXED VALID via [] line 2 INDEX",
                 ).joinToString("\n"),
                 "Stopped.target/1 OWN VALID via [] line 7",
-                // What Raised defines isn't known to its end; Elixir loads no Tainted.
+                // What Raised defines isn't known to its end.
                 "Raised.target/1 INDEXED VALID via [] line 14 INDEX",
                 "Tainted.target/1 OWN VALID via [] line 2",
-                "",
+                // Elixir loads no Tainted, but a caller waits on it compiling.
+                "Tainted.target/1 OWN VALID via [] line 2 STOP",
             ),
             listOf(
                 candidates(file, "target(2)", "target(2)"),
@@ -3188,10 +3187,103 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
     }
 
     /**
-     * Elixir loads no module whose body raises, so a qualified call into it reaches nothing; past a stop, the qualifier
-     * may name another module than the env at the stop says, so it gets the index's definitions in the module named.
+     * Elixir loads none of a module whose body raised, yet a link from the module itself reads the definitions it held at
+     * the raise, each marked as past a stop, and never answers that it defines nothing.
      */
-    fun testAQualifiedCallIntoAModuleElixirLoadsNoneOfGetsItsIndexedDefinitionsOnlyPastAStop() {
+    fun testALinkFromAModuleWhoseBodyRaisedFindsWhatItHeldMarked() {
+        val file = file(
+            """
+            defmodule Sums do
+              def sum([], acc), do: acc
+              def sum(a, b, c), do: a + b + c
+              defoverridable nope: 0
+            end
+            """
+        )
+        val (sums) = modulars(file, "defmodule Sums")
+        val use = read { Use.link(sums, sums, "sum", 2) }
+
+        assertEquals(
+            rows("found" to "Sums.sum/2 OWN VALID via [] line 2 STOP\nSums.sum/3 OWN WRONG_ARITY via [] line 3 STOP", "absence" to "MODULE"),
+            rows("found" to ExpanderSourceRows.candidates(use), "absence" to absence(use)),
+        )
+    }
+
+    /**
+     * A link from another module to one whose body has an undefined variable waits on it compiling, as past a stop.
+     */
+    fun testALinkFromAnotherModuleToOneWithAnUndefinedVariableFindsItsFunctionsMarked() {
+        val file = file(
+            """
+            defmodule Sums do
+              def sum([], acc), do: acc
+              def sum(a, b, c), do: a + b + c
+              def go, do: su
+            end
+
+            defmodule Linker do
+              @moduledoc "See `Sums.sum/2`."
+            end
+            """
+        )
+        val (sums, linker) = modulars(file, "defmodule Sums", "defmodule Linker")
+
+        assertEquals(
+            "Sums.sum/2 OWN VALID via [] line 2 STOP\nSums.sum/3 OWN WRONG_ARITY via [] line 3 STOP",
+            ExpanderSourceRows.candidates(read { Use.link(linker, sums, "sum", 2) }),
+        )
+    }
+
+    /** A link from another module to the callbacks of one with an undefined variable finds them marked, as its functions are. */
+    fun testALinkFromAnotherModuleToTheCallbacksOfOneWithAnUndefinedVariableFindsThemMarked() {
+        val file = file(
+            """
+            defmodule Sums do
+              @callback sum(term) :: term
+              def go, do: su
+            end
+
+            defmodule Linker do
+              @moduledoc "See `c:Sums.sum/1` and `c:Sums.later/1`."
+            end
+            """
+        )
+        val (sums, linker) = modulars(file, "defmodule Sums", "defmodule Linker")
+        val (sum, later) = read { listOf(Use.link(linker, sums, "sum", 1), Use.link(linker, sums, "later", 1)) }
+
+        assertEquals(
+            rows("sum" to "sum STOP", "later" to "STOP"),
+            rows("sum" to callbacksFound(sum, ExpanderSource), "later" to absence(later)),
+        )
+    }
+
+    /**
+     * A half-typed name in one function, an undefined variable, leaves a link from its module finding the others: Elixir
+     * stores every definition before it reports it, so they are known.
+     */
+    fun testALinkFromAModuleWithAnUndefinedVariableFindsItsOtherFunctions() {
+        val file = file(
+            """
+            defmodule Sums do
+              def sum([], acc), do: acc
+              def sum(a, b, c), do: a + b + c
+              def go, do: su
+            end
+            """
+        )
+        val (sums) = modulars(file, "defmodule Sums")
+
+        assertEquals(
+            "Sums.sum/2 OWN VALID via [] line 2\nSums.sum/3 OWN WRONG_ARITY via [] line 3",
+            ExpanderSourceRows.candidates(read { Use.link(sums, sums, "sum", 2) }),
+        )
+    }
+
+    /**
+     * Elixir loads no module whose body raises, but a caller waits on it compiling, so a qualified call into it, before
+     * or past a stop, gets what its body held, marked.
+     */
+    fun testAQualifiedCallIntoAModuleElixirLoadsNoneOfGetsWhatItHeldMarked() {
         file(
             """
             defmodule Gone do
@@ -3211,9 +3303,31 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         )
 
         assertEquals(
-            listOf("", "Gone.x/1 INDEXED VALID via [] line 2 INDEX"),
+            listOf("Gone.x/1 OWN VALID via [] line 2 STOP", "Gone.x/1 OWN VALID via [] line 2 STOP"),
             listOf(candidates(caller, "Gone.x(1)", "Gone.x(1)"), candidates(caller, "Gone.x(2)", "Gone.x(2)")),
         )
+    }
+
+    /**
+     * A module nested in one Elixir loads none of is outside it, so its qualified call into the outer module gets what
+     * the outer body held, marked, as a caller in another file does.
+     */
+    fun testANestedModulesCallIntoTheModuleAroundItThatElixirLoadsNoneOfGetsWhatItHeldMarked() {
+        val file = file(
+            """
+            defmodule Outer do
+              def x(a), do: a
+
+              defmodule Inner do
+                def run, do: Outer.x(1)
+              end
+
+              def g, do: __STACKTRACE__
+            end
+            """
+        )
+
+        assertEquals("Outer.x/1 OWN VALID via [] line 2 STOP", candidates(file, "Outer.x(1)", "Outer.x(1)"))
     }
 
     /**

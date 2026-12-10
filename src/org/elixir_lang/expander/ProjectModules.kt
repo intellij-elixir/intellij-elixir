@@ -280,7 +280,13 @@ internal class ProjectModules(private val project: Project) {
                             if (held.expansion.assumed) {
                                 Located.Assumed
                             } else {
-                                located(asker, atom, choice.fallingThrough(), hold)
+                                // Elixir loads none of a module whose run ended, as where its body raised, so the code
+                                // path's copy stays; where there is none, what depends on it waits on it compiling,
+                                // so it is read where it is written.
+                                when (val fallen = located(asker, atom, choice.fallingThrough(), hold)) {
+                                    Located.None -> ended(held.expansion, atom)?.let { Located.Source(file, it) } ?: fallen
+                                    else -> fallen
+                                }
                             }
                         } else {
                             Located.Source(file, held.results[atom])
@@ -288,6 +294,10 @@ internal class ProjectModules(private val project: Project) {
                     }
                 }
         }
+
+    /** [atom]'s module as [expansion] held it where its run [ended][ExpansionResult.Ended.endsRun]; `null` where none did. */
+    private fun ended(expansion: FileExpansion, atom: String): ExpansionResult? =
+        results(expansion).lastOrNull { it.module == atom && it.ended.endsRun }
 
     /** [file]'s expansion, against the modules the other files define, held on [file] while what it read is unchanged. */
     @TestOnly
@@ -906,7 +916,7 @@ internal class ProjectModules(private val project: Project) {
 
                 override fun loaded(result: ExpansionResult, exports: ModuleExports, struct: ModuleStruct) {
                     // A module that loads as absent, as one whose body raised does, leaves the name no module of this
-                    // file's and nothing for another to reach.
+                    // file's.
                     if (exports == ModuleExports.Absent) {
                         modules.remove(result.module)
                         results.remove(result.module)
