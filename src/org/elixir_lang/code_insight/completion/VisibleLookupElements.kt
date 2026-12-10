@@ -3,7 +3,6 @@ package org.elixir_lang.code_insight.completion
 import com.intellij.codeInsight.completion.CompletionUtil
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
-import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.codeInsight.lookup.LookupElementRenderer
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -173,7 +172,7 @@ private fun renderer(
         Form.CALLBACK -> CallbackRenderer(name)
         Form.DELEGATION -> DelegationRenderer(name, parameters)
         Form.EEX_FUNCTION_FROM -> EExFunctionFromRenderer(name, parameters)
-        Form.EXCEPTION, Form.GENERATOR_EMBED -> GeneratedRenderer(name, parameters)
+        Form.EXCEPTION, Form.GENERATOR_EMBED -> GeneratedRenderer(name, parameters = parameters)
     }
 
 /**
@@ -187,18 +186,9 @@ private fun placed(visible: Visible, head: Head, element: PsiElement): LookupEle
     }
 
     return LookupElementBuilder.createWithSmartPointer(name, element)
-        .withRenderer(Placed(name, parameters?.joinToString(", ", "(", ")")))
+        .withRenderer(GeneratedRenderer(name, bold = true) { parameters })
         .withLookupStrings(ElixirUsageQueries.lookupStrings(name, element))
         .also { builder -> parameters?.let { builder.putUserData(CallDefinitionClauseInsertHandler.PLACED, it) } }
-}
-
-/** A placed head, by [name] and its placed signature's parameters as [tail], where its arity is known. */
-private class Placed(private val name: String, private val tail: String?) : LookupElementRenderer<LookupElement>() {
-    override fun renderElement(element: LookupElement, presentation: LookupElementPresentation) {
-        presentation.itemText = name
-        presentation.isItemTextBold = true
-        tail?.let { presentation.appendTailText(it, true) }
-    }
 }
 
 /** The highest arity the `import` brings in, else the declared maximum; `null` where the arities are not closed. */
