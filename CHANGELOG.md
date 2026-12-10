@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5047](https://github.com/intellij-elixir/intellij-elixir/pull/5047) [@sh41](https://github.com/sh41)
+  - **Basic completion shows and inserts each function with the signature Parameter Info shows, and, with "Run the expander" on, offers what the expander sees: the functions `defexception` generates and a `use` injects, a struct's fields in its braces, none of Kernel's functions an `import Kernel` leaves out, a definition the expander can't be sure of, and, past a call it can't see past, any module's functions for the name typed.** Refs [#4797](https://github.com/intellij-elixir/intellij-elixir/issues/4797).
+
 - [#5044](https://github.com/intellij-elixir/intellij-elixir/pull/5044) [@sh41](https://github.com/sh41)
   - **Rename's preview heads the `as:` it adds to a `defdelegate` with the delegation, the target that keeps its old name and why, and a usage Rename rewrites with more than the new name, such as a bare aliased module or a HEEx `<.component>` tag, keeps the heading Find Usages gives it.** Fixes [#5037](https://github.com/intellij-elixir/intellij-elixir/issues/5037).
 
