@@ -396,7 +396,7 @@
 
 ### Bug Fixes
 
-- [#PR-TBD](https://github.com/intellij-elixir/intellij-elixir/pull/PR-TBD) [@sh41](https://github.com/sh41)
+- [#5035](https://github.com/intellij-elixir/intellij-elixir/pull/5035) [@sh41](https://github.com/sh41)
   - **In a PyCharm project with no interpreter set, Go to Declaration on a standard-library call such as `Enum.map` offers only the module's own Elixir SDK, not a choice between every Elixir SDK in the list.** Refs [#4921](https://github.com/intellij-elixir/intellij-elixir/issues/4921).
 - [#5032](https://github.com/intellij-elixir/intellij-elixir/pull/5032) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a call of a function defined only in branches of a module-body `if` the expander can't choose, such as req's `handle_finch_headers/1`, still goes to each clause, but rename and Find Usages no longer start from it, and its documentation says the expander could not confirm the definition.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
@@ -1269,6 +1269,8 @@
 
 ### Build / CI
 
+- [#5035](https://github.com/intellij-elixir/intellij-elixir/pull/5035) [@sh41](https://github.com/sh41)
+  - **The UI tests that set up an SDK now end by checking that Go to Declaration on a standard-library call lands in the SDKs they set up.** Refs [#4921](https://github.com/intellij-elixir/intellij-elixir/issues/4921).
 - [#5026](https://github.com/intellij-elixir/intellij-elixir/pull/5026) [@sh41](https://github.com/sh41)
   - **A slow runner no longer times out a pull request's passing test leg: a leg outside a full run now gets 60 minutes for its tests instead of 40.** Fixes [#5023](https://github.com/intellij-elixir/intellij-elixir/issues/5023).
 - [#5017](https://github.com/intellij-elixir/intellij-elixir/pull/5017) [@sh41](https://github.com/sh41)
