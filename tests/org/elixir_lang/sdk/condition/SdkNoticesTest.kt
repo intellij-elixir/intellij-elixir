@@ -16,9 +16,11 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.ui.popup.Balloon
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
@@ -50,7 +52,11 @@ import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 import org.elixir_lang.sdk.elixir.SettingsPage
+import org.elixir_lang.settings.Through
+import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerOptIns
+import org.elixir_lang.tool_manager.ToolManagerResult
+import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerSettings
 import java.io.File
@@ -821,6 +827,217 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals("the deps check queried its root", listOf(root.url), queried.distinct())
     }
 
+    fun testAPinNotInstalledIsToldWhileTheWidgetIsOnAndNotOff() {
+        val content = pinNotInstalledIn(elixirModule("hub"))
+
+        widgetSetting(on = false)
+        rescanOnceTheToolManagerAnswers()
+        assertEquals("none with the widget off", emptyList<PinShown>(), pinNotices())
+
+        widgetSetting(on = true)
+        rescan()
+
+        assertEquals(
+            listOf(PinShown("Elixir SDK: 'hub' Version Mismatch", "Mismatch detected: ${unpinned(content)}.", listOf(OPEN_RECORDED))),
+            pinNotices(),
+        )
+        assertEquals("beside the invalid SDK's notice", listOf(ELIXIR_SDK_NOT_VALID), shown().map(Shown::title))
+    }
+
+    fun testTurningTheWidgetOnInSettingsTellsAPinNotInstalledAndTurningItOffExpiresIt() {
+        val content = pinNotInstalledIn(elixirModule("hub"))
+        val setting = widgetSetting(on = false)
+        rescanOnceTheToolManagerAnswers()
+        assertEquals("none with the widget off", emptyList<PinShown>(), pinNotices())
+
+        setting.toggle(on = true, Through.PAGE)
+
+        val told = listOf(PinShown("Elixir SDK: 'hub' Version Mismatch", "Mismatch detected: ${unpinned(content)}.", listOf(OPEN_RECORDED)))
+        SdkFixtures.waitUntil("turning the widget on tells the pin") { pinNotices() == told }
+
+        setting.toggle(on = false, Through.PAGE)
+
+        SdkFixtures.waitUntil("turning the widget off expires the pin's notice") { pinNotices().isEmpty() }
+    }
+
+    fun testToolManagerErrorsAreAppendedToAPinNoticeWithTheirLines() {
+        widgetSetting(on = true)
+        val content = pinNotInstalledIn(elixirModule("hub"))
+        val untrusted = tempDir.createVirtualDir()
+        PsiTestUtil.addContentRoot(elixirModule("alpha"), untrusted)
+        val pinned = mise.answer
+        mise.answer = { if (it == untrusted.toNioPath()) ToolManagerResult.Error(mise.name, MISE_ERROR) else pinned(it) }
+
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(
+            listOf(
+                PinShown(
+                    "Elixir SDK: 'hub' Version Mismatch",
+                    "Mismatch detected: ${unpinned(content)}.<br><br><b>Tool manager errors:</b><br>&#8226; [${mise.name}] $MISE_ERROR",
+                    listOf(OPEN_RECORDED),
+                ),
+            ),
+            pinNotices(),
+        )
+    }
+
+    fun testToolManagerErrorsAloneAreToldWithNoElixirSdkWhileTheWidgetIsOnAndOpenTheModuleSdksPage() {
+        widgetSetting(on = true)
+        errorsIn(elixirModule("hub"))
+
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(
+            listOf(
+                PinShown(
+                    "Elixir SDK Not Configured",
+                    "No Elixir SDK is configured for this project. Code insight will not work." +
+                        "<br><br><b>Tool manager errors:</b><br>&#8226; [${mise.name}] $MISE_ERROR",
+                    listOf(OPEN_RECORDED),
+                ),
+            ),
+            pinNotices(),
+        )
+
+        val notice = pins().single()
+        assertTrue("its group is registered", NotificationGroupManager.getInstance().isGroupRegistered(notice.groupId))
+
+        click(notice, OPEN_RECORDED, project)
+
+        assertEquals(listOf(project to SettingsPage.MODULE_SDKS), chooser.settingsOpened)
+    }
+
+    /** A pin installed but not the module's own SDK offers to configure from it, and the module SDKs page. */
+    fun testAnInstalledPinOtherThanAModulesWorkingSdkOffersConfigureFromAndOpenTheModuleSdksPage() {
+        widgetSetting(on = true)
+        val hub = elixirModule("hub")
+        val working = paired("Working").first
+        on(hub, working)
+        val offer = mise.pinsTheOffer()
+        toolManagerRoot(hub)
+        // The SDKs the click registers.
+        val table = SdkFixtures.TableSnapshot()
+
+        try {
+            rescanOnceTheToolManagerAnswers()
+
+            val pin = pinNotices().single()
+            assertEquals("Elixir SDK: 'hub' Version Mismatch", pin.title)
+            assertTrue("its version table: ${pin.body}", pin.body.startsWith("<table"))
+            assertEquals(listOf(CONFIGURE_FROM_MISE, OPEN_RECORDED), pin.links)
+
+            click(pins().single(), OPEN_RECORDED, project)
+            assertEquals(listOf(project to SettingsPage.MODULE_SDKS), chooser.settingsOpened)
+
+            click(pins().single(), CONFIGURE_FROM_MISE, project)
+            assertEquals(
+                "hub configured from mise's pin",
+                FileUtil.toSystemIndependentName(offer.elixir!!.installPath),
+                ModuleRootManager.getInstance(hub).sdk?.homePath,
+            )
+        } finally {
+            runInEdtAndWait { table.restore() }
+        }
+    }
+
+    fun testToolManagerErrorsAloneAreNotToldWithTheWidgetOff() {
+        widgetSetting(on = false)
+        errorsIn(elixirModule("hub"))
+
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(emptyList<PinShown>(), pinNotices())
+    }
+
+    fun testToolManagerErrorsAloneAreNotToldWhileAModulesElixirSdkHomeIsGone() {
+        widgetSetting(on = true)
+        val gone = paired("Gone").first
+        errorsIn(elixirModule("hub").also { on(it, gone) })
+        deleteOnDisk(gone.homePath!!)
+
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(emptyList<PinShown>(), pinNotices())
+    }
+
+    fun testToolManagerErrorsAloneAreNotToldWhileAModulesElixirSdkHasNoErlangSdk() {
+        widgetSetting(on = true)
+        errorsIn(elixirModule("hub").also { on(it, unpaired("Unpaired")) })
+
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(emptyList<PinShown>(), pinNotices())
+    }
+
+    fun testToolManagerErrorsAloneAreToldWhileTheOnlyElixirSdkNamedIsMissing() {
+        widgetSetting(on = true)
+        errorsIn(elixirModule("hub").also { namingMissing(it, "Missing") })
+
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(listOf("Elixir SDK Not Configured"), pinNotices().map(PinShown::title))
+    }
+
+    fun testToolManagerErrorsAloneAreNotToldWhileAModuleHasAnElixirSdk() {
+        widgetSetting(on = true)
+        errorsIn(elixirModule("hub"))
+        errorsIn(elixirModule("alpha").also { on(it, paired("Working").first) })
+
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(emptyList<PinShown>(), pinNotices())
+    }
+
+    /** The one tool manager, mise, recording what it was asked. */
+    private val mise by lazy { FakeToolManager().install(testRootDisposable) }
+
+    /** Gives [module] a content root where mise pins an Elixir it hasn't installed; returns the root. */
+    private fun pinNotInstalledIn(module: Module): VirtualFile {
+        mise.answer = { mise.success(ToolEntry("1.18.4-otp-27", SdkFixtures.fakeHome("mise/elixir"), false), null) }
+        return toolManagerRoot(module)
+    }
+
+    /** What the tool manager says of a root [pinNotInstalledIn] made. */
+    private fun unpinned(root: VirtualFile): String =
+        "mise resolves Elixir 1.18.4-otp-27, which is not installed - run `mise install` in ${root.path}"
+
+    /** Gives [module] a content root where mise answers [MISE_ERROR]. */
+    private fun errorsIn(module: Module) {
+        mise.answer = { ToolManagerResult.Error(mise.name, MISE_ERROR) }
+        toolManagerRoot(module)
+    }
+
+    private fun toolManagerRoot(module: Module): VirtualFile =
+        tempDir.createVirtualDir().also {
+            PsiTestUtil.addContentRoot(module, it)
+            ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        }
+
+    /** Starts the tool manager's scan, as the project's startup does, and scans once its analysis has every root. */
+    private fun rescanOnceTheToolManagerAnswers() {
+        val analyser = ToolManagerSdkAnalyser.getInstance(project)
+        ToolManagerSdkCheckerService.getInstance(project)
+        val roots = ProjectRootManager.getInstance(project).contentRoots.toList()
+        SdkFixtures.waitUntil("mise answers for each root") {
+            roots.all { it.toNioPath() in mise.asked } && analyser.latestAnalysisResult != null
+        }
+        dispatchForAWhile()
+        rescan()
+    }
+
+    /** The tool manager's notices, live or not, in the order posted. */
+    private fun pins(): List<Notification> = synchronized(notices) { notices.filter { it.groupId == TOOL_MANAGER } }
+
+    /** The tool manager's notices not expired, as their title shown, body and links. */
+    private fun pinNotices(): List<PinShown> =
+        pins().filterNot(Notification::isExpired).map {
+            PinShown(StringUtil.unescapeXmlEntities(it.title), it.content, it.actions.map { action -> action.templateText.orEmpty() })
+        }
+
+    /** A tool manager's notice as the user sees it: its title, its body's HTML and its links. */
+    private data class PinShown(val title: String, val body: String, val links: List<String>)
+
     /**
      * A content root of [module] holding a `mix.exs` and the folders [folders], none marked, as a Mix project the IDE
      * didn't import; the deps check off unless [depsCheck], since a fake install's `erl` can't start on Windows.
@@ -894,5 +1111,10 @@ class SdkNoticesTest : HeavyTestCase() {
         const val REFRESH_ELIXIR_SDK = "Refresh Elixir SDK"
         const val RECONFIGURE_NOW = "Reconfigure Now"
         const val DONT_ASK_AGAIN = "Don't ask again"
+
+        /** The tool manager's notices' group. */
+        const val TOOL_MANAGER = "Elixir SDK tool manager"
+        const val MISE_ERROR = "mise's config here is not trusted"
+        const val OPEN_RECORDED = "Open Recorded"
     }
 }

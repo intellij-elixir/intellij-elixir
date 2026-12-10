@@ -13,6 +13,16 @@ sealed interface SdkCondition {
 val SdkCondition.otpMismatch: OtpMismatch?
     get() = (this as? SdkCondition.Runs)?.warnings?.firstNotNullOfOrNull { it as? OtpMismatch }
 
+/** Whether this condition's module names an Elixir SDK on this machine, its home there or not. */
+fun SdkCondition.namesAnElixirSdk(): Boolean =
+    when (this) {
+        is SdkCondition.Runs -> true
+        is SdkCondition.Refused -> when (refusal) {
+            is NoElixirSdk, is ElixirSdkNotFound -> false
+            is ElixirSdkHomeGone, is NoErlangSdk -> true
+        }
+    }
+
 /**
  * Why there is no working Elixir SDK, with its one sentence for the banner and a refused run. Each holds names, not a
  * `Module` or `Sdk`, so an answer kept by the service outlives neither.

@@ -28,7 +28,6 @@ import com.intellij.ui.JBColor
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import com.intellij.util.ui.UIUtil
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -43,6 +42,9 @@ import org.elixir_lang.mixContentRoots
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.sdk.SdkEbinPaths
 import org.elixir_lang.sdk.SdkVersionsListener
+import org.elixir_lang.sdk.condition.sdkVersionTableHtml
+import org.elixir_lang.sdk.condition.toolManagerErrorLines
+import org.elixir_lang.sdk.condition.versionTableTitle
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Target
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
@@ -151,13 +153,6 @@ class ElixirEditorBasedSdkWidget(
 ) : EditorBasedStatusBarPopup(project, isWriteableFileRequired = false, scope = scope) {
 
     companion object {
-        internal fun versionTableTitle(table: SdkVersionTable): String =
-            if (table.rows.any { !it.isInstalled }) {
-                "Elixir SDK: '${table.moduleName}' - ${table.toolManagerName} version not installed"
-            } else {
-                "Elixir SDK: '${table.moduleName}' Version Mismatch"
-            }
-
         internal fun offersReconfigure(status: SdkStatus): Boolean = status is SdkStatus.FolderMarkWarning
 
         internal fun otpMismatchMessage(sdkName: String, elixirOtpMajor: String, erlangOtpMajor: String): String =
@@ -165,10 +160,6 @@ class ElixirEditorBasedSdkWidget(
                 "Elixir SDK '$sdkName' was compiled for OTP $elixirOtpMajor but is paired with OTP $erlangOtpMajor. " +
                     "This may cause runtime errors (e.g. {undef,[{elixir,start_cli,...}]})."
             )
-
-        /** A description is its tool manager's own HTML; see [ToolManagerResult.Error]. */
-        internal fun toolManagerErrorLines(errors: List<ToolManagerResult.Error>): String =
-            errors.joinToString("<br>") { "&#8226; [${StringUtil.escapeXmlEntities(it.toolManagerName)}] ${it.description}" }
 
         /** For a notice with no version table, which a module with no SDK has none of. */
         internal fun notInstalledNote(moduleName: String, pins: List<NotInstalled>): String {
@@ -863,7 +854,7 @@ class ElixirEditorBasedSdkWidget(
                     if (table != null) {
                         NotificationContent(
                             versionTableTitle(table),
-                            buildSdkVersionTableHtml(table),
+                            sdkVersionTableHtml(table),
                             NotificationType.WARNING
                         )
                     } else {
@@ -1014,52 +1005,6 @@ class ElixirEditorBasedSdkWidget(
         if (!SdkEbinPaths.hasEbinPath(homePath)) return true
         // Validate that this is a proper Erlang SDK type
         return !org.elixir_lang.sdk.erlang_dependent.Type.staticIsValidDependency(erlangSdk)
-    }
-
-    // -------------------------------------------------------------------------
-    // UI helpers
-    // -------------------------------------------------------------------------
-
-    internal fun buildSdkVersionTableHtml(table: SdkVersionTable): String {
-        val okColor = ColorUtil.toHtmlColor(JBColor(0x388A34, 0x499C54))
-        val warnColor = ColorUtil.toHtmlColor(JBColor(0xBB8522, 0xC89B3C))
-        val errorColor = ColorUtil.toHtmlColor(ERROR_COLOR)
-        val quietColor = ColorUtil.toHtmlColor(UIUtil.getContextHelpForeground())
-        // Swing gives an empty cell no width, so the gap between columns is spaces - few, as the balloon's width is
-        // fixed and a wider table scrolls.
-        val gap = "<td nowrap>&nbsp;&nbsp;</td>"
-        val toolManagerName = StringUtil.escapeXmlEntities(table.toolManagerName)
-        val moduleName = StringUtil.escapeXmlEntities(table.moduleName)
-        return buildString {
-            append("<table cellspacing=\"0\" cellpadding=\"1\">")
-            append("<tr><td nowrap></td>$gap")
-            append("<td nowrap><font color=\"$quietColor\">Configured SDK</font></td>$gap")
-            append("<td nowrap><font color=\"$quietColor\">$toolManagerName</font></td></tr>")
-            for (row in table.rows) {
-                val configured = StringUtil.escapeXmlEntities(row.configuredVersion ?: "-")
-                val toolManager = StringUtil.escapeXmlEntities(row.toolManagerVersion ?: "-")
-                val mark = if (row.isMismatch) "<font color=\"$warnColor\">&#x26A0;</font>" else "<font color=\"$okColor\">&#x2713;</font>"
-                // A single-module notification omits the issue text, so this cell must say it is not installed.
-                val toolManagerCell = when {
-                    // Swing drops a trailing <br>, so the blank line that separates the next row needs content.
-                    !row.isInstalled ->
-                        "<font color=\"$errorColor\"><b>$toolManager</b><br><font size=\"-1\">not installed</font></font><br>&nbsp;"
-                    row.isMismatch -> "<b>$toolManager</b>"
-                    else -> toolManager
-                }
-                append("<tr valign=\"top\"><td nowrap>$mark&nbsp;${StringUtil.escapeXmlEntities(row.label)}</td>$gap")
-                // The one cell left to wrap: an SDK name can outgrow the balloon, which has a fixed width.
-                append("<td>$configured</td>$gap<td nowrap>$toolManagerCell</td></tr>")
-            }
-            append("</table>")
-            if (table.rows.any { !it.isInstalled }) {
-                append(
-                    "<p style=\"margin-top: 6px\"><font color=\"$errorColor\">You need to run " +
-                        "<code><b>$toolManagerName install</b></code><br>" +
-                        "in the <code>$moduleName</code> module directory.</font></p>"
-                )
-            }
-        }
     }
 
 }

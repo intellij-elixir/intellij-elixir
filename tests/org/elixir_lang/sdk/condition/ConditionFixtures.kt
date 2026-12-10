@@ -14,6 +14,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -36,6 +37,8 @@ import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.settings.ElixirExperimentalSettings
+import org.elixir_lang.settings.ToggledSetting
 import java.io.File
 import javax.swing.JLabel
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
@@ -125,8 +128,16 @@ internal fun UsefulTestCase.paired(
     return elixir to erlang
 }
 
-/** Empties [elixir]'s class roots, as a classpath lost from the SDK table: condition 10. */
-internal fun breakClasspath(elixir: Sdk) = SdkFixtures.commit(elixir) { removeRoots(OrderRootType.CLASSES) }
+/** Turns the SDK status widget's setting [on] or off until the test ends, and returns it to toggle as a user does. */
+internal fun UsefulTestCase.widgetSetting(on: Boolean): ToggledSetting {
+    val setting = ToggledSetting(ElixirExperimentalSettings.State::enableStatusBarWidget)
+    Disposer.register(testRootDisposable) { setting.restore() }
+    ElixirExperimentalSettings.instance.state.enableStatusBarWidget = on
+    return setting
+}
+
+/** Empties [sdk]'s class roots, as a classpath lost from the SDK table. */
+internal fun breakClasspath(sdk: Sdk) = SdkFixtures.commit(sdk) { removeRoots(OrderRootType.CLASSES) }
 
 /** The Elixir SDK of [paired] [name], at 1.18.4, with its class roots emptied. */
 internal fun UsefulTestCase.pairedWithABrokenClasspath(name: String): Sdk =

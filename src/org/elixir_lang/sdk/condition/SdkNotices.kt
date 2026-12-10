@@ -3,6 +3,7 @@ package org.elixir_lang.sdk.condition
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationType
+import com.intellij.notification.impl.NotificationFullContent
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionUiKind
@@ -27,6 +28,8 @@ import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SdkRenames
+import org.elixir_lang.sdk.elixir.SdkSettingsOpener
+import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerVersions
@@ -47,14 +50,18 @@ internal sealed class NoticeCause(val title: String) {
     data object ElixirSdkWarning : NoticeCause("Elixir SDK Warning")
 
     data object ProjectStructureSuboptimal : NoticeCause("Elixir: Project Structure Suboptimal")
+
+    data object ToolManager : NoticeCause("Elixir SDK tool manager")
 }
 
 /**
  * One cause's notice: its [members] (a module with its reason for [NoticeCause.ElixirSdkNotValid], an Elixir SDK with
  * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an Elixir SDK for
- * [NoticeCause.ElixirSdkWarning], a folder for [NoticeCause.ProjectStructureSuboptimal]), its [lines], the [modules]
- * its links act on, the tool manager's [offer] for them, the Elixir SDK whose [page] its links open, if any. An Elixir
- * SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has no [page].
+ * [NoticeCause.ElixirSdkWarning], a folder for [NoticeCause.ProjectStructureSuboptimal], a pin row or an error for
+ * [NoticeCause.ToolManager]), its [lines], the [modules] its links act on, the tool manager's [offer] for them, the
+ * Elixir SDK whose [page] its links open, if any. An Elixir SDK warning's links refresh its [members]. An OTP mismatch's
+ * links open its cause's Elixir SDK, so it has no [page]. A [title] and an HTML [body], already escaped, replace its
+ * cause's title and its [lines].
  */
 internal data class Notice(
     val cause: NoticeCause,
@@ -63,6 +70,8 @@ internal data class Notice(
     val modules: List<String> = emptyList(),
     val offer: Map<String, ToolManagerVersions> = emptyMap(),
     val page: String? = null,
+    val title: String? = null,
+    val body: String? = null,
 )
 
 /** A link a notice offers: its label, and what a click does. */
@@ -251,10 +260,11 @@ internal fun linksOf(
     val choose = project?.let {
         choose(it, notice.modules, { now().modules }, ask ?: { modules -> SdkChoice.getInstance().ask(it, modules) })
     }
+    val configureFrom = project?.let { configureFrom(it, notice.offer) { now().offer } }
 
     return when (val cause = notice.cause) {
         NoticeCause.ElixirSdkNotValid -> listOfNotNull(
-            project?.let { configureFrom(it, notice.offer) { now().offer } },
+            configureFrom,
             choose,
             notice.page?.let { editSdk(project) { now().page } },
         )
@@ -263,8 +273,13 @@ internal fun linksOf(
             listOfNotNull(choose, chooseErlang(project) { cause.elixirSdk }, dontWarn(cause.elixirSdk))
         NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
         NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it)) }.orEmpty()
+        NoticeCause.ToolManager -> listOfNotNull(configureFrom, openModuleSdks())
     }
 }
+
+/** A link opening the settings page where each module's SDK is picked when clicked. */
+private fun openModuleSdks() =
+    SdkLink("Open ${SdkSettingsOpener.getInstance().targetName()}") { SdkSettingsOpener.getInstance().open(it, SettingsPage.MODULE_SDKS) }
 
 /** An event at [place] in [project], from the context [parent]. */
 internal fun eventIn(project: Project, parent: DataContext, place: String): AnActionEvent {
@@ -386,12 +401,16 @@ internal class SdkNotices(private val project: Project) {
 
     private fun tell(notice: Notice, old: Told?) {
         old?.notification?.expire()
-        val notification = Notification(
-            notice.cause.title,
-            notice.cause.title,
-            notice.lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities),
-            NotificationType.WARNING,
-        ).setRemoveWhenExpired(true).addLinks(linksOf(project, notice, now = { told[notice.cause]?.notice ?: notice }))
+        val group = notice.cause.title
+        val title = notice.title?.let(StringUtil::escapeXmlEntities) ?: group
+        val notification =
+            if (notice.body == null) {
+                Notification(group, title, notice.lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities), NotificationType.WARNING)
+            } else {
+                // Shown whole: a version table cut short loses its rows.
+                object : Notification(group, title, notice.body, NotificationType.WARNING), NotificationFullContent {}
+            }
+        notification.setRemoveWhenExpired(true).addLinks(linksOf(project, notice, now = { told[notice.cause]?.notice ?: notice }))
         told[notice.cause] = Told(notice, notification)
         notification.notify(project)
     }

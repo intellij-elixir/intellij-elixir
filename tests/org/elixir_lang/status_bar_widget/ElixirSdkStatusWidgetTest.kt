@@ -40,12 +40,9 @@ import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationType
 import org.elixir_lang.tool_manager.NotInstalled
 import org.elixir_lang.tool_manager.ToolEntry
-import org.elixir_lang.tool_manager.ToolManagerResult
 import org.elixir_lang.tool_manager.ToolManagerVersions
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.tool_manager.ModuleSdkIssue
-import org.elixir_lang.tool_manager.SdkVersionRow
-import org.elixir_lang.tool_manager.SdkVersionTable
 
 /**
  * Tests for [ElixirEditorBasedSdkWidget] detection logic (notification scan methods).
@@ -437,35 +434,11 @@ class ElixirSdkStatusWidgetTest : PlatformTestCase() {
         assertTrue(note, note.contains("28.1 &lt;rc&gt;"))
     }
 
-    /** A tool manager's description is its own HTML, such as mise's `<code>mise trust</code>`; only its name is text. */
-    fun testAToolManagerErrorKeepsItsMarkupAndEscapesItsName() {
-        val lines = ElixirEditorBasedSdkWidget.toolManagerErrorLines(
-            listOf(ToolManagerResult.Error("a<b", "Run <code>mise trust</code> in the project directory."))
-        )
-
-        assertTrue(lines, lines.contains("Run <code>mise trust</code>"))
-        assertTrue(lines, lines.contains("[a&lt;b]"))
-    }
-
     fun testTheOtpMismatchNoticeEscapesTheSdkName() {
         val message = ElixirEditorBasedSdkWidget.otpMismatchMessage("Elixir <local>", "27", "28")
 
         assertFalse(message, message.contains("<"))
         assertTrue(message, StringUtil.unescapeXmlEntities(message).contains("'Elixir <local>'"))
-    }
-
-    fun testTheVersionTableEscapesWhatItNames() {
-        val html = createWidget().buildSdkVersionTableHtml(
-            SdkVersionTable(
-                moduleName = "a<b",
-                toolManagerName = "mise",
-                rows = listOf(SdkVersionRow("Elixir", "Elixir <local>", "1.21 <rc>", isMismatch = true, isInstalled = false)),
-            )
-        )
-
-        assertTrue(html, html.contains("a&lt;b"))
-        assertTrue(html, html.contains("Elixir &lt;local&gt;"))
-        assertTrue(html, html.contains("1.21 &lt;rc&gt;"))
     }
 
     fun testTheMissingSdkAdviceNamesTheModuleSdkInProjectStructure() {
@@ -570,37 +543,6 @@ class ElixirSdkStatusWidgetTest : PlatformTestCase() {
     // Smoke tests (regression)
     // -------------------------------------------------------------------------
 
-    // -------------------------------------------------------------------------
-    // The version table, which is all a single-module notification shows
-    // -------------------------------------------------------------------------
-
-    private fun table(isInstalled: Boolean) = SdkVersionTable(
-        moduleName = module.name,
-        toolManagerName = "mise",
-        rows = listOf(SdkVersionRow("Elixir", "1.20.5", "1.21.0", isMismatch = true, isInstalled = isInstalled)),
-    )
-
-    fun testAnUninstalledRowSaysSoAndNamesTheCommandThatInstallsIt() {
-        val html = createWidget().buildSdkVersionTableHtml(table(isInstalled = false))
-
-        assertTrue("one module renders this table and never the issue text; got: $html", html.contains("not installed"))
-        assertTrue("got: $html", html.contains("mise install"))
-    }
-
-    fun testTheTitleSaysAVersionIsNotInstalled() {
-        assertEquals(
-            "Elixir SDK: '${module.name}' - mise version not installed",
-            ElixirEditorBasedSdkWidget.versionTableTitle(table(isInstalled = false)),
-        )
-    }
-
-    fun testTheTitleOfAMismatchAtAnotherPathSaysMismatch() {
-        assertEquals(
-            "Elixir SDK: '${module.name}' Version Mismatch",
-            ElixirEditorBasedSdkWidget.versionTableTitle(table(isInstalled = true)),
-        )
-    }
-
     fun testReconfigureIsOfferedOnlyForFolderMarks() {
         assertFalse(ElixirEditorBasedSdkWidget.offersReconfigure(SdkStatus.ModuleSdkError(null, null, emptyList())))
         assertTrue(
@@ -608,13 +550,6 @@ class ElixirSdkStatusWidgetTest : PlatformTestCase() {
                 SdkStatus.FolderMarkWarning(ProjectJdkImpl("folder", ElixirSdkType.instance, "/fake", ""), "1.20.5", emptyList())
             )
         )
-    }
-
-    fun testAMismatchAtAnotherPathOffersNoInstall() {
-        val html = createWidget().buildSdkVersionTableHtml(table(isInstalled = true))
-
-        assertFalse("the version is installed, just not the one configured; got: $html", html.contains("not installed"))
-        assertFalse("got: $html", html.contains("mise install"))
     }
 
     fun testWidgetIdConstant() {

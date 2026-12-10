@@ -59,6 +59,9 @@ import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.foldsCase
 import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.isElixirOrErlangSdk
+import org.elixir_lang.settings.ElixirExperimentalSettings
+import org.elixir_lang.settings.ElixirExperimentalSettingsListener
+import org.elixir_lang.status_bar_widget.statusBarWidgetOn
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import kotlin.time.Duration.Companion.milliseconds
@@ -143,7 +146,13 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             }
         })
 
-        // A tool manager's offer changes the "Elixir SDK not valid" notice's links.
+        // Turning the SDK status widget's setting on or off tells or expires the tool manager's notice.
+        connection.subscribe(ElixirExperimentalSettings.SETTINGS_CHANGED_TOPIC, object : ElixirExperimentalSettingsListener {
+            override fun settingsChanged(oldState: ElixirExperimentalSettings.State, newState: ElixirExperimentalSettings.State) {
+                if (oldState.enableStatusBarWidget != newState.enableStatusBarWidget) request()
+            }
+        })
+        // A tool manager's analysis changes the "Elixir SDK not valid" notice's links and the tool manager's notice.
         ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.subscribeWithLatest(this) { request() }
 
         scope.launch { scans() }
@@ -251,7 +260,10 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         answers.first()
         smartReadAction(project) {}
         answers.collect { (request, answer) ->
-            val now = noticesOf(answer, toolManagerOffers(project))
+            val analysis = ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult
+            // The tool manager's notice is told only while the SDK status widget's setting is on.
+            val toolManager = analysis?.takeIf { statusBarWidgetOn() }?.let { toolManagerNotice(answer, it) }
+            val now = noticesOf(answer, analysis?.tmAssignments.orEmpty()) + listOfNotNull(toolManager)
             // Posted off the EDT, a notice waits for any modal dialog to close, and meanwhile reads as dismissed. Posted
             // from it at any modality, it shows at once.
             withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { notices.post(now) }
