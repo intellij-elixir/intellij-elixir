@@ -3,7 +3,6 @@ package org.elixir_lang.code_insight.completion
 import com.intellij.codeInsight.completion.CompletionUtil
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
-import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.codeInsight.lookup.LookupElementRenderer
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -169,25 +168,13 @@ private fun renderer(
     placed: Boolean,
     parameters: (PsiElement) -> List<String>? = { null },
 ): LookupElementRenderer<LookupElement> =
-    if (placed) Placed(name, parameters) else when (form) {
+    if (placed) GeneratedRenderer(name, bold = true, parameters = parameters) else when (form) {
         Form.CLAUSE -> CallDefinitionClauseRenderer(name, parameters)
         Form.CALLBACK -> CallbackRenderer(name)
         Form.DELEGATION -> DelegationRenderer(name, parameters)
         Form.EEX_FUNCTION_FROM -> EExFunctionFromRenderer(name, parameters)
-        Form.EXCEPTION, Form.GENERATOR_EMBED -> GeneratedRenderer(name, parameters)
+        Form.EXCEPTION, Form.GENERATOR_EMBED -> GeneratedRenderer(name, parameters = parameters)
     }
-
-/** A placed head, by [name] and the [parameters] given for its element, where those are known. */
-private class Placed(
-    private val name: String,
-    private val parameters: (PsiElement) -> List<String>?
-) : LookupElementRenderer<LookupElement>() {
-    override fun renderElement(element: LookupElement, presentation: LookupElementPresentation) {
-        presentation.itemText = name
-        presentation.isItemTextBold = true
-        element.psiElement?.let(parameters)?.let { presentation.appendTailText(it.joinToString(", ", "(", ")"), true) }
-    }
-}
 
 /** The highest arity the `import` brings in, else the declared maximum; `null` where the arities are not closed. */
 private fun arity(visible: Visible): Arity? =

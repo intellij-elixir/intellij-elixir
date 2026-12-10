@@ -2,7 +2,6 @@ package org.elixir_lang.code_insight.lookup.element_renderer;
 
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.codeInsight.lookup.LookupElementPresentation;
-import com.intellij.navigation.ItemPresentation;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.psi.PsiElement;
 import com.intellij.ui.RowIcon;
@@ -69,20 +68,9 @@ public class CallDefinitionClause extends com.intellij.codeInsight.lookup.Lookup
                 org.elixir_lang.structure_view.element.CallDefinitionClause.Companion.fromCall(call);
 
         if (structureView != null) {
-            renderItemPresentation(call, structureView.getPresentation(), presentation);
-        }
-    }
-
-    private void renderItemPresentation(@NotNull Call call,
-                                        @NotNull ItemPresentation itemPresentation,
-                                        @NotNull LookupElementPresentation lookupElementPresentation) {
-        lookupElementPresentation.setIcon(itemPresentation.getIcon(true));
-        renderParameters(call, lookupElementPresentation);
-
-        String locationString = itemPresentation.getLocationString();
-
-        if (locationString != null) {
-            lookupElementPresentation.appendTailText(" (" + locationString + ")", false);
+            LookupElementPresentationExtKt.putItemPresentation(
+                    presentation, structureView.getPresentation(), parameters.apply(call)
+            );
         }
     }
 
@@ -137,13 +125,5 @@ public class CallDefinitionClause extends com.intellij.codeInsight.lookup.Lookup
         icon.setIcon(Icons.Visibility.from(Visibility.PUBLIC), 1);
         icon.setIcon(Icons.CALL_DEFINITION_CLAUSE, 2);
         presentation.setIcon(icon);
-    }
-
-    private void renderParameters(@NotNull PsiElement element, @NotNull LookupElementPresentation presentation) {
-        List<String> given = parameters.apply(element);
-
-        if (given != null) {
-            presentation.appendTailText("(" + String.join(", ", given) + ")", true);
-        }
     }
 }
