@@ -188,7 +188,7 @@ class VariantsTest : PlatformTestCase() {
         val element = myFixture.file.findElementAt(myFixture.caretOffset - 1)
         val call = PsiTreeUtil.getParentOfType(element, Call::class.java)!!
 
-        return unqualifiedLookupElements(call).map { it.lookupString }
+        return unqualifiedLookupElements(call, "").map { it.lookupString }
     }
 
     /** Adds the decompiled module that declares the macro, so the call is recognised as defining a function. */

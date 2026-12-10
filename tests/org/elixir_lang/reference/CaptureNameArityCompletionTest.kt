@@ -14,7 +14,7 @@ import java.io.File
  * Completion for function-capture names: `&<prefix>/arity` should offer the callables that could
  * complete a capture at the caret.
  *
- * [org.elixir_lang.reference.CaptureNameArity.getVariants] offers the in-scope callables of every
+ * Completion offers the in-scope callables of every
  * arity, as Elixir's completion does, which reads nothing after the caret: for an unqualified
  * capture, the enclosing module's public and private functions (including ones defined later); for
  * a qualified capture (`&Mod.fun/arity`), the target module's public functions. Each name is

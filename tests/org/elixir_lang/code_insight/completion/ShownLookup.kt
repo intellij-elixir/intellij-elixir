@@ -22,6 +22,13 @@ internal fun CodeInsightTestFixture.shownLookup(): LookupImpl {
 /** What completion shows at the caret, a lone item shown rather than inserted; none where no lookup is shown. */
 internal fun CodeInsightTestFixture.shownLookupStrings(): List<String> = shown { completionStringsAtCaret().orEmpty() }
 
+/** [shownLookupStrings] at `<caret>` in [text], configured as [fileName]. */
+internal fun CodeInsightTestFixture.shownLookupStrings(fileName: String, text: String): List<String> {
+    configureByText(fileName, text)
+
+    return shownLookupStrings()
+}
+
 /** [shownLookupStrings], each asserted shown once. */
 internal fun CodeInsightTestFixture.shownLookupStringsOnce(): List<String> =
     shownLookupStrings().also { assertEquals("Offered more than once in $it", it.distinct(), it) }

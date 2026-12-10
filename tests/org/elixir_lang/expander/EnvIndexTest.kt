@@ -10,6 +10,7 @@ import com.intellij.psi.PsiReferenceService.Hints.NO_HINTS
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.util.system.OS
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.ElixirFile
@@ -168,6 +169,33 @@ class EnvIndexTest : PlatformTestCase() {
         "aliases [] imports [Elixir.String, Elixir.Integer]",
         "import Integer; case (import String; import S) do _ -> :ok end",
     )
+
+    /**
+     * A name whose own expression stops the expansion, as one that doesn't parse past it (`&uniq/`), is placed in the env
+     * its enclosing node was entered in, after the `import` before it, with nothing uncertain; it isn't finished.
+     */
+    fun testANameItsOwnExpressionStopsAtIsPlacedWithNothingUncertain() {
+        val inputs = inputs("1.20.4")
+        val file = file("own_stop.ex", "defmodule A do\n  def go do\n    import String, only: [trim: 1]\n    &uniq/\n  end\nend\n")
+        val envs = holder.indexed(file, inputs).envs
+        val name = uniqRange(file)
+        val placed = envs.placed(name)
+
+        assertNull(placed.uncertain)
+        assertEquals(listOf("Elixir.String"), placed.env.functions.map { it.module }.filter { it != "Elixir.Kernel" })
+        assertFalse(envs.finished(name))
+    }
+
+    /** A name in a node whose stop starts before it, as `&(uniq)`'s raise on the capture, is placed past a stop. */
+    fun testANameInsideANodeThatStopsBeforeItIsPlacedPastAStop() {
+        val inputs = inputs("1.20.4")
+        val file = file("enclosing_stop.ex", "defmodule A do\n  def go do\n    &(uniq)\n  end\nend\n")
+
+        assertEquals(Uncertain.STOP, holder.indexed(file, inputs).envs.placed(uniqRange(file)).uncertain)
+    }
+
+    /** The range of the first `uniq` written in [file]. */
+    private fun uniqRange(file: ElixirFile): TextRange = TextRange.from(file.text.indexOf("uniq"), "uniq".length)
 
     fun testAtReachedIsNullAfterAStop() {
         val inputs = inputs("1.20.4")

@@ -4,14 +4,18 @@ import com.intellij.psi.PsiFile
 import com.intellij.testFramework.LightProjectDescriptor
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.Signature
+import org.elixir_lang.code_insight.completion.shownLookupStrings
 import org.elixir_lang.declaration.Definer
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.declaringModuleName
+import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.preferred
 import org.elixir_lang.expander.ExpanderSourceRows.arity
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.expander.ExpanderSourceRows.withBeamLibrary
+import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
+import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.snapshot.LegElixirProjectDescriptor
@@ -88,9 +92,24 @@ class ExpanderSourceUseTest : PlatformTestCase() {
         add("a.ex", "defmodule A do\n  use InjectingUse\nend\n")
         val file = add("c.ex", "defmodule C do\n  def g, do: A.foo()\nend\n")
 
-        withBeamLibrary(project, myFixture.module, testRootDisposable, "injecting_use", File(INJECTING_USE, "Elixir.InjectingUse.beam")) {
+        withInjectingUse {
             assertEquals(listOf("bar", "foo"), ExpanderSource.visible(call(file, "A.foo()"), legInputs).map { it.lookupName }.sorted())
         }
+    }
+
+    /** `&fo|/0` is offered `foo`, which a `.beam`'s macro injects at its own arity, not at the macro clause's. */
+    fun testACaptureIsOfferedWhatACompiledUseInjects() {
+        enableExpander(myFixture.module, testRootDisposable)
+        add("a.ex", "defmodule A do\n  use InjectingUse\n  def g, do: &fo/0\nend\n")
+
+        val offered = withInjectingUse {
+            withExpanderSwitch {
+                myFixture.caret("a.ex", "&fo<caret>/0")
+                myFixture.shownLookupStrings()
+            }
+        }
+
+        assertContainsElements(offered, "foo")
     }
 
     /** The module's own `def` overriding an injected one is `OWN`. */
@@ -269,6 +288,12 @@ class ExpanderSourceUseTest : PlatformTestCase() {
     }
 
     private fun add(name: String, code: String): PsiFile = myFixture.addFileToProject(name, code)
+
+    /** [block] with `InjectingUse`'s `.beam` as a library. */
+    private fun <T> withInjectingUse(block: () -> T): T =
+        withBeamLibrary(project, myFixture.module, testRootDisposable, "injecting_use", File(INJECTING_USE, "Elixir.InjectingUse.beam")) {
+            block()
+        }
 
     /** The candidates of the use that is the only call [call] in [file], one a line. */
     private fun candidates(file: PsiFile, call: String): String = render(found(file, call))

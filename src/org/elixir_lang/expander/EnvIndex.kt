@@ -32,6 +32,13 @@ internal class EnvIndex(private val top: Env) {
 
         /** Whether the expansion stopped reaching this node's descendants before [range] ends. */
         fun stopsBefore(range: TextRange): Boolean = (reachedUntil ?: Int.MAX_VALUE) < range.endOffset
+
+        /**
+         * Whether the expansion stopped before it reached [range]'s start: at a node starting before it, or with the
+         * module left uncompiled. A node starting at or after [range]'s start leaves everything before [range] expanded.
+         */
+        fun stopsBeforeReaching(range: TextRange): Boolean =
+            (stop ?: Int.MAX_VALUE) < range.startOffset || (uncompiled ?: Int.MAX_VALUE) < range.endOffset
     }
 
     private val byRange = LinkedHashMap<Long, Entry>()
@@ -87,8 +94,8 @@ internal class EnvIndex(private val top: Env) {
      * The env of the innermost node entered whose origin contains [range]. Where none was, as for a `defmodule` Elixir
      * compiles directly, the [top] env, [Uncertain.UNREACHED]. A node after a stop in that node takes the env as it stood
      * at the stop, or, where the stop held none when the stopped node was left, the env that node was entered in, and is
-     * [Uncertain.STOP]; past a stop or an opaque call in a node containing it, it is [Uncertain.STOP] or
-     * [Uncertain.OPAQUE].
+     * [Uncertain.STOP]; past a stop at a node starting before it, or an opaque call, in a node containing it, it is
+     * [Uncertain.STOP] or [Uncertain.OPAQUE].
      */
     fun placed(range: TextRange): Placed {
         byRange[key(range.startOffset, range.endOffset)]?.let { return Placed(it.env, null) }
@@ -96,7 +103,7 @@ internal class EnvIndex(private val top: Env) {
         enclosing.stoppedBefore()?.let { return Placed(it.stopEnv ?: it.env, Uncertain.STOP) }
         val uncertain = enclosing.chain().firstNotNullOfOrNull { entry ->
             when {
-                entry.stopsBefore(range) -> Uncertain.STOP
+                entry.stopsBeforeReaching(range) -> Uncertain.STOP
                 (entry.opaque ?: Int.MAX_VALUE) < range.endOffset -> Uncertain.OPAQUE
                 else -> null
             }
@@ -106,11 +113,12 @@ internal class EnvIndex(private val top: Env) {
     }
 
     /**
-     * Whether the expansion finished [range]: [placed] it with nothing uncertain, and where it entered [range]'s own
-     * node, neither stopped nor ended opaque in it.
+     * Whether the expansion finished [range]: [placed] it with nothing uncertain and [atReached] it, and where it entered
+     * [range]'s own node, neither stopped nor ended opaque in it.
      */
     fun finished(range: TextRange): Boolean =
-        byRange[key(range.startOffset, range.endOffset)]?.let { it.stop == null && it.opaque == null } ?: (placed(range).uncertain == null)
+        byRange[key(range.startOffset, range.endOffset)]?.let { it.stop == null && it.opaque == null }
+            ?: (placed(range).uncertain == null && atReached(range) != null)
 
     /**
      * [at]'s env, except `null` where the expansion did not reach [range]: [range] was never entered, and no node

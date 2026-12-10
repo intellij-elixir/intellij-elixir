@@ -277,10 +277,17 @@ private fun wholeNamesEndingAt(file: PsiFile, caret: Int, dot: CaretContext.Dot)
 
 /** The qualified call whose name ends at [end]; `null` where none does. */
 @RequiresReadLock
-private fun qualifiedCallAt(file: PsiFile, end: Int): Call? =
-    CaretContext.leafBefore(file, end)
-        ?.let { PsiTreeUtil.getParentOfType(it, Call::class.java) }
-        ?.takeIf { it is Qualified }
+private fun qualifiedCallAt(file: PsiFile, end: Int): Call? = callEndingAt(file, end)?.takeIf { it is Qualified }
+
+/** The unqualified call whose name ends at [end]; `null` where none does. */
+@RequiresReadLock
+internal fun unqualifiedCallAt(file: PsiFile, end: Int): Call? =
+    callEndingAt(file, end)?.takeIf { it !is Qualified && it.functionNameElement()?.textRange?.endOffset == end }
+
+/** The call the leaf before [end] is in; `null` where it is in none. */
+@RequiresReadLock
+private fun callEndingAt(file: PsiFile, end: Int): Call? =
+    CaretContext.leafBefore(file, end)?.let { PsiTreeUtil.getParentOfType(it, Call::class.java) }
 
 /** [namesTypedAt] that start with [operator], which is typed just before [caret]. */
 @RequiresReadLock
