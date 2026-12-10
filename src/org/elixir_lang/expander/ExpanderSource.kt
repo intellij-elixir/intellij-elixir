@@ -290,10 +290,20 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val call = use.entrance
         val wanted: (String) -> Boolean =
             if (call is Qualified) writtenModule(call.qualifier()) ?: return emptyList() else { _ -> true }
+
+        return indexFound(use, call, name, use.arity, UseSymbols.remote(use), inModuleOf(call), wanted)
+    }
+
+    /** Whether a module, by its index name, is the one [call] is in, read the first time it is asked. */
+    private fun inModuleOf(call: Call): (String) -> Boolean {
         val own by lazy { currentModularAt(call)?.let(::indexNames).orEmpty() }
 
-        return indexFound(use, call, name, use.arity, UseSymbols.remote(use), { module -> module in own }, wanted)
+        return { module -> module in own }
     }
+
+    /** [element]'s file, where its name index may be read: an Elixir file, outside dumb mode. */
+    private fun indexReadIn(element: PsiElement): ElixirFile? =
+        (element.containingFile as? ElixirFile)?.takeUnless { DumbService.isDumb(it.project) }
 
     /**
      * With no SDK inputs, a `@spec` head's finds are what the name index defines its name as in the module it is in, a
@@ -340,8 +350,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         isOwn: (String) -> Boolean,
         wanted: (String) -> Boolean,
     ): List<Found> {
-        val file = element.containingFile as? ElixirFile ?: return emptyList()
-        if (DumbService.isDumb(file.project)) return emptyList()
+        val file = indexReadIn(element) ?: return emptyList()
         val indexed = indexed(file, name, isOwn, wanted)
 
         val reached = beside(null, emptyList(), indexed, name, arity, remote, everyClause = use is Use.Link)
@@ -681,7 +690,21 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun visible(position: CompletionPosition): List<Visible> {
         ThreadingAssertions.assertReadAccess()
 
-        return inputs(position.element)?.let { visibleWith(position, it) }.orEmpty()
+        return inputs(position.element)?.let { visibleWith(position, it) } ?: visibleWithoutInputs(position)
+    }
+
+    /**
+     * With no SDK inputs no env is reached, so at an unqualified call with a prefix typed, what the name index defines
+     * under it, a private one only in the module the call is in, as [indexFound] reads a call's name; elsewhere, and in
+     * dumb mode, nothing.
+     */
+    private fun visibleWithoutInputs(position: CompletionPosition): List<Visible> {
+        val call = (position as? CompletionPosition.OfCall)?.call?.takeUnless { it is Qualified } ?: return emptyList()
+        if (position.prefix.isEmpty()) return emptyList()
+        val file = indexReadIn(call) ?: return emptyList()
+
+        return indexedByPrefix(file, position.prefix, inModuleOf(call), { true }, emptyList())
+            .map { visible(it, null).copy(uncertain = Uncertain.NO_EXPANSION) }
     }
 
     /** What is visible at the call [position], its file expanded with [inputs] in place of its SDK's. */
@@ -1135,9 +1158,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * [Uncertain.INDEX].
      */
     private fun written(call: Call, form: Form): List<Pair<PsiElement, Defined>> {
-        val file = call.containingFile as? ElixirFile ?: return emptyList()
+        if (call.containingFile !is ElixirFile) return emptyList()
         val at by lazy(LazyThreadSafetyMode.NONE) { at(call) }
-        val indexReady = !DumbService.isDumb(file.project)
+        val indexFile = indexReadIn(call)
 
         return Declarations.of(form, call, ResolveState.initial()).mapNotNull { spelled ->
             val declaration = spelled.declaration ?: return@mapNotNull null
@@ -1145,7 +1168,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             val element = DeclaringForm.writtenName(call, form, head) ?: return@mapNotNull null
             val writes = { defined: Defined -> writes(call, defined, head) }
             val defined = at?.let { ownDefined(it, declaration.name) }.orEmpty().firstOrNull(writes)
-                ?: if (indexReady) indexed(file, declaration.name).firstOrNull(writes) else null
+                ?: indexFile?.let { indexed(it, declaration.name).firstOrNull(writes) }
 
             defined?.let { element to it }
         }

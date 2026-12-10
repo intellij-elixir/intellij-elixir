@@ -5,6 +5,8 @@ import com.intellij.codeInsight.completion.CompletionContributorEP
 import com.intellij.codeInsight.completion.CompletionInitializationContext
 import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionResultSet
+import com.intellij.codeInsight.lookup.LookupElement
+import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.extensions.DefaultPluginDescriptor
 import com.intellij.openapi.extensions.LoadingOrder
@@ -22,6 +24,7 @@ import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.code_insight.completion.insert_handler.CallDefinitionClause as CallDefinitionClauseInsertHandler
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.psi.ModuleAttribute as PsiModuleAttribute
 
@@ -99,6 +102,23 @@ class CompletionRecorder : CompletionContributor() {
 }
 
 /**
+ * What [item] is: a call, defined where its element is, when it carries the signature completion offered it with,
+ * its declaration's or its placed head's, else what its element is.
+ */
+@RequiresReadLock
+fun kind(item: LookupElement, expanded: Kind?): Pair<Kind, String?> {
+    val builder = item.`as`(LookupElementBuilder::class.java)
+
+    return if (builder?.getUserData(CallDefinitionClauseInsertHandler.SIGNATURE) != null ||
+        builder?.getUserData(CallDefinitionClauseInsertHandler.PLACED) != null
+    ) {
+        Kind.CALL to item.psiElement?.let(::definingModule)
+    } else {
+        kind(item.psiElement, expanded)
+    }
+}
+
+/**
  * What an item's PSI [element] is, and for a call the module defining it, or for a module the module it names.
  * An item without an element is what Elixir [expanded] its name as at the point, else other.
  */
@@ -106,13 +126,20 @@ class CompletionRecorder : CompletionContributor() {
 fun kind(element: PsiElement?, expanded: Kind? = null): Pair<Kind, String?> =
     when {
         element == null -> (expanded ?: Kind.OTHER) to null
-        element is Call && DefinitionDeclaration.`is`(element) ->
-            Kind.CALL to (CallDefinitionClause.enclosingModularMacroCall(element) as? CanonicallyNamed)?.canonicalName()
-        element is BeamCallDefinition -> Kind.CALL to element.parent.name
+        element is Call && DefinitionDeclaration.`is`(element) || element is BeamCallDefinition ->
+            Kind.CALL to definingModule(element)
         element is Named && Stub.isModular(element) -> Kind.MODULE to (element as? CanonicallyNamed)?.canonicalName()
         element is QualifiableAlias -> Kind.MODULE to element.fullyQualifiedName()
         element is BeamModule -> Kind.MODULE to element.name
         Callable.isVariable(element) || Callable.isParameter(element) -> Kind.VARIABLE to null
         PsiModuleAttribute.isDeclaration(element) -> Kind.ATTRIBUTE to null
         else -> Kind.OTHER to null
+    }
+
+/** The module whose body holds [element], a definition. */
+private fun definingModule(element: PsiElement): String? =
+    when (element) {
+        is BeamCallDefinition -> element.parent.name
+        is Call -> (CallDefinitionClause.enclosingModularMacroCall(element) as? CanonicallyNamed)?.canonicalName()
+        else -> null
     }
