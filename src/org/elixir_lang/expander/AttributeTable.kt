@@ -120,7 +120,8 @@ internal sealed interface EffectOutcome {
 /** One module's attributes as `Module`'s data tables hold them while its body runs (`Mo:426–463`). */
 internal class AttributeTable(private val level: ElixirLanguageLevel) {
     private sealed interface Entry {
-        data class Set(val value: AttributeValue) : Entry
+        /** @property evaluated what the evaluator gave for a write held as [AttributeValue.Unknown]; only `valueOf` reads it */
+        data class Set(val value: AttributeValue, val evaluated: OtpErlangObject? = null) : Entry
 
         /** Registered without `accumulate:` and never written. */
         data object Unset : Entry
@@ -227,18 +228,22 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
         /** Registered without `accumulate:` and never written. */
         data object Unset : Lookup
 
-        /** @property value an accumulating attribute's values, newest first */
-        data class Holds(val value: AttributeValue) : Lookup
+        /**
+         * @property value an accumulating attribute's values, newest first
+         * @property evaluated [Entry.Set.evaluated]
+         */
+        data class Holds(val value: AttributeValue, val evaluated: OtpErlangObject? = null) : Lookup
     }
 
     /** [name]'s row at this point, as `Module.get_attribute/3` and `Module.__get_attribute__` read it. */
     fun lookup(name: String): Lookup {
         if (isUnknown(name)) return Lookup.Holds(AttributeValue.Unknown)
 
-        return when (entries[name]) {
+        return when (val entry = entries[name]) {
             null -> Lookup.Absent
             Entry.Unset -> Lookup.Unset
-            else -> Lookup.Holds(value(name))
+            is Entry.Set -> Lookup.Holds(entry.value, entry.evaluated)
+            is Entry.Accumulate -> Lookup.Holds(value(name))
         }
     }
 
@@ -393,13 +398,7 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
 
     private fun applyElsewhere(effect: Effect): EffectOutcome =
         when (effect) {
-            is Effect.Write -> {
-                val prepared = prepare(effect.name, effect.value, effect.held, statement = false)
-
-                mayChange(effect.name)
-
-                if (prepared.checked) EffectOutcome.Stored else EffectOutcome.Unchecked
-            }
+            is Effect.Write -> prepare(effect.name, effect.value, effect.held, statement = false).outcome.also { mayChange(effect.name) }
             is Effect.Register -> EffectOutcome.Stored.also { mayChange(effect.name) }
             is Effect.Delete -> EffectOutcome.Stored.also { mayChange(effect.name) }
             is Effect.TypespecWrite -> EffectOutcome.Stored.also {
@@ -452,26 +451,18 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
     private fun write(name: String, term: Term, held: OtpErlangObject?): EffectOutcome =
         when (val prepared = prepare(name, term, held, statement = true)) {
             Prepared.Raise -> EffectOutcome.Raises(INVALID_ATTRIBUTE_VALUE)
-            is Prepared.Metadata -> if (prepared.checked) EffectOutcome.Stored else EffectOutcome.Unchecked
-            is Prepared.Store.Checked -> EffectOutcome.Stored.also { store(name, prepared.value) }
-            is Prepared.Store.Unchecked -> EffectOutcome.Unchecked.also { store(name, prepared.value) }
+            is Prepared.Metadata -> prepared.outcome
+            is Prepared.Store -> prepared.outcome.also { store(name, prepared.value, held) }
         }
 
     private sealed interface Prepared {
         /** Whether Elixir is known to take the value where the write runs. */
         val checked: Boolean
 
-        sealed interface Store : Prepared {
-            val value: AttributeValue
+        /** The write's outcome where it doesn't raise. */
+        val outcome: EffectOutcome get() = if (checked) EffectOutcome.Stored else EffectOutcome.Unchecked
 
-            data class Checked(override val value: AttributeValue) : Store {
-                override val checked get() = true
-            }
-
-            data class Unchecked(override val value: AttributeValue) : Store {
-                override val checked get() = false
-            }
-        }
+        data class Store(val value: AttributeValue, override val checked: Boolean) : Prepared
 
         /** A doc attribute's keyword list, which goes to the doc's metadata and leaves the doc as it was. */
         data class Metadata(override val checked: Boolean) : Prepared
@@ -486,11 +477,7 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
 
     /** A walked value as Elixir takes it. Its `FunctionClauseError` isn't modelled. */
     private fun prepareWalked(term: Term, walk: Walk): Prepared =
-        when (walk) {
-            Walk.VALID -> Prepared.Store.Checked(AttributeValue.of(term))
-            Walk.INVALID -> Prepared.Raise
-            Walk.CRASHES -> Prepared.Store.Unchecked(AttributeValue.of(term))
-        }
+        if (walk == Walk.INVALID) Prepared.Raise else Prepared.Store(AttributeValue.of(term), checked = walk == Walk.VALID)
 
     /**
      * `Module.put_attribute/7`'s clauses and `preprocess_attribute/2` (`Mod:2138–2345`), of [term], or [held] where the
@@ -503,8 +490,7 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
             name == "on_load" -> prepareOnLoad(value, statement)
             name in TYPESPECS -> Prepared.Raise
             term.isShaped() -> prepareKnown(name, term)
-            isChecked(name) -> Prepared.Store.Unchecked(value)
-            else -> Prepared.Store.Checked(value)
+            else -> Prepared.Store(value, checked = !isChecked(name))
         }
     }
 
@@ -520,10 +506,9 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
 
         return when {
             // A write that may run more than once, or follow one that may not have run, may or may not be the second.
-            !statement || isUnknown("on_load") -> Prepared.Store.Unchecked(prepared)
+            !statement || isUnknown("on_load") -> Prepared.Store(prepared, checked = false)
             "on_load" in entries -> Prepared.Raise
-            term == null -> Prepared.Store.Unchecked(prepared)
-            else -> Prepared.Store.Checked(prepared)
+            else -> Prepared.Store(prepared, checked = term != null)
         }
     }
 
@@ -553,7 +538,7 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
 
         val callback = callback(name)?.function?.takeIf { term is Term.Atom }
 
-        return Prepared.Store.Checked(AttributeValue.of(callback?.let { Term.Pair(term, Term.Atom(it)) } ?: term))
+        return Prepared.Store(AttributeValue.of(callback?.let { Term.Pair(term, Term.Atom(it)) } ?: term), checked = true)
     }
 
     /**
@@ -566,7 +551,7 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
         return when {
             list != null && (ATTRIBUTES_EXPANDED_LAZILY.isSufficient(level) || isLegacyMetadata(term)) -> metadata(list)
             term is Term.Pair && term.first is Term.Integer && term.second.isDoc() ->
-                Prepared.Store.Checked(AttributeValue.of(term))
+                Prepared.Store(AttributeValue.of(term), checked = true)
             else -> Prepared.Raise
         }
     }
@@ -612,12 +597,12 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
             else -> false
         }
 
-    private fun store(name: String, value: AttributeValue) {
+    private fun store(name: String, value: AttributeValue, held: OtpErlangObject? = null) {
         val entry = entries[name]
 
         entries[name] =
             if (entry is Entry.Accumulate && name !in SET_DIRECTLY) Entry.Accumulate(entry.values + value)
-            else Entry.Set(value)
+            else Entry.Set(value, held.takeIf { value == AttributeValue.Unknown })
     }
 
     /** `Mod:1782–1799`: accumulating keeps no earlier value, and registering an attribute already there changes nothing else. */

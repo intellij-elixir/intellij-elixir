@@ -2924,6 +2924,55 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
             "\nmodule Elixir.S compiled [__struct__/0 def, __struct__/1 def]",
         )
 
+    /**
+     * A module-body read of an attribute whose value isn't known is a value not known, so the statements after it
+     * still run: `Phx.New.Generator` reads one in a `case`, `Req.Steps` in a doc.
+     */
+    fun testAModuleBodyReadOfAnAttributeNotKnownIsAValueNotKnown() = assertLoadCheckKnownAfter("@x $NOT_KNOWN\n  @y @x")
+
+    /** So is the value a `Module.delete_attribute/2` returns, as `ExUnit.Case.register_test/6` uses. */
+    fun testModuleDeleteAttributeOfAnAttributeNotKnownIsAValueNotKnown() =
+        assertLoadCheckKnownAfter("@x $NOT_KNOWN\n  @y Module.delete_attribute(__MODULE__, :x)")
+
+    /** So is the list a `Module.get_attribute/2` of an accumulating attribute holding one gives, as `ExPhoneNumber.Metadata` reads. */
+    fun testAGetAttributeOfAnAccumulatingAttributeHoldingOneNotKnownIsAValueNotKnown() =
+        assertLoadCheckKnownAfter(
+            "Module.register_attribute(__MODULE__, :acc, accumulate: true)\n  @acc 1\n" +
+                "  @acc $NOT_KNOWN\n  @y Module.get_attribute(__MODULE__, :acc)",
+        )
+
+    /**
+     * A doc interpolating an attribute written from an interpolated value not known, as `Req.Steps` documents its
+     * `@user_agent`, leaves a later load check known. Elixir raises for the stand-in at the write, as the real value, a
+     * binary, never does, so the interpolation assumes the raise doesn't happen.
+     */
+    fun testADocInterpolatingAnAttributeHoldingAnInterpolatedValueNotKnownLeavesALoadCheckKnown() {
+        val code =
+            "defmodule M do\n  @ua \"req/#{$NOT_KNOWN}\"\n  @doc \"ua #{@ua}\"\n  def g, do: 1\n  $PICK_A_LOADED_CHECK\nend"
+
+        assertFile(code, "top expanded\nmodule Elixir.M compiled [b/0 def, g/0 def]", tables = true)
+        assertTrue(lastModule(code).assumed)
+    }
+
+    /**
+     * A `case` over an attribute whose value isn't known takes no arm as known, as `Phx.New.Generator`'s over its
+     * version does.
+     */
+    fun testACaseOnAnAttributeNotKnownTakesNoArmAsKnown() =
+        assertFile(
+            "defmodule M do\n  @x $NOT_KNOWN\n  case @x do\n    %{pre: \"dev\"} -> def(a, do: 1)\n    _ -> def(b, do: 1)\n  end\nend",
+            "top expanded\nmodule Elixir.M compiled [a/0 def, b/0 def]",
+            tables = true,
+        )
+
+    /** [statements] in a module body leave [PICK_A_LOADED_CHECK] known: only `b` is defined. */
+    private fun assertLoadCheckKnownAfter(statements: String) =
+        assertFile(
+            "defmodule M do\n  $statements\n  $PICK_A_LOADED_CHECK\nend",
+            "top expanded\nmodule Elixir.M compiled [b/0 def]",
+            tables = true,
+        )
+
     private fun assertGivenLaterMarksTheWholeModule(statements: String, before: String = "", beforeReport: String = "") =
         assertFile(
             "$CALLEE\n${before}defmodule M do\n  @other :o\n  $statements\n  def unquote(@other)(), do: 1\nend",
@@ -4496,6 +4545,12 @@ class InterpreterTest : SdkProbeTestCase(definitions = true) {
          * `@other` and `@written`.
          */
         const val GIVEN_TO_CALLEE_F = "defmodule M do\n  @other :o\n  @written :w\n  for _ <- String.to_charlist(inspect(self())) do\n    Callee.f(__MODULE__)\n  end\n  def unquote(@other)(), do: 1\n  def unquote(@written)(), do: 1\nend"
+
+        /** A call whose value the expander doesn't know. */
+        const val NOT_KNOWN = ":re.run(\"abc\", \"a\")"
+
+        /** A definition that depends on whether `:absent` loads: `b` where the module knows it doesn't, both where that isn't known. */
+        const val PICK_A_LOADED_CHECK = "if Code.ensure_loaded?(:absent), do: def(a, do: 1), else: def(b, do: 1)"
 
         /** Functions that decline after writing what their names say of the module they are given. */
         val CALLEE = """
