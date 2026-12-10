@@ -3,8 +3,15 @@ package org.elixir_lang.sdk.condition
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionPlaces
+import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
+import com.intellij.openapi.actionSystem.ex.ActionUtil
+import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -14,6 +21,7 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.wm.WindowManager
 import com.intellij.util.concurrency.ThreadingAssertions
 import org.elixir_lang.action.refreshElixirSdks
+import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
@@ -37,14 +45,16 @@ internal sealed class NoticeCause(val title: String) {
     data class OtpVersionMismatch(val elixirSdk: String) : NoticeCause("OTP version mismatch")
 
     data object ElixirSdkWarning : NoticeCause("Elixir SDK Warning")
+
+    data object ProjectStructureSuboptimal : NoticeCause("Elixir: Project Structure Suboptimal")
 }
 
 /**
  * One cause's notice: its [members] (a module with its reason for [NoticeCause.ElixirSdkNotValid], an Elixir SDK with
  * its reason for [NoticeCause.ErlangSdkMissing], a module for [NoticeCause.OtpVersionMismatch], an Elixir SDK for
- * [NoticeCause.ElixirSdkWarning]), its [lines], the [modules] its links act on, the tool manager's [offer] for them, the
- * Elixir SDK whose [page] its links open, if any. An Elixir SDK warning's links refresh its [members]. An OTP mismatch's
- * links open its cause's Elixir SDK, so it has no [page].
+ * [NoticeCause.ElixirSdkWarning], a folder for [NoticeCause.ProjectStructureSuboptimal]), its [lines], the [modules]
+ * its links act on, the tool manager's [offer] for them, the Elixir SDK whose [page] its links open, if any. An Elixir
+ * SDK warning's links refresh its [members]. An OTP mismatch's links open its cause's Elixir SDK, so it has no [page].
  */
 internal data class Notice(
     val cause: NoticeCause,
@@ -67,7 +77,12 @@ internal fun Notification.addLinks(links: List<SdkLink>): Notification = apply {
 internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManagerVersions>): List<Notice> {
     val refusals = answer.modules.values.filterIsInstance<Refused>().map(Refused::refusal)
 
-    return noticesOf(refusals, offers) + otpVersionMismatches(answer) + listOfNotNull(elixirSdkWarning(answer))
+    return buildList {
+        addAll(noticesOf(refusals, offers))
+        addAll(otpVersionMismatches(answer))
+        elixirSdkWarning(answer)?.let(::add)
+        projectStructureSuboptimal(answer)?.let(::add)
+    }
 }
 
 /** The notices [refusals] give, one per cause. */
@@ -200,6 +215,23 @@ private fun elixirSdkWarning(answer: ProjectSdkAnswer): Notice? {
     return Notice(NoticeCause.ElixirSdkWarning, broken.mapTo(linkedSetOf()) { it.key }, lines)
 }
 
+/** The unmarked folders' notice: the one folder not marked as Mix marks it, else how many and in how many modules. */
+private fun projectStructureSuboptimal(answer: ProjectSdkAnswer): Notice? {
+    val issues = answer.folderMarks.ifEmpty { return null }
+    val summary = issues.singleOrNull()
+        ?.let { "${it.folderRelativePath}/ is not marked as ${it.folderMark.displayName} in module '${it.moduleName}'" }
+        ?: run {
+            val modules = issues.distinctBy(FolderMarkIssue::moduleName).size
+            "${issues.size} folder mark ${StringUtil.pluralize("issue", issues.size)} across $modules ${StringUtil.pluralize("module", modules)}"
+        }
+
+    return Notice(
+        NoticeCause.ProjectStructureSuboptimal,
+        issues.toSet(),
+        listOf("$summary. Some code insight features may not work correctly."),
+    )
+}
+
 /** The tool manager's installed pins by module, from its latest analysis. */
 internal fun toolManagerOffers(project: Project): Map<String, ToolManagerVersions> =
     ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult?.tmAssignments.orEmpty()
@@ -230,8 +262,28 @@ internal fun linksOf(
         is NoticeCause.OtpVersionMismatch ->
             listOfNotNull(choose, chooseErlang(project) { cause.elixirSdk }, dontWarn(cause.elixirSdk))
         NoticeCause.ElixirSdkWarning -> listOfNotNull(project?.let { refresh(it) { now().members.filterIsInstance<String>() } })
+        NoticeCause.ProjectStructureSuboptimal -> project?.let { listOf(reconfigureNow(it), dontAskAgain(it)) }.orEmpty()
     }
 }
+
+/** An event at [place] in [project], from the context [parent]. */
+internal fun eventIn(project: Project, parent: DataContext, place: String): AnActionEvent {
+    val context = SimpleDataContext.builder().setParent(parent).add(CommonDataKeys.PROJECT, project).build()
+
+    return AnActionEvent.createEvent(context, null, place, ActionUiKind.NONE, null)
+}
+
+/** A link adding every Mix module's missing folder marks when clicked, then scanning again. */
+private fun reconfigureNow(project: Project) =
+    SdkLink("Reconfigure Now") { event ->
+        ActionManager.getInstance().getAction("Elixir.ReconfigureModuleSetup")?.let { reconfigure ->
+            ActionUtil.performAction(reconfigure, eventIn(project, event.dataContext, ActionPlaces.NOTIFICATION))
+        }
+        project.service<ProjectSdkConditions>().request()
+    }
+
+/** A link telling the unmarked folders no more in [project] for this user when clicked. */
+private fun dontAskAgain(project: Project) = SdkLink("Don't ask again") { project.service<ProjectSdkConditions>().dontAskAgain() }
 
 /** A link setting [sdks]' paths up again from their homes when clicked, then scanning again. */
 private fun refresh(project: Project, sdks: () -> List<String>) =
@@ -315,6 +367,21 @@ internal class SdkNotices(private val project: Project) {
                 else -> tell(notice, old)
             }
         }
+    }
+
+    /**
+     * Holds the unmarked folders back in this project for this user, under the id the scan reads, and expires their
+     * notice. Called on the EDT.
+     */
+    @Suppress("UnstableApiUsage") // `Notification.setDoNotAskFor` is `@Experimental`
+    fun dontAskAgain() {
+        ThreadingAssertions.assertEventDispatchThread()
+        val cause = NoticeCause.ProjectStructureSuboptimal
+        // A notification writes the flag under its own id, which only showing it would otherwise set.
+        Notification(cause.title, cause.title, "", NotificationType.WARNING)
+            .apply { configureDoNotAskOption(cause.title, cause.title) }
+            .setDoNotAskFor(project)
+        told[cause]?.notification?.expire()
     }
 
     private fun tell(notice: Notice, old: Told?) {

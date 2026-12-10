@@ -30,16 +30,14 @@ import org.elixir_lang.ui.sdk_settings.pairedXml
 import org.elixir_lang.ui.sdk_settings.writeJdkTable
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
-import kotlin.io.path.createParentDirectories
-import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * On IntelliJ IDEA Project Structure opens on the page asked for, with no category clicked: Manage SDKs... on SDKs, from
- * an open project's chooser and from the welcome screen's New Project wizard, and the status widget's notice about a
- * project with no SDK on Modules. The classpath notice's Refresh Elixir SDK sets an Elixir SDK saved with no class roots
- * up again, so the standard library and Erlang's resolve.
+ * an open project's chooser and from the welcome screen's New Project wizard. With the status bar widget off, the folder
+ * marks notice's Reconfigure Now marks a Mix module's folders, and the classpath notice's Refresh Elixir SDK sets an
+ * Elixir SDK saved with no class roots up again, so the standard library and Erlang's resolve.
  */
 class ManageSdksPageTest {
     @Test
@@ -62,19 +60,19 @@ class ManageSdksPageTest {
     }
 
     @Test
-    fun `the widget's notice about no SDK opens on Modules`() {
+    fun `the folder marks notice's Reconfigure Now marks the folders`() {
         val rows = Rows()
-        val row = "widget"
-        launchIdea("ManageSdksPageTest-widget", configure = ::enableTheWidget) { _ ->
-            openStagedProject()
-            runCatching {
-                ideFrame {
-                    val notice = balloon(NOT_CONFIGURED)
-                    rows.check(row, "the widget's notice shows", appears("the notice", 2.minutes) { notice.present() })
-                    notice.x { byVisibleText("Open Project Structure") }.click()
-                }
-                opensOn(rows, row, "Modules") { hasText(DEPENDENCIES) }
-            }.onFailure { failure -> failed(rows, row, failure) }
+        launchIdea("ManageSdksPageTest-marks") { _ ->
+            open(stageMarksProject())
+            ideFrame {
+                runCatching {
+                    val notice = balloon(STRUCTURE_SUBOPTIMAL)
+                    rows.check(MARKS, "the folder marks notice shows", appears("the folder marks notice", 2.minutes) { notice.present() })
+                    notice.x { byVisibleText(RECONFIGURE_NOW) }.click()
+                    rows.check(MARKS, "the folder marks notice goes", appears("the notice to go", 1.minutes) { !notice.present() })
+                }.onFailure { failure -> driver.failed(rows, MARKS, failure) }
+            }
+            runCatching { testSourceFolders(rows) }.onFailure { failure -> failed(rows, MARKS, failure) }
         }
         rows.assertAllHeld()
     }
@@ -120,19 +118,6 @@ class ManageSdksPageTest {
         rows.assertAllHeld()
     }
 
-    /** The status bar widget is off until its experimental setting is on. */
-    private fun enableTheWidget(configDir: Path) {
-        configDir.resolve("options/elixir.experimental.xml").createParentDirectories().writeText(
-            """
-            <application>
-              <component name="org.elixir_lang.settings.ElixirExperimentalSettings">
-                <option name="enableStatusBarWidget" value="true" />
-              </component>
-            </application>
-            """.trimIndent(),
-        )
-    }
-
     /**
      * The SDK table in [configDir]: [RowsTable.ERLANG], and [EMPTIED] at [RowsTable.newHome] paired with it, saved with no
      * class roots.
@@ -148,9 +133,25 @@ class ManageSdksPageTest {
         )
     }
 
+    /** A Mix project whose module marks only `lib`, with a file under `test`. */
+    private fun stageMarksProject(): Path =
+        stageProject(NAME, moduleIml("ELIXIR_MODULE"), mapOf("mix.exs" to mixExs(NAME), SOURCE_PATH to SOURCE, TEST_PATH to TEST_SOURCE))
+
     /** A project whose module has [EMPTIED] as its own SDK. */
     private fun stageClasspathProject(): Path =
         stageProject(NAME, moduleIml("ELIXIR_MODULE", sdk = ModuleSdkEntry.Own(EMPTIED)), mapOf(SOURCE_PATH to SOURCE))
+
+    /** Project Structure, opened by its action, lists `test` under the module's Test Source Folders. */
+    private fun Driver.testSourceFolders(rows: Rows) {
+        inProjectStructureModule(NAME) {
+            x { byVisibleText("Sources") }.click()
+            val listed = appears("the Test Source Folders", 15.seconds) {
+                hasText(TEST_SOURCE_FOLDERS) && x("//div[@visible_text='test' or @visible_text='test/']").present()
+            }
+            rows.check(MARKS, "the module's $TEST_SOURCE_FOLDERS list 'test', here showing '${texts().take(300)}'", listed)
+            clickButtonText("Cancel")
+        }
+    }
 
     private fun Driver.openStagedProject() = open(stageProject(NAME, moduleIml("ELIXIR_MODULE"), mapOf(SOURCE_PATH to SOURCE)))
 
@@ -171,12 +172,16 @@ class ManageSdksPageTest {
         const val NAME = "manage_sdks_page"
         const val SOURCE_PATH = "lib/$NAME.ex"
         const val SOURCE = "defmodule ManageSdksPage do\nend"
-        const val NOT_CONFIGURED = "Elixir SDK Not Configured"
+        const val TEST_PATH = "test/${NAME}_test.exs"
+        const val TEST_SOURCE = "defmodule ManageSdksPageTest do\nend"
         const val EMPTIED = "Elixir Emptied"
+        const val MARKS = "folder marks"
         const val CLASSPATH = "classpath"
+        const val STRUCTURE_SUBOPTIMAL = "Elixir: Project Structure Suboptimal"
+        const val RECONFIGURE_NOW = "Reconfigure Now"
         const val SDK_WARNING = "Elixir SDK Warning"
         const val REFRESH = "Refresh Elixir SDK"
+        const val TEST_SOURCE_FOLDERS = "Test Source Folders"
         const val MANAGE_SDKS = "Manage SDKs..."
-        const val DEPENDENCIES = "Dependencies"
     }
 }

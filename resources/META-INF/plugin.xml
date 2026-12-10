@@ -68,6 +68,7 @@
         <notificationGroup displayType="BALLOON" id="Erlang SDK missing"/>
         <notificationGroup displayType="BALLOON" id="OTP version mismatch"/>
         <notificationGroup displayType="BALLOON" id="Elixir SDK Warning"/>
+        <notificationGroup displayType="BALLOON" id="Elixir: Project Structure Suboptimal"/>
 
         <!-- Stack-trace linking in every console of an Elixir project, the Terminal tool window included -->
         <consoleFilterProvider implementation="org.elixir_lang.console.ElixirConsoleFilterProvider"/>

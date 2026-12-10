@@ -27,6 +27,8 @@ import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.read
+import org.elixir_lang.mix.project.FolderMark
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.FakeToolManager
@@ -38,6 +40,7 @@ import org.elixir_lang.sdk.condition.awaitAnswer
 import org.elixir_lang.sdk.condition.breakClasspath
 import org.elixir_lang.sdk.condition.pairedWithABrokenClasspath
 import org.elixir_lang.sdk.condition.deleteOnDisk
+import org.elixir_lang.sdk.condition.mixProject
 import org.elixir_lang.sdk.condition.namingMissing
 import org.elixir_lang.sdk.condition.on
 import org.elixir_lang.sdk.condition.otpMismatched
@@ -58,6 +61,8 @@ private const val CHOOSE_ERLANG = "Choose Erlang SDK..."
 private const val EDIT = "Edit SDK..."
 private const val DONT_WARN = "Don't warn for this SDK"
 private const val REFRESH = "Refresh Elixir SDK"
+private const val RECONFIGURE_NOW = "Reconfigure Now"
+private const val DONT_ASK_AGAIN = "Don't ask again"
 
 /** An Elixir file under [root], a new content root of [module]. */
 private fun elixirFile(module: Module, root: VirtualFile): VirtualFile {
@@ -349,6 +354,40 @@ class ProviderTest : HeavyTestCase() {
         val panel = banner(project, file)
         assertEquals(OTP_MISMATCH, panel.text)
         assertEquals(listOf(CHOOSE, CHOOSE_ERLANG, DONT_WARN), panel.links)
+    }
+
+    fun testAnUnmarkedFolderShowsOnceScannedAndDontAskAgainClearsIt() {
+        // A fake install's `erl` can't start on Windows, and the deps check isn't this row's subject.
+        disableMixDepsCheck(testRootDisposable)
+        val hub = elixirModule("hub")
+        on(hub, paired("Working").first)
+        val root = mixProject(createTempDir("hub"), "hub", "test")
+        val file = elixirFile(hub, root)
+
+        rescan(project)
+
+        val panel = banner(project, file)
+        assertEquals(
+            "test/ is not marked as ${FolderMark.TEST_SOURCES.displayName} in module 'hub'. " +
+                "Some code insight features may not work correctly.",
+            panel.text,
+        )
+        assertEquals(listOf(RECONFIGURE_NOW, DONT_ASK_AGAIN), panel.links)
+
+        panel.click(DONT_ASK_AGAIN)
+
+        awaitAnswer(project, "the scan the click asks for drops the unmarked folders") { it.folderMarks.isEmpty() }
+        SdkFixtures.waitUntil("that scan clears the open editor's banner") { openEditorsBanner(project, file) == null }
+    }
+
+    fun testAConditionOfItsSdkShowsBeforeAnUnmarkedFolder() {
+        val hub = elixirModule("hub")
+        val root = mixProject(createTempDir("hub"), "hub", "test")
+        val file = elixirFile(hub, root)
+
+        rescan(project)
+
+        assertEquals("hub has no Elixir SDK.", banner(project, file).text)
     }
 }
 

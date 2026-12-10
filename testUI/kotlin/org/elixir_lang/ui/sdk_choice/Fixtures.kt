@@ -1,13 +1,16 @@
 package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
+import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.openFile
 import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.components.elements.JCheckBoxUi
 import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
+import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
 import com.intellij.driver.sdk.ui.components.elements.radioButton
+import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.ui.components.settings.settingsDialog
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
@@ -21,6 +24,9 @@ import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.isSdk
+import org.elixir_lang.ui.framework.core.projectStructure
+import org.elixir_lang.ui.framework.core.selectItemByAccessibleName
+import org.elixir_lang.ui.framework.core.waitUntilReady
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Home
@@ -33,11 +39,13 @@ import org.elixir_lang.ui.sdk_settings.appearsReading
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.dialogShown
 import org.elixir_lang.ui.sdk_settings.elixirVersion
+import org.elixir_lang.ui.sdk_settings.frameOf
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
 import org.elixir_lang.ui.sdk_settings.openSettings
 import org.elixir_lang.ui.sdk_settings.stored
 import java.io.File
 import java.nio.file.Path
+import javax.swing.JTree
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
@@ -221,6 +229,23 @@ internal fun Driver.open(project: Path) {
     ensureWelcomeScreenInForeground()
     closeInternalErrors("setup")
     openInThisWindow(project)
+}
+
+/**
+ * Project Structure opened by its action from the project [name]'s window, on Modules with the module [name] picked,
+ * with [body] inside; the body closes the dialog.
+ */
+internal fun Driver.inProjectStructureModule(name: String, body: ProjectStructureUI.() -> Unit) {
+    invokeAction("ShowProjectStructureSettings", now = false, component = frameOf(name).component)
+    ui.projectStructure {
+        waitUntilReady()
+        driver.selectItemByAccessibleName("Project structure categories", "Modules")
+        // The page's tab shows a tree of its own beside the module list.
+        xx(JTreeUiComponent::class.java) { byType(JTree::class.java) }.list()
+            .first { tree -> tree.collectExpandedPaths().any { it.path.last() == name } }
+            .clickRow { it == name }
+        body()
+    }
 }
 
 /** The chooser's [list] lists [elixir] paired with [erlang], and nothing is picked. */

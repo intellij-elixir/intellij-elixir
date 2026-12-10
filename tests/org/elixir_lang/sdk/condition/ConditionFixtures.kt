@@ -18,6 +18,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -27,6 +28,7 @@ import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -95,6 +97,13 @@ internal fun deleteOnDisk(home: String) {
     assertTrue("deleted $home", FileUtil.delete(File(home)))
     VfsUtil.markDirtyAndRefresh(false, false, true, parent)
     assertNull("the VFS no longer has $home", LocalFileSystem.getInstance().findFileByPath(home))
+}
+
+/** Makes [root] the Mix project [name], its `mix.exs` beside the folders [folders], none marked, and finds it in the VFS. */
+internal fun mixProject(root: File, name: String, vararg folders: String): VirtualFile {
+    File(root, "mix.exs").writeText("defmodule ${name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n")
+    for (folder in folders) File(root, folder).mkdirs()
+    return writtenFolder(root)
 }
 
 /**

@@ -5,9 +5,11 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ContentEntry
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mixContentRoots
 
 /**
@@ -77,6 +79,23 @@ object ProjectModuleSetupValidator {
         }
 
         return issues
+    }
+
+    /**
+     * Whether [detectFolderMarkIssues] reads the file at [relativePath] under a content root, or a folder above one it
+     * reads: a marked path, a `mix.exs`, an umbrella's `apps` and its apps, and inside an app what it reads in a root.
+     * [caseSensitive] is the content root's.
+     */
+    fun readsAt(relativePath: String, caseSensitive: Boolean): Boolean {
+        val inRoot =
+            if (FileUtil.startsWith(relativePath, "apps", caseSensitive)) {
+                relativePath.split('/', limit = 3).getOrNull(2) ?: return true
+            } else {
+                relativePath
+            }
+
+        return inRoot.equals(MIX_EXS, ignoreCase = !caseSensitive) ||
+            CANONICAL_FOLDER_MARKS.any { FileUtil.startsWith(it.relativePath, inRoot, caseSensitive) }
     }
 
     /**

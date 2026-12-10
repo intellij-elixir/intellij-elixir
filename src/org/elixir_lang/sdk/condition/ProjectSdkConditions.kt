@@ -3,6 +3,7 @@ package org.elixir_lang.sdk.condition
 import com.intellij.facet.Facet
 import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetManagerListener
+import com.intellij.notification.Notification
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.UI
@@ -20,10 +21,13 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootEvent
 import com.intellij.openapi.roots.ModuleRootListener
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileCopyEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
@@ -45,8 +49,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.elixir_lang.isElixirModule
+import org.elixir_lang.mix.Project as MixProject
+import org.elixir_lang.mix.project.ProjectModuleSetupValidator
+import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
+import org.elixir_lang.mixContentRoots
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsListener
+import org.elixir_lang.sdk.foldsCase
 import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.isElixirOrErlangSdk
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
@@ -54,12 +64,14 @@ import org.elixir_lang.util.awaitJpsProjectLoaded
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * One scan's answer: the [SdkCondition] of each module [SdkConditions.covers], by its name; condition 10, each Elixir SDK
- * that runs whose classpath is broken, by its name.
+ * One scan's answer: the [SdkCondition] of each module [SdkConditions.covers], by its name; each Elixir SDK
+ * that runs whose classpath is broken, by its name; and the folders not marked as Mix marks them, unless
+ * the user asked not to be told in this project.
  */
 data class ProjectSdkAnswer(
     val modules: Map<String, SdkCondition>,
-    val classpaths: Map<String, BrokenClasspath> = emptyMap(),
+    val classpaths: Map<String, BrokenClasspath>,
+    val folderMarks: List<FolderMarkIssue>,
 )
 
 /** An Elixir SDK's broken classpath: its [version] as notices name it, and each of its classpath's [issues]. */
@@ -84,11 +96,15 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     private val scanned = MutableStateFlow<Pair<Long, ProjectSdkAnswer>?>(null)
 
     /**
-     * The Elixir and Erlang SDK homes in the table at the last scan, as [installationKey]s; none while the project covers
-     * no module.
+     * The Elixir and Erlang SDK homes in the table at the latest scan, as [installationKey]s; none while the project
+     * covers no module.
      */
     @Volatile
     private var homes: Set<String> = emptySet()
+
+    /** The content roots of the Elixir modules at the latest scan that reads folder marks; none while those are not asked. */
+    @Volatile
+    private var contentRoots: Set<String> = emptySet()
 
     private val notices = SdkNotices(project)
 
@@ -118,7 +134,12 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         connection.subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
             override fun after(events: List<VFileEvent>) {
                 val homes = homes
-                if (homes.isNotEmpty() && events.any { touchesAHome(homes, it) }) request()
+                val contentRoots = contentRoots
+                if (homes.isNotEmpty() && events.any { touchesAHome(homes, it) } ||
+                    contentRoots.isNotEmpty() && events.any { reshapesAContentRoot(contentRoots, it) }
+                ) {
+                    request()
+                }
             }
         })
 
@@ -144,6 +165,28 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     }
 
     /**
+     * Whether [event] creates, deletes, moves, copies or renames a file at a path that
+     * [ProjectModuleSetupValidator.detectFolderMarkIssues] reads under one of [contentRoots], or a folder above one, which
+     * can change the folders a Mix project marks without changing the module's roots.
+     */
+    private fun reshapesAContentRoot(contentRoots: Set<String>, event: VFileEvent): Boolean =
+        when (event) {
+            is VFileCreateEvent, is VFileDeleteEvent, is VFileCopyEvent -> readsFolderMarks(contentRoots, event.path)
+            is VFileMoveEvent -> readsFolderMarks(contentRoots, event.oldPath) || readsFolderMarks(contentRoots, event.newPath)
+            is VFilePropertyChangeEvent ->
+                event.isRename && (readsFolderMarks(contentRoots, event.oldPath) || readsFolderMarks(contentRoots, event.newPath))
+            else -> false
+        }
+
+    // VFS paths are canonical already, so no `FileUtil.isAncestor`, which canonicalises both sides for every root.
+    private fun readsFolderMarks(contentRoots: Set<String>, path: String): Boolean =
+        contentRoots.any { root ->
+            val caseSensitive = !foldsCase(root)
+            FileUtil.startsWith(path, root, caseSensitive, true) &&
+                ProjectModuleSetupValidator.readsAt(path.substring(root.length).trimStart('/'), caseSensitive)
+        }
+
+    /**
      * Scans again, and returns once that scan's answer is in [latest], the editors' banners are updated if it moved, and
      * its notices are posted.
      */
@@ -155,20 +198,45 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     /** Asks for a scan, as a change can. */
     internal fun request() = requested.update { it + 1 }
 
+    /**
+     * Holds the folders not marked as Mix marks them back in this project for this user, and scans again. Called on the
+     * EDT.
+     */
+    internal fun dontAskAgain() {
+        notices.dontAskAgain()
+        request()
+    }
+
     @OptIn(FlowPreview::class)
+    @Suppress("UnstableApiUsage") // `Notification.isDoNotAskFor` is `@Experimental`
     private suspend fun scans() {
         // Before the JPS sync, a scan would read the model the sync then overwrites.
         awaitJpsProjectLoaded(project)
         requested.debounce(DEBOUNCE).collect { request ->
-            val (read, watched) = readAction {
-                val read = scan()
+            val foldersAsked = !Notification.isDoNotAskFor(project, NoticeCause.ProjectStructureSuboptimal.title)
+            // Watched sets are set before the reads they guard, so a change during a scan asks for another.
+            val mixRoots =
+                if (foldersAsked) {
+                    readAction {
+                        val elixirModules = ModuleManager.getInstance(project).modules.filter { it.isElixirModule() }
+                        contentRoots = elixirModules.flatMap { ModuleRootManager.getInstance(it).contentRoots.map(VirtualFile::getPath) }.toSet()
+                        elixirModules.flatMap { it.mixContentRoots() }
+                    }
+                } else {
+                    contentRoots = emptySet()
+                    emptyList()
+                }
+            // `mix new` writes umbrella apps outside the VFS.
+            withContext(Dispatchers.IO) { mixRoots.forEach { MixProject.refreshUmbrellaSubApps(it.root, async = false) } }
+            val (modules, folderMarks) = readAction {
+                val modules = conditions()
                 // No home can change the answer of a project that covers no module.
-                read to if (read.modules.isEmpty()) emptySet() else tableHomes()
+                homes = if (modules.isEmpty()) emptySet() else tableHomes()
+                modules to if (foldersAsked) ProjectModuleSetupValidator.detectFolderMarkIssues(project) else emptyList()
             }
-            val now = read.copy(classpaths = brokenClasspaths(read.modules.values.filterIsInstance<SdkCondition.Runs>()))
+            val now = ProjectSdkAnswer(modules, brokenClasspaths(modules.values.filterIsInstance<SdkCondition.Runs>()), folderMarks)
             // A project disposed meanwhile, as a light test's is between tests, has no editors to update.
             if (project.isDisposed) return@collect
-            homes = watched
             val changed = answer.value != now
             answer.value = now
             // The banners read the reader, so they are already right when its answer hasn't moved.
@@ -191,15 +259,15 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         }
     }
 
+    /** The condition of each module [SdkConditions.covers], by its name. */
     @RequiresReadLock
-    private fun scan(): ProjectSdkAnswer =
+    private fun conditions(): Map<String, SdkCondition> =
         ModuleManager.getInstance(project).modules
             .filter(SdkConditions::covers)
             .associate { module ->
                 ProgressManager.checkCanceled()
                 module.name to SdkConditions.of(module)
             }
-            .let(::ProjectSdkAnswer)
 
     /** The homes of every Elixir and Erlang SDK in the table, as [installationKey]s. */
     @RequiresReadLock

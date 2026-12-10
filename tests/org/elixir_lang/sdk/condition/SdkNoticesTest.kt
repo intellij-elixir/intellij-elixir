@@ -21,6 +21,7 @@ import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
@@ -34,8 +35,14 @@ import kotlinx.coroutines.runBlocking
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
+import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.mix.DepsCheckerService
+import org.elixir_lang.mix.depsStatus
+import org.elixir_lang.mix.maskMixPackageManager
+import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
+import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
@@ -695,6 +702,146 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(listOf(ELIXIR_SDK_NOT_VALID), shown().map(Shown::title))
     }
 
+    fun testAnUnmarkedFolderGetsOneNoticeWhoseReconfigureNowMarksIt() {
+        val hub = elixirModule("hub").also { on(it, paired("Working").first) }
+        mixRoot(hub, "test")
+
+        rescan()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    PROJECT_STRUCTURE_SUBOPTIMAL,
+                    listOf(
+                        "test/ is not marked as ${FolderMark.TEST_SOURCES.displayName} in module 'hub'. " +
+                            "Some code insight features may not work correctly.",
+                    ),
+                    listOf(RECONFIGURE_NOW, DONT_ASK_AGAIN),
+                ),
+            ),
+            shown(),
+        )
+        val notice = posted().single()
+        assertTrue("its group is registered", NotificationGroupManager.getInstance().isGroupRegistered(notice.groupId))
+
+        click(notice, RECONFIGURE_NOW, project)
+
+        assertTrue(
+            "the missing mark added",
+            ModuleRootManager.getInstance(hub).contentEntries.single().sourceFolders.single { it.url.endsWith("/test") }.isTestSource,
+        )
+        SdkFixtures.waitUntil("the scan the click asks for expires the notice") { notice.isExpired }
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
+    fun testUnmarkedFoldersAcrossModulesShareOneNotice() {
+        mixRoot(elixirModule("hub"), "test", "lib")
+        mixRoot(elixirModule("alpha"), "test")
+
+        rescan()
+
+        assertEquals(
+            listOf(listOf("3 folder mark issues across 2 modules. Some code insight features may not work correctly.")),
+            shown().filter { it.title == PROJECT_STRUCTURE_SUBOPTIMAL }.map(Shown::lines),
+        )
+    }
+
+    fun testDontAskAgainHoldsInThisProjectAcrossAReopenAndNotInAnother() {
+        mixRoot(elixirModule("hub").also { on(it, paired("Working").first) }, "test")
+        val root = createTempDir("held").toPath()
+        var held = openProject(root)
+        newMixModule(held, root, "other_hub")
+        rescan(held)
+        rescan()
+        val notice = posted(openedNotices).single { it.title == PROJECT_STRUCTURE_SUBOPTIMAL }
+
+        click(notice, DONT_ASK_AGAIN, held)
+
+        assertTrue("its notice expired", notice.isExpired)
+        rescan(held)
+        assertEquals("not told again", 1, posted(openedNotices).count { it.title == PROJECT_STRUCTURE_SUBOPTIMAL })
+        assertEquals(
+            "another open project with an unmarked folder is still told",
+            listOf(PROJECT_STRUCTURE_SUBOPTIMAL),
+            shown().map(Shown::title),
+        )
+
+        PlatformTestUtil.saveProject(held, true)
+        close(held)
+        held = openProject(root)
+        rescan(held)
+
+        assertEquals("nothing at its reopen", emptyList<Shown>(), shown(openedNotices).filter { it.title == PROJECT_STRUCTURE_SUBOPTIMAL })
+    }
+
+    fun testAnUmbrellaWhoseAppsWereWrittenOutsideTheVfsIsTold() {
+        val hub = elixirModule("hub").also { on(it, paired("Working").first) }
+        // `mix new --umbrella` writes apps/; `mix new` in it then writes an app the VFS learns of only from a refresh.
+        val apps = mixRoot(hub, "apps").findChild("apps")!!
+        apps.children
+        val app = File(apps.path, "alpha")
+        File(app, "test").mkdirs()
+        File(app, "mix.exs").writeText("defmodule Alpha.MixProject do\nend\n")
+        assertNull("precondition: the VFS doesn't hold the app", apps.findChild("alpha"))
+
+        rescan()
+
+        assertEquals(
+            listOf(
+                listOf(
+                    "apps/alpha/test/ is not marked as ${FolderMark.TEST_SOURCES.displayName} in module 'hub'. " +
+                        "Some code insight features may not work correctly.",
+                ),
+            ),
+            shown().map(Shown::lines),
+        )
+    }
+
+    fun testNeitherABrokenClasspathNorAnUnmarkedFolderStopsARunOrTheDepsCheck() {
+        val (broken, _) = paired("Broken")
+        breakClasspath(broken)
+        val hub = elixirModule("hub").also { on(it, broken) }
+        val root = mixRoot(hub, "test", depsCheck = true)
+        val queried = Collections.synchronizedList(mutableListOf<String>())
+        maskMixPackageManager(testRootDisposable) { url -> queried += url; depsStatus(DepState.OK) }
+        val refusals = cantRunNotices(project.messageBus, testRootDisposable)
+
+        rescan()
+        assertEquals("both stand", listOf(ELIXIR_SDK_WARNING, PROJECT_STRUCTURE_SUBOPTIMAL), shown().map(Shown::title))
+
+        val run = org.elixir_lang.mix.Configuration("Run", project, org.elixir_lang.mix.configuration.Factory).apply {
+            configurationModule.module = hub
+            workingDirectory = root.path
+        }
+        val started = onPooledThread { runCatching { run.commandLine() } }
+        MixSyncTestHelpers.runSuspendOnPooledThread { project.service<DepsCheckerService>().checkDepsStatus("test", full = true) }
+
+        assertNull("the run starts", started.exceptionOrNull())
+        assertEquals("nothing said it can't run", emptyList<Pair<String, List<String>>>(), refusals())
+        assertEquals("the deps check queried its root", listOf(root.url), queried.distinct())
+    }
+
+    /**
+     * A content root of [module] holding a `mix.exs` and the folders [folders], none marked, as a Mix project the IDE
+     * didn't import; the deps check off unless [depsCheck], since a fake install's `erl` can't start on Windows.
+     */
+    private fun mixRoot(module: Module, vararg folders: String, depsCheck: Boolean = false): VirtualFile {
+        if (!depsCheck) disableMixDepsCheck(testRootDisposable)
+        val root = createTempDir(module.name)
+        File(root, "mix.exs").writeText("defmodule ${module.name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n")
+        for (folder in folders) File(root, folder).mkdirs()
+        return LocalFileSystem.getInstance().refreshAndFindFileByIoFile(root)!!.also { PsiTestUtil.addContentRoot(module, it) }
+    }
+
+    /** An Elixir module [name] of [opened] at [root], its content root a Mix project with an unmarked `test` folder. */
+    private fun newMixModule(opened: Project, root: Path, name: String) {
+        newElixirModule(opened, root, name)
+        File(root.toFile(), "mix.exs").writeText("defmodule Held.MixProject do\nend\n")
+        File(root.toFile(), "test").mkdirs()
+        val content = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root)!!
+        PsiTestUtil.addContentRoot(ModuleManager.getInstance(opened).findModuleByName(name)!!, content)
+    }
+
     /** The notices the project [openProject] last opened posts, from before its startup. */
     private var openedNotices: List<Notification> = emptyList()
 
@@ -736,7 +883,8 @@ class SdkNoticesTest : HeavyTestCase() {
         const val ERLANG_SDK_MISSING = "Erlang SDK missing"
         const val OTP_VERSION_MISMATCH = "OTP version mismatch"
         const val ELIXIR_SDK_WARNING = "Elixir SDK Warning"
-        val TITLES = setOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING, OTP_VERSION_MISMATCH, ELIXIR_SDK_WARNING)
+        const val PROJECT_STRUCTURE_SUBOPTIMAL = "Elixir: Project Structure Suboptimal"
+        val TITLES = setOf(ELIXIR_SDK_NOT_VALID, ERLANG_SDK_MISSING, OTP_VERSION_MISMATCH, ELIXIR_SDK_WARNING, PROJECT_STRUCTURE_SUBOPTIMAL)
 
         const val CHOOSE_ELIXIR_SDK = "Choose Elixir SDK..."
         const val CHOOSE_ERLANG_SDK = "Choose Erlang SDK..."
@@ -744,5 +892,7 @@ class SdkNoticesTest : HeavyTestCase() {
         const val CONFIGURE_FROM_MISE = "Configure from mise"
         const val DONT_WARN = "Don't warn for this SDK"
         const val REFRESH_ELIXIR_SDK = "Refresh Elixir SDK"
+        const val RECONFIGURE_NOW = "Reconfigure Now"
+        const val DONT_ASK_AGAIN = "Don't ask again"
     }
 }
