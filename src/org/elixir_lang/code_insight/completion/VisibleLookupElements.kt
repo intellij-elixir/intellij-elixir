@@ -9,6 +9,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import com.intellij.util.io.IOUtil
 import org.elixir_lang.Arity
 import org.elixir_lang.NameArity
 import org.elixir_lang.code.InspectAtom
@@ -38,10 +39,13 @@ import org.elixir_lang.model.psi.ElixirUsageQueries
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
-/** What unqualified completion offers at [position], from what is visible there: a [captured] name without its call. */
+/**
+ * What unqualified completion offers at [position], from what is visible there for [prefix], the name typed in it up to
+ * the caret: a [captured] name without its call.
+ */
 @RequiresReadLock
-fun unqualifiedLookupElements(position: Call): List<LookupElement> =
-    unqualifiedLookupElements(CompletionPosition.OfCall(position), appendParentheses = !captured(position))
+fun unqualifiedLookupElements(position: Call, prefix: String): List<LookupElement> =
+    unqualifiedLookupElements(CompletionPosition.OfCall(position, prefix), appendParentheses = !captured(position))
 
 /**
  * What unqualified completion offers at [position], from what is visible there that [take]s, as the file's Elixir
@@ -86,6 +90,15 @@ fun unqualifiedLookupElements(
         .distinctBy { it.lookupName to it.element }
         .mapNotNull { lookupElement(it, appendParentheses) }
 }
+
+/**
+ * Whether [typed] starts [name] as completion's matcher reads it: [name] itself, or, for a non-ASCII name, any of the
+ * [ElixirUsageQueries.lookupStrings] its item matches by at [element].
+ */
+@RequiresReadLock
+internal fun startsWithTyped(name: String, typed: String, element: PsiElement): Boolean =
+    name.startsWith(typed) ||
+        (!IOUtil.isAscii(name) && ElixirUsageQueries.lookupStrings(name, element).any { it.startsWith(typed) })
 
 /** A name [level]'s Elixir can write only quoted is not offered unqualified. */
 fun callableUnqualified(name: String, level: ElixirLanguageLevel): Boolean =

@@ -450,10 +450,16 @@ class OperatorCompletionTest : ExpanderSettingTestCase() {
         assertSameElements(myFixture.shownLookupStrings(), "big", "binary", "bitstring")
     }
 
+    /**
+     * A modifier is an item that names no definition. A function of a modifier's name may still be offered: past the
+     * stop 1.11 raises here, the index's `binary` functions are.
+     */
     private fun assertAfterAPlusInASegmentsTypeNoModifierIsOffered() {
         configure(bitstring("x :: big+bi<caret>"))
+        myFixture.shownLookupStrings()
+        val modifiers = myFixture.lookupElements.orEmpty().filter { it.psiElement == null }.map { it.lookupString }
 
-        assertDoesntContain(myFixture.shownLookupStrings(), "binary", "bitstring")
+        assertDoesntContain(modifiers, "binary", "bitstring")
     }
 
     private fun assertASegmentsValueOffersNamesNotModifiers() {

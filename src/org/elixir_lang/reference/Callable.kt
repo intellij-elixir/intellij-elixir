@@ -21,7 +21,6 @@ import com.intellij.usageView.UsageViewTypeLocation
 import com.intellij.util.IncorrectOperationException
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.Parameter
-import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.model.psi.variable.VariableReference
 import org.elixir_lang.model.psi.variable.VariableSymbol
@@ -41,7 +40,6 @@ import org.elixir_lang.psi.operation.Addition
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Type
-import org.elixir_lang.psi.qualification.Unqualified
 import org.elixir_lang.psi.scope.variable.Variants
 import org.elixir_lang.resolvesToMacro
 import org.elixir_lang.structure_view.element.Delegation
@@ -73,29 +71,13 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
      */
 
     /**
-     * Returns the array of String, [PsiElement] and/or [com.intellij.codeInsight.lookup.LookupElement]
-     * instances representing all identifiers that are visible at the location of the reference. The contents
-     * of the returned array is used to build the lookup list for basic code completion. (The list
-     * of visible identifiers may not be filtered by the completion prefix string - the
-     * filtering is performed later by IDEA core.)
-     *
-     * Qualified completion is handled by
-     * [org.elixir_lang.code_insight.completion.provider.CallDefinitionClause.addCompletions]
-     *
-     * @return the array of available identifiers.
+     * The variables in scope at an unqualified call with no arguments. The definitions visible at an unqualified call
+     * are offered by [org.elixir_lang.code_insight.completion.contributor.CallableItems], and at a qualified one by
+     * [org.elixir_lang.code_insight.completion.provider.CallDefinitionClause.addCompletions].
      */
     override fun getVariants(): Array<Any> =
-        if (myElement is Unqualified) {
-            val variableLookupElementList = if (myElement is UnqualifiedNoArgumentsCall<*>) {
-                Variants.lookupElementList(myElement)
-            } else {
-                emptyList()
-            }
-
-            val callDefinitionClauseLookupElementList =
-                unqualifiedLookupElements(myElement)
-
-            (variableLookupElementList + callDefinitionClauseLookupElementList).toTypedArray()
+        if (myElement is UnqualifiedNoArgumentsCall<*>) {
+            Variants.lookupElementList(myElement).toTypedArray()
         } else {
             emptyArray()
         }

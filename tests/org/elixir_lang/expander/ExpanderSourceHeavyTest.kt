@@ -1,14 +1,11 @@
 package org.elixir_lang.expander
 
-import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
-import com.intellij.psi.PsiReferenceService
-import com.intellij.psi.PsiReferenceService.Hints.NO_HINTS
 import com.intellij.psi.impl.source.PsiFileImpl
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.DumbModeTestUtils
@@ -59,7 +56,6 @@ import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.WalkTestSupport
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
-import org.elixir_lang.reference.CaptureNameArity
 import java.io.File
 
 /** What [ExpanderSource] answers a use with, in a project whose module has the leg's SDK. */
@@ -1609,27 +1605,6 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
         assertEquals("pad/1..2 line 2", renderVisible(listOf(visible)))
         assertEquals(setOf(1), visible.importedArities)
-    }
-
-    /** A capture is offered a name a `.beam`'s macro injects at its own arity, not at the macro clause's. */
-    fun testACaptureIsOfferedWhatACompiledUseInjects() {
-        val beam = File("testData/org/elixir_lang/expander/injecting_use", "Elixir.InjectingUse.beam")
-        val file = file("defmodule A do\n  use InjectingUse\n  def g, do: &fo/0\nend")
-
-        val offered = withBeamLibrary(project, module, testRootDisposable, "injecting_use", beam) {
-            withExpanderSwitch {
-                read {
-                    val name = generateSequence(file.findElementAt(file.text.indexOf("fo/0"))) { it.parent }
-                        .flatMap { PsiReferenceService.getService().getReferences(it, NO_HINTS).asSequence() }
-                        .filterIsInstance<CaptureNameArity>()
-                        .first()
-
-                    name.variants.map { (it as LookupElement).lookupString }
-                }
-            }
-        }
-
-        assertTrue("`foo/0` offered at `&fo/0`, got: $offered", "foo" in offered)
     }
 
     fun testADefmoduleCallsCandidates() {

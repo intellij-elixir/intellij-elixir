@@ -300,8 +300,8 @@ sealed class CompletionPosition {
     /** The element that names the module whose functions are offered; `null` where none is named. */
     abstract val module: PsiElement?
 
-    /** A [call], qualified or not. */
-    data class OfCall(val call: Call) : CompletionPosition() {
+    /** A [call], qualified or not, whose name is typed up to the caret as [prefix]; empty where none is known. */
+    data class OfCall(val call: Call, val prefix: String = "") : CompletionPosition() {
         override val element: PsiElement get() = call
         override val module: PsiElement? get() = (call as? QualifiedPsi)?.qualifier()
     }
