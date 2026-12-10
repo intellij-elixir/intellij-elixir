@@ -6,6 +6,8 @@ import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.pickInField
 import org.elixir_lang.ui.sdk_choice.stageProject
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.seconds
@@ -30,14 +32,14 @@ class SdkNameFollowTest {
             val otherVersion = otpVersion(Path.of(otherHome))
             val (erlang, elixir) = addSdks(pyCharm, homes.erlang.a, homes.elixir.a)
             val other = if (pyCharm) addErlangOnPage(otherHome) else addErlangOnWelcomeScreen(otherHome)
-            val one = stageProject("one", elixirModuleIml(elixir, pyCharm), mapOf(SOURCE to resolvableSource("One")))
+            val one = stageProject("one", elixirModuleIml(elixir, pyCharm))
             openInThisWindow(one)
             val page = Page(this, pyCharm, rows)
 
             page.row("Cancel") { cancelAfterAFollow(it, page, elixir, erlang, other) }
             val rePaired = page.row("re-pair") { rePair(it, page, elixir, other, otherVersion) }
             val moved = rePaired?.let { name -> page.row("home") { homeChange(it, page, name, homes.elixir) } }
-            if (moved != null) checkResolvesInAnEditor(rows, "home", SOURCE, homes.elixir.b, otherHome)
+            if (moved != null) proveSdk(rows, "home", "one", "", ExpectedSdk(moved, homes.elixir.b), ExpectedSdk(other, otherHome), OTP_MISMATCH)
             checkNoIdeErrors(rows)
         }
         launchOn(pyCharm, "SdkNameFollowTest", body)
@@ -122,9 +124,5 @@ class SdkNameFollowTest {
         lateinit var name: String
         welcomeScreen { name = addErlangSdkFromDisk(home) }
         return name
-    }
-
-    private companion object {
-        const val SOURCE = "lib/one.ex"
     }
 }

@@ -98,7 +98,7 @@ class SettingsAddTest {
         checkPaired(rows, ASKS, elixir, erlang)
         val table = tableNames()
         rows.check(ASKS, "the one OK saves both: $table", elixir in table && erlang in table)
-        checkWorksInAnEditor(rows, ASKS, SOURCE, homes.elixir.a, elixir, erlangHome, erlang, OTP_MISMATCH)
+        checkWorksInAnEditor(rows, ASKS, SOURCE, "settings_add_asks", homes.elixir.a, elixir, erlangHome, erlang, OTP_MISMATCH)
     }
 
     /**
@@ -150,7 +150,7 @@ class SettingsAddTest {
         val table = tableNames()
         rows.check(CANCEL, "Apply then Cancel keeps the Elixir SDK: $table", elixir in table)
         checkPaired(rows, CANCEL, elixir, erlang)
-        checkWorksInAnEditor(rows, CANCEL, SOURCE, homes.elixir.a, elixir, second, erlang, OTP_MISMATCH)
+        checkWorksInAnEditor(rows, CANCEL, SOURCE, "settings_add_cancel", homes.elixir.a, elixir, second, erlang, OTP_MISMATCH)
     }
 
     /**
@@ -177,7 +177,7 @@ class SettingsAddTest {
         }
         val removed = appears("the removal", 10.seconds) { sdksAt(firstHome).isEmpty() }
         rows.check(REPLACED, "'-' on Internal Erlang SDKs removes '$replaced': ${sdksAt(firstHome)}", removed)
-        checkWorksInAnEditor(rows, REPLACED, SOURCE, homes.elixir.a, elixir, secondHome, erlang, OTP_MISMATCH)
+        checkWorksInAnEditor(rows, REPLACED, SOURCE, "settings_add_replaced", homes.elixir.a, elixir, secondHome, erlang, OTP_MISMATCH)
     }
 
     /**
@@ -201,7 +201,7 @@ class SettingsAddTest {
         }
         checkPaired(rows, PRESELECTED, elixir, erlangB)
         open(project)
-        checkWorksInAnEditor(rows, PRESELECTED, SOURCE, homes.elixir.a, elixir, homes.erlang.b, erlangB)
+        checkWorksInAnEditor(rows, PRESELECTED, SOURCE, "settings_add_preselected", homes.elixir.a, elixir, homes.erlang.b, erlangB)
     }
 
     /**
@@ -240,7 +240,7 @@ class SettingsAddTest {
         checkPaired(rows, NAME, typed, picked)
         val table = tableNames()
         rows.check(NAME, "the first add is saved as named: $table", kept in table)
-        checkWorksInAnEditor(rows, NAME, SOURCE, homes.elixir.a, typed, home.getValue(picked), picked)
+        checkWorksInAnEditor(rows, NAME, SOURCE, "settings_add_name", homes.elixir.a, typed, home.getValue(picked), picked)
     }
 
     /** An install picked in the field: the new SDK is selected, and after Apply one Erlang SDK has the install's home. */
@@ -262,7 +262,7 @@ class SettingsAddTest {
         }
         val erlang = checkOneSdkAt(rows, INSTALL, install)
         checkPaired(rows, INSTALL, elixir, erlang)
-        checkWorksInAnEditor(rows, INSTALL, SOURCE, homes.elixir.b, elixir, install, erlang)
+        checkWorksInAnEditor(rows, INSTALL, SOURCE, "settings_add_install", homes.elixir.b, elixir, install, erlang)
     }
 
     /** `Elixir NoData`'s OTP box toggled, Apply refused, then Cancel: in the next Settings, renaming [other] applies. */
@@ -407,7 +407,7 @@ class SettingsAddTest {
         const val WELCOME = "Welcome"
 
         const val SOURCE = "lib/settings_add.ex"
-        val SOURCE_TEXT = resolvableSource("SettingsAdd")
+        const val SOURCE_TEXT = "defmodule SettingsAdd do\nend\n"
 
         /** A one-module project PyCharm sets up, its module with an Elixir facet naming no SDK; its folder. */
         fun stagePyCharmProject(name: String): Path =

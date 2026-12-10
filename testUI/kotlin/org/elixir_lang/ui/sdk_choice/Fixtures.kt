@@ -201,9 +201,6 @@ internal const val BANNER = "//div[@class='EditorNotificationPanel']"
 internal fun Driver.bannerLabel(text: String): UiComponent =
     ui.x("$BANNER//div[@visible_text='$text' or @accessiblename='$text']")
 
-/** The editor banner's text, when it holds [text]. */
-internal fun Driver.bannerSaying(text: String): UiComponent = ui.x("$BANNER//div[contains(@visible_text, '$text')]")
-
 /** The editor banner's [text] label, clicked once the banner offers it. */
 internal fun Driver.clickBannerLabel(text: String) {
     val label = bannerLabel(text)

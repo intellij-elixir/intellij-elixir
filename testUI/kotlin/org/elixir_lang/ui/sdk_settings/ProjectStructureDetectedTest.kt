@@ -40,6 +40,8 @@ import org.elixir_lang.ui.sdk_choice.moduleIml
 import org.elixir_lang.ui.sdk_choice.open
 import org.elixir_lang.ui.sdk_choice.stageElixirInstall
 import org.elixir_lang.ui.sdk_choice.stageProject
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.junit.jupiter.api.Test
 import java.awt.event.KeyEvent
 import java.io.File
@@ -74,7 +76,7 @@ class ProjectStructureDetectedTest {
                 elixir to erlang
             }
             checkSaved(row, installs.elixir, elixir, installs.erlang, erlang)
-            checkWorksInAnEditor(rows, row, SOURCE, installs.elixir, elixir, installs.erlang, erlang)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, installs.elixir, elixir, installs.erlang, erlang)
         }
     }
 
@@ -84,7 +86,7 @@ class ProjectStructureDetectedTest {
         journey(row, "preselected") { frame, installs, homes ->
             val (elixir, registered) = frame.takesThePreselection(row, homes) { addDetected(::isElixirRow) }
             checkSaved(row, installs.elixir, elixir, homes.erlang.b, registered)
-            checkWorksInAnEditor(rows, row, SOURCE, installs.elixir, elixir, homes.erlang.b, registered)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, installs.elixir, elixir, homes.erlang.b, registered)
         }
     }
 
@@ -122,7 +124,7 @@ class ProjectStructureDetectedTest {
                 elixir
             }
             checkSaved(row, installs.elixir, elixir, homes.erlang.a, registered)
-            checkWorksInAnEditor(rows, row, SOURCE, installs.elixir, elixir, homes.erlang.a, registered)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, installs.elixir, elixir, homes.erlang.a, registered)
         }
     }
 
@@ -138,7 +140,7 @@ class ProjectStructureDetectedTest {
                 elixir to erlang
             }
             checkSaved(row, installs.elixir, elixir, homes.erlang.b, erlang)
-            checkWorksInAnEditor(rows, row, SOURCE, installs.elixir, elixir, homes.erlang.b, erlang)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, installs.elixir, elixir, homes.erlang.b, erlang)
         }
     }
 
@@ -236,7 +238,7 @@ class ProjectStructureDetectedTest {
             checkSaved(row, installs.elixir, elixir, homes.erlang.b, registered)
             val saved = sdksAt(installs.erlang)
             rows.check(row, "the replaced Erlang is in the table: $saved", saved == listOf(replaced))
-            checkWorksInAnEditor(rows, row, SOURCE, installs.elixir, elixir, homes.erlang.b, registered)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, installs.elixir, elixir, homes.erlang.b, registered)
         }
     }
 
@@ -307,7 +309,7 @@ class ProjectStructureDetectedTest {
                 rows.check(row, "detection arriving brings no message", !messageShown())
                 clickButtonText("Cancel")
             }
-            checkWorksInAnEditor(rows, row, SOURCE, installs.elixir, elixir, homes.erlang.b, registered)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, installs.elixir, elixir, homes.erlang.b, registered)
         }
     }
 
@@ -319,7 +321,7 @@ class ProjectStructureDetectedTest {
             val (elixir, registered) = welcomeScreen().takesThePreselection(row, homes) { addDetected(::isElixirRow) }
             checkSaved(row, installs.elixir, elixir, homes.erlang.b, registered)
             open(project)
-            checkWorksInAnEditor(rows, row, SOURCE, installs.elixir, elixir, homes.erlang.b, registered)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, installs.elixir, elixir, homes.erlang.b, registered)
         }
     }
 
@@ -329,7 +331,7 @@ class ProjectStructureDetectedTest {
         journey(row, "elixir-from-disk") { frame, _, homes ->
             val (elixir, registered) = frame.takesThePreselection(row, homes) { addFromDisk(row, homes.elixir.a) }
             checkSaved(row, homes.elixir.a, elixir, homes.erlang.b, registered)
-            checkWorksInAnEditor(rows, row, SOURCE, homes.elixir.a, elixir, homes.erlang.b, registered)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, homes.elixir.a, elixir, homes.erlang.b, registered)
         }
     }
 
@@ -347,7 +349,7 @@ class ProjectStructureDetectedTest {
                 added
             }
             checkSaved(row, homes.elixir.a, elixir, homes.erlang.b, erlang)
-            checkWorksInAnEditor(rows, row, SOURCE, homes.elixir.a, elixir, homes.erlang.b, erlang)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, homes.elixir.a, elixir, homes.erlang.b, erlang)
         }
     }
 
@@ -372,7 +374,7 @@ class ProjectStructureDetectedTest {
                 name
             }
             checkSaved(row, homes.elixir.a, typed, homes.erlang.b, preselected)
-            checkWorksInAnEditor(rows, row, SOURCE, homes.elixir.a, typed, homes.erlang.b, preselected)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, homes.elixir.a, typed, homes.erlang.b, preselected)
         }
     }
 
@@ -418,7 +420,7 @@ class ProjectStructureDetectedTest {
             val (elixir, registered) = welcomeScreen().takesThePreselection(row, homes) { addFromDisk(row, homes.elixir.a) }
             checkSaved(row, homes.elixir.a, elixir, homes.erlang.b, registered)
             open(project)
-            checkWorksInAnEditor(rows, row, SOURCE, homes.elixir.a, elixir, homes.erlang.b, registered)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, homes.elixir.a, elixir, homes.erlang.b, registered)
         }
     }
 
@@ -474,7 +476,7 @@ class ProjectStructureDetectedTest {
                 elixir
             }
             checkSaved(row, homes.elixir.a, elixir, homes.erlang.b, registered)
-            checkWorksInAnEditor(rows, row, SOURCE, homes.elixir.a, elixir, homes.erlang.b, registered)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, homes.elixir.a, elixir, homes.erlang.b, registered)
         }
     }
 
@@ -591,7 +593,7 @@ class ProjectStructureDetectedTest {
         }
         checkSaved(row, elixirHome, elixir, installs.erlang, erlang)
         // The project already has the Elixir SDK, so the banner never asks.
-        checkResolvesInAnEditor(rows, row, SOURCE, elixirHome, installs.erlang)
+        proveSdk(rows, row, PROJECT, "", ExpectedSdk(elixir, elixirHome), ExpectedSdk(erlang, installs.erlang))
     }
 
     private fun ProjectStructureUI.closeFieldPopup() {
@@ -715,7 +717,7 @@ class ProjectStructureDetectedTest {
     private companion object {
         const val PROJECT = "detected_journey"
         const val SOURCE = "lib/detected_journey.ex"
-        val SOURCE_TEXT = resolvableSource("DetectedJourney")
+        const val SOURCE_TEXT = "defmodule DetectedJourney do\nend\n"
         const val NOT_FOUND = "Elixir NotFound"
         const val GONE = "Erlang Gone"
         const val NOT_FOUND_DATA = """<additional erlang-sdk-name="$GONE" />"""
