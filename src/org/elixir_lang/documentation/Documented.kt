@@ -16,8 +16,8 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.atItsHead
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.isDelegation
+import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.model.psi.function.UseSymbols
-import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.structure_view.element.Delegation
 
@@ -136,7 +136,7 @@ internal object Documented {
      */
     @RequiresReadLock
     fun copy(found: Found): PsiElement? =
-        (found.head.placedBy ?: found.element as? Call)?.let(::enclosingModularMacroCall) ?: found.element.containingFile
+        placedIn(found.head.placedBy, found.element) ?: found.element.containingFile
 
     /** As `RejectedCall` decides whether a private function is callable: an unqualified use of what the module holds. */
     private fun held(use: Use?, found: Found?): Boolean =

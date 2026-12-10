@@ -116,9 +116,12 @@ object ParameterText {
     /** How many of [parameters] write a default. */
     fun defaults(parameters: List<String>): Int = defaulted(parameters).size
 
-    /** [covered], or for an [arity] out of reach, as many of the last defaults dropped as there are to drop. */
-    fun reaching(parameters: List<String>, arity: Int): List<String> =
-        positionsReaching(parameters, arity).map { withoutDefault(parameters[it]) ?: parameters[it] }
+    /**
+     * [covered], or for an [arity] out of reach, as many of the last defaults dropped as there are to drop. Which
+     * positions those are, [binding], the head that declares the defaults, says.
+     */
+    fun reaching(parameters: List<String>, arity: Int, binding: List<String> = parameters): List<String> =
+        positionsReaching(binding, arity).map { withoutDefault(parameters[it]) ?: parameters[it] }
 
     /** The positions in [parameters] that [reaching] keeps: which parameter each argument of a call at [arity] binds. */
     fun positionsReaching(parameters: List<String>, arity: Int): List<Int> {

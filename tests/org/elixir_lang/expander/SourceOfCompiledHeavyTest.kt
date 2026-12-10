@@ -1,7 +1,6 @@
 package org.elixir_lang.expander
 
 import com.intellij.codeInsight.lookup.LookupElement
-import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleTypeManager
@@ -22,6 +21,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.code_insight.completion.shownPresentation
 import org.elixir_lang.code_insight.parameterInfoSignaturesAtCaret
 import org.elixir_lang.declaration.*
 import org.elixir_lang.documentation.MarkdownFlavourDescriptor
@@ -640,7 +640,7 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
         }
 
     private fun presented(item: LookupElement): String {
-        val presentation = LookupElementPresentation().also(item::renderElement)
+        val presentation = shownPresentation(item)
 
         return "${item.lookupString} ${presentation.itemText} ${presentation.tailText} ${presentation.typeText}"
     }

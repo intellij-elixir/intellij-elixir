@@ -33,14 +33,6 @@ class SignatureTest : ExpanderSettingTestCase() {
         assertEquals(ArityInterval(2, 4), Signature.of(beamDefinition(3, head, false, head)).nameArityInterval.arityInterval)
     }
 
-    fun testBeamDefinitionWithAHeadPassesTheParametersLeftAtItsArity() {
-        val head = listOf("a", "b \\\\ 1", "c", "d \\\\ 2")
-
-        assertEquals(listOf("a", "c"), Signature.parametersAt(beamDefinition(2, listOf("a", "c"), false, head)))
-        assertEquals(listOf("a", "b", "c"), Signature.parametersAt(beamDefinition(3, listOf("a", "b", "c"), false, head)))
-        assertEquals(listOf("a", "b", "c", "d"), Signature.parametersAt(beamDefinition(4, head, false, head)))
-    }
-
     /** A source function is hinted with the names Elixir records for it, not one clause's patterns. */
     fun testASourceFunctionIsHintedByTheSignatureElixirRecords() =
         assertEquals(

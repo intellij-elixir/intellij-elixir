@@ -2,11 +2,11 @@ package org.elixir_lang.code_insight.completion.contributor
 
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElement
-import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.openapi.vfs.LocalFileSystem
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.code_insight.completion.shownPresentation
 import java.io.File
 
 /**
@@ -167,7 +167,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
 
         val presentations = lookupElements!!
             .filter { it.lookupString == "string_to_quoted" }
-            .map(LookupElementPresentation::renderElement)
+            .map(::shownPresentation)
 
         assertEquals(listOf("string_to_quoted", "string_to_quoted"), presentations.map { it.itemText })
         assertSameElements(presentations.map { it.tailText }, "(string)", "(string, opts)")
@@ -186,7 +186,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
 
         val tails = lookupElements!!
             .filter { it.lookupString == "eval_string" }
-            .map { LookupElementPresentation.renderElement(it).tailText }
+            .map { shownPresentation(it).tailText }
 
         assertSameElements(tails, "(string)", "(string, binding)", "(string, binding, opts)")
     }
@@ -199,7 +199,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
         val lookupElements = myFixture.complete(CompletionType.BASIC, 1)!!
         val twoArguments = lookupElements.first { element ->
             element.lookupString == "eval_string" &&
-                LookupElementPresentation.renderElement(element).tailText == "(string, binding)"
+                shownPresentation(element).tailText == "(string, binding)"
         }
 
         myFixture.lookup.currentItem = twoArguments
@@ -221,7 +221,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
 
         val tails = lookupElements!!
             .filter { it.lookupString == "in_r" }
-            .map { LookupElementPresentation.renderElement(it).tailText }
+            .map { shownPresentation(it).tailText }
 
         assertEquals(listOf("(item, q1)"), tails)
     }
@@ -246,7 +246,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
         assertNotNull(
             "Expected a non-null icon for BEAM completion item 'string_to_quoted' - " +
                 "renderBeamCallDefinition should set the same icon as the source render path",
-            LookupElementPresentation.renderElement(element!!).icon
+            shownPresentation(element!!).icon
         )
     }
 
