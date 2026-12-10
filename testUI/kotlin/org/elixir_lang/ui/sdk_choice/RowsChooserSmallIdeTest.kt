@@ -13,7 +13,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * On PyCharm the chooser has a row per module with the Elixir facet and no Project SDK row. Each row opens on its facet's
  * SDK and lists every Elixir SDK, and OK writes only the changed rows' facets. File > Open's chooser stays until it is
- * answered.
+ * answered. Go to Declaration in each module goes only to its facet's SDK.
  */
 class RowsChooserSmallIdeTest {
     private val rows = Rows()
@@ -44,6 +44,7 @@ class RowsChooserSmallIdeTest {
                 rows.check(FACETS, "beta's facet names '$OLD': '${facetSdkName("beta")}'", appears("beta's facet", 10.seconds) { facetSdkName("beta") == OLD })
                 val beta = modules.first { it.name == "beta" }
                 checkOnlyChanged(rows, FACETS, project, modules, beta, before, unchanged = modules.filter { it != beta })
+                for (module in modules) proveOnRows(rows, FACETS, module, AFTER.getValue(module.name))
             }
         }
         rows.assertAllHeld()
@@ -52,5 +53,8 @@ class RowsChooserSmallIdeTest {
     private companion object {
         const val OPEN = "File > Open's chooser"
         const val FACETS = "each row writes its own facet"
+
+        /** The SDK each module's facet names once the row has written beta's. */
+        val AFTER = mapOf(HUB to NEW, "alpha" to OLD, "beta" to OLD)
     }
 }

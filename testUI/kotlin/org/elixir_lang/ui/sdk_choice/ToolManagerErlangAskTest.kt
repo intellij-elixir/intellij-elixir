@@ -9,6 +9,8 @@ import org.elixir_lang.ui.framework.core.cancelErlangStep
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.pickInErlangStep
 import org.elixir_lang.ui.framework.core.sdksAt
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
@@ -46,7 +48,7 @@ class ToolManagerErlangAskTest {
             openInThisWindow(project)
             openFile("lib/$NAME.ex", waitForCodeAnalysis = false)
             cancelRegistersNothing(rows, install)
-            aPickPairs(rows, install, erlang)
+            aPickPairs(rows, install, erlang, homes.erlang.a)
         }
         rows.assertAllHeld()
     }
@@ -65,7 +67,7 @@ class ToolManagerErlangAskTest {
         }.onFailure { failure -> failedErlangStepRow(rows, row, failure) {} }
     }
 
-    private fun Driver.aPickPairs(rows: Rows, install: String, erlang: String) {
+    private fun Driver.aPickPairs(rows: Rows, install: String, erlang: String, erlangHome: String) {
         val row = "pick"
         runCatching {
             clickBannerLabel(LABEL)
@@ -75,6 +77,7 @@ class ToolManagerErlangAskTest {
             val sdk = checkOneSdkMade(rows, row, install, erlang)
             val assigned = appears("the module's SDK", 30.seconds) { moduleSdk() == sdk }
             rows.check(row, "the module's SDK '${moduleSdk()}' is it, '$sdk'", assigned)
+            proveSdk(rows, row, NAME, "", ExpectedSdk(sdk, install), ExpectedSdk(erlang, erlangHome))
         }.onFailure { failure -> failedErlangStepRow(rows, row, failure) {} }
     }
 

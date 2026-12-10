@@ -46,7 +46,8 @@ class RowsChooserTest {
                 rows.check(OPEN, "OK writes the Project SDK row's offer '$NEW': '${projectSdk()}'", appears("the project SDK", 10.seconds) { projectSdk() == NEW })
             }
 
-            val frame = openStaged(stageModules(HUB, hubModules()))
+            val modules = hubModules()
+            val frame = openStaged(stageModules(HUB, modules))
             row(rows, OFFERS) {
                 readyChooser(rows, OFFERS, frame).apply {
                     rows.check(OFFERS, "a Project SDK row", hasRow(PROJECT_ROW))
@@ -75,6 +76,8 @@ class RowsChooserTest {
                 rows.check(FOLLOW, "the project SDK is '$NEW': '${projectSdk()}'", appears("the project SDK", 10.seconds) { projectSdk() == NEW })
                 rows.check(FOLLOW, "alpha has '$OLD' as its own: '${moduleSdk("alpha")}'", hasOwnSdk("alpha", OLD))
                 for (module in listOf(HUB, "beta")) rows.check(FOLLOW, "$module inherits", moduleInheritsSdk(module))
+                val sdks = mapOf(HUB to NEW, "alpha" to OLD, "beta" to NEW)
+                for (module in modules) proveOnRows(rows, FOLLOW, module, sdks.getValue(module.name))
             }
         }
         rows.assertAllHeld()
@@ -165,6 +168,8 @@ class RowsChooserTest {
                 rows.check(CHANGED_ONLY, "tools keeps the JDK as its own: '${moduleSdk("tools")}'", hasOwnSdk("tools", JDK))
                 val beta = modules.first { it.name == "beta" }
                 checkOnlyChanged(rows, CHANGED_ONLY, project, modules, beta, before, unchanged = modules.filter { it.name in listOf("alpha", "gamma") })
+                val sdks = mapOf(HUB to OLD, "alpha" to NEW, "beta" to NEW)
+                for (module in modules.filter { it.name in sdks }) proveOnRows(rows, CHANGED_ONLY, module, sdks.getValue(module.name))
             }
         }
         rows.assertAllHeld()
@@ -231,6 +236,7 @@ class RowsChooserTest {
                 okChooser(frame, AT_OK) { appears("alpha's entry", 30.seconds) { isMiseEntry(rowText("alpha")) } }
                 val made = checkOneSdkAt(rows, AT_OK, install)
                 rows.check(AT_OK, "alpha has it as its own: '${moduleSdk("alpha")}'", hasOwnSdk("alpha", made))
+                proveAtMise(rows, AT_OK, "alpha", "apps/alpha/", made, install, RowsTable.erlangHome)
             }
         }
         rows.assertAllHeld()
@@ -269,6 +275,7 @@ class RowsChooserTest {
                 val made = checkOneSdkAt(rows, SAME, install)
                 rows.check(SAME, "the project SDK is it: '${projectSdk()}'", projectSdk() == made)
                 for (module in MODULES) rows.check(SAME, "$module inherits", moduleInheritsSdk(module))
+                for (module in hubModules()) proveAtMise(rows, SAME, module.name, module.folder, made, install, RowsTable.erlangHome)
             }
         }
         rows.assertAllHeld()
@@ -333,6 +340,7 @@ class RowsChooserTest {
                     inStepBox().uncheck()
                 }
                 rows.check(BOXES, "OK with the first unticked turns mise off", !toolManagersShowMise().first)
+                proveAtMise(rows, BOXES, "alpha", "apps/alpha/", moduleSdk("alpha"), install, RowsTable.erlangHome)
             }
         }
         rows.assertAllHeld()

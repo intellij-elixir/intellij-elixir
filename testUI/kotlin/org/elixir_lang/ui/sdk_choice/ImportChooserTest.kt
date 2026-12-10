@@ -20,6 +20,8 @@ import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemByAccessibleName
 import org.elixir_lang.ui.framework.core.selectItemFromList
 import org.elixir_lang.ui.framework.core.waitUntilReady
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
@@ -58,6 +60,7 @@ class ImportChooserTest {
                 for (app in listOf(HUB, "alpha", "beta")) {
                     val set = appears("$app's SDK", 30.seconds) { sdkOf(app) == elixir }
                     rows.check(IMPORT_PROJECT, "'$app''s SDK '${sdkOf(app)}' is the pick '$elixir'", set)
+                    proveSdk(rows, IMPORT_PROJECT, app, folderOf(hub, app), ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
                 }
             }.onFailure { failure -> failed(rows, IMPORT_PROJECT, failure) }
         }
@@ -82,6 +85,7 @@ class ImportChooserTest {
                 asksWithTheChooser(rows, IMPORT_MODULE, IMPORT_MODULE, elixir, erlang)
                 val set = appears("$OTHER's SDK", 2.minutes) { sdkOf(OTHER) == elixir }
                 rows.check(IMPORT_MODULE, "'$OTHER''s SDK '${sdkOf(OTHER)}' is the pick '$elixir'", set)
+                proveSdk(rows, IMPORT_MODULE, OTHER, folderOf(other, OTHER), ExpectedSdk(elixir, homes.elixir.b), ExpectedSdk(erlang, homes.erlang.a))
                 val ranWith = other.resolve(RAN_WITH).takeIf { it.exists() }?.readLines().orEmpty().map { Path.of(it).toRealPath() }
                 val pickHome = Path.of(homes.elixir.b).toRealPath()
                 rows.check(IMPORT_MODULE, "mix ran with the pick's home $pickHome only: $ranWith", ranWith.isNotEmpty() && ranWith.all { it == pickHome })
@@ -117,6 +121,7 @@ class ImportChooserTest {
                 for (app in listOf(HUB, "alpha", "beta")) {
                     val set = appears("$app's SDK", 30.seconds) { sdkOf(app)?.let { it in sdksAt(install) } == true }
                     rows.check(STRUCTURE_IMPORT, "'$app''s SDK '${sdkOf(app)}' is at mise's install", set)
+                    proveAtMise(rows, STRUCTURE_IMPORT, app, folderOf(hub, app), sdkOf(app), install, homes.erlang.b)
                 }
                 val after = toolManagersShowMiseOn()
                 rows.check(STRUCTURE_IMPORT, "Tool Managers shows mise as it was, ${onOff(before)}: ${onOff(after)}", after == before)
@@ -129,7 +134,7 @@ class ImportChooserTest {
     fun `Project Structure's New Module is dropped on Cancel and kept with the pick on OK`() {
         val rows = Rows()
         launchIdea("ImportChooserTest-structure-new") { homes ->
-            val (_, elixir) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
+            val (erlang, elixir) = addSdksOnWelcomeScreen(homes.erlang.a, homes.elixir.a)
             val plain = stagePlain()
             runCatching {
                 openInThisWindow(plain)
@@ -145,6 +150,7 @@ class ImportChooserTest {
                 ui.projectStructure { clickButtonText("OK") }
                 val set = appears("$KEPT's SDK", 2.minutes) { sdkOf(KEPT) == elixir }
                 rows.check(STRUCTURE_NEW, "OK leaves '$KEPT' with the pick '$elixir' as its SDK: '${sdkOf(KEPT)}'", set)
+                proveSdk(rows, STRUCTURE_NEW, KEPT, "$KEPT/", ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }.onFailure { failure -> failed(rows, STRUCTURE_NEW, failure) }
         }
         rows.assertAllHeld()
@@ -176,6 +182,9 @@ class ImportChooserTest {
     /** The module names Project Structure's Modules page lists, uncommitted ones included. */
     private fun ProjectStructureUI.moduleTree(): List<String> =
         xx(JTreeUiComponent::class.java) { byType(JTree::class.java) }.list().flatMap { tree -> tree.collectExpandedPaths().map { it.path.last() } }
+
+    /** [module]'s folder, as the step takes it, in the Mix project at [root], whose apps are under `apps`: absolute, as the project that is open holds neither. */
+    private fun folderOf(root: Path, module: String): String = if (module == root.fileName.toString()) "$root/" else "$root/apps/$module/"
 
     private fun stagePlain(): Path = stageProject(PLAIN, moduleIml("ELIXIR_MODULE"), mapOf("lib/$PLAIN.ex" to "defmodule Plain do\nend"))
 

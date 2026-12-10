@@ -21,6 +21,8 @@ import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.isSdk
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Home
 import org.elixir_lang.ui.sdk_settings.Homes
 import org.elixir_lang.ui.sdk_settings.Rows
@@ -32,6 +34,7 @@ import org.elixir_lang.ui.sdk_settings.dialogShown
 import org.elixir_lang.ui.sdk_settings.elixirVersion
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
 import org.elixir_lang.ui.sdk_settings.openSettings
+import org.elixir_lang.ui.sdk_settings.stored
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -289,6 +292,20 @@ internal fun UiComponent.takeMisesOffer(rows: Rows, row: String, install: String
     rows.check(row, "the chooser offers '$text'", appears("the offer", 30.seconds) { offer.present() })
     offer.click()
     return inStepBox()
+}
+
+/**
+ * The SDK proof for [module], in [folder], on the Elixir SDK [elixir] at mise's [install] and the Erlang SDK it is paired
+ * with, at [erlangHome]. A module with no SDK fails [row] there; one with an SDK that is paired with none fails at the
+ * proof's Erlang step.
+ */
+internal fun Driver.proveAtMise(rows: Rows, row: String, module: String, folder: String, elixir: String?, install: String, erlangHome: String) {
+    if (elixir == null) {
+        rows.check(row, "$module has an SDK to prove", false)
+        return
+    }
+    val paired = stored(elixir).pairedErlang ?: "no paired Erlang SDK"
+    proveSdk(rows, row, module, folder, ExpectedSdk(elixir, install), ExpectedSdk(paired, erlangHome))
 }
 
 /** Whether Settings > Languages & Frameworks > Elixir > Tool Managers has mise selected; Settings is cancelled after. */

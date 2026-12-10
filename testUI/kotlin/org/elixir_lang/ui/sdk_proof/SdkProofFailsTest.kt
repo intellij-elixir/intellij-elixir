@@ -29,7 +29,7 @@ class SdkProofFailsTest {
             wrongSdkModel(rows)
             unpaired(rows)
             covered(rows)
-            proveSdk(rows, PASSES, HUB, "", expectedElixir, expectedErlang)
+            proveSdk(rows, PASSES, HUB, "", expectedElixir, RowsTable.expectedErlang)
         }
         rows.assertAllHeld()
     }
@@ -37,7 +37,7 @@ class SdkProofFailsTest {
     /** `alpha` is on another Elixir SDK Model: Go to Declaration on `Enum.map` opens files under that one's home. */
     private fun Driver.wrongSdkModel(rows: Rows) {
         val seen = Rows()
-        val alpha = Proof(this, seen, ALPHA, ALPHA, "apps/alpha/", expectedElixir, expectedErlang)
+        val alpha = proof(seen, ALPHA)
         rows.check(WRONG, "alpha's steps 1 to 3 hold: ${seen.failuresOf(ALPHA)}", alpha.writtenAndOpened() && alpha.settled() && alpha.showingWithoutBanner())
         rows.check(WRONG, "alpha's step 4 fails", !alpha.enumMapInElixirHome())
         val failures = seen.failuresOf(ALPHA)
@@ -49,7 +49,7 @@ class SdkProofFailsTest {
     /** `beta`'s Elixir SDK Model names an Erlang SDK Model there is none of: `:lists.reverse` has nothing to open. */
     private fun Driver.unpaired(rows: Rows) {
         val seen = Rows()
-        val beta = Proof(this, seen, BETA, BETA, "apps/beta/", expectedElixir, expectedErlang)
+        val beta = proof(seen, BETA)
         rows.check(UNPAIRED, "beta's steps 1, 2 and 4 hold: ${seen.failuresOf(BETA)}", beta.writtenAndOpened() && beta.settled() && beta.enumMapInElixirHome())
         rows.check(UNPAIRED, "beta's step 5 fails", !beta.listsReverseInErlangHome())
         val failures = seen.failuresOf(BETA)
@@ -61,7 +61,7 @@ class SdkProofFailsTest {
     /** Another file's tab over `hub`'s proof file: its editor is the selected one, so step 3 fails before it looks at the banner. */
     private fun Driver.covered(rows: Rows) {
         val seen = Rows()
-        val hub = Proof(this, seen, HUB, HUB, "", expectedElixir, expectedErlang)
+        val hub = proof(seen, HUB)
         rows.check(COVERED, "hub's proof file is written and opened: ${seen.failuresOf(HUB)}", hub.writtenAndOpened())
         openProjectFile(COVER, analyse = false)
         rows.check(COVERED, "step 3 fails", !hub.showingWithoutBanner())
@@ -74,8 +74,7 @@ class SdkProofFailsTest {
     private fun Driver.proof(seen: Rows, name: String) =
         Proof(this, seen, name, name, MODULES.single { it.name == name }.folder, expectedElixir, RowsTable.expectedErlang)
 
-    private val expectedElixir get() = ExpectedSdk(RowsTable.NEW, RowsTable.newHome)
-    private val expectedErlang get() = ExpectedSdk(RowsTable.ERLANG, RowsTable.erlangHome)
+    private val expectedElixir get() = RowsTable.expectedElixir(RowsTable.NEW)
 
     private companion object {
         const val WRONG = "the wrong SDK Model"

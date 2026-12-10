@@ -12,9 +12,7 @@ import org.elixir_lang.ui.sdk_choice.RowsTable.OLD
 import org.elixir_lang.ui.sdk_settings.ERROR_OUTLINE
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
-import org.elixir_lang.ui.sdk_settings.checkResolvesInAnEditor
 import org.elixir_lang.ui.sdk_settings.launchIdea
-import org.elixir_lang.ui.sdk_settings.resolvableSource
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.seconds
@@ -78,8 +76,8 @@ class UmbrellaRowTest {
                 for (module in MODULES) rows.check(OK, "$module has '$OLD' as its own: '${moduleSdk(module)}'", hasOwnSdk(module, OLD))
             }
 
-            for ((module, source) in SOURCES) {
-                row(rows, "$module resolves") { checkResolvesInAnEditor(rows, "$module resolves", source, RowsTable.oldHome, RowsTable.erlangHome) }
+            for (module in hubModules()) {
+                row(rows, "${module.name} resolves") { proveOnRows(rows, "${module.name} resolves", module, OLD) }
             }
         }
         rows.assertAllHeld()
@@ -102,19 +100,20 @@ class UmbrellaRowTest {
                 rows.check(OVER_JDK, "the project SDK is '$NEW': '${projectSdk()}'", appears("the project SDK", 10.seconds) { projectSdk() == NEW })
                 for (module in MODULES) rows.check(OVER_JDK, "$module inherits '$NEW'", moduleInheritsSdk(module) && moduleSdk(module) == NEW)
                 rows.check(OVER_JDK, "tools keeps the JDK as its own: '${moduleSdk("tools")}'", hasOwnSdk("tools", JDK))
+                for (module in hubModules()) proveOnRows(rows, OVER_JDK, module, NEW)
             }
         }
         rows.assertAllHeld()
     }
 
-    /** `hub` staged as `mix new --umbrella` makes it, its apps under `apps`, with a source in each module that [checkResolvesInAnEditor] reads. */
+    /** `hub` staged as `mix new --umbrella` makes it, its apps under `apps`, with a source in each module, for the banner. */
     private fun stageUmbrella(modules: List<StagedModule> = hubModules(), projectSdk: Pair<String, String>? = null): Path =
         stageModules(
             HUB,
             modules,
             projectSdk,
             SOURCES.entries.associate { (module, source) ->
-                source to resolvableSource("${module.replaceFirstChar(Char::uppercase)}Calls")
+                source to "defmodule ${module.replaceFirstChar(Char::uppercase)}Calls do\nend\n"
             } + ("mix.exs" to mixExs(HUB, "[apps_path: \"apps\", version: \"0.1.0\"]")),
         )
 

@@ -11,6 +11,8 @@ import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.framework.core.chooser
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.popupList
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Homes
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
@@ -55,6 +57,19 @@ internal object RowsTable {
     val newHome: String get() = Path.of(IdeTestContext.elixirSdkPath).normalize().toString()
     val oldHome: String get() = NoScreen.privateHome.resolve("sdk-homes/elixir-old").toString()
 
+    /** The table's Elixir SDK [name], [NEW] or [OLD], as the proof expects it. */
+    fun expectedElixir(name: String): ExpectedSdk = ExpectedSdk(
+        name,
+        when (name) {
+            NEW -> newHome
+            OLD -> oldHome
+            else -> error("'$name' has no home to prove")
+        },
+    )
+
+    /** [ERLANG], as the proof expects it. */
+    val expectedErlang: ExpectedSdk get() = ExpectedSdk(ERLANG, erlangHome)
+
     /** [GONE]'s home, which is never made. */
     val goneHome: String get() = NoScreen.privateHome.resolve("sdk-homes/elixir-gone").toString()
 
@@ -89,6 +104,10 @@ internal object RowsTable {
         return home.toString()
     }
 }
+
+/** The proof that [module] of a staged project works with the table's Elixir SDK [sdk]. */
+internal fun Driver.proveOnRows(rows: Rows, row: String, module: StagedModule, sdk: String) =
+    proveSdk(rows, row, module.name, module.folder, RowsTable.expectedElixir(sdk), RowsTable.expectedErlang)
 
 /** The umbrella-shaped project `hub`: modules `hub`, at its folder, and `alpha` and `beta` under `apps`, each inheriting. */
 internal const val HUB = "hub"

@@ -9,6 +9,8 @@ import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.pickInErlangStep
 import org.elixir_lang.ui.framework.core.sdksAt
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
@@ -54,6 +56,7 @@ class WizardChooserTest {
                 rows.check(NEW_PROJECT, "the new module's SDK '${moduleSdk()}' is the SDK Add... made '$made'", set)
                 val paired = made?.let { stored(it).pairedErlang }
                 rows.check(NEW_PROJECT, "'$made' is paired with the pick '$erlang': '$paired'", paired == erlang)
+                made?.let { proveSdk(rows, NEW_PROJECT, PROJECT, "", ExpectedSdk(it, homes.elixir.b), ExpectedSdk(erlang, homes.erlang.a)) }
             }.onFailure { failure -> failedClosingWizard(rows, NEW_PROJECT, failure) }
         }
         rows.assertAllHeld()
@@ -87,6 +90,7 @@ class WizardChooserTest {
                 rows.check(NEW_MODULE, "'$EXTRA''s module file is saved at $iml", appears("$iml", 30.seconds) { iml.exists() })
                 val after = rootEntries(plainIml)
                 rows.check(NEW_MODULE, "'$PLAIN''s .iml keeps its content and entries $before: $after", after == before)
+                proveSdk(rows, NEW_MODULE, EXTRA, "$EXTRA/", ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }.onFailure { failure -> failedClosingWizard(rows, NEW_MODULE, failure) }
         }
         rows.assertAllHeld()
