@@ -29,6 +29,7 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.condition.OTP_MISMATCH
 import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.condition.namingMissing
 import org.elixir_lang.sdk.condition.on
@@ -219,7 +220,7 @@ class ProviderTest : HeavyTestCase() {
 
         val panel = banner(project, file)
 
-        assertEquals("Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3.", panel.text)
+        assertEquals(OTP_MISMATCH, panel.text)
         assertEquals(listOf(CHOOSE, CONFIGURE_SDKS, DONT_WARN), panel.links)
         panel.click(CHOOSE)
         assertEquals(listOf(listOf(elixirModule)), recorded.chooserAsked)

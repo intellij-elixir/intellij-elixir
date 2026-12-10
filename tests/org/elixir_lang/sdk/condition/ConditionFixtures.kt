@@ -126,3 +126,6 @@ internal fun UsefulTestCase.otpMismatched(
     SdkVersionsStore.getInstance().setOtpVersion(erlangHome, "28.3")
     return pair
 }
+
+/** What an Elixir SDK's condition warns of with [otpMismatched]'s versions. */
+internal const val OTP_MISMATCH = "Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3."

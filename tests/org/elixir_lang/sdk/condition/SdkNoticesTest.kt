@@ -439,7 +439,7 @@ class SdkNoticesTest : HeavyTestCase() {
             listOf(
                 Shown(
                     OTP_VERSION_MISMATCH,
-                    listOf("Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3. Mix may fail to start."),
+                    listOf("$OTP_MISMATCH Mix may fail to start."),
                     listOf(CHOOSE_ELIXIR_SDK, CONFIGURE_SDKS, DONT_WARN),
                 ),
             ),
