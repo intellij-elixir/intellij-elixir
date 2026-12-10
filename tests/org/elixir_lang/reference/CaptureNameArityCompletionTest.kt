@@ -2,12 +2,12 @@ package org.elixir_lang.reference
 
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import junit.framework.TestCase.assertEquals
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.CompletionAttempt
 import org.elixir_lang.code_insight.completeCandidateAtCaret
 import org.elixir_lang.code_insight.completeSoleCandidateAtCaret
 import org.elixir_lang.code_insight.completionAttemptAtCaret
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import java.io.File
 
 /**
@@ -30,7 +30,7 @@ import java.io.File
  * and the negatives guard that a capture never offers local variables or leaks an unrelated module's
  * unqualified functions.
  */
-class CaptureNameArityCompletionTest : PlatformTestCase() {
+class CaptureNameArityCompletionTest : ExpanderSettingTestCase() {
     /* Positive: local functions of the requested arity are offered. */
 
     fun testOffersLocalPublicAndPrivateFunctions() {

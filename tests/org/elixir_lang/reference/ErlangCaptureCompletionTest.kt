@@ -1,10 +1,10 @@
 package org.elixir_lang.reference
 
-import org.elixir_lang.beam.BeamLibraryTestCase
+import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import java.io.File
 
 /** Completion of an Erlang function's name in a capture, `&:mod.name/arity`. */
-class ErlangCaptureCompletionTest : BeamLibraryTestCase() {
+class ErlangCaptureCompletionTest : ExpanderSettingBeamLibraryTestCase() {
     override val ebinDirectory: File = File("testData/org/elixir_lang/model/psi/type/ebin").absoluteFile
 
     /** `atom_to_binary` is exported at two arities, each its own item, as after the module's dot in a call. */

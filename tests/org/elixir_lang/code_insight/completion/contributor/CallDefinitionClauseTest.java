@@ -3,8 +3,8 @@ package org.elixir_lang.code_insight.completion.contributor;
 import com.intellij.codeInsight.completion.CompletionType;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.codeInsight.lookup.LookupElementPresentation;
-import org.elixir_lang.PlatformTestCase;
 import org.elixir_lang.code_insight.completion.ShownLookupKt;
+import org.elixir_lang.declaration.ExpanderSettingTestCase;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -12,7 +12,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-public class CallDefinitionClauseTest extends PlatformTestCase {
+public class CallDefinitionClauseTest extends ExpanderSettingTestCase {
     /*
      * Tests
      */

@@ -15,7 +15,6 @@ import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import com.intellij.psi.PsiReferenceService
 import com.intellij.psi.PsiReferenceService.Hints.NO_HINTS
 import com.intellij.psi.util.PsiTreeUtil
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.code_insight.completion.callableUnqualified
@@ -33,7 +32,7 @@ import org.elixir_lang.reference.CaptureNameArity
 import java.io.File
 
 /** What completion offers at the start of each reference: its lookup elements, each with what it declares. */
-class VisibleTest : PlatformTestCase() {
+class VisibleTest : ExpanderSettingTestCase() {
     fun testCallableDeclarationLookupsAreVisible() = assertLookupsAreVisible("psi/callable_declaration")
 
     fun testInputsLookupsAreVisible() = assertLookupsAreVisible("snapshot/inputs")

@@ -1,7 +1,6 @@
 package org.elixir_lang.code_insight.completion
 
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 
 /**
  * What basic completion offers at an unqualified caret of the functions the compilers add to every module: none.
@@ -11,9 +10,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 class CompilerAddedCompletionTest : ExpanderSettingTestCase() {
     fun testNoCompilerAddedFunctionIsOffered() = onTheWalk(::assertNoneOffered)
 
-    fun testNoCompilerAddedFunctionIsOfferedWithTheExpanderOn() = withTheExpanderOn {
-        withExpanderSwitch(::assertNoneOffered)
-    }
+    fun testNoCompilerAddedFunctionIsOfferedWithTheExpanderOn() = withTheExpanderOn(::assertNoneOffered)
 
     private fun assertNoneOffered() {
         for (typed in listOf("__", "modu")) {

@@ -11,7 +11,6 @@ import org.elixir_lang.expander.ExpanderSourceRows.arity
 import org.elixir_lang.expander.ExpanderSourceRows.call
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.renderVisible
-import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.legLevel
@@ -31,11 +30,11 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         assertContainsElements(offered("Twice.g<caret>"), "g")
     }
 
-    fun testAfterAModuleWrittenTwiceItsFunctionsAreOfferedWithTheExpanderBehindCompletion() {
+    fun testAfterAModuleWrittenTwiceItsFunctionsAreOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         twice()
 
-        assertContainsElements(withExpanderSwitch { offered("Twice.g<caret>") }, "g")
+        assertContainsElements(offered("Twice.g<caret>"), "g")
     }
 
     /** `g` once, as after any module, marked `SEVERAL`: Elixir loads one of the copies, and which isn't known. */
@@ -57,11 +56,11 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     }
 
     /** Each clause of `unchosen` is in a branch of an `if` the expander can't choose, so neither may be Elixir's. */
-    fun testAFunctionInBranchesTheExpanderCannotChooseIsOfferedWithTheExpanderBehindCompletion() {
+    fun testAFunctionInBranchesTheExpanderCannotChooseIsOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         unchosen()
 
-        assertContainsElements(withExpanderSwitch { offered("do: unc<caret>") }, "unchosen")
+        assertContainsElements(offered("do: unc<caret>"), "unchosen")
     }
 
     /** The walk reads no stop, so past one it offers what is in scope only. */
@@ -73,33 +72,33 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     }
 
     /** Past a stop, an `import` the expander didn't see may bring in any module's function, so the index's are offered. */
-    fun testPastAStopAFunctionOnlyTheIndexFindsIsOfferedWithTheExpanderBehindCompletion() {
+    fun testPastAStopAFunctionOnlyTheIndexFindsIsOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         pastAStop("def go, do: oth")
 
-        assertContainsElements(withExpanderSwitch { offered("do: oth<caret>") }, "other_fun")
+        assertContainsElements(offered("do: oth<caret>"), "other_fun")
     }
 
     /** Past a stop, no `module_info` is offered: Elixir's `import` brings in none of what the compilers add. */
-    fun testPastAStopNoModuleInfoIsOfferedWithTheExpanderBehindCompletion() = assertNotOfferedPastAStop("module_i", "module_info")
+    fun testPastAStopNoModuleInfoIsOfferedWithTheExpanderOn() = assertNotOfferedPastAStop("module_i", "module_info")
 
     /** Past a stop, no `__info__` is offered: Elixir's `import` brings in none of what the compilers add. */
-    fun testPastAStopNoInfoIsOfferedWithTheExpanderBehindCompletion() = assertNotOfferedPastAStop("__inf", "__info__")
+    fun testPastAStopNoInfoIsOfferedWithTheExpanderOn() = assertNotOfferedPastAStop("__inf", "__info__")
 
     /** Past a stop, no `behaviour_info` is offered: Elixir's `import` brings in none of what the compilers add. */
-    fun testPastAStopNoBehaviourInfoIsOfferedWithTheExpanderBehindCompletion() =
+    fun testPastAStopNoBehaviourInfoIsOfferedWithTheExpanderOn() =
         assertNotOfferedPastAStop("behaviour_i", "behaviour_info")
 
     /**
      * Past a stop, a `behaviour_info` a module's source writes is offered, and no other: Elixir's `import` leaves out only
      * the one the compilers add.
      */
-    fun testPastAStopABehaviourInfoASourceWritesIsOfferedWithTheExpanderBehindCompletion() {
+    fun testPastAStopABehaviourInfoASourceWritesIsOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         myFixture.addFileToProject("lib/own.ex", "defmodule Own do\n  def behaviour_info(:callbacks), do: []\nend\n")
         pastAStop("def go, do: be")
 
-        assertEquals(listOf("own.ex"), withExpanderSwitch { offeredFiles("do: be<caret>", "behaviour_info") })
+        assertEquals(listOf("own.ex"), offeredFiles("do: be<caret>", "behaviour_info"))
     }
 
     /**
@@ -139,7 +138,7 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
 
         assertEquals(
             listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam"),
-            withExpanderSwitch { offeredFiles("go do\n    <caret>\n", "struct!") },
+            offeredFiles("go do\n    <caret>\n", "struct!"),
         )
     }
 
@@ -154,12 +153,12 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     }
 
     /** Before a stop later in its module, what the module defines isn't known, so the index's for the module are offered. */
-    fun testBeforeAStopLaterInItsModuleAFunctionDefinedAfterItIsOfferedWithTheExpanderBehindCompletion() {
+    fun testBeforeAStopLaterInItsModuleAFunctionDefinedAfterItIsOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         stopper()
         caller("defmodule Caller do\n  require M\n  def go, do: hel\n  M.m()\n  def helper(a), do: a\nend")
 
-        assertContainsElements(withExpanderSwitch { offered("do: hel<caret>") }, "helper")
+        assertContainsElements(offered("do: hel<caret>"), "helper")
     }
 
     /**
@@ -172,7 +171,7 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
 
         assertEquals(
             listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam", "Elixir.Macro.beam", "other.ex"),
-            withExpanderSwitch { offeredFiles("do: stru<caret>", "struct!") },
+            offeredFiles("do: stru<caret>", "struct!"),
         )
     }
 
@@ -183,7 +182,7 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
 
         assertEquals(
             listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam", "Elixir.Macro.beam", "other.ex"),
-            withExpanderSwitch { offeredFiles("do: struct!<caret>(x)", "struct!") },
+            offeredFiles("do: struct!<caret>(x)", "struct!"),
         )
     }
 
@@ -192,9 +191,9 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         enableExpander(testRootDisposable)
         pastAStop("def go, do: run!\n  def again, do: ru")
 
-        val whole = withExpanderSwitch { offeredFiles("do: run!<caret>\n", "run!") }
+        val whole = offeredFiles("do: run!<caret>\n", "run!")
         myFixture.lookup?.hideLookup(true)
-        val start = withExpanderSwitch { offeredFiles("do: ru<caret>\n", "run!") }
+        val start = offeredFiles("do: ru<caret>\n", "run!")
 
         assertContainsElements(start, "other.ex")
         assertEquals(start, whole)
@@ -206,36 +205,35 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
      * index is read.
      */
 
-    fun testANameWithADanglingOperatorAfterItInsertsTheOneNameInScopeWithTheExpanderBehindCompletion() =
+    fun testANameWithADanglingOperatorAfterItInsertsTheOneNameInScopeWithTheExpanderOn() =
         assertInserts("uniq<caret>/", "unique_name()/")
 
-    fun testAnArgumentWithADanglingOperatorAfterItInsertsTheOneNameInScopeWithTheExpanderBehindCompletion() =
+    fun testAnArgumentWithADanglingOperatorAfterItInsertsTheOneNameInScopeWithTheExpanderOn() =
         assertInserts("foo(uniq<caret>/)", "foo(unique_name()/)")
 
-    fun testAParenthesisedNameWithADanglingOperatorAfterItInsertsTheOneNameInScopeWithTheExpanderBehindCompletion() =
+    fun testAParenthesisedNameWithADanglingOperatorAfterItInsertsTheOneNameInScopeWithTheExpanderOn() =
         assertInserts("x = (uniq<caret>/)", "x = (unique_name()/)")
 
-    fun testACaptureWithNoArityYetInsertsTheOneNameInScopeWithTheExpanderBehindCompletion() =
+    fun testACaptureWithNoArityYetInsertsTheOneNameInScopeWithTheExpanderOn() =
         assertInserts("&uniq<caret>/", "&unique_name/")
 
-    fun testAParenthesisedCaptureWithNoArityYetInsertsTheOneNameInScopeWithTheExpanderBehindCompletion() =
+    fun testAParenthesisedCaptureWithNoArityYetInsertsTheOneNameInScopeWithTheExpanderOn() =
         assertInserts("&(uniq<caret>/)", "&(unique_name/)")
 
     /** An `import` before such a name is in the env it is completed in, so the one name it imports is inserted. */
-    fun testAfterAnImportANameWithADanglingOperatorAfterItInsertsTheImportedNameWithTheExpanderBehindCompletion() =
-        assertInserts(
-            "import String, only: [capitalize: 1]\n    capi<caret>/",
-            "import String, only: [capitalize: 1]\n    capitalize(string)/",
-        )
+    fun testAfterAnImportANameWithADanglingOperatorAfterItInsertsTheImportedNameWithTheExpanderOn() = assertInserts(
+        "import String, only: [capitalize: 1]\n    capi<caret>/",
+        "import String, only: [capitalize: 1]\n    capitalize(string)/",
+    )
 
     /**
      * `&(uniq|)` raises on the capture, before the name, so the name is past a stop, as in any node whose stop starts
      * before it: the index's `uniq` names are offered beside the module's own.
      */
-    fun testACaptureOfABareNameIsPastAStopWithTheExpanderBehindCompletion() {
+    fun testACaptureOfABareNameIsPastAStopWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         myFixture.configureByText("go.ex", inGo("&(uniq<caret>)"))
-        val offered = withExpanderSwitch { myFixture.completionAttemptAtCaret() }.candidates.orEmpty()
+        val offered = myFixture.completionAttemptAtCaret().candidates.orEmpty()
 
         assertContainsElements(offered, "unique_name", "uniq", "uniq_by")
     }
@@ -247,9 +245,8 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     private fun assertInserts(line: String, inserted: String) {
         enableExpander(testRootDisposable)
         myFixture.configureByText("go.ex", inGo(line))
-        val attempt = withExpanderSwitch { myFixture.completionAttemptAtCaret() }
 
-        assertEquals(CompletionAttempt(null, inGo(inserted)), attempt)
+        assertEquals(CompletionAttempt(null, inGo(inserted)), myFixture.completionAttemptAtCaret())
     }
 
     /** `Go`, defining `unique_name`, with [line] in its `go`. */
@@ -265,12 +262,12 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         )
     }
 
-    /** That completion past a stop, with the expander behind it, at [prefix] offers no [name]. */
+    /** That completion past a stop, with the expander on, at [prefix] offers no [name]. */
     private fun assertNotOfferedPastAStop(prefix: String, name: String) {
         enableExpander(testRootDisposable)
         pastAStop("def go, do: $prefix")
 
-        assertDoesntContain(withExpanderSwitch { offered("do: $prefix<caret>") }, name)
+        assertDoesntContain(offered("do: $prefix<caret>"), name)
     }
 
     /** A caller whose [definitions] follow a call of `M.m()`, a stop. */

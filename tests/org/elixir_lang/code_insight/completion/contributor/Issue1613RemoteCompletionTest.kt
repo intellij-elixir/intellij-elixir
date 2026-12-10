@@ -2,9 +2,9 @@ package org.elixir_lang.code_insight.completion.contributor
 
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElementPresentation
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completion.parameterTail
 import org.elixir_lang.code_insight.completion.shownPresentation
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * Remote (qualified) completion must offer a function declared only by `defdelegate`.
@@ -13,7 +13,7 @@ import org.elixir_lang.code_insight.completion.shownPresentation
  * `ModuleFunctionLookupElements` drops every delegate. The fixture reproduces the reported contrast:
  * `merge` clears the filter via a sibling `def merge/3`, `values` is only ever a delegate.
  */
-class Issue1613RemoteCompletionTest : PlatformTestCase() {
+class Issue1613RemoteCompletionTest : ExpanderSettingTestCase() {
     fun testDelegatedFunctionOfferedInRemoteCompletion() {
         myFixture.configureByFiles("defdelegate_usage.ex", "defdelegate_declaration.ex")
         myFixture.complete(CompletionType.BASIC, 1)

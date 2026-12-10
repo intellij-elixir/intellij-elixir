@@ -3,13 +3,13 @@ package org.elixir_lang.psi.scope.call_definition_clause
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.psi.util.PsiTreeUtil
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completion.shownPresentation
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.psi.call.Call
 import java.io.File
 
-class VariantsTest : PlatformTestCase() {
+class VariantsTest : ExpanderSettingTestCase() {
     fun testIssue453() {
         myFixture.configureByFiles("defmodule.ex")
         myFixture.complete(CompletionType.BASIC)

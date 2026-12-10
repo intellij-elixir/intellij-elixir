@@ -1,7 +1,7 @@
 package org.elixir_lang.model.psi.function
 
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
 
@@ -9,7 +9,7 @@ import org.elixir_lang.language_level.elixir
  * A function is offered under every spelling of the atom it is named by, so the prefix typed to reach it matches
  * whichever spelling is typed.
  */
-class FunctionNameCompletionTest : PlatformTestCase() {
+class FunctionNameCompletionTest : ExpanderSettingTestCase() {
     override fun tearDown() {
         try {
             ElixirLanguageLevelResolver.overrideLanguageLevel(project, null)

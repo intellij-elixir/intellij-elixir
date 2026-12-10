@@ -1,8 +1,8 @@
 package org.elixir_lang.model.psi.atom
 
 import com.intellij.codeInsight.lookup.Lookup
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * Completion for the function atom in an MFA `apply/3` call: `apply(Mod, :<prefix>, args)` should
@@ -12,7 +12,7 @@ import org.elixir_lang.code_insight.completionStringsAtCaret
  * These tests drive the real completion popup / insertion and assert the correct, user-visible
  * behaviour.
  */
-class AtomCompletionTest : PlatformTestCase() {
+class AtomCompletionTest : ExpanderSettingTestCase() {
     fun testMfaApplyAtomCompletionOffersModuleFunctions() {
         configureApplyCompletion(
             """
