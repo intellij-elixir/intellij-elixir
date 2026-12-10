@@ -49,11 +49,17 @@ internal object ExpanderSourceRows {
             }
         }
 
-    /** [visible], one per line in name order, each with its arity and the line that declares it. */
-    fun renderVisible(visible: List<Visible>): String =
+    /**
+     * [visible], one per line in name order, each with its arity and the line that declares it, then its mark where
+     * [marked].
+     */
+    fun renderVisible(visible: List<Visible>, marked: Boolean = false): String =
         read {
             visible
-                .map { visible -> "${visible.lookupName}/${arity(visible.declaration!!.arity)} line ${lineOf(visible.element)}" }
+                .map { visible ->
+                    "${visible.lookupName}/${arity(visible.declaration!!.arity)} line ${lineOf(visible.element)}" +
+                        if (marked) " ${visible.uncertain}" else ""
+                }
                 .sorted()
                 .joinToString("\n")
         }

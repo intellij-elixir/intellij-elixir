@@ -28,10 +28,10 @@ import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Head
+import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.admits
 import org.elixir_lang.declaration.identity
-import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.ElixirUsageQueries
@@ -54,10 +54,15 @@ fun unqualifiedLookupElements(
     take: (Visible) -> Boolean = { true }
 ): List<LookupElement> =
     unqualifiedLookupElements(
-        sourceFor(Feature.COMPLETION).visible(position).filter(take),
+        offered(position).filter(take),
         appendParentheses,
         ElixirLanguageLevelResolver.languageLevelFor(position.element)
     )
+
+/** What is visible at [position] that completion takes, marked or not. */
+@RequiresReadLock
+internal fun offered(position: CompletionPosition): List<Visible> =
+    Resolved.visible(position, Feature.COMPLETION)
 
 /** Whether this may be called with [arity] arguments: an arity it brings in, else one its declaration admits. */
 internal fun Visible.callableWith(arity: Int): Boolean =
@@ -104,7 +109,7 @@ fun qualifiedLookupElements(
 ): List<LookupElement> {
     ThreadingAssertions.assertReadAccess()
 
-    return sourceFor(Feature.COMPLETION).visible(position).filter(take).mapNotNull { visible ->
+    return offered(position).filter(take).mapNotNull { visible ->
         builder(visible, visible.element.inOriginalFile())?.withInsertHandler(insertHandler)
     }
 }

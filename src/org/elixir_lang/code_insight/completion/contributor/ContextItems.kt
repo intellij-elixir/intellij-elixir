@@ -24,6 +24,7 @@ import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.callableWith
 import org.elixir_lang.code_insight.completion.fieldLookupElements
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
+import org.elixir_lang.code_insight.completion.offered
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
@@ -113,7 +114,7 @@ internal class ContextItems : CompletionContributor() {
                     // A sigil is an operand, so its letters are asked where the `~` is; an operator's where its left
                     // operand is.
                     CaretContext.leafBefore(file, caret)?.let {
-                        result.withPrefixMatcher("").addAllElements(sigilLetters(visibleAt(it)))
+                        result.withPrefixMatcher("").addAllElements(sigilLetters(offered(CompletionPosition.At(it))))
                     }
                     result.withPrefixMatcher("~").addAllElements(operatorsStartingWith(file, caret, "~"))
                 } else {
@@ -309,10 +310,6 @@ private fun namesTypedAt(file: PsiFile, start: Int, take: (Visible) -> Boolean):
 @RequiresReadLock
 private fun namesAlone(position: CompletionPosition, take: (Visible) -> Boolean = { true }): List<LookupElement> =
     unqualifiedLookupElements(position, appendParentheses = false, take)
-
-/** The definitions visible at [element], as its env sees them. */
-@RequiresReadLock
-private fun visibleAt(element: PsiElement): List<Visible> = sourceFor(Feature.COMPLETION).visible(CompletionPosition.At(element))
 
 /** Each `sigil_` definition in [visible] as its sigil's letters, with the definition. */
 private fun sigilLetters(visible: List<Visible>): List<LookupElement> =

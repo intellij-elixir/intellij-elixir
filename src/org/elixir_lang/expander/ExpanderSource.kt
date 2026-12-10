@@ -714,7 +714,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 written.none { it.declaration.name == callback.declaration.name && it.admits(arity) }
             }
 
-        return eachNameOnce(written.filter(ofForm), injected.filter(ofForm) + callbacks).mapNotNull { visible(it, null) }
+        return eachNameOnce(written.filter(ofForm), injected.filter(ofForm) + callbacks).map { visible(it, null) }
     }
 
     /**
@@ -740,28 +740,31 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return eachNameOnce(
             ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) },
             byArity = captured(position.element),
-        ).mapNotNull { visible(it, null) }
+        ).map { visible(it, null) }
     }
 
     private fun visibleAt(position: PsiElement, inputs: ProjectModules.Inputs): List<Visible> {
         val at = at(position, inputs, readsEnv = true) ?: return emptyList()
 
         return buildList {
-            ownDefined(at, null).mapNotNullTo(this) { visible(it, null) }
-            importedDefined(at, at.file, at.env.imports, null).mapNotNullTo(this) { (defined, _, _, arities) ->
+            ownDefined(at, null).mapTo(this) { visible(it, null) }
+            importedDefined(at, at.file, at.env.imports, null).mapTo(this) { (defined, _, _, arities) ->
                 visible(defined, importedArities(defined.declaration.arity) { it in arities })
             }
-            specialFormsDefined(at, null).mapNotNullTo(this) { visible(it, null) }
+            specialFormsDefined(at, null).mapTo(this) { visible(it, null) }
         }
     }
 
-    /** `null` for a definition that may not be Elixir's, which completion doesn't offer. */
-    private fun visible(defined: Defined, importedArities: Set<Int>?): Visible? =
-        if (defined.uncertain == null) {
-            Visible(defined.declaration.name, defined.declaration.name, defined.declaration, defined.element, importedArities, defined.head)
-        } else {
-            null
-        }
+    private fun visible(defined: Defined, importedArities: Set<Int>?): Visible =
+        Visible(
+            defined.declaration.name,
+            defined.declaration.name,
+            defined.declaration,
+            defined.element,
+            importedArities,
+            defined.head,
+            defined.uncertain,
+        )
 
     /**
      * [defined] as completion offers a module's functions: of a source module's, the preferred head of each name its
