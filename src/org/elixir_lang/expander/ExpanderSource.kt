@@ -261,7 +261,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val heads = (attributes.callbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEF } +
             (attributes.macrocallbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEFMACRO }
 
-        return heads.filter { (head, _) -> name == null || head.nameArity.name == name }.mapNotNull { (head, definer) ->
+        val defined = heads.filter { (head, _) -> name == null || head.nameArity.name == name }.mapNotNull { (head, definer) ->
             val placement = placement(at.reads, located.file, head.at, head.injected) ?: return@mapNotNull unplaced(at)
             val call = placement.call
             val declared = Declared.Source(Form.CALLBACK, CallDefinitionClause.sourceOrigin(call))
@@ -269,6 +269,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
             placement.defined(declaration, call.takeIf { placement.form == Form.CALLBACK }, Module.indexName(result.module))
         }
+
+        return asItEnded(at, located, defined, fromItself = false)
     }
 
     /** The modules [entrance] is, as atoms: a source module's names, or a `.beam`'s. */
@@ -953,7 +955,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         val at = at(importCall, readsEnv = false) ?: return null
         if (!at.indexed.envs.entered(at.range)) return null
-        // A module that raised is located nowhere, so its result is read from this file's expansion.
         val result = at.ownResult ?: return null
         val raised = (result.ended as? ExpansionResult.Ended.Raised)?.error?.takeIf { it.at.meta.origin == at.range }
 
@@ -1399,7 +1400,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     ): List<Reached> {
         ProgressManager.checkCanceled()
 
-        val own = definedIn(at, located, module, name, arity.takeIf { remote }).flatMap { held(at, it, name, arity, remote, crossed) }
+        val own = definedIn(at, located, module, name, arity.takeIf { remote }, fromItself = !remote)
+            .flatMap { held(at, it, name, arity, remote, crossed) }
         val source = located as? ProjectModules.Located.Source ?: return own
         val result = source.result?.takeIf { imports } ?: return own
         val body = bodyEnv(result) ?: return own.also { at.gap(Uncertain.MODULE) }
@@ -1480,25 +1482,54 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         definedIn(at, at.locate(module), module, name)
 
     /**
-     * [module]'s declarations of [name], or of every name when it is `null`, in [located], with the gap it meets. A
-     * remote call at [arity] to a name the compilers add to a source module ([ModuleExports.adds]) meets an
-     * [Uncertain.UNPLACED] gap.
+     * [module]'s declarations of [name], or of every name when it is `null`, in [located], with the gap it meets, asked
+     * [fromItself] or from where [at] is. A remote call at [arity] to a name the compilers add to a source module
+     * ([ModuleExports.adds]) meets an [Uncertain.UNPLACED] gap.
      */
-    private fun definedIn(at: At, located: ProjectModules.Located, module: String, name: String?, arity: Int? = null): List<Defined> =
+    private fun definedIn(
+        at: At,
+        located: ProjectModules.Located,
+        module: String,
+        name: String?,
+        arity: Int? = null,
+        fromItself: Boolean = false,
+    ): List<Defined> =
         eachLocated(
             at,
             located,
             module,
-            { source -> definedInSource(at, source, name, arity) },
+            { source -> definedInSource(at, source, name, arity, fromItself) },
         ) { compiled -> compiled(at, compiled, module, name) }
 
     /** [definedIn] where [source] is the module's source. */
-    private fun definedInSource(at: At, source: ProjectModules.Located.Source, name: String?, arity: Int?): List<Defined> {
-        val result = known(at, source.result) ?: return emptyList()
+    private fun definedInSource(
+        at: At,
+        source: ProjectModules.Located.Source,
+        name: String?,
+        arity: Int?,
+        fromItself: Boolean,
+    ): List<Defined> {
+        // A module whose run ended loads nowhere, so it is read as it held itself where it ended.
+        val ended = source.result?.ended?.endsRun == true
+        val result = known(at, source.result, if (ended) ExpansionResult::ownDefinitionsKnown else ExpansionResult::definitionsKnown)
+            ?: return emptyList()
         val defined = defined(at, source.file, result, name)
         if (compilerAdds(result, name, arity)) at.gap(Uncertain.UNPLACED)
 
-        return defined
+        return asItEnded(at, source, defined, fromItself)
+    }
+
+    /**
+     * [defined], read from [source], as code at [at] sees it. A module whose run ended loads nowhere: its own code sees
+     * all it held, and anything else waits on it compiling, which may define more, as past a stop.
+     */
+    private fun asItEnded(at: At, source: ProjectModules.Located.Source, defined: List<Defined>, fromItself: Boolean): List<Defined> {
+        val result = source.result?.takeIf { it.ended.endsRun } ?: return defined
+        val own = source.file == at.file && (fromItself || at.env.module == result.module)
+        if (own && result.ownDefinitionsKnown) return defined
+        if (!own) at.gap(Uncertain.STOP)
+
+        return defined.map { it.marked(Uncertain.STOP) }
     }
 
     /** Whether the compilers add [name] at [arity] to [result]'s module, as [ModuleExports.adds] has it. */

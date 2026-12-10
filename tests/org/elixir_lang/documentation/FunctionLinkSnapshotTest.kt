@@ -84,8 +84,9 @@ class FunctionLinkSnapshotTest : SnapshotTestCase() {
             "# As function_link.txt, with Run the expander on. The lines that differ, and why:",
             "#   `both/1`, `Basics.both/1` and `c:Basics.both/1` find the def before the callback, so a plain link opens the",
             "#   def, as ExDoc reads a plain link as a function's.",
-            "#   The links into `OpenDelegator` and `Views` name nothing: Elixir compiles neither module, as `rest` and",
-            "#   `bindings` are undefined, so neither defines a function, as a call of one finds none.",
+            "#   Elixir compiles neither `OpenDelegator` nor `Views`, as `rest` and `bindings` are undefined. A link from",
+            "#   the module itself reads what its body held where it raised: `OpenDelegator`'s `defdelegate`, not the",
+            "#   target it can't follow, and nothing of `Views`, which raised expanding its body before running any of it.",
         )
 
         /** The context module of each group, and the links written in it. */

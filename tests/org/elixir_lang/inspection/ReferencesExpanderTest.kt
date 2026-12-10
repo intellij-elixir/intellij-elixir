@@ -63,6 +63,40 @@ class ReferencesExpanderTest : LegSdkFixtureTestCase() {
             reports("defmodule Caller do\n  def run, do: missing(1)\n  defoverridable nope: 0\nend"),
         )
 
+    /** A call of a function its own module defines is not reported where the module's body raised after defining it. */
+    fun testACallOfASiblingInAModuleWhoseBodyRaisesIsNotReported() =
+        assertEquals(
+            emptyList<String>(),
+            reports("defmodule Caller do\n  def f(a), do: a\n  def run, do: f(1)\n  def qualified, do: Caller.f(1)\n  defoverridable nope: 0\nend"),
+        )
+
+    /** A half-typed name, an undefined variable, leaves a call of a function its module defines unreported. */
+    fun testACallOfASiblingInAModuleWithAnUndefinedVariableIsNotReported() =
+        assertEquals(
+            emptyList<String>(),
+            reports("defmodule Caller do\n  def f(a), do: a\n  def run, do: f(1)\n  def qualified, do: Caller.f(1)\n  def go, do: su\nend")
+                .filterNot { it.startsWith("su:") },
+        )
+
+    /** A module with a half-typed name, an undefined variable, may compile once it is typed, so a call from another file is not reported. */
+    fun testACallIntoAModuleWithAnUndefinedVariableFromAnotherFileIsNotReported() =
+        assertEquals(emptyList<String>(), reportsInto("def go, do: su"))
+
+    /** A module whose body raised after defining a function may compile once fixed, so a call of it from another file is not reported. */
+    fun testACallIntoAModuleWhoseBodyRaisesFromAnotherFileIsNotReported() =
+        assertEquals(emptyList<String>(), reportsInto("defoverridable nope: 0"))
+
+    /** A module whose body raised expanding it held nothing, but may compile once fixed, so a call of it from another file is not reported. */
+    fun testACallIntoAModuleThatRaisedExpandingItsBodyFromAnotherFileIsNotReported() =
+        assertEquals(emptyList<String>(), reportsInto("undefined()"))
+
+    /** The reports on `Sums.sum(1, 2)` in `Caller`, where `lib/sums.ex` defines `Sums.sum/2` with [after] after it. */
+    private fun reportsInto(after: String): List<String> {
+        myFixture.addFileToProject("lib/sums.ex", "defmodule Sums do\n  def sum(a, b), do: a + b\n  $after\nend\n")
+
+        return reports("defmodule Caller do\n  def run, do: Sums.sum(1, 2)\nend")
+    }
+
     /** `import Foo, only: [Foo, g: 1]` raises, as `only:` takes a keyword list, so the expansion stops there. */
     fun testACallPastAStopIsNotReported() {
         myFixture.addFileToProject("lib/foo.ex", "defmodule Foo do\n  def g(x), do: x\nend\n")
