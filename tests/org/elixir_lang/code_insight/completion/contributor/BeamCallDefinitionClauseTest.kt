@@ -228,8 +228,7 @@ class BeamCallDefinitionClauseTest : ExpanderSettingTestCase() {
 
     /**
      * The lookup element for a BEAM-decompiled function must render with an icon, just like a
-     * source-defined function does (the source path forwards `ItemPresentation.getIcon` via
-     * `renderItemPresentation`).  `renderBeamCallDefinition` builds the equivalent RowIcon
+     * source-defined function does.  `renderBeamCallDefinition` builds the equivalent RowIcon
      * (time/function-vs-macro, visibility, call-definition-clause) so the popup is visually
      * consistent and keeps those cues.
      */
