@@ -12,6 +12,7 @@ import org.junit.runner.manipulation.Filterable
 import org.junit.runner.manipulation.NoTestsRemainException
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -60,7 +61,10 @@ class SharedFixture<T : TestCase>(private val newHost: Supplier<out SharedFixtur
 
     private fun checkOnHost(case: T) {
         deadIn?.let { throw AssertionError("Not checked: the shared fixture ended in $it") }
-        val host = host ?: Host(newHost.get(), case.javaClass.name).also { host = it }
+        val host = host ?: Host(newHost.get(), case.javaClass.name).also {
+            host = it
+            liveClasses += it.name
+        }
 
         host.check(case)?.let { ended ->
             deadIn = case.name
@@ -71,6 +75,7 @@ class SharedFixture<T : TestCase>(private val newHost: Supplier<out SharedFixtur
     private fun close() {
         val host = host ?: return
         this.host = null
+        liveClasses -= host.name
         val ended = host.end()
 
         if (deadIn == null) ended?.let { throw it }
@@ -80,7 +85,7 @@ class SharedFixture<T : TestCase>(private val newHost: Supplier<out SharedFixtur
         val checked = CompletableFuture<Throwable?>()
     }
 
-    private class Host<T : TestCase>(host: SharedFixtureHost<T>, name: String) {
+    private class Host<T : TestCase>(host: SharedFixtureHost<T>, val name: String) {
         private val requests = LinkedBlockingQueue<Request<T>>()
         private val ended = CompletableFuture<Throwable?>()
 
@@ -170,6 +175,12 @@ class SharedFixture<T : TestCase>(private val newHost: Supplier<out SharedFixtur
     }
 
     companion object {
+        private val liveClasses: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        /** Whether a host is set up for the cases of the test class named [className]. */
+        @JvmStatic
+        fun isLive(className: String): Boolean = className in liveClasses
+
         /**
          * A host's `runBare`: [run], the case's own, when it has no [fixture], as the host and a test method have not;
          * otherwise [case] checked on the fixture's host, failing for the logs during its check.

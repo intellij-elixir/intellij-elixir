@@ -8,14 +8,17 @@ import org.elixir_lang.sdk.SdkVersionWatchService
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.util.ElixirAppCoroutineService
+import org.junit.platform.engine.support.descriptor.ClassSource
+import org.junit.platform.engine.support.descriptor.MethodSource
 import org.junit.platform.launcher.TestExecutionListener
 import org.junit.platform.launcher.TestIdentifier
 
 private val LOG = logger<SdkVersionsStoreReset>()
 
 /**
- * Empties [SdkVersionsStore], and what [SdkHomeHolds] holds, before every test. The store is application-wide, and a
- * home one test leaves in it is read, and its version files watched, by whichever tests share the JVM after it.
+ * Empties [SdkVersionsStore], and what [SdkHomeHolds] holds, before every test but those checked on a live
+ * [SharedFixture]. The store is application-wide, and a home one test leaves in it is read, and its version files
+ * watched, by whichever tests share the JVM after it.
  *
  * Waits for the fills and rewatches earlier tests launched first: one finishing after the clear would write its home
  * into the next test's store, or rebuild the watch just stopped.
@@ -23,6 +26,8 @@ private val LOG = logger<SdkVersionsStoreReset>()
 class SdkVersionsStoreReset : TestExecutionListener {
     override fun executionStarted(testIdentifier: TestIdentifier) {
         if (!testIdentifier.isTest) return
+        // A shared fixture's later cases are checked on the host the first set up, whose SDKs the store holds.
+        if (testClass(testIdentifier)?.let { SharedFixture.isLive(it) } == true) return
 
         val store = ApplicationManager.getApplication()?.getServiceIfCreated(SdkVersionsStore::class.java) ?: return
         try {
@@ -62,6 +67,13 @@ class SdkVersionsStoreReset : TestExecutionListener {
             ?.children
             ?.any { it.isCancelled && !it.isCompleted }
             ?: false
+
+    private fun testClass(testIdentifier: TestIdentifier): String? =
+        when (val source = testIdentifier.source.orElse(null)) {
+            is MethodSource -> source.className
+            is ClassSource -> source.className
+            else -> null
+        }
 
     private companion object {
         const val IDLE_TIMEOUT_MILLIS = 10_000L
