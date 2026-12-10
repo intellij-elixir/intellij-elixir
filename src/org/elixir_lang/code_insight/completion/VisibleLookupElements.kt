@@ -36,6 +36,7 @@ import org.elixir_lang.declaration.identity
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.ElixirUsageQueries
+import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 
@@ -141,7 +142,7 @@ private fun builder(visible: Visible, element: PsiElement): LookupElementBuilder
 
     return LookupElementBuilder.createWithSmartPointer(name, element).withRenderer(renderer).let {
         if (form == Form.EXCEPTION) it else it.withLookupStrings(ElixirUsageQueries.lookupStrings(name, element))
-    }
+    }.also { builder -> visible.declaration?.let { builder.putUserData(CallDefinitionClauseInsertHandler.DECLARATION, it) } }
 }
 
 private fun renderer(form: Form, visible: Visible): LookupElementRenderer<LookupElement>? {
@@ -189,12 +190,7 @@ private class Placed(private val name: String, private val tail: String?) : Look
 
 /** The highest arity the `import` brings in, else the declared maximum; `null` where the arities are not closed. */
 private fun arity(visible: Visible): Arity? =
-    visible.importedArities?.maxOrNull()
-        ?: when (val arity = visible.declaration?.arity) {
-            is ArityKnowledge.Exact -> arity.arity
-            is ArityKnowledge.Range -> arity.maximum
-            is ArityKnowledge.Open, ArityKnowledge.Unknown, null -> null
-        }
+    visible.importedArities?.maxOrNull() ?: visible.declaration?.arity?.arityInterval()?.maximum
 
 /**
  * [CompletionUtil.getOriginalOrSelf] hands back the copy rather than null when it cannot map, so a lookup
