@@ -19,6 +19,7 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.code_insight.completion.callableUnqualified
+import org.elixir_lang.code_insight.completion.offeredAs
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
@@ -205,12 +206,21 @@ class VisibleTest : PlatformTestCase() {
         }
     }
 
-    /** Unqualified completion offers only the names Elixir can write unquoted; qualified completion offers each. */
+    /**
+     * Unqualified completion offers only the names Elixir can write unquoted, one for what each [offeredAs]; qualified
+     * completion offers each.
+     */
     private fun assertEveryLookupIsVisible(call: Call) {
         val lookups = offered(call).map { it.lookupString to it.psiElement!! }.toSet()
         val level = ElixirLanguageLevelResolver.languageLevelFor(call)
         val visible = sourceFor(Feature.COMPLETION).visible(call)
-            .filter { call !is Unqualified || callableUnqualified(it.lookupName, level) }
+            .let { entries ->
+                if (call is Unqualified) {
+                    entries.filter { callableUnqualified(it.lookupName, level) }.distinctBy(::offeredAs)
+                } else {
+                    entries
+                }
+            }
             .map { it.lookupName to it.element }
             .toSet()
 

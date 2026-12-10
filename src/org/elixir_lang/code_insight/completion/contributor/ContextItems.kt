@@ -25,6 +25,7 @@ import org.elixir_lang.code_insight.completion.callableWith
 import org.elixir_lang.code_insight.completion.fieldLookupElements
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.code_insight.completion.offered
+import org.elixir_lang.code_insight.completion.offeredAs
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
@@ -319,10 +320,11 @@ private fun namesAlone(position: CompletionPosition, take: (Visible) -> Boolean 
     unqualifiedLookupElements(position, appendParentheses = false, take)
 
 /** Each `sigil_` definition in [visible] as its sigil's letters, with the definition. */
+@RequiresReadLock
 private fun sigilLetters(visible: List<Visible>): List<LookupElement> =
     visible
         .filter { it.lookupName.startsWith(SIGIL_PREFIX) && it.lookupName.length > SIGIL_PREFIX.length }
-        .distinctBy { it.lookupName to it.element }
+        .distinctBy(::offeredAs)
         .map { LookupElementBuilder.createWithSmartPointer(it.lookupName.removePrefix(SIGIL_PREFIX), it.element) }
 
 private const val SIGIL_PREFIX = "sigil_"

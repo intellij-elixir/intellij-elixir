@@ -11,28 +11,21 @@ import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.io.IOUtil
 import org.elixir_lang.Arity
-import org.elixir_lang.NameArity
 import org.elixir_lang.code.InspectAtom
-import org.elixir_lang.code_insight.RecordedSignature
 import org.elixir_lang.code_insight.completion.insert_handler.CallDefinitionClause as CallDefinitionClauseInsertHandler
 import org.elixir_lang.code_insight.lookup.element_renderer.CallDefinitionClause as CallDefinitionClauseRenderer
 import org.elixir_lang.code_insight.lookup.element_renderer.Callback as CallbackRenderer
 import org.elixir_lang.code_insight.lookup.element_renderer.Delegation as DelegationRenderer
 import org.elixir_lang.code_insight.lookup.element_renderer.EExFunctionFrom as EExFunctionFromRenderer
-import org.elixir_lang.code_insight.lookup.element_renderer.exception.CallDefinitionClause as ExceptionRenderer
-import org.elixir_lang.code_insight.lookup.element_renderer.mix.generator.EmbedTemplate as EmbedTemplateRenderer
-import org.elixir_lang.code_insight.lookup.element_renderer.mix.generator.EmbedText as EmbedTextRenderer
+import org.elixir_lang.code_insight.lookup.element_renderer.Generated as GeneratedRenderer
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
-import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
-import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.admits
-import org.elixir_lang.declaration.identity
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.ElixirUsageQueries
@@ -74,8 +67,8 @@ internal fun Visible.callableWith(arity: Int): Boolean =
     importedArities?.let { arity in it } ?: declaration?.arity?.admits(arity) ?: true
 
 /**
- * What unqualified completion offers from [visible]: one lookup for each name Elixir can write unquoted and the element
- * that declares it, from that pair's first entry. [appendParentheses] is `false` where the name is not a call, as in a
+ * What unqualified completion offers from [visible]: one lookup for each name Elixir can write unquoted and what it
+ * stands for ([offeredAs]), from the first entry of each. [appendParentheses] is `false` where the name is not a call, as in a
  * capture. [level] is the Elixir that reads the name.
  */
 @RequiresReadLock
@@ -88,8 +81,23 @@ fun unqualifiedLookupElements(
 
     return visible
         .filter { callableUnqualified(it.lookupName, level) }
-        .distinctBy { it.lookupName to it.element }
+        .distinctBy(::offeredAs)
         .mapNotNull { lookupElement(it, appendParentheses) }
+}
+
+/**
+ * What one unqualified item stands for: a source definition's clauses, by its name, identity and module (its head's,
+ * else the module it is written in), are one; any other entry, as a placed head or a `.beam` export, is its name and
+ * element.
+ */
+@RequiresReadLock
+internal fun offeredAs(visible: Visible): Pair<String, Any> {
+    val clause = visible.declaration?.takeIf { (it.declared as? Declared.Source)?.form == Form.CLAUSE && visible.head?.placed != true }
+    val definition = clause?.let { OfferedSignature.definitionOf(it, visible.head, visible.element) }?.let { identity ->
+        (visible.head?.module ?: OfferedSignature.modular(visible.element, visible.head))?.let { it to identity }
+    }
+
+    return visible.lookupName to (definition ?: visible.element)
 }
 
 /**
@@ -131,60 +139,53 @@ fun qualifiedLookupElements(
 private fun builder(visible: Visible, element: PsiElement): LookupElementBuilder? {
     val name = visible.lookupName
     val head = visible.head
-    // A placed head's element writes no head naming it, so no form's renderer reads it.
-    if (head?.placed == true) return placed(visible, head, element)
-    val form = when (val declared = visible.declaration?.declared) {
+    // A placed head is a clause of its function, whose signature its clauses give.
+    val placed = head?.placed == true
+    val form = if (placed) Form.CLAUSE else when (val declared = visible.declaration?.declared) {
         is Declared.Compiled -> Form.CLAUSE
         is Declared.Source -> declared.form
         null -> (visible.element as? Call)?.let(DeclaringForm::syntacticForm)
     } ?: return null
-    val renderer = renderer(form, visible) ?: return null
+    val signature = visible.declaration?.let { OfferedSignature(it, head, form) }
 
-    return LookupElementBuilder.createWithSmartPointer(name, element).withRenderer(renderer).let {
+    val shown = LookupElementBuilder.createWithSmartPointer(name, element).withRenderer(renderer(form, name, placed)).let {
         if (form == Form.EXCEPTION) it else it.withLookupStrings(ElixirUsageQueries.lookupStrings(name, element))
-    }.also { builder -> visible.declaration?.let { builder.putUserData(CallDefinitionClauseInsertHandler.DECLARATION, it) } }
-}
-
-private fun renderer(form: Form, visible: Visible): LookupElementRenderer<LookupElement>? {
-    val name = visible.lookupName
-
-    return when (form) {
-        Form.CLAUSE -> CallDefinitionClauseRenderer(name)
-        Form.CALLBACK -> CallbackRenderer(name)
-        Form.DELEGATION -> DelegationRenderer(name)
-        Form.EEX_FUNCTION_FROM -> EExFunctionFromRenderer(name)
-        Form.EXCEPTION -> (visible.declaration?.arity as? ArityKnowledge.Exact)?.let { ExceptionRenderer(NameArity(name, it.arity)) }
-        // `Generator.isEmbed` admits only these two names.
-        Form.GENERATOR_EMBED -> when ((visible.element as Call).functionName()?.removePrefix("embed_")) {
-            "template" -> EmbedTemplateRenderer(name)
-            "text" -> EmbedTextRenderer(name)
-            else -> null
-        }
     }
+    signature ?: return shown
+
+    // Only the rows shown read the signature, each once, in the background; a callback's shows its spec head instead.
+    val item = if (form == Form.CALLBACK) shown else shown.withExpensiveRenderer(renderer(form, name, placed, signature::parameters))
+
+    return item.apply { putUserData(CallDefinitionClauseInsertHandler.SIGNATURE, signature) }
 }
 
 /**
- * [visible], a placed [head], shown and inserted with the parameters of its placed signature at the full arity of the
- * function it is one of, where that is known.
+ * How a definition of [form] named [name] is shown, with the [parameters] given for its element where it shows any. A
+ * [placed] head's element writes no head naming it, so no form's renderer reads it.
  */
-private fun placed(visible: Visible, head: Head, element: PsiElement): LookupElementBuilder {
-    val name = visible.lookupName
-    val parameters = visible.declaration?.let { head.identity(it, element) }?.arity?.let {
-        RecordedSignature.placed(head.module, name, it, listOf(element)).parameters
+private fun renderer(
+    form: Form,
+    name: String,
+    placed: Boolean,
+    parameters: (PsiElement) -> List<String>? = { null },
+): LookupElementRenderer<LookupElement> =
+    if (placed) Placed(name, parameters) else when (form) {
+        Form.CLAUSE -> CallDefinitionClauseRenderer(name, parameters)
+        Form.CALLBACK -> CallbackRenderer(name)
+        Form.DELEGATION -> DelegationRenderer(name, parameters)
+        Form.EEX_FUNCTION_FROM -> EExFunctionFromRenderer(name, parameters)
+        Form.EXCEPTION, Form.GENERATOR_EMBED -> GeneratedRenderer(name, parameters)
     }
 
-    return LookupElementBuilder.createWithSmartPointer(name, element)
-        .withRenderer(Placed(name, parameters?.joinToString(", ", "(", ")")))
-        .withLookupStrings(ElixirUsageQueries.lookupStrings(name, element))
-        .also { builder -> parameters?.let { builder.putUserData(CallDefinitionClauseInsertHandler.PLACED, it) } }
-}
-
-/** A placed head, by [name] and its placed signature's parameters as [tail], where its arity is known. */
-private class Placed(private val name: String, private val tail: String?) : LookupElementRenderer<LookupElement>() {
+/** A placed head, by [name] and the [parameters] given for its element, where those are known. */
+private class Placed(
+    private val name: String,
+    private val parameters: (PsiElement) -> List<String>?
+) : LookupElementRenderer<LookupElement>() {
     override fun renderElement(element: LookupElement, presentation: LookupElementPresentation) {
         presentation.itemText = name
         presentation.isItemTextBold = true
-        tail?.let { presentation.appendTailText(it, true) }
+        element.psiElement?.let(parameters)?.let { presentation.appendTailText(it.joinToString(", ", "(", ")"), true) }
     }
 }
 
@@ -198,7 +199,7 @@ private fun arity(visible: Visible): Arity? =
  * enclosing the caret has a same-class node that runs past the translated end, and one the trailing dot
  * swallowed has no node of its own at all.
  */
-private fun PsiElement.inOriginalFile(): PsiElement {
+internal fun PsiElement.inOriginalFile(): PsiElement {
     val mapped = CompletionUtil.getOriginalOrSelf(this)
     val copyFile = mapped.containingFile ?: return mapped
 

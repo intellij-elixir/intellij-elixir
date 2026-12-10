@@ -4,6 +4,7 @@ import com.intellij.codeInsight.completion.CompletionType;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.codeInsight.lookup.LookupElementPresentation;
 import org.elixir_lang.PlatformTestCase;
+import org.elixir_lang.code_insight.completion.ShownLookupKt;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -70,22 +71,19 @@ public class CallDefinitionClauseTest extends PlatformTestCase {
 
         LookupElement[] lookupElements = myFixture.getLookupElements();
 
-        LookupElementPresentation lookupElementPresentation = new LookupElementPresentation();
         assertNotNull(lookupElements);
-        lookupElements[0].renderElement(lookupElementPresentation);
+        LookupElementPresentation lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[0]);
         assertEquals("source", lookupElementPresentation.getItemText());
         // A delegation is presented like any other declaration: head parameters, then location.
         assertEquals("() (defdelegate.ex defmodule Defdelegate)", lookupElementPresentation.getTailText());
 
-        lookupElementPresentation = new LookupElementPresentation();
-        lookupElements[1].renderElement(lookupElementPresentation);
+        lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[1]);
         assertEquals("source_as", lookupElementPresentation.getItemText());
         assertEquals("() (defdelegate.ex defmodule Defdelegate)", lookupElementPresentation.getTailText());
 
-        lookupElementPresentation = new LookupElementPresentation();
-        lookupElements[2].renderElement(lookupElementPresentation);
+        lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[2]);
         assertEquals("usage", lookupElementPresentation.getItemText());
-        assertEquals(" (defdelegate.ex defmodule Defdelegate)", lookupElementPresentation.getTailText());
+        assertEquals("() (defdelegate.ex defmodule Defdelegate)", lookupElementPresentation.getTailText());
     }
 
     public void testExecuteOnEExFunctionFrom() {
@@ -96,16 +94,14 @@ public class CallDefinitionClauseTest extends PlatformTestCase {
 
         LookupElement[] lookupElements = myFixture.getLookupElements();
 
-        LookupElementPresentation lookupElementPresentation = new LookupElementPresentation();
         assertNotNull(lookupElements);
-        lookupElements[0].renderElement(lookupElementPresentation);
+        LookupElementPresentation lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[0]);
         assertEquals("function_from_file_sample", lookupElementPresentation.getItemText());
-        assertEquals(" (eex_function.ex defmodule EExFunction)", lookupElementPresentation.getTailText());
+        assertEquals("(a, b) (eex_function.ex defmodule EExFunction)", lookupElementPresentation.getTailText());
 
-        lookupElementPresentation = new LookupElementPresentation();
-        lookupElements[1].renderElement(lookupElementPresentation);
+        lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[1]);
         assertEquals("function_from_string_sample", lookupElementPresentation.getItemText());
-        assertEquals(" (eex_function.ex defmodule EExFunction)", lookupElementPresentation.getTailText());
+        assertEquals("(a, b) (eex_function.ex defmodule EExFunction)", lookupElementPresentation.getTailText());
     }
 
     public void testExecuteOnException() {
@@ -116,19 +112,16 @@ public class CallDefinitionClauseTest extends PlatformTestCase {
 
         LookupElement[] lookupElements = myFixture.getLookupElements();
 
-        LookupElementPresentation lookupElementPresentation = new LookupElementPresentation();
         assertNotNull(lookupElements);
-        lookupElements[0].renderElement(lookupElementPresentation);
+        LookupElementPresentation lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[0]);
         assertEquals("exception", lookupElementPresentation.getItemText());
         assertEquals("(msg)", lookupElementPresentation.getTailText());
 
-        lookupElementPresentation = new LookupElementPresentation();
-        lookupElements[1].renderElement(lookupElementPresentation);
+        lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[1]);
         assertEquals("extra", lookupElementPresentation.getItemText());
-        assertEquals(" (exception.ex defmodule MyException)", lookupElementPresentation.getTailText());
+        assertEquals("() (exception.ex defmodule MyException)", lookupElementPresentation.getTailText());
 
-        lookupElementPresentation = new LookupElementPresentation();
-        lookupElements[2].renderElement(lookupElementPresentation);
+        lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[2]);
         assertEquals("message", lookupElementPresentation.getItemText());
         assertEquals("(exception)", lookupElementPresentation.getTailText());
     }
@@ -141,19 +134,16 @@ public class CallDefinitionClauseTest extends PlatformTestCase {
 
         LookupElement[] lookupElements = myFixture.getLookupElements();
 
-        LookupElementPresentation lookupElementPresentation = new LookupElementPresentation();
         assertNotNull(lookupElements);
-        lookupElements[0].renderElement(lookupElementPresentation);
+        LookupElementPresentation lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[0]);
         assertEquals("error_text", lookupElementPresentation.getItemText());
         assertEquals("()", lookupElementPresentation.getTailText());
 
-        lookupElementPresentation = new LookupElementPresentation();
-        lookupElements[1].renderElement(lookupElementPresentation);
+        lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[1]);
         assertEquals("usage", lookupElementPresentation.getItemText());
-        assertEquals(" (mix_generator_embed.ex defmodule MixGeneratorEmbed)", lookupElementPresentation.getTailText());
+        assertEquals("() (mix_generator_embed.ex defmodule MixGeneratorEmbed)", lookupElementPresentation.getTailText());
 
-        lookupElementPresentation = new LookupElementPresentation();
-        lookupElements[2].renderElement(lookupElementPresentation);
+        lookupElementPresentation = ShownLookupKt.shownPresentation(lookupElements[2]);
         assertEquals("log_template", lookupElementPresentation.getItemText());
         assertEquals("(assigns)", lookupElementPresentation.getTailText());
     }
@@ -167,8 +157,7 @@ public class CallDefinitionClauseTest extends PlatformTestCase {
         LookupElement mapEvery = lookupElementByItemText("map_every");
         assertNotNull("No lookup element for map_every", mapEvery);
 
-        LookupElementPresentation lookupElementPresentation = new LookupElementPresentation();
-        mapEvery.renderElement(lookupElementPresentation);
+        LookupElementPresentation lookupElementPresentation = ShownLookupKt.shownPresentation(mapEvery);
         assertEquals("map_every", lookupElementPresentation.getItemText());
         assertEquals("(enumerable, nth, fun) (/src/bare_head_preferred_declaration.ex defmodule Prefix.BareHeadPreferredDeclaration)", lookupElementPresentation.getTailText());
     }
@@ -190,10 +179,9 @@ public class CallDefinitionClauseTest extends PlatformTestCase {
         LookupElement normalize = lookupElementByItemText("normalize");
         assertNotNull("No lookup element for normalize", normalize);
 
-        LookupElementPresentation lookupElementPresentation = new LookupElementPresentation();
-        normalize.renderElement(lookupElementPresentation);
+        LookupElementPresentation lookupElementPresentation = ShownLookupKt.shownPresentation(normalize);
         assertEquals("normalize", lookupElementPresentation.getItemText());
-        assertEquals("(value, fallback) when is_binary(value) (/src/no_bare_head_fallback_declaration.ex defmodule Prefix.NoBareHeadFallbackDeclaration)", lookupElementPresentation.getTailText());
+        assertEquals("(value, fallback) (/src/no_bare_head_fallback_declaration.ex defmodule Prefix.NoBareHeadFallbackDeclaration)", lookupElementPresentation.getTailText());
     }
 
     public void testQualifiedFunctionOfferedWhenLastStatementInBlock() {

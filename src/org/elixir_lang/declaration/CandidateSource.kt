@@ -30,6 +30,7 @@ import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Module as DefModule
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
@@ -403,6 +404,20 @@ data class Head(val written: PsiElement?, val module: String?, val placedBy: Cal
 }
 
 /**
+ * The modular holding the call that places [element] in its module, [placedBy] (a [Head.placedBy]): the one holding
+ * the `use` for what a `use` injects, else the one [element] is written in. A module that quoted code writes holds what
+ * its own body writes, wherever the call that injects the code is.
+ */
+@RequiresReadLock
+fun placedIn(placedBy: Call?, element: PsiElement): Call? {
+    val written = (element as? Call)?.let { CallDefinitionClause.enclosingModularMacroCall(it) }
+    if (placedBy == null || placedBy === element) return written
+    if (written != null && !QuoteMacro.`is`(written) && QuoteMacro.encloses(written)) return written
+
+    return CallDefinitionClause.enclosingModularMacroCall(placedBy)
+}
+
+/**
  * A use's [found], and why their holding nothing Elixir reaches may not prove the use reaches nothing, [absence],
  * `null` where it does.
  */
@@ -502,8 +517,7 @@ fun Found.definition(): Found.Definition =
  * no atom value. [importedArities] are the arities of [declaration]'s closed interval that the `import` it was reached
  * through brings in, `null` when no `import` reached it, that `import` brings in every arity of the interval, or the
  * interval is not closed; [declaration]'s arity stays the whole interval. [head] is the head that declares it, where the
- * source gives one: the walk places no head, so gives none. [uncertain] is why it may not be what Elixir defines, `null`
- * where it is: the walk marks nothing.
+ * source gives one. [uncertain] is why it may not be what Elixir defines, `null` where it is: the walk marks nothing.
  */
 data class Visible(
     val lookupName: String,

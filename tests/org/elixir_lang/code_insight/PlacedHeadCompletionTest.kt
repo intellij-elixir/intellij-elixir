@@ -2,7 +2,7 @@ package org.elixir_lang.code_insight
 
 import com.intellij.codeInsight.CodeInsightSettings
 import com.intellij.codeInsight.completion.CompletionType
-import com.intellij.codeInsight.lookup.LookupElementPresentation
+import org.elixir_lang.code_insight.completion.shownPresentation
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.documentation.CompiledBuild
 import org.elixir_lang.documentation.PLACED_LIB
@@ -18,7 +18,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
  */
 class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
     fun testAHeadAMacroPlacedRendersTheStubWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
-        assertEquals("(arg1)", LookupElementPresentation.renderElement(completed(STOP, "stop")).tailText)
+        assertEquals("(arg1)", shownPresentation(completed(STOP, "stop")).tailText)
     }
 
     fun testAHeadAMacroPlacedIsInsertedWithTheStubsParametersWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
@@ -35,7 +35,7 @@ class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
         myFixture.addCompiledLibrary(PLACED_LIB, CompiledBuild("CompiledPlacedCompletion"))
         val f = completed("defmodule Placed do\n  use CompiledPlacedCompletion\n\n  def calls(y), do: f<caret>\nend\n", "f")
 
-        assertEquals("(arg1)", LookupElementPresentation.renderElement(f).tailText)
+        assertEquals("(arg1)", shownPresentation(f).tailText)
     }
 
     /**
@@ -47,14 +47,14 @@ class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
             myFixture.addCompiledLibrary(UNQUOTED_NAME_MACRO_LIB, CompiledBuild("CompiledUnquotedNameCompletion"))
             val g = completed(unquotedNameMacroCaller("CompiledUnquotedNameCompletion", "build g", "g<caret>", "1"), "g")
 
-            assertEquals("(arg1)", LookupElementPresentation.renderElement(g).tailText)
+            assertEquals("(arg1)", shownPresentation(g).tailText)
         }
 
     /** A `def unquote(name)(x)` a macro's quote writes is shown with the parameters its quote writes. */
     fun testADefAQuoteWritesWithOnlyItsNameUnquotedRendersItsParametersWithTheExpanderBehindCompletion() =
         withTheExpanderBehindCompletion {
             myFixture.addFileToProject("gen.ex", GEN)
-            assertEquals("(x)", LookupElementPresentation.renderElement(completed(NAMED, "hello")).tailText)
+            assertEquals("(x)", shownPresentation(completed(NAMED, "hello")).tailText)
         }
 
     fun testADefAQuoteWritesWithOnlyItsNameUnquotedIsInsertedWithItsParametersWithTheExpanderBehindCompletion() =
@@ -80,7 +80,7 @@ class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
 
     fun testADefAQuoteWritesInTheCompletedFileAboveItsUseRendersItsParametersWithTheExpanderBehindCompletion() =
         withTheExpanderBehindCompletion {
-            assertEquals("(x)", LookupElementPresentation.renderElement(completed(GEN + "\n\n" + NAMED, "hello")).tailText)
+            assertEquals("(x)", shownPresentation(completed(GEN + "\n\n" + NAMED, "hello")).tailText)
         }
 
     /** A default is legal only in a definition's head, so the call is inserted without it. */
@@ -99,8 +99,21 @@ class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
         }
 
     /**
+     * An `import` of the arity a default adds, where a later clause than the first declares that default, inserts the
+     * parameters the call at that arity fills.
+     */
+    fun testAnImportedArityAFragmentsLaterClausesDefaultAddsIsInsertedWithItsParametersWithTheExpanderOn() =
+        withTheExpanderOn {
+            assertInserted(
+                "hello(a)",
+                "$LATER_DEFAULT_FRAGMENT\n\ndefmodule Importing do\n  import Fragment, only: [hello: 1]\n\n  def calls, do: hel<caret>\nend\n"
+            )
+        }
+
+    /**
      * An unquote fragment's head with a default declares `f/1` and `f/2`; replacing `f/2` leaves `f/1`, which is shown
-     * with the default, as the same head written without `unquote` is, not by the stub.
+     * with the default, as the same head written without `unquote` is, not by the stub. The override is the same
+     * function, so it shows the signature Quick Documentation titles it with, the default's.
      */
     fun testAnUnquoteFragmentsDefaultHeadWhoseFullArityIsOverriddenRendersTheDefaultWithTheExpanderBehindCompletion() =
         withTheExpanderBehindCompletion {
@@ -123,9 +136,9 @@ class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
             myFixture.complete(CompletionType.BASIC, 1)
 
             assertEquals(
-                listOf("(a, b \\\\ 1)", "(a, b) (placed.ex defmodule Overridden)"),
+                listOf("(a, b \\\\ 1)", "(a, b \\\\ 1) (placed.ex defmodule Overridden)"),
                 myFixture.lookupElements.orEmpty()
-                    .map { LookupElementPresentation.renderElement(it) }
+                    .map { shownPresentation(it) }
                     .filter { it.itemText == "f" }
                     .map { it.tailText }
                     .sortedBy { it.orEmpty() }
@@ -176,7 +189,7 @@ class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
         myFixture.configureByText("placed.ex", text)
         myFixture.complete(CompletionType.BASIC, 1)
 
-        val lookup = myFixture.lookupElements.orEmpty().firstOrNull { LookupElementPresentation.renderElement(it).itemText == name }
+        val lookup = myFixture.lookupElements.orEmpty().firstOrNull { shownPresentation(it).itemText == name }
         assertNotNull("Expected `$name` among the lookups, got ${myFixture.lookupElementStrings} in ${myFixture.editor.document.text}", lookup)
 
         lookup!!
@@ -253,6 +266,17 @@ class PlacedHeadCompletionTest : ExpanderSettingTestCase() {
               end
 
               CALLER
+            end
+            """.trimIndent()
+
+        /** `hello/2`, and the `hello/1` the default its second clause declares adds, an unquote fragment's. */
+        val LATER_DEFAULT_FRAGMENT =
+            """
+            defmodule Fragment do
+              for name <- [:hello] do
+                def unquote(name)(a, b) when is_nil(a), do: b
+                def unquote(name)(a, b \\ 1), do: {a, b}
+              end
             end
             """.trimIndent()
     }

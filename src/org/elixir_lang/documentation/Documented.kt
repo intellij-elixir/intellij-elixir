@@ -8,6 +8,7 @@ import org.elixir_lang.declaration.DelegationPrecedence
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Found
+import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.Preferred
 import org.elixir_lang.declaration.RejectedCall
 import org.elixir_lang.declaration.Resolved
@@ -16,8 +17,8 @@ import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.atItsHead
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.declaration.isDelegation
+import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.model.psi.function.UseSymbols
-import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.structure_view.element.Delegation
 
@@ -135,8 +136,12 @@ internal object Documented {
      * `use` injects, else its file.
      */
     @RequiresReadLock
-    fun copy(found: Found): PsiElement? =
-        (found.head.placedBy ?: found.element as? Call)?.let(::enclosingModularMacroCall) ?: found.element.containingFile
+    fun copy(found: Found): PsiElement? = copyOf(found.element, found.head)
+
+    /** The [copy] of its module [element], a definition found under [head], is in. */
+    @RequiresReadLock
+    fun copyOf(element: PsiElement, head: Head?): PsiElement? =
+        placedIn(head?.placedBy, element) ?: element.containingFile
 
     /** As `RejectedCall` decides whether a private function is callable: an unqualified use of what the module holds. */
     private fun held(use: Use?, found: Found?): Boolean =

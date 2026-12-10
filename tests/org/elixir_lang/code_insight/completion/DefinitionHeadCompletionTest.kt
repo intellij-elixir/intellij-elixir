@@ -1,6 +1,5 @@
 package org.elixir_lang.code_insight.completion
 
-import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.openapi.application.ReadAction
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
@@ -162,7 +161,7 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
             val item = myFixture.shownLookup().items.single { it.lookupString == "two" }
 
             assertEquals("def two(n)", ReadAction.computeBlocking<String?, Throwable> { item.psiElement?.text })
-            assertEquals("(n)", LookupElementPresentation.renderElement(item).tailText?.substringBefore(' '))
+            assertEquals("(n)", shownPresentation(item).tailText?.substringBefore(' '))
         }
 
     fun testADefHeadInAQuoteOffersNone() = assertNoneOffered("defmacro __using__(_) do\n    quote do\n      def <caret>\n    end\n  end")
