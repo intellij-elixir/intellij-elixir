@@ -9,6 +9,10 @@ sealed interface SdkCondition {
     data class Refused(val refusal: SdkRefusal) : SdkCondition
 }
 
+/** The OTP mismatch a condition that [SdkCondition.Runs] warns of, or null with none. */
+val SdkCondition.otpMismatch: OtpMismatch?
+    get() = (this as? SdkCondition.Runs)?.warnings?.firstNotNullOfOrNull { it as? OtpMismatch }
+
 /**
  * Why there is no working Elixir SDK, with its one sentence for the banner and a refused run. Each holds names, not a
  * `Module` or `Sdk`, so an answer kept by the service outlives neither.

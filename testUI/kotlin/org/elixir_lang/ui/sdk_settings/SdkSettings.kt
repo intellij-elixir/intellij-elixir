@@ -59,6 +59,7 @@ import org.elixir_lang.ui.framework.core.waitForIndicatorsOrChooser
 import org.elixir_lang.ui.sdk_choice.CHOOSE_LABEL
 import org.elixir_lang.ui.sdk_choice.askTheChooser
 import org.elixir_lang.ui.sdk_choice.bannerLabel
+import org.elixir_lang.ui.sdk_choice.bannerSaying
 import org.elixir_lang.ui.sdk_choice.pickInChooser
 import org.junit.jupiter.api.Assertions.fail
 import java.awt.event.KeyEvent
@@ -765,11 +766,23 @@ private interface ClientProperties {
 }
 
 /** The project's [source] given [elixir] through the banner's chooser, then [checkResolvesInAnEditor]. */
-fun Driver.checkWorksInAnEditor(rows: Rows, row: String, source: String, elixirHome: String, elixir: String, erlangHome: String, erlang: String) {
+fun Driver.checkWorksInAnEditor(
+    rows: Rows,
+    row: String,
+    source: String,
+    elixirHome: String,
+    elixir: String,
+    erlangHome: String,
+    erlang: String,
+    warning: String? = null,
+) {
     askTheChooser(rows, row, source)
     pickInChooser(rows, row, elixir, erlang)
-    checkResolvesInAnEditor(rows, row, source, elixirHome, erlangHome)
+    checkResolvesInAnEditor(rows, row, source, elixirHome, erlangHome, warning)
 }
+
+/** What the banner of an Elixir SDK built for another OTP release than its Erlang SDK's says, in part. */
+const val OTP_MISMATCH = "was built for OTP"
 
 /** Module [module], with the calls [checkResolvesInAnEditor] goes to the declarations of. */
 fun resolvableSource(module: String): String = """
@@ -779,12 +792,26 @@ fun resolvableSource(module: String): String = """
     end
 """.trimIndent()
 
-/** A standard-library call in [source] resolved into [elixirHome] and `:lists` into [erlangHome], in its showing editor. */
-fun Driver.checkResolvesInAnEditor(rows: Rows, row: String, source: String, elixirHome: String, erlangHome: String) {
+/**
+ * A standard-library call in [source] resolved into [elixirHome] and `:lists` into [erlangHome], in its showing editor,
+ * whose banner no longer asks or, given a [warning], says it.
+ */
+fun Driver.checkResolvesInAnEditor(
+    rows: Rows,
+    row: String,
+    source: String,
+    elixirHome: String,
+    erlangHome: String,
+    warning: String? = null,
+) {
     waitForIndicators(singleProject(), 5.minutes)
     openFile(source, waitForCodeAnalysis = false)
     rows.check(row, "the file's editor is showing", appears("the editor", 30.seconds) { editorPath().endsWith(source) })
-    rows.check(row, "the banner no longer asks", !bannerLabel(CHOOSE_LABEL).present())
+    if (warning == null) {
+        rows.check(row, "the banner no longer asks", !bannerLabel(CHOOSE_LABEL).present())
+    } else {
+        rows.check(row, "the banner says '$warning'", bannerSaying(warning).present())
+    }
     checkResolves(rows, row, source, "Enum.count", "Enum.".length, elixirHome)
     checkResolves(rows, row, source, ":lists.reverse", ":lists.".length, erlangHome)
 }

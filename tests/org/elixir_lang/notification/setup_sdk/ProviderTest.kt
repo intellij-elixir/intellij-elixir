@@ -1,5 +1,6 @@
 package org.elixir_lang.notification.setup_sdk
 
+import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
@@ -29,6 +30,8 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.choice.ScriptedSdkDialog
+import org.elixir_lang.sdk.condition.OTP_MISMATCH
 import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.condition.namingMissing
 import org.elixir_lang.sdk.condition.on
@@ -46,7 +49,8 @@ import org.elixir_lang.tool_manager.ToolManagerSettings
 import javax.swing.JComponent
 
 private const val CHOOSE = "Choose Elixir SDK..."
-private const val CONFIGURE_SDKS = "Configure SDKs"
+private const val CHOOSE_ERLANG = "Choose Erlang SDK..."
+private const val EDIT = "Edit SDK..."
 private const val DONT_WARN = "Don't warn for this SDK"
 
 /** An Elixir file under [root], a new content root of [module]. */
@@ -103,9 +107,14 @@ private fun faceted(module: Module): Module = module.also { FacetModelFixtures.f
 class ProviderTest : HeavyTestCase() {
     private lateinit var recorded: RecordedChooser
 
+    private lateinit var dialog: ScriptedSdkDialog
+
     override fun setUp() {
         super.setUp()
         recorded = RecordedChooser(testRootDisposable)
+        dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
+        // The headless one gives a banner's link no component to open a dialog over.
+        HeadlessDataManager.fallbackToProductionDataManager(testRootDisposable)
     }
 
     fun testTheModulePanelAsksTheChooserForTheFilesModule() {
@@ -183,19 +192,22 @@ class ProviderTest : HeavyTestCase() {
         val panel = banner(project, file)
 
         assertEquals("elixir's Elixir SDK '${elixir.name}': its home doesn't exist.", panel.text)
-        assertEquals(listOf(CHOOSE), panel.links)
+        assertEquals(listOf(CHOOSE, EDIT), panel.links)
+        panel.click(EDIT)
+        assertEquals(listOf(ScriptedSdkDialog.Opened(elixir.name, made = false)), dialog.opened)
     }
 
-    fun testAnElixirSdkWithNoErlangSdkSaysSoAndConfigureSdksOpensTheSdksPage() {
+    fun testAnElixirSdkWithNoErlangSdkSaysSoAndChooseErlangSdkOpensItsPage() {
         val elixirModule = elixirModule("elixir")
         on(elixirModule, unpaired("Unpaired"))
 
         val panel = banner(project, elixirModule, tempDir.createVirtualDir())
 
         assertEquals("Elixir SDK 'Unpaired' has no Erlang SDK.", panel.text)
-        assertEquals(listOf(CONFIGURE_SDKS), panel.links)
-        panel.click(CONFIGURE_SDKS)
-        assertEquals(listOf(project to SettingsPage.SDKS), recorded.settingsOpened)
+        assertEquals(listOf(CHOOSE_ERLANG), panel.links)
+        panel.click(CHOOSE_ERLANG)
+        assertEquals(listOf(ScriptedSdkDialog.Opened("Unpaired", made = false)), dialog.opened)
+        assertEquals("no settings opened", emptyList<Pair<Project?, SettingsPage>>(), recorded.settingsOpened)
     }
 
     fun testAnErlangSdkWhoseHomeIsGoneSaysSo() {
@@ -208,7 +220,7 @@ class ProviderTest : HeavyTestCase() {
         val panel = banner(project, file)
 
         assertEquals("Elixir SDK '${elixir.name}': its Erlang SDK '${erlang.name}' has no files.", panel.text)
-        assertEquals(listOf(CONFIGURE_SDKS), panel.links)
+        assertEquals(listOf(CHOOSE_ERLANG), panel.links)
     }
 
     fun testAnOtpMismatchSaysSoWithItsLinks() {
@@ -219,13 +231,13 @@ class ProviderTest : HeavyTestCase() {
 
         val panel = banner(project, file)
 
-        assertEquals("Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3.", panel.text)
-        assertEquals(listOf(CHOOSE, CONFIGURE_SDKS, DONT_WARN), panel.links)
+        assertEquals(OTP_MISMATCH, panel.text)
+        assertEquals(listOf(CHOOSE, CHOOSE_ERLANG, DONT_WARN), panel.links)
         panel.click(CHOOSE)
         assertEquals(listOf(listOf(elixirModule)), recorded.chooserAsked)
         assertEquals(listOf<Module?>(elixirModule), recorded.chooserFocused)
-        panel.click(CONFIGURE_SDKS)
-        assertEquals(listOf(project to SettingsPage.SDKS), recorded.settingsOpened)
+        panel.click(CHOOSE_ERLANG)
+        assertEquals("its Elixir SDK's page", listOf(ScriptedSdkDialog.Opened(mismatched.name, made = false)), dialog.opened)
 
         assertNotNull("the open editor shows the banner", openEditorsBanner(project, file))
 

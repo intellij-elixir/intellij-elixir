@@ -34,6 +34,7 @@ import com.intellij.ui.components.panels.HorizontalLayout
 import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.containers.FactoryMap
 import com.intellij.util.text.VersionComparatorUtil
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
@@ -42,6 +43,10 @@ import org.elixir_lang.facet.SdksService
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
+import org.elixir_lang.sdk.SdkVersionsListener
+import org.elixir_lang.sdk.condition.SdkCondition
+import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.otpMismatch
 import org.elixir_lang.sdk.elixir.AddsPairedOnTheirPage
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Target
@@ -96,12 +101,27 @@ class SdkRowsDialog(
         field = RowsModel().apply { reset(project) }
 
     /** Why a pick of each table SDK is refused, or null when it isn't, worked out once per SDK as the table holds it. */
-    private val refusals = HashMap<Sdk, String?>()
+    private val refusals: MutableMap<Sdk, String?> = FactoryMap.create { sdk -> pairingRefusal(sdk)?.message }
+
+    /**
+     * What a pick of each table SDK no refusal stops may fail on, or null with nothing, worked out as [refusals] is, and
+     * again once an SDK's versions are read.
+     */
+    private val warnings: MutableMap<Sdk, String?> = FactoryMap.create { sdk ->
+        ReadAction.computeBlocking<SdkCondition, Throwable> { SdkConditions.of(sdk) }.otpMismatch?.sentence
+    }
 
     init {
         model.addListener(object : SdkModel.Listener {
             override fun sdkAdded(sdk: Sdk) = added(sdk)
         })
+        // An SDK's versions are read off the thread that registers it, so a warning worked out before then is read again.
+        ApplicationManager.getApplication().messageBus.connect(disposable).subscribe(
+            SdkVersionsListener.TOPIC,
+            SdkVersionsListener { _, _ ->
+                ApplicationManager.getApplication().invokeLater({ warnings.clear() }, ModalityState.any())
+            },
+        )
     }
 
     /**
@@ -625,6 +645,7 @@ class SdkRowsDialog(
      */
     private fun followTable(touched: Collection<Sdk>) {
         refusals.clear()
+        warnings.clear()
         val picked = rows.associateWith { tableSdkOf(it.combo.selectedItem) }
         val opened = rows.associateWith { tableSdkOf(it.initial) }
         for (sdk in touched) model.projectSdks[sdk]?.let(::dropCopy)
@@ -660,12 +681,12 @@ class SdkRowsDialog(
     /**
      * Each row whose module OK would give an SDK a pick refuses, or set to inherit no Elixir SDK, or whose split apps OK
      * would give no SDK, saying why: refused at OK once the user changed it, outlined but allowed while unchanged. Each
-     * row giving a refused SDK shows its Edit SDK....
+     * row giving a refused SDK shows its Edit SDK.... A row giving an SDK whose OTP doesn't match warns, OK allowed.
      */
     @VisibleForTesting
     public override fun doValidateAll(): List<ValidationInfo> = rows.mapNotNull { row ->
         val given = row.given
-        val refused = given?.let(::refusal)
+        val refused = given?.let(refusals::get)
         row.edit.isVisible = refused != null
         val reason = when {
             given != null -> refused
@@ -674,7 +695,7 @@ class SdkRowsDialog(
             // OK makes an entry the row holds before it reads the pick, and says itself when it makes none.
             row.splits.isNotEmpty() && row.pick == null && !row.holdsEntry -> "No Elixir SDK to give ${row.splits.keys.joinToString { it.name }}."
             else -> null
-        } ?: return@mapNotNull null
+        } ?: return@mapNotNull given?.let(warnings::get)?.let { ValidationInfo(it, row.combo).asWarning().withOKEnabled() }
         ValidationInfo(reason, row.combo).let { if (row.changed) it else it.withOKEnabled() }
     }
 
@@ -684,14 +705,11 @@ class SdkRowsDialog(
         if (SdkPageInDialog.getInstance().editInSdkDialog(project, sdk, rowsPanel, made = false)) followTable(setOf(sdk))
     }
 
-    /** Why a pick of [sdk] is refused, or null when it isn't. */
-    private fun refusal(sdk: Sdk): String? = if (sdk in refusals) refusals[sdk] else pairingRefusal(sdk)?.message.also { refusals[sdk] = it }
-
     /** The newest Elixir SDK in the model that a pick would not refuse, as the model's copy. */
     private fun newestWorkingElixir(): Sdk? = model.projectSdks.entries
         .filter { (sdk, _) -> sdk.sdkType === Type.instance }
         .sortedWith { a, b -> VersionComparatorUtil.compare(b.key.versionString, a.key.versionString) }
-        .firstOrNull { refusal(it.key) == null }
+        .firstOrNull { refusals[it.key] == null }
         ?.value
 
     /** Clicks OK, as the user does. */
@@ -730,7 +748,7 @@ class SdkRowsDialog(
             // Making it can pair an SDK the table had, so the model's copy and its refusal are read afresh.
             val found = (made as? PinsModel.Found)?.sdk
             found?.let { followTable(setOf(it)) }
-            val sdk = found?.takeIf { refusal(it) == null }
+            val sdk = found?.takeIf { refusals[it] == null }
             for (row in same) {
                 row.made = sdk
                 if (sdk != null) continue

@@ -89,6 +89,9 @@ class SdkRenames : PersistentStateComponent<SdkRenames.State> {
         return current.takeIf { it != name }
     }
 
+    /** The Elixir SDK named [name], else the one [name]'s renames lead to. */
+    fun sdkNamed(name: String): Sdk? = Facet.sdkNamed(name) ?: follow(name)?.let(Facet::sdkNamed)
+
     companion object {
         fun getInstance(): SdkRenames = service()
     }
@@ -131,7 +134,7 @@ internal object SdkRenamesRepair {
     @RequiresReadLock
     private fun repairs(project: Project): List<() -> Unit> = buildList {
         fun addRepair(name: String?, write: (Sdk) -> Unit) {
-            val sdk = name?.let(SdkRenames.getInstance()::follow)?.let(Facet::sdkNamed) ?: return
+            val sdk = name?.let(SdkRenames.getInstance()::sdkNamed) ?: return
             add { write(sdk) }
         }
 

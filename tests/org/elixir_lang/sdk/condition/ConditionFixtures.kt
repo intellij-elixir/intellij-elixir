@@ -3,6 +3,7 @@ package org.elixir_lang.sdk.condition
 import com.intellij.notification.Notification
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.application.ApplicationManager
@@ -33,6 +34,7 @@ import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.io.File
+import javax.swing.JLabel
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
@@ -56,10 +58,14 @@ internal fun cantRunNotices(bus: MessageBus, disposable: Disposable): () -> List
     return { synchronized(notices) { notices.filter { (text, _) -> text.startsWith("Can't run") } } }
 }
 
-/** Clicks [notification]'s link [link] in this test's project. */
-internal fun HeavyTestCase.click(notification: Notification, link: String) = runInEdtAndWait {
+/** Clicks [notification]'s link [link] in [project], none for an import's, from a component, as a balloon's link is. */
+internal fun click(notification: Notification, link: String, project: Project?) = runInEdtAndWait {
     val action = notification.actions.single { it.templateText == link }
-    val context = SimpleDataContext.builder().add(CommonDataKeys.PROJECT, project).add(Notification.KEY, notification).build()
+    val context = SimpleDataContext.builder()
+        .add(CommonDataKeys.PROJECT, project)
+        .add(Notification.KEY, notification)
+        .add(PlatformCoreDataKeys.CONTEXT_COMPONENT, JLabel(link))
+        .build()
     ActionUtil.performAction(action, TestActionEvent.createTestEvent(action, context))
 }
 
@@ -122,7 +128,15 @@ internal fun UsefulTestCase.otpMismatched(
     val pair = SdkFixtures.registerPaired(name, erlangHome, elixirHome, testRootDisposable)
     // The registration's own read of the homes would overwrite the versions set below.
     SdkFixtures.waitForRegistrationFills()
+    readOtpMismatch(erlangHome, elixirHome)
+    return pair
+}
+
+/** What an Elixir SDK's condition warns of with [otpMismatched]'s versions. */
+internal const val OTP_MISMATCH = "Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3."
+
+/** [otpMismatched]'s versions, as read from [erlangHome] and [elixirHome]: Erlang 28.3, and Elixir 1.20.4 built for OTP 29. */
+internal fun readOtpMismatch(erlangHome: String, elixirHome: String) {
     SdkVersionsStore.getInstance().setElixirVersions(elixirHome, ElixirVersions("1.20.4", OtpMajor.Known("29")))
     SdkVersionsStore.getInstance().setOtpVersion(erlangHome, "28.3")
-    return pair
 }

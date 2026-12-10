@@ -14,12 +14,14 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.SdkComboBox
 import com.intellij.openapi.roots.ui.configuration.SdkDetector
 import com.intellij.openapi.roots.ui.configuration.SdkListItem
+import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.ModuleManager
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.replaceService
@@ -32,8 +34,13 @@ import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.project.found.stageUmbrella
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
+import org.elixir_lang.sdk.condition.OTP_MISMATCH
+import org.elixir_lang.sdk.condition.otpMismatched
+import org.elixir_lang.sdk.condition.readOtpMismatch
+import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.ProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SettingsPage
@@ -149,6 +156,8 @@ class SdkRowsDialogTest : HeavyTestCase() {
         table = SdkFixtures.TableSnapshot()
         asked.recordMessages(testRootDisposable)
         toolManager.install(testRootDisposable)
+        // Its installs' `erl` is an empty file, which Windows can't start, so a deps check on a `mix.exs` here fails.
+        disableMixDepsCheck(testRootDisposable)
         // The platform's own detection skips, warning, when run synchronously as in tests.
         detects(null, testRootDisposable)
     }
@@ -564,6 +573,72 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertSame(rows.row(alpha).combo, outline.component)
         assertTrue(outline.okEnabled)
         assertEquals(SdkRowsAnswer(null, emptyMap(), null), rows.answer)
+    }
+
+    fun testARowPickingAnOtpMismatchedSdkWarnsAndOkAnswersWithThePick() {
+        val own = working("Rows own")
+        projectSdk(own)
+        val (mismatched, _) = otpMismatched(MISMATCHED)
+        val alpha = owning("alpha", own)
+        val rows = rows()
+        val row = rows.row(alpha)
+
+        row.pick(mismatched.name)
+
+        val warning = rows.doValidateAll().single()
+        assertSame(row.combo, warning.component)
+        assertEquals(Triple(OTP_MISMATCH, true, true), Triple(warning.message, warning.warning, warning.okEnabled))
+        rows.clickOk()
+        assertEquals(SdkRowsAnswer(null, mapOf(alpha to RowPick.Own(mismatched)), null), rows.answer)
+    }
+
+    fun testARowPickingAnSdkWarnsOnceItsVersionsAreReadAndShowAnOtpMismatch() {
+        val own = working("Rows own")
+        val erlangHome = SdkFixtures.erlangHome("28", "28.3")
+        val elixirHome = SdkFixtures.elixirHome("1.20.4")
+        val (mismatched, _) = SdkFixtures.registerPaired(MISMATCHED, erlangHome, elixirHome, testRootDisposable)
+        SdkFixtures.waitForRegistrationFills()
+        val alpha = owning("alpha", own)
+        val rows = rows()
+        rows.row(alpha).pick(mismatched.name)
+        assertEquals("nothing while its versions are unread", emptyList<ValidationInfo>(), rows.doValidateAll())
+
+        readOtpMismatch(erlangHome, elixirHome)
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        assertEquals(listOf(OTP_MISMATCH), rows.doValidateAll().map(ValidationInfo::message))
+    }
+
+    fun testARowPickingAnOtpMismatchedSdkWhoseWarningIsOffShowsNothing() {
+        val own = working("Rows own")
+        val (mismatched, _) = otpMismatched(MISMATCHED)
+        WriteAction.run<Throwable> { ElixirSdkMutation.setOtpMismatchWarningSuppressed(mismatched, true) }
+        val alpha = owning("alpha", own)
+        val rows = rows()
+
+        rows.row(alpha).pick(mismatched.name)
+
+        assertEquals(emptyList<ValidationInfo>(), rows.doValidateAll())
+    }
+
+    fun testARefusedPickShowsItsRefusalBesideAnotherRowsOtpMismatchWarning() {
+        val own = working("Rows own")
+        val (mismatched, _) = otpMismatched(MISMATCHED)
+        broken()
+        val alpha = owning("alpha", own)
+        val beta = owning("beta", own)
+        val rows = rows()
+
+        rows.row(alpha).pick(mismatched.name)
+        rows.row(beta).pick(BROKEN)
+
+        assertEquals(
+            listOf(
+                Triple(OTP_MISMATCH, true, true),
+                Triple("Internal Erlang SDK is not configured. Set it before picking this Elixir SDK.", false, false),
+            ),
+            rows.doValidateAll().map { Triple(it.message, it.warning, it.okEnabled) },
+        )
     }
 
     fun testARowChangedToABrokenProjectSdkRefusesOk() {
@@ -1917,5 +1992,6 @@ private const val NONE = "<None>"
 private const val NO_PROJECT_SDK = "<No Project SDK>"
 private const val ENTRY = "mise: Elixir 1.18.4-otp-27, Erlang 27.3.4"
 private const val BROKEN = "Rows broken"
+private const val MISMATCHED = "Rows mismatched"
 private const val GONE = "Rows gone"
 private const val ADD_ERLANG = "Rows installed Erlang"

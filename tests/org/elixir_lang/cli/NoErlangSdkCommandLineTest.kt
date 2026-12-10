@@ -15,16 +15,20 @@ import org.elixir_lang.IEx
 import org.elixir_lang.Mix
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.dialyzer.service.DialyzerServiceImpl
+import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.junit.read
 import org.elixir_lang.mix.runner.MixTaskRunner
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.condition.ElixirSdkHomeGone
 import org.elixir_lang.sdk.condition.NoErlangSdk
 import org.elixir_lang.sdk.condition.SdkRefusal
+import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.sdk.condition.cantRunNotices
+import org.elixir_lang.sdk.condition.click
 import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.condition.elixirOn
 import org.elixir_lang.sdk.condition.erlang
@@ -40,9 +44,11 @@ import java.nio.file.Path
  */
 class NoErlangSdkCommandLineTest : PlatformTestCase() {
     private lateinit var elixirSdk: Sdk
+    private lateinit var dialog: ScriptedSdkDialog
 
     override fun setUp() {
         super.setUp()
+        dialog = ScriptedSdkDialog(save = null).install(testRootDisposable)
         ApplicationManager.getApplication().registerOrReplaceServiceInstance(
             WslCompatService::class.java,
             MockWslCompatService(),
@@ -82,19 +88,72 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
         deleteOnDisk(elixir.homePath!!)
 
         assertEquals(
-            listOf("Can't run 'Home gone': ${module.name}'s Elixir SDK '${elixir.name}': its home doesn't exist." to listOf("Choose Elixir SDK...")),
+            listOf("Can't run 'Home gone': ${module.name}'s Elixir SDK '${elixir.name}': its home doesn't exist." to listOf("Choose Elixir SDK...", "Edit SDK...")),
             refusalsRunning(mixConfiguration("Home gone")),
         )
     }
 
+    /** The import, which has no project, can still open the page of an Elixir SDK whose home is gone. */
+    fun testTheImportsMixTasksWithTheElixirSdkHomeGoneOfferItsPage() {
+        val (elixir, _) = paired("Home gone")
+        deleteOnDisk(elixir.homePath!!)
+        val posted = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it }
+
+        val workingDirectory = workingDirectory()
+        onPooledThread { MixTaskRunner.runImportTasks(null, workingDirectory, elixir, ProcessStart.InFolder(Path.of(workingDirectory))) }
+
+        val report = synchronized(posted) { posted.single() }
+        assertEquals("Can't run 'mix local.hex': Elixir SDK '${elixir.name}': its home doesn't exist.", StringUtil.unescapeXmlEntities(report.content))
+        assertEquals(listOf("Edit SDK..."), report.actions.map { it.templateText })
+        click(report, "Edit SDK...", project = null)
+        assertEquals(listOf(ScriptedSdkDialog.Opened(elixir.name, made = false)), dialog.opened)
+    }
+
+    /** A report naming a module's gone home and an SDK's read alone opens the page of the SDK its line names. */
+    fun testARunReportsEditSdkOpensThePageOfTheSdkItsLineNames() {
+        val named = paired("A named").first
+        val alone = paired("B alone").first
+
+        val report = capturedNotifications(project) {
+            SdkRefusals.report(
+                project,
+                "mix test",
+                listOf(
+                    ElixirSdkHomeGone(null, alone.name, alone.homePath, null),
+                    ElixirSdkHomeGone(module.name, named.name, named.homePath, null),
+                ),
+            )
+        }.single()
+
+        click(report, "Edit SDK...", project)
+        assertEquals(listOf(ScriptedSdkDialog.Opened(named.name, made = false)), dialog.opened)
+    }
+
+    /** A report kept after the SDK it names is renamed opens that SDK's page under its new name. */
+    fun testARunReportsChooseErlangSdkFollowsTheSdksRename() {
+        val report = capturedNotifications(project) { SdkRefusals.report(project, "mix test", listOf(unpaired)) }.single()
+
+        try {
+            SdkFixtures.renameInTable(elixirSdk.name, "Renamed Elixir")
+            click(report, "Choose Erlang SDK...", project)
+
+            assertEquals(listOf(ScriptedSdkDialog.Opened("Renamed Elixir", made = false)), dialog.opened)
+        } finally {
+            SdkFixtures.clearRenames()
+        }
+    }
+
     /** The import, which has no project, says why its first task can't run, and runs no other. */
     fun testTheImportsMixTasks() {
-        val texts = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { StringUtil.unescapeXmlEntities(it.content) }
+        val notices = cantRunNotices(ApplicationManager.getApplication().messageBus, testRootDisposable)
 
         val workingDirectory = workingDirectory()
         onPooledThread { MixTaskRunner.runImportTasks(null, workingDirectory, elixirSdk, ProcessStart.InFolder(Path.of(workingDirectory))) }
 
-        assertEquals(listOf("Can't run 'mix local.hex': Elixir SDK 'No Erlang Elixir' has no Erlang SDK."), texts.toList())
+        assertEquals(
+            listOf("Can't run 'mix local.hex': Elixir SDK 'No Erlang Elixir' has no Erlang SDK." to listOf("Choose Erlang SDK...")),
+            notices(),
+        )
     }
 
     fun testElixirWithANullHomeThrowsSdkRefused() {

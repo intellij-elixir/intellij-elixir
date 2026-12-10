@@ -66,10 +66,7 @@ class SdkConditionsTest : HeavyTestCase() {
         val condition = of(elixir)
 
         assertEquals(Runs(elixir, erlang, listOf(OtpMismatch(elixir.name, "1.20.4", "29", "28.3"))), condition)
-        assertEquals(
-            "Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3.",
-            (condition as Runs).warnings.single().sentence,
-        )
+        assertEquals(OTP_MISMATCH, (condition as Runs).warnings.single().sentence)
     }
 
     fun testASuppressedOtpMismatchRunsWithNoWarning() {
