@@ -24,4 +24,9 @@ object SdkBeams {
                     .map { beam -> SdkBeam("$tag/${app.name}/${beam.name}", beam) }
             }
     }
+
+    /** The file [beam] of the SDK at the environment [variable] names, which [forSdk] lists under [tag]. */
+    fun named(variable: String, tag: String, beam: String): File =
+        forSdk(System.getenv(variable), tag).singleOrNull { it.file.name == beam }?.file
+            ?: throw AssertionError("no $beam in the SDK $variable names")
 }

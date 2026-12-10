@@ -337,8 +337,8 @@ internal object SdkFixtures {
     }
 
     /**
-     * An Erlang SDK [erlangName] of [erlangType] at [erlangHomePath] with its code paths, then an Elixir SDK [name] paired
-     * with it and set up, both added to the table with [add].
+     * An Erlang SDK [erlangName] of [erlangType] at [erlangHomePath] with its code paths, then an Elixir SDK [name] at
+     * [elixirHomePath] paired with it and set up, both added to the table with [add].
      */
     @RequiresEdt
     fun pairedInTable(
@@ -347,9 +347,10 @@ internal object SdkFixtures {
         erlangName: String = "$name's Erlang",
         add: (Sdk) -> Sdk = ::register,
         erlangType: SdkType = ErlangSdkType.instance,
+        elixirHomePath: String = elixirHome("1.18.4"),
     ): Pair<Sdk, Sdk> {
         val erlang = withCodePaths(add(erlangSdk(erlangName, erlangHomePath, erlangType)))
-        val elixir = commitPairing(add(elixirSdk(name, elixirHome("1.18.4"))), erlang)
+        val elixir = commitPairing(add(elixirSdk(name, elixirHomePath)), erlang)
         ElixirSdkPathConfigurator.configure(elixir)
         return erlang to elixir
     }
