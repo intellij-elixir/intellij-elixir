@@ -14,6 +14,7 @@ import com.intellij.driver.sdk.ui.components.common.JEditorUiComponent
 import com.intellij.driver.sdk.ui.components.common.codeEditor
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.waitFor
+import org.elixir_lang.ui.framework.core.LocalFileSystemRef
 import java.awt.event.KeyEvent
 import java.nio.file.Path
 import java.time.Instant
@@ -148,7 +149,7 @@ class PerformanceProbes(private val driver: Driver, private val recording: Recor
         try {
             recording.timed("file created") {
                 path.writeText("defmodule Own.Created do\n  def shout(text), do: String.upcase(text)\nend\n")
-                val file = checkNotNull(driver.utility(Filesystem::class).getInstance().refreshAndFindFileByPath(path.toString()))
+                val file = checkNotNull(driver.utility(LocalFileSystemRef::class).getInstance().refreshAndFindFileByPath(path.toString()))
                 driver.openEditor(file)
                 analysed(file)
             }
@@ -172,12 +173,6 @@ class PerformanceProbes(private val driver: Driver, private val recording: Recor
         val LOOKUP = 30.seconds
         val ANALYSIS = 2.minutes
     }
-}
-
-@Remote("com.intellij.openapi.vfs.LocalFileSystem")
-private interface Filesystem {
-    fun getInstance(): Filesystem
-    fun refreshAndFindFileByPath(path: String): VirtualFile?
 }
 
 @Remote("java.lang.Runtime")

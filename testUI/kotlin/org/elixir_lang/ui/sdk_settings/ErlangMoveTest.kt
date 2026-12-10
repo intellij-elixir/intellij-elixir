@@ -9,6 +9,7 @@ import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
+import org.elixir_lang.ui.framework.core.under
 import org.elixir_lang.ui.sdk_choice.stageProject
 import org.junit.jupiter.api.Test
 import java.nio.file.Path

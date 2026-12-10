@@ -38,7 +38,7 @@ internal fun Lookups.completed(editor: JEditorUiComponent, typed: String): Compl
 }
 
 /** The gesture never happened, so its row says nothing about the feature. */
-private class GestureNotStarted(message: String) : Exception(message)
+internal class GestureNotStarted(message: String) : Exception(message)
 
 /** A token, read at `marker`'s offset plus `inset`. */
 class Token(val marker: String, val inset: Int)
@@ -48,7 +48,7 @@ class Token(val marker: String, val inset: Int)
  * as shown. A probe that throws is a reading, so one feature doesn't hide the others.
  */
 class FeatureProbes(private val driver: Driver) {
-    private fun editor(file: String, marker: String, inset: Int): JEditorUiComponent {
+    internal fun editor(file: String, marker: String, inset: Int): JEditorUiComponent {
         driver.openFile(file)
         lateinit var editor: JEditorUiComponent
         driver.ideFrame { editor = codeEditor() }
@@ -74,7 +74,7 @@ class FeatureProbes(private val driver: Driver) {
      * Presses `actionId`'s shortcut in the IDE's keymap, which differs by platform, and sees the platform run it, as a key
      * lost to focus or a disabled action runs nothing.
      */
-    private fun started(actionId: String, editor: JEditorUiComponent) {
+    internal fun started(actionId: String, editor: JEditorUiComponent) {
         val actions = driver.utility(PerformedActions::class).getInstanceEx()
         actions.setLastPreformedActionId(null)
         editor.invokeActionByShortcut(actionId)

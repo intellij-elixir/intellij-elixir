@@ -2,7 +2,6 @@ package org.elixir_lang.ui.sdk_settings
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
-import com.intellij.driver.sdk.VirtualFile
 import com.intellij.driver.sdk.getOpenProjects
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.invokeActionByShortcut
@@ -38,6 +37,7 @@ import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
 import org.elixir_lang.ui.code_intelligence.TextPane
 import org.elixir_lang.ui.framework.core.ERLANG_STEP_TITLE
 import org.elixir_lang.ui.framework.core.IdeTestContext
+import org.elixir_lang.ui.framework.core.LocalFileSystemRef
 import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.framework.core.OrderRootTypesRef
 import org.elixir_lang.ui.framework.core.SDK_FIELD
@@ -554,12 +554,6 @@ fun Driver.openInThisWindow(project: Path): Unit = step("File > Open $project") 
     waitForIndicatorsOrChooser(opened, 5.minutes)
 }
 
-@Remote("com.intellij.openapi.vfs.LocalFileSystem")
-private interface LocalFileSystemRef {
-    fun getInstance(): LocalFileSystemRef
-    fun refreshAndFindFileByPath(path: String): VirtualFile?
-}
-
 @Remote("com.intellij.diagnostic.MessagePool")
 interface MessagePoolRef {
     fun getInstance(): MessagePoolRef
@@ -616,9 +610,6 @@ fun Driver.checkPaired(rows: Rows, row: String, elixir: String, erlang: String) 
 /** The page's Erlang SDK field shows [erlang] within 20 seconds; checked under [label]. */
 fun UiComponent.checkPreselects(rows: Rows, label: String, erlang: String) =
     rows.check(label, "the page preselects '$erlang': '${fieldText()}'", appears("the preselection", 20.seconds) { erlang in fieldText() })
-
-/** Whether [url] names a path under [home]. */
-fun under(url: String, home: String): Boolean = url.substringAfter("://").removeSuffix("!/").startsWith(home.trimEnd('/') + "/")
 
 /** The names of the table's Elixir and Erlang SDKs, in the table's order; PyCharm adds its own interpreter for the project it starts with. */
 fun Driver.tableNames(): List<String> = withReadAction {
