@@ -96,10 +96,14 @@ fun narrowedScope(element: PsiElement, project: Project): GlobalSearchScope {
 
     val moduleScope = GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, includeTests)
 
+    // An entry that names no SDK, as an inherited one does while the project has none, has no roots to add, and the
+    // platform's scope for it is every file.
+    val libraryScopeCache = LibraryScopeCache.getInstance(project)
     val sdkSourceScope = orderEntries
         .filterIsInstance<JdkOrderEntry>()
+        .filter { it.jdkName != null }
         .fold(GlobalSearchScope.EMPTY_SCOPE as GlobalSearchScope) { acc, entry ->
-            acc.uniteWith(LibraryScopeCache.getInstance(project).getScopeForSdk(entry))
+            acc.uniteWith(libraryScopeCache.getScopeForSdk(entry))
         }
 
     // moduleWithDependenciesAndLibrariesScope covers library CLASS roots (ebin/) but not SOURCE

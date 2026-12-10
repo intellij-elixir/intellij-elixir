@@ -396,6 +396,8 @@
 
 ### Bug Fixes
 
+- [#PR-TBD](https://github.com/intellij-elixir/intellij-elixir/pull/PR-TBD) [@sh41](https://github.com/sh41)
+  - **In a PyCharm project with no interpreter set, Go to Declaration on a standard-library call such as `Enum.map` offers only the module's own Elixir SDK, not a choice between every Elixir SDK in the list.** Refs [#4921](https://github.com/intellij-elixir/intellij-elixir/issues/4921).
 - [#5032](https://github.com/intellij-elixir/intellij-elixir/pull/5032) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, a call of a function defined only in branches of a module-body `if` the expander can't choose, such as req's `handle_finch_headers/1`, still goes to each clause, but rename and Find Usages no longer start from it, and its documentation says the expander could not confirm the definition.** Refs [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#5030](https://github.com/intellij-elixir/intellij-elixir/pull/5030) [@sh41](https://github.com/sh41)
