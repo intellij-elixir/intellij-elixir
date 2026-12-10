@@ -491,10 +491,12 @@ class OperatorCompletionTest : ExpanderSettingTestCase() {
         /** [segment] in a function head's bitstring. */
         fun bitstring(segment: String): String = "defmodule Outer do\n  def f(<<$segment>>), do: x\nend\n"
 
-        /** [expression] in a function, beside `Ops`, which defines `+`, `plus` and `valid?`. */
+        /** [expression] in a function, beside `Ops`, which defines `+` in place of Kernel's, `plus` and `valid?`. */
         fun ops(expression: String): String =
             """
             defmodule Ops do
+              import Kernel, except: [+: 2]
+
               def left + right, do: {left, right}
               def plus(left, right), do: left + right
               def valid?(x), do: x
