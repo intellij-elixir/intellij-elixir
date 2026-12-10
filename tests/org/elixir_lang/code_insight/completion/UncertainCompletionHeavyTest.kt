@@ -9,7 +9,6 @@ import org.elixir_lang.expander.ExpanderSourceRows.arity
 import org.elixir_lang.expander.ExpanderSourceRows.call
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.renderVisible
-import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.expander.legLevel
@@ -29,11 +28,11 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         assertContainsElements(offered("Twice.g<caret>"), "g")
     }
 
-    fun testAfterAModuleWrittenTwiceItsFunctionsAreOfferedWithTheExpanderBehindCompletion() {
+    fun testAfterAModuleWrittenTwiceItsFunctionsAreOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         twice()
 
-        assertContainsElements(withExpanderSwitch { offered("Twice.g<caret>") }, "g")
+        assertContainsElements(offered("Twice.g<caret>"), "g")
     }
 
     /** `g` once, as after any module, marked `SEVERAL`: Elixir loads one of the copies, and which isn't known. */
@@ -55,11 +54,11 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     }
 
     /** Each clause of `unchosen` is in a branch of an `if` the expander can't choose, so neither may be Elixir's. */
-    fun testAFunctionInBranchesTheExpanderCannotChooseIsOfferedWithTheExpanderBehindCompletion() {
+    fun testAFunctionInBranchesTheExpanderCannotChooseIsOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         unchosen()
 
-        assertContainsElements(withExpanderSwitch { offered("do: unc<caret>") }, "unchosen")
+        assertContainsElements(offered("do: unc<caret>"), "unchosen")
     }
 
     /** The walk reads no stop, so past one it offers what is in scope only. */
@@ -71,11 +70,11 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     }
 
     /** Past a stop, an `import` the expander didn't see may bring in any module's function, so the index's are offered. */
-    fun testPastAStopAFunctionOnlyTheIndexFindsIsOfferedWithTheExpanderBehindCompletion() {
+    fun testPastAStopAFunctionOnlyTheIndexFindsIsOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         pastAStop("def go, do: oth")
 
-        assertContainsElements(withExpanderSwitch { offered("do: oth<caret>") }, "other_fun")
+        assertContainsElements(offered("do: oth<caret>"), "other_fun")
     }
 
     /**
@@ -115,7 +114,7 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
 
         assertEquals(
             listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam"),
-            withExpanderSwitch { offeredFiles("go do\n    <caret>\n", "struct!") },
+            offeredFiles("go do\n    <caret>\n", "struct!"),
         )
     }
 
@@ -130,12 +129,12 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     }
 
     /** Before a stop later in its module, what the module defines isn't known, so the index's for the module are offered. */
-    fun testBeforeAStopLaterInItsModuleAFunctionDefinedAfterItIsOfferedWithTheExpanderBehindCompletion() {
+    fun testBeforeAStopLaterInItsModuleAFunctionDefinedAfterItIsOfferedWithTheExpanderOn() {
         enableExpander(testRootDisposable)
         stopper()
         caller("defmodule Caller do\n  require M\n  def go, do: hel\n  M.m()\n  def helper(a), do: a\nend")
 
-        assertContainsElements(withExpanderSwitch { offered("do: hel<caret>") }, "helper")
+        assertContainsElements(offered("do: hel<caret>"), "helper")
     }
 
     /**
@@ -148,7 +147,7 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
 
         assertEquals(
             listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam", "Elixir.Macro.beam", "other.ex"),
-            withExpanderSwitch { offeredFiles("do: stru<caret>", "struct!") },
+            offeredFiles("do: stru<caret>", "struct!"),
         )
     }
 
@@ -159,7 +158,7 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
 
         assertEquals(
             listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam", "Elixir.Macro.beam", "other.ex"),
-            withExpanderSwitch { offeredFiles("do: struct!<caret>(x)", "struct!") },
+            offeredFiles("do: struct!<caret>(x)", "struct!"),
         )
     }
 
@@ -168,9 +167,9 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
         enableExpander(testRootDisposable)
         pastAStop("def go, do: run!\n  def again, do: ru")
 
-        val whole = withExpanderSwitch { offeredFiles("do: run!<caret>\n", "run!") }
+        val whole = offeredFiles("do: run!<caret>\n", "run!")
         myFixture.lookup?.hideLookup(true)
-        val start = withExpanderSwitch { offeredFiles("do: ru<caret>\n", "run!") }
+        val start = offeredFiles("do: ru<caret>\n", "run!")
 
         assertContainsElements(start, "other.ex")
         assertEquals(start, whole)

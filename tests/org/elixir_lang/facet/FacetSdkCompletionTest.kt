@@ -6,6 +6,7 @@ import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import org.elixir_lang.Facet
 import org.elixir_lang.beam.BeamLibraryTestCase.Companion.ERLANG_STDLIB_EBIN
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.elixir_lang.declaration.disableExpander
 import java.io.File
 
 /**
@@ -22,6 +23,7 @@ import java.io.File
 class FacetSdkCompletionTest : SmallIdeFacetTestCase() {
     override fun setUp() {
         super.setUp()
+        disableExpander(testRootDisposable)
         assignSdk()
     }
 

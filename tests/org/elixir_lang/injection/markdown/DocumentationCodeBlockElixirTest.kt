@@ -8,6 +8,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completion.chooseItem
 import org.elixir_lang.code_insight.completion.shownLookupStrings
+import org.elixir_lang.declaration.disableExpander
 
 /** Elixir's own features on a documentation code line whose call is still being typed, the line after it prose. */
 class DocumentationCodeBlockElixirTest : PlatformTestCase() {
@@ -39,7 +40,9 @@ class DocumentationCodeBlockElixirTest : PlatformTestCase() {
         }
     }
 
+    // With no SDK, Run the expander offers nothing after a qualifier
     fun testCompletionAfterAnIncompleteCallsDot() = assertNoProblems {
+        disableExpander(myFixture.testRootDisposable)
         myFixture.addFileToProject("enum.ex", "defmodule Enum do\n  def map(enumerable, fun), do: fun\n  def max(enumerable), do: enumerable\nend\n")
 
         for (closing in CLOSING_INDENTS) {
