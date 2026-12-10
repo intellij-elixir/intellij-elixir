@@ -502,7 +502,8 @@ fun Found.definition(): Found.Definition =
  * no atom value. [importedArities] are the arities of [declaration]'s closed interval that the `import` it was reached
  * through brings in, `null` when no `import` reached it, that `import` brings in every arity of the interval, or the
  * interval is not closed; [declaration]'s arity stays the whole interval. [head] is the head that declares it, where the
- * source gives one: the walk places no head, so gives none.
+ * source gives one: the walk places no head, so gives none. [uncertain] is why it may not be what Elixir defines, `null`
+ * where it is: the walk marks nothing.
  */
 data class Visible(
     val lookupName: String,
@@ -511,6 +512,7 @@ data class Visible(
     val element: PsiElement,
     val importedArities: Set<Int>?,
     val head: Head? = null,
+    val uncertain: Uncertain? = null,
 )
 
 /** A use of a callable. */

@@ -98,6 +98,14 @@ object Resolved {
         sourceFor(feature).writtenNames(call).filter { takes(feature, it.uncertain, bound = false) }
 
     /**
+     * [sourceFor]([feature])'s visible at [position] that [feature] takes, by [step]'s rule: a position offers names, so
+     * no variable binds the one used.
+     */
+    @RequiresReadLock
+    fun visible(position: CompletionPosition, feature: Feature): List<Visible> =
+        sourceFor(feature).visible(position).filter { takes(feature, it.uncertain, bound = false) }
+
+    /**
      * Whether [feature] takes what is marked [uncertain]: a definition that may not be Elixir's only where its rule takes
      * one, and an index find, only a definition of the name somewhere, not where a variable binds the name ([bound]);
      * anything else.
