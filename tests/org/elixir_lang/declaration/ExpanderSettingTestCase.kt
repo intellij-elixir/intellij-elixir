@@ -1,6 +1,7 @@
 package org.elixir_lang.declaration
 
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.expander.LegSdk
 
 /** Base class for tests that pin the walk's answers with Run the expander off, whatever the run's default, unless a test turns it on. */
 abstract class ExpanderSettingTestCase : PlatformTestCase() {
@@ -17,6 +18,15 @@ abstract class ExpanderSettingTestCase : PlatformTestCase() {
     /** [test], run with the expander on ([expanderOn]). */
     protected fun withTheExpanderOn(test: () -> Unit) {
         expanderOn()
+        test()
+    }
+
+    /**
+     * [test], run with the expander off and the leg's SDK as the module's, as [expanderOn] has it, so both settings read
+     * the same modules.
+     */
+    protected fun onTheWalk(test: () -> Unit) {
+        LegSdk.heldUntil(module, testRootDisposable)
         test()
     }
 }

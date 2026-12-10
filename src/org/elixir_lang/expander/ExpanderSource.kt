@@ -1374,11 +1374,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * `Kernel.SpecialForms`' declarations of [name], or of every name when it is `null`, at the arities Elixir takes
-     * each at, which its declared arities leave out.
+     * `Kernel.SpecialForms`' macros named [name], or of every name when it is `null`, at the arities Elixir takes each
+     * at, which its declared arities leave out. Its `__info__/1` and `module_info/0,1` are the compilers' functions,
+     * called only as a remote.
      */
     private fun specialFormsDefined(at: At, name: String?): List<Defined> =
-        ofModule(at, SPECIAL_FORMS, name).map { defined ->
+        ofModule(at, SPECIAL_FORMS, name).filter { it.declaration.capabilities.compileTime }.map { defined ->
             val arity = specialFormArity(defined.declaration.name, at.inputs.level) ?: return@map defined
 
             defined.copy(declaration = defined.declaration.copy(arity = arity))
