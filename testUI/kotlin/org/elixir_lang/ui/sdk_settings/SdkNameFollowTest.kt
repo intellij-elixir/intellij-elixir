@@ -5,12 +5,9 @@ import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.pickInField
-import org.elixir_lang.ui.sdk_choice.facetSdkName
-import org.elixir_lang.ui.sdk_choice.moduleSdk
 import org.elixir_lang.ui.sdk_choice.stageProject
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
-import kotlin.io.path.readText
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -30,7 +27,7 @@ class SdkNameFollowTest {
         val rows = Rows()
         val body: Driver.(Homes) -> Unit = { homes ->
             val otherHome = Homes.stageErlangOfAnotherMajor()
-            val otherVersion = otpVersionFile(Path.of(otherHome)).readText().trim()
+            val otherVersion = otpVersion(Path.of(otherHome))
             val (erlang, elixir) = addSdks(pyCharm, homes.erlang.a, homes.elixir.a)
             val other = if (pyCharm) addErlangOnPage(otherHome) else addErlangOnWelcomeScreen(otherHome)
             val one = stageProject("one", elixirModuleIml(elixir, pyCharm), mapOf(SOURCE to resolvableSource("One")))
@@ -52,7 +49,7 @@ class SdkNameFollowTest {
         fun <T> session(body: ElixirSdkPage.() -> T): T = driver.onElixirSdkPage(pyCharm, { driver.frameOf("one") }, body)
 
         /** The SDK `one` names: its module's own on IntelliJ IDEA, its facet's on PyCharm. */
-        fun oneSdk(): String? = if (pyCharm) driver.facetSdkName() else driver.moduleSdk()
+        fun oneSdk(): String? = driver.elixirModuleSdk(pyCharm)
 
         /** [body] under [row], its failure the row's and whatever it left open closed; what it returned, or null if it threw. */
         fun <T> row(row: String, body: Driver.(String) -> T): T? = driver.pageRow(rows, row) { driver.body(row) }

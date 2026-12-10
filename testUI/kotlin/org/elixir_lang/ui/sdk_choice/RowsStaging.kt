@@ -3,7 +3,6 @@ package org.elixir_lang.ui.sdk_choice
 import com.intellij.driver.client.Driver
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
-import com.intellij.openapi.util.text.StringUtil.escapeXmlEntities
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
 import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
@@ -17,19 +16,19 @@ import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.cancelSettings
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
+import org.elixir_lang.ui.sdk_settings.ebins
 import org.elixir_lang.ui.sdk_settings.elixirVersion
 import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
 import org.elixir_lang.ui.sdk_settings.frameOf
 import org.elixir_lang.ui.sdk_settings.jdkXml
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
 import org.elixir_lang.ui.sdk_settings.otpVersionFile
+import org.elixir_lang.ui.sdk_settings.pairedXml
 import org.elixir_lang.ui.sdk_settings.setElixirVersion
 import org.elixir_lang.ui.sdk_settings.writeJdkTable
 import java.awt.event.KeyEvent
-import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
-import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.seconds
@@ -71,7 +70,7 @@ internal object RowsTable {
         val (major, minor) = newVersion.split('.')
         val oldVersion = "$major.${minor.toInt() - 1}.0"
         setElixirVersion(Path.of(oldHome), oldVersion)
-        val paired = """<additional erlang-sdk-home-path="${escapeXmlEntities(erlangHome)}" erlang-sdk-name="${escapeXmlEntities(ERLANG)}" />"""
+        val paired = pairedXml(erlangHome, ERLANG)
         val jdks = listOfNotNull(
             jdkXml(ERLANG, ERLANG_SDK_TYPE_ID, erlangVersion, erlangHome, ebins(erlangHome)),
             jdkXml(NEW, ELIXIR_SDK_TYPE_ID, newVersion, newHome, ebins(newHome) + ebins(erlangHome), paired),
@@ -89,10 +88,6 @@ internal object RowsTable {
         home.resolve("release").writeText("JAVA_VERSION=\"21.0.8\"\n")
         return home.toString()
     }
-
-    /** The `file://` URLs of [home]'s `lib/<app>/ebin` folders. */
-    private fun ebins(home: String): List<String> =
-        Path.of(home).resolve("lib").listDirectoryEntries().map { it.resolve("ebin") }.filter(Files::isDirectory).sorted().map { "file://$it" }
 }
 
 /** The umbrella-shaped project `hub`: modules `hub`, at its folder, and `alpha` and `beta` under `apps`, each inheriting. */

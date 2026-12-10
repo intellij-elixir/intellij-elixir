@@ -17,10 +17,10 @@ import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type.Companion.erlangSdkType
+import org.elixir_lang.sdk.erlang.PluginsNames
 import org.jdom.Element
 import java.util.function.Consumer
 import javax.swing.JComponent
-import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
 /**
  * An SDK that depends on an Erlang SDK, either
@@ -87,7 +87,7 @@ abstract class Type protected constructor(name: String) : DependentSdkType(name)
                     val erlangSdk = ErlangStep.getInstance().ask(parentComponent, elixirHome, sdkModel, chooseAnotherInstall = ::create)
                         ?: return@selectSdkHome
                     SdkVersionsFiller.fillIfUnreadBlocking(listOfNotNull(erlangSdk.homePath), heldBy = naming)
-                    erlangSdk to ElixirSdkType.suggestSdkNameFromStore(elixirHome, erlangSdk.homePath)
+                    erlangSdk to PluginsNames.name(elixirHome, erlangSdk.homePath, PluginsNames.taken(sdks, emptyList(), shownIn = emptyList()))
                 }
                 val elixirSdk = SdkConfigurationUtil.createSdk(sdks, elixirHome, this, null, name)
                 // Before the callback's `setupSdkPaths`, which reads the pick from `ERLANG_SDK_KEY`.

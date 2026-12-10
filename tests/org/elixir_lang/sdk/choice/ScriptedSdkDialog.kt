@@ -6,6 +6,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.testFramework.replaceService
+import com.intellij.ui.treeStructure.Tree
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import java.awt.Component
 
@@ -21,6 +22,8 @@ internal class ScriptedSdkDialog(private val takesIn: Boolean = true, private va
     val opened = mutableListOf<Opened>()
 
     override fun projectOf(sdkModel: SdkModel): Project? = null
+
+    override fun treeOf(sdkModel: SdkModel): Tree? = null
 
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean {
         opened += Opened(sdk.name, made)

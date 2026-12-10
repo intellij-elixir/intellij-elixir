@@ -31,6 +31,17 @@ import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.replaceService
 import com.intellij.ui.navigation.History
 import com.intellij.ui.navigation.Place
+import com.intellij.openapi.ui.MasterDetailsComponent
+import com.intellij.openapi.ui.NamedConfigurable
+import com.intellij.ui.treeStructure.Tree
+import javax.swing.JComponent
+import com.intellij.ui.ComponentUtil
+import com.intellij.ui.tabs.impl.JBTabsImpl
+import com.intellij.util.ui.UIUtil
+import com.intellij.util.ui.update.UiNotifyConnector
+import java.awt.Component
+import javax.swing.tree.DefaultMutableTreeNode
+import javax.swing.tree.DefaultTreeModel
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import junit.framework.TestCase
 import org.jdom.Element
@@ -40,6 +51,10 @@ import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.NoProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SdkRenames
+import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.sdk.wsl.wslCompat
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
@@ -95,9 +110,12 @@ internal object SdkFixtures {
         TestCase.assertEquals("the old home's code paths", emptyList<String>(), codePathsUnder(elixir, oldHome))
     }
 
+    /** The paths of [roots]. */
+    fun paths(roots: Array<out VirtualFile>): List<String> = roots.map { it.path }
+
     /** The paths of [roots] under [home]. */
     fun pathsUnder(roots: Array<out VirtualFile>, home: String): List<String> =
-        roots.map { it.path }.filter { FileUtil.isAncestor(FileUtil.toSystemIndependentName(home), it, false) }
+        paths(roots).filter { FileUtil.isAncestor(FileUtil.toSystemIndependentName(home), it, false) }
 
     @RequiresEdt
     fun register(sdk: Sdk, parentDisposable: Disposable): Sdk {
@@ -363,6 +381,24 @@ internal object SdkFixtures {
     @RequiresEdt
     fun settle() = PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
+    /**
+     * As a dialog shows [page], a turn after building it. Its `JBTabs` are left unnotified: their `showNotify` needs a glass
+     * pane a headless page has none of.
+     */
+    fun showBesideTabs(page: JComponent) {
+        fun show(component: Component) {
+            if (component !is JComponent) return
+            ComponentUtil.forceMarkAsShowing(component, true)
+            if (UIUtil.uiTraverser(component).filter(JBTabsImpl::class.java).isEmpty) {
+                UiNotifyConnector.forceNotifyIsShown(component)
+            } else {
+                component.components.forEach(::show)
+            }
+        }
+        show(page)
+        settle()
+    }
+
     /** [block] with a modal dialog open, as Settings and Project Structure are. */
     // The platform has no public way to enter a modality without showing a window.
     @Suppress("JetBrainsInternalApiUsage")
@@ -375,6 +411,24 @@ internal object SdkFixtures {
         } finally {
             LaterInvocator.leaveModal(dialog)
         }
+    }
+
+    /**
+     * Holds the version read of [home] off the EDT, so whatever waits for it waits, until the returned function is called
+     * or [disposable] is disposed.
+     */
+    fun holdReadOf(home: String, disposable: Disposable): () -> Unit {
+        val real = wslCompat
+        val released = CountDownLatch(1)
+        val held = object : WslCompatService by real {
+            override fun canonicalizePath(path: String): String {
+                if (path == home && !ApplicationManager.getApplication().isDispatchThread) released.await(30, TimeUnit.SECONDS)
+                return real.canonicalizePath(path)
+            }
+        }
+        Disposer.register(disposable, released::countDown)
+        ApplicationManager.getApplication().replaceService(WslCompatService::class.java, held, disposable)
+        return released::countDown
     }
 
     @RequiresEdt
@@ -401,20 +455,82 @@ internal object SdkFixtures {
     @RequiresEdt
     fun openEditors(project: Project, model: ProjectSdksModel, parent: Disposable): Map<Sdk, SdkEditor> =
         model.projectSdks.values.associateWith { copy ->
-            SdkEditor(project, model, History(object : Place.Navigator {}), copy).also {
-                Disposer.register(parent, it::disposeUIResources)
-            }
+            openEditor(project, model, copy).also { Disposer.register(parent, it::disposeUIResources) }
         }
+
+    /** An `SdkEditor` on [copy], [model]'s, as `JdkListConfigurable.loadTree` builds one; its caller disposes it. */
+    @RequiresEdt
+    fun openEditor(project: Project, model: ProjectSdksModel, copy: Sdk): SdkEditor =
+        SdkEditor(project, model, History(object : Place.Navigator {}), copy)
+
+    /** A tree of [editors], each in a node as `JdkListConfigurable.loadTree` puts its `JdkConfigurable`, by its copy. */
+    fun editorTree(editors: Map<Sdk, SdkEditor>): Tree {
+        // A bare root, as `findNodeByObject` reads only `MyNode`s.
+        val root = DefaultMutableTreeNode()
+        for ((copy, editor) in editors) root.add(MasterDetailsComponent.MyNode(EditorInTree(copy, editor)))
+        return Tree(DefaultTreeModel(root))
+    }
+
+    /** [editor] in a tree, its Name its display name, as `JdkConfigurable` holds it. */
+    private class EditorInTree(private val copy: Sdk, private val editor: SdkEditor) : NamedConfigurable<Sdk>() {
+        override fun getDisplayName(): String = editor.actualSdkName
+
+        override fun setDisplayName(name: String) {
+            editor.setNewSdkName(name)
+        }
+
+        override fun getEditableObject(): Sdk = copy
+
+        override fun getBannerSlogan(): String = displayName
+
+        override fun createOptionsPanel(): JComponent = editor.createComponent()!!
+
+        override fun isModified(): Boolean = editor.isModified
+
+        override fun apply() {
+            editor.apply()
+        }
+
+        override fun reset() {
+            editor.reset()
+        }
+    }
 
     /**
      * A Project Structure dialog's model, as IntelliJ IDEA's holds it, reset from the table, with [openEditors] open over
      * it; all disposed with [parent], the editors first.
      */
     @RequiresEdt
-    fun projectStructure(project: Project, parent: Disposable): ProjectSdksModel = ProjectSdksModel().also { model ->
-        model.reset(project)
+    fun projectStructure(project: Project, parent: Disposable): ProjectSdksModel = projectStructureEditors(project, parent).model
+
+    /** [projectStructure], with its editors. */
+    @RequiresEdt
+    fun projectStructureEditors(project: Project, parent: Disposable): ProjectStructureEditors {
+        val model = ProjectSdksModel().apply { reset(project) }
         // Registered first, so disposed after the editors.
         Disposer.register(parent, model::disposeUIResources)
-        openEditors(project, model, parent)
+        return ProjectStructureEditors(model, openEditors(project, model, parent))
+    }
+
+    /** [model] with an `SdkEditor` open on each of its copies, by copy, as Project Structure holds them. */
+    class ProjectStructureEditors(val model: ProjectSdksModel, val editors: Map<Sdk, SdkEditor>) {
+        /** [sdk]'s copy in [model]. */
+        fun copyOf(sdk: Sdk): Sdk = model.projectSdks.getValue(sdk)
+
+        fun editorOf(sdk: Sdk): SdkEditor = editors.getValue(copyOf(sdk))
+
+        /** [sdk]'s page: its editor's component. */
+        fun pageOf(sdk: Sdk): JComponent = editorOf(sdk).createComponent()!!
+
+        /** The editors that read modified applied, then the model, as Project Structure's Apply does, and its pass run. */
+        fun apply() {
+            editors.values.filter(SdkEditor::isModified).forEach(SdkEditor::apply)
+            applyTheModel()
+        }
+
+        fun applyTheModel() {
+            model.apply()
+            settle()
+        }
     }
 }

@@ -6,15 +6,18 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.testFramework.replaceService
+import com.intellij.ui.treeStructure.Tree
+import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.elixir.SdkList
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
+import org.elixir_lang.sdk.elixir.sdkListIn
 import java.awt.Component
 import javax.swing.JComponent
 
 /**
  * A Project Structure on [onProject] over every model, as no bare `ProjectSdksModel` otherwise is, or none when null, whose
  * SDK list holds each SDK editor's Name, which reaches the copy only when the editor applies, and records the SDKs the list
- * is moved to.
+ * is moved to. With a [tree], its nodes' editors hold the Names of the SDKs they edit.
  */
 internal class ProjectStructureFake(private val onProject: Project?) : SdkPageInDialog, SdkList {
     val selectedInList = mutableListOf<Sdk>()
@@ -23,16 +26,23 @@ internal class ProjectStructureFake(private val onProject: Project?) : SdkPageIn
     /** Each name the page wrote, in order. */
     val renames = mutableListOf<String>()
 
+    /** The tree [treeOf] answers for every model, as Project Structure's while its UI is up. */
+    var tree: Tree? = null
+
     override fun projectOf(sdkModel: SdkModel): Project? = onProject
+
+    override fun treeOf(sdkModel: SdkModel): Tree? = tree
 
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean = false
 
     override fun listOf(page: JComponent, sdk: Sdk): SdkList = this
 
-    override fun nameOf(sdk: Sdk): String = names[sdk] ?: sdk.name
+    private fun inTree(sdk: Sdk): SdkList? = tree?.let { sdkListIn(it, sdk) }
+
+    override fun nameOf(sdk: Sdk): String = inTree(sdk)?.nameOf(sdk) ?: names[sdk] ?: sdk.name
 
     override fun rename(sdk: Sdk, name: String) {
-        names[sdk] = name
+        type(sdk, name)
         renames += name
     }
 
@@ -42,8 +52,12 @@ internal class ProjectStructureFake(private val onProject: Project?) : SdkPageIn
 
     /** [name] typed into [sdk]'s Name field. */
     fun type(sdk: Sdk, name: String) {
-        names[sdk] = name
+        inTree(sdk)?.rename(sdk, name) ?: names.set(sdk, name)
     }
+
+    /** [SdkFixtures.projectStructureEditors] over [project], disposed with [parent], their editors in [tree]. */
+    fun openEditors(project: Project, parent: Disposable): SdkFixtures.ProjectStructureEditors =
+        SdkFixtures.projectStructureEditors(project, parent).also { tree = SdkFixtures.editorTree(it.editors) }
 
     companion object {
         /** The fake, in place of the application's [SdkPageInDialog] until [parentDisposable] is disposed. */

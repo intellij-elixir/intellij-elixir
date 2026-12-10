@@ -13,6 +13,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
+import com.intellij.openapi.projectRoots.SdkModificator
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.SdkComboBox
 import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
@@ -20,12 +22,13 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.ComponentValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TestDialogManager
+import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.replaceService
-import com.intellij.ui.ComponentUtil
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.EventDispatcher
-import com.intellij.util.ui.update.UiNotifyConnector
+import com.intellij.util.ui.UIUtil
 import junit.framework.TestCase
 import org.elixir_lang.cli.getExecutableFilepathWslSafe
 import org.elixir_lang.jps.shared.cli.CliTool
@@ -115,12 +118,37 @@ internal fun addAndPick(model: ProjectSdksModel, field: SdkComboBox, erlang: Sdk
     return copy
 }
 
-/** As a dialog shows [component], a turn after building it. */
-internal fun markShown(component: JComponent) {
-    ComponentUtil.forceMarkAsShowing(component, true)
-    UiNotifyConnector.forceNotifyIsShown(component)
-    SdkFixtures.settle()
+/**
+ * As `SdkEditor`'s modificator, which holds its path lists and which it builds an SDK type's page over: it refuses additional
+ * data and a version. Its default methods reach the delegate through the ones it delegates.
+ */
+@Suppress("JavaDefaultMethodsNotOverriddenByDelegation")
+internal class EditorLists(delegate: SdkModificator) : SdkModificator by delegate {
+    override fun setSdkAdditionalData(data: com.intellij.openapi.projectRoots.SdkAdditionalData?) =
+        throw UnsupportedOperationException()
+
+    override fun setVersionString(versionString: String?) = throw UnsupportedOperationException()
 }
+
+/** As OK's `SdkEditor.apply` writes the editor's [lists] onto [copy], through a modificator of the copy's own. */
+internal fun commitEditorListsAsOkDoes(copy: Sdk, lists: SdkModificator) =
+    SdkFixtures.commit(copy) {
+        for (type in listOf(OrderRootType.CLASSES, OrderRootType.SOURCES)) {
+            removeRoots(type)
+            lists.getRoots(type).forEach { addRoot(it, type) }
+        }
+    }
+
+/** The SDK editor's home field on [page]. */
+internal fun homeField(page: JComponent): TextFieldWithBrowseButton =
+    UIUtil.findComponentOfType(page, TextFieldWithBrowseButton::class.java)!!
+
+/** The Erlang SDK field on an Elixir SDK's [page]. */
+internal fun erlangSdkField(page: JComponent): ComboBox<*> = UIUtil.findComponentOfType(page, ComboBox::class.java)!!
+
+/** The suppress OTP mismatch warning checkbox on an Elixir SDK's [page]. */
+internal fun suppressCheckBox(page: JComponent): JBCheckBox =
+    UIUtil.findComponentsOfType(page, JBCheckBox::class.java).single { it.text == "Suppress OTP version mismatch warning" }
 
 /** A dialog's model holding [sdks], as `reset` would from a table holding only them. */
 internal fun model(vararg sdks: Sdk): ProjectSdksModel = ProjectSdksModel().apply { sdks.forEach(::addSdk) }

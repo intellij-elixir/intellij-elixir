@@ -53,6 +53,19 @@ interface SdkPageInDialog {
             .filterIsInstance<Splitter>()
             .firstNotNullOfOrNull { splitter -> splitter.firstComponent?.let { sdkListIn(it, sdk) } }
 
+    /**
+     * The tree of the dialog over [sdkModel] whose nodes hold an editor for each of its SDKs, shown or not: Project
+     * Structure's while its UI is up over [sdkModel], or the SDK dialog's own for its model. Null on Settings.
+     */
+    fun treeOf(sdkModel: SdkModel): Tree?
+
+    /** Whether Apply over [sdkModel] applies every SDK's page at once: a dialog's does, Settings' each SDK type's on its own. */
+    fun appliesEveryPage(sdkModel: SdkModel): Boolean = treeOf(sdkModel) != null
+
+    /** The list holding [sdk]'s page over [sdkModel]: the tree [treeOf] gives, shown or not, else the one showing [page]. */
+    fun sdkListOf(sdkModel: SdkModel, page: JComponent?, sdk: Sdk): SdkList? =
+        treeOf(sdkModel)?.let { sdkListIn(it, sdk) } ?: page?.let { listOf(it, sdk) }
+
     companion object {
         fun getInstance(): SdkPageInDialog =
             ApplicationManager.getApplication().getService(SdkPageInDialog::class.java)
@@ -99,14 +112,25 @@ interface ListsSdks {
 private fun sdkListIn(half: JComponent, sdk: Sdk): SdkList? =
     UIUtil.uiTraverser(half).firstNotNullOfOrNull { component ->
         when (component) {
-            is Tree -> component.takeIf { node(it, sdk) != null }?.let(::TreeSdkList)
+            is Tree -> sdkListIn(component, sdk)
             is ListsSdks -> component.sdkListFor(sdk)
             else -> null
         }
     }
 
-private fun node(tree: Tree, sdk: Sdk): MasterDetailsComponent.MyNode? =
+internal fun node(tree: Tree, sdk: Sdk): MasterDetailsComponent.MyNode? =
     MasterDetailsComponent.findNodeByObject(tree.model.root as TreeNode, sdk)
+
+/** [tree] as [sdk]'s list, when one of its nodes holds [sdk]. */
+internal fun sdkListIn(tree: Tree, sdk: Sdk): SdkList? = tree.takeIf { node(it, sdk) != null }?.let(::TreeSdkList)
+
+/**
+ * [copy]'s editor in [tree] takes what the plugin wrote to [copy] that `SdkEditor.reset` reads: until then it holds what it
+ * last read, and its next Apply would write that back.
+ */
+internal fun resetEditorFromCopy(tree: Tree, copy: Sdk) {
+    node(tree, copy)?.configurable?.reset()
+}
 
 private class TreeSdkList(private val tree: Tree) : SdkList {
     override fun nameOf(sdk: Sdk): String? = node(tree, sdk)?.configurable?.displayName
@@ -128,6 +152,8 @@ private class TreeSdkList(private val tree: Tree) : SdkList {
 internal class NoProjectStructureSdkPage : SdkPageInDialog {
     override fun projectOf(sdkModel: SdkModel): Project? = null
 
+    override fun treeOf(sdkModel: SdkModel): Tree? = null
+
     /** Settings' Elixir SDKs page at [sdk], over the model the SDK pages share, which takes [sdk] in first when [made]. */
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean {
         val service = SdksService.getInstance() ?: return false
@@ -141,22 +167,35 @@ internal class NoProjectStructureSdkPage : SdkPageInDialog {
 
 /** The SDK dialog's own model, over [project], and [made], the table SDK it was opened on as new. */
 internal class SdkDialogModel(val project: Project, val made: Sdk?) : ProjectSdksModel() {
+    /** The dialog's list, once the dialog is built. */
+    var tree: Tree? = null
+
     // The dialog's OK always applies: the page's edits to a copy never make the model read modified.
     override fun isModified(): Boolean = true
 }
 
 /** IntelliJ IDEA's SDK pages. */
 internal class ProjectStructureSdkPage : SdkPageInDialog {
-    /**
-     * The SDK dialog's project, else Project Structure's: `isUiInitialized` tells Project Structure from
-     * `ProjectJdksConfigurable`, whose one-argument constructor creates the same service and takes its model.
-     */
+    /** The SDK dialog's project, else Project Structure's. */
     override fun projectOf(sdkModel: SdkModel): Project? {
         if (sdkModel is SdkDialogModel) return sdkModel.project
+        return projectStructureOver(sdkModel)?.project
+    }
+
+    override fun treeOf(sdkModel: SdkModel): Tree? {
+        if (sdkModel is SdkDialogModel) return sdkModel.tree
+        return projectStructureOver(sdkModel)?.jdkConfig?.tree
+    }
+
+    /**
+     * The Project Structure whose UI is up over [sdkModel]: `isUiInitialized` tells it from `ProjectJdksConfigurable`, whose
+     * one-argument constructor creates the same service and takes its model.
+     */
+    private fun projectStructureOver(sdkModel: SdkModel): ProjectStructureConfigurable? {
         val manager = ProjectManager.getInstance()
-        return (manager.openProjects.asSequence() + manager.defaultProject).firstOrNull { project ->
-            project.serviceIfCreated<ProjectStructureConfigurable>()?.let { it.isUiInitialized && it.projectJdksModel === sdkModel } == true
-        }
+        return (manager.openProjects.asSequence() + manager.defaultProject)
+            .mapNotNull { it.serviceIfCreated<ProjectStructureConfigurable>() }
+            .firstOrNull { it.isUiInitialized && it.projectJdksModel === sdkModel }
     }
 
     /** The dialog's model resets from the table, so a [made] SDK goes into it first, unpaired. */
@@ -181,6 +220,7 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
             this(sdk, parent, ProjectJdksConfigurable(model.project, model), model)
 
         init {
+            model.tree = list.tree
             // The list's OK takes out every SDK of the model it has no node for, as one its delete removed, and only its own
             // Add gives one: an SDK a page's field makes, such as an Erlang SDK from a Detected item, gets one here.
             model.addListener(object : SdkModel.Listener {

@@ -29,6 +29,7 @@ import org.elixir_lang.sdk.choice.SdkRowsDialog
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.registeredErlang
+import com.intellij.openapi.roots.OrderRootType
 import java.awt.Component
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -210,6 +211,47 @@ class SdkPageInDialogTest : PlatformTestCase() {
         }
     }
 
+    /**
+     * A write the plugin makes to a copy whose page the dialog does not show, said through the model's `sdkChanged`, reaches
+     * that page's editor, name and code paths, so its Apply writes them back as they are.
+     */
+    fun testTheTreeResetsAnSdksEditorFromItsCopy() {
+        val made = madeUnpaired()
+        val saved = savedNamedByPlugin()
+        withSdkDialog(made) { model, dialog ->
+            val copy = model.projectSdks.getValue(saved)
+            val page = node(model.tree!!, copy)!!.configurable!!
+            assertNotSame("precondition: the dialog shows another page", copy, dialog.shown)
+            val root = SdkFixtures.addedRoot()
+            val roots = copy.rootProvider.getFiles(OrderRootType.CLASSES).toList() + root
+            SdkFixtures.commit(copy) { addRoot(root, OrderRootType.CLASSES) }
+            model.multicaster.sdkChanged(copy, copy.name)
+            SdkFixtures.commit(copy) { name = "Lookup saved renamed" }
+            model.multicaster.sdkChanged(copy, "Lookup saved")
+
+            assertEquals("the page's Name", "Lookup saved renamed", page.displayName)
+            page.apply()
+            assertEquals("Lookup saved renamed", copy.name)
+            assertEquals(roots, copy.rootProvider.getFiles(OrderRootType.CLASSES).toList())
+        }
+    }
+
+    /** A re-root the plugin writes to a copy whose page holds a typed Name resets that page, and keeps the Name. */
+    fun testTheTreesResetKeepsATypedName() {
+        val made = madeUnpaired()
+        val saved = savedNamedByPlugin()
+        withSdkDialog(made) { model, _ ->
+            val copy = model.projectSdks.getValue(saved)
+            val page = node(model.tree!!, copy)!!.configurable!!
+            page.displayName = "Lookup typed"
+            SdkFixtures.commit(copy) { addRoot(SdkFixtures.addedRoot(), OrderRootType.CLASSES) }
+
+            model.multicaster.sdkChanged(copy, copy.name)
+
+            assertEquals("the page's Name", "Lookup typed", page.displayName)
+        }
+    }
+
     /** Opened on an SDK not yet in the table, as new, the SDK dialog shows its page, and its Cancel leaves the table without it. */
     fun testTheSdkDialogOpenedOnANewSdkShowsItsPageAndItsCancelLeavesNoSdk() {
         val made = unpaired()
@@ -341,6 +383,15 @@ class SdkPageInDialogTest : PlatformTestCase() {
     /** "Lookup made", with no Erlang SDK, not in the table. */
     private fun unpaired(): Sdk =
         SdkFixtures.elixirSdk("Lookup made", elixirInstall("1.18.4", "27")).also { SdkFixtures.commit(it, SdkAdditionalData(it)) }
+
+    /** `Lookup saved` in the table, named by the plugin and paired with an Erlang SDK, each with its code paths. */
+    private fun savedNamedByPlugin(): Sdk {
+        val erlang = registeredErlang("Lookup reset Erlang", "27.3.4").also(SdkFixtures::withCodePaths)
+        val saved = SdkFixtures.register(SdkFixtures.elixirSdk("Lookup saved", elixirInstall("1.18.4", "27")))
+        SdkFixtures.commitPairing(saved, erlang, namedByPlugin = true)
+        ElixirSdkPathConfigurator.configure(saved)
+        return saved
+    }
 
     /** "Lookup made", in the table with no Erlang SDK, as the chooser's new SDK is when the SDK dialog opens on it. */
     private fun madeUnpaired(): Sdk =

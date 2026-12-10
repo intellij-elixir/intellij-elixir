@@ -17,23 +17,22 @@ import com.intellij.openapi.projectRoots.AdditionalDataConfigurable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.projectRoots.SdkModificator
-import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.ComponentValidator
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.ui.ValidationInfo
+import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.openapi.util.Condition
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.wm.IdeFocusManager
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresEdt
-import com.intellij.util.text.UniqueNameGenerator
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.update.UiNotifyConnector
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,7 +40,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.elixir_lang.facet.sdk.rootEdits
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionsFiller
@@ -55,8 +53,12 @@ import org.elixir_lang.sdk.elixir.ElixirSdkValidation.hasErlangClasspathInRoots
 import org.elixir_lang.sdk.elixir.OtpMatch
 import org.elixir_lang.sdk.elixir.SdkList
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
-import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
+import org.elixir_lang.sdk.elixir.resetEditorFromCopy
+import org.elixir_lang.sdk.erlang.ElixirPageEdits
+import org.elixir_lang.sdk.erlang.HomeSetUp
 import org.elixir_lang.sdk.erlang.PairingRepairs
+import org.elixir_lang.sdk.erlang.PluginsNames
+import org.elixir_lang.sdk.erlang.commitOntoCopy
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ElixirAppCoroutineService
 import org.elixir_lang.util.ReadActions
@@ -135,6 +137,8 @@ class AdditionalDataConfigurable(
     /** Also holds the homes this page reads until it is disposed; a read after that holds nothing. */
     private val validatorDisposable = Disposer.newCheckedDisposable("Elixir SDK page's Erlang SDK field")
 
+    private val homeSetUp = HomeSetUp(sdkModificator, validatorDisposable)
+
     /** The suppress checkbox as the SDK stores it, when last reset or applied. */
     private var suppressedAsStored = false
     private val suppressionChanged: Boolean get() = suppressOtpMismatchWarningCheckBox.isSelected != suppressedAsStored
@@ -168,19 +172,14 @@ class AdditionalDataConfigurable(
 
         // The small IDEs' SDK editor fires it with a clone of the copy it edits; IntelliJ IDEA's throws before it fires.
         override fun sdkHomeSelected(sdk: Sdk, newSdkHome: String) {
-            if (sdk.sdkType is ElixirSdkType && sdk.name == elixirSdk?.name) {
-                homeChanged(newSdkHome)
-                // That editor set the paths up for it before firing.
-                pathsSetUpFor = newSdkHome
-            }
+            if (homeSetUp.browsed(sdk, newSdkHome)) homeChanged(newSdkHome)
+        }
+
+        // The plugin's own write to the copy, from outside this page.
+        override fun sdkChanged(sdk: Sdk, previousName: String?) {
+            if (sdk === elixirSdk) copyWritten(sdk, previousName)
         }
     }
-
-    /**
-     * The home the copy's paths and version were set up for. IntelliJ IDEA's browse sets nothing up (IDEA-396709): it throws
-     * before, and its Apply commits the new home with the old home's paths and version.
-     */
-    private var pathsSetUpFor: String? = null
 
     /** The home the SDK editor's home field holds, which the copy takes only at Apply. */
     private var pendingHome: String? = null
@@ -196,18 +195,16 @@ class AdditionalDataConfigurable(
         val homes: List<String> get() = listOfNotNull(home, erlangHome)
     }
 
-    /** The copy's roots, by type, when last reset or applied. */
-    private var rootsAsStored: Map<OrderRootType, List<VirtualFile>> = emptyMap()
-
     init {
         sdkModel.addListener(sdkModelListener)
     }
 
     override fun setSdk(sdk: Sdk) {
         LOG.debug("[setSdk] Setting Elixir SDK: ${sdk.name} (additionalData=${sdk.sdkAdditionalData?.javaClass?.simpleName})")
+        if (elixirSdk == null) ElixirPageEdits.register(edits)
         elixirSdk = sdk
         nameWritten = sdk.name
-        pathsSetUpFor = sdk.homePath
+        homeSetUp.stored(sdk)
         if (sdk.sdkAdditionalData == null && madeInThisDialog(sdk)) installEmptyPairing(sdk, namedByPlugin = true)
     }
 
@@ -234,11 +231,6 @@ class AdditionalDataConfigurable(
      * none, which the check skips, is written by [apply] and is left with none if its pick is voided.
      */
     private val writesAtThePick: Boolean get() = onProjectStructure && pairingBeforePick != null
-
-    private fun commitOntoCopy(sdk: Sdk, change: SdkModificator.() -> Unit) {
-        val modificator = sdk.sdkModificator.apply(change)
-        WriteActions.runWriteAction(modificator::commitChanges)
-    }
 
     override fun createComponent(): JComponent {
         val wholePanel = JPanel(GridBagLayout())
@@ -317,26 +309,14 @@ class AdditionalDataConfigurable(
         }
         updateWarningLabel()
         updateOtpMismatchWarning()
-        UiNotifyConnector.doWhenFirstShown(wholePanel, { listenToTheHomeField(wholePanel) }, validatorDisposable)
+        // IntelliJ IDEA's browse sets the SDK editor's home field but fires no `sdkHomeSelected`.
+        UiNotifyConnector.doWhenFirstShown(
+            wholePanel,
+            { listenToHomeFieldBeside(wholePanel, validatorDisposable) { homeChanged(it.trim()) } },
+            validatorDisposable,
+        )
 
         return wholePanel
-    }
-
-    /**
-     * The SDK editor's home field, beside this page in the editor's panel: IntelliJ IDEA's browse sets it but fires no
-     * `sdkHomeSelected`. Heard later, once the editor has finished with the change.
-     */
-    private fun listenToTheHomeField(panel: JComponent) {
-        val field = generateSequence(panel.parent) { it.parent }
-            .firstNotNullOfOrNull { ancestor -> ancestor.components.firstNotNullOfOrNull { it as? TextFieldWithBrowseButton } }
-            ?: return
-        field.whenTextChanged(validatorDisposable) { text ->
-            ApplicationManager.getApplication().invokeLater(
-                { homeChanged(text.trim()) },
-                ModalityState.any(),
-                Condition<Any?> { validatorDisposable.isDisposed },
-            )
-        }
     }
 
     /** [home] is the one the Model takes at Apply: the OTP warning reads it, and the name follows it. */
@@ -377,7 +357,7 @@ class AdditionalDataConfigurable(
         val sdk = elixirSdk ?: return
         val home = pageHome ?: return
         val list = sdkList(sdk) ?: return
-        if (list.nameOf(sdk) != nameWritten) return
+        if (typed(list.nameOf(sdk))) return
         val erlangHome = erlangSdk?.homePath
         if (madeInThisDialog(sdk)) return renameUnique(sdk, list, home, erlangHome)
         if (sdk.elixirAdditionalData?.isNamedByPlugin() != true) return
@@ -392,7 +372,13 @@ class AdditionalDataConfigurable(
         if (owedFollow !== follow) return
         owedFollow = null
         val sdk = elixirSdk ?: return
-        if (follow.list.nameOf(sdk) == nameWritten) renameUnique(sdk, follow.list, follow.home, follow.erlangHome)
+        if (!typed(follow.list.nameOf(sdk))) renameUnique(sdk, follow.list, follow.home, follow.erlangHome)
+    }
+
+    /** The follow owed, if any, left unmade. */
+    private fun dropOwedFollow() {
+        owedFollow?.job?.cancel()
+        owedFollow = null
     }
 
     /** The rename a follow still owes, made now, onto the copy too: the editor has already written its Name to it. */
@@ -406,15 +392,51 @@ class AdditionalDataConfigurable(
     }
 
     private fun renameUnique(sdk: Sdk, list: SdkList, home: String, erlangHome: String?) {
-        val others = sdkModel.sdks.filter { it !== sdk }.map { list.nameOf(it) ?: it.name }.toSet()
-        val suggested = ElixirSdkType.suggestSdkNameFromStore(home, erlangHome)
-        val name = UniqueNameGenerator.generateUniqueName(suggested, "", "", " (", ")") { it !in others }
+        val others = PluginsNames.taken(sdkModel.sdks.asList(), listOf(sdk), listOf(sdkModel), erlangSdkField.component)
+        nameRow(list, sdk, PluginsNames.name(home, erlangHome, others))
+    }
+
+    /** Whether [name] is the user's: not the one this page last gave the row, or was last reset to. */
+    private fun typed(name: String?): Boolean = name != nameWritten
+
+    /** [sdk]'s row named [name], as this page last gave it. */
+    private fun nameRow(list: SdkList, sdk: Sdk, name: String) {
         list.rename(sdk, name)
         nameWritten = name
     }
 
-    /** The list showing this page, found from the field on it. */
-    private fun sdkList(sdk: Sdk): SdkList? = SdkPageInDialog.getInstance().listOf(erlangSdkField.component, sdk)
+    /** This page's edits, for an Erlang SDK's move to read before they reach the copy. */
+    private val edits = object : ElixirPageEdits {
+        override val model: SdkModel get() = sdkModel
+        override val copy: Sdk get() = elixirSdk!!
+        override val nameShown: String get() = sdkList(copy)?.nameOf(copy) ?: copy.name
+        override fun typed(name: String): Boolean = this@AdditionalDataConfigurable.typed(name)
+        override val pendingHome: String? get() = this@AdditionalDataConfigurable.pendingHome
+        override val pendingPick: Sdk? get() = erlangSdkField.selectedSdk.takeIf { pairingPicked }
+
+        override fun followTo(name: String) {
+            val list = sdkList(copy) ?: return
+            dropOwedFollow()
+            nameRow(list, copy, name)
+        }
+    }
+
+    /** The list holding this page: its dialog's tree, else the one showing the field on it. */
+    private fun sdkList(sdk: Sdk): SdkList? = SdkPageInDialog.getInstance().sdkListOf(sdkModel, erlangSdkField.component, sdk)
+
+    /**
+     * A rename reaches only the row, since it may come while this page holds edits still to apply. A re-root comes at
+     * Apply: on IntelliJ IDEA [sdk]'s editor, shown or not, takes it, which resets this page; on the small IDEs each
+     * page's `modelChanged` resets its editors.
+     */
+    private fun copyWritten(sdk: Sdk, previousName: String?) {
+        if (sdk.name == previousName) {
+            SdkPageInDialog.getInstance().treeOf(sdkModel)?.let { resetEditorFromCopy(it, sdk) }
+            return
+        }
+        sdkList(sdk)?.rename(sdk, sdk.name)
+        nameWritten = sdk.name
+    }
 
     /**
      * After the tree's own move to the added row. By then a new Model's page has left the window, which leaves the field
@@ -463,65 +485,28 @@ class AdditionalDataConfigurable(
         if (pairsOnThePage && myElixirSdk.sdkAdditionalData == null && !SdkAdditionalData.unchangedSavedCopy(myElixirSdk, sdkModel)) {
             installEmptyPairing(myElixirSdk)
         }
-        // A name other than the one this page last gave, or was last reset to, is the user's: the plugin no longer names it.
-        if (myElixirSdk.elixirAdditionalData?.isNamedByPlugin() == true && myElixirSdk.name != nameWritten) {
+        // The plugin no longer names an SDK whose Name the user typed.
+        if (myElixirSdk.elixirAdditionalData?.isNamedByPlugin() == true && typed(myElixirSdk.name)) {
             WriteActions.runWriteAction { ElixirSdkMutation.unmarkNamedByPlugin(myElixirSdk) }
         }
-        // The small IDEs' editor stores its home field's text, the platform's a system-independent path.
-        val newElixirHome = myElixirSdk.homePath?.takeUnless { it == pathsSetUpFor || wslCompat.pathsEqualWslAware(it, pathsSetUpFor) }
-        newElixirHome?.let { setVersion(myElixirSdk, it) }
         if (!pairingPicked && suppressionChanged) {
             WriteActions.runWriteAction {
                 ElixirSdkMutation.setOtpMismatchWarningSuppressed(myElixirSdk, suppressOtpMismatchWarningCheckBox.isSelected)
             }
         }
         val rehomed = pairingPicked && (writeInternalErlangSdk(myElixirSdk) || homeMoved)
-        if (rehomed || newElixirHome != null) {
-            val edited = rootsOf(myElixirSdk)
-            ElixirSdkPathConfigurator.followErlangHome(listOf(myElixirSdk), sdkModel)
-            keepPathEdits(myElixirSdk, edited)
-        }
-        if (newElixirHome != null) refillPathLists(myElixirSdk)
+        if (!homeSetUp.followHome(::followErlangHome) && rehomed) homeSetUp.keepingEdits(::followErlangHome)
 
         markStored()
     }
 
-    /** Through the copy's own modificator, as the editor's refuses a version. Read first: the store reads nothing under write access. */
-    private fun setVersion(sdk: Sdk, home: String) {
-        hold(listOf(home))
-        val versionString = (sdk.sdkType as SdkType).getVersionString(home)
-        commitOntoCopy(sdk) { this.versionString = versionString }
-    }
-
-    /** The editor's path lists take the copy's, as the platform's browse refills them, so a later Apply or OK writes them back. */
-    private fun refillPathLists(sdk: Sdk) {
-        for ((type, roots) in rootsOf(sdk)) {
-            sdkModificator.removeRoots(type)
-            roots.forEach { sdkModificator.addRoot(it, type) }
-        }
-    }
-
-    private fun rootsOf(sdk: Sdk): Map<OrderRootType, List<VirtualFile>> =
-        OrderRootType.getAllTypes()
-            .filter((sdk.sdkType as SdkType)::isRootTypeApplicable)
-            .associateWith { sdk.rootProvider.getFiles(it).toList() }
-
-    /** The roots [edited] adds to or removes from [rootsAsStored], put back onto the copy after a set-up rebuilt its roots. */
-    private fun keepPathEdits(sdk: Sdk, edited: Map<OrderRootType, List<VirtualFile>>) =
-        commitOntoCopy(sdk) {
-            for ((type, roots) in edited) {
-                val (removed, added) = rootEdits(getRoots(type).toList(), rootsAsStored[type].orEmpty().toSet(), roots)
-                removed.forEach { removeRoot(it, type) }
-                added.forEach { addRoot(it, type) }
-            }
-        }
+    /** The paired Erlang SDK's code paths onto [sdk]. */
+    private fun followErlangHome(sdk: Sdk) = ElixirSdkPathConfigurator.followErlangHome(listOf(sdk), sdkModel)
 
     /** What the combo, the checkbox and the path lists show is now what the SDK stores. */
     private fun markStored() {
-        owedFollow?.job?.cancel()
-        owedFollow = null
-        rootsAsStored = elixirSdk?.let(::rootsOf).orEmpty()
-        pathsSetUpFor = elixirSdk?.homePath
+        dropOwedFollow()
+        homeSetUp.stored(elixirSdk)
         pendingHome = null
         pairingPicked = false
         homeMoved = false
@@ -595,13 +580,12 @@ class AdditionalDataConfigurable(
         otpScope?.cancel()
         otpScope = null
         sdkModel.removeListener(sdkModelListener)
+        ElixirPageEdits.unregister(edits)
         opened?.let(PairingRepairs.getInstance()::release)
         opened = null
         madeByTheField.clear()
         Disposer.dispose(validatorDisposable)
     }
-
-    private fun hold(homes: List<String>) = SdkHomeHolds.getInstance().hold(validatorDisposable, homes)
 
     private fun otpScope(): CoroutineScope =
         otpScope?.takeIf { it.isActive }
@@ -688,22 +672,8 @@ class AdditionalDataConfigurable(
         }
     }
 
-    /** Reads [homes]' versions and then [read] on [otpDetectionDispatcher], and hands [read]'s result to [onEdt]. */
-    private fun <T> afterVersionsRead(homes: List<String>, read: () -> T, onEdt: (T) -> Unit): Job {
-        hold(homes)
-
-        return otpScope().launch {
-            val result = withContext(otpDetectionDispatcher) {
-                homes.forEach { SdkVersionsFiller.fillIfUnread(it) }
-                read()
-            }
-
-            // Unqualified UI dispatch defaults to nonModal, which would hold the update until this
-            // modal dialog closes. any() is only legal because [onEdt] touches no PSI, VFS or
-            // project model - keep it that way.
-            withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { onEdt(result) }
-        }
-    }
+    private fun <T> afterVersionsRead(homes: List<String>, read: () -> T, onEdt: (T) -> Unit): Job =
+        otpScope().afterVersionsRead(validatorDisposable, otpDetectionDispatcher, homes, read, onEdt)
 
     private fun hideOtpMismatchWarning() {
         otpMismatchWarningLabel.isVisible = false
@@ -742,4 +712,52 @@ internal fun preselection(
         .filter { (_, home) -> ElixirSdkValidation.otpMatch(elixirHome, home) == OtpMatch.Match }
         .maxWithOrNull(compareBy { (_, home) -> store.otpRelease(home) })
         ?.first
+}
+
+/**
+ * Holds [homes] under [holder], reads their versions and then [read] on [dispatcher], and hands [read]'s result to [onEdt]:
+ * an SDK page's update once the versions it reads are in.
+ */
+internal fun <T> CoroutineScope.afterVersionsRead(
+    holder: Disposable,
+    dispatcher: CoroutineDispatcher,
+    homes: List<String>,
+    read: () -> T,
+    onEdt: (T) -> Unit,
+): Job {
+    SdkHomeHolds.getInstance().hold(holder, homes)
+
+    return launch {
+        val result = withContext(dispatcher) {
+            homes.forEach { SdkVersionsFiller.fillIfUnread(it) }
+            read()
+        }
+
+        // Unqualified UI dispatch defaults to nonModal, which would hold the update until this
+        // modal dialog closes. any() is only legal because [onEdt] touches no PSI, VFS or
+        // project model - keep it that way.
+        withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { onEdt(result) }
+    }
+}
+
+/**
+ * The SDK editor's home field, in an ancestor of [panel], an SDK type's own page, which calls [changed] with each text it
+ * takes until [disposable] is disposed: later, once the editor has finished with the change.
+ */
+internal fun listenToHomeFieldBeside(
+    panel: JComponent,
+    disposable: CheckedDisposable,
+    changed: (String) -> Unit,
+): TextFieldWithBrowseButton? {
+    val field = generateSequence(panel.parent) { it.parent }
+        .firstNotNullOfOrNull { ancestor -> ancestor.components.firstNotNullOfOrNull { it as? TextFieldWithBrowseButton } }
+        ?: return null
+    field.whenTextChanged(disposable) { text ->
+        ApplicationManager.getApplication().invokeLater(
+            { changed(text) },
+            ModalityState.any(),
+            Condition<Any?> { disposable.isDisposed },
+        )
+    }
+    return field
 }

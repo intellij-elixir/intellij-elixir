@@ -30,13 +30,13 @@ import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.codePaths
 import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
+import org.elixir_lang.sdk.SdkFixtures.paths
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.SdkList
 import java.io.File
 import javax.swing.JComponent
 import javax.swing.JLabel
-import com.intellij.openapi.projectRoots.SdkAdditionalData as PlatformSdkAdditionalData
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
@@ -1535,14 +1535,7 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         /** [root] removed from the editor's CLASSES list. */
         fun removeRoot(root: VirtualFile) = modificator.removeRoot(root, OrderRootType.CLASSES)
 
-        /** As OK's `SdkEditor.apply` writes the editor's lists onto the copy, through a modificator of the copy's own. */
-        fun commitListsAsOkDoes() =
-            SdkFixtures.commit(elixirSdk) {
-                for (type in listOf(OrderRootType.CLASSES, OrderRootType.SOURCES)) {
-                    removeRoots(type)
-                    roots(type).forEach { addRoot(it, type) }
-                }
-            }
+        fun commitListsAsOkDoes() = commitEditorListsAsOkDoes(elixirSdk, modificator)
 
         fun assertAsksForAnErlang() = assertFieldAsksForAnErlang(combo, labels)
 
@@ -1563,30 +1556,23 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         }
     }
 
-    /** As `SdkEditor` builds the page, over a modificator that refuses additional data and a version. */
-    private class EditedModificator(delegate: SdkModificator) : SdkModificator by delegate {
-        override fun setSdkAdditionalData(data: PlatformSdkAdditionalData?) = throw UnsupportedOperationException()
-
-        override fun setVersionString(versionString: String?) = throw UnsupportedOperationException()
-    }
-
     /** The page for the model's copy of the Elixir SDK named [elixirName], reset as the SDK editor shows it. */
     private fun open(model: SdkModel, elixirName: String): Page {
         val elixirSdk = model.findSdk(elixirName)!!
-        val modificator = EditedModificator(elixirSdk.sdkModificator)
+        val modificator = EditorLists(elixirSdk.sdkModificator)
         val configurable = AdditionalDataConfigurable(model, modificator)
         configurable.setSdk(elixirSdk)
         val component = configurable.createComponent()
         configurable.reset()
         opened += configurable
-        markShown(component)
+        SdkFixtures.showBesideTabs(component)
 
         return Page(
             model,
             configurable,
             elixirSdk,
-            UIUtil.findComponentOfType(component, ComboBox::class.java)!!,
-            UIUtil.findComponentOfType(component, JBCheckBox::class.java)!!,
+            erlangSdkField(component),
+            suppressCheckBox(component),
             modificator,
             component,
         )
@@ -1707,8 +1693,6 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         elixirInstall(vsn, "29").also { check(File(it, "lib/elixir/lib").mkdirs()) }
 
     private fun versionAt(home: String): String = ElixirSdkType.instance.getVersionString(home)
-
-    private fun paths(roots: Array<out VirtualFile>): List<String> = roots.map { it.path }
 
     /** An Elixir 1.20.4 SDK built for OTP 29, paired with [erlang], which the plugin named. */
     private fun marked(name: String, erlang: Sdk): Sdk =

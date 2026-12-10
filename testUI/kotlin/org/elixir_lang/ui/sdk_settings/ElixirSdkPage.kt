@@ -11,7 +11,10 @@ import org.elixir_lang.ui.framework.core.inProjectStructureSdks
 import org.elixir_lang.ui.sdk_choice.ModuleSdkEntry
 import org.elixir_lang.ui.sdk_choice.addSdksOnPage
 import org.elixir_lang.ui.sdk_choice.addSdksOnWelcomeScreen
+import org.elixir_lang.ui.sdk_choice.facetSdkName
 import org.elixir_lang.ui.sdk_choice.moduleIml
+import org.elixir_lang.ui.sdk_choice.moduleSdk
+import java.nio.file.Path
 import kotlin.time.Duration.Companion.seconds
 
 /** The Elixir SDK page as both hosts show it: IntelliJ IDEA's Project Structure > SDKs, PyCharm's Settings > Elixir > SDKs. */
@@ -33,9 +36,13 @@ internal interface ElixirSdkPage {
     fun ok() = ui.clickButtonText("OK")
 }
 
-/** [test]'s launch on PyCharm when [pyCharm], else on IntelliJ IDEA. */
-internal fun launchOn(pyCharm: Boolean, test: String, body: Driver.(Homes) -> Unit) =
-    if (pyCharm) launchPyCharm("$test-pycharm", body = body) else launchIdea("$test-idea", body = body)
+/** [test]'s launch on PyCharm when [pyCharm], else on IntelliJ IDEA, with [configure] run on its config directory. */
+internal fun launchOn(pyCharm: Boolean, test: String, body: Driver.(Homes) -> Unit, configure: (Path) -> Unit = {}) =
+    if (pyCharm) {
+        launchPyCharm("$test-pycharm", configure = configure, body = body)
+    } else {
+        launchIdea("$test-idea", configure = configure, body = body)
+    }
 
 /** An Erlang SDK and an Elixir SDK paired with it, added on PyCharm's SDK pages or IntelliJ IDEA's welcome screen; their names. */
 internal fun Driver.addSdks(pyCharm: Boolean, erlangHome: String, elixirHome: String): Pair<String, String> =
@@ -45,6 +52,9 @@ internal fun Driver.addSdks(pyCharm: Boolean, erlangHome: String, elixirHome: St
 internal fun elixirModuleIml(elixir: String, pyCharm: Boolean): String =
     if (pyCharm) moduleIml("PYTHON_MODULE", """<configuration sdkName="$elixir" />""")
     else moduleIml("ELIXIR_MODULE", sdk = ModuleSdkEntry.Own(elixir))
+
+/** The SDK the module [elixirModuleIml] writes names: its own module SDK on IntelliJ IDEA, its facet's on PyCharm. */
+internal fun Driver.elixirModuleSdk(pyCharm: Boolean): String? = if (pyCharm) facetSdkName() else moduleSdk()
 
 /** [body] as row [row]: a throw is that row's failure, with the dialogs it left open closed. What [body] returned, or null if it threw. */
 internal fun <T> Driver.pageRow(rows: Rows, row: String, body: () -> T): T? =
@@ -91,9 +101,12 @@ internal fun ProjectStructureUI.selectSdk(name: String) {
 /** The row selected on Project Structure > SDKs. */
 internal fun ProjectStructureUI.selectedRow(): String? = tree().collectSelectedPaths().singleOrNull()?.path?.last()
 
-/** [name]'s row selected on Project Structure > SDKs, then [browseHomeFromDisk] to [home]. */
-internal fun ProjectStructureUI.browseHome(name: String, home: String) {
+/** The rows listed on Project Structure > SDKs. */
+internal fun ProjectStructureUI.sdkRows(): List<String> = tree().collectExpandedPaths().map { it.path.last() }
+
+/** [name]'s row selected on Project Structure > SDKs, then [browseHomeFromDisk] to [home] in the chooser titled [title]. */
+internal fun ProjectStructureUI.browseHome(name: String, home: String, title: String = SdkPage.ELIXIR.chooserTitle) {
     selectSdk(name)
-    browseHomeFromDisk(home)
+    browseHomeFromDisk(home, title)
     Thread.sleep(1_000)
 }
