@@ -242,6 +242,9 @@ class Rows {
 
     fun fail(row: String, failure: Throwable) = check(row, "ran without throwing ($failure)", false)
 
+    /** What failed in [row] so far; a test of a check reads it where the others assert there are none. */
+    fun failuresOf(row: String): List<String> = failures[row].orEmpty()
+
     fun assertAllHeld() {
         if (failures.isNotEmpty()) {
             fail<Unit>(failures.entries.joinToString("\n") { (row, whats) -> "$row failed: ${whats.joinToString("; ")}" })
@@ -331,9 +334,32 @@ fun UiComponent.clickApply() {
     apply.click()
 }
 
-/** Whether [condition] holds within [timeout], for a check that reads its value after. */
+/**
+ * Whether [condition] holds within [timeout], for a check that reads its value after. A condition that throws ends the wait
+ * as not held, so an absence is asserted with [appearsReading].
+ */
 fun appears(what: String, timeout: Duration, condition: () -> Boolean): Boolean =
     runCatching { waitFor(what, timeout) { condition() } }.isSuccess
+
+/**
+ * Whether [read] holds within [timeout]. A wait that ends with its last read having thrown fails with that failure: a read
+ * that couldn't be made says nothing about what it reads.
+ */
+fun appearsReading(what: String, timeout: Duration, interval: Duration = 1.seconds, read: () -> Boolean): Boolean {
+    var failure: Exception? = null
+    val held = runCatching {
+        waitFor(what, timeout, interval) {
+            try {
+                read().also { failure = null }
+            } catch (thrown: Exception) {
+                failure = thrown
+                false
+            }
+        }
+    }.isSuccess
+    failure?.let { throw it }
+    return held
+}
 
 /** Opens Settings and waits for its dialog, asking again when a fresh PyCharm drops the first ShowSettings. */
 fun Driver.openSettings(component: Component? = null) = step("Open Settings") {

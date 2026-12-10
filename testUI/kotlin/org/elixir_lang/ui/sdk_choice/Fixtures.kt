@@ -192,7 +192,7 @@ internal fun Driver.addSdksOnPage(erlangHome: String, elixirHome: String): Pair<
 internal const val CHOOSE_LABEL = "Choose Elixir SDK..."
 
 /** The editor banner. */
-private const val BANNER = "//div[@class='EditorNotificationPanel']"
+internal const val BANNER = "//div[@class='EditorNotificationPanel']"
 
 /** The editor banner's [text] label; a notice can offer the same label. */
 internal fun Driver.bannerLabel(text: String): UiComponent =

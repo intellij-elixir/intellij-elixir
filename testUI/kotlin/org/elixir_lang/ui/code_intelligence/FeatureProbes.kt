@@ -8,7 +8,6 @@ import com.intellij.driver.sdk.Project
 import com.intellij.driver.sdk.TextAttributesKey
 import com.intellij.driver.sdk.getHighlights
 import com.intellij.driver.sdk.invokeActionByShortcut
-import com.intellij.driver.sdk.openFile
 import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
 import com.intellij.driver.sdk.ui.components.common.JEditorUiComponent
@@ -19,6 +18,7 @@ import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.waitForCodeAnalysis
 import org.elixir_lang.ui.framework.core.IdeTestContext
+import org.elixir_lang.ui.framework.core.openProjectFile
 import java.awt.event.KeyEvent
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.time.Duration.Companion.milliseconds
@@ -49,11 +49,11 @@ class Token(val marker: String, val inset: Int)
  */
 class FeatureProbes(private val driver: Driver) {
     internal fun editor(file: String, marker: String, inset: Int): JEditorUiComponent {
-        driver.openFile(file)
+        val expected = driver.openProjectFile(file).getPath()
         lateinit var editor: JEditorUiComponent
         driver.ideFrame { editor = codeEditor() }
         val opened = editor.editor.getVirtualFile().getPath()
-        if (!opened.endsWith(file)) throw GestureNotStarted("$opened is showing, not $file")
+        if (opened != expected) throw GestureNotStarted("$opened is showing, not $expected")
         val at = editor.text.indexOf(marker)
         check(at >= 0) { "no '$marker' in $file" }
         editor.click()
@@ -310,7 +310,7 @@ class FeatureProbes(private val driver: Driver) {
         }
     }
 
-    private companion object {
+    internal companion object {
         val WAIT = 15.seconds
         val START = 5.seconds
         val POLL = 100.milliseconds
