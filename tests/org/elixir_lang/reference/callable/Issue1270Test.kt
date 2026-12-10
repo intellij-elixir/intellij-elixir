@@ -1,13 +1,13 @@
 package org.elixir_lang.reference.callable
 
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completeSoleCandidateAtCaret
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * https://github.com/intellij-elixir/intellij-elixir/issues/1270
  */
-class Issue1270Test : PlatformTestCase() {
+class Issue1270Test : ExpanderSettingTestCase() {
     /**
      * Does not complete functions from nested module when bare word is used
      */

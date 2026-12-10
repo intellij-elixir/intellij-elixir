@@ -14,7 +14,6 @@ import org.elixir_lang.declaration.preferred
 import org.elixir_lang.expander.ExpanderSourceRows.arity
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.expander.ExpanderSourceRows.withBeamLibrary
-import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
@@ -103,10 +102,8 @@ class ExpanderSourceUseTest : PlatformTestCase() {
         add("a.ex", "defmodule A do\n  use InjectingUse\n  def g, do: &fo/0\nend\n")
 
         val offered = withInjectingUse {
-            withExpanderSwitch {
-                myFixture.caret("a.ex", "&fo<caret>/0")
-                myFixture.shownLookupStrings()
-            }
+            myFixture.caret("a.ex", "&fo<caret>/0")
+            myFixture.shownLookupStrings()
         }
 
         assertContainsElements(offered, "foo")

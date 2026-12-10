@@ -3,9 +3,9 @@ package org.elixir_lang.psi.scope.call_definition_clause
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.openapi.vfs.LocalFileSystem
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import java.io.File
 
 /**
@@ -26,7 +26,7 @@ import java.io.File
  * macro, so a project without an Elixir SDK attached (neither source nor BEAM in scope) simply offers
  * nothing here - there is no special-cased synthetic fallback.
  */
-class SpecialFormSourceOverBeamTest : PlatformTestCase() {
+class SpecialFormSourceOverBeamTest : ExpanderSettingTestCase() {
 
     override fun getTestDataPath(): String =
         "testData/org/elixir_lang/psi/scope/call_definition_clause/special_forms"

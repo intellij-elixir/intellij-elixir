@@ -6,6 +6,7 @@ import com.intellij.usageView.UsageViewNodeTextLocation
 import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.impl.ModuleImpl
 import org.elixir_lang.code_insight.Signature
+import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import org.elixir_lang.documentation.BeamDocsHelper
 import org.elixir_lang.documentation.FetchedDocs
 import org.elixir_lang.documentation.quickDocumentationAtCaret
@@ -14,7 +15,7 @@ import org.elixir_lang.documentation.quickDocumentationAtCaret
  * Parameter names for a `.beam` definition whose source names were not kept: Elixir's `arg1`...`argN`, or the names of
  * the `Docs` entry whose defaults cover its arity.
  */
-class GeneratedArgumentsTest : BeamLibraryTestCase() {
+class GeneratedArgumentsTest : ExpanderSettingBeamLibraryTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/beam/generated_arguments"
 
     // No debug info and no `Docs`

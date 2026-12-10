@@ -3,10 +3,10 @@ package org.elixir_lang.code_insight.completion.contributor
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.openapi.vfs.LocalFileSystem
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.code_insight.completion.shownPresentation
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import java.io.File
 
 /**
@@ -29,7 +29,7 @@ import java.io.File
  * Plus a guard, [testSourcePreferredOverBeamInUnqualifiedCompletion], that pins the
  * source-over-decompiled preference for unqualified `import` completion.
  */
-class BeamCallDefinitionClauseTest : PlatformTestCase() {
+class BeamCallDefinitionClauseTest : ExpanderSettingTestCase() {
 
     override fun getTestDataPath(): String =
         "testData/org/elixir_lang/code_insight/completion/contributor/call_definition_clause/beam_function"

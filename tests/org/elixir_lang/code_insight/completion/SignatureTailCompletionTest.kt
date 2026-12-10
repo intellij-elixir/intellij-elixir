@@ -8,7 +8,6 @@ import com.intellij.openapi.editor.EditorModificationUtil
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.declaration.underTheAssertionKey
-import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 import org.elixir_lang.psi.scope.WalkTestSupport
 import java.io.File
 
@@ -16,17 +15,16 @@ import java.io.File
  * What basic completion shows after a function's name and inserts when it is chosen: the signature Elixir records for
  * the definition, the one Parameter Info and Quick Documentation show, not the text of its first clause. Without the
  * function's module, each definition is its own item; after it, each name is one item, the definition its preferred
- * clause belongs to. The walk and the expander, behind completion by the harness's switch until it moves onto the
- * expander, show and insert the same. A module's own `@callback` is not offered as a call, as Elixir defines no
- * function for it; the expander offers a callback only at a definition's head (`DefinitionHeadCompletionTest`). The
- * walk, with the setting off, still offers it as a call.
+ * clause belongs to. The walk, with the setting off, and the expander, with it on, show and insert the same. A module's
+ * own `@callback` is not offered as a call, as Elixir defines no function for it; the expander offers a callback only
+ * at a definition's head (`DefinitionHeadCompletionTest`). The walk, with the setting off, still offers it as a call.
  */
 class SignatureTailCompletionTest : ExpanderSettingTestCase() {
     fun testWithoutTheModuleEachDefinitionShowsItsRecordedSignature() =
         assertEquals(listOf("(a, b, c)", "(list, acc)"), tails("$SUMS\n  def go, do: su<caret>\nend\n", "sum"))
 
-    fun testWithoutTheModuleEachDefinitionShowsItsRecordedSignatureWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { testWithoutTheModuleEachDefinitionShowsItsRecordedSignature() }
+    fun testWithoutTheModuleEachDefinitionShowsItsRecordedSignatureWithTheExpanderOn() =
+        withTheExpanderOn { testWithoutTheModuleEachDefinitionShowsItsRecordedSignature() }
 
     fun testWithoutTheModuleADefinitionInsertsItsRecordedSignature() =
         assertEquals(
@@ -34,20 +32,20 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
             inserted("$SUMS\n  def go, do: su<caret>\nend\n", "sum", "(list, acc)"),
         )
 
-    fun testWithoutTheModuleADefinitionInsertsItsRecordedSignatureWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { testWithoutTheModuleADefinitionInsertsItsRecordedSignature() }
+    fun testWithoutTheModuleADefinitionInsertsItsRecordedSignatureWithTheExpanderOn() =
+        withTheExpanderOn { testWithoutTheModuleADefinitionInsertsItsRecordedSignature() }
 
     fun testAfterTheModuleANameShowsItsPreferredDefinitionsRecordedSignature() =
         assertEquals(listOf("(list, acc)"), tails("$SUMS\nend\n\n$USER", "sum"))
 
-    fun testAfterTheModuleANameShowsItsPreferredDefinitionsRecordedSignatureWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { testAfterTheModuleANameShowsItsPreferredDefinitionsRecordedSignature() }
+    fun testAfterTheModuleANameShowsItsPreferredDefinitionsRecordedSignatureWithTheExpanderOn() =
+        withTheExpanderOn { testAfterTheModuleANameShowsItsPreferredDefinitionsRecordedSignature() }
 
     fun testAfterTheModuleANameInsertsItsPreferredDefinitionsRecordedSignature() =
         assertEquals("  def go, do: Sums.sum(list, acc)", inserted("$SUMS\nend\n\n$USER", "sum", "(list, acc)"))
 
-    fun testAfterTheModuleANameInsertsItsPreferredDefinitionsRecordedSignatureWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { testAfterTheModuleANameInsertsItsPreferredDefinitionsRecordedSignature() }
+    fun testAfterTheModuleANameInsertsItsPreferredDefinitionsRecordedSignatureWithTheExpanderOn() =
+        withTheExpanderOn { testAfterTheModuleANameInsertsItsPreferredDefinitionsRecordedSignature() }
 
     /**
      * `walk/1`, imported alone, inserts the parameter its one argument binds: `list`, as the head that declares the default
@@ -70,8 +68,8 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
      * Chosen on the EDT before its row is drawn, where the expander may not run, an item inserts `()`, then its recorded
      * signature once it is read off the EDT.
      */
-    fun testChosenBeforeItIsShownANameInsertsItsRecordedSignatureWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testChosenBeforeItIsShownANameInsertsItsRecordedSignatureWithTheExpanderOn() =
+        withTheExpanderOn {
             chooseSumBeforeItIsShown()
             awaitTheSignaturesRead()
 
@@ -79,8 +77,8 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
         }
 
     /** What is typed between the `()` and the signature's read stands, and the signature is not inserted over it. */
-    fun testTypedBeforeTheSignatureIsReadStandsWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testTypedBeforeTheSignatureIsReadStandsWithTheExpanderOn() =
+        withTheExpanderOn {
             chooseSumBeforeItIsShown()
             typeBeforeTheSignatureIsRead("xs")
             awaitTheSignaturesRead()
@@ -95,15 +93,15 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
         assertEquals("  def go, do: total(list, acc)", caretLine())
     }
 
-    fun testWithoutTheModuleChosenBeforeItIsShownADefinitionInsertsItsRecordedSignatureWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testWithoutTheModuleChosenBeforeItIsShownADefinitionInsertsItsRecordedSignatureWithTheExpanderOn() =
+        withTheExpanderOn {
             chooseBeforeItIsShown(TOTALS, "total")
             awaitTheSignaturesRead()
 
             assertEquals("  def go, do: total(list, acc)", caretLine())
         }
 
-    private fun chooseSumBeforeItIsShown() = chooseBeforeItIsShown(SUMS + "\nend\n\n$USER", "sum")
+    private fun chooseSumBeforeItIsShown() = chooseBeforeItIsShown("$SUMS_PAST_THE_FIRST_ROWS\nend\n\n$USER", "sum")
 
     /** Chooses the item named [name] at `<caret>` in [text] on the EDT before its row is drawn, as a lone item is. */
     private fun chooseBeforeItIsShown(text: String, name: String) {
@@ -131,8 +129,8 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
         assertEquals(listOf("(module, kind)"), tails("defmodule Usage do\n  def go, do: Code.get_d<caret>\nend\n", "get_docs"))
     }
 
-    fun testACompiledDefinitionShowsTheSignatureItsDocsRecordWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { testACompiledDefinitionShowsTheSignatureItsDocsRecord() }
+    fun testACompiledDefinitionShowsTheSignatureItsDocsRecordWithTheExpanderOn() =
+        withTheExpanderOn { testACompiledDefinitionShowsTheSignatureItsDocsRecord() }
 
     fun testACompiledDefinitionInsertsTheSignatureItsDocsRecord() {
         addCodeBeam()
@@ -143,15 +141,16 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
         )
     }
 
-    fun testACompiledDefinitionInsertsTheSignatureItsDocsRecordWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { testACompiledDefinitionInsertsTheSignatureItsDocsRecord() }
+    fun testACompiledDefinitionInsertsTheSignatureItsDocsRecordWithTheExpanderOn() =
+        withTheExpanderOn { testACompiledDefinitionInsertsTheSignatureItsDocsRecord() }
 
     /** Elixir defines no function for a module's own `@callback`, so it is not offered as a call. */
-    fun testACallbackIsNotOfferedAsACallWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
-            myFixture.configureByText("completion.ex", CALLBACK)
+    fun testACallbackIsNotOfferedAsACallWithTheExpanderOn() =
+        withTheExpanderOn {
+            val offered = myFixture.shownLookupStrings("completion.ex", CALLBACK)
 
-            assertDoesntContain(myFixture.shownLookupStrings(), "handle")
+            assertContainsElements(offered, "handler")
+            assertDoesntContain(offered, "handle")
         }
 
     /**
@@ -170,19 +169,19 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
      */
     fun testAnEExFunctionShowsItsArgumentNames() = assertEquals(listOf("(a, b)"), tails(STAND_INS + EEX, "sample"))
 
-    fun testAnEExFunctionShowsItsArgumentNamesWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertEquals(listOf("(a, b)"), tails(EEX, "sample")) }
+    fun testAnEExFunctionShowsItsArgumentNamesWithTheExpanderOn() =
+        withTheExpanderOn { assertEquals(listOf("(a, b)"), tails(EEX, "sample")) }
 
     /** With the expander on, the SDK's `Mix.Generator` embeds it; the walk reads the call by its name. */
     fun testAnEmbeddedTemplateShowsAssigns() = assertEmbeddedTemplateShowsAssigns(STAND_INS)
 
-    fun testAnEmbeddedTemplateShowsAssignsWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertEmbeddedTemplateShowsAssigns("") }
+    fun testAnEmbeddedTemplateShowsAssignsWithTheExpanderOn() =
+        withTheExpanderOn { assertEmbeddedTemplateShowsAssigns("") }
 
     fun testAnEmbeddedTextShowsNoParameters() = assertEmbeddedTextShowsNoParameters(STAND_INS)
 
-    fun testAnEmbeddedTextShowsNoParametersWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertEmbeddedTextShowsNoParameters("") }
+    fun testAnEmbeddedTextShowsNoParametersWithTheExpanderOn() =
+        withTheExpanderOn { assertEmbeddedTextShowsNoParameters("") }
 
     private fun assertEmbeddedTemplateShowsAssigns(standIns: String) =
         assertEquals(
@@ -194,15 +193,15 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
         assertEquals(listOf("()"), tails(standIns + embedded("embed_text(:error, \"Error\")", "error_te"), "error_text"))
 
     /** `defexception`'s `exception/1` takes a message where the struct has a `:message` field. */
-    fun testAnExceptionsExceptionShowsAMessageWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertEquals(listOf("(msg)"), tails(exception("E.excep"), "exception")) }
+    fun testAnExceptionsExceptionShowsAMessageWithTheExpanderOn() =
+        withTheExpanderOn { assertEquals(listOf("(msg)"), tails(exception("E.excep"), "exception")) }
 
-    fun testAnExceptionsMessageShowsTheExceptionWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertEquals(listOf("(exception)"), tails(exception("E.messa"), "message")) }
+    fun testAnExceptionsMessageShowsTheExceptionWithTheExpanderOn() =
+        withTheExpanderOn { assertEquals(listOf("(exception)"), tails(exception("E.messa"), "message")) }
 
     /** A clause a module writes and one its `use` places, of one name and arity, are one function, offered once. */
-    fun testAWrittenAndAPlacedClauseOfOneFunctionAreOneItemWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertEquals(1, tails(PLACED, "f").size) }
+    fun testAWrittenAndAPlacedClauseOfOneFunctionAreOneItemWithTheExpanderOn() =
+        withTheExpanderOn { assertEquals(1, tails(PLACED, "f").size) }
 
     /** The walk's answer, with the setting off: each is its own item. */
     fun testTheWalkOffersAWrittenAndAPlacedClauseOfOneFunctionAsTwoItems() = assertEquals(2, tails(PLACED, "f").size)
@@ -213,13 +212,13 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
      */
     fun testAFunctionAUseInABlockPlacesInsertsItsParameters() = assertInsertsAPlacedSnoc(USE_IN_CATCH)
 
-    fun testAFunctionAUseInABlockPlacesInsertsItsParametersWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertInsertsAPlacedSnoc(USE_IN_CATCH) }
+    fun testAFunctionAUseInABlockPlacesInsertsItsParametersWithTheExpanderOn() =
+        withTheExpanderOn { assertInsertsAPlacedSnoc(USE_IN_CATCH) }
 
     fun testAFunctionAUsePlacesInsertsItsParameters() = assertInsertsAPlacedSnoc(USE)
 
-    fun testAFunctionAUsePlacesInsertsItsParametersWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertInsertsAPlacedSnoc(USE) }
+    fun testAFunctionAUsePlacesInsertsItsParametersWithTheExpanderOn() =
+        withTheExpanderOn { assertInsertsAPlacedSnoc(USE) }
 
     /**
      * A function of two clauses a `use` places shows and inserts the signature Elixir records for it, as one its module
@@ -228,14 +227,14 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
     fun testAFunctionOfTwoClausesAUsePlacesShowsItsRecordedSignature() =
         assertEquals(listOf("(list, acc)"), tails(PLACED_SUMS, "sum"))
 
-    fun testAFunctionOfTwoClausesAUsePlacesShowsItsRecordedSignatureWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { testAFunctionOfTwoClausesAUsePlacesShowsItsRecordedSignature() }
+    fun testAFunctionOfTwoClausesAUsePlacesShowsItsRecordedSignatureWithTheExpanderOn() =
+        withTheExpanderOn { testAFunctionOfTwoClausesAUsePlacesShowsItsRecordedSignature() }
 
     fun testAFunctionOfTwoClausesAUsePlacesInsertsItsRecordedSignature() =
         assertEquals("  def go, do: sum(list, acc)", inserted(PLACED_SUMS, "sum", "(list, acc)"))
 
-    fun testAFunctionOfTwoClausesAUsePlacesInsertsItsRecordedSignatureWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { testAFunctionOfTwoClausesAUsePlacesInsertsItsRecordedSignature() }
+    fun testAFunctionOfTwoClausesAUsePlacesInsertsItsRecordedSignatureWithTheExpanderOn() =
+        withTheExpanderOn { testAFunctionOfTwoClausesAUsePlacesInsertsItsRecordedSignature() }
 
     /** Choosing each `snoc` item at `sno<caret>` in [text] inserts the parameters of the clause it is offered for. */
     private fun assertInsertsAPlacedSnoc(text: String) {
@@ -252,9 +251,6 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
             assertEquals("  def go, do: $inserted", caretLine())
         }
     }
-
-    /** [test] with the expander on and behind completion. */
-    private fun withTheExpanderBehindCompletion(test: () -> Unit) = withTheExpanderOn { withExpanderSwitch(test) }
 
     /** The parameter tails of the items named [name] completion shows at `<caret>` in [text], sorted. */
     private fun tails(text: String, name: String): List<String> {
@@ -302,6 +298,13 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
 
         const val USER = "defmodule User do\n  def go, do: Sums.su<caret>\nend\n"
 
+        /**
+         * [SUMS] with 20 functions before `sum`, in the module and by name, so `sum` is past the rows the lookup draws as
+         * it opens, which read its signature.
+         */
+        val SUMS_PAST_THE_FIRST_ROWS =
+            SUMS.replaceFirst("do\n", "do\n" + (1..20).joinToString("") { "  def su$it(x), do: x\n" })
+
         /** `walk/2`, whose later clause declares a default, imported only at the arity the default makes. */
         const val IMPORTED_WALK = "defmodule Walks do\n" +
             "  def walk([x | xs], acc), do: walk(xs, [x | acc])\n" +
@@ -314,7 +317,9 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
             "  def totals(x), do: x\n" +
             "  def go, do: tot<caret>\nend\n"
 
-        const val CALLBACK = "defmodule Handler do\n  @callback handle(request :: term(), from) :: term()\n\n  def go, do: han<caret>\nend\n"
+        /** A module's own `@callback handle/2`, beside its function `handler/1`. */
+        const val CALLBACK = "defmodule Handler do\n  @callback handle(request :: term(), from) :: term()\n\n" +
+            "  def handler(x), do: x\n  def go, do: han<caret>\nend\n"
 
         const val CALLBACK_TAIL = "/2 (completion.ex defmodule Handler)"
 

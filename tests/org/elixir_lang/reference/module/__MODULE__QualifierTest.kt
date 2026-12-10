@@ -7,10 +7,8 @@ import com.intellij.psi.PsiReference
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.PsiTreeUtil
-import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.code_insight.completionStringsAtCaret
-import org.elixir_lang.declaration.enableExpander
-import org.elixir_lang.expander.ExpanderSourceRows
+import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QualifiedAlias
@@ -33,7 +31,7 @@ import org.elixir_lang.psi.stub.type.call.Stub
  * becomes `MyApp.Endpoint`.
  */
 @Suppress("ClassName") // named for the `__MODULE__` special form, matching `org.elixir_lang.psi.__MODULE__`
-class __MODULE__QualifierTest : BeamLibraryTestCase() {
+class __MODULE__QualifierTest : ExpanderSettingBeamLibraryTestCase() {
     override val ebinDirectory = ERLANG_STDLIB_EBIN
 
     private fun qualifiedAliasWithText(text: String): QualifiedAlias =
@@ -656,12 +654,12 @@ class __MODULE__QualifierTest : BeamLibraryTestCase() {
 
     fun testCompletionAfterAnUnquotedModuleInAQuoteOffersTheQuotingModulesFunctions() {
         configureUnquotedModuleInAQuote()
-        assertEquals(listOf("f", "helper", "m"), walkCompletion())
+        assertEquals(listOf("f", "helper", "m"), completion())
     }
 
-    fun testTheExpandersCompletionAfterAnUnquotedModuleInAQuoteOffersTheQuotingModulesFunctions() {
+    fun testCompletionAfterAnUnquotedModuleInAQuoteOffersTheQuotingModulesFunctionsWithTheExpanderOn() = withTheExpanderOn {
         configureUnquotedModuleInAQuote()
-        assertEquals(listOf("f", "helper", "m"), expanderCompletion())
+        assertEquals(listOf("f", "helper", "m"), completion())
     }
 
     private fun configureUnquotedModuleInAQuote() =
@@ -683,24 +681,15 @@ class __MODULE__QualifierTest : BeamLibraryTestCase() {
     fun testCompletionAfterAnUnquotedErlangModuleOffersWhatTheModuleItselfOffers() {
         val quoted = "defmodule L do\n  defmacro m do\n    quote(do: %s)\n  end\nend\n"
         configureWithSpecialForms(quoted.format(":math.<caret>"))
-        val direct = walkCompletion()
+        val direct = completion()
 
         myFixture.configureByText("unquoted.ex", quoted.format("unquote(:math).<caret>"))
 
         assertTrue("`:math.` offers `pi`: $direct", direct.orEmpty().contains("pi"))
-        assertEquals(direct, walkCompletion())
+        assertEquals(direct, completion())
     }
 
-    /** The completion at the caret as the walk answers it, which reads the module lookup; the switch's expander doesn't. */
-    private fun walkCompletion(): List<String>? =
-        ExpanderSourceRows.withoutExpanderSwitch { myFixture.completionStringsAtCaret()?.sorted() }
-
-    /** The completion at the caret as the expander answers it, with the leg's SDK, which completion reads only on the switch. */
-    private fun expanderCompletion(): List<String>? {
-        enableExpander(module, testRootDisposable)
-
-        return ExpanderSourceRows.withExpanderSwitch { myFixture.completionStringsAtCaret()?.sorted() }
-    }
+    private fun completion(): List<String>? = myFixture.completionStringsAtCaret()?.sorted()
 
     /** What the call written [lookup] in [text] names as a module, with `Kernel.SpecialForms.__MODULE__/0` in source. */
     private fun lookupTexts(text: String, lookup: String): List<String> {
