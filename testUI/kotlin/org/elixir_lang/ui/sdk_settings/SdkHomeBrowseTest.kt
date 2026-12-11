@@ -23,10 +23,10 @@ class SdkHomeBrowseTest {
         val rows = Rows()
         launchPyCharm("SdkHomeBrowseTest") { homes ->
             closeInternalErrors("setup")
-            val erlang = addErlangOnPage(homes.erlang.a)
-            val elixir = addElixirOnPage(homes.elixir.a, erlang)
-            browseRow(rows, SdkPage.ERLANG, erlang, homes.erlang)
-            browseRow(rows, SdkPage.ELIXIR, elixir, homes.elixir)
+            addElixirOnPage(homes.elixir.a, addErlangOnPage(homes.erlang.a))
+            browseRow(rows, SdkPage.ERLANG, homes.erlang)
+            // The Erlang SDK's move renames the Elixir SDK the plugin named after it, so each row finds its Model by its home.
+            browseRow(rows, SdkPage.ELIXIR, homes.elixir)
         }
         rows.assertAllHeld()
     }
@@ -46,11 +46,12 @@ class SdkHomeBrowseTest {
         rows.assertAllHeld()
     }
 
-    private fun Driver.browseRow(rows: Rows, sdkPage: SdkPage, model: String, home: Home) {
+    private fun Driver.browseRow(rows: Rows, sdkPage: SdkPage, home: Home) {
         val page = sdkPage.label
         val homeA = home.a
         val homeB = home.b
         closeInternalErrors("$page-start")
+        val model = checkOneSdkAt(rows, page, homeA)
         val before = stored(model)
         val versionA = before.version
         rows.check(page, "before Browse a CLASSES root lies under A '$homeA'", before.classesRoots.any { under(it, homeA) })
