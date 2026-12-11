@@ -14,8 +14,7 @@ internal object PluginsNames {
 
     /**
      * The names a new name must not take: those of [sdks] other than [naming], each its own and as its row shows it in each
-     * of [shownIn], since a Name shown on a page may never be applied. [page] is the page naming, whose list shows the rows
-     * where no dialog's tree does.
+     * of [shownIn], since a Name shown on a page may never be applied. [page] is the page naming, whose list shows the rows.
      */
     fun taken(sdks: List<Sdk>, naming: List<Sdk>, shownIn: List<SdkModel>, page: JComponent? = null): Set<String> =
         sdks.filter { sdk -> naming.none { it === sdk } }.flatMapTo(mutableSetOf()) { sdk ->
@@ -24,7 +23,7 @@ internal object PluginsNames {
         }
 
     /**
-     * The Name [copy]'s row shows over [model] until Apply: in the dialog's tree, else in the list showing [page], else on
+     * The Name [copy]'s row shows over [model] until Apply: in the list showing [page], else in the dialog's tree, else on
      * [copy]'s open Elixir page.
      */
     private fun shownName(model: SdkModel, page: JComponent?, copy: Sdk): String? =

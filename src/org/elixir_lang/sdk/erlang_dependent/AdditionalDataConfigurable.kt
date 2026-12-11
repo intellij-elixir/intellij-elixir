@@ -53,7 +53,6 @@ import org.elixir_lang.sdk.elixir.ElixirSdkValidation.hasErlangClasspathInRoots
 import org.elixir_lang.sdk.elixir.OtpMatch
 import org.elixir_lang.sdk.elixir.SdkList
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
-import org.elixir_lang.sdk.elixir.resetEditorFromCopy
 import org.elixir_lang.sdk.erlang.ElixirPageEdits
 import org.elixir_lang.sdk.erlang.HomeSetUp
 import org.elixir_lang.sdk.erlang.PairingRepairs
@@ -421,17 +420,17 @@ class AdditionalDataConfigurable(
         }
     }
 
-    /** The list holding this page: its dialog's tree, else the one showing the field on it. */
+    /** The list showing this page, found from the field on it, else, while it isn't shown, its dialog's tree. */
     private fun sdkList(sdk: Sdk): SdkList? = SdkPageInDialog.getInstance().sdkListOf(sdkModel, erlangSdkField.component, sdk)
 
     /**
      * A rename reaches only the row, since it may come while this page holds edits still to apply. A re-root comes at
-     * Apply: on IntelliJ IDEA [sdk]'s editor, shown or not, takes it, which resets this page; on the small IDEs each
-     * page's `modelChanged` resets its editors.
+     * Apply: on IntelliJ IDEA [sdk]'s editor in the list holding this page, shown or not, takes it, which resets this page;
+     * on the small IDEs each page's `modelChanged` resets its editors.
      */
     private fun copyWritten(sdk: Sdk, previousName: String?) {
         if (sdk.name == previousName) {
-            SdkPageInDialog.getInstance().treeOf(sdkModel)?.let { resetEditorFromCopy(it, sdk) }
+            sdkList(sdk)?.resetEditor(sdk)
             return
         }
         sdkList(sdk)?.rename(sdk, sdk.name)
