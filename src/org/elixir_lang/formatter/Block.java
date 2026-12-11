@@ -281,9 +281,16 @@ public class Block extends AbstractBlock implements BlockEx {
     private final Indent indent;
     @NotNull
     private final SpacingBuilder spacingBuilder;
+    /** The range the model formats, so a documentation code line can tell whether its heredoc's closing moves. */
+    @Nullable
+    private final TextRange formattingRange;
 
     public Block(@NotNull ASTNode node, @NotNull SpacingBuilder spacingBuilder) {
-        this(node, null, null, spacingBuilder, null, null, null);
+        this(node, spacingBuilder, null);
+    }
+
+    public Block(@NotNull ASTNode node, @NotNull SpacingBuilder spacingBuilder, @Nullable TextRange formattingRange) {
+        this(node, null, null, spacingBuilder, null, null, null, formattingRange);
     }
 
     public Block(@NotNull ASTNode node,
@@ -292,9 +299,11 @@ public class Block extends AbstractBlock implements BlockEx {
                  @NotNull SpacingBuilder spacingBuilder,
                  @Nullable Indent indent,
                  @Nullable Wrap childrenWrap,
-                 @Nullable Alignment childrenAlignment) {
+                 @Nullable Alignment childrenAlignment,
+                 @Nullable TextRange formattingRange) {
         super(node, wrap, alignment);
         this.spacingBuilder = spacingBuilder;
+        this.formattingRange = formattingRange;
         this.indent = indent;
         this.childrenWrap = childrenWrap;
         this.childrenAlignment = childrenAlignment;
@@ -771,27 +780,27 @@ public class Block extends AbstractBlock implements BlockEx {
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child) {
-        return new Block(child, spacingBuilder);
+        return new Block(child, spacingBuilder, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Alignment alignment) {
-        return new Block(child, null, alignment, spacingBuilder, null, null, null);
+        return new Block(child, null, alignment, spacingBuilder, null, null, null, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Indent indent) {
-        return new Block(child, null, null, spacingBuilder, indent, null, null);
+        return new Block(child, null, null, spacingBuilder, indent, null, null, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Wrap wrap) {
-        return new Block(child, wrap, null, spacingBuilder, null, null, null);
+        return new Block(child, wrap, null, spacingBuilder, null, null, null, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Wrap wrap, @Nullable Alignment alignment) {
-        return new Block(child, wrap, alignment, spacingBuilder, null, null, null);
+        return new Block(child, wrap, alignment, spacingBuilder, null, null, null, formattingRange);
     }
 
     @NotNull
@@ -799,17 +808,17 @@ public class Block extends AbstractBlock implements BlockEx {
                              @Nullable Wrap wrap,
                              @Nullable @SuppressWarnings("SameParameterValue") Alignment alignment,
                              @Nullable Alignment childrenAlignment) {
-        return new Block(child, wrap, alignment, spacingBuilder, null, null, childrenAlignment);
+        return new Block(child, wrap, alignment, spacingBuilder, null, null, childrenAlignment, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Wrap wrap, @Nullable Indent indent) {
-        return new Block(child, wrap, null, spacingBuilder, indent, null, null);
+        return new Block(child, wrap, null, spacingBuilder, indent, null, null, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Alignment alignment, @Nullable Indent indent) {
-        return new Block(child, null, alignment, spacingBuilder, indent, null, null);
+        return new Block(child, null, alignment, spacingBuilder, indent, null, null, formattingRange);
     }
 
     @NotNull
@@ -817,7 +826,7 @@ public class Block extends AbstractBlock implements BlockEx {
                              @Nullable Wrap wrap,
                              @Nullable Alignment alignment,
                              @Nullable Indent indent) {
-        return new Block(child, wrap, alignment, spacingBuilder, indent, null, null);
+        return new Block(child, wrap, alignment, spacingBuilder, indent, null, null, formattingRange);
     }
 
     @NotNull
@@ -832,7 +841,8 @@ public class Block extends AbstractBlock implements BlockEx {
                 spacingBuilder,
                 indent,
                 childrenWrap,
-                null
+                null,
+                formattingRange
         );
     }
 
@@ -1681,7 +1691,8 @@ public class Block extends AbstractBlock implements BlockEx {
                                 block.spacingBuilder,
                                 block.indent,
                                 block.childrenWrap,
-                                block.childrenAlignment
+                                block.childrenAlignment,
+                                block.formattingRange
                         )
                 );
             }

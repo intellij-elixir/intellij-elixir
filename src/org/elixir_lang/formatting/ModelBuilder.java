@@ -142,7 +142,8 @@ public class ModelBuilder implements FormattingModelBuilder {
 
         Block block = new Block(
                 element.getNode(),
-                createSpaceBuilder(settings)
+                createSpaceBuilder(settings),
+                formattingContext.getFormattingRange()
         );
 
         if (DUMP_FORMATTING_AST) {
