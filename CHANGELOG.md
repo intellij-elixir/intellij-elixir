@@ -399,6 +399,8 @@
 
 ### Bug Fixes
 
+- [#5043](https://github.com/intellij-elixir/intellij-elixir/pull/5043) [@sh41](https://github.com/sh41)
+  - **Options written in brackets, or as `{:key, value}` tuples, read as they do without them: `defimpl P, [for: X] do ... end` is the implementation of `P` for `X`, named `P.X` in the index, Go to Class and breakpoints, not one for the enclosing module; an `Ecto.Query.API` call in a bracketed `join/5` `on:` or `with_cte/3` `as:` resolves; and `@count` resolves to `assign(socket, [count: 1])` and `@title` to a bracketed `live_component/3` option.** `defimpl P, [for: X], do: ...`, with a separate `do:` list, still reads as having no `for:`, though Elixir reads `for: X` there too. Fixes [#5038](https://github.com/intellij-elixir/intellij-elixir/issues/5038).
 - [#5035](https://github.com/intellij-elixir/intellij-elixir/pull/5035) [@sh41](https://github.com/sh41)
   - **In a PyCharm project with no interpreter set, Go to Declaration on a standard-library call such as `Enum.map` offers only the module's own Elixir SDK, not a choice between every Elixir SDK in the list.** Refs [#4921](https://github.com/intellij-elixir/intellij-elixir/issues/4921).
 - [#5032](https://github.com/intellij-elixir/intellij-elixir/pull/5032) [@sh41](https://github.com/sh41)
