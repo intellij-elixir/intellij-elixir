@@ -109,9 +109,16 @@ class DocumentationBackspaceTest : PlatformTestCase() {
         string = Pinned("Text.", "", "> a", " <caret>lazy")
     )
 
+    // A known limit from 2026.3: the platform's Markdown reads the lazy line as an indented code block, whose line
+    // Backspace joins to the one above
     fun testBeforeAQuotesLazyLinePastItsColumn() = assertBackspace(
         listOf("Text.", "", "> a", "    <caret>lazy"),
-        heredoc4 = Pinned("    Text.", "", "    > a", "       <caret>lazy"),
+        heredoc2 = if (isPlatform263OrLater) Pinned("  Text.", "", "  > a<caret>lazy") else null,
+        heredoc4 = if (isPlatform263OrLater) {
+            Pinned("    Text.", "", "    > a<caret>lazy")
+        } else {
+            Pinned("    Text.", "", "    > a", "       <caret>lazy")
+        },
         string = Pinned("Text.", "", "> a", "   <caret>lazy")
     )
 
