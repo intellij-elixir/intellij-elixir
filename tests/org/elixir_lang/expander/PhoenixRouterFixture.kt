@@ -42,9 +42,18 @@ internal object PhoenixRouterFixture {
         return Compiled(fixture.project, etf(File(fixture.oracle, "routers.etf")) as OtpErlangMap)
     }
 
+    /** A router of [routes] `get` routes, each with a dynamic segment, with helpers on or off. */
+    fun router(name: String, helpers: Boolean, routes: Int): String =
+        "defmodule $name do\n  use Phoenix.Router, helpers: $helpers\n" +
+            (0 until routes).joinToString("") { "  get \"/p$it/:id\", RouterFixture.C$it, :index\n" } +
+            "end\n"
+
     /** Elixir's entry for [router] in [routers]. */
     fun entry(routers: OtpErlangMap, router: String): OtpErlangMap =
         routers.get(OtpErlangBinary("Elixir.$router".toByteArray())) as? OtpErlangMap ?: error("Elixir compiled no router $router")
+
+    /** The fields of a route that name it: its verb, path, plug and options, in the oracle's order. */
+    val ROUTE_FIELDS = listOf("verb", "path", "plug", "plug_opts")
 
     fun field(routers: OtpErlangMap, router: String, key: String): OtpErlangObject = entry(routers, router).get(OtpErlangAtom(key))
 
