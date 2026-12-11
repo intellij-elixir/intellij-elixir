@@ -5,15 +5,15 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.EmptyModuleType
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPolyVariantReference
-import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.beam.SdkBeams
+import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.FacetModelFixtures.Companion.nameFacet
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
+import org.elixir_lang.junit.writtenFolder
 import java.io.File
 
 /**
@@ -27,16 +27,14 @@ class NarrowedScopeWithoutProjectSdkTest : SmallIdeFacetHeavyTestCase() {
         val first = models.roots("NarrowedFirst", testRootDisposable)
         val second = models.roots("NarrowedSecond", testRootDisposable)
         val enum = SdkBeams.named("ELIXIR_LANG_ELIXIR_PATH", "elixir", "Elixir.Enum.beam")
-        for (roots in listOf(first, second)) {
-            enum.copyTo(File(roots.ebin.path, enum.name))
-            roots.ebin.refresh(false, true)
-        }
-        val firstSdk = models.register("Narrowed First", first)
-        val secondSdk = models.register("Narrowed Second", second)
-        val one = moduleWithProof("one", firstSdk.name)
-        val two = moduleWithProof("two", secondSdk.name)
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
         val ebins = listOf(first, second).map { it.ebin }
+        for (ebin in ebins) {
+            enum.copyTo(File(ebin.path, enum.name))
+            writtenFolder(File(ebin.path))
+        }
+        val one = moduleWithProof("one", models.register("Narrowed First", first).name)
+        val two = moduleWithProof("two", models.register("Narrowed Second", second).name)
+        FacetModelFixtures.settle(project)
 
         assertEquals("which of the two ebin folders one's Enum.map resolves into", listOf(true, false), resolvesInto(one, ebins))
         assertEquals("which of the two ebin folders two's Enum.map resolves into", listOf(false, true), resolvesInto(two, ebins))
@@ -45,18 +43,17 @@ class NarrowedScopeWithoutProjectSdkTest : SmallIdeFacetHeavyTestCase() {
     /** A module of its own, inheriting the project's SDK, whose facet names [sdk], with a proof file; that file. */
     private fun moduleWithProof(name: String, sdk: String): VirtualFile {
         val directory = createTempDir("narrowed_$name")
-        val module = doCreateRealModuleIn(name, project, EmptyModuleType.getInstance())
-        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(directory)!!
-        ModuleRootModificationUtil.updateModel(module) {
-            it.addContentEntry(root)
-            it.inheritSdk()
-        }
-        nameFacet(module, sdk)
         val proof = File(directory, "lib/sdk_proof.ex")
         proof.parentFile.mkdirs()
         proof.writeText("defmodule SdkProof.${name.replaceFirstChar(Char::uppercase)} do\n  def go(list), do: Enum.map(list, & &1)\nend\n")
-
-        return LocalFileSystem.getInstance().refreshAndFindFileByIoFile(proof)!!
+        val folder = writtenFolder(directory)
+        val module = doCreateRealModuleIn(name, project, EmptyModuleType.getInstance())
+        ModuleRootModificationUtil.updateModel(module) {
+            it.addContentEntry(folder)
+            it.inheritSdk()
+        }
+        nameFacet(module, sdk)
+        return folder.findFileByRelativePath("lib/sdk_proof.ex")!!
     }
 
     /** Whether `Enum.map` in [proof] resolves into each of [ebins], and the call resolves at all. */
