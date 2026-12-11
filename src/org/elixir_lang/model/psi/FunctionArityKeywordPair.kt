@@ -19,6 +19,7 @@ import org.elixir_lang.psi.call.name.Function.DEFOVERRIDABLE
 import org.elixir_lang.psi.call.name.Function.IMPORT
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
+import org.elixir_lang.psi.impl.ancestorSequence
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.keywordArgumentEntries
 import org.elixir_lang.psi.impl.enclosingKeywordEntry
@@ -142,7 +143,7 @@ object FunctionArityKeywordPair {
      *  - tuple form `@compile {:inline, fun: arity}` - inside an ancestor `{:inline, ...}` tuple.
      */
     private fun isCompileInline(pair: QuotableKeywordPair, hostCall: Call): Boolean {
-        val ancestors = generateSequence(pair.parent) { it.parent }
+        val ancestors = pair.parent.ancestorSequence()
             .takeWhile { it !== hostCall }
             .toList()
         val underInlineKeyword = ancestors
