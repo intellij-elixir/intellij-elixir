@@ -91,6 +91,11 @@ class BreakpointModuleTest : PlatformTestCase() {
         "Elixir.P.Y",
     )
 
+    fun testImplementationForInBrackets() = assertModuleAtoms(
+        "defimpl P, [for: X] do\n  def f(_), do: <caret>1\nend\n",
+        "Elixir.P.X",
+    )
+
     private fun assertModuleAtoms(source: String, vararg expected: String) {
         val file = myFixture.configureByText("breakpoint.ex", source)
 
