@@ -22,12 +22,16 @@ sealed interface OtpMatch {
         val otpVersion: String,
     ) : OtpMatch {
         /** The warning the SDK page and the Erlang step show. */
-        val warning: String
-            get() = "Elixir SDK was compiled for OTP $elixirOtpMajor but is paired with OTP $erlangOtpMajor"
+        val sentence: String
+            get() = otpMismatchSentence(elixirVersion, elixirOtpMajor, otpVersion)
     }
 
     data object Unknown : OtpMatch
 }
+
+/** How every place that warns of an OTP mismatch words it. */
+internal fun otpMismatchSentence(elixirVersion: String, elixirOtpMajor: String, erlangVersion: String): String =
+    "Elixir $elixirVersion was built for Erlang/OTP $elixirOtpMajor, but its Erlang SDK is Erlang/OTP $erlangVersion."
 
 /**
  * Validation and health-check queries for Elixir SDK pairings.

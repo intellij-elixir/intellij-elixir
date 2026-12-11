@@ -245,7 +245,7 @@ class SdkChoicePanel(
             append(value.sdk.name)
             val erlang = value.erlang
             append(
-                if (erlang == null) "  no Erlang SDK" else "  Erlang SDK '${erlang.name}'" + (erlang.otpVersion?.let { ", OTP $it" } ?: ""),
+                if (erlang == null) "  no Erlang SDK" else "  Erlang SDK '${erlang.name}'" + (erlang.otpVersion?.let { ", Erlang/OTP $it" } ?: ""),
                 SimpleTextAttributes.GRAYED_ATTRIBUTES,
             )
         }

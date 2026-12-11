@@ -312,7 +312,7 @@ class ProviderTest : HeavyTestCase() {
         rescan(project)
 
         val shown = openEditorsBanner(project, file) as EditorNotificationPanel?
-        assertEquals("Elixir 1.18.4 was built for OTP 26 but runs on Erlang 27.3.4.", shown?.text)
+        assertEquals("Elixir 1.18.4 was built for Erlang/OTP 26, but its Erlang SDK is Erlang/OTP 27.3.4.", shown?.text)
     }
 
     fun testABrokenClasspathShowsOnceScannedAndItsRefreshClearsIt() {

@@ -96,7 +96,7 @@ class ErlangStepDialog(
         isOKActionEnabled = selected != null
 
         val mismatch = selected?.otpMatch as? OtpMatch.Mismatch
-        otpMismatchWarning.text = mismatch?.warning
+        otpMismatchWarning.text = mismatch?.sentence
         otpMismatchWarning.isVisible = mismatch != null
         anotherInstallLink.isVisible = mismatch != null && chooseAnotherInstall != null
     }
@@ -128,9 +128,9 @@ class ErlangStepDialog(
             append("  ")
             append(
                 when (value.otpMatch) {
-                    OtpMatch.Match -> "OTP ${value.otpVersion}, matches the build"
-                    is OtpMatch.Mismatch -> "OTP ${value.otpVersion}, not the build's OTP"
-                    OtpMatch.Unknown -> value.otpVersion?.let { "OTP $it" } ?: "OTP not read"
+                    OtpMatch.Match -> "Erlang/OTP ${value.otpVersion}, matches the build"
+                    is OtpMatch.Mismatch -> "Erlang/OTP ${value.otpVersion}, not the build's OTP"
+                    OtpMatch.Unknown -> value.otpVersion?.let { "Erlang/OTP $it" } ?: "Erlang/OTP not read"
                 },
                 if (value.otpMatch is OtpMatch.Mismatch) SimpleTextAttributes.ERROR_ATTRIBUTES else SimpleTextAttributes.GRAYED_ATTRIBUTES,
             )

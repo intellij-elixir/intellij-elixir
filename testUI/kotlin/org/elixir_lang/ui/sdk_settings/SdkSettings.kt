@@ -796,7 +796,7 @@ fun Driver.checkWorksInAnEditor(
 }
 
 /** What the banner of an Elixir SDK built for another OTP release than its Erlang SDK's says, in part. */
-const val OTP_MISMATCH = "was built for OTP"
+const val OTP_MISMATCH = "was built for Erlang/OTP"
 
 private fun keepLog(context: IDETestContext, name: String) {
     val out = Path.of("build/sdk-settings", name).createDirectories()

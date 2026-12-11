@@ -665,7 +665,7 @@ class AdditionalDataConfigurable(
             read = { ElixirSdkValidation.otpMatch(elixirHome, erlangHome) as? OtpMatch.Mismatch },
         ) { mismatch ->
             if (mismatch != null) {
-                otpMismatchWarningLabel.text = mismatch.warning
+                otpMismatchWarningLabel.text = mismatch.sentence
             }
             otpMismatchWarningLabel.isVisible = mismatch != null
         }

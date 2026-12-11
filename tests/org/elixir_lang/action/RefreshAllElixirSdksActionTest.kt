@@ -32,8 +32,8 @@ class RefreshAllElixirSdksActionTest : PlatformTestCase() {
 
         assertEquals(
             listOf(
-                "'refresh elixir b': Elixir 1.16.3 was built for OTP 27 but runs on Erlang 25.3.",
-                "'Refresh Elixir C': Elixir 1.16.3 was built for OTP 27 but runs on Erlang 25.3.",
+                "'refresh elixir b': Elixir 1.16.3 was built for Erlang/OTP 27, but its Erlang SDK is Erlang/OTP 25.3.",
+                "'Refresh Elixir C': Elixir 1.16.3 was built for Erlang/OTP 27, but its Erlang SDK is Erlang/OTP 25.3.",
             ),
             notices.single { it.content.startsWith("OTP version mismatches") }.content.lines()
                 .filter { it.startsWith("  • ") }.map { it.removePrefix("  • ") },
