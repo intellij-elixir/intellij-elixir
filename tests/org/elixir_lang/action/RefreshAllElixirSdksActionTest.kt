@@ -2,7 +2,6 @@ package org.elixir_lang.action
 
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.progress.ProcessCanceledException
-import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.common.runAll
@@ -11,11 +10,12 @@ import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkVersionsStore
-import org.elixir_lang.sdk.elixir.ElixirVersions
-import org.elixir_lang.sdk.elixir.OtpMajor
+import org.elixir_lang.sdk.condition.elixirOn
+import org.elixir_lang.sdk.condition.erlang
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
+import org.elixir_lang.sdk.erlang_dependent.elixirInstall
+import org.elixir_lang.sdk.erlang_dependent.install
 import java.util.concurrent.CancellationException
-import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 
 class RefreshAllElixirSdksActionTest : PlatformTestCase() {
     override fun tearDown() = runAll(
@@ -24,21 +24,35 @@ class RefreshAllElixirSdksActionTest : PlatformTestCase() {
     )
 
     fun testTheOtpMismatchWarningNamesItsElixirSdksByName() {
-        val erlangHome = fakeHome("erlang/25.3")
-        val erlang = SdkFixtures.register(SdkFixtures.erlangSdk("Refresh Erlang", erlangHome), testRootDisposable)
-        SdkVersionsStore.getInstance().setOtpVersion(erlangHome, "25.3")
-        builtForOtp27("Refresh Elixir C", erlang)
-        builtForOtp27("refresh elixir b", erlang)
+        val erlang = erlang("Refresh Erlang", install("25", "25.3"))
+        elixirOn("Refresh Elixir C", elixirInstall("1.16.3", "27"), erlang)
+        elixirOn("refresh elixir b", elixirInstall("1.16.3", "27"), erlang)
 
         val notices = capturedNotifications(project) { refreshAll() }
 
         assertEquals(
             listOf(
-                "'refresh elixir b' compiled for OTP 27 but paired with OTP 25",
-                "'Refresh Elixir C' compiled for OTP 27 but paired with OTP 25",
+                "'refresh elixir b': Elixir 1.16.3 was built for OTP 27 but runs on Erlang 25.3.",
+                "'Refresh Elixir C': Elixir 1.16.3 was built for OTP 27 but runs on Erlang 25.3.",
             ),
             notices.single { it.content.startsWith("OTP version mismatches") }.content.lines()
                 .filter { it.startsWith("  • ") }.map { it.removePrefix("  • ") },
+        )
+    }
+
+    /** Its Erlang SDK's home is gone, its versions still read: the SDK can't run, so it has no mismatch to warn of. */
+    fun testAnElixirSdkWhoseErlangHomeIsGoneIsWarnedOfNoMismatch() {
+        val erlangHome = fakeHome("erlang/25.3")
+        val erlang = erlang("Gone Erlang", erlangHome)
+        SdkVersionsStore.getInstance().setOtpVersion(erlangHome, "25.3")
+        elixirOn("Gone Erlang's Elixir", elixirInstall("1.16.3", "27"), erlang)
+
+        val notices = capturedNotifications(project) { refreshAll() }
+
+        assertEquals(
+            "no mismatch warning",
+            emptyList<String>(),
+            notices.map { it.content }.filter { it.startsWith("OTP version mismatches") },
         )
     }
 
@@ -63,12 +77,4 @@ class RefreshAllElixirSdksActionTest : PlatformTestCase() {
 
     private fun refreshAll() =
         RefreshAllElixirSdksAction().actionPerformed(TestActionEvent.createTestEvent(SimpleDataContext.getProjectContext(project)))
-
-    /** An Elixir SDK [name], built for OTP 27, paired with [erlang]. */
-    private fun builtForOtp27(name: String, erlang: Sdk) {
-        val home = fakeHome("elixir/$name")
-        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk(name, home), testRootDisposable)
-        SdkFixtures.commit(sdk, SdkAdditionalData(erlang, sdk))
-        SdkVersionsStore.getInstance().setElixirVersions(home, ElixirVersions("1.16.3", OtpMajor.Known("27")))
-    }
 }

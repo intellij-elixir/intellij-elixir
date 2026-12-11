@@ -1,11 +1,11 @@
 package org.elixir_lang.sdk.elixir
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.registerOrReplaceServiceInstance
-import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
@@ -17,9 +17,9 @@ import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import java.io.File
 
 /**
- * Tests for [ElixirSdkValidation.detectOtpMismatch].
+ * Tests for [ElixirSdkValidation.otpMismatchOf] and [ElixirSdkValidation.detectOtpMismatch].
  *
- * Neither overload reads a file: a home the store has not recorded declines.
+ * Neither reads a file: a home the store has not recorded declines.
  */
 class OtpMismatchTest : PlatformTestCase() {
     private val tempDirs = mutableListOf<File>()
@@ -32,57 +32,76 @@ class OtpMismatchTest : PlatformTestCase() {
     )
 
     // -------------------------------------------------------------------------
-    // detectOtpMismatch(sdk)
+    // otpMismatchOf(sdk, erlangSdk)
     // -------------------------------------------------------------------------
 
-    fun testDetectOtpMismatch_readsTheStoreWithNoFilesOnDisk() {
+    fun testOtpMismatchOf_readsTheStoreWithNoFilesOnDisk() {
         val erlangSdk = registerErlangSdk(fakeHome("erlang/25.3"), otpVersion = "25.3")
         val elixirSdk = registerElixirSdkPairedWith(erlangSdk, elixirOtpMajor = "27")
 
-        assertEquals("27" to "25", detectOnBackgroundThread(elixirSdk))
+        assertEquals("27" to "25", detect(elixirSdk, erlangSdk))
     }
 
-    fun testDetectOtpMismatch_comparesMajorsNotFullVersions() {
+    fun testOtpMismatchOf_comparesMajorsNotFullVersions() {
         val erlangSdk = registerErlangSdk(fakeHome("erlang/26.2.5.21"), otpVersion = "26.2.5.21")
         val elixirSdk = registerElixirSdkPairedWith(erlangSdk, elixirOtpMajor = "26")
 
-        assertNull(detectOnBackgroundThread(elixirSdk))
+        assertNull(detect(elixirSdk, erlangSdk))
     }
 
-    fun testDetectOtpMismatch_returnsNullWhenWarningSuppressed() {
+    fun testOtpMismatchOf_returnsNullWhenWarningSuppressed() {
         val erlangSdk = registerErlangSdk(fakeHome("erlang/25.3"), otpVersion = "25.3")
         val elixirSdk = registerElixirSdkPairedWith(erlangSdk, elixirOtpMajor = "27", suppressWarning = true)
 
         assertNull(
             "A suppressed OTP-mismatch warning must short-circuit to null even when majors differ",
-            detectOnBackgroundThread(elixirSdk),
+            detect(elixirSdk, erlangSdk),
         )
     }
 
-    fun testDetectOtpMismatch_declinesForAnErlangHomeNotReadYet() {
-        // The file would say 25; it is not consulted, because this runs under the status bar's refresh.
+    fun testOtpMismatchOf_declinesForAnErlangHomeNotReadYet() {
+        // The file would say 25; it is not consulted.
         val erlangSdk = registerErlangSdk(createErlangHome(major = "25", otpVersion = "25.3"), otpVersion = null)
         // Registering read the real home; undone, since the case is a home nothing has read.
         SdkVersionsStore.getInstance().clearForTests()
         val elixirSdk = registerElixirSdkPairedWith(erlangSdk, elixirOtpMajor = "27")
 
-        assertNull(detectOnBackgroundThread(elixirSdk))
+        assertNull(detect(elixirSdk, erlangSdk))
     }
 
-    fun testDetectOtpMismatch_declinesWhenTheElixirOtpMajorIsNotRecorded() {
+    fun testOtpMismatchOf_declinesWhenTheElixirOtpMajorIsNotRecorded() {
         val erlangSdk = registerErlangSdk(fakeHome("erlang/25.3"), otpVersion = "25.3")
         val elixirSdk = registerElixirSdkPairedWith(erlangSdk, elixirOtpMajor = null)
 
-        assertNull(detectOnBackgroundThread(elixirSdk))
+        assertNull(detect(elixirSdk, erlangSdk))
     }
 
-    fun testDetectOtpMismatch_danglingPairingHasNoOtpVersion() {
-        val unregisteredErlangSdk = SdkFixtures.erlangSdk("OTP mismatch dangling Erlang", fakeHome("erlang/dangling"))
-        // Recorded, so the null result is the dangling pairing and not a missing version.
-        SdkVersionsStore.getInstance().setOtpVersion(unregisteredErlangSdk.homePath!!, "25.3")
-        val elixirSdk = registerElixirSdkPairedWith(unregisteredErlangSdk, elixirOtpMajor = "27")
+    fun testOtpMismatchOf_readsNoFilesForABuildRecordedAsHavingNoOtpMajor() {
+        val erlangSdk = registerErlangSdk(fakeHome("erlang/25.3"), otpVersion = "25.3")
+        // Elixir below 1.6 reports no OTP major: an answer, not a gap to re-read.
+        val elixirSdk = registerElixirSdkPairedWith(erlangSdk, elixirOtpMajor = null)
+        SdkVersionsStore.getInstance().setElixirVersions(elixirSdk.homePath!!, ElixirVersions("1.5.3", OtpMajor.None))
+        val resolutions = AtomicInteger()
+        // Only the detection's own resolutions are counted: the mock replaces an application-level service, which the
+        // rewatch the store writes start resolves homes through too.
+        val detecting = ThreadLocal.withInitial { false }
+        ApplicationManager.getApplication().registerOrReplaceServiceInstance(
+            WslCompatService::class.java,
+            object : WslCompatService by MockWslCompatService() {
+                override fun canonicalizePath(path: String): String =
+                    path.also { if (detecting.get()) resolutions.incrementAndGet() }
 
-        assertNull(detectOnBackgroundThread(elixirSdk))
+                override fun canonicalizePathNullable(path: String?): String? = path?.let(::canonicalizePath)
+            },
+            testRootDisposable,
+        )
+
+        detecting.set(true)
+        val mismatch = try { detect(elixirSdk, erlangSdk) } finally { detecting.remove() }
+
+        assertNull(mismatch)
+
+        assertEquals("resolving a home is uncached I/O that can boot a WSL distro", 0, resolutions.get())
     }
 
     // -------------------------------------------------------------------------
@@ -109,42 +128,13 @@ class OtpMismatchTest : PlatformTestCase() {
         assertNull(ElixirSdkValidation.detectOtpMismatch(fakeHome("elixir/homes"), erlangHome))
     }
 
-    fun testDetectOtpMismatch_readsNoFilesForABuildRecordedAsHavingNoOtpMajor() {
-        val erlangSdk = registerErlangSdk(fakeHome("erlang/25.3"), otpVersion = "25.3")
-        // Elixir below 1.6 reports no OTP major: an answer, not a gap to re-read on every status bar refresh.
-        val elixirSdk = registerElixirSdkPairedWith(erlangSdk, elixirOtpMajor = null)
-        SdkVersionsStore.getInstance().setElixirVersions(elixirSdk.homePath!!, ElixirVersions("1.5.3", OtpMajor.None))
-        val resolutions = AtomicInteger()
-        // Only the detection's own resolutions are counted: the mock replaces an application-level service, which the
-        // rewatch the store writes start resolves homes through too.
-        val detecting = ThreadLocal.withInitial { false }
-        ApplicationManager.getApplication().registerOrReplaceServiceInstance(
-            WslCompatService::class.java,
-            object : WslCompatService by MockWslCompatService() {
-                override fun canonicalizePath(path: String): String =
-                    path.also { if (detecting.get()) resolutions.incrementAndGet() }
-
-                override fun canonicalizePathNullable(path: String?): String? = path?.let(::canonicalizePath)
-            },
-            testRootDisposable,
-        )
-
-        assertNull(
-            onPooledThread {
-                detecting.set(true)
-                ElixirSdkValidation.detectOtpMismatch(elixirSdk).also { detecting.remove() }
-            }
-        )
-
-        assertEquals("resolving a home is uncached I/O that can boot a WSL distro", 0, resolutions.get())
-    }
-
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
-    private fun detectOnBackgroundThread(elixirSdk: Sdk): Pair<String, String>? =
-        onPooledThread { ElixirSdkValidation.detectOtpMismatch(elixirSdk) }
+    private fun detect(elixirSdk: Sdk, erlangSdk: Sdk): Pair<String, String>? =
+        ReadAction.computeBlocking<OtpMatch.Mismatch?, Throwable> { ElixirSdkValidation.otpMismatchOf(elixirSdk, erlangSdk) }
+            ?.let { it.elixirOtpMajor to it.erlangOtpMajor }
 
     private fun registerErlangSdk(homePath: String, otpVersion: String?): Sdk {
         val sdk = SdkFixtures.register(

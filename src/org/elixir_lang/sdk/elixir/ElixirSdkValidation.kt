@@ -1,16 +1,13 @@
 package org.elixir_lang.sdk.elixir
 
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.concurrency.ThreadingAssertions
-import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
-import java.util.concurrent.Callable
 import org.elixir_lang.sdk.wsl.wslCompat
 
 /** An Elixir build against an Erlang install's OTP release: [Unknown] when either side's major isn't known. */
@@ -46,29 +43,16 @@ object ElixirSdkValidation {
     // -------------------------------------------------------------------------
 
     /**
-     * Detects whether the OTP major the Elixir SDK was compiled against differs from the OTP
-     * major of its currently paired Erlang IDE SDK.
+     * Whether the OTP major [sdk] was compiled against differs from that of [erlangSdk], the Erlang SDK it is paired with.
      *
-     * Returns `(elixirOtpMajor, erlangOtpMajor)` when they differ, `null` when they match,
-     * when either side is not known (e.g. an Elixir built before the beam carried a major, a home not
-     * read yet, a missing Erlang SDK), or when the user has suppressed this warning for the SDK.
-     *
-     * Must be called on a background thread, for the read action that resolves the paired Erlang SDK.
+     * `null` when they match, when either side is not known (e.g. an Elixir built before the beam carried a major, a home
+     * not read yet), or when the user has suppressed this warning for the SDK.
      */
-    @RequiresBackgroundThread
-    fun detectOtpMismatch(sdk: Sdk): Pair<String, String>? {
-        ThreadingAssertions.assertBackgroundThread()
-        return ReadAction.nonBlocking(Callable { otpMismatchOf(sdk) }).executeSynchronously()
-            ?.let { it.elixirOtpMajor to it.erlangOtpMajor }
-    }
-
-    /** As [detectOtpMismatch], against [paired] when the caller has already resolved the Erlang SDK. */
     @RequiresReadLock
-    internal fun otpMismatchOf(sdk: Sdk, paired: Sdk? = null): OtpMatch.Mismatch? {
+    internal fun otpMismatchOf(sdk: Sdk, erlangSdk: Sdk): OtpMatch.Mismatch? {
         ThreadingAssertions.assertReadAccess()
         val additionalData = sdk.elixirAdditionalData ?: return null
         if (additionalData.isSuppressOtpMismatchWarning()) return null
-        val erlangSdk = paired ?: additionalData.getErlangSdk() ?: return null
 
         return otpMatch(sdk.homePath ?: return null, erlangSdk.homePath ?: return null) as? OtpMatch.Mismatch
     }
