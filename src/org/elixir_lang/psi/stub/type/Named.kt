@@ -50,10 +50,6 @@ abstract class Named<S : NamedStubBase<T>, T : PsiNameIdentifierOwner>(@NonNls d
                     stubbic.implementedProtocolName?.let { implementedProtocolName ->
                         sink.occurrence<NamedElement, String>(ImplementedProtocolName.KEY, implementedProtocolName)
                     }
-                Definition.MODULE_ATTRIBUTE ->
-                    nameSet.forEach { name ->
-                        sink.occurrence<NamedElement, String>(QuoteModuleAttributeName.KEY, name)
-                    }
                 Definition.VARIABLE ->
                     nameSet.forEach { name ->
                         sink.occurrence<NamedElement, String>(QuoteVariableName.KEY, name)
