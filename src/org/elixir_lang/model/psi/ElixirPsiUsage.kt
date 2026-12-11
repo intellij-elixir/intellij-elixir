@@ -26,7 +26,7 @@ class ElixirPsiUsage(
     override val usageType: UsageType? = null,
     val usageTextByName: ((String) -> String)? = null
 ) : PsiUsage {
-    override fun createPointer(): Pointer<out PsiUsage> {
+    override fun createPointer(): Pointer<out ElixirPsiUsage> {
         val declaration = this.declaration // capture for the restore lambda
         val usageType = this.usageType
         val usageTextByName = this.usageTextByName

@@ -45,12 +45,9 @@ internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
                 query.mapping { usage ->
                     val psiUsage = usage as? PsiUsage
                         ?: error("ElixirUsageQueries produced a non-PsiUsage: ${usage::class.java.name}")
-                    val usageTextByName = (psiUsage as? ElixirPsiUsage)?.usageTextByName
-                    if (usageTextByName != null) {
-                        AdjustedTextRenameUsage(psiUsage.file, psiUsage.range, psiUsage.declaration, usageTextByName)
-                    } else {
-                        PsiModifiableRenameUsage.defaultPsiModifiableRenameUsage(psiUsage)
-                    }
+                    (psiUsage as? ElixirPsiUsage)?.let { elixirUsage ->
+                        elixirUsage.usageTextByName?.let { AdjustedTextRenameUsage(elixirUsage, it) }
+                    } ?: PsiModifiableRenameUsage.defaultPsiModifiableRenameUsage(psiUsage)
                 }
             } + asInsertions
     }
@@ -121,18 +118,17 @@ private class AsInsertionRenameUsage(
  */
 @Suppress("UnstableApiUsage")
 private class AdjustedTextRenameUsage(
-    override val file: PsiFile,
-    override val range: TextRange,
-    override val declaration: Boolean,
+    private val usage: ElixirPsiUsage,
     private val usageTextByName: (String) -> String
 ) : PsiModifiableRenameUsage {
+    override val file: PsiFile get() = usage.file
+    override val range: TextRange get() = usage.range
+    override val declaration: Boolean get() = usage.declaration
+    override val usageType: UsageType? get() = usage.usageType
     override val fileUpdater: ModifiableRenameUsage.FileUpdater = fileRangeUpdater(usageTextByName)
 
     override fun createPointer(): Pointer<out PsiModifiableRenameUsage> {
-        val declaration = this.declaration
         val usageTextByName = this.usageTextByName
-        return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            AdjustedTextRenameUsage(restoredFile, restoredRange, declaration, usageTextByName)
-        }
+        return Pointer.delegatingPointer(usage.createPointer()) { AdjustedTextRenameUsage(it, usageTextByName) }
     }
 }
