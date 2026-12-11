@@ -5,6 +5,7 @@ import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.psiUsagesAtCaret
+import org.elixir_lang.code_insight.renamePreviewAsHeadingsAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
@@ -68,6 +69,23 @@ class CompiledDeclarationRenameTest : ExpanderSettingTestCase() {
         assertEquals(
             "defmodule Facade do\n  defdelegate fresh(), to: :queue, as: :new\n  def run, do: :queue.new()\n  def use, do: Facade.fresh()\nend\n",
             myFixture.file.text
+        )
+    }
+
+    /** The preview says the delegation to a compiled function gains `as:` because the compiled function keeps its name. */
+    fun testPreviewSaysWhyAsIsAddedToADelegationToACompiledFunction() {
+        val text = "defmodule Facade do\n  defdelegate new(), to: :queue\n  def run, do: :queue.new()\n  def use, do: Facade.new()\nend\n"
+        myFixture.configureByText("facade.ex", text)
+        myFixture.editor.caretModel.moveToOffset(text.indexOf("new()") + 1)
+
+        val added = myFixture.renamePreviewAsHeadingsAtCaret()
+
+        assertEquals(
+            listOf(
+                2 to "`as: :new` added to `Facade.new/0`, so it still calls `:queue.new/0`, which keeps its name: " +
+                    "it is declared in compiled code"
+            ),
+            added
         )
     }
 

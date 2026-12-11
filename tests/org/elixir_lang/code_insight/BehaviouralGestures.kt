@@ -51,6 +51,7 @@ import com.intellij.util.DocumentUtil
 import junit.framework.TestCase.assertNotNull
 import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
+import org.elixir_lang.annotator.line as lineOf
 import org.elixir_lang.junit.onPooledThread
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.Callable
@@ -600,17 +601,50 @@ fun CodeInsightTestFixture.renameTargetDirectly(target: RenameTarget, newName: S
  * in the order the search yields them: what Rename would rewrite, before it rewrites it.
  */
 @Suppress("UnstableApiUsage")
-fun CodeInsightTestFixture.renameUsageRangesAtCaret(): List<Pair<PsiFile, TextRange>> {
+fun CodeInsightTestFixture.renameUsageRangesAtCaret(): List<Pair<PsiFile, TextRange>> =
+    renameUsagesAtCaret { it.file to it.range }
+
+/** [read] of every usage the platform's rename search finds for the single rename target at the caret, in its order. */
+@Suppress("UnstableApiUsage")
+private fun <T> CodeInsightTestFixture.renameUsagesAtCaret(read: (PsiRenameUsage) -> T): List<T> {
     val target = renameTargetsAtCaret().single()
     val options = RenameOptions(TextOptions(commentStringOccurrences = false, textOccurrences = false), GlobalSearchScope.projectScope(project))
     return onPooledThread {
         ReadAction.nonBlocking(Callable {
             buildQuery(project, target, options).findAll()
                 .mapNotNull { it.dereference() as? PsiRenameUsage }
-                .map { it.file to it.range }
+                .map(read)
         }).executeSynchronously()
     }
 }
+
+/**
+ * The 1-based line and heading text of every usage the rename search finds for the single rename target at the caret, in
+ * the order it yields them, read as the Rename preview reads them: `usageType` of the usage its pointer gives back.
+ * Fails when the two reads give different instances, or when two usages' headings read the same but are different
+ * instances, since the preview would then show that heading twice.
+ */
+@Suppress("UnstableApiUsage")
+fun CodeInsightTestFixture.renamePreviewHeadingsAtCaret(): List<Pair<Int, String?>> {
+    val read = renameUsagesAtCaret { usage ->
+        val line = lineOf(usage.file.viewProvider.contents, usage.range.startOffset)
+
+        Triple(line, usage.usageType, usage.createPointer().dereference()?.usageType)
+    }
+
+    read.forEach { (line, type, again) ->
+        assertTrue("the heading of line $line is a different instance when the preview reads it again", type === again)
+    }
+    read.mapNotNull { it.second }.groupBy { it.toString() }.forEach { (text, types) ->
+        assertTrue("the heading `$text` is $types, which the preview shows once each", types.distinct().size == 1)
+    }
+
+    return read.map { (line, type) -> line to type?.toString() }
+}
+
+/** The [renamePreviewHeadingsAtCaret] that head an `as:` insertion. */
+fun CodeInsightTestFixture.renamePreviewAsHeadingsAtCaret(): List<Pair<Int, String?>> =
+    renamePreviewHeadingsAtCaret().filter { (_, heading) -> heading.orEmpty().contains("added to") }
 
 /**
  * The distinct [RenameTarget]s [targetSymbols] resolves at the caret, without asserting there is

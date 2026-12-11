@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5044](https://github.com/intellij-elixir/intellij-elixir/pull/5044) [@sh41](https://github.com/sh41)
+  - **Rename's preview heads the `as:` it adds to a `defdelegate` with the delegation, the target that keeps its old name and why, and a usage Rename rewrites with more than the new name, such as a bare aliased module or a HEEx `<.component>` tag, keeps the heading Find Usages gives it.** Fixes [#5037](https://github.com/intellij-elixir/intellij-elixir/issues/5037).
+
 - [#5031](https://github.com/intellij-elixir/intellij-elixir/pull/5031) [@sh41](https://github.com/sh41)
   - **A notice, banner or "Can't run" report for an Elixir SDK with no working Erlang SDK, or whose OTP doesn't match its Erlang SDK, offers "Choose Erlang SDK..." to open that Elixir SDK's page, one for an Elixir SDK whose home is gone offers "Edit SDK...", and the Elixir SDK chooser warns when a picked SDK's OTP doesn't match, still allowing OK.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
 

@@ -26,9 +26,11 @@ import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Presentation
+import org.elixir_lang.model.psi.AsReason
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.ElixirSymbolWithUsages
 import org.elixir_lang.model.psi.ElixirUsageQueries
+import org.elixir_lang.model.psi.GainingAs
 import org.elixir_lang.model.psi.RenameClosure
 import org.elixir_lang.model.psi.callback.CallbackImplementation
 import org.elixir_lang.model.psi.declarationRefusal
@@ -146,7 +148,7 @@ class FunctionSymbol(
         get() = UsageHandler.createEmptyUsageHandler("$name/$arity")
 
     override fun presentation(): TargetPresentation =
-        TargetPresentation.builder(headText() ?: "$shownModuleName.$name/$arity")
+        TargetPresentation.builder(headText() ?: owner.functionName(name, arity))
             .containerText(shownModuleName)
             .icon(if (macro) AllIcons.Nodes.AbstractMethod else AllIcons.Nodes.Method)
             .presentation()
@@ -244,6 +246,9 @@ class FunctionSymbol(
             other is Owner && other.moduleName == moduleName && other.injected == injected
 
         override fun hashCode(): Int = Objects.hash(moduleName, injected)
+
+        /** The function [name]/[arity] of this module as `Module.name/arity`, with the module as it is shown. */
+        fun functionName(name: String, arity: Int): String = "$shownName.$name/$arity"
     }
 
     companion object {
@@ -261,8 +266,8 @@ class FunctionSymbol(
 
             return RenameClosure(
                 (nodes.map(Node::symbol).toSet() - start).toList(),
-                walk.gainsAs(own),
-                (nodes - own).filter(walk::gainsAs).map(Node::symbol).filterIsInstance<FunctionSymbol>()
+                walk.gainingAs(own),
+                (nodes - own).mapNotNull(walk::gainingAs)
             )
         }
 
@@ -286,8 +291,17 @@ class FunctionSymbol(
             private val incoming = HashMap<Node, List<FunctionSymbol>>()
             private val delegations = ElixirUsageQueries.DelegationsRenamedWith()
 
-            /** Each delegation's answer, `null` while it is being worked out, in the order each was first asked. */
-            private val gains = LinkedHashMap<Node, Boolean?>()
+            /** Each delegation's answer, in the order each was first asked. */
+            private val gains = LinkedHashMap<Node, Answer>()
+
+            private sealed interface Answer {
+                /** The delegation's answer is being worked out. */
+                data object Pending : Answer
+
+                data object RenamesWithTargets : Answer
+
+                data class GainsAs(val reason: AsReason) : Answer
+            }
 
             /** [start] and what renames with it, to a fixed point. */
             @RequiresReadLock
@@ -298,7 +312,7 @@ class FunctionSymbol(
                 val symbol = node.symbol
                 val own = when {
                     symbol !is FunctionSymbol -> emptyList()
-                    gainsAs(node) -> implemented.getOrPut(node) { symbol.implementedMembers() }
+                    asReason(node) != null -> implemented.getOrPut(node) { symbol.implementedMembers() }
                     else -> direct.getOrPut(node) { symbol.renamedDirectlyWith() }
                 }
 
@@ -307,28 +321,56 @@ class FunctionSymbol(
             }
 
             /**
-             * Whether [node], a delegation without `as:`, calls its targets by the head's name where the rename cannot
-             * take them with it: none is found, or the rename of one would be refused for what renames with it. A
-             * delegation met again while its own answer is being worked out is taken as renaming with its targets, so
-             * when its answer is that it gains `as:`, the answers worked out meanwhile are worked out again.
+             * Why [node], a delegation without `as:`, calls its targets by the head's name where the rename cannot
+             * take them with it, or `null` when it renames with them: none is found, or the rename of one would be
+             * refused for what renames with it, the first of them in the order the targets and their closures are
+             * read. A delegation met again while its own answer is being worked out is taken as renaming with its
+             * targets, so when its answer is that it gains `as:`, the answers worked out meanwhile are worked out again.
              */
             @RequiresReadLock
-            fun gainsAs(node: Node): Boolean {
-                val symbol = node.symbol as? FunctionSymbol ?: return false
-                if (symbol.delegation()?.let(Delegation::headKeepsTargetName) != true) return false
-                if (node in gains) return gains[node] ?: false
+            private fun asReason(node: Node): AsReason? {
+                val symbol = node.symbol as? FunctionSymbol ?: return null
+                if (symbol.delegation()?.let(Delegation::headKeepsTargetName) != true) return null
+                gains[node]?.let { return (it as? Answer.GainsAs)?.reason }
 
                 val asked = gains.size
-                gains[node] = null
+                gains[node] = Answer.Pending
                 val targets = symbol.namedByHead()
-                val answer = targets.isEmpty() ||
-                    targets.any { target -> closure(Node(target)).any { declarationRefusal(it.symbol) != null } }
+                val reason = if (targets.isEmpty()) AsReason.TargetNotFound else targets.firstNotNullOfOrNull(::refusalReason)
 
-                if (answer) gains.keys.drop(asked + 1).forEach(gains::remove)
-                gains[node] = answer
+                if (reason != null) gains.keys.drop(asked + 1).forEach(gains::remove)
+                gains[node] = reason?.let(Answer::GainsAs) ?: Answer.RenamesWithTargets
 
-                return answer
+                return reason
             }
+
+            /** The first refusal in [target]'s closure, as the reason the delegation to it gains `as:`. */
+            @RequiresReadLock
+            private fun refusalReason(target: ElixirSymbolWithUsages): AsReason? {
+                val start = Node(target)
+
+                return closure(start).firstNotNullOfOrNull { member ->
+                    declarationRefusal(member.symbol)?.let { refusal ->
+                        val shown = shownName(target)
+
+                        if (member == start) AsReason.TargetRefused(shown, refusal) else AsReason.RenamedWithTargetRefused(shown, refusal)
+                    }
+                }
+            }
+
+            /** [node] with why it gains `as:`, or `null` when it renames with its targets. */
+            @RequiresReadLock
+            fun gainingAs(node: Node): GainingAs? =
+                (node.symbol as? FunctionSymbol)?.let { delegation -> asReason(node)?.let { GainingAs(delegation, it) } }
+
+            /** A [FunctionSymbol]'s presentation can be its head's text, which can hold `{`. */
+            @RequiresReadLock
+            private fun shownName(symbol: ElixirSymbolWithUsages): String =
+                if (symbol is FunctionSymbol) {
+                    symbol.owner.functionName(symbol.name, symbol.arity)
+                } else {
+                    (symbol as? ElixirRenameTarget)?.presentation()?.presentableText ?: symbol.searchText
+                }
         }
 
         /** Why `def name(...)` cannot take [newName] unquoted, or `null` when it can. */
