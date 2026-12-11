@@ -36,7 +36,7 @@ object Alias {
      * Elixir quotes `(B)` as `B`.
      */
     @RequiresReadLock
-    fun asValue(call: Call): PsiElement? = call.keywordArgument("as")?.stripAccessExpressionAndParentheses()
+    fun asValue(call: Call): PsiElement? = call.keywordArgument("as")
 
     /**
      * The value of the `as:` of the `alias` or `require` call closest around [element] when [element] is in it, else

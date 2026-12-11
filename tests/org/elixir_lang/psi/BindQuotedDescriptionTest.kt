@@ -18,11 +18,23 @@ class BindQuotedDescriptionTest : PlatformTestCase() {
     fun testSecondOfTwoBindQuotedListsBindsNoKey() =
         assertDescription("keyword key", "quote bind_quoted: [a: 1], bind_quoted: [<caret>b: 2], do: a")
 
+    fun testBindQuotedKeyInATuple() = assertQuoteBoundVariable("quote [{:bind_quoted, [<caret>a: 1]}], do: a")
+
+    fun testFirstBindQuotedTupleBindsItsKeyNotTheLaterPairs() {
+        assertQuoteBoundVariable("quote [{:bind_quoted, [<caret>a: 1]}, bind_quoted: [b: 2]], do: a")
+        assertDescription("keyword key", "quote [{:bind_quoted, [a: 1]}, bind_quoted: [<caret>b: 2]], do: a")
+    }
+
+    fun testBindQuotedKeyWrittenAsATuple() = assertQuoteBoundVariable("quote bind_quoted: [{:<caret>a, 1}], do: a")
+
+    fun testAtomOutsideBindQuotedIsAnAtom() = assertDescription("atom", "quote bind_quoted: [a: <caret>:b], do: a")
+
     private fun assertQuoteBoundVariable(quote: String) = assertDescription("quote bound variable", quote)
 
     private fun assertDescription(expected: String, quote: String) {
         myFixture.configureByText("bind_quoted.ex", "defmodule M do\n  def f do\n    $quote\n  end\nend\n")
-        val key = PsiTreeUtil.getParentOfType(myFixture.file.findElementAt(myFixture.caretOffset), ElixirKeywordKey::class.java)!!
+        val leaf = myFixture.file.findElementAt(myFixture.caretOffset)
+        val key = PsiTreeUtil.getParentOfType(leaf, ElixirKeywordKey::class.java, ElixirAtom::class.java)!!
 
         assertEquals(expected, ElementDescriptionUtil.getElementDescription(key, UsageViewTypeLocation.INSTANCE))
     }

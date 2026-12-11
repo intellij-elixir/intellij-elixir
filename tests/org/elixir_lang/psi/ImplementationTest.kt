@@ -50,6 +50,8 @@ class ImplementationTest : PlatformTestCase() {
 
     fun testForAListInBrackets() = assertEquals(listOf("X", "Y"), forNames("defimpl P, [for: [X, Y]] do\nend\n"))
 
+    fun testForInATupleInBrackets() = assertEquals(listOf("X"), forNames("defimpl P, [{:for, X}] do\nend\n"))
+
     fun testInAQuote() = assertEquals(
         listOf("?"),
         forNames("defmodule M do\n  defmacro m do\n    quote do\n      defimpl P do\n      end\n    end\n  end\nend\n"),

@@ -13,7 +13,6 @@ import org.elixir_lang.beam.psi.TypeDefinition as BeamTypeDefinition
 import org.elixir_lang.code_insight.Signature
 import org.elixir_lang.declaration.Presentation
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.givesOption
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.structure_view.element.*
 import org.elixir_lang.structure_view.element.modular.Module
@@ -57,7 +56,7 @@ internal class ElementDescriptionProvider : com.intellij.psi.ElementDescriptionP
     private fun getElementDescription(atom: ElixirAtom, location: ElementDescriptionLocation): String? =
         when (location) {
             UsageViewNodeTextLocation.INSTANCE, UsageViewShortNameLocation.INSTANCE -> atom.text
-            UsageViewTypeLocation.INSTANCE -> "atom"
+            UsageViewTypeLocation.INSTANCE -> if (QuoteMacro.isBindQuotedKey(atom)) "quote bound variable" else "atom"
             else -> null
         }
 
@@ -79,27 +78,12 @@ internal class ElementDescriptionProvider : com.intellij.psi.ElementDescriptionP
     private fun getElementDescription(
         keywordKey: ElixirKeywordKey,
         location: ElementDescriptionLocation
-    ): String? {
-        var elementDescription: String? = keywordKey
-            .parent.let { it as? ElixirKeywordPair }
-            ?.parent?.let { it as? ElixirKeywords }
-            ?.parent?.let { it as? ElixirList }
-            ?.parent?.let { it as ElixirAccessExpression }
-            ?.parent?.let { it as? QuotableKeywordPair }
-            ?.let { outerKeywordPair ->
-                if (location === UsageViewTypeLocation.INSTANCE && outerKeywordPair.givesOption("bind_quoted")) {
-                    "quote bound variable"
-                } else {
-                    null
-                }
-            }
-
-        if (elementDescription == null && location === UsageViewTypeLocation.INSTANCE) {
-            elementDescription = "keyword key"
+    ): String? =
+        when {
+            location !== UsageViewTypeLocation.INSTANCE -> null
+            QuoteMacro.isBindQuotedKey(keywordKey) -> "quote bound variable"
+            else -> "keyword key"
         }
-
-        return elementDescription
-    }
 
     private fun getElementDescription(variable: ElixirVariable, location: ElementDescriptionLocation): String? =
         if (location === UsageViewLongNameLocation.INSTANCE || location === UsageViewShortNameLocation.INSTANCE) {

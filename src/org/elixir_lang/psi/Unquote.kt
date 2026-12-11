@@ -18,10 +18,11 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.body
+import org.elixir_lang.psi.impl.call.doPair
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.stripAccessExpression
-import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.valueOf
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Pipe
 import org.elixir_lang.psi.scope.Recording
@@ -146,11 +147,11 @@ object Unquote {
      */
     @RequiresReadLock
     fun runWhereWritten(quote: Call): Sequence<PsiElement> {
-        val body = quote.body()
+        val doPair = quote.doPair()
 
-        return QuoteMacro.options(quote)?.quotableKeywordPairList().orEmpty().asSequence()
-                .map { it.keywordValue }
-                .filterNot { it === body } + unquotedArguments(quote)
+        return QuoteMacro.options(quote).asSequence()
+                .filterNot { it.element === doPair }
+                .map { it.value } + unquotedArguments(quote)
     }
 
     /** [part] and the children of [element], and theirs, that don't hold it, in the order they are written. */
@@ -185,12 +186,15 @@ object Unquote {
     private fun bodyQuotes(entrance: PsiElement, view: (Call) -> SyntacticCall): Sequence<Call> =
             entrance.parentsOfType<Call>(withSelf = false).filter { QuoteMacro.`is`(view(it)) && isInBody(it, entrance) }
 
-    private fun unquotes(quote: Call): Boolean =
-            when (QuoteMacro.option(quote, "unquote")?.let { AtomName.of(it.stripAccessExpressionAndParentheses()) }) {
-                "true" -> true
-                "false" -> false
-                else -> QuoteMacro.option(quote, "bind_quoted") == null
-            }
+    private fun unquotes(quote: Call): Boolean {
+        val options = QuoteMacro.options(quote)
+
+        return when (options.valueOf("unquote")?.let(AtomName::of)) {
+            "true" -> true
+            "false" -> false
+            else -> options.valueOf("bind_quoted") == null
+        }
+    }
 
     @RequiresReadLock
     fun isQualified(qualified: Qualified): Boolean =

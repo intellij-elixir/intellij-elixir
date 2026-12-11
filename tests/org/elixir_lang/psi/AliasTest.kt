@@ -24,6 +24,13 @@ class AliasTest : PlatformTestCase() {
 
     fun testNameIntroducedByAParenthesizedAliasWithAs() = assertEquals("B", introducedName("alias (Foo.Bar), as: B"))
 
+    /** A tuple, then pairs in keyword syntax, is one keyword list, so its `as:` is read. */
+    fun testNameIntroducedByAnAliasWithATupleBeforeAs() =
+        assertEquals("B", introducedName("alias Foo.Bar, [{:warn, false}, as: B]"))
+
+    /** Elixir reads the first `as`, across tuples and keyword syntax. */
+    fun testNameIntroducedByAnAliasWithATupleAs() = assertEquals("A", introducedName("alias Foo.Bar, [{:as, A}, as: B]"))
+
     fun testUsageTypeOfAnAliasedModule() = assertEquals("alias", usageType("alias <caret>Target"))
 
     fun testUsageTypeOfAParenthesizedAliasedModule() = assertEquals("alias", usageType("alias (<caret>Target)"))

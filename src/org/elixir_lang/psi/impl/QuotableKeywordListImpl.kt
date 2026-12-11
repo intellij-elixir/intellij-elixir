@@ -1,6 +1,7 @@
 package org.elixir_lang.psi.impl
 
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.psi.ElixirAtom
@@ -12,24 +13,23 @@ import org.elixir_lang.psi.QuotableKeywordList
 import org.elixir_lang.psi.QuotableKeywordPair
 
 /**
- * The value of the first pair that names [keywordKeyText], as `Keyword.get/2` reads it.
- *
- * @receiver the keyword list to search.
- * @param keywordKeyText the text of the key, such as `"as"`.
+ * An entry of a keyword list: its key's [name], the [key] as written, its [value], read through parentheses, and the
+ * [element] it is written as, a keyword pair or a tuple.
  */
+data class KeywordEntry(val name: String, val key: PsiElement, val value: PsiElement, val element: Quotable)
+
+/** What its list writes for this entry: its [KeywordEntry.element] and any parentheses around it. */
 @RequiresReadLock
-fun QuotableKeywordList.keywordValue(keywordKeyText: String): Quotable? = firstPair(keywordKeyText)?.keywordValue
+fun KeywordEntry.writtenElement(): PsiElement =
+    element.ancestorSequence()
+        .firstOrNull { it.parent is ElixirList || it.parent is QuotableKeywordList }
+        ?: element
 
-private fun QuotableKeywordList.firstPair(keywordKeyText: String): QuotableKeywordPair? =
-    quotableKeywordPairList().firstOrNull { it.hasKeywordKey(keywordKeyText) }
+/** The first of these entries named [name], the one `Keyword.get/2` reads. */
+fun List<KeywordEntry>.entryNamed(name: String): KeywordEntry? = firstOrNull { it.name == name }
 
-/** Whether this pair is the one [keywordKeyText] is read from in its list: the first that names it. */
-@RequiresReadLock
-fun QuotableKeywordPair.givesOption(keywordKeyText: String): Boolean =
-    hasKeywordKey(keywordKeyText) && (parent as? QuotableKeywordList)?.firstPair(keywordKeyText) === this
-
-/** An entry of a keyword list: its key's [name], the [key] as written, and its [value], read through parentheses. */
-data class KeywordEntry(val name: String, val key: PsiElement, val value: PsiElement)
+/** The value of the first of these entries named [name], as `Keyword.get/2` reads it. */
+fun List<KeywordEntry>.valueOf(name: String): PsiElement? = entryNamed(name)?.value
 
 /**
  * The entries of this list, read through parentheses, in order, as `Keyword.get/2` reads them: each keyword pair, and
@@ -37,18 +37,23 @@ data class KeywordEntry(val name: String, val key: PsiElement, val value: PsiEle
  * key isn't literal, and where this is no list.
  */
 @RequiresReadLock
-fun PsiElement.keywordEntries(): List<KeywordEntry?>? =
+fun PsiElement.keywordEntries(): List<KeywordEntry?>? = keywordElements()?.map(::entryOf)
+
+/**
+ * The elements of this list, a keyword list's pairs among them, in order, whether or not each is an entry. `null`
+ * where this is no list.
+ */
+@RequiresReadLock
+fun PsiElement.keywordElements(): List<PsiElement>? =
     when (val list = stripAccessExpressionAndParentheses()) {
-        is QuotableKeywordList -> list.entries()
-        is ElixirList ->
-            list.elements().flatMap { element ->
-                when (element) {
-                    is QuotableKeywordList -> element.entries()
-                    else -> listOf(tupleEntry(element))
-                }
-            }
+        is QuotableKeywordList -> list.quotableKeywordPairList()
+        is ElixirList -> list.elements().flatMap { (it as? QuotableKeywordList)?.quotableKeywordPairList() ?: listOf(it) }
         else -> null
     }
+
+/** The [keywordEntries] of this list that are entries, in order; empty where this is no list. */
+@RequiresReadLock
+fun PsiElement.keywordOptions(): List<KeywordEntry> = keywordElements()?.mapNotNull(::entryOf).orEmpty()
 
 /**
  * This list's [keywordEntries] where every element is one. `null` where an element isn't an entry, as `Keyword.drop/2`
@@ -65,15 +70,35 @@ fun ElixirList.elements(): List<PsiElement> = children.map { it.stripAccessExpre
 @RequiresReadLock
 fun ElixirTuple.elements(): List<PsiElement> = children.map { it.stripAccessExpressionAndParentheses() }
 
+/**
+ * The entry this element is, or is written inside, of the nearest list around it that has one, read as
+ * [keywordOptions] reads it. For a walker that starts at an element and asks which option it is in. The walk stops
+ * below [within].
+ */
 @RequiresReadLock
-private fun QuotableKeywordList.entries(): List<KeywordEntry?> =
-    quotableKeywordPairList().map { pair ->
-        pair.keywordAtom()?.let { name -> KeywordEntry(name, pair.keywordKey, pair.keywordValue.stripAccessExpressionAndParentheses()) }
+fun PsiElement.enclosingKeywordEntry(within: PsiElement): KeywordEntry? =
+    ancestorSequence()
+        .takeWhile { it !== within }
+        .filter { it is ElixirList || it is QuotableKeywordList }
+        .firstNotNullOfOrNull { list -> list.keywordOptions().firstOrNull { PsiTreeUtil.isAncestor(it.element, this, false) } }
+
+@RequiresReadLock
+private fun entryOf(element: PsiElement): KeywordEntry? =
+    when (element) {
+        is QuotableKeywordPair -> pairEntry(element)
+        is ElixirTuple -> tupleEntry(element)
+        else -> null
     }
 
 @RequiresReadLock
-private fun tupleEntry(element: PsiElement): KeywordEntry? {
-    val (key, value) = (element as? ElixirTuple)?.elements()?.takeIf { it.size == 2 } ?: return null
+private fun pairEntry(pair: QuotableKeywordPair): KeywordEntry? =
+    pair.keywordAtom()?.let { name ->
+        KeywordEntry(name, pair.keywordKey, pair.keywordValue.stripAccessExpressionAndParentheses(), pair)
+    }
 
-    return key.takeIf { it is ElixirAtom || it is ElixirAtomKeyword }?.let(AtomName::of)?.let { name -> KeywordEntry(name, key, value) }
+@RequiresReadLock
+private fun tupleEntry(tuple: ElixirTuple): KeywordEntry? {
+    val (key, value) = tuple.elements().takeIf { it.size == 2 } ?: return null
+
+    return key.takeIf { it is ElixirAtom || it is ElixirAtomKeyword }?.let(AtomName::of)?.let { name -> KeywordEntry(name, key, value, tuple) }
 }

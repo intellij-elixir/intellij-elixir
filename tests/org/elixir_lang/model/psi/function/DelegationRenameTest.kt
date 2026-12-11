@@ -219,6 +219,17 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
     fun testRenameAddsAsInsideBracketedOptions() =
         assertRenamesFrom(BRACKETED, BRACKETED.replace("snoc", "cons").replace("[to: T]", "[to: T, as: :snoc]"))
 
+    /** A `to` written as a tuple takes the `as:` after the tuple. */
+    fun testRenameAddsAsAfterATupleOption() =
+        assertRenamesFrom(TUPLE_OPTION, TUPLE_OPTION.replace("snoc", "cons").replace("[{:to, T}]", "[{:to, T}, as: :snoc]"))
+
+    /** A tuple in parentheses takes the `as:` after its parentheses, not inside them. */
+    fun testRenameAddsAsAfterAParenthesizedTupleOption() =
+        assertRenamesFrom(
+            PARENTHESIZED_TUPLE_OPTION,
+            PARENTHESIZED_TUPLE_OPTION.replace("snoc", "cons").replace("[({:to, T})]", "[({:to, T}), as: :snoc]")
+        )
+
     /** Options on their own line take the `as:` after the last of them. */
     fun testRenameAddsAsAfterOptionsOnTheirOwnLine() =
         assertRenamesFrom(OWN_LINE, OWN_LINE.replace("snoc", "cons").replace("to: T\n", "to: T, as: :snoc\n"))
@@ -786,6 +797,11 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
         const val UNRESOLVABLE = "defmodule M do\n  defdelegate snoc(q), to: T\n  def m_use, do: M.snoc(1)\nend\n"
 
         const val BRACKETED = "defmodule M do\n  defdelegate snoc(q), [to: T]\n  def m_use, do: M.snoc(1)\nend\n"
+
+        const val TUPLE_OPTION = "defmodule M do\n  defdelegate snoc(q), [{:to, T}]\n  def m_use, do: M.snoc(1)\nend\n"
+
+        const val PARENTHESIZED_TUPLE_OPTION =
+            "defmodule M do\n  defdelegate snoc(q), [({:to, T})]\n  def m_use, do: M.snoc(1)\nend\n"
 
         const val OWN_LINE = "defmodule M do\n  defdelegate snoc(q),\n    to: T\n\n  def m_use, do: M.snoc(1)\nend\n"
 

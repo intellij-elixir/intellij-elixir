@@ -75,6 +75,29 @@ class ImportKeyClausesTest : BeamLibraryTestCase() {
     fun testOnlyKeyNamingPublicDefResolves() =
         assertNamesDefinitionAtLine("defmodule Pub do\n  def f(q), do: q\nend\n", "def f(q), do: q")
 
+    fun testOnlyKeyInATupleNamingPublicDefResolves() =
+        assertNamesDefinitionAtLine(
+            "defmodule Pub do\n  def f(q), do: q\nend\n",
+            "def f(q), do: q",
+            "import Pub, [{:only, [<caret>f: 1]}]"
+        )
+
+    fun testExceptKeyInATupleNamingDefpNamesNothing() = assertNamesNothing(priv, "import Priv, [{:except, [<caret>f: 1]}]")
+
+    fun testOnlyKeyInAParenthesizedTupleNamingPublicDefResolves() =
+        assertNamesDefinitionAtLine(
+            "defmodule Pub do\n  def f(q), do: q\nend\n",
+            "def f(q), do: q",
+            "import Pub, [({:only, [<caret>f: 1]})]"
+        )
+
+    /** Elixir reads the first `only:`, so a second one filters nothing. */
+    fun testKeyInASecondOnlyDoesNotNameTheDefinition() {
+        configure("defmodule Pub do\n  def f(q), do: q\nend\n", "import Pub, only: [g: 1], only: [<caret>f: 1]")
+
+        assertFalse(destinationLines().contains("def f(q), do: q"))
+    }
+
     fun testOnlyKeyNamingOneArityOfDefaultsResolves() =
         assertNamesDefinitionAtLine(
             "defmodule Pub do\n  def f(q, x \\\\ nil), do: {q, x}\nend\n",
@@ -148,8 +171,8 @@ class ImportKeyClausesTest : BeamLibraryTestCase() {
         assertEquals("rename targets", 0, myFixture.renameTargetsAtCaret().size)
     }
 
-    private fun assertNamesDefinitionAtLine(module: String, line: String) {
-        configure(module, "import Pub, only: [<caret>f: 1]")
+    private fun assertNamesDefinitionAtLine(module: String, line: String, directive: String = "import Pub, only: [<caret>f: 1]") {
+        configure(module, directive)
 
         assertEquals(listOf(line), destinationLines())
     }

@@ -20,7 +20,6 @@ import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
-import org.elixir_lang.psi.impl.call.keywordList
 import org.elixir_lang.psi.impl.call.stabs
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
@@ -468,11 +467,8 @@ abstract class Variable : PsiScopeProcessor {
             state.get(ElixirPsiImplUtil.ENTRANCE)?.let { !PsiTreeUtil.isAncestor(scope, it, false) } == true
 
     private fun executeOnBindQuoted(quote: Call, state: ResolveState): Boolean {
-        val keywordPairList =
-                (QuoteMacro.option(quote, "bind_quoted")?.keywordList() as? ElixirKeywords)?.keywordPairList ?: return true
-
         // the last of two keys of one name is the binding a read gets
-        return whileIn(keywordPairList.asReversed()) { executeOnVariable(it.keywordKey, state) }
+        return whileIn(QuoteMacro.bindQuoted(quote).asReversed().mapNotNull { it.key as? PsiNamedElement }) { executeOnVariable(it, state) }
     }
 
     private fun executeOnOnlyChild(quote: Call, state: ResolveState): Boolean =

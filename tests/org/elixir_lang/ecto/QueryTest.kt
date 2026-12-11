@@ -81,6 +81,16 @@ class QueryTest : PlatformTestCase() {
         )
     }
 
+    /** A list of tuples, then pairs in keyword syntax, is a keyword list to Ecto. */
+    fun testBindingDeclaredByJoinAfterTupleResolvesFromSelect() {
+        val results = resolveSilently("from(p in Post, [{:prefix, \"public\"}, join: c in Comment, select: <caret>c])")
+
+        assertTrue(
+            "`c` in `select:` should resolve to the `c` bound by `join:`",
+            results.any { it.isValidResult && it.element?.text == "c" }
+        )
+    }
+
     fun testPinnedOptionsDeclareNothing() {
         resolveSilently("from(p in Post, ^<caret>q)")
     }
