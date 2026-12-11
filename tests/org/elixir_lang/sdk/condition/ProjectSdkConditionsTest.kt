@@ -219,9 +219,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             Refused(NoErlangSdk(elixir.name, FilesGone(erlang.name, home, null))),
         )
 
-        restoreOnDisk(home) {
-            SdkFixtures.otpVersionOnDisk(home).apply { check(parentFile.mkdirs()) }.writeText("27.3.4\n")
-        }
+        restoreOnDisk(home) { SdkFixtures.writeOtpVersion(it, "27", "27.3.4") }
         awaitScanned("the Erlang home restored", "hub", Runs(elixir, erlang, emptyList()))
     }
 

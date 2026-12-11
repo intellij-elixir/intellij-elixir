@@ -79,12 +79,17 @@ internal object SdkFixtures {
     fun hasErlangClasspath(elixirSdk: Sdk, erlangSdk: Sdk): Boolean =
         ElixirSdkValidation.hasErlangClasspathInRoots(elixirSdk.rootProvider.getFiles(OrderRootType.CLASSES), erlangSdk)
 
-    /** An Erlang install, in a directory named [name] when given, as the version string may show a home's name. */
-    fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases", name: String? = null): String {
-        val home = FileUtil.createTempDirectory("erlang_home", null, true).let { if (name == null) it else File(it, name) }
+    /** Writes [home]'s `OTP_VERSION` for [major] under [releasesDir], giving [otpVersion]. */
+    fun writeOtpVersion(home: File, major: String, otpVersion: String, releasesDir: String = "releases") {
         val release = File(home, "$releasesDir/$major")
         check(release.mkdirs()) { "Failed to create $release" }
         File(release, "OTP_VERSION").writeText("$otpVersion\n")
+    }
+
+    /** An Erlang install, in a directory named [name] when given, as the version string may show a home's name. */
+    fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases", name: String? = null): String {
+        val home = FileUtil.createTempDirectory("erlang_home", null, true).let { if (name == null) it else File(it, name) }
+        writeOtpVersion(home, major, otpVersion, releasesDir)
         return home.path
     }
 
