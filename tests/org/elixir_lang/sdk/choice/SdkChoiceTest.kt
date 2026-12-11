@@ -129,6 +129,13 @@ class SdkChoiceTest : HeavyTestCase() {
         )
     }
 
+    fun testElixirSdksAreListedByNameIgnoringCase() {
+        elixir("Choice C")
+        elixir("choice b")
+
+        assertEquals(listOf("choice b", "Choice C"), panel().state.names())
+    }
+
     fun testEachRowShowsItsPairing() {
         SdkFixtures.commitPairing(elixir("Choice paired"), erlang())
         elixir("Choice unpaired")

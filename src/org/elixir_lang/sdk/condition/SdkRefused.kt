@@ -25,7 +25,7 @@ object SdkRefusals {
 
     /**
      * Reads, in one read action, the condition of each module [modules] gives there, [report]s the refused ones as
-     * [name]'s, and gives the Elixir SDK of each one that runs, in order.
+     * [name]'s, by module name, and gives the Elixir SDK of each one that runs, in order.
      */
     fun elixirSdksOrReport(project: Project, name: String, modules: () -> Collection<Module>): Map<Module, Sdk> {
         val conditions = ReadAction.nonBlocking(Callable {
@@ -34,7 +34,7 @@ object SdkRefusals {
                 SdkConditions.of(module)
             }
         }).executeSynchronously()
-        report(project, name, conditions.values.filterIsInstance<Refused>().map(Refused::refusal))
+        report(project, name, conditions.entries.sortedWith(byName { it.key.name }).mapNotNull { (it.value as? Refused)?.refusal })
 
         return conditions.mapNotNull { (module, condition) -> (condition as? Runs)?.let { module to it.elixir } }.toMap()
     }

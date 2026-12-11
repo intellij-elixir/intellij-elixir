@@ -18,6 +18,7 @@ import com.intellij.util.ui.JBUI
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdk.Editor
 import org.elixir_lang.help.HelpTopic
+import org.elixir_lang.sdk.condition.byName
 import javax.swing.JComponent
 import javax.swing.JPanel
 
@@ -108,9 +109,9 @@ abstract class Configurable: SearchableConfigurable, com.intellij.openapi.option
         }.filter { add -> projectSdksModel.findSdk(add)?.let { !sdksService.inTable(it, table) } == true }
     }
 
-    /** The shared model's SDKs of this page's type, but those this page removed. */
+    /** The shared model's SDKs of this page's type, but those this page removed, by the name each row shows. */
     internal fun listedSdks(): kotlin.collections.List<ProjectJdkImpl> =
-        sdksService.projectJdkImplList(sdkType().javaClass).filter { it !in removedCopies }
+        sdksService.projectJdkImplList(sdkType().javaClass).filter { it !in removedCopies }.sortedWith(byName(::nameOf))
 
     override fun reset() {
         // The shared model is populated once (SdksService.getModel); do NOT reset it here - re-cloning

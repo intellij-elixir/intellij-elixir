@@ -257,6 +257,35 @@ class AdditionalDataConfigurableTest : PlatformTestCase() {
         assertEquals("the small IDEs' page", deleted.name, liveErlangName(smallPage.elixirSdk))
     }
 
+    fun testTheListNamesTheErlangSdksByNameIgnoringCase() {
+        val upper = erlang("Combo order Erlang C", "27", "27.3.4")
+        val lower = erlang("combo order erlang b", "26", "26.2.5")
+        val model = model(upper, lower, paired("Combo order", upper.name, upper.homePath!!))
+        val page = open(model, "Combo order")
+
+        model.addSdk(erlang("combo order erlang a", "25", "25.3"))
+
+        assertEquals(listOf("combo order erlang a", "combo order erlang b", "Combo order Erlang C"), page.listedNames())
+    }
+
+    fun testAnErlangSdkAddedAfterARenameGoesInNameOrderWithTheRenamedOneAndTheSelectionKept() {
+        val renamed = erlang("Combo rename order Erlang A", "27", "27.3.4")
+        val other = erlang("Combo rename order Erlang B", "26", "26.2.5")
+        val model = model(renamed, other, paired("Combo rename order", renamed.name, renamed.homePath!!))
+        val page = open(model, "Combo rename order")
+        val copy = model.findSdk(renamed.name)!!
+        page.combo.selectedItem = copy
+        renameCopy(copy, "Combo rename order Erlang Z")
+
+        model.addSdk(erlang("Combo rename order Erlang C", "25", "25.3"))
+
+        assertEquals(
+            listOf("Combo rename order Erlang B", "Combo rename order Erlang C", "Combo rename order Erlang Z"),
+            page.listedNames(),
+        )
+        assertSame("the selection kept", copy, page.combo.selectedItem)
+    }
+
     fun testADeletedErlangSdkLeavesTheList() {
         val kept = erlang("Combo kept Erlang", "27", "27.3.4")
         val removed = erlang("Combo removed Erlang", "26", "26.2.5")

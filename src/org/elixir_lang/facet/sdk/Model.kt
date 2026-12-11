@@ -5,12 +5,16 @@ import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.ui.CollectionListModel
 import org.elixir_lang.facet.SdksService
+import org.elixir_lang.sdk.condition.addInOrder
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.Type
 import javax.swing.ComboBoxModel
 
 class Model :
     CollectionListModel<Sdk?>(
-        SdksService.getInstance()?.projectJdkImplList(Type::class.java) ?: mutableListOf(),
+        SdksService.getInstance()?.projectJdkImplList(Type::class.java).orEmpty()
+            .sortedWith(byName { it.name })
+            .toMutableList(),
         false
     ),
     ComboBoxModel<Sdk?> {
@@ -31,7 +35,8 @@ class Model :
 
         override fun sdkAdded(sdk: Sdk) {
             if (sdk.sdkType is Type) {
-                add(sdk)
+                // The null row stays first.
+                addInOrder(sdk, nullsFirst(byName { it.name }))
             }
         }
     }

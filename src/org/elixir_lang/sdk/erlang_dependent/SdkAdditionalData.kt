@@ -12,6 +12,7 @@ import com.intellij.openapi.util.InvalidDataException
 import com.intellij.openapi.util.JDOMUtil
 import com.intellij.openapi.util.WriteExternalException
 import org.elixir_lang.sdk.SdkEnvironment
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -147,6 +148,7 @@ class SdkAdditionalData :
             } else {
                 val available = ProjectJdkTable.getInstance().allJdks
                     .filter { Type.staticIsValidDependency(it) }
+                    .sortedWith(byName { it.name })
                     .joinToString(", ") { it.name }
                 if (available.isEmpty()) {
                     "No Erlang SDK found. Please configure an Erlang SDK first."

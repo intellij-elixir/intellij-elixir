@@ -6,6 +6,7 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import org.elixir_lang.notification.setup_sdk.Notifier
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
@@ -37,7 +38,7 @@ class RefreshAllElixirSdksAction : AnAction() {
                 refreshAgain(allErlangSdks, allElixirSdks) to
                     // Check OTP mismatches for each Elixir SDK after refresh (informational).
                     // ElixirSdkValidation.detectOtpMismatch handles the suppress flag internally.
-                    allElixirSdks.mapNotNull { elixirSdk ->
+                    allElixirSdks.sortedWith(byName { it.name }).mapNotNull { elixirSdk ->
                         ElixirSdkValidation.detectOtpMismatch(elixirSdk)?.let { (compiled, paired) ->
                             "'${elixirSdk.name}' compiled for OTP $compiled but paired with OTP $paired"
                         }

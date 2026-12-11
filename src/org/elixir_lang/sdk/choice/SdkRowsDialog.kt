@@ -46,6 +46,7 @@ import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.condition.otpMismatch
 import org.elixir_lang.sdk.elixir.AddsPairedOnTheirPage
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
@@ -85,7 +86,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The chooser as one SDK field per row: on IntelliJ IDEA a Project SDK row, then a row for each Elixir module of
- * [project] and each of [modules], an umbrella's apps under its root's, [focus]'s first, else in module order. The
+ * [project] and each of [modules], an umbrella's apps under its root's, [focus]'s first, the rest by name. The
  * fields read one [ProjectSdksModel], whose project SDK is the Project SDK row's Elixir pick, so a module row on
  * "Project SDK" shows that row's unsaved value. A tool manager's pins for a row's folder are offered in the row, and
  * made into an SDK at OK. OK answers the rows that differ from what they opened on.
@@ -142,7 +143,7 @@ class SdkRowsDialog(
         /** The umbrella apps whose pick is made in the row, a root's. */
         val apps: List<Module> get() = module?.let(appsByRoot::get).orEmpty()
 
-        /** Each of [apps] whose entry differs from the root's, which OK makes whole. */
+        /** Each of [apps] whose entry differs from the root's, in their order, which OK makes whole. */
         val splits: Map<Module, ElixirSdkAssignment.Entry> get() = appSplits.filterKeys(apps::contains)
 
         /** The tool manager's pins the row offers, and their entry in its list. */
@@ -291,7 +292,7 @@ class SdkRowsDialog(
 
     /**
      * Each umbrella app among [rowModules] that [ElixirSdkAssignment.takesRootEntry], to its root, which has the row the
-     * app's pick is made in.
+     * app's pick is made in, the apps by name.
      */
     private val roots: Map<Module, Module> = rootsUnderProgress(parent)
 
@@ -301,7 +302,7 @@ class SdkRowsDialog(
             roots.mapNotNull { (app, root) -> ElixirSdkAssignment.splitFrom(app, root)?.let { app to it } }.toMap()
         }
 
-    /** Each umbrella root's apps in [roots], in module order. */
+    /** Each umbrella root's apps in [roots], by name. */
     private val appsByRoot: Map<Module, List<Module>> = roots.keys.groupBy(roots::getValue)
 
     /** The module whose row [focus]'s pick is made in. */
@@ -309,7 +310,7 @@ class SdkRowsDialog(
 
     internal val moduleRows: List<Row> = rowModules
         .filter { it !in roots }
-        .sortedBy { it != focusRowModule }
+        .sortedWith(compareBy<Module> { it != focusRowModule }.then(byName { it.name }))
         .map(::moduleRow)
     /** The module rows whose folder the tool managers are asked about: those with a folder. */
     private val askedRows: List<Row> = moduleRows.filter { it.folder != null }
@@ -459,7 +460,10 @@ class SdkRowsDialog(
         if (rowModules.size < 2) return emptyMap()
         val owner = parent?.let(ModalTaskOwner::component) ?: ModalTaskOwner.project(project)
         return runWithModalProgressBlocking(owner, "Reading Mix projects") {
-            readAction { Umbrellas.rootsOf(rowModules).filterKeys(ElixirSdkAssignment::takesRootEntry) }
+            readAction {
+                Umbrellas.rootsOf(rowModules).filterKeys(ElixirSdkAssignment::takesRootEntry)
+                    .toList().sortedWith(byName { (app, _) -> app.name }).toMap()
+            }
         }
     }
 

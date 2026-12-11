@@ -54,6 +54,13 @@ class ErlangStepTest : PlatformTestCase() {
         assertEquals(listOf("Step local Erlang"), entries.map { it.sdk?.name })
     }
 
+    fun testRegisteredErlangSdksAreListedByNameIgnoringCase() {
+        val upper = SdkFixtures.erlangSdk("Step Erlang C", fakeHome("erlang/27.3.4"))
+        val lower = SdkFixtures.erlangSdk("step erlang b", fakeHome("erlang/28.1"))
+
+        assertEquals(listOf("step erlang b", "Step Erlang C"), state(listOf(upper, lower)).entries.map { it.sdk?.name })
+    }
+
     fun testDetectedInstallsNoListedSdkHasAreListed() {
         val registeredHome = fakeHome("erlang/27.3.4")
         val newHome = fakeHome("erlang/28.1")

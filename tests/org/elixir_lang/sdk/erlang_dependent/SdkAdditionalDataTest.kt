@@ -234,6 +234,17 @@ class SdkAdditionalDataTest: PlatformTestCase() {
         assertEquals("No Erlang SDK found. Please configure an Erlang SDK first.", refusal(elixirHolding { SdkAdditionalData(gone, it) }))
     }
 
+    fun testCheckValidNamesTheErlangSdksAvailableByNameIgnoringCase() {
+        SdkFixtures.register(createMockSdk("Erlang C", "/fake/erlang/c"), testRootDisposable)
+        SdkFixtures.register(createMockSdk("erlang b", "/fake/erlang/b"), testRootDisposable)
+        val gone = createMockSdk("Erlang gone", "/fake/erlang/gone")
+
+        assertEquals(
+            "No valid Erlang SDK configured. Available: erlang b, Erlang C",
+            refusal(elixirHolding { SdkAdditionalData(gone, it) }),
+        )
+    }
+
     fun testCheckValidRefusesAnErlangOnAnotherMachineNamingBoth() {
         val local = SdkFixtures.register(createMockSdk("Erlang local", "/fake/erlang/local"), testRootDisposable)
         val elixir = elixirHolding { SdkAdditionalData(local, it) }

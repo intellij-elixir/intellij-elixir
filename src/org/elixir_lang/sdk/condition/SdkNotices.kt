@@ -101,7 +101,7 @@ internal fun noticesOf(refusals: List<SdkRefusal>, offers: Map<String, ToolManag
 private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>): Notice? {
     val members = refusals
         .mapNotNull(ElixirMember::of)
-        .sortedWith(compareBy({ it.reason.order }, { it.module.lowercase() }))
+        .sortedWith(compareBy<ElixirMember> { it.reason.order }.then(byName { it.module }))
     // An Elixir SDK's home read through the SDK alone names no module, so it gets no line, only its page.
     val page = members.firstNotNullOfOrNull { (it.reason as? ElixirReason.HomeGone)?.sdk }
         ?: refusals.firstNotNullOfOrNull { (it as? ElixirSdkHomeGone)?.sdk }
@@ -166,7 +166,7 @@ private fun erlangSdkMissing(refusals: List<SdkRefusal>): Notice? {
     val members = refusals
         .filterIsInstance<NoErlangSdk>()
         .distinct()
-        .sortedWith(compareBy({ it.reason.order }, { it.elixirSdk.lowercase() }))
+        .sortedWith(compareBy<NoErlangSdk> { it.reason.order }.then(byName { it.elixirSdk }))
         .ifEmpty { return null }
     val lines = members
         .groupBy(NoErlangSdk::reason, NoErlangSdk::elixirSdk)
@@ -205,9 +205,9 @@ private fun otpVersionMismatches(answer: ProjectSdkAnswer): List<Notice> =
         }
         .groupBy({ it.second }, { it.first })
         .entries
-        .sortedBy { it.key.elixirSdk.lowercase() }
+        .sortedWith(byName { it.key.elixirSdk })
         .map { (mismatch, modules) ->
-            val sorted = modules.sortedBy(String::lowercase)
+            val sorted = modules.sortedWith(byName { it })
             Notice(
                 NoticeCause.OtpVersionMismatch(mismatch.elixirSdk),
                 sorted.toSet(),
@@ -218,7 +218,7 @@ private fun otpVersionMismatches(answer: ProjectSdkAnswer): List<Notice> =
 
 /** The broken classpaths' notice: a line for each Elixir SDK whose classpath is broken. */
 private fun elixirSdkWarning(answer: ProjectSdkAnswer): Notice? {
-    val broken = answer.classpaths.entries.sortedBy { it.key.lowercase() }.ifEmpty { return null }
+    val broken = answer.classpaths.entries.sortedWith(byName { it.key }).ifEmpty { return null }
     val lines = broken.map { (_, classpath) -> "Elixir SDK ${classpath.version}: ${classpath.issues.joinToString("; ")}." }
 
     return Notice(NoticeCause.ElixirSdkWarning, broken.mapTo(linkedSetOf()) { it.key }, lines)

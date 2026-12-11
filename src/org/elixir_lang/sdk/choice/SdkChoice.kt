@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
@@ -405,7 +406,7 @@ class SdkChoiceState @RequiresEdt constructor(
         val visible = SdkEnvironment.visibleFor(target)
         val sdks = model.projectSdks.entries
             .filter { it.value.sdkType === Type.instance && visible(it.key) }
-            .sortedBy { it.key.name }
+            .sortedWith(byName { it.key.name })
         return ReadAction.computeBlocking<List<SdkChoiceEntry>, Throwable> { sdks.map { (sdk, copy) -> entry(sdk, copy) } }
     }
 

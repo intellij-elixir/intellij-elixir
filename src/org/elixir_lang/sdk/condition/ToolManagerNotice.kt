@@ -15,7 +15,7 @@ import org.elixir_lang.tool_manager.ToolManagerResult
  * changed error tells it again.
  */
 internal fun toolManagerNotice(answer: ProjectSdkAnswer, analysis: ToolManagerAnalysisResult): Notice? {
-    val issues = analysis.tmIssues
+    val issues = analysis.tmIssues.sortedWith(byName(ModuleSdkIssue::moduleName))
     val errors = analysis.toolManagerErrors
     val modules = issues.map(ModuleSdkIssue::moduleName).distinct()
     val (title, message) = when {

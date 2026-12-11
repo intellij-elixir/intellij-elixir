@@ -34,6 +34,7 @@ import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.util.ElixirCoroutineService
 import java.io.EOFException
 import java.io.File
@@ -90,15 +91,7 @@ object Project {
             }
         })
 
-        return importedOtpApps.sortedWith(Comparator { o1, o2 ->
-            val nameCompareResult = String.CASE_INSENSITIVE_ORDER.compare(o1.name, o2.name)
-
-            if (nameCompareResult == 0) {
-                String.CASE_INSENSITIVE_ORDER.compare(o1.root.path, o2.root.path)
-            } else {
-                nameCompareResult
-            }
-        })
+        return importedOtpApps.sortedWith(byName<OtpApp> { it.name }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.root.path })
     }
 
     /**
@@ -110,9 +103,9 @@ object Project {
      */
     fun moduleNameForOtpApps(otpApps: List<OtpApp>, projectRoot: VirtualFile? = null): Map<OtpApp, String> {
         val result = mutableMapOf<OtpApp, String>()
-        val byName = otpApps.groupBy { it.name.lowercase() }
+        val sameName = otpApps.groupBy { it.name.lowercase() }
 
-        for ((_, apps) in byName) {
+        for ((_, apps) in sameName) {
             if (apps.size == 1) {
                 result[apps.first()] = apps.first().name
             } else {

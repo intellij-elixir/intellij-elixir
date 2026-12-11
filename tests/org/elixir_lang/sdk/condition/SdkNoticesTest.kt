@@ -860,6 +860,24 @@ class SdkNoticesTest : HeavyTestCase() {
         SdkFixtures.waitUntil("turning the widget off expires the pin's notice") { pinNotices().isEmpty() }
     }
 
+    /** Modules made out of name order are named in name order. */
+    fun testAPinNoticeNamesItsModulesInNameOrder() {
+        widgetSetting(on = true)
+        val beta = pinNotInstalledIn(elixirModule("beta"))
+        val alpha = pinNotInstalledIn(elixirModule("alpha"))
+
+        rescanOnceTheToolManagerAnswers()
+
+        assertEquals(
+            listOf(
+                "Elixir SDK: Module Version Mismatches" to StringUtil.escapeXmlEntities(
+                    "Tool manager reports version mismatches. 'alpha': ${unpinned(alpha)}; 'beta': ${unpinned(beta)}.",
+                ),
+            ),
+            pinNotices().map { it.title to it.body },
+        )
+    }
+
     fun testToolManagerErrorsAreAppendedToAPinNoticeWithTheirLines() {
         widgetSetting(on = true)
         val content = pinNotInstalledIn(elixirModule("hub"))
