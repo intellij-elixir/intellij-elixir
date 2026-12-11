@@ -145,7 +145,7 @@ class SymbolRouteTest : ExpanderSettingTestCase() {
     }
 
     fun testEExFunctionWithEExModule() {
-        addEEx()
+        myFixture.addEExSource()
         myFixture.addFileToProject("t.ex", eexFunction)
         myFixture.configureByText("use.ex", "defmodule U do\n  def run, do: T.<caret>hello(1)\nend\n")
 
@@ -213,7 +213,7 @@ class SymbolRouteTest : ExpanderSettingTestCase() {
     }
 
     fun testCaptureOfAnEExFunction() {
-        addEEx()
+        myFixture.addEExSource()
         myFixture.addFileToProject("t.ex", eexFunction)
         myFixture.configureByText("capture.ex", "defmodule C do\n  def run, do: &T.<caret>hello/1\nend\n")
 
@@ -247,7 +247,7 @@ class SymbolRouteTest : ExpanderSettingTestCase() {
     }
 
     fun testSpecNamesAnEExFunction() {
-        addEEx()
+        myFixture.addEExSource()
         myFixture.configureByText(
             "s.ex",
             "defmodule S do\n  require EEx\n  @spec <caret>hello(term) :: String.t()\n" +
@@ -288,14 +288,6 @@ class SymbolRouteTest : ExpanderSettingTestCase() {
     private fun embedded(use: String) =
         "defmodule T do\n  require Mix.Generator\n\n  Mix.Generator.embed_template(:log, \"Log\")\n" +
             "  Mix.Generator.embed_text(:error, \"Error\")\n  $use\nend\n"
-
-    private fun addEEx() {
-        myFixture.addFileToProject(
-            "eex.ex",
-            "defmodule EEx do\n  defmacro function_from_string(kind, name, source, args \\\\ [], options \\\\ []) do\n" +
-                "    {kind, name, source, args, options}\n  end\nend\n"
-        )
-    }
 
     private fun addMixGenerator() {
         myFixture.addFileToProject(

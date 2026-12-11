@@ -710,7 +710,7 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
             myFixture.editor.caretModel.moveToOffset(occurrence.range.first + 1)
 
             try {
-                check("caret on line ${text.take(occurrence.range.first).count { it == '\n' } + 1}")
+                check("caret on line ${lineOf(text, occurrence.range.first)}")
             } finally {
                 WriteCommandAction.runWriteCommandAction(project) { virtualFile.delete(this) }
             }
@@ -719,7 +719,7 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
 
     private fun usageLines(): List<Int> =
         myFixture.psiUsagesAtCaret(project)
-            .map { usage -> usage.file.text.take(usage.range.startOffset).count { it == '\n' } + 1 }
+            .map { usage -> lineOf(usage.file.text, usage.range.startOffset) }
             .sorted()
 
     private companion object {

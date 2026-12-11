@@ -65,17 +65,9 @@ class MacroDeclaredRenameTest : ExpanderSettingTestCase() {
     }
 
     private fun assertEExRefused(caret: String) {
-        addEEx()
+        myFixture.addEExSource()
 
         assertRenameRefused(EEX.replace(caret.replace("<caret>", ""), caret), "`function_from_string`")
-    }
-
-    private fun addEEx() {
-        myFixture.addFileToProject(
-            "eex.ex",
-            "defmodule EEx do\n  defmacro function_from_string(kind, name, source, args \\\\ [], options \\\\ []) do\n" +
-                "    {kind, name, source, args, options}\n  end\nend\n"
-        )
     }
 
     /**
