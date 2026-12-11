@@ -4,7 +4,11 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
-import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.ElixirSdkHomeGone
+import org.elixir_lang.sdk.condition.ElixirSdkNotFound
+import org.elixir_lang.sdk.condition.NoElixirSdk
+import org.elixir_lang.sdk.condition.NoErlangSdk
+import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
 /**
@@ -13,46 +17,34 @@ import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
  */
 class ModuleSdkStatusTest : PlatformTestCase() {
 
-    override fun tearDown() {
-        try {
-            SdkVersionsStore.getInstance().clearForTests()
-        } finally {
-            super.tearDown()
-        }
-    }
-
     private fun elixirSdk(name: String): Sdk = ProjectJdkImpl(name, ElixirSdkType.instance)
 
-    private fun elixirSdkAt(name: String, homePath: String): Sdk =
-        ProjectJdkImpl(name, ElixirSdkType.instance, homePath, "")
+    fun testOfSdkWithNoErlangSdkIsMissingErlang() {
+        val status = ModuleSdkStatus.of(ProjectJdkImpl("Unpaired Elixir", ElixirSdkType.instance, fakeHome("elixir/unpaired"), ""))
 
-    fun testOfSdkWhoseInstallationHasNoRecordedVersionIsInvalid() {
-        // Validity comes from the store, not the directory, and nothing has read this home.
-        val status = ModuleSdkStatus.of(elixirSdkAt("Unrecorded Elixir", fakeHome("elixir/unrecorded")))
-
-        assertTrue("expected Invalid, got $status", status is ModuleSdkStatus.Invalid)
+        assertEquals(ModuleSdkStatus.MissingErlang("Unpaired Elixir"), status)
     }
 
-    fun testOfSdkWhoseInstallationHasARecordedVersionIsNotInvalid() {
-        val homePath = fakeHome("elixir/recorded")
-        SdkVersionsStore.getInstance()
-            .record(homePath, homePath, ElixirVersions("1.20.5", OtpMajor.Known("27")), null)
+    fun testOfEachConditionPresentsIt() {
+        val elixir = elixirSdk("Elixir 1.17")
+        val erlang = elixirSdk("Erlang 27")
+        val homeGone = ElixirSdkHomeGone("hub", "Elixir 1.17", "/gone", null)
 
-        val status = ModuleSdkStatus.of(elixirSdkAt("Recorded Elixir", homePath))
-
-        assertTrue("expected MissingErlang once the home is known, got $status", status is ModuleSdkStatus.MissingErlang)
+        assertEquals(ModuleSdkStatus.Ready(elixir, erlang), ModuleSdkStatus.of(SdkCondition.Runs(elixir, erlang, emptyList())))
+        assertEquals(ModuleSdkStatus.NoSdk, ModuleSdkStatus.of(SdkCondition.Refused(NoElixirSdk("hub"))))
+        assertEquals(ModuleSdkStatus.NoSdk, ModuleSdkStatus.of(SdkCondition.Refused(ElixirSdkNotFound("hub", "Elixir 1.17"))))
+        assertEquals(
+            ModuleSdkStatus.MissingErlang("Elixir 1.17"),
+            ModuleSdkStatus.of(
+                SdkCondition.Refused(NoErlangSdk("Elixir 1.17", NoErlangSdk.Reason.FilesGone("Erlang 27", "/gone", null))),
+            ),
+        )
+        assertEquals(ModuleSdkStatus.HomeGone(homeGone), ModuleSdkStatus.of(SdkCondition.Refused(homeGone)))
     }
 
     fun testOfNull() {
         assertEquals(ModuleSdkStatus.NoSdk, ModuleSdkStatus.of(null))
         assertEquals("No Elixir SDK configured", ModuleSdkStatus.of(null).summaryHtml())
-    }
-
-    fun testOfSdkWithoutHomeIsInvalid() {
-        // A registered SDK with no (valid) home path classifies as Invalid.
-        val status = ModuleSdkStatus.of(elixirSdk("elixir-no-home"))
-        assertTrue("expected Invalid, got $status", status is ModuleSdkStatus.Invalid)
-        assertTrue(status.summaryHtml().contains("Invalid SDK"))
     }
 
     fun testSummaryReady() {
@@ -69,13 +61,13 @@ class ModuleSdkStatusTest : PlatformTestCase() {
     }
 
     fun testSummaryMissingErlang() {
-        val status = ModuleSdkStatus.MissingErlang(elixirSdk("Elixir 1.17"))
+        val status = ModuleSdkStatus.MissingErlang("Elixir 1.17")
         assertEquals("Elixir SDK: Elixir 1.17 - Missing Erlang SDK", status.summaryHtml())
     }
 
-    fun testSummaryInvalid() {
-        val status = ModuleSdkStatus.Invalid(elixirSdk("Elixir 1.17"))
-        assertEquals("Elixir SDK: Elixir 1.17 - Invalid SDK", status.summaryHtml())
+    fun testSummaryHomeGoneIsItsSentence() {
+        val status = ModuleSdkStatus.HomeGone(ElixirSdkHomeGone("hub", "Elixir 1.17", "/gone", null))
+        assertEquals("hub's Elixir SDK 'Elixir 1.17': its home doesn't exist.", status.summaryHtml("hub"))
     }
 
     fun testSummaryNoSdkWithModuleName() {

@@ -26,14 +26,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.elixir_lang.Icons
 import org.elixir_lang.isElixirModule
-import org.elixir_lang.sdk.SdkVersionsListener
-import org.elixir_lang.sdk.condition.ElixirSdkHomeGone
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
-import org.elixir_lang.sdk.condition.SdkCondition
-import org.elixir_lang.sdk.elixir.ElixirSdkLookup
+import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
 import org.elixir_lang.sdk.elixir.Type
-import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.elixir.summaryHtml
 
 private val LOG = logger<ElixirEditorBasedSdkWidget>()
@@ -128,10 +124,6 @@ class ElixirEditorBasedSdkWidget(
                 update()
             }
         })
-
-        // Registration fills the version store after the SDK table's add is published, so an update made from that add
-        // can predate the versions. It only emits to a flow, so it is safe from the filling coroutine.
-        myConnection.subscribe(SdkVersionsListener.TOPIC, SdkVersionsListener { _, _ -> update() })
     }
 
     // -------------------------------------------------------------------------
@@ -140,13 +132,8 @@ class ElixirEditorBasedSdkWidget(
 
     private fun buildModuleWidgetState(module: Module): WidgetState {
         LOG.trace("buildModuleWidgetState: ${module.name}")
-        // The module names its SDK, whose home is gone.
-        val homeGone = (conditions.latest.value?.modules?.get(module.name) as? SdkCondition.Refused)?.refusal as? ElixirSdkHomeGone
-        if (homeGone != null) {
-            return WidgetState(homeGone.sentence, homeGone.sdk, true).apply { icon = AllIcons.General.Warning }
-        }
-
-        val elixirSdk = ElixirSdkLookup.resolve(module).sdk
+        // The service's answer, else, before its first scan, the reader's.
+        val status = ModuleSdkStatus.of(conditions.latest.value?.modules?.get(module.name) ?: SdkConditions.of(module))
 
         // Determine whether to show module name in tooltip (only in multi-module projects).
         // Uses the cached count (refreshed on rootsChanged) to keep getWidgetState() O(1).
@@ -158,15 +145,15 @@ class ElixirEditorBasedSdkWidget(
         }
         val moduleName = if (count > 1) module.name else null
 
-        // Shared classification + tooltip text (see ModuleSdkStatus), also used by the
-        // Settings -> Elixir per-module SDK page so the status text lives in one place.
-        val status = ModuleSdkStatus.of(elixirSdk)
         val toolTip = status.summaryHtml(moduleName)
         return when (status) {
             is ModuleSdkStatus.NoSdk ->
                 WidgetState(toolTip, "No Elixir SDK", true)
 
-            is ModuleSdkStatus.Invalid, is ModuleSdkStatus.MissingErlang ->
+            is ModuleSdkStatus.HomeGone ->
+                WidgetState(toolTip, status.refusal.sdk, true).apply { icon = AllIcons.General.Warning }
+
+            is ModuleSdkStatus.MissingErlang ->
                 WidgetState(toolTip, "Elixir: SDK Error", true).apply { icon = AllIcons.General.Error }
 
             is ModuleSdkStatus.Ready ->

@@ -10,7 +10,6 @@ import org.elixir_lang.sdk.choice.moduleEvent
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
-import com.intellij.openapi.projectRoots.SimpleJavaSdkType
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
@@ -21,21 +20,21 @@ import org.elixir_lang.sdk.condition.on
 import org.elixir_lang.sdk.condition.namingMissing
 import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.condition.restoreOnDisk
+import org.elixir_lang.sdk.condition.widgetScope
 import org.elixir_lang.sdk.condition.widgetSetting
 import org.elixir_lang.junit.notifiedOn
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.openapi.wm.impl.status.TextPanel
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.module.Module
 import com.intellij.icons.AllIcons
 import org.elixir_lang.sdk.SdkFixtures
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import java.util.concurrent.Callable
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.Type
@@ -44,21 +43,17 @@ import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
-/** The widget factory's availability, the SDK lookup the widget's label reads, and its popup. */
+/** The widget factory's availability, the SDK lookup, and its popup. */
 class ElixirSdkStatusWidgetTest : PlatformTestCase() {
-
-    private lateinit var testScope: CoroutineScope
 
     override fun setUp() {
         super.setUp()
-        testScope = CoroutineScope(SupervisorJob())
         ensureElixirFacet()
     }
 
     override fun tearDown() {
         try {
             ProcessOutput.isSmallIdeOverride = null
-            testScope.cancel("test tearDown")
             WriteAction.run<Throwable> {
                 ProjectRootManager.getInstance(project).projectSdk = null
             }
@@ -175,8 +170,7 @@ class ElixirSdkStatusWidgetTest : PlatformTestCase() {
     fun testIntelliJIdeaNeverReadsTheFacet() {
         ProcessOutput.isSmallIdeOverride = false
         setFacetSdk(createAndRegisterElixirSdk("Elixir set in RubyMine"))
-        val javaSdk = SimpleJavaSdkType().createJdk("Java Mock", System.getProperty("java.home") ?: "/usr/lib/jvm/java")
-        WriteAction.run<Throwable> { ProjectJdkTable.getInstance().addJdk(javaSdk, testRootDisposable) }
+        val javaSdk = SdkFixtures.jdk("Java Mock", testRootDisposable)
         setModuleSdk(javaSdk)
 
         assertNull(resolvedSdk())
@@ -195,7 +189,7 @@ class ElixirSdkStatusWidgetTest : PlatformTestCase() {
 
     fun testThePopupsFirstItemAsksTheChooser() {
         val recorded = RecordedChooser(testRootDisposable)
-        val first = ElixirEditorBasedSdkWidget(project, testScope).popupActions().getChildren(null).first()
+        val first = ElixirEditorBasedSdkWidget(project, widgetScope()).popupActions().getChildren(null).first()
         ActionUtil.performAction(first, moduleEvent(first, project, module))
 
         recorded.assertChooserAskedFor(module)
@@ -204,37 +198,17 @@ class ElixirSdkStatusWidgetTest : PlatformTestCase() {
 
 /** IntelliJ IDEA, the widget on: it shows the SDK conditions' answer and posts nothing. */
 class ElixirSdkStatusWidgetConditionsTest : HeavyTestCase() {
-    private lateinit var testScope: CoroutineScope
-
     override fun setUp() {
         super.setUp()
-        testScope = CoroutineScope(SupervisorJob())
         widgetSetting(on = true)
-    }
-
-    override fun tearDown() {
-        try {
-            testScope.cancel("test tearDown")
-        } finally {
-            super.tearDown()
-        }
     }
 
     fun testAModuleWhoseElixirHomeIsGoneShowsItsSdkWithAWarningAndWhyAsItsTooltip() {
         val hub = elixirModule("hub")
         val (gone, _) = paired("Gone")
         on(hub, gone)
-        val root = tempDir.createVirtualDir()
-        PsiTestUtil.addContentRoot(hub, root)
-        val file = VfsTestUtil.createFile(root, "hub.ex", "")
         val posted = notifiedOn(project.messageBus, testRootDisposable) { it.groupId }
-        val widget = ElixirEditorBasedSdkWidget(project, testScope).also { Disposer.register(testRootDisposable, it) }
-        FileEditorManager.getInstance(project).openFile(file, true)
-        Disposer.register(testRootDisposable) { FileEditorManager.getInstance(project).closeFile(file) }
-        widget.selectionChanged(file)
-        rescan()
-        val label = widget.component as TextPanel.WithIconAndArrows
-        widget.flushUpdateInTests()
+        val (widget, label) = widgetOn(hub)
         assertEquals("precondition: its SDK's name", gone.name, label.text)
         val working = label.icon
         val home = gone.homePath!!
@@ -258,6 +232,44 @@ class ElixirSdkStatusWidgetConditionsTest : HeavyTestCase() {
         )
     }
 
+    fun testAModuleWhoseErlangHomeIsGoneShowsAnErrorAndNotReady() {
+        val hub = elixirModule("hub")
+        val (elixir, erlang) = paired("Gone")
+        on(hub, elixir)
+        val (widget, label) = widgetOn(hub)
+        assertEquals("precondition: its SDK's name", elixir.name, label.text)
+
+        deleteOnDisk(erlang.homePath!!)
+
+        rescanUntil(widget, "the widget shows the Erlang SDK missing: ${label.toolTipText}") {
+            label.toolTipText.orEmpty().startsWith("Elixir SDK: ${elixir.name} - Missing Erlang SDK")
+        }
+        assertEquals("Elixir: SDK Error", label.text)
+        assertSame(AllIcons.General.Error, label.icon)
+    }
+
+    /**
+     * The service's answer is unchanged by the rename, yet the tooltip names the Erlang SDK: the Elixir SDK's stored
+     * Erlang name, rewritten to the new one, redraws the widget with no scan.
+     */
+    fun testAModuleWhosePairedErlangSdkIsRenamedShowsTheNewNameInItsTooltip() {
+        val hub = elixirModule("hub")
+        val (elixir, erlang) = paired("Renamed")
+        on(hub, elixir)
+        val (widget, label) = widgetOn(hub)
+        assertTrue(
+            "precondition: the tooltip names ${erlang.name}: ${label.toolTipText}",
+            StringUtil.removeHtmlTags(label.toolTipText.orEmpty()).contains("Erlang: ${erlang.name}"),
+        )
+
+        SdkFixtures.commit(erlang) { name = "Erlang Renamed" }
+
+        SdkFixtures.waitUntil("the tooltip names the new name") {
+            widget.flushUpdateInTests()
+            StringUtil.removeHtmlTags(label.toolTipText.orEmpty()).contains("Erlang: Erlang Renamed")
+        }
+    }
+
     /** Scans again once [widget]'s own redraws for a change have run, and waits until, redrawn, it shows [shown]. */
     private fun rescanUntil(widget: ElixirEditorBasedSdkWidget, message: String, shown: () -> Boolean) {
         // The widget's redraws for the change run now, before the service answers it.
@@ -267,5 +279,20 @@ class ElixirSdkStatusWidgetConditionsTest : HeavyTestCase() {
             widget.flushUpdateInTests()
             shown()
         }
+    }
+
+    /** A widget showing a file of [module]'s, open in an editor, once the service has answered, and its label. */
+    private fun widgetOn(module: Module): Pair<ElixirEditorBasedSdkWidget, TextPanel.WithIconAndArrows> {
+        val root = tempDir.createVirtualDir()
+        PsiTestUtil.addContentRoot(module, root)
+        val file = VfsTestUtil.createFile(root, "hub.ex", "")
+        val widget = ElixirEditorBasedSdkWidget(project, widgetScope()).also { Disposer.register(testRootDisposable, it) }
+        FileEditorManager.getInstance(project).openFile(file, true)
+        Disposer.register(testRootDisposable) { FileEditorManager.getInstance(project).closeFile(file) }
+        widget.selectionChanged(file)
+        rescan()
+        val label = widget.component as TextPanel.WithIconAndArrows
+        widget.flushUpdateInTests()
+        return widget to label
     }
 }

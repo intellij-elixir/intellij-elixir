@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.choice
 
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.util.NlsContexts
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResult
@@ -47,11 +48,12 @@ private fun homeMessage(label: String, name: String, home: String?, distribution
     }
 
 /**
- * Whether the Elixir SDK [sdk] works, the Erlang SDK's home checked before its own. Kept apart from [pickRefusal], whose
- * no-SDK text is the Java plugin's, so the chooser reaches no Java class on the small IDEs.
+ * Whether the Elixir SDK [sdk] works, the Erlang SDK's home checked before its own, its Erlang SDK looked up in
+ * [sdkModel] first when there is one. Kept apart from [pickRefusal], whose no-SDK text is the Java plugin's, so the
+ * chooser reaches no Java class on the small IDEs.
  */
-internal fun pairing(sdk: Sdk): Pairing {
-    val erlang = when (val result = ErlangSdkResolver.getInstance().resolveErlangSdkResult(sdk)) {
+internal fun pairing(sdk: Sdk, sdkModel: SdkModel? = null): Pairing {
+    val erlang = when (val result = ErlangSdkResolver.getInstance().resolveErlangSdkResult(sdk, sdkModel)) {
         is ErlangSdkResult.Success -> result.sdk
         is ErlangSdkResult.Missing ->
             return if (result.reason == MissingErlangSdkReason.NOT_FOUND) {
