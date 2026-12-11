@@ -16,7 +16,10 @@ import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
 import org.elixir_lang.ElixirLanguage;
 import org.elixir_lang.code_style.CodeStyleSettings;
+import org.elixir_lang.injection.markdown.DocumentationLineIndentProviderKt;
+import org.elixir_lang.injection.markdown.InjectorKt;
 import org.elixir_lang.psi.ElixirTypes;
+import org.elixir_lang.psi.HeredocLiteral;
 import org.elixir_lang.psi.QuotableKeywordPair;
 import org.elixir_lang.psi.call.Call;
 import org.elixir_lang.psi.impl.QuotableKeywordPairImplKt;
@@ -1240,6 +1243,8 @@ public class Block extends AbstractBlock implements BlockEx {
 
     @NotNull
     private List<com.intellij.formatting.Block> buildHeredocChildren(CompositeElement heredoc) {
+        HeredocLiteral documentation = InjectorKt.documentationHeredoc(heredoc.getPsi());
+        int[] lineIndex = {0};
         ASTNode heredocPrefix = heredoc.findChildByType(HEREDOC_PREFIX);
         int heredocPrefixLength = 0;
 
@@ -1249,12 +1254,19 @@ public class Block extends AbstractBlock implements BlockEx {
 
         Indent indent = Indent.getNoneIndent();
         int finalHeredocPrefixLength = heredocPrefixLength;
+        int closingShift = documentation == null || closingMoves(heredoc, heredocPrefix) ?
+                0 :
+                closingShift(heredoc, documentation);
 
         return buildChildren(
                 heredoc,
                 (child, childElementType, blockList) -> {
                     if (HEREDOC_LINE_TOKEN_SET.contains(childElementType)) {
-                        blockList.addAll(buildHeredocLineChildren(child, finalHeredocPrefixLength));
+                        blockList.addAll(
+                                buildHeredocLineChildren(
+                                        child, finalHeredocPrefixLength, documentation, lineIndex[0]++, closingShift
+                                )
+                        );
                     } else if (childElementType != HEREDOC_PREFIX) {
                         /* The heredocPrefix while important for determining the significant white space in each heredoc
                            line, is normal, insignificant whitespace when shifting the lines, so it has no block */
@@ -1266,8 +1278,45 @@ public class Block extends AbstractBlock implements BlockEx {
         );
     }
 
+    /** Whether this model formats the whitespace before {@code heredoc}'s closing, so the closing moves where the model puts it. */
+    private boolean closingMoves(CompositeElement heredoc, @Nullable ASTNode heredocPrefix) {
+        if (formattingRange == null) {
+            return false;
+        }
+
+        TextRange closingWhitespace;
+
+        if (heredocPrefix != null) {
+            closingWhitespace = heredocPrefix.getTextRange();
+        } else {
+            ASTNode terminator = heredoc.findChildByType(HEREDOC_TERMINATOR);
+
+            if (terminator == null) {
+                return false;
+            }
+
+            closingWhitespace = TextRange.from(terminator.getStartOffset(), 0);
+        }
+
+        return formattingRange.intersects(closingWhitespace);
+    }
+
+    /**
+     * The spaces from the indent of the line {@code heredoc} opens on, where a space indent of its lines counts from, to
+     * the closing's indent as Elixir strips it from each line, a tab as one character.
+     */
+    private int closingShift(CompositeElement heredoc, @NotNull HeredocLiteral documentation) {
+        Integer opener = lineIndent(heredoc);
+
+        return opener == null ? 0 : DocumentationLineIndentProviderKt.closingIndent(documentation) - opener;
+    }
+
     @NotNull
-    private List<com.intellij.formatting.Block> buildHeredocLineChildren(ASTNode heredocLine, int heredocPrefixLength) {
+    private List<com.intellij.formatting.Block> buildHeredocLineChildren(ASTNode heredocLine,
+                                                                         int heredocPrefixLength,
+                                                                         @Nullable HeredocLiteral documentation,
+                                                                         int lineIndex,
+                                                                         int closingShift) {
         List<com.intellij.formatting.Block> blockList;
 
         if (heredocLine.getTextLength() == 1 && heredocLine.getText().equals("\n")) {
@@ -1275,7 +1324,9 @@ public class Block extends AbstractBlock implements BlockEx {
             blockList = Collections.emptyList();
         } else {
             blockList = Collections.singletonList(
-                    new HeredocLineBlock(heredocLine, heredocPrefixLength, spacingBuilder)
+                    new HeredocLineBlock(
+                            heredocLine, heredocPrefixLength, spacingBuilder, documentation, lineIndex, closingShift
+                    )
             );
         }
 

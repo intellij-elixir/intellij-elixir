@@ -133,10 +133,7 @@ internal fun documentationHeredocAt(project: Project, editor: Editor, offset: In
 
     documentManager.commitDocument(hostDocument)
 
-    return file
-        .findElementAt(hostOffset)
-        ?.parentOfType<HeredocLiteral>(withSelf = true)
-        ?.takeIf { prose(it) == it }
+    return documentationHeredoc(file.findElementAt(hostOffset)?.parentOfType<HeredocLiteral>(withSelf = true))
 }
 
 /**

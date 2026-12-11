@@ -29,6 +29,10 @@ internal fun prose(value: PsiElement): PsiElement? =
         ?.argument
         ?.let(::proseInQuote)
 
+/** [element] when it is a documentation heredoc, which takes documentation's Markdown and Elixir. */
+internal fun documentationHeredoc(element: PsiElement?): HeredocLiteral? =
+    (element as? HeredocLiteral)?.takeIf { prose(it) == it }
+
 private fun proseInQuote(documentation: PsiElement): PsiElement? =
     when (documentation) {
         is HeredocLiteral, is ElixirLine -> documentation.takeIf(::takesDocumentationMarkdown)
@@ -50,15 +54,13 @@ private fun proseInQuote(documentation: PsiElement): PsiElement? =
  */
 class Injector : MultiHostInjector {
     override fun getLanguagesToInject(registrar: MultiHostRegistrar, context: PsiElement) {
-        if (prose(context) != context) return
-
         when (context) {
-            is HeredocLiteral -> {
-                injectMarkdownInQuote(registrar, context)
-                injectElixirInCodeBlocksInQuote(registrar, context)
+            is HeredocLiteral -> documentationHeredoc(context)?.let {
+                injectMarkdownInQuote(registrar, it)
+                injectElixirInCodeBlocksInQuote(registrar, it)
             }
 
-            is ElixirLine -> injectMarkdownInQuote(registrar, context)
+            is ElixirLine -> if (prose(context) == context) injectMarkdownInQuote(registrar, context)
         }
     }
 
@@ -123,14 +125,17 @@ internal class CodeBlockLine(val index: Int, val places: List<Pair<TextRange, St
 /**
  * [documentation]'s code blocks as its Elixir injection holds them, each the lines that have Elixir. They come from the
  * classification that the Markdown injection is built from, so the two cannot disagree about where a code block starts
- * or ends.
+ * or ends. Line [standIn], when given, is a line of the block it is in whatever its kind, with no places: one an edit
+ * has taken out of its code block, whose Elixir the caller has.
  */
-internal fun codeBlocks(documentation: HeredocLiteral): List<List<CodeBlockLine>> {
+internal fun codeBlocks(documentation: HeredocLiteral, standIn: Int? = null): List<List<CodeBlockLine>> {
     val blocks = mutableListOf<List<CodeBlockLine>>()
     var block = mutableListOf<CodeBlockLine>()
 
     for ((index, line) in classifyLines(documentation).withIndex()) {
-        if (line.kind.endsCodeBlock) {
+        if (index == standIn) {
+            block += CodeBlockLine(index, emptyList())
+        } else if (line.kind.endsCodeBlock) {
             if (block.isNotEmpty()) blocks += block
             block = mutableListOf()
         } else if (line.kind == LineKind.CODE) {
