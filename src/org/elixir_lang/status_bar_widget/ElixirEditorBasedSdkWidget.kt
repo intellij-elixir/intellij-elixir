@@ -25,7 +25,6 @@ import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.elixir_lang.Icons
-import org.elixir_lang.isElixirModule
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
@@ -43,13 +42,6 @@ class ElixirEditorBasedSdkWidget(
     companion object {
         const val ID = "ElixirSdkStatus"
     }
-
-    // Cached count of Elixir modules in the project.  Updated on rootsChanged (which is the
-    // only event that can add/remove modules) so that getWidgetState() remains O(1) and does
-    // not iterate all modules on every editor switch.  Initialised to -1 (unknown) so the
-    // first getWidgetState() call computes it lazily; subsequent rootsChanged events refresh it.
-    @Volatile
-    private var cachedElixirModuleCount: Int = -1
 
     private val conditions = project.service<ProjectSdkConditions>()
 
@@ -79,7 +71,7 @@ class ElixirEditorBasedSdkWidget(
         if (file == null) return WidgetState.HIDDEN
         val module = ModuleUtilCore.findModuleForFile(file, project)
             ?: return WidgetState.HIDDEN
-        if (!module.isElixirModule()) return WidgetState.HIDDEN
+        if (!SdkConditions.covers(module)) return WidgetState.HIDDEN
         return buildModuleWidgetState(module)
     }
 
@@ -119,10 +111,7 @@ class ElixirEditorBasedSdkWidget(
 
         // Module root changes - update the widget (platform debounces at 300ms).
         myConnection.subscribe(ModuleRootListener.TOPIC, object : ModuleRootListener {
-            override fun rootsChanged(event: ModuleRootEvent) {
-                cachedElixirModuleCount = -1  // invalidate; recomputed lazily in getWidgetState()
-                update()
-            }
+            override fun rootsChanged(event: ModuleRootEvent) = update()
         })
     }
 
@@ -133,16 +122,10 @@ class ElixirEditorBasedSdkWidget(
     private fun buildModuleWidgetState(module: Module): WidgetState {
         LOG.trace("buildModuleWidgetState: ${module.name}")
         // The service's answer, else, before its first scan, the reader's.
-        val status = ModuleSdkStatus.of(conditions.latest.value?.modules?.get(module.name) ?: SdkConditions.of(module))
-
-        // Determine whether to show module name in tooltip (only in multi-module projects).
-        // Uses the cached count (refreshed on rootsChanged) to keep getWidgetState() O(1).
-        var count = cachedElixirModuleCount
-        if (count < 0) {
-            // First call before any rootsChanged - compute lazily and cache.
-            count = ModuleManager.getInstance(project).modules.count { it.isElixirModule() }
-            cachedElixirModuleCount = count
-        }
+        val modules = conditions.latest.value?.modules
+        val status = ModuleSdkStatus.of(modules?.get(module.name) ?: SdkConditions.of(module))
+        // The tooltip names the module only in a project with more than one.
+        val count = modules?.size ?: ModuleManager.getInstance(project).modules.count(SdkConditions::covers)
         val moduleName = if (count > 1) module.name else null
 
         val toolTip = status.summaryHtml(moduleName)
