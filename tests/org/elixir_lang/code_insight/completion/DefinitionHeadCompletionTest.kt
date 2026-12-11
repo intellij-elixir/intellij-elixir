@@ -183,7 +183,7 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
             val item = myFixture.shownLookup().items.single { it.lookupString == "two" }
 
             assertEquals("def two(n)", ReadAction.computeBlocking<String?, Throwable> { item.psiElement?.text })
-            assertEquals("(n)", shownPresentation(item).tailText?.substringBefore(' '))
+            assertEquals("(n)", parameterTail(item))
         }
 
     fun testADefHeadInAQuoteOffersNone() = assertNoneOffered("defmacro __using__(_) do\n    quote do\n      def <caret>\n    end\n  end")
