@@ -12,6 +12,8 @@ import org.elixir_lang.ui.sdk_choice.moduleSdk
 import org.elixir_lang.ui.sdk_choice.projectSdk
 import org.elixir_lang.ui.sdk_choice.projectSdkXml
 import org.elixir_lang.ui.sdk_choice.stageProject
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -32,7 +34,7 @@ class ClosedProjectRenameTest {
     private fun run(pyCharm: Boolean) {
         val rows = Rows()
         val body: Driver.(Homes) -> Unit = { homes ->
-            val (_, elixir) = addSdks(pyCharm, homes.erlang.a, homes.elixir.a)
+            val (erlang, elixir) = addSdks(pyCharm, homes.erlang.a, homes.elixir.a)
             val one = stageProject("one", elixirModuleIml(elixir, pyCharm), mapOf("lib/one.ex" to "defmodule One do\nend"))
             val two = stageProject("two", elixirModuleIml(elixir, pyCharm), twoFiles(elixir, pyCharm))
             pageRow(rows, "rename") {
@@ -45,6 +47,7 @@ class ClosedProjectRenameTest {
                 rename(pyCharm, elixir)
                 val table = tableNames()
                 rows.check("rename", "the table holds '$RENAMED', not '$elixir': $table", RENAMED in table && elixir !in table)
+                proveSdk(rows, "rename", "one", "", ExpectedSdk(RENAMED, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }
             pageRow(rows, "open") {
                 openInThisWindow(two)
@@ -52,9 +55,9 @@ class ClosedProjectRenameTest {
                 val named = appears("two to name '$RENAMED'", 1.minutes) { names().all { it == RENAMED } }
                 rows.check("open", "two names '$RENAMED': ${names()}", named)
                 openFile(SOURCE, waitForCodeAnalysis = false)
-                rows.check("open", "the editor shows no unknown-SDK notice", !appears("an unknown-SDK notice", 10.seconds) { unknownSdkNotice() })
+                rows.check("open", "the editor shows no unknown-SDK notice", !appearsReading("an unknown-SDK notice", 10.seconds) { unknownSdkNotice() })
                 if (!pyCharm) problemCount().let { rows.check("open", "Project Structure counts no problem: $it", it == 0) }
-                checkResolvesInAnEditor(rows, "open", SOURCE, homes.elixir.a, homes.erlang.a)
+                proveSdk(rows, "open", "two", "", ExpectedSdk(RENAMED, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }
             checkNoIdeErrors(rows)
         }
@@ -94,6 +97,6 @@ class ClosedProjectRenameTest {
 
         /** `two`'s source, and on IntelliJ IDEA its project SDK, [elixir]. */
         fun twoFiles(elixir: String, pyCharm: Boolean): Map<String, String> =
-            mapOf(SOURCE to resolvableSource("Two")) + if (pyCharm) emptyMap() else mapOf(".idea/misc.xml" to projectSdkXml(elixir, ELIXIR_SDK_TYPE_ID))
+            mapOf(SOURCE to "defmodule Two do\nend\n") + if (pyCharm) emptyMap() else mapOf(".idea/misc.xml" to projectSdkXml(elixir, ELIXIR_SDK_TYPE_ID))
     }
 }

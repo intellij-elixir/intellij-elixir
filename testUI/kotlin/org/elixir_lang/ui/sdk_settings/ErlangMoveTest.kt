@@ -9,7 +9,10 @@ import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
+import org.elixir_lang.ui.framework.core.under
 import org.elixir_lang.ui.sdk_choice.stageProject
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.seconds
@@ -31,14 +34,14 @@ class ErlangMoveTest {
     private fun run(pyCharm: Boolean) {
         val rows = Rows()
         val body: Driver.(Homes) -> Unit = { homes ->
-            val one = stageProject("one", elixirModuleIml(P, pyCharm), mapOf(SOURCE to resolvableSource("One")))
+            val one = stageProject("one", elixirModuleIml(P, pyCharm))
             openInThisWindow(one)
             val host = Host(this, pyCharm)
 
             pageRow(rows, "line") { theLine(rows, host, homes.erlang) }
             pageRow(rows, "Cancel") { cancelled(rows, host, homes.erlang) }
             val renamed = pageRow(rows, "Apply") { applyRenames(rows, host, homes.erlang) }
-            if (renamed != null) checkResolvesInAnEditor(rows, "editor", SOURCE, homes.elixir.a, homes.erlang.b)
+            if (renamed != null) proveSdk(rows, "editor", "one", "", ExpectedSdk(renamed, homes.elixir.a), ExpectedSdk(E, homes.erlang.b))
             checkNoIdeErrors(rows)
         }
         launchOn(pyCharm, "ErlangMoveTest", body, configure = ::seed)
@@ -142,7 +145,7 @@ class ErlangMoveTest {
      * P and P2, `one` names P's, and E, P and U are on B's code paths; a later Apply, after U's Name typed, keeps those
      * names and P's and U's code paths on B.
      */
-    private fun Driver.applyRenames(rows: Rows, host: Host, erlang: Home) = host.session {
+    private fun Driver.applyRenames(rows: Rows, host: Host, erlang: Home): String = host.session {
         show(SdkPage.ELIXIR, P)
         browseErlangHome(E, erlang.b)
         val (pNew, p2New) = awaitLine(rows, "Apply", erlang) ?: error("no line: '${line()}'")
@@ -168,6 +171,7 @@ class ErlangMoveTest {
         rows.check("later Apply", "P and P2 keep their new names: $later", pNew in later && p2New in later)
         checkPathsOnB(rows, "later Apply", listOf(pNew, U_TYPED), erlang)
         ok()
+        pNew
     }
 
     /** [row]'s check that each of [sdks]' code paths are [erlang]'s B's, not its A's. */
@@ -190,7 +194,6 @@ class ErlangMoveTest {
     }
 
     private companion object {
-        const val SOURCE = "lib/one.ex"
         const val LINE = "Apply also renames "
         const val E = "Erlang Move"
         const val P = "Elixir Move"

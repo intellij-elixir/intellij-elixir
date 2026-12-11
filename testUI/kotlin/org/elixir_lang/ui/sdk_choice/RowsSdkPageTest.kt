@@ -30,6 +30,7 @@ import org.elixir_lang.ui.sdk_settings.Homes
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
+import org.elixir_lang.ui.sdk_settings.appearsReading
 import org.elixir_lang.ui.sdk_settings.browseHomeFromDisk
 import org.elixir_lang.ui.sdk_settings.checkNoErlangStep
 import org.elixir_lang.ui.sdk_settings.checkNoIdeErrors
@@ -194,7 +195,7 @@ class RowsSdkPageTest {
                     rows.check(FROM_DISK, "the folder chooser opens", appears("the folder chooser", 30.seconds) { driver.dialogShown(SdkPage.ELIXIR.chooserTitle) })
                     driver.cancelDialogs(SdkPage.ELIXIR.chooserTitle)
                     rows.check(FROM_DISK, "its Cancel leaves alpha's row as it was: '${rowText("alpha")}'", appears("the row", 10.seconds) { rowText("alpha") == alpha })
-                    rows.check(FROM_DISK, "and opens no SDK dialog", !appears("an SDK dialog", 5.seconds) { driver.dialogShown(CONFIGURE_SDK) })
+                    rows.check(FROM_DISK, "and opens no SDK dialog", !appearsReading("an SDK dialog", 5.seconds) { driver.dialogShown(CONFIGURE_SDK) })
                     clickInRow("alpha", ::isFromDisk)
                 }
                 saveFromDisk(rows, FROM_DISK, sdkDialog(), "alpha", install, ERLANG)

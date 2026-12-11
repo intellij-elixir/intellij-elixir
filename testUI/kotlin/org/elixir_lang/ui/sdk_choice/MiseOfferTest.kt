@@ -46,6 +46,7 @@ class MiseOfferTest {
             val set = appears("the module's SDK", 30.seconds) { moduleSdk() in sdksAt(install) }
             rows.check(row, "the module's SDK '${moduleSdk()}' is at mise's install", set)
             pairedWithMisesErlang(rows, row, moduleSdk(), erlang)
+            proveAtMise(rows, row, NAME, "", moduleSdk(), install, erlang.b)
             rows.check(row, "Tool Managers shows mise on", toolManagersShowMiseOn())
         }
     }
@@ -59,6 +60,7 @@ class MiseOfferTest {
             val named = appears("the facet to name an SDK", 30.seconds) { facetSdkName() in sdksAt(install) }
             rows.check(row, "the facet names '${facetSdkName()}', at mise's install", named)
             pairedWithMisesErlang(rows, row, facetSdkName(), erlang)
+            proveAtMise(rows, row, NAME, "", facetSdkName(), install, erlang.b)
             rows.check(row, "Tool Managers shows mise on", toolManagersShowMiseOn())
         }
     }

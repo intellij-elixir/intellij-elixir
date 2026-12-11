@@ -3,6 +3,8 @@ package org.elixir_lang.ui.sdk_choice
 import com.intellij.driver.client.Driver
 import com.intellij.driver.sdk.invokeAction
 import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
@@ -34,6 +36,7 @@ class BannerChooserTest {
                 chooseFromBanner(rows, row, elixir, erlang)
                 val named = appears("the facet to name the pick", 30.seconds) { facetSdkName() == elixir }
                 rows.check(row, "the facet names '$elixir': '${facetSdkName()}'", named)
+                proveSdk(rows, row, NAME, "", ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }.onFailure { failure -> failed(rows, row, failure) }
         }
         rows.assertAllHeld()
@@ -54,6 +57,7 @@ class BannerChooserTest {
                 rows.check(row, "the module has its own SDK, not the project's", !moduleInheritsSdk())
                 val saved = savedTo(project.resolve("$NAME.iml"), """<orderEntry type="jdk" jdkName="$elixir"""")
                 rows.check(row, "the .iml names '$elixir' as the module's SDK", saved)
+                proveSdk(rows, row, NAME, "", ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }.onFailure { failure -> failed(rows, row, failure) }
         }
         rows.assertAllHeld()
@@ -78,6 +82,7 @@ class BannerChooserTest {
                 rows.check(row, "misc.xml names '$elixir' as the project SDK", saved)
                 val entries = imlLines(project.resolve("$NAME.iml"), "<orderEntry")
                 rows.check(row, "the .iml has no SDK entry of its own: $entries", entries.none { "type=\"jdk\"" in it })
+                proveSdk(rows, row, NAME, "", ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }.onFailure { failure -> failed(rows, row, failure) }
         }
         rows.assertAllHeld()

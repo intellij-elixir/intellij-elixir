@@ -5,13 +5,14 @@ import com.intellij.driver.client.Remote
 import com.intellij.driver.client.service
 import com.intellij.driver.sdk.FileEditorManager
 import com.intellij.driver.sdk.Project
-import com.intellij.driver.sdk.VirtualFile
 import com.intellij.driver.sdk.getOpenProjects
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitFor
 import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
+import org.elixir_lang.ui.framework.core.ClassRef
+import org.elixir_lang.ui.framework.core.LocalFileSystemRef
 import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.waitForIndicatorsOrChooser
 import org.elixir_lang.ui.sdk_choice.cancelDialogs
@@ -278,12 +279,6 @@ private class WindowWatcher(private val driver: Driver) {
     }
 }
 
-@Remote("com.intellij.openapi.vfs.LocalFileSystem")
-private interface LocalFileSystemRef {
-    fun getInstance(): LocalFileSystemRef
-    fun refreshAndFindFileByPath(path: String): VirtualFile?
-}
-
 @Remote("java.awt.Window")
 private interface WindowRef {
     fun getWindows(): Array<WindowRef>
@@ -295,12 +290,6 @@ private interface WindowRef {
 private interface DialogRef {
     fun getTitle(): String?
     fun isModal(): Boolean
-}
-
-@Remote("java.lang.Class")
-private interface ClassRef {
-    fun getName(): String
-    fun getSuperclass(): ClassRef?
 }
 
 @Remote("com.intellij.openapi.module.ModuleManager")

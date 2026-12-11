@@ -21,17 +21,21 @@ import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.isSdk
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Home
 import org.elixir_lang.ui.sdk_settings.Homes
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.addElixirOnPage
 import org.elixir_lang.ui.sdk_settings.addErlangOnPage
 import org.elixir_lang.ui.sdk_settings.appears
+import org.elixir_lang.ui.sdk_settings.appearsReading
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.dialogShown
 import org.elixir_lang.ui.sdk_settings.elixirVersion
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
 import org.elixir_lang.ui.sdk_settings.openSettings
+import org.elixir_lang.ui.sdk_settings.stored
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -192,14 +196,11 @@ internal fun Driver.addSdksOnPage(erlangHome: String, elixirHome: String): Pair<
 internal const val CHOOSE_LABEL = "Choose Elixir SDK..."
 
 /** The editor banner. */
-private const val BANNER = "//div[@class='EditorNotificationPanel']"
+internal const val BANNER = "//div[@class='EditorNotificationPanel']"
 
 /** The editor banner's [text] label; a notice can offer the same label. */
 internal fun Driver.bannerLabel(text: String): UiComponent =
     ui.x("$BANNER//div[@visible_text='$text' or @accessiblename='$text']")
-
-/** The editor banner's text, when it holds [text]. */
-internal fun Driver.bannerSaying(text: String): UiComponent = ui.x("$BANNER//div[contains(@visible_text, '$text')]")
 
 /** The editor banner's [text] label, clicked once the banner offers it. */
 internal fun Driver.clickBannerLabel(text: String) {
@@ -291,6 +292,20 @@ internal fun UiComponent.takeMisesOffer(rows: Rows, row: String, install: String
     return inStepBox()
 }
 
+/**
+ * The SDK proof for [module], in [folder], on the Elixir SDK [elixir] at mise's [install] and the Erlang SDK it is paired
+ * with, at [erlangHome]. A module with no SDK fails [row] there; one with an SDK that is paired with none fails at the
+ * proof's Erlang step.
+ */
+internal fun Driver.proveAtMise(rows: Rows, row: String, module: String, folder: String, elixir: String?, install: String, erlangHome: String) {
+    if (elixir == null) {
+        rows.check(row, "$module has an SDK to prove", false)
+        return
+    }
+    val paired = stored(elixir).pairedErlang ?: "no paired Erlang SDK"
+    proveSdk(rows, row, module, folder, ExpectedSdk(elixir, install), ExpectedSdk(paired, erlangHome))
+}
+
 /** Whether Settings > Languages & Frameworks > Elixir > Tool Managers has mise selected; Settings is cancelled after. */
 internal fun Driver.toolManagersShowMiseOn(): Boolean = toolManagersShowMise().first
 
@@ -304,7 +319,7 @@ internal fun Driver.toolManagersShowMise(): Pair<Boolean, Boolean> {
     ideFrame {
         settingsDialog {
             openTreeSettingsSection("Languages & Frameworks", "Elixir", "Tool Managers")
-            val on = appears("mise selected", 10.seconds) { radioButton { byAccessibleName("mise") }.isSelected }
+            val on = appearsReading("mise selected", 10.seconds) { radioButton { byAccessibleName("mise") }.isSelected }
             shown = on to environmentBox().isSelected()
             clickButtonText("Cancel")
         }

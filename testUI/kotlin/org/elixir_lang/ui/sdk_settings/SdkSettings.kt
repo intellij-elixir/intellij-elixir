@@ -2,22 +2,16 @@ package org.elixir_lang.ui.sdk_settings
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
-import com.intellij.driver.sdk.VirtualFile
 import com.intellij.driver.sdk.getOpenProjects
 import com.intellij.driver.sdk.invokeAction
-import com.intellij.driver.sdk.invokeActionByShortcut
-import com.intellij.driver.sdk.openFile
-import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.step
 import com.intellij.driver.sdk.ui.UiText.Companion.asString
 import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
-import com.intellij.driver.sdk.ui.components.common.codeEditor
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
 import com.intellij.driver.sdk.ui.components.elements.JTextFieldUI
-import com.intellij.driver.sdk.ui.components.elements.popup
 import com.intellij.driver.sdk.ui.components.elements.textField
 import com.intellij.driver.sdk.ui.components.settings.SettingsDialogUiComponent
 import com.intellij.driver.sdk.ui.components.settings.settingsDialog
@@ -25,7 +19,6 @@ import com.intellij.driver.sdk.ui.remote.Component
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
 import com.intellij.driver.sdk.waitFor
-import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.driver.sdk.waitNotNull
 import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import com.intellij.ide.starter.ide.IDETestContext
@@ -38,6 +31,7 @@ import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
 import org.elixir_lang.ui.code_intelligence.TextPane
 import org.elixir_lang.ui.framework.core.ERLANG_STEP_TITLE
 import org.elixir_lang.ui.framework.core.IdeTestContext
+import org.elixir_lang.ui.framework.core.LocalFileSystemRef
 import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.framework.core.OrderRootTypesRef
 import org.elixir_lang.ui.framework.core.SDK_FIELD
@@ -56,11 +50,10 @@ import org.elixir_lang.ui.framework.core.projectStructure
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemFromList
 import org.elixir_lang.ui.framework.core.waitForIndicatorsOrChooser
-import org.elixir_lang.ui.sdk_choice.CHOOSE_LABEL
 import org.elixir_lang.ui.sdk_choice.askTheChooser
-import org.elixir_lang.ui.sdk_choice.bannerLabel
-import org.elixir_lang.ui.sdk_choice.bannerSaying
 import org.elixir_lang.ui.sdk_choice.pickInChooser
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.junit.jupiter.api.Assertions.fail
 import java.awt.event.KeyEvent
 import java.nio.file.Files
@@ -242,6 +235,9 @@ class Rows {
 
     fun fail(row: String, failure: Throwable) = check(row, "ran without throwing ($failure)", false)
 
+    /** What failed in [row] so far; a test of a check reads it where the others assert there are none. */
+    fun failuresOf(row: String): List<String> = failures[row].orEmpty()
+
     fun assertAllHeld() {
         if (failures.isNotEmpty()) {
             fail<Unit>(failures.entries.joinToString("\n") { (row, whats) -> "$row failed: ${whats.joinToString("; ")}" })
@@ -331,9 +327,32 @@ fun UiComponent.clickApply() {
     apply.click()
 }
 
-/** Whether [condition] holds within [timeout], for a check that reads its value after. */
+/**
+ * Whether [condition] holds within [timeout], for a check that reads its value after. A condition that throws ends the wait
+ * as not held, so an absence is asserted with [appearsReading].
+ */
 fun appears(what: String, timeout: Duration, condition: () -> Boolean): Boolean =
     runCatching { waitFor(what, timeout) { condition() } }.isSuccess
+
+/**
+ * Whether [read] holds within [timeout]. A wait that ends with its last read having thrown fails with that failure: a read
+ * that couldn't be made says nothing about what it reads.
+ */
+fun appearsReading(what: String, timeout: Duration, interval: Duration = 1.seconds, read: () -> Boolean): Boolean {
+    var failure: Exception? = null
+    val held = runCatching {
+        waitFor(what, timeout, interval) {
+            try {
+                read().also { failure = null }
+            } catch (thrown: Exception) {
+                failure = thrown
+                false
+            }
+        }
+    }.isSuccess
+    failure?.let { throw it }
+    return held
+}
 
 /** Opens Settings and waits for its dialog, asking again when a fresh PyCharm drops the first ShowSettings. */
 fun Driver.openSettings(component: Component? = null) = step("Open Settings") {
@@ -424,7 +443,7 @@ fun SettingsDialogUiComponent.addRow(
 
 /** An Erlang step that opens fails [row], whose failure cancels it. */
 fun Driver.checkNoErlangStep(rows: Rows, row: String) {
-    val asked = appears("the Erlang step", 5.seconds) { dialogShown(ERLANG_STEP_TITLE) }
+    val asked = appearsReading("the Erlang step", 5.seconds) { dialogShown(ERLANG_STEP_TITLE) }
     rows.check(row, "no Erlang step opens", !asked)
     check(!asked) { "the Erlang step opened" }
 }
@@ -498,7 +517,7 @@ const val CONFIGURE_SDK = "Configure SDK"
 /** The box an OK or Apply refused with, within [timeout]: its text, and it closed; null when none showed. */
 fun Driver.refusalBox(timeout: Duration = 5.seconds): String? {
     val box = ui.x(xQuery { byTitle("Cannot Save Settings") })
-    if (!appears("the box", timeout) { box.present() }) return null
+    if (!appearsReading("the box", timeout) { box.present() }) return null
     // The box wraps its text, and each wrapped line is its own piece.
     val text = box.getAllTexts().asString(" ").replace(Regex("""\s+"""), " ")
     box.clickButtonText("OK")
@@ -552,12 +571,6 @@ fun Driver.openInThisWindow(project: Path): Unit = step("File > Open $project") 
     if (appears("the where-to-open question", 15.seconds) { thisWindow.present() }) thisWindow.click()
     val opened = waitNotNull("$project to open", 2.minutes) { getOpenProjects().firstOrNull { Path.of(it.getBasePath()) == project } }
     waitForIndicatorsOrChooser(opened, 5.minutes)
-}
-
-@Remote("com.intellij.openapi.vfs.LocalFileSystem")
-private interface LocalFileSystemRef {
-    fun getInstance(): LocalFileSystemRef
-    fun refreshAndFindFileByPath(path: String): VirtualFile?
 }
 
 @Remote("com.intellij.diagnostic.MessagePool")
@@ -616,9 +629,6 @@ fun Driver.checkPaired(rows: Rows, row: String, elixir: String, erlang: String) 
 /** The page's Erlang SDK field shows [erlang] within 20 seconds; checked under [label]. */
 fun UiComponent.checkPreselects(rows: Rows, label: String, erlang: String) =
     rows.check(label, "the page preselects '$erlang': '${fieldText()}'", appears("the preselection", 20.seconds) { erlang in fieldText() })
-
-/** Whether [url] names a path under [home]. */
-fun under(url: String, home: String): Boolean = url.substringAfter("://").removeSuffix("!/").startsWith(home.trimEnd('/') + "/")
 
 /** The names of the table's Elixir and Erlang SDKs, in the table's order; PyCharm adds its own interpreter for the project it starts with. */
 fun Driver.tableNames(): List<String> = withReadAction {
@@ -765,11 +775,15 @@ private interface ClientProperties {
     fun getClientProperty(key: Any): Any?
 }
 
-/** The project's [source] given [elixir] through the banner's chooser, then [checkResolvesInAnEditor]. */
+/**
+ * The project's [source] given [elixir] through the banner's chooser, then [proveSdk] for its [module], the project's own,
+ * whose banner no longer asks or, given a [warning], says it.
+ */
 fun Driver.checkWorksInAnEditor(
     rows: Rows,
     row: String,
     source: String,
+    module: String,
     elixirHome: String,
     elixir: String,
     erlangHome: String,
@@ -778,72 +792,11 @@ fun Driver.checkWorksInAnEditor(
 ) {
     askTheChooser(rows, row, source)
     pickInChooser(rows, row, elixir, erlang)
-    checkResolvesInAnEditor(rows, row, source, elixirHome, erlangHome, warning)
+    proveSdk(rows, row, module, "", ExpectedSdk(elixir, elixirHome), ExpectedSdk(erlang, erlangHome), warning)
 }
 
 /** What the banner of an Elixir SDK built for another OTP release than its Erlang SDK's says, in part. */
 const val OTP_MISMATCH = "was built for OTP"
-
-/** Module [module], with the calls [checkResolvesInAnEditor] goes to the declarations of. */
-fun resolvableSource(module: String): String = """
-    defmodule $module do
-      def elixir_call, do: Enum.count([])
-      def erlang_call, do: :lists.reverse([])
-    end
-""".trimIndent()
-
-/**
- * A standard-library call in [source] resolved into [elixirHome] and `:lists` into [erlangHome], in its showing editor,
- * whose banner no longer asks or, given a [warning], says it.
- */
-fun Driver.checkResolvesInAnEditor(
-    rows: Rows,
-    row: String,
-    source: String,
-    elixirHome: String,
-    erlangHome: String,
-    warning: String? = null,
-) {
-    waitForIndicators(singleProject(), 5.minutes)
-    openFile(source, waitForCodeAnalysis = false)
-    rows.check(row, "the file's editor is showing", appears("the editor", 30.seconds) { editorPath().endsWith(source) })
-    if (warning == null) {
-        rows.check(row, "the banner no longer asks", !bannerLabel(CHOOSE_LABEL).present())
-    } else {
-        rows.check(row, "the banner says '$warning'", bannerSaying(warning).present())
-    }
-    checkResolves(rows, row, source, "Enum.count", "Enum.".length, elixirHome)
-    checkResolves(rows, row, source, ":lists.reverse", ":lists.".length, erlangHome)
-}
-
-/** Go to Declaration on [marker] in [source], at [inset], opens a file under [home]. */
-private fun Driver.checkResolves(rows: Rows, row: String, source: String, marker: String, inset: Int, home: String) {
-    openFile(source, waitForCodeAnalysis = false)
-    ideFrame {
-        codeEditor().apply {
-            click()
-            moveCaretToOffset(text.indexOf(marker) + inset)
-            invokeActionByShortcut("GotoDeclaration")
-        }
-    }
-    val popup = ui.popup()
-    val moved = appears("the declaration", 30.seconds) {
-        // A function with a source and a decompiled target asks which; both are in the SDK, so the first is as good.
-        if (popup.present()) {
-            println("SDK settings row $row: '$marker' asks: ${popup.getAllTexts().asString(" ")}")
-            popup.keyboard { key(KeyEvent.VK_ENTER) }
-        }
-        !editorPath().endsWith(source)
-    }
-    val target = editorPath()
-    rows.check(row, "'$marker' resolves under $home: $target", moved && target.startsWith(home))
-}
-
-private fun Driver.editorPath(): String {
-    var path = ""
-    ideFrame { path = codeEditor().editor.getVirtualFile().getPath() }
-    return path
-}
 
 private fun keepLog(context: IDETestContext, name: String) {
     val out = Path.of("build/sdk-settings", name).createDirectories()

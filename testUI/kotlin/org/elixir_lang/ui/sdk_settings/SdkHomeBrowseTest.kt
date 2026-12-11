@@ -9,6 +9,7 @@ import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
 import org.elixir_lang.ui.framework.core.sdksAt
+import org.elixir_lang.ui.framework.core.under
 import org.junit.jupiter.api.Test
 
 /**

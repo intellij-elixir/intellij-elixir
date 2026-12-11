@@ -7,16 +7,16 @@ import com.intellij.driver.sdk.ui.components.elements.balloon
 import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
 import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.LIST_REMOVE
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.applyRemovalAskingNothing
-import org.elixir_lang.ui.sdk_settings.checkResolvesInAnEditor
 import org.elixir_lang.ui.sdk_settings.closeProjectStructure
 import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
-import org.elixir_lang.ui.sdk_settings.resolvableSource
 import org.elixir_lang.ui.sdk_settings.selectSdk
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.minutes
@@ -36,7 +36,7 @@ class NoticeChooserTest {
             lateinit var doomed: String
             welcomeScreen { doomed = addElixirSdkFromDisk(homes.elixir.b, erlang) }
             val iml = moduleIml("ELIXIR_MODULE", sdk = ModuleSdkEntry.Own(doomed))
-            val project = stageProject(NAME, iml, mapOf(SOURCE_PATH to resolvableSource(MODULE)))
+            val project = stageProject(NAME, iml, mapOf(SOURCE_PATH to "defmodule $MODULE do\nend"))
             runCatching {
                 openInThisWindow(project)
                 ideFrame {
@@ -51,7 +51,7 @@ class NoticeChooserTest {
                 }
                 rows.check(row, "the notice asks the chooser", chooserShows(30.seconds))
                 pickInChooser(rows, row, elixir, erlang)
-                checkResolvesInAnEditor(rows, row, SOURCE_PATH, homes.elixir.a, homes.erlang.a)
+                proveSdk(rows, row, NAME, "", ExpectedSdk(elixir, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }.onFailure { failure -> failed(rows, row, failure) }
         }
         rows.assertAllHeld()
