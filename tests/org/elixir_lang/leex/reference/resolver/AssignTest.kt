@@ -125,6 +125,8 @@ class AssignTest : ExpanderSettingTestCase() {
     }
 
     fun testKeywordKeyResolves() = assertAssigns("assign(socket, count: 1)", "count")
+    fun testKeywordKeyInBracketsResolves() = assertAssigns("assign(socket, [count: 1])", "count")
+    fun testMapKeyResolves() = assertAssigns("assign(socket, %{count: 1})", "count")
     fun testQuotedKeywordKeyIsTheAssignedName() = assertAssigns("assign(socket, \"count\": 1)", "count")
     fun testQuotedAtomIsTheAssignedName() = assertAssigns("assign(socket, :\"count\", 1)", "count")
     fun testEscapedQuotedAtomIsTheAssignedName() = assertAssigns("assign(socket, :\"cou\\x6et\", 1)", "count")
@@ -227,6 +229,10 @@ class AssignTest : ExpanderSettingTestCase() {
 
     fun testAnImportedLiveComponentIsFollowed() {
         assertFollowed(resolveInComponentTemplate(IMPORTED_HELPERS, "live_component @socket, Widget, title: \"x\"", "Widget"))
+    }
+
+    fun testAnImportedLiveComponentWithOptionsInBracketsIsFollowed() {
+        assertFollowed(resolveInComponentTemplate(IMPORTED_HELPERS, "live_component(@socket, Widget, [title: \"x\"])", "Widget"))
     }
 
     fun testAnImportedLiveComponentWithParenthesesIsFollowed() {

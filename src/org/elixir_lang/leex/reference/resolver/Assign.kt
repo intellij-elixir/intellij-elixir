@@ -20,9 +20,12 @@ import org.elixir_lang.psi.Modular.callDefinitionClauseCallFoldWhile
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.name.Module.KERNEL
+import org.elixir_lang.psi.impl.KeywordEntry
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.call.keywordArgumentEntries
 import org.elixir_lang.psi.impl.childExpressionsFoldWhile
+import org.elixir_lang.psi.impl.keywordOptions
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.*
@@ -43,7 +46,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
             if (viewModuleResolveResultList.any(ResolveResult::isValidResult)) {
                 viewModuleResolveResultList
             } else {
-                val liveComponentCallResolveResultList = resolveInLiveComponentCalls(assign, incompleteCode, viewModule)
+                val liveComponentCallResolveResultList = resolveInLiveComponentCalls(assign, viewModule)
 
                 if (liveComponentCallResolveResultList.any(ResolveResult::isValidResult)) {
                     viewModuleResolveResultList + liveComponentCallResolveResultList
@@ -164,13 +167,8 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
                                     }
 
                                     if (socketAccumulatorContinue.`continue`) {
-                                        val assignsElement = arguments.last()
-                                        val accumulator = resolveInAssign2Argument(
-                                            assign,
-                                            incompleteCode,
-                                            assignsElement,
-                                            socketAccumulatorContinue.accumulator
-                                        )
+                                        val accumulator = socketAccumulatorContinue.accumulator +
+                                            resolveInKeywordEntries(assign, assign2Entries(expression, arguments.last()))
 
                                         AccumulatorContinue(accumulator, true)
                                     } else {
@@ -334,57 +332,14 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
             else -> AccumulatorContinue(initial, true)
         }
 
-    private fun resolveInAssign2Argument(
-        assign: Assign,
-        incompleteCode: Boolean,
-        expression: PsiElement,
-        initial: List<ResolveResult>
-    ): List<ResolveResult> =
-        when (expression) {
-            is ElixirAccessExpression -> resolveInAssign2Argument(
-                assign,
-                incompleteCode,
-                expression.stripAccessExpression(),
-                initial
-            )
-
-            is ElixirKeywordKey -> {
-                val resolvedName = quotedAtomValue(expression)
-                val assignName = assign.name
-
-                if (resolvedName != null && resolvedName.startsWith(assignName)) {
-                    val validResult = resolvedName == assignName
-
-                    initial + listOf(PsiElementResolveResult(expression, validResult))
-                } else {
-                    null
-                } ?: initial
-            }
-
-            is ElixirMapOperation -> resolveInAssign2Argument(assign, incompleteCode, expression.mapArguments, initial)
-            is ElixirMapArguments -> {
-                val child = expression.mapConstructionArguments ?: expression.mapConstructionArguments
-
-                if (child != null) {
-                    resolveInAssign2Argument(assign, incompleteCode, child, initial)
-                } else {
-                    initial
-                }
-            }
-
-            is ElixirMapConstructionArguments -> expression.arguments().fold(initial) { acc, argument ->
-                resolveInAssign2Argument(assign, incompleteCode, argument, acc)
-            }
-
-            is QuotableKeywordList -> expression.quotableKeywordPairList().fold(initial) { acc, keywordPair ->
-                resolveInAssign2Argument(assign, incompleteCode, keywordPair, acc)
-            }
-
-            is QuotableKeywordPair -> resolveInAssign2Argument(assign, incompleteCode, expression.keywordKey, initial)
-            is ElixirUnmatchedUnqualifiedNoArgumentsCall -> initial
-            // Anything else names no assign
-            else -> initial
-        }
+    /** The entries `assign/2` names in [assigns]: a map's keyword keys, or else [call]'s keyword options. */
+    private fun assign2Entries(call: Call, assigns: PsiElement): List<KeywordEntry> =
+        (assigns.stripAccessExpression() as? ElixirMapOperation)
+            ?.mapArguments
+            ?.mapConstructionArguments
+            ?.keywords
+            ?.keywordOptions()
+            ?: call.keywordArgumentEntries()
 
     private fun resolveInAtomArgument(
         assign: Assign,
@@ -418,7 +373,6 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
 
     private fun resolveInLiveComponentCalls(
         assign: Assign,
-        incompleteCode: Boolean,
         viewModule: Call
     ): List<ResolveResult> {
         val symbol = ModuleSymbol.fromModular(viewModule) ?: return emptyList()
@@ -445,7 +399,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
 
         return calls
             .sortedWith(compareBy({ it.containingFile.virtualFile.path }, { it.textOffset }))
-            .flatMap { resolveInLiveComponentCall(assign, incompleteCode, it) }
+            .flatMap { resolveInKeywordEntries(assign, it.keywordArgumentEntries()) }
     }
 
     private tailrec fun liveComponentCall(element: PsiElement): Call? =
@@ -476,44 +430,13 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
             ?.let(owns) == true
     }
 
-    private fun resolveInLiveComponentCall(
-        assign: Assign,
-        incompleteCode: Boolean,
-        liveComponentCall: Call
-    ): List<ResolveResult> =
-        liveComponentCall
-            .finalArguments()
-            ?.last()
-            ?.let { resolveInLiveComponentAssigns(assign, incompleteCode, it) }
-            ?: emptyList()
+    /** The keys of [entries] that name [assign]. */
+    private fun resolveInKeywordEntries(assign: Assign, entries: List<KeywordEntry>): List<ResolveResult> =
+        entries.mapNotNull { nameResult(assign, it.name, it.key) }
 
-    private fun resolveInLiveComponentAssigns(
-        assign: Assign,
-        incompleteCode: Boolean,
-        assigns: PsiElement
-    ): List<ResolveResult> =
-        when (assigns) {
-            is QuotableKeywordList ->
-                assigns.quotableKeywordPairList().flatMap { keywordPair ->
-                    resolveInLiveComponentAssigns(assign, incompleteCode, keywordPair)
-                }
-
-            is QuotableKeywordPair -> resolveInLiveComponentAssigns(assign, incompleteCode, assigns.keywordKey)
-            is ElixirKeywordKey -> {
-                val resolvedName = quotedAtomValue(assigns)
-                val assignName = assign.name
-
-                if (resolvedName != null && resolvedName.startsWith(assignName)) {
-                    val validResult = resolvedName == assignName
-
-                    listOf(PsiElementResolveResult(assigns, validResult))
-                } else {
-                    null
-                } ?: emptyList()
-            }
-
-            else -> emptyList()
-        }
+    /** A result at [element] when [name] starts [assign]'s name, valid when it is the whole name. */
+    private fun nameResult(assign: Assign, name: String?, element: PsiElement): ResolveResult? =
+        name?.takeIf { it.startsWith(assign.name) }?.let { PsiElementResolveResult(element, it == assign.name) }
 
     private tailrec fun resolveSocket(
         assign: Assign,
