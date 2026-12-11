@@ -14,7 +14,10 @@ import com.intellij.openapi.util.Computable
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.testFramework.replaceService
 import com.intellij.util.concurrency.AppExecutorUtil
+import org.elixir_lang.annotator.line as lineOf
 import org.elixir_lang.code_insight.psiUsagesAtCaret
+import org.elixir_lang.code_insight.renamePreviewAsHeadingsAtCaret
+import org.elixir_lang.code_insight.renamePreviewHeadingsAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.renameTargetDirectly
 import org.elixir_lang.code_insight.renameTargetsAtCaret
@@ -239,6 +242,83 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
             "M.x|(1)"
         )
 
+    fun testPreviewSaysWhyAsIsAddedWhereNoTargetIsFound() =
+        assertAsHeading(
+            UNRESOLVABLE,
+            "`as: :snoc` added to `M.snoc/1`, so it still calls its target, which isn't found",
+            "defdelegate snoc"
+        )
+
+    fun testPreviewSaysWhyAsIsAddedAtAWrongArityTarget() =
+        assertAsHeading(
+            WRONG_ARITY,
+            "`as: :snoc` added to `M.snoc/1`, so it still calls its target, which isn't found",
+            "defdelegate snoc"
+        )
+
+    fun testPreviewSaysWhyAsIsAddedAtAnEExTarget() {
+        myFixture.addEExSource()
+
+        assertAsHeading(
+            EEX,
+            "`as: :snoc` added to `M.snoc/1`, so it still calls `T.snoc/1`, which keeps its name: it is declared by `function_from_string`",
+            "defdelegate snoc"
+        )
+    }
+
+    fun testPreviewSaysWhyAsIsAddedWhereAFunctionRenamedWithTheTargetIsRefused() =
+        assertAsHeading(
+            INJECTED_THEN_FACADES,
+            "`as: :d` added to `F.d/1`, so it still calls `T.d/1`, which keeps its name: " +
+                "a function renamed with it is declared by `quote`",
+            "  defdelegate d(a), to: T\n  def f_use",
+            carets = INJECTED_THEN_FACADES_CARETS
+        )
+
+    fun testPreviewSaysWhyAsIsAddedOnlyAtTheEndOfAChain() =
+        assertAsHeading(
+            CHAIN,
+            "`as: :x` added to `N.x/1`, so it still calls its target, which isn't found",
+            "defdelegate x(a), to: Nowhere",
+            carets = arrayOf("defdelegate x|(a), to: N", "M.x|(1)")
+        )
+
+    fun testPreviewSaysWhyAsIsAddedAtTheEndOfAChainToARefusedTarget() {
+        myFixture.addEExSource()
+
+        assertAsHeading(
+            CHAIN_TO_EEX,
+            "`as: :x` added to `N.x/1`, so it still calls `T.x/1`, which keeps its name: it is declared by `function_from_string`",
+            "defdelegate x(a), to: T",
+            carets = arrayOf("defdelegate x|(a), to: N", "M.x|(1)")
+        )
+    }
+
+    /** The two implementations by delegation are one function, so their insertions share the one heading. */
+    fun testPreviewPutsEachProtocolImplementationUnderOneHeading() =
+        assertAsHeading(
+            TWO_IMPLEMENTATIONS_BY_DELEGATION,
+            "`as: :snoc` added to `P.snoc/1`, so it still calls its target, which isn't found",
+            "defdelegate snoc(list), to: Missing",
+            "defdelegate snoc(map), to: Absent",
+            carets = arrayOf("P.sn|oc")
+        )
+
+    /** The other usages keep their headings, and only the insertion is headed by why. */
+    fun testPreviewKeepsTheHeadingsOfTheOtherUsages() {
+        myFixture.configureByText("keeps.ex", UNRESOLVABLE)
+        myFixture.editor.caretModel.moveToOffset(UNRESOLVABLE.indexOf("snoc") + 1)
+
+        val headings = myFixture.renamePreviewHeadingsAtCaret()
+
+        assertTrue("the call `M.snoc(1)` is a function call: $headings", 3 to "Function call" in headings)
+        assertEquals(
+            "no usage but the insertion is headed by why: $headings",
+            emptyList<Pair<Int, String?>>(),
+            headings.filter { (line, heading) -> line != 2 && heading.orEmpty().contains("added to") }
+        )
+    }
+
     /** With options that are not a keyword list, there is no `as:` to keep the delegation calling its target by. */
     fun testRenameIsRefusedWhenTheOptionsAreNotAKeywordList() {
         val reason = "its options are not a keyword list, so `as:` cannot be added"
@@ -302,9 +382,7 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
      * delegating to it renames with it, from every caret.
      */
     fun testRenameAddsAsOnlyWhereTheChainReachesTheRefusedTarget() {
-        val text =
-            "$INJECTED\ndefmodule F do\n  defdelegate d(a), to: T\n  def f_use, do: F.d(1)\nend\n\n" +
-                "defmodule Y do\n  defdelegate d(a), to: F\n  def y_use, do: Y.d(1)\nend\n"
+        val text = INJECTED_THEN_FACADES
 
         assertRenamesFrom(
             text,
@@ -315,10 +393,7 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
                 "defdelegate d(a), to: F\n  def y_use, do: Y.d(1)",
                 "defdelegate cons(a), to: F\n  def y_use, do: Y.cons(1)"
             ),
-            "defdelegate d|(a), to: T\n  def f_use",
-            "F.d|(1)",
-            "defdelegate d|(a), to: F",
-            "Y.d|(1)"
+            *INJECTED_THEN_FACADES_CARETS
         )
     }
 
@@ -564,14 +639,44 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
         after: String,
         vararg carets: String = arrayOf("defdelegate sn|oc", "M.sn|oc")
     ) {
+        forEachCaret(text, carets) { caret ->
+            myFixture.renameTargetAtCaret(if ("x|" in caret) "y" else "cons")
+            assertEquals("from `$caret`", after, myFixture.file.text)
+        }
+    }
+
+    /**
+     * Asserts that from each caret the rename preview heads the usage at the line of each of [insertionMarkers] in
+     * [text] with [heading] and no other usage with "added to". A caret is written as the text around it, with `|`
+     * where it goes.
+     */
+    private fun assertAsHeading(
+        text: String,
+        heading: String,
+        vararg insertionMarkers: String,
+        carets: Array<String> = arrayOf("defdelegate sn|oc", "M.sn|oc")
+    ) {
+        val expected = insertionMarkers.map { marker -> lineOf(text, text.indexOf(marker)) to heading }.sortedBy { it.first }
+
+        forEachCaret(text, carets) { caret ->
+            val added = myFixture.renamePreviewAsHeadingsAtCaret().sortedBy { it.first }
+
+            assertEquals("from `$caret`", expected, added)
+        }
+    }
+
+    /**
+     * Runs [check] from each caret in a fresh copy of [text]. A caret is written as the text around it, with `|` where it
+     * goes.
+     */
+    private fun forEachCaret(text: String, carets: Array<out String>, check: (caret: String) -> Unit) {
         carets.forEachIndexed { index, caret ->
             myFixture.configureByText("from$index.ex", text)
             val virtualFile = myFixture.file.virtualFile
             myFixture.editor.caretModel.moveToOffset(text.indexOf(caret.replace("|", "")) + caret.indexOf('|'))
 
             try {
-                myFixture.renameTargetAtCaret(if ("x|" in caret) "y" else "cons")
-                assertEquals("from `$caret`", after, myFixture.file.text)
+                check(caret)
             } finally {
                 WriteCommandAction.runWriteCommandAction(project) { virtualFile.delete(this) }
             }
@@ -655,6 +760,13 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
             "defmodule T do\n  def d(a), do: a\nend\n\n" +
                 "defmodule U do\n  defmacro __using__(_) do\n    quote do\n      defdelegate d(a), to: T\n    end\n  end\nend\n\n" +
                 "defmodule M do\n  use U\n  def m_use, do: d(1)\nend\n"
+
+        const val INJECTED_THEN_FACADES =
+            "$INJECTED\ndefmodule F do\n  defdelegate d(a), to: T\n  def f_use, do: F.d(1)\nend\n\n" +
+                "defmodule Y do\n  defdelegate d(a), to: F\n  def y_use, do: Y.d(1)\nend\n"
+
+        val INJECTED_THEN_FACADES_CARETS =
+            arrayOf("defdelegate d|(a), to: T\n  def f_use", "F.d|(1)", "defdelegate d|(a), to: F", "Y.d|(1)")
 
         const val CHAIN =
             "defmodule N do\n  defdelegate x(a), to: Nowhere\nend\n\n" +
