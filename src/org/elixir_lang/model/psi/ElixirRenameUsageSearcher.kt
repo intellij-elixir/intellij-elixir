@@ -11,11 +11,11 @@ import com.intellij.refactoring.rename.api.RenameUsage
 import com.intellij.refactoring.rename.api.RenameUsageSearchParameters
 import com.intellij.refactoring.rename.api.RenameUsageSearcher
 import com.intellij.refactoring.rename.api.fileRangeUpdater
+import com.intellij.usages.impl.rules.UsageType
 import com.intellij.util.Query
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.text.StringOperation
 import org.elixir_lang.code.InspectAtom
-import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.structure_view.element.Delegation
 
 /**
@@ -35,8 +35,9 @@ internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
     override fun collectSearchRequests(parameters: RenameUsageSearchParameters): Collection<Query<out RenameUsage>> {
         val target = parameters.target as? ElixirSymbolWithUsages ?: return emptyList()
         val closure = (target as? ElixirRenameTarget)?.renameClosure() ?: RenameClosure(emptyList(), null, emptyList())
+        val headings = HashMap<String, UsageType>()
         val asInsertions = (listOfNotNull(closure.gainsAs) + closure.gainingAs)
-            .mapNotNull { asInsertion(it.delegation) }
+            .mapNotNull { asInsertion(it, headings) }
             .map(::ElixirDirectUsageQuery)
 
         return ElixirUsageQueries.searchRequests(parameters.project, target, closure.members, parameters.searchScope)
@@ -54,13 +55,32 @@ internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
             } + asInsertions
     }
 
-    /** The `as:` that keeps [delegation] calling its targets by the name a rename takes from its head. */
+    /**
+     * The `as:` that keeps [gaining]'s delegation calling its targets by the name a rename takes from its head, under
+     * the heading that says why. The preview groups by the [UsageType] instance, so [headings] holds one per text.
+     */
     @RequiresReadLock
-    private fun asInsertion(delegation: FunctionSymbol): RenameUsage? {
+    private fun asInsertion(gaining: GainingAs, headings: MutableMap<String, UsageType>): RenameUsage? {
+        val delegation = gaining.delegation
         val offset = delegation.delegation()?.let(Delegation::asOffset) ?: return null
+        val option = "as: ${InspectAtom.literal(delegation.name)}"
+        val heading = heading(option, delegation.owner.functionName(delegation.name, delegation.arity), gaining.reason)
 
-        return AsInsertionRenameUsage(delegation.file, TextRange(offset, offset), ", as: ${InspectAtom.literal(delegation.name)}")
+        return AsInsertionRenameUsage(
+            delegation.file,
+            TextRange(offset, offset),
+            ", $option",
+            headings.getOrPut(heading) { UsageType { heading } }
+        )
     }
+
+    private fun heading(option: String, delegation: String, reason: AsReason): String =
+        "`$option` added to `$delegation`, so it still calls " + when (reason) {
+            AsReason.TargetNotFound -> "its target, which isn't found"
+            is AsReason.TargetRefused -> "`${reason.target}`, which keeps its name: it is ${reason.refusal}"
+            is AsReason.RenamedWithTargetRefused ->
+                "`${reason.target}`, which keeps its name: a function renamed with it is ${reason.refusal}"
+        }
 }
 
 /**
@@ -71,7 +91,8 @@ internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
 private class AsInsertionRenameUsage(
     override val file: PsiFile,
     override val range: TextRange,
-    private val text: String
+    private val text: String,
+    override val usageType: UsageType
 ) : PsiModifiableRenameUsage {
     override val declaration: Boolean get() = false
 
@@ -84,8 +105,9 @@ private class AsInsertionRenameUsage(
 
     override fun createPointer(): Pointer<out PsiModifiableRenameUsage> {
         val text = this.text
+        val usageType = this.usageType
         return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            AsInsertionRenameUsage(restoredFile, restoredRange, text)
+            AsInsertionRenameUsage(restoredFile, restoredRange, text, usageType)
         }
     }
 }
