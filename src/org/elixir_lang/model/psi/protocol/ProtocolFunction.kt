@@ -33,7 +33,7 @@ import java.util.*
  * via "Go To Implementation" (`Ctrl+Alt+B`) / the gutter marker.
  *
  * NOTE: this is intentionally a regular class, not a `data class` - [equals]/[hashCode] are by
- * semantic identity `(protocolName, name, arity, macro)` and must NOT include [file]/[range] or [shownProtocolName].
+ * semantic identity `(protocolName, name, arity, macro)` and must NOT include [file]/[range] or the shown name of [owner].
  */
 @Suppress("UnstableApiUsage")
 class ProtocolFunction(
@@ -47,9 +47,6 @@ class ProtocolFunction(
 ) : ElixirRenameTarget, NavigationTarget, SearchTarget {
     /** The protocol's [FunctionSymbol.Owner.moduleName], which the Symbol is equal by. */
     val protocolName: String get() = owner.moduleName
-
-    /** What the protocol is shown as: [FunctionSymbol.Owner.shownName]. */
-    val shownProtocolName: String get() = owner.shownName
 
     override val searchText: String get() = name
     override val targetName: String get() = name
@@ -100,7 +97,7 @@ class ProtocolFunction(
         get() = UsageHandler.createEmptyUsageHandler("$name/$arity")
 
     override fun presentation(): TargetPresentation =
-        TargetPresentation.builder("$shownProtocolName.$name/$arity")
+        TargetPresentation.builder(owner.functionName(name, arity))
             .icon(AllIcons.Nodes.AbstractMethod)
             .presentation()
 

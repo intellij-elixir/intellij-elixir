@@ -6,6 +6,7 @@ import com.intellij.refactoring.rename.api.RenameTarget
 import com.intellij.refactoring.rename.api.RenameValidationResult
 import com.intellij.refactoring.rename.api.RenameValidator
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.model.psi.function.FunctionSymbol
 
 /**
  * An [ElixirSymbolWithUsages] the user can rename, unless it is a use no function it names can take, or it, or a
@@ -32,7 +33,7 @@ interface ElixirRenameTarget : ElixirSymbolWithUsages, RenameTarget {
 
     /** What a rename of this symbol rewrites besides it, which the project must own as well. */
     @RequiresReadLock
-    fun renameClosure(): RenameClosure = RenameClosure(renamedWith(), false, emptyList())
+    fun renameClosure(): RenameClosure = RenameClosure(renamedWith(), null, emptyList())
 
     /** Why this delegation cannot gain `as:`, or `null`. */
     @RequiresReadLock
@@ -53,8 +54,8 @@ interface ElixirRenameTarget : ElixirSymbolWithUsages, RenameTarget {
                     ?.let {
                         "$targetName cannot be renamed: a function renamed with it is $it"
                     }
-                ?: delegationRefusal()?.takeIf { closure.gainsAs }?.let { "$targetName cannot be renamed: $it" }
-                ?: closure.gainingAs.firstNotNullOfOrNull { it.delegationRefusal() }
+                ?: delegationRefusal()?.takeIf { closure.gainsAs != null }?.let { "$targetName cannot be renamed: $it" }
+                ?: closure.gainingAs.firstNotNullOfOrNull { it.delegation.delegationRefusal() }
                     ?.let { "$targetName cannot be renamed: a function renamed with it delegates without `as:`, and $it" }
         }
 
@@ -69,13 +70,32 @@ interface ElixirRenameTarget : ElixirSymbolWithUsages, RenameTarget {
 /**
  * What a rename rewrites besides the symbol it starts from: [members], whose declarations and uses it renames, and the
  * delegations without `as:` that keep calling their targets by gaining `as:` with the old name, their targets left out
- * of [members]: the symbol's own declaration when [gainsAs], and each other one in [gainingAs].
+ * of [members]: the symbol's own declaration when [gainsAs] holds it, and each other one in [gainingAs], in the order
+ * the rename's walk first asks about them.
  */
 data class RenameClosure(
     val members: List<ElixirSymbolWithUsages>,
-    val gainsAs: Boolean,
-    val gainingAs: List<ElixirRenameTarget>
+    val gainsAs: GainingAs?,
+    val gainingAs: List<GainingAs>
 )
+
+/** A delegation without `as:` that gains one, and [reason]. Not a data class: `FunctionSymbol` equality merges a protocol's implementations. */
+class GainingAs(val delegation: FunctionSymbol, val reason: AsReason)
+
+/**
+ * Why a delegation without `as:` gains one: it keeps calling a target by the old name. A target is shown as
+ * `Module.name/arity`, and a refusal is [declarationRefusal]'s text.
+ */
+sealed interface AsReason {
+    /** No target is found. */
+    data object TargetNotFound : AsReason
+
+    /** The rename of [target], the target of the delegation, is refused for [refusal]. */
+    data class TargetRefused(val target: String, val refusal: String) : AsReason
+
+    /** The rename of a function renamed with [target], the target of the delegation, is refused for [refusal]. */
+    data class RenamedWithTargetRefused(val target: String, val refusal: String) : AsReason
+}
 
 /** Where [symbol] is declared when the project cannot edit it, or `null` when it can. */
 @RequiresReadLock

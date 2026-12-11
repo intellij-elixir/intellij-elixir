@@ -34,10 +34,9 @@ internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
 
     override fun collectSearchRequests(parameters: RenameUsageSearchParameters): Collection<Query<out RenameUsage>> {
         val target = parameters.target as? ElixirSymbolWithUsages ?: return emptyList()
-        val closure = (target as? ElixirRenameTarget)?.renameClosure() ?: RenameClosure(emptyList(), false, emptyList())
-        val asInsertions = (listOfNotNull(target.takeIf { closure.gainsAs }) + closure.gainingAs)
-            .filterIsInstance<FunctionSymbol>()
-            .mapNotNull(::asInsertion)
+        val closure = (target as? ElixirRenameTarget)?.renameClosure() ?: RenameClosure(emptyList(), null, emptyList())
+        val asInsertions = (listOfNotNull(closure.gainsAs) + closure.gainingAs)
+            .mapNotNull { asInsertion(it.delegation) }
             .map(::ElixirDirectUsageQuery)
 
         return ElixirUsageQueries.searchRequests(parameters.project, target, closure.members, parameters.searchScope)
