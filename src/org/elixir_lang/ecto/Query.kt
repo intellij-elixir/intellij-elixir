@@ -8,6 +8,8 @@ import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
+import org.elixir_lang.psi.impl.call.keywordArgument
+import org.elixir_lang.psi.impl.call.keywordArguments
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.keywordAtom
 import org.elixir_lang.psi.impl.prevSiblingSequence
@@ -183,42 +185,24 @@ private object Join : NameArityRangeWalker("join", 3..5) {
                     Query.executeOnIn(arguments[arguments.lastIndex], state.put(Query.CALL, call), keepProcessing)
             // `join(query, qual, binding, expr, opts)` or `|> join(qual, binding, expr, opts)`
             5 -> Query.executeOnBinding(arguments[arguments.lastIndex - 2], state, keepProcessing) &&
-                    Query.executeOnIn(
-                        arguments[arguments.lastIndex - 1],
-                        state.put(Query.CALL, call),
-                        keepProcessing
-                    ) &&
-                    executeOnJoinOptions(arguments[arguments.lastIndex], state.put(Query.CALL, call), keepProcessing)
+                    state.put(Query.CALL, call).let { callState ->
+                        Query.executeOnIn(arguments[arguments.lastIndex - 1], callState, keepProcessing) &&
+                                executeOnJoinOptions(call, callState, keepProcessing)
+                    }
 
             else -> true
         }
 
     private fun executeOnJoinOptions(
-        options: PsiElement,
+        call: Call,
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        when (options) {
-            is QuotableKeywordList -> whileIn(options.quotableKeywordPairList()) {
-                executeOnJoinOption(it, state, keepProcessing)
+        call.keywordArguments()?.let { options ->
+            whileIn(options.quotableKeywordPairList()) {
+                it.keywordAtom() != "on" || Query.executeOnHavingOrOnOrWhere(it.keywordValue, state, keepProcessing)
             }
-
-            else -> true
-        }
-
-    private fun executeOnJoinOption(
-        option: PsiElement,
-        state: ResolveState,
-        keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
-    ): Boolean =
-        when (option) {
-            is QuotableKeywordPair -> when (option.keywordAtom()) {
-                "on" -> Query.executeOnHavingOrOnOrWhere(option.keywordValue, state, keepProcessing)
-                else -> true
-            }
-
-            else -> true
-        }
+        } ?: true
 }
 
 private object Lock : QueryBindingExpr("lock")
@@ -238,31 +222,7 @@ private object WithCTE : NameArityRangeWalker("with_cte", 3..3) {
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        // with_cte(query, name, list)
-        when (call.resolvedFinalArity()) {
-            // `with_cte(query, name, list)` or `|> with_cte(name, list)`
-            3 -> executeOnWithCTEList(arguments[arguments.lastIndex], state.put(Query.CALL, call), keepProcessing)
-            else -> true
-        }
-
-    private fun executeOnWithCTEList(
-        list: PsiElement,
-        state: ResolveState,
-        keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
-    ): Boolean =
-        when (list) {
-            is QuotableKeywordList -> whileIn(list.quotableKeywordPairList()) {
-                executeOnWithCTEList(it, state, keepProcessing)
-            }
-
-            is QuotableKeywordPair -> when (list.keywordAtom()) {
-                "as" -> keepProcessing(list.keywordValue, state)
-                else -> true
-            }
-
-            // A bracketed or pinned option list declares no binding
-            else -> true
-        }
+        call.keywordArgument("as")?.let { keepProcessing(it, state.put(Query.CALL, call)) } ?: true
 }
 
 object Query : ModuleWalker(
