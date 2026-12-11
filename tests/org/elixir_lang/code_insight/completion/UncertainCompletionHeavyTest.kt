@@ -42,7 +42,7 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
 
         assertEquals(
             "g/1 line 2 SEVERAL",
-            renderVisible(read { ExpanderSource.visible(call) }, marked = true),
+            renderVisible(read { ExpanderSource.visible(CompletionPosition.OfCall(call)) }, marked = true),
         )
     }
 
