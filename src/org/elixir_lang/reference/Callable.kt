@@ -272,11 +272,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         @JvmStatic
         @Contract(pure = true)
         fun isIgnored(element: PsiElement): Boolean =
-            if (element is ElixirKeywordKey || element is UnqualifiedNoArgumentsCall<*>) {
-                (element as PsiNamedElement).name == IGNORED
-            } else {
-                false
-            }
+            element is UnqualifiedNoArgumentsCall<*> && element.name == IGNORED
 
         @Contract(pure = true)
         @JvmStatic
