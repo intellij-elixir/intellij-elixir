@@ -58,13 +58,10 @@ object ElixirSdkValidation {
     }
 
     /**
-     * For homes read on the EDT from a settings dialog's editable copies, which `SdkEditor` commits to inside a write
-     * action. Reads only [SdkVersionsStore].
+     * Whether the OTP major the Elixir at [elixirHome] was compiled against matches that of the Erlang at [erlangHome],
+     * or [OtpMatch.Unknown] when either side is not known. Reads only [SdkVersionsStore], so it serves a settings dialog's
+     * editable copies on the EDT.
      */
-    fun detectOtpMismatch(elixirHome: String, erlangHome: String): Pair<String, String>? =
-        (otpMatch(elixirHome, erlangHome) as? OtpMatch.Mismatch)?.let { it.elixirOtpMajor to it.erlangOtpMajor }
-
-    /** As [detectOtpMismatch] for two homes, telling a match from a side not known. */
     fun otpMatch(elixirHome: String, erlangHome: String): OtpMatch {
         val store = SdkVersionsStore.getInstance()
         val elixirVersions = store.elixirVersions(elixirHome) ?: return OtpMatch.Unknown

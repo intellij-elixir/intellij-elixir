@@ -11,8 +11,8 @@ import org.elixir_lang.sdk.wsl.wslCompat
 import java.io.File
 
 /**
- * SDK-wide coverage for [ElixirBuildInfo.elixirOtpRelease] and for the homes overload of
- * [ElixirSdkValidation.detectOtpMismatch], against the Elixir/Erlang SDKs this run actually
+ * SDK-wide coverage for [ElixirBuildInfo.elixirOtpRelease] and for
+ * [ElixirSdkValidation.otpMatch], against the Elixir/Erlang SDKs this run actually
  * resolved rather than a checked-in BEAM.
  *
  * The CI matrix runs every leg on a different pair, so across a matrix this sweeps the parse over
@@ -80,10 +80,14 @@ class ElixirBuildInfoSweepTest : PlatformTestCase() {
                 SdkVersionsFiller.fill(erlangHome.path)
             }
 
+            val mismatch = assertInstanceOf(
+                ElixirSdkValidation.otpMatch(elixirHome, erlangHome.path),
+                OtpMatch.Mismatch::class.java,
+            )
             assertEquals(
                 "the Elixir side must be the major read from its BEAM",
                 elixirOtpMajor to impossibleOtpMajor,
-                ElixirSdkValidation.detectOtpMismatch(elixirHome, erlangHome.path),
+                mismatch.elixirOtpMajor to mismatch.erlangOtpMajor,
             )
         } finally {
             FileUtil.delete(erlangHome)

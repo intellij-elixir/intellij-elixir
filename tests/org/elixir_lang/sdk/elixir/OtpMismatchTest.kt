@@ -17,7 +17,7 @@ import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import java.io.File
 
 /**
- * Tests for [ElixirSdkValidation.otpMismatchOf] and [ElixirSdkValidation.detectOtpMismatch].
+ * Tests for [ElixirSdkValidation.otpMismatchOf] and [ElixirSdkValidation.otpMatch].
  *
  * Neither reads a file: a home the store has not recorded declines.
  */
@@ -105,27 +105,31 @@ class OtpMismatchTest : PlatformTestCase() {
     }
 
     // -------------------------------------------------------------------------
-    // detectOtpMismatch(elixirHome, erlangHome)
+    // otpMatch(elixirHome, erlangHome)
     // -------------------------------------------------------------------------
 
-    fun testDetectOtpMismatchHomes_comparesWhatTheStoreHolds() {
+    fun testOtpMatch_comparesWhatTheStoreHolds() {
         SdkVersionsStore.getInstance().setElixirVersions(
             fakeHome("elixir/homes"),
             ElixirVersions("1.16.3", OtpMajor.Known("27")),
         )
         SdkVersionsStore.getInstance().setOtpVersion(fakeHome("erlang/homes"), "26.2.5")
 
-        assertEquals("27" to "26", ElixirSdkValidation.detectOtpMismatch(fakeHome("elixir/homes"), fakeHome("erlang/homes")))
+        val mismatch = assertInstanceOf(
+            ElixirSdkValidation.otpMatch(fakeHome("elixir/homes"), fakeHome("erlang/homes")),
+            OtpMatch.Mismatch::class.java,
+        )
+        assertEquals("27" to "26", mismatch.elixirOtpMajor to mismatch.erlangOtpMajor)
     }
 
-    fun testDetectOtpMismatchHomes_declinesForAHomeNotReadYet() {
+    fun testOtpMatch_declinesForAHomeNotReadYet() {
         SdkVersionsStore.getInstance().setElixirVersions(
             fakeHome("elixir/homes"),
             ElixirVersions("1.16.3", OtpMajor.Known("27")),
         )
         val erlangHome = createErlangHome(major = "26", otpVersion = "26.2.5")
 
-        assertNull(ElixirSdkValidation.detectOtpMismatch(fakeHome("elixir/homes"), erlangHome))
+        assertEquals(OtpMatch.Unknown, ElixirSdkValidation.otpMatch(fakeHome("elixir/homes"), erlangHome))
     }
 
     // -------------------------------------------------------------------------
