@@ -55,7 +55,7 @@ class ClosedProjectRenameTest {
                 val named = appears("two to name '$RENAMED'", 1.minutes) { names().all { it == RENAMED } }
                 rows.check("open", "two names '$RENAMED': ${names()}", named)
                 openFile(SOURCE, waitForCodeAnalysis = false)
-                rows.check("open", "the editor shows no unknown-SDK notice", !appears("an unknown-SDK notice", 10.seconds) { unknownSdkNotice() })
+                rows.check("open", "the editor shows no unknown-SDK notice", !appearsReading("an unknown-SDK notice", 10.seconds) { unknownSdkNotice() })
                 if (!pyCharm) problemCount().let { rows.check("open", "Project Structure counts no problem: $it", it == 0) }
                 proveSdk(rows, "open", "two", "", ExpectedSdk(RENAMED, homes.elixir.a), ExpectedSdk(erlang, homes.erlang.a))
             }

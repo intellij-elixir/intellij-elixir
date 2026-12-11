@@ -443,7 +443,7 @@ fun SettingsDialogUiComponent.addRow(
 
 /** An Erlang step that opens fails [row], whose failure cancels it. */
 fun Driver.checkNoErlangStep(rows: Rows, row: String) {
-    val asked = appears("the Erlang step", 5.seconds) { dialogShown(ERLANG_STEP_TITLE) }
+    val asked = appearsReading("the Erlang step", 5.seconds) { dialogShown(ERLANG_STEP_TITLE) }
     rows.check(row, "no Erlang step opens", !asked)
     check(!asked) { "the Erlang step opened" }
 }
@@ -517,7 +517,7 @@ const val CONFIGURE_SDK = "Configure SDK"
 /** The box an OK or Apply refused with, within [timeout]: its text, and it closed; null when none showed. */
 fun Driver.refusalBox(timeout: Duration = 5.seconds): String? {
     val box = ui.x(xQuery { byTitle("Cannot Save Settings") })
-    if (!appears("the box", timeout) { box.present() }) return null
+    if (!appearsReading("the box", timeout) { box.present() }) return null
     // The box wraps its text, and each wrapped line is its own piece.
     val text = box.getAllTexts().asString(" ").replace(Regex("""\s+"""), " ")
     box.clickButtonText("OK")
