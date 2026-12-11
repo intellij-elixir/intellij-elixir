@@ -152,105 +152,22 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
                 when (val name = expression.functionName()) {
                     "assign" if isComponents(expression, name) ->
                         when (expression.resolvedFinalArity()) {
-                            2 -> expression
-                                .finalArguments()
-                                ?.let { arguments ->
-                                    val socketAccumulatorContinue = if (SOCKET.startsWith(assign.name)) {
-                                        if (arguments.size == 2) {
-                                            resolveSocket(assign, incompleteCode, arguments[0], initial)
-                                        } else {
-                                            // if a pipeline
-                                            resolveSocket(assign, incompleteCode, expression.parent, initial)
-                                        }
-                                    } else {
-                                        AccumulatorContinue(initial, true)
-                                    }
+                            2 -> resolveInAssignCall(assign, incompleteCode, expression, initial) { arguments, accumulator ->
+                                accumulator + resolveInKeywordEntries(assign, assign2Entries(expression, arguments.last()))
+                            }
 
-                                    if (socketAccumulatorContinue.`continue`) {
-                                        val accumulator = socketAccumulatorContinue.accumulator +
-                                            resolveInKeywordEntries(assign, assign2Entries(expression, arguments.last()))
-
-                                        AccumulatorContinue(accumulator, true)
-                                    } else {
-                                        socketAccumulatorContinue
-                                    }
-                                }
-
-                            3 -> expression
-                                .finalArguments()
-                                ?.let { arguments ->
-                                    val socketAccumulatorContinue = if (SOCKET.startsWith(assign.name)) {
-                                        if (arguments.size == 3) {
-                                            resolveSocket(assign, incompleteCode, arguments[0], initial)
-                                        } else {
-                                            // if a pipeline
-                                            resolveSocket(assign, incompleteCode, expression.parent, initial)
-                                        }
-                                    } else {
-                                        AccumulatorContinue(initial, true)
-                                    }
-
-                                    if (socketAccumulatorContinue.`continue`) {
-                                        val nameElement = arguments[arguments.size - 2]
-                                        val accumulator = resolveInAtomArgument(
-                                            assign,
-                                            incompleteCode,
-                                            nameElement,
-                                            socketAccumulatorContinue.accumulator
-                                        )
-
-                                        AccumulatorContinue(accumulator, true)
-                                    } else {
-                                        socketAccumulatorContinue
-                                    }
-                                }
-
+                            3 -> resolveInAssign3Call(assign, incompleteCode, expression, initial)
                             else -> null
                         } ?: AccumulatorContinue(initial, true)
 
                     "assign_new" if isComponents(expression, name) ->
                         when (expression.resolvedFinalArity()) {
-                            3 -> expression
-                                .finalArguments()
-                                ?.let { arguments ->
-                                    val socketAccumulatorContinue = if (SOCKET.startsWith(assign.name)) {
-                                        if (arguments.size == 3) {
-                                            resolveSocket(assign, incompleteCode, arguments[0], initial)
-                                        } else {
-                                            // if a pipeline
-                                            resolveSocket(assign, incompleteCode, expression.parent, initial)
-                                        }
-                                    } else {
-                                        AccumulatorContinue(initial, true)
-                                    }
-
-                                    if (socketAccumulatorContinue.`continue`) {
-                                        val nameElement = arguments[arguments.size - 2]
-                                        val accumulator = resolveInAtomArgument(
-                                            assign,
-                                            incompleteCode,
-                                            nameElement,
-                                            socketAccumulatorContinue.accumulator
-                                        )
-
-                                        AccumulatorContinue(accumulator, true)
-                                    } else {
-                                        socketAccumulatorContinue
-                                    }
-                                }
-
+                            3 -> resolveInAssign3Call(assign, incompleteCode, expression, initial)
                             else -> null
                         } ?: AccumulatorContinue(initial, true)
 
                     "put_flash" if confirms(expression, PHOENIX_LIVE_VIEW, name) ->
-                        if (expression.resolvedFinalArity() == 3 && FLASH.startsWith(assign.name)) {
-                            val validResult = assign.name == FLASH
-                            val accumulator = initial + listOf(PsiElementResolveResult(expression, validResult))
-
-                            AccumulatorContinue(accumulator, !validResult)
-                        } else {
-                            AccumulatorContinue(initial, true)
-                        }
+                        resolved(initial, expression.takeIf { it.resolvedFinalArity() == 3 }?.let { nameResult(assign, FLASH, it) })
 
                     else -> {
                         val doBlock = expression.doBlock
@@ -332,6 +249,45 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
             else -> AccumulatorContinue(initial, true)
         }
 
+    /**
+     * An `assign` or `assign_new` call, its socket written first or piped in: the socket when [assign] may be
+     * `@socket`, then the names [resolveInNames] reads from its arguments. `null` when it has no arguments.
+     */
+    private fun resolveInAssignCall(
+        assign: Assign,
+        incompleteCode: Boolean,
+        call: Call,
+        initial: List<ResolveResult>,
+        resolveInNames: (arguments: Array<PsiElement>, initial: List<ResolveResult>) -> List<ResolveResult>
+    ): AccumulatorContinue<List<ResolveResult>>? =
+        call.finalArguments()?.let { arguments ->
+            val socketAccumulatorContinue = if (SOCKET.startsWith(assign.name)) {
+                // Piped in when an argument is missing
+                val socket = if (arguments.size == call.resolvedFinalArity()) arguments[0] else call.parent
+
+                resolveSocket(assign, incompleteCode, socket, initial)
+            } else {
+                AccumulatorContinue(initial, true)
+            }
+
+            if (socketAccumulatorContinue.`continue`) {
+                AccumulatorContinue(resolveInNames(arguments, socketAccumulatorContinue.accumulator), true)
+            } else {
+                socketAccumulatorContinue
+            }
+        }
+
+    /** An `assign/3` or `assign_new/3` call, whose name is its argument before last. */
+    private fun resolveInAssign3Call(
+        assign: Assign,
+        incompleteCode: Boolean,
+        call: Call,
+        initial: List<ResolveResult>
+    ): AccumulatorContinue<List<ResolveResult>>? =
+        resolveInAssignCall(assign, incompleteCode, call, initial) { arguments, accumulator ->
+            resolveInAtomArgument(assign, arguments[arguments.size - 2], accumulator)
+        }
+
     /** The entries `assign/2` names in [assigns]: a map's keyword keys, or else [call]'s keyword options. */
     private fun assign2Entries(call: Call, assigns: PsiElement): List<KeywordEntry> =
         (assigns.stripAccessExpression() as? ElixirMapOperation)
@@ -343,29 +299,13 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
 
     private fun resolveInAtomArgument(
         assign: Assign,
-        incompleteCode: Boolean,
         expression: PsiElement,
         initial: List<ResolveResult>
     ): List<ResolveResult> =
         when (expression) {
-            is ElixirAccessExpression -> resolveInAtomArgument(
-                assign,
-                incompleteCode,
-                expression.stripAccessExpression(),
-                initial
-            )
+            is ElixirAccessExpression -> resolveInAtomArgument(assign, expression.stripAccessExpression(), initial)
 
-            is ElixirAtom -> {
-                val resolvedName = quotedAtomValue(expression)
-                val assignName = assign.name
-
-                if (resolvedName != null && resolvedName.startsWith(assignName)) {
-                    val validResult = resolvedName == assignName
-                    initial + listOf(PsiElementResolveResult(expression, validResult))
-                } else {
-                    null
-                } ?: initial
-            }
+            is ElixirAtom -> initial + listOfNotNull(nameResult(assign, quotedAtomValue(expression), expression))
 
             // A key that is not an atom names no assign
             else -> initial
@@ -437,6 +377,10 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
     /** A result at [element] when [name] starts [assign]'s name, valid when it is the whole name. */
     private fun nameResult(assign: Assign, name: String?, element: PsiElement): ResolveResult? =
         name?.takeIf { it.startsWith(assign.name) }?.let { PsiElementResolveResult(element, it == assign.name) }
+
+    /** [initial] with [result] added, and the walk stopping when it is valid; unchanged where there is none. */
+    private fun resolved(initial: List<ResolveResult>, result: ResolveResult?): AccumulatorContinue<List<ResolveResult>> =
+        result?.let { AccumulatorContinue(initial + it, !it.isValidResult) } ?: AccumulatorContinue(initial, true)
 
     private tailrec fun resolveSocket(
         assign: Assign,
@@ -586,10 +530,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
                             val path = arguments[0]
 
                             if (isInnerContentAccess(path)) {
-                                val validResult = INNER_CONTENT == assign.name
-                                val accumulator = initial + listOf(PsiElementResolveResult(path, validResult))
-
-                                AccumulatorContinue(accumulator, !validResult)
+                                resolved(initial, nameResult(assign, INNER_CONTENT, path))
                             } else {
                                 null
                             }
@@ -809,20 +750,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
                 }
 
             is QuotableKeywordPair -> resolveMyself(assign, incompleteCode, expression.keywordKey, initial)
-            is ElixirKeywordKey -> {
-                val resolvedName = quotedAtomValue(expression)
-                val assignName = assign.name
-
-                if (resolvedName != null && resolvedName.startsWith(assignName)) {
-                    val validResult = resolvedName == assignName
-
-                    val accumulator = initial + listOf(PsiElementResolveResult(expression, validResult))
-
-                    AccumulatorContinue(accumulator, !validResult)
-                } else {
-                    null
-                } ?: AccumulatorContinue(initial, true)
-            }
+            is ElixirKeywordKey -> resolved(initial, nameResult(assign, quotedAtomValue(expression), expression))
 
             // Anything else assigns nothing; keep looking
             else -> AccumulatorContinue(initial, true)
