@@ -37,13 +37,13 @@ class RefreshActiveElixirSdkAction : AnAction() {
  */
 @RequiresEdt
 internal fun refreshElixirSdks(project: Project, elixirSdks: Set<Sdk>) {
-    try {
+    tellingAFailure(project) {
         if (elixirSdks.isEmpty()) {
             Notifier.sdkRefreshWarning(project, "No active Elixir or Erlang SDKs found in this project.")
-            return
+            return@tellingAFailure
         }
 
-        val (erlangSdkCount, refreshedElixirCount, refreshedErlangCount) =
+        val (erlangSdkCount, refreshed) =
             runWithModalProgressBlocking(ModalTaskOwner.project(project), "Refreshing Active SDK Paths") {
                 val erlangSdks = readAction {
                     elixirSdks.mapNotNullTo(mutableSetOf()) {
@@ -51,27 +51,44 @@ internal fun refreshElixirSdks(project: Project, elixirSdks: Set<Sdk>) {
                         Elixir.elixirSdkToErlangSdk(it)
                     }
                 }
-                readVersionsAgain(erlangSdks + elixirSdks)
-
-                // Erlang first: an Elixir SDK's class roots copy its Erlang SDK's.
-                val refreshedErlangs = setUpPathsAgain(erlangSdks) { (it.sdkType as ErlangSdkType).setupSdkPaths(it) }
-                Triple(erlangSdks.size, setUpPathsAgain(elixirSdks, ElixirSdkType.instance::setupSdkPaths), refreshedErlangs)
+                erlangSdks.size to refreshAgain(erlangSdks, elixirSdks)
             }
 
-        Notifier.sdkRefreshSuccess(project, refreshedElixirCount, elixirSdks.size, refreshedErlangCount, erlangSdkCount)
+        Notifier.sdkRefreshSuccess(project, refreshed.elixir, elixirSdks.size, refreshed.erlang, erlangSdkCount)
+    }
+}
+
+/** Runs [refresh], telling a failure as the refresh's error; a cancellation stops it and tells nothing. */
+internal fun tellingAFailure(project: Project, refresh: () -> Unit) {
+    try {
+        refresh()
     } catch (ex: CancellationException) {
         throw ex
     } catch (ex: Exception) {
-        LOG.warn("Failed to refresh SDK paths (RefreshActiveElixirSdkAction)", ex)
+        LOG.warn("Failed to refresh SDK paths", ex)
         Notifier.sdkRefreshError(project, ex.message ?: "Unknown error")
     }
+}
+
+/** How many Erlang and Elixir SDKs [refreshAgain] set up again. */
+internal data class Refreshed(val erlang: Int, val elixir: Int)
+
+/**
+ * Reads [erlangSdks]' and [elixirSdks]' versions again, then sets their paths up again, Erlang first: an Elixir SDK's
+ * class roots copy its Erlang SDK's.
+ */
+internal suspend fun refreshAgain(erlangSdks: Collection<Sdk>, elixirSdks: Collection<Sdk>): Refreshed {
+    readVersionsAgain(erlangSdks + elixirSdks)
+    val erlang = setUpPathsAgain(erlangSdks) { (it.sdkType as ErlangSdkType).setupSdkPaths(it) }
+
+    return Refreshed(erlang, setUpPathsAgain(elixirSdks, ElixirSdkType.instance::setupSdkPaths))
 }
 
 /**
  * Reads each of [sdks]' homes' versions again, rather than only if unread: refreshing is the user saying an installation
  * changed.
  */
-internal suspend fun readVersionsAgain(sdks: Collection<Sdk>) {
+private suspend fun readVersionsAgain(sdks: Collection<Sdk>) {
     for (homePath in sdks.mapNotNull { it.homePath }.distinct()) {
         SdkVersionsFiller.fill(homePath)
     }
