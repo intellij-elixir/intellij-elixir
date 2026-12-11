@@ -16,8 +16,7 @@ import org.elixir_lang.mixContentRoots
  * Validates each Elixir Mix module's folder marks against the canonical specification defined in
  * [CANONICAL_FOLDER_MARKS] (which mirrors [org.elixir_lang.mix.Project.addFolders]).
  *
- * Threading: follows the same contract as `detectModuleSdkIssues()` in `ElixirEditorBasedSdkWidget` -
- * accesses [ModuleRootManager] which requires read access.  Callers must either hold a read lock
+ * Threading: accesses [ModuleRootManager] which requires read access.  Callers must either hold a read lock
  * or call this inside a `readAction { }` block.
  */
 object ProjectModuleSetupValidator {
@@ -44,9 +43,7 @@ object ProjectModuleSetupValidator {
      *
      * **Threading**: must be called off the EDT (background thread).  The method accesses
      * [ModuleRootManager] which requires read access; the caller must either hold a read lock or
-     * call this inside a `readAction { }` block.  The current call site in
-     * `ElixirEditorBasedSdkWidget` follows the same contract as `detectModuleSdkIssues()` -
-     * both run in the background notification job triggered by rootsChanged.
+     * call this inside a `readAction { }` block.
      */
     @RequiresReadLock
     fun detectFolderMarkIssues(project: Project): List<FolderMarkIssue> {
@@ -166,7 +163,7 @@ object ProjectModuleSetupValidator {
         }
     }
 
-    // Build a unified map: folder URL → its actual mark (using the same
+    // Build a unified map: folder URL -> its actual mark (using the same
     // FolderMark enum so comparison is a simple equality check).
     private fun actualMarks(contentEntry: ContentEntry): Map<String, FolderMark> = buildMap {
         for (sourceFolder in contentEntry.sourceFolders) {

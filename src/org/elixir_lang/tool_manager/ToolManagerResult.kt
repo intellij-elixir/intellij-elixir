@@ -10,8 +10,7 @@ package org.elixir_lang.tool_manager
  * - [Success] - the manager found installed versions for the root.
  * - [Error]   - the manager is applicable for the root but encountered an actionable error
  *   (e.g. a config file that needs to be trusted).  [Error.description] is a human-readable HTML
- *   explanation already formatted by the concrete manager implementation; the abstract layer and
- *   the IDE widget render it verbatim without needing to know what kind of error it is.
+ *   explanation already formatted by the concrete manager implementation.
  */
 sealed interface ToolManagerResult {
 
@@ -29,8 +28,7 @@ sealed interface ToolManagerResult {
      *
      * @param toolManagerName  The [ElixirToolManager.name] of the manager that reported this.
      * @param description      Human-readable explanation and fix hint as HTML, already formatted by the
-     *                         concrete manager, which escapes anything it interpolates.  The widget renders this
-     *                         verbatim.
+     *                         concrete manager, which escapes anything it interpolates.
      */
     data class Error(
         val toolManagerName: String,

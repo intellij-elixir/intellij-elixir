@@ -185,8 +185,7 @@ internal class ToolManagerSdkCheckerService(private val project: Project) : Disp
     /**
      * Configures module SDKs from the given [assignments].
      *
-     * Delegates to [ToolManagerSdkChecker.configureSdks].  Called from notification action buttons
-     * created by UI consumers (e.g. [org.elixir_lang.status_bar_widget.ElixirEditorBasedSdkWidget]).
+     * Delegates to [ToolManagerSdkChecker.configureSdks].
      *
      * Must be called from a blocking context on the EDT (e.g. `AnAction.actionPerformed`).
      */

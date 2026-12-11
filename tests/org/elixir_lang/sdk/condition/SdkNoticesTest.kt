@@ -50,9 +50,9 @@ import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
-import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.settings.Through
+import org.elixir_lang.status_bar_widget.ElixirEditorBasedSdkWidget
 import org.elixir_lang.tool_manager.ToolEntry
 import org.elixir_lang.tool_manager.ToolManagerOptIns
 import org.elixir_lang.tool_manager.ToolManagerResult
@@ -691,7 +691,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
         assertTrue(
             "the Elixir SDK's class roots hold its Erlang SDK's, read again first",
-            ElixirSdkValidation.hasErlangClasspathInElixirSdk(elixir, erlang),
+            SdkFixtures.hasErlangClasspath(elixir, erlang),
         )
         SdkFixtures.waitUntil("the scan the click asks for expires the notice") { notice.isExpired }
         assertEquals(emptyList<Shown>(), shown())
@@ -987,6 +987,27 @@ class SdkNoticesTest : HeavyTestCase() {
         rescanOnceTheToolManagerAnswers()
 
         assertEquals(emptyList<PinShown>(), pinNotices())
+    }
+
+    /**
+     * A faceted module of another type whose own Elixir SDK differs from the Elixir project SDK, both working, gets no
+     * notice, and the widget, on, tells nothing of it.
+     */
+    fun testAModulesOwnElixirSdkDifferingFromTheProjectsIsToldByNothing() {
+        widgetSetting(on = true)
+        val projectSdk = SdkFixtures.makeProjectSdk(project, paired("Project").first)
+        Disposer.register(testRootDisposable) {
+            WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = null }
+        }
+        val faceted = SdkFixtures.inheritingFacetModule(doCreateRealModule("faceted"))
+        on(faceted, paired("Own").first)
+        assertNotSame("precondition: the SDKs differ", projectSdk, ModuleRootManager.getInstance(faceted).sdk)
+        Disposer.register(testRootDisposable, ElixirEditorBasedSdkWidget(project, widgetScope()))
+
+        rescan()
+        dispatchForAWhile(millis = 12_000)
+
+        assertEquals(emptyList<String>(), synchronized(notices) { notices.map { "${it.groupId}: ${it.title}: ${it.content}" } })
     }
 
     /** The one tool manager, mise, recording what it was asked. */

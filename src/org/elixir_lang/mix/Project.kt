@@ -304,14 +304,14 @@ object Project {
      * bounded on umbrellas whose children carry `deps/` and `_build/`. A sub-app that appears after
      * `apps/` was last refreshed is therefore picked up on the following scan.
      *
-     * @param async when false this blocks until the refresh completes, so it must not be called
-     *   under a read or write lock - a synchronous refresh is not permitted inside one.
+     * Blocks until the refresh completes, so it must not be called under a read or write lock - a
+     * synchronous refresh is not permitted inside one.
      */
-    fun refreshUmbrellaSubApps(root: VirtualFile, async: Boolean) {
+    fun refreshUmbrellaSubApps(root: VirtualFile) {
         val appsDir = root.findChild("apps") ?: return
         val targets = (listOf(appsDir) + appsDir.children.filter(VirtualFile::isDirectory)).toTypedArray()
 
-        VfsUtil.markDirtyAndRefresh(async, false, true, *targets)
+        VfsUtil.markDirtyAndRefresh(false, false, true, *targets)
     }
 
     private fun createImportedOtpApp(appRoot: VirtualFile): OtpApp? = findMixExs(appRoot)?.let { OtpApp(appRoot, it) }

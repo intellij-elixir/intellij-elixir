@@ -9,7 +9,6 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -442,16 +441,6 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             "the banners were updated for the answer naming hub: ${updates.seen}",
             updates.seen.any { it?.containsKey("hub") == true },
         )
-    }
-
-    /** Puts back a home [deleteOnDisk] removed, with [file] holding [text] in it, and refreshes its folder. */
-    private fun restoreOnDisk(home: String, file: String, text: String) {
-        File(home, file).apply {
-            check(parentFile.mkdirs()) { "Failed to create $parentFile" }
-            writeText(text)
-        }
-        writtenFolder(File(home).parentFile)
-        assertNotNull("the VFS has $home again", LocalFileSystem.getInstance().findFileByPath(home))
     }
 }
 

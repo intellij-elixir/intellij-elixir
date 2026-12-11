@@ -25,8 +25,12 @@ import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.util.messages.MessageBus
+import junit.framework.TestCase.assertNotNull
 import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.writtenFolder
@@ -102,6 +106,16 @@ internal fun deleteOnDisk(home: String) {
     assertNull("the VFS no longer has $home", LocalFileSystem.getInstance().findFileByPath(home))
 }
 
+/** Puts back a home [deleteOnDisk] removed, with [file] holding [text] in it, and refreshes its folder. */
+internal fun restoreOnDisk(home: String, file: String, text: String) {
+    File(home, file).apply {
+        check(parentFile.mkdirs()) { "Failed to create $parentFile" }
+        writeText(text)
+    }
+    writtenFolder(File(home).parentFile)
+    assertNotNull("the VFS has $home again", LocalFileSystem.getInstance().findFileByPath(home))
+}
+
 /** Makes [root] the Mix project [name], its `mix.exs` beside the folders [folders], none marked, and finds it in the VFS. */
 internal fun mixProject(root: File, name: String, vararg folders: String): VirtualFile {
     File(root, "mix.exs").writeText("defmodule ${name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n")
@@ -135,6 +149,10 @@ internal fun UsefulTestCase.widgetSetting(on: Boolean): ToggledSetting {
     ElixirExperimentalSettings.instance.state.enableStatusBarWidget = on
     return setting
 }
+
+/** A scope for a widget, which outlives it as the project's does, cancelled when the test ends. */
+internal fun UsefulTestCase.widgetScope(): CoroutineScope =
+    CoroutineScope(SupervisorJob()).also { scope -> Disposer.register(testRootDisposable) { scope.cancel() } }
 
 /** Empties [sdk]'s class roots, as a classpath lost from the SDK table. */
 internal fun breakClasspath(sdk: Sdk) = SdkFixtures.commit(sdk) { removeRoots(OrderRootType.CLASSES) }

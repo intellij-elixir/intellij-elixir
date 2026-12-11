@@ -236,7 +236,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                     emptyList()
                 }
             // `mix new` writes umbrella apps outside the VFS.
-            withContext(Dispatchers.IO) { mixRoots.forEach { MixProject.refreshUmbrellaSubApps(it.root, async = false) } }
+            withContext(Dispatchers.IO) { mixRoots.forEach { MixProject.refreshUmbrellaSubApps(it.root) } }
             val (modules, folderMarks) = readAction {
                 val modules = conditions()
                 // No home can change the answer of a project that covers no module.

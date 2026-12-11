@@ -61,6 +61,12 @@ import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
 
 internal object SdkFixtures {
+    /** Where an Elixir home holds its `elixir.app`. */
+    const val ELIXIR_APP = "lib/elixir/ebin/elixir.app"
+
+    /** An `elixir.app` giving [vsn]. */
+    fun elixirApp(vsn: String): String = "{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"$vsn\"}]}.\n"
+
     fun elixirHome(vsn: String): String {
         val home = FileUtil.createTempDirectory("elixir_home", null, true)
         val ebin = File(home, "lib/elixir/ebin")

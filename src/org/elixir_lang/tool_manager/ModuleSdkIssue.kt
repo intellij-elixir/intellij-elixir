@@ -3,10 +3,7 @@ package org.elixir_lang.tool_manager
 /**
  * A per-module SDK issue detected during the project-wide notification scan.
  *
- * Produced by both:
- * - [ToolManagerSdkChecker.detectMismatchIssues] - tool-manager version mismatches.
- * - `ElixirEditorBasedSdkWidget.detectModuleSdkIssues` - dangling SDK references and
- *   module/project SDK disagreements (not tool-manager-specific).
+ * Produced by [ToolManagerSdkChecker.detectMismatchIssues] - tool-manager version mismatches.
  *
  * @param moduleName  IntelliJ module name.
  * @param issue       Human-readable description of the problem (used in log output and

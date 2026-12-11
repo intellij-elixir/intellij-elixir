@@ -59,7 +59,7 @@ class ReconfigureModuleSetupAction : AnAction() {
         // synchronous refresh is not permitted.
         for (module in ModuleManager.getInstance(project).modules) {
             for (mixContentRoot in module.mixContentRoots()) {
-                MixProject.refreshUmbrellaSubApps(mixContentRoot.root, async = false)
+                MixProject.refreshUmbrellaSubApps(mixContentRoot.root)
             }
         }
 
