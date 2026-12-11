@@ -9,7 +9,7 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPolyVariantReference
-import org.elixir_lang.beam.SdkBeams
+import org.elixir_lang.expander.legBeam
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.FacetModelFixtures.Companion.nameFacet
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
@@ -26,7 +26,7 @@ class NarrowedScopeWithoutProjectSdkTest : SmallIdeFacetHeavyTestCase() {
         WriteAction.run<Throwable> { ProjectRootManager.getInstance(project).projectSdk = null }
         val first = models.roots("NarrowedFirst", testRootDisposable)
         val second = models.roots("NarrowedSecond", testRootDisposable)
-        val enum = SdkBeams.named("ELIXIR_LANG_ELIXIR_PATH", "elixir", "Elixir.Enum.beam")
+        val enum = checkNotNull(legBeam("Elixir.Enum"))
         val ebins = listOf(first, second).map { it.ebin }
         for (ebin in ebins) {
             enum.copyTo(File(ebin.path, enum.name))

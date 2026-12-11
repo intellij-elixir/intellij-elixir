@@ -7,9 +7,9 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.PlatformTestCase
-import org.elixir_lang.beam.SdkBeams
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.expander.legBeam
 import java.io.File
 
 /**
@@ -24,11 +24,11 @@ class SdkProofResolutionTest : PlatformTestCase() {
 
     override fun setUp() {
         super.setUp()
-        elixirHome = SdkFixtures.elixirHome("1.18.4").also {
-            SdkBeams.named("ELIXIR_LANG_ELIXIR_PATH", "elixir", ENUM_BEAM).copyTo(File(it, "lib/elixir/ebin/$ENUM_BEAM"))
+        elixirHome = SdkFixtures.elixirHome("1.18.4").also { home ->
+            checkNotNull(legBeam("Elixir.Enum")).let { it.copyTo(File(home, "lib/elixir/ebin/${it.name}")) }
         }
-        erlangHome = SdkFixtures.erlangHomeWithEbin("27", "27.3.4").also {
-            SdkBeams.named("ERLANG_SDK_HOME", "erlang", LISTS_BEAM).copyTo(File(it, "lib/stdlib-27.3.4/ebin/$LISTS_BEAM"))
+        erlangHome = SdkFixtures.erlangHomeWithEbin("27", "27.3.4").also { home ->
+            checkNotNull(legBeam("lists")).let { it.copyTo(File(home, "lib/stdlib-27.3.4/ebin/${it.name}")) }
         }
         val (_, elixir) = SdkFixtures.pairedInTable(
             "Proof Elixir",
@@ -75,9 +75,4 @@ class SdkProofResolutionTest : PlatformTestCase() {
     }
 
     private data class Landing(val path: String, val line: String, val under: Boolean)
-
-    private companion object {
-        const val ENUM_BEAM = "Elixir.Enum.beam"
-        const val LISTS_BEAM = "lists.beam"
-    }
 }
