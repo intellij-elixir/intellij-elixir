@@ -221,7 +221,7 @@ class ElixirSdkStatusWidgetConditionsTest : HeavyTestCase() {
         assertEquals(gone.name, label.text)
         assertSame(AllIcons.General.Warning, label.icon)
 
-        restoreOnDisk(home, SdkFixtures.ELIXIR_APP, SdkFixtures.elixirApp("1.18.4"))
+        restoreOnDisk(home) { SdkFixtures.writeElixirApp(it, "1.18.4") }
 
         rescanUntil(widget, "the widget's label is back: ${label.toolTipText}") { label.icon === working }
         assertEquals(gone.name, label.text)

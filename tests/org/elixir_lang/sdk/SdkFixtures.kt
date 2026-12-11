@@ -61,19 +61,15 @@ import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
 
 internal object SdkFixtures {
-    /** Where an Elixir home holds its `elixir.app`. */
-    const val ELIXIR_APP = "lib/elixir/ebin/elixir.app"
-
-    /** An `elixir.app` giving [vsn]. */
-    fun elixirApp(vsn: String): String = "{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"$vsn\"}]}.\n"
-
-    fun elixirHome(vsn: String): String {
-        val home = FileUtil.createTempDirectory("elixir_home", null, true)
-        val ebin = File(home, "lib/elixir/ebin")
-        check(ebin.mkdirs()) { "Failed to create $ebin" }
-        File(ebin, "elixir.app").writeText("{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"$vsn\"}]}.\n")
-        return home.path
+    /** Writes [home]'s `elixir.app`, giving [vsn]. */
+    fun writeElixirApp(home: File, vsn: String) {
+        val app = File(home, "lib/elixir/ebin/elixir.app")
+        check(app.parentFile.mkdirs()) { "Failed to create ${app.parentFile}" }
+        app.writeText("{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"$vsn\"}]}.\n")
     }
+
+    fun elixirHome(vsn: String): String =
+        FileUtil.createTempDirectory("elixir_home", null, true).also { writeElixirApp(it, vsn) }.path
 
     /** An install prefix, as `make install PREFIX=<prefix>` lays one out: its `OTP_VERSION` is under `lib/erlang/releases`. */
     fun erlangPrefixHome(major: String, otpVersion: String): String =

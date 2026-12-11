@@ -201,7 +201,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         deleteOnDisk(home)
         awaitScanned("the home deleted", "hub", Refused(ElixirSdkHomeGone("hub", elixir.name, home, null)))
 
-        restoreOnDisk(home, "lib/elixir/ebin/elixir.app", "{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"1.18.4\"}]}.\n")
+        restoreOnDisk(home) { SdkFixtures.writeElixirApp(it, "1.18.4") }
         awaitScanned("the home restored", "hub", Runs(elixir, erlang, emptyList()))
     }
 
@@ -219,7 +219,9 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             Refused(NoErlangSdk(elixir.name, FilesGone(erlang.name, home, null))),
         )
 
-        restoreOnDisk(home, "releases/27/OTP_VERSION", "27.3.4\n")
+        restoreOnDisk(home) {
+            SdkFixtures.otpVersionOnDisk(home).apply { check(parentFile.mkdirs()) }.writeText("27.3.4\n")
+        }
         awaitScanned("the Erlang home restored", "hub", Runs(elixir, erlang, emptyList()))
     }
 

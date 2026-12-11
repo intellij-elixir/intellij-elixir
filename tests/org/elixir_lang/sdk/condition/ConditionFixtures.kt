@@ -106,12 +106,9 @@ internal fun deleteOnDisk(home: String) {
     assertNull("the VFS no longer has $home", LocalFileSystem.getInstance().findFileByPath(home))
 }
 
-/** Puts back a home [deleteOnDisk] removed, with [file] holding [text] in it, and refreshes its folder. */
-internal fun restoreOnDisk(home: String, file: String, text: String) {
-    File(home, file).apply {
-        check(parentFile.mkdirs()) { "Failed to create $parentFile" }
-        writeText(text)
-    }
+/** Puts back a home [deleteOnDisk] removed, with what [write] writes in it, and refreshes its folder. */
+internal fun restoreOnDisk(home: String, write: (File) -> Unit) {
+    write(File(home))
     writtenFolder(File(home).parentFile)
     assertNotNull("the VFS has $home again", LocalFileSystem.getInstance().findFileByPath(home))
 }
