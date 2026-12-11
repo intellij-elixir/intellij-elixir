@@ -42,7 +42,7 @@ class VisibleTest : ExpanderSettingTestCase() {
     fun testAQualifiedCallSeesWhatQualifiedCompletionOffers() {
         myFixture.configureByFiles("declaration/visible/qualified.ex", "declaration/visible/other.ex")
         val call = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java).single { it.text == "Other.public(1)" }
-        val visible = sourceFor(Feature.COMPLETION).visible(call).map { it.lookupName to it.element }.toSet()
+        val visible = visibleAt(call).map { it.lookupName to it.element }.toSet()
 
         myFixture.configureByFile("declaration/visible/completion.ex")
         val offered = myFixture.completeBasic().map { it.lookupString to it.psiElement!! }.toSet()
@@ -86,7 +86,7 @@ class VisibleTest : ExpanderSettingTestCase() {
     fun testImplicitImportsAreVisible() {
         withKernel {
             for (call in uses("snapshot/inputs").filter { it is Unqualified }) {
-                val visible = sourceFor(Feature.COMPLETION).visible(call)
+                val visible = visibleAt(call)
                 val bySource = visible.groupingBy { it.element.containingFile.name }.eachCount()
 
                 assertEquals("Kernel at ${call.text}", KERNEL, bySource["Elixir.Kernel.ex"])
@@ -212,7 +212,7 @@ class VisibleTest : ExpanderSettingTestCase() {
     private fun assertEveryLookupIsVisible(call: Call) {
         val lookups = offered(call).map { it.lookupString to it.psiElement!! }.toSet()
         val level = ElixirLanguageLevelResolver.languageLevelFor(call)
-        val visible = sourceFor(Feature.COMPLETION).visible(call)
+        val visible = visibleAt(call)
             .let { entries ->
                 if (call is Unqualified) {
                     entries.filter { callableUnqualified(it.lookupName, level) }.distinctBy(::offeredAs)
@@ -265,11 +265,11 @@ class VisibleTest : ExpanderSettingTestCase() {
         myFixture.configureByText("imported.ex", text.trimIndent())
         val position = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java).single { it.text == call }
 
-        return sourceFor(Feature.COMPLETION).visible(position).single { it.lookupName == name }
+        return visibleAt(position).single { it.lookupName == name }
     }
 
     private fun assertNoAtomNoDeclaration() {
-        val visible = uses("psi/callable_declaration").flatMap { sourceFor(Feature.COMPLETION).visible(it) }
+        val visible = uses("psi/callable_declaration").flatMap(::visibleAt)
 
         assertTrue("an entry with no atom name", visible.any { it.name == null })
         for (entry in visible) {
@@ -277,6 +277,10 @@ class VisibleTest : ExpanderSettingTestCase() {
             assertEquals(entry.toString(), entry.name, entry.declaration?.name)
         }
     }
+
+    /** What completion sees at [call]. */
+    private fun visibleAt(call: Call): List<Visible> =
+        sourceFor(Feature.COMPLETION).visible(CompletionPosition.OfCall(call))
 
     /** What completion offers at [call], with no name typed in it. */
     private fun offered(call: Call): List<LookupElement> =

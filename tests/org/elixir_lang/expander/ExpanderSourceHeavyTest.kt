@@ -4237,7 +4237,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
     /** What [ExpanderSource] makes visible at the call [call] in [context]. */
     private fun visible(file: PsiFile, context: String, call: String): List<Visible> {
-        val position = use(file, context, call).entrance
+        val position = CompletionPosition.OfCall(use(file, context, call).entrance)
 
         return read { ExpanderSource.visible(position) }
     }
