@@ -23,8 +23,9 @@ import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.keywordArgument
-import org.elixir_lang.psi.impl.call.keywordArguments
+import org.elixir_lang.psi.impl.call.keywordArgumentEntries
 import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.writtenElement
 import org.elixir_lang.structure_view.element.CallDefinitionClause.Companion.enclosingModular
 import org.elixir_lang.structure_view.element.modular.Modular
 
@@ -175,7 +176,7 @@ class Delegation(private val modular: Modular, call: Call) : Element<Call?>(call
 
         /** Where [call] takes an added `as:`: after its last option, `null` when its options are not a keyword list. */
         @RequiresReadLock
-        fun asOffset(call: Call): Int? = call.keywordArguments()?.quotableKeywordPairList()?.lastOrNull()?.textRange?.endOffset
+        fun asOffset(call: Call): Int? = call.keywordArgumentEntries().lastOrNull()?.writtenElement()?.textRange?.endOffset
 
         @RequiresReadLock
         fun fromCall(call: Call): org.elixir_lang.structure_view.element.Delegation? =

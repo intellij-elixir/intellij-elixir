@@ -133,11 +133,10 @@ fun Call.cachedReference(): PsiReference? =
  *
  * @receiver the call to search for the keyword argument.
  * @param keywordKeyText the text of the key, such as `"do"`
- * @return the keyword value `PsiElement` if `call` has [keywordArguments]
- * and there is a value for `keywordKeyText`.
+ * @return the value of the first entry named `keywordKeyText` in [keywordArgumentEntries]; `null` if none.
  */
 @RequiresReadLock
-fun Call.keywordArgument(keywordKeyText: String): PsiElement? = keywordArguments()?.keywordValue(keywordKeyText)
+fun Call.keywordArgument(keywordKeyText: String): PsiElement? = keywordArgumentEntries().valueOf(keywordKeyText)
 
 /** The code that runs inside this call, its `do` block or [oneLinerDoValue], unlike its other arguments. */
 @RequiresReadLock
@@ -167,24 +166,26 @@ fun QuotableKeywordPair.blockCall(): Call? =
 /** The last argument whose pairs [blockKeywordPairs] reads, where it has `do`. */
 private fun Call.blockKeywordList(): QuotableKeywordList? = doPair()?.parent as? QuotableKeywordList
 
-/** The first `do:` pair of this call's last argument, which makes it a list of block keywords. */
-private fun Call.doPair(): QuotableKeywordPair? =
+/**
+ * The first `do:` pair of this call's last argument, which makes it a list of block keywords. A `do` written as a
+ * tuple, `{:do, x}`, is not read.
+ */
+@RequiresReadLock
+internal fun Call.doPair(): QuotableKeywordPair? =
     if (this is Operation || doBlock != null) {
         null
     } else {
-        keywordArguments()?.quotableKeywordPairList()?.firstOrNull { it.keywordAtom() == "do" }
+        keywordArgumentEntries().entryNamed("do")?.element as? QuotableKeywordPair
     }
 
 private fun QuotableKeywordPair.hasBlockKey(): Boolean = keywordAtom() in KEYWORD_BLOCK_KEYWORDS
 
+/**
+ * The entries of this call's last argument, written bare as `k: v` or in brackets as `[{:k, v}, k: v]`, as
+ * `Keyword.get/2` reads them; empty where it is no list.
+ */
 @RequiresReadLock
-fun Call.keywordArguments(): QuotableKeywordList? = finalArguments()?.lastOrNull()?.keywordList()
-
-/** This element as a keyword list, written bare as `k: v` or in brackets as `[k: v]`; `null` for anything else. */
-@RequiresReadLock
-fun PsiElement.keywordList(): QuotableKeywordList? =
-    this as? QuotableKeywordList
-        ?: (stripAccessExpression() as? ElixirList)?.children?.singleOrNull() as? QuotableKeywordList
+fun Call.keywordArgumentEntries(): List<KeywordEntry> = finalArguments()?.lastOrNull()?.keywordOptions().orEmpty()
 
 @RequiresReadLock
 fun Call.macroChildCalls(): Array<Call> {

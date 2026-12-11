@@ -20,7 +20,7 @@ class ImportFilterPsiTest : PlatformTestCase() {
 
     fun testOptionsInAVariableAreNotRead() = assertImports("opts = []\nimport M, opts", "f/1 f/2 g/1 | mac/1")
 
-    fun testOptionsAsTuplesAreNotRead() = assertImports("import M, [{:only, [g: 1]}]", "f/1 f/2 g/1 | mac/1")
+    fun testOptionsAsTuplesAreRead() = assertImports("import M, [{:only, [g: 1]}]", "g/1 |")
 
     private fun assertImports(code: String, expected: String) {
         val file = myFixture.configureByText("case.ex", code)

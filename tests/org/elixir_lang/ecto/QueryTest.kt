@@ -4,11 +4,16 @@ import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.code_insight.enclosingCallAtCaret
+import org.elixir_lang.declaration.Reach
+import org.elixir_lang.declaration.Use
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
+import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 
 /**
- * Variable resolution walks into an `Ecto.Query` macro call to find the bindings the query DSL
- * declares. The walker names the binding shapes it declares from; a shape it does not name declares
+ * Resolution walks into an `Ecto.Query` macro call: a variable to the bindings the query DSL declares,
+ * and a call inside an option, bare or in brackets, to the `Ecto.Query.API` function it names. The
+ * walker names the binding shapes it declares from; a shape it does not name declares
  * nothing, which is the ordinary case for a pinned option list or a query part-way through being
  * typed, and is not an error. The `from/2` keyword keys are different: Ecto's set is finite and
  * documented, and a new key may declare bindings, so an unlisted key is the one thing reported.
@@ -25,6 +30,7 @@ class QueryTest : PlatformTestCase() {
             defmodule Ecto.Query do
               defmacro from(expr, kw \\ []), do: nil
               defmacro where(query, binding \\ [], expr), do: nil
+              defmacro join(query, qual, binding, expr, opts), do: nil
               defmacro with_cte(query, name, list), do: nil
             end
             """.trimIndent()
@@ -75,6 +81,16 @@ class QueryTest : PlatformTestCase() {
         )
     }
 
+    /** A list of tuples, then pairs in keyword syntax, is a keyword list to Ecto. */
+    fun testBindingDeclaredByJoinAfterTupleResolvesFromSelect() {
+        val results = resolveSilently("from(p in Post, [{:prefix, \"public\"}, join: c in Comment, select: <caret>c])")
+
+        assertTrue(
+            "`c` in `select:` should resolve to the `c` bound by `join:`",
+            results.any { it.isValidResult && it.element?.text == "c" }
+        )
+    }
+
     fun testPinnedOptionsDeclareNothing() {
         resolveSilently("from(p in Post, ^<caret>q)")
     }
@@ -83,9 +99,45 @@ class QueryTest : PlatformTestCase() {
         resolveSilently("from(^<caret>q in Post)")
     }
 
-    fun testBracketedWithCteListDeclaresNothing() {
-        resolveSilently("q |> with_cte(\"c\", [as: ^<caret>cte])")
+    fun testPinnedWithCteAsDeclaresNothing() {
+        val results = resolveSilently("q |> with_cte(\"c\", [as: ^<caret>cte])")
+
+        assertTrue(
+            "`cte` declares no binding, so it resolves to nothing",
+            results.none { it.isValidResult }
+        )
     }
+
+    fun testEctoQueryApiInJoinOn() = assertReachesApi(
+        "join(q, :inner, [p], c in Comment, on: <caret>avg(c.x))",
+        "def avg(value), do: value",
+    )
+
+    fun testEctoQueryApiInBracketedJoinOn() = assertReachesApi(
+        "join(q, :inner, [p], c in Comment, [on: <caret>avg(c.x)])",
+        "def avg(value), do: value",
+    )
+
+    /** Ecto ANDs every `on:`, so each is walked. */
+    fun testEctoQueryApiInSecondJoinOn() = assertReachesApi(
+        "join(q, :inner, [p], c in Comment, on: true, on: <caret>avg(c.x))",
+        "def avg(value), do: value",
+    )
+
+    fun testEctoQueryApiInBracketedSecondJoinOn() = assertReachesApi(
+        "join(q, :inner, [p], c in Comment, [on: true, on: <caret>avg(c.x)])",
+        "def avg(value), do: value",
+    )
+
+    fun testEctoQueryApiInWithCteAs() = assertReachesApi(
+        "with_cte(q, \"c\", as: <caret>fragment(\"x\"))",
+        "def fragment(x), do: x",
+    )
+
+    fun testEctoQueryApiInBracketedWithCteAs() = assertReachesApi(
+        "with_cte(q, \"c\", [as: <caret>fragment(\"x\")])",
+        "def fragment(x), do: x",
+    )
 
     fun testBindingTupleOfUnexpectedArityDeclaresNothing() {
         resolveSilently("where(q, [{p, 1, 2}], <caret>x)")
@@ -97,6 +149,37 @@ class QueryTest : PlatformTestCase() {
 
     fun testLiteralBindingDeclaresNothing() {
         resolveSilently("where(q, [\"p\"], <caret>x)")
+    }
+
+    /** The callable walk reaches `Ecto.Query.API`'s function for the call at the caret, from inside the query. */
+    private fun assertReachesApi(query: String, expected: String) {
+        myFixture.addFileToProject(
+            "lib/ecto/query/api.ex",
+            """
+            defmodule Ecto.Query.API do
+              def avg(value), do: value
+              def fragment(x), do: x
+            end
+            """.trimIndent()
+        )
+        myFixture.configureByText(
+            "caller.ex",
+            """
+            defmodule Caller do
+              import Ecto.Query
+
+              def run(q) do
+                $query
+              end
+            end
+            """.trimIndent()
+        )
+        val found = LegacyWalkSource.candidates(Use.of(myFixture.enclosingCallAtCaret()!!)!!, false)
+
+        assertEquals(
+            listOf(expected to Reach.IMPORT),
+            found.map { it.element!!.text.lines().first() to it.candidate.reach }
+        )
     }
 
     private fun resolveSilently(query: String): Array<ResolveResult> {

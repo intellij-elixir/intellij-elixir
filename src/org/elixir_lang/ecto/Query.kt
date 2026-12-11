@@ -2,15 +2,17 @@ package org.elixir_lang.ecto
 
 import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.ResolveState
 import org.elixir_lang.Arity
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
+import org.elixir_lang.psi.impl.call.keywordArgument
+import org.elixir_lang.psi.impl.call.keywordArgumentEntries
+import org.elixir_lang.psi.impl.KeywordEntry
 import org.elixir_lang.psi.impl.childExpressions
-import org.elixir_lang.psi.impl.keywordAtom
-import org.elixir_lang.psi.impl.prevSiblingSequence
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.whileInChildExpressions
 import org.elixir_lang.psi.operation.Arrow
@@ -83,6 +85,12 @@ private object Dynamic : NameArityRangeWalker("dynamic", 1..2) {
 }
 
 private object From : NameArityRangeWalker("from", 1..2) {
+    /** The `from/2` options whose value is a join. */
+    val JOIN_KEYS = setOf(
+        "cross_join", "full_join", "inner_join", "inner_lateral_join", "join", "left_join", "left_lateral_join",
+        "right_join"
+    )
+
     override fun walk(
         call: Call,
         arguments: Array<PsiElement>,
@@ -92,74 +100,52 @@ private object From : NameArityRangeWalker("from", 1..2) {
     ): Boolean =
         Query.executeOnIn(arguments[0], state, keepProcessing) &&
                 ((arguments.size < 2) ||
-                        executeOnFromKeywords(arguments[1], state.put(Query.CALL, call), keepProcessing))
+                        executeOnFromKeywords(call, state.put(Query.CALL, call), keepProcessing))
 
     private fun executeOnFromKeywords(
-        fromKeywords: PsiElement,
+        call: Call,
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        when (fromKeywords) {
-            is ElixirAccessExpression -> executeOnFromKeywords(
-                fromKeywords.stripAccessExpression(),
-                state,
-                keepProcessing
-            )
+        // A pinned or unquoted option list, or an argument still being typed, has no entries and declares no binding
+        call.keywordArgumentEntries().let { entries ->
+            whileIn(entries) { executeOnFromKeyword(it, entries, state, keepProcessing) }
+        }
 
-            is ElixirList -> {
-                whileIn(fromKeywords.childExpressions()) { child ->
-                    executeOnFromKeywords(child, state, keepProcessing)
-                }
-            }
+    private fun executeOnFromKeyword(
+        fromKeyword: KeywordEntry,
+        fromKeywords: List<KeywordEntry>,
+        state: ResolveState,
+        keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
+    ): Boolean =
+        when (fromKeyword.name) {
+            in JOIN_KEYS -> Query.executeOnIn(fromKeyword.value, state, keepProcessing)
+            // Can call Ecto.Query.API
+            "select", "select_merge", "order_by" ->
+                Query.executeOnSelectExpression(fromKeyword.value, state, keepProcessing)
+            // Can call Ecto.Query.API
+            "having", "or_having", "or_where", "where", "on" ->
+                Query.executeOnHavingOrOnOrWhere(fromKeyword.value, state, keepProcessing)
+            // Cannot declare a reference variable
+            "as", "distinct", "except", "except_all", "hints", "group_by", "intersect", "intersect_all",
+            "limit", "lock", "offset", "prefix", "preload", "union", "union_all", "update",
+            "windows" -> true
 
-            is QuotableKeywordList -> {
-                whileIn(fromKeywords.quotableKeywordPairList()) { quotableKeywordPair ->
-                    executeOnFromKeywords(quotableKeywordPair, state, keepProcessing)
-                }
-            }
-
-            is QuotableKeywordPair -> {
-                when (fromKeywords.keywordAtom()) {
-                    "cross_join", "full_join", "inner_join", "inner_lateral_join", "join", "left_join",
-                    "left_lateral_join", "right_join" -> Query.executeOnIn(
-                        fromKeywords.keywordValue,
-                        state,
-                        keepProcessing
+            // Ecto's `from/2` keywords are a finite, documented set and a new one may declare
+            // bindings, so an unlisted key is reported rather than passed over.
+            else -> {
+                // https://github.com/intellij-elixir/intellij-elixir/issues/3171
+                // Missing list around preload arguments
+                if (fromKeywords.takeWhile { it !== fromKeyword }.none { it.name == "preload" }) {
+                    Logger.error(
+                        logger,
+                        "Don't know how to find reference variables for keyword key ${fromKeyword.key.text}",
+                        fromKeyword.element
                     )
-                    // Can call Ecto.Query.API
-                    "select", "select_merge", "order_by" ->
-                        Query.executeOnSelectExpression(fromKeywords.keywordValue, state, keepProcessing)
-                    // Can call Ecto.Query.API
-                    "having", "or_having", "or_where", "where", "on" ->
-                        Query.executeOnHavingOrOnOrWhere(fromKeywords.keywordValue, state, keepProcessing)
-                    // Cannot declare a reference variable
-                    "as", "distinct", "except", "except_all", "hints", "group_by", "intersect", "intersect_all",
-                    "limit", "lock", "offset", "prefix", "preload", "union", "union_all", "update",
-                    "windows" -> true
-
-                    // Ecto's `from/2` keywords are a finite, documented set and a new one may declare
-                    // bindings, so an unlisted key is reported rather than passed over.
-                    else -> {
-                        // https://github.com/intellij-elixir/intellij-elixir/issues/3171
-                        // Missing list around preload arguments
-                        if (!fromKeywords.prevSiblingSequence().filterIsInstance<QuotableKeywordPair>().drop(1).any {
-                                it.keywordAtom() == "preload"
-                            }) {
-                            Logger.error(
-                                logger,
-                                "Don't know how to find reference variables for keyword key ${fromKeywords.keywordKey.text}",
-                                fromKeywords
-                            )
-                        }
-
-                        true
-                    }
                 }
+
+                true
             }
-            // middle of typing like in Issue #2915
-            is UnqualifiedNoArgumentsCall<*> -> true
-            // Pinned or unquoted options, or an argument still being typed, declare no binding
-            else -> true
         }
 }
 
@@ -183,41 +169,21 @@ private object Join : NameArityRangeWalker("join", 3..5) {
                     Query.executeOnIn(arguments[arguments.lastIndex], state.put(Query.CALL, call), keepProcessing)
             // `join(query, qual, binding, expr, opts)` or `|> join(qual, binding, expr, opts)`
             5 -> Query.executeOnBinding(arguments[arguments.lastIndex - 2], state, keepProcessing) &&
-                    Query.executeOnIn(
-                        arguments[arguments.lastIndex - 1],
-                        state.put(Query.CALL, call),
-                        keepProcessing
-                    ) &&
-                    executeOnJoinOptions(arguments[arguments.lastIndex], state.put(Query.CALL, call), keepProcessing)
+                    state.put(Query.CALL, call).let { callState ->
+                        Query.executeOnIn(arguments[arguments.lastIndex - 1], callState, keepProcessing) &&
+                                executeOnJoinOptions(call, callState, keepProcessing)
+                    }
 
             else -> true
         }
 
     private fun executeOnJoinOptions(
-        options: PsiElement,
+        call: Call,
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        when (options) {
-            is QuotableKeywordList -> whileIn(options.quotableKeywordPairList()) {
-                executeOnJoinOption(it, state, keepProcessing)
-            }
-
-            else -> true
-        }
-
-    private fun executeOnJoinOption(
-        option: PsiElement,
-        state: ResolveState,
-        keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
-    ): Boolean =
-        when (option) {
-            is QuotableKeywordPair -> when (option.keywordAtom()) {
-                "on" -> Query.executeOnHavingOrOnOrWhere(option.keywordValue, state, keepProcessing)
-                else -> true
-            }
-
-            else -> true
+        whileIn(call.keywordArgumentEntries()) {
+            it.name != "on" || Query.executeOnHavingOrOnOrWhere(it.value, state, keepProcessing)
         }
 }
 
@@ -238,31 +204,7 @@ private object WithCTE : NameArityRangeWalker("with_cte", 3..3) {
         state: ResolveState,
         keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
     ): Boolean =
-        // with_cte(query, name, list)
-        when (call.resolvedFinalArity()) {
-            // `with_cte(query, name, list)` or `|> with_cte(name, list)`
-            3 -> executeOnWithCTEList(arguments[arguments.lastIndex], state.put(Query.CALL, call), keepProcessing)
-            else -> true
-        }
-
-    private fun executeOnWithCTEList(
-        list: PsiElement,
-        state: ResolveState,
-        keepProcessing: (element: PsiElement, state: ResolveState) -> Boolean
-    ): Boolean =
-        when (list) {
-            is QuotableKeywordList -> whileIn(list.quotableKeywordPairList()) {
-                executeOnWithCTEList(it, state, keepProcessing)
-            }
-
-            is QuotableKeywordPair -> when (list.keywordAtom()) {
-                "as" -> keepProcessing(list.keywordValue, state)
-                else -> true
-            }
-
-            // A bracketed or pinned option list declares no binding
-            else -> true
-        }
+        call.keywordArgument("as")?.let { keepProcessing(it, state.put(Query.CALL, call)) } ?: true
 }
 
 object Query : ModuleWalker(
@@ -468,14 +410,12 @@ object Query : ModuleWalker(
      */
     private tailrec fun isJoin(ancestor: PsiElement, state: ResolveState): Boolean =
         when (ancestor) {
-            is QuotableKeywordPair -> {
-                when (ancestor.keywordAtom()) {
-                    "cross_join", "full_join", "inner_join", "inner_lateral_join", "join", "left_join",
-                    "left_lateral_join", "right_join" -> true
-
-                    else -> false
-                }
-            }
+            is QuotableKeywordPair, is ElixirTuple ->
+                PsiTreeUtil.getParentOfType(ancestor, Call::class.java)
+                    ?.takeIf { hasNameArity(From, it) }
+                    ?.keywordArgumentEntries()
+                    ?.firstOrNull { it.element === ancestor }
+                    ?.name in From.JOIN_KEYS
 
             is ElixirParenthesesArguments,
             is ElixirMatchedParenthesesArguments -> isJoin(ancestor.parent, state)

@@ -19,8 +19,7 @@ import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
-import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.keywordValue
+import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
@@ -110,7 +109,7 @@ object Implementation {
     @RequiresReadLock
     fun forModuleNameCollection(forNameElement: PsiElement, view: (Call) -> SyntacticCall): Collection<ModuleName>? =
         when (forNameElement) {
-            is ElixirAccessExpression, is ElixirList -> forNameLeaves(forNameElement).mapNotNull { forModuleName(it, view) }
+            is ElixirList -> forNameLeaves(forNameElement).mapNotNull { forModuleName(it, view) }
             else -> forModuleName(forNameElement, view)?.let(::listOf)
         }
 
@@ -134,8 +133,7 @@ object Implementation {
         ModuleName(name.takeIf { it == Function.__MODULE__ } ?: NO_VALUE, absolute = false)
 
     @RequiresReadLock
-    fun forNameElement(call: Call): PsiElement? =
-        call.finalArguments()?.lastOrNull()?.let { it as? QuotableKeywordList }?.keywordValue(Function.FOR)
+    fun forNameElement(call: Call): PsiElement? = call.keywordArgument(Function.FOR)
 
     /** The argument naming [call]'s protocol: its [SyntacticCall.firstPrimaryArgument]. */
     @RequiresReadLock

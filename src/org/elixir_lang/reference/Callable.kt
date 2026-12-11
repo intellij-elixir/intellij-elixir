@@ -272,11 +272,7 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
         @JvmStatic
         @Contract(pure = true)
         fun isIgnored(element: PsiElement): Boolean =
-            if (element is ElixirKeywordKey || element is UnqualifiedNoArgumentsCall<*>) {
-                (element as PsiNamedElement).name == IGNORED
-            } else {
-                false
-            }
+            element is UnqualifiedNoArgumentsCall<*> && element.name == IGNORED
 
         @Contract(pure = true)
         @JvmStatic
@@ -307,12 +303,13 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
             }
         }
 
+        @RequiresReadLock
         @Contract(pure = true)
         @JvmStatic
         fun isVariable(element: PsiElement): Boolean =
             /* The key of `quote bind_quoted: [name: value] do ... end` is the bound variable itself, so it answers
                before the walk; met as an ancestor, a quoted key `["#{name}": 1]` is looked through like a string. */
-            element is ElixirKeywordKey || isVariableFrom(element)
+            QuoteMacro.isBindQuotedKey(element) || isVariableFrom(element)
 
         @Contract(pure = true)
         private tailrec fun isVariableFrom(ancestor: PsiElement): Boolean =

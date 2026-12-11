@@ -186,6 +186,58 @@ class ParameterHighlightTest : PlatformTestCase() {
             """.trimIndent()
         )
 
+    /** Ecto's `assoc` in a join written as a tuple names an association too. */
+    fun testAnEctoJoinTupleAssocHasNoParameterInfo() =
+        assertNoSignature(
+            """
+            defmodule Joined do
+              def assoc(struct, name), do: {struct, name}
+
+              def calls(p), do: from(c in Comment, [{:join, a in assoc(p<caret>, :author)}, select: c])
+            end
+            """.trimIndent()
+        )
+
+    /** Ecto's `assoc` in a join written as a parenthesized tuple names an association too. */
+    fun testAnEctoJoinParenthesizedTupleAssocHasNoParameterInfo() =
+        assertNoSignature(
+            """
+            defmodule Joined do
+              def assoc(struct, name), do: {struct, name}
+
+              def calls(p), do: from(c in Comment, [({:join, a in assoc(p<caret>, :author)}), select: c])
+            end
+            """.trimIndent()
+        )
+
+    /** A `join` tuple in a list that is no `from` option is a value, so its `assoc` calls the module's own `assoc/2`. */
+    fun testAJoinTupleOutsideFromCallsTheModulesAssoc() =
+        assertHighlighted(
+            "struct",
+            """
+            defmodule Joined do
+              def assoc(struct, name), do: {struct, name}
+
+              def calls(p, x), do: [{:join, x in assoc(p<caret>, :author)}]
+            end
+            """.trimIndent(),
+            index = 0
+        )
+
+    /** A `join:` pair in a list that is no `from` option is a value too. */
+    fun testAJoinPairOutsideFromCallsTheModulesAssoc() =
+        assertHighlighted(
+            "struct",
+            """
+            defmodule Joined do
+              def assoc(struct, name), do: {struct, name}
+
+              def calls(p, x), do: [join: x in assoc(p<caret>, :author)]
+            end
+            """.trimIndent(),
+            index = 0
+        )
+
     /** A spec's head states its parameters' types itself. */
     fun testASpecHeadHasNoParameterInfo() =
         assertNoSignature(

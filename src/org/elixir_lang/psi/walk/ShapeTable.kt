@@ -664,8 +664,7 @@ object ShapeTable {
         Row(QualifiableAlias::class.java, typeDescent = TypeDescent.Bucket.HALT, typeAscent = TypeAscent.Bucket.NONE),
 
         // token-only shapes, met only as the element a walk starts from or never at all
-        // the `bind_quoted` key `isVariable` starts from is answered before the walk; met as an ancestor, a quoted
-        // key `["#{x = 1}": 0]` is a string part
+        // met as an ancestor, a quoted key `["#{x = 1}": 0]` is a string part
         Row(
             ElixirKeywordKey::class.java,
             variable = VariableWalk.Bucket.TRANSPARENT,

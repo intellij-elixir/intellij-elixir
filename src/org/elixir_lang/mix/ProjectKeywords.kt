@@ -26,6 +26,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.completeKeywordEntries
 import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.valueOf
 
 /** What a `mix.exs` file's `project/0` returns, read from its source. */
 object ProjectKeywords {
@@ -139,7 +140,7 @@ object ProjectKeywords {
     @RequiresReadLock
     private fun <T> keyword(list: ElixirList?, name: String, absent: Reading.Single<T>, read: (PsiElement) -> Reading<T>?): Reading<T> {
         val entries = list?.completeKeywordEntries() ?: return Reading.Unknown
-        val value = entries.firstOrNull { it.name == name }?.value ?: return absent
+        val value = entries.valueOf(name) ?: return absent
 
         return read(value) ?: Reading.Unknown
     }

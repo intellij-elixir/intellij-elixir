@@ -3,6 +3,7 @@ package org.elixir_lang.psi
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -10,10 +11,11 @@ import org.elixir_lang.psi.call.name.Function.QUOTE
 import org.elixir_lang.psi.call.name.Function.TRY
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.call.keywordList
+import org.elixir_lang.psi.impl.KeywordEntry
 import org.elixir_lang.psi.impl.call.macroChildCallSequence
 import org.elixir_lang.psi.impl.call.whileInStabBodyChildExpressions
-import org.elixir_lang.psi.impl.keywordValue
+import org.elixir_lang.psi.impl.keywordOptions
+import org.elixir_lang.psi.impl.valueOf
 import org.elixir_lang.psi.scope.Recording
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 
@@ -102,13 +104,23 @@ object QuoteMacro {
     /** The value of [quote]'s option [key] in its [options]. */
     @JvmStatic
     @RequiresReadLock
-    fun option(quote: Call, key: String): PsiElement? = options(quote)?.keywordValue(key)
+    fun option(quote: Call, key: String): PsiElement? = options(quote).valueOf(key)
 
     /**
      * [quote]'s options, in its first final argument: `opts` of `quote(opts, do: x)`, otherwise the list beside its `do`.
      */
     @RequiresReadLock
-    fun options(quote: Call): QuotableKeywordList? = quote.finalArguments()?.firstOrNull()?.keywordList()
+    fun options(quote: Call): List<KeywordEntry> = quote.finalArguments()?.firstOrNull()?.keywordOptions().orEmpty()
+
+    /** The entries of [quote]'s `bind_quoted:` list, each binding a variable named by its key. */
+    @RequiresReadLock
+    fun bindQuoted(quote: Call): List<KeywordEntry> = option(quote, "bind_quoted")?.keywordOptions().orEmpty()
+
+    /** Whether [key] is a key of the first `bind_quoted:` list of the `quote` around it, which binds it. */
+    @RequiresReadLock
+    fun isBindQuotedKey(key: PsiElement): Boolean =
+        (key is ElixirKeywordKey || key is ElixirAtom) &&
+            PsiTreeUtil.getParentOfType(key, Call::class.java)?.takeIf(::`is`)?.let(::bindQuoted).orEmpty().any { it.key === key }
 
     @JvmStatic
     fun `is`(call: Call): Boolean = `is`(SyntacticCall.of(call))

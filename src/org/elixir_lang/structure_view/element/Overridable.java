@@ -7,9 +7,9 @@ import com.intellij.usageView.UsageViewTypeLocation;
 import com.intellij.util.concurrency.annotations.RequiresReadLock;
 import org.elixir_lang.model.psi.FunctionArityKeywordPair;
 import org.elixir_lang.navigation.item_presentation.Parent;
-import org.elixir_lang.psi.QuotableKeywordList;
 import org.elixir_lang.psi.QuotableKeywordPair;
 import org.elixir_lang.psi.call.Call;
+import org.elixir_lang.psi.impl.KeywordEntry;
 import org.elixir_lang.structure_view.element.modular.Modular;
 import org.jetbrains.annotations.NotNull;
 
@@ -19,7 +19,7 @@ import java.util.List;
 import static org.elixir_lang.psi.call.name.Function.DEFOVERRIDABLE;
 import static org.elixir_lang.psi.call.name.Module.KERNEL;
 import static org.elixir_lang.psi.impl.call.CallImplKt.confirms;
-import static org.elixir_lang.psi.impl.call.CallImplKt.keywordArguments;
+import static org.elixir_lang.psi.impl.call.CallImplKt.keywordArgumentEntries;
 
 public class Overridable extends Element<Call> {
     /*
@@ -64,15 +64,12 @@ public class Overridable extends Element<Call> {
      */
     @Override
     public TreeElement @NotNull [] getChildren() {
-        QuotableKeywordList keywordArguments = keywordArguments(navigationItem);
-        TreeElement[] children;
+        List<TreeElement> treeElementList = new ArrayList<>();
 
-        if (keywordArguments != null) {
-            List<QuotableKeywordPair> quotableKeywordPairList = keywordArguments.quotableKeywordPairList();
-            List<TreeElement> treeElementList = new ArrayList<>(quotableKeywordPairList.size());
-
-            for (QuotableKeywordPair quotableKeywordPair : quotableKeywordPairList) {
-                String name = FunctionArityKeywordPair.INSTANCE.nameFromKey(quotableKeywordPair);
+        for (KeywordEntry entry : keywordArgumentEntries(navigationItem)) {
+            // Only an entry written as a keyword pair has a `CallReference` to show.
+            if (entry.getElement() instanceof QuotableKeywordPair quotableKeywordPair) {
+                String name = entry.getName();
                 Integer arity = FunctionArityKeywordPair.INSTANCE.arityFromValue(quotableKeywordPair.getKeywordValue());
 
                 boolean overridable = true;
@@ -81,13 +78,9 @@ public class Overridable extends Element<Call> {
                         new CallReference(modular, quotableKeywordPair, Timed.Time.RUN, overridable, name, arity)
                 );
             }
-
-            children = treeElementList.toArray(new TreeElement[0]);
-        } else {
-            children = new TreeElement[0];
         }
 
-        return children;
+        return treeElementList.toArray(new TreeElement[0]);
     }
 
     /**

@@ -41,6 +41,17 @@ class ImplementationTest : PlatformTestCase() {
     /** An empty list is for no modules, which is not the same as a module that cannot be named. */
     fun testForAnEmptyList() = assertEquals(emptyList<String>(), forNames("defimpl P, for: [] do\nend\n"))
 
+    fun testForInBracketsInAModule() = assertEquals(
+        listOf("X"),
+        forNames("defmodule Outer do\n  defimpl P, [for: X] do\n  end\nend\n"),
+    )
+
+    fun testForInBracketsAtTopLevel() = assertEquals(listOf("X"), forNames("defimpl P, [for: X] do\nend\n"))
+
+    fun testForAListInBrackets() = assertEquals(listOf("X", "Y"), forNames("defimpl P, [for: [X, Y]] do\nend\n"))
+
+    fun testForInATupleInBrackets() = assertEquals(listOf("X"), forNames("defimpl P, [{:for, X}] do\nend\n"))
+
     fun testInAQuote() = assertEquals(
         listOf("?"),
         forNames("defmodule M do\n  defmacro m do\n    quote do\n      defimpl P do\n      end\n    end\n  end\nend\n"),

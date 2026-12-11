@@ -47,7 +47,7 @@ import org.elixir_lang.psi.call.name.Function.IMPORT
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.call.keywordArguments
+import org.elixir_lang.psi.impl.keywordElements
 import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.scope.Recording
 import org.elixir_lang.psi.scope.reachedThrough
@@ -364,11 +364,14 @@ object Import {
             fun of(importCall: Call, languageLevel: ElixirLanguageLevel, prior: Imports?): Filter {
                 ThreadingAssertions.assertReadAccess()
 
-                val options = importCall
-                    .takeIf { it.finalArguments()?.size == 2 }
-                    ?.keywordArguments()
-                    ?.quotableKeywordPairList()
+                val options = importCall.finalArguments()
+                    ?.takeIf { it.size == 2 }
+                    ?.last()
+                    ?.keywordElements()
                     .orEmpty()
+                    // Not `keywordOptions()`: an option whose key isn't a literal atom still reaches `optionsError`
+                    .filterIsInstance<Quotable>()
+                    .filter { it is QuotableKeywordPair || it is ElixirTuple }
                     .map { term(ElementLowering.quote(it)) }
 
                 return of(Term.List(options), languageLevel, prior).filter

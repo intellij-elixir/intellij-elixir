@@ -1,6 +1,7 @@
 package org.elixir_lang.psi
 
 import com.intellij.psi.ElementDescriptionUtil
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.usageView.UsageViewShortNameLocation
@@ -309,6 +310,23 @@ class RepeatedKeywordOptionTest : ExpanderSettingTestCase() {
         )
     }
 
+    /** A tuple opens a keyword list too, and its options are the first argument's: `bind_quoted` is read there. */
+    fun testQuoteBindQuotedAfterATupleBindsIt() {
+        assertBindsKey("quote [{:location, :keep}, bind_quoted: [x: 1]], do: <caret>x", expectedKey = "x")
+    }
+
+    fun testQuoteBindQuotedInATupleBindsIt() {
+        assertBindsKey("quote [{:bind_quoted, [x: 1]}], do: <caret>x", expectedKey = "x")
+    }
+
+    /** A key written as a tuple binds as a key written as a pair does, over an earlier `x` that the quote's match reads. */
+    fun testQuoteBindQuotedKeyInATupleBindsOverAnEarlierRead() {
+        val resolved = resolvedInF("x = 0\n    ast = quote bind_quoted: [{:x, 1}], do: <caret>x")
+
+        assertInstanceOf(resolved, ElixirAtom::class.java)
+        assertEquals(":x", resolved!!.text)
+    }
+
     fun testQuoteBindQuotedGivenOnceBindsIt() {
         assertBindsKey("quote bind_quoted: [a: 1] do\n      <caret>a\n    end", expectedKey = "a")
     }
@@ -340,10 +358,22 @@ class RepeatedKeywordOptionTest : ExpanderSettingTestCase() {
         assertBindsKey("quote bind_quoted: [x: 1], do: x, do: <caret>x", expectedKey = null)
     }
 
-    private fun assertBindsKey(quote: String, expectedKey: String?) {
-        myFixture.configureByText("bind.ex", "defmodule M do\n  def f do\n    $quote\n  end\nend\n")
+    fun testQuoteBodyInParenthesesDeclaresNothingAfterIt() {
+        assertNothingAfterQuote("quote do: (x = 1)")
+    }
 
-        val resolved = myFixture.file.findReferenceAt(myFixture.caretOffset)?.resolve()
+    fun testQuoteBodyInATupleDeclaresNothingAfterIt() {
+        assertNothingAfterQuote("quote do: {x = 1}")
+    }
+
+    private fun assertNothingAfterQuote(quote: String) {
+        val resolved = resolvedInF("$quote\n    <caret>x")
+
+        assertNull("resolved to ${resolved?.text}", resolved)
+    }
+
+    private fun assertBindsKey(quote: String, expectedKey: String?) {
+        val resolved = resolvedInF(quote)
 
         if (expectedKey != null) {
             assertInstanceOf(resolved, ElixirKeywordKey::class.java)
@@ -351,6 +381,13 @@ class RepeatedKeywordOptionTest : ExpanderSettingTestCase() {
         } else {
             assertFalse("resolved to ${resolved?.text}", resolved is ElixirKeywordKey)
         }
+    }
+
+    /** What the reference at the caret in [body], written in `M.f`, resolves to. */
+    private fun resolvedInF(body: String): PsiElement? {
+        myFixture.configureByText("f.ex", "defmodule M do\n  def f do\n    $body\n  end\nend\n")
+
+        return myFixture.file.findReferenceAt(myFixture.caretOffset)?.resolve()
     }
 
     // the `as:` readers

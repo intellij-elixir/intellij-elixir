@@ -44,7 +44,7 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
         /* A pattern binds what it writes, so it answers for itself whatever match it sits under; the symbol model
            applies the same rule, so what the resolver files is what Find Usages and rename call a declaration. A
            `bind_quoted:` key is never a read, whatever match its quote sits on the right of. */
-        if (element is ElixirKeywordKey || !BindingPattern.isMatchRead(element)) {
+        if (QuoteMacro.isBindQuotedKey(element) || !BindingPattern.isMatchRead(element)) {
             resolveResultList.add(VisitedElementSetResolveResult(element, validResult, state.visitedElementSet()))
             return
         }
