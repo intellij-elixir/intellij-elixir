@@ -20,6 +20,7 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -100,6 +101,8 @@ internal fun UsefulTestCase.removeTheDistribution() {
 
 /** Deletes [home] on disk and refreshes its folder, as an uninstall seen by the IDE. */
 internal fun deleteOnDisk(home: String) {
+    // An index scan still reading the home when it goes logs an error, though its retry succeeds.
+    IndexingTestUtil.waitUntilIndexesAreReadyInAllOpenedProjects()
     val parent = LocalFileSystem.getInstance().refreshAndFindFileByPath(File(home).parent)!!
     assertTrue("deleted $home", FileUtil.delete(File(home)))
     VfsUtil.markDirtyAndRefresh(false, false, true, parent)
