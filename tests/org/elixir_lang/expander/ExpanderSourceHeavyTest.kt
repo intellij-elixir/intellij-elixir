@@ -18,6 +18,7 @@ import org.elixir_lang.declaration.Answer
 import org.elixir_lang.declaration.Applicability
 import org.elixir_lang.documentation.MarkdownFlavourDescriptor
 import org.elixir_lang.declaration.CandidateSource
+import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.EXPANDER_FEATURES
 import org.elixir_lang.declaration.Feature
@@ -4157,7 +4158,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
     /** What [ExpanderSource] makes visible at the call [call] in [context]. */
     private fun visible(file: PsiFile, context: String, call: String): List<Visible> {
-        val position = use(file, context, call).entrance
+        val position = CompletionPosition.OfCall(use(file, context, call).entrance)
 
         return read { ExpanderSource.visible(position) }
     }

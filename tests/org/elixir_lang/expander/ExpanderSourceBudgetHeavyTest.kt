@@ -100,7 +100,7 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
 
             fresh(held) {
                 for (phase in PHASES) {
-                    pass(times, "visible, no prefix", phase, asked, sampled = true) { _, use -> ExpanderSource.visible(use.entrance) }
+                    pass(times, "visible, no prefix", phase, asked, sampled = true) { _, use -> ExpanderSource.visible(CompletionPosition.OfCall(use.entrance)) }
                 }
             }
 

@@ -63,10 +63,6 @@ interface CandidateSource {
     @RequiresReadLock
     fun visible(position: CompletionPosition): List<Visible>
 
-    /** What completion offers at the call [position]. */
-    @RequiresReadLock
-    fun visible(position: Call): List<Visible> = visible(CompletionPosition.OfCall(position))
-
     /** The names the declaring [call] writes beyond a clause's own head word. */
     @RequiresReadLock
     fun writtenNames(call: Call): List<WrittenName>
