@@ -109,7 +109,7 @@ object Implementation {
     @RequiresReadLock
     fun forModuleNameCollection(forNameElement: PsiElement, view: (Call) -> SyntacticCall): Collection<ModuleName>? =
         when (forNameElement) {
-            is ElixirAccessExpression, is ElixirList -> forNameLeaves(forNameElement).mapNotNull { forModuleName(it, view) }
+            is ElixirList -> forNameLeaves(forNameElement).mapNotNull { forModuleName(it, view) }
             else -> forModuleName(forNameElement, view)?.let(::listOf)
         }
 
