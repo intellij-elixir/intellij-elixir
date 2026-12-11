@@ -227,8 +227,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                                 "Elixir SDK is $configured but $toolName's ${tmElixir.version} is not installed - " +
                                     runInstall
                             } ?: "$toolName resolves Elixir ${tmElixir.version}, which is not installed - $runInstall",
-                            isDangling = false,
-                            notInstalled = NotInstalled(toolName, "Elixir", tmElixir.version),
                         )
                     )
                 } else if (isMismatch) {
@@ -242,7 +240,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                                 } else {
                                     "Elixir SDK is ${data.elixirSdkVersion} but $toolName resolves ${tmElixir.version}"
                                 },
-                            isDangling = false,
                         )
                     )
                 }
@@ -273,8 +270,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                                 "Internal Erlang SDK is $configured but $toolName's ${tmErlang.version} is not " +
                                     "installed - $runInstall"
                             } ?: "$toolName resolves Erlang ${tmErlang.version}, which is not installed - $runInstall",
-                            isDangling = false,
-                            notInstalled = NotInstalled(toolName, "Erlang", tmErlang.version),
                         )
                     )
                 } else if (isMismatch) {
@@ -288,7 +283,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                                 } else {
                                     "Internal Erlang SDK ${data.erlangSdkVersion} does not match $toolName (${tmErlang.version})"
                                 },
-                            isDangling = false,
                         )
                     )
                 }
