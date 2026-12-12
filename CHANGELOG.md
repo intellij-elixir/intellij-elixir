@@ -1286,6 +1286,8 @@
 
 ### Build / CI
 
+- [#5060](https://github.com/intellij-elixir/intellij-elixir/pull/5060) [@sh41](https://github.com/sh41)
+  - **The UI tests that only saved an SDK now end by checking that the saved SDK works in an editor.** Refs [#4928](https://github.com/intellij-elixir/intellij-elixir/issues/4928).
 - [#5054](https://github.com/intellij-elixir/intellij-elixir/pull/5054) [@sh41](https://github.com/sh41)
   - **Heavy tests that open a new project no longer fail intermittently on Windows CI for reading the project's cache file in the test sandbox.** Refs [#4925](https://github.com/intellij-elixir/intellij-elixir/issues/4925).
 - [#5055](https://github.com/intellij-elixir/intellij-elixir/pull/5055) [@sh41](https://github.com/sh41)
