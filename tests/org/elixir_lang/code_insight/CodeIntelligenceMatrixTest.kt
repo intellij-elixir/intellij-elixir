@@ -774,6 +774,12 @@ private class Group(val scenario: Scenario) {
             settings.AUTOCOMPLETE_ON_CODE_COMPLETION = autocompleteWas
         }
 
+        val namespace = site.namespace
+        if (namespace != null) {
+            assertTrue("Completion at ${place.id} did not offer the namespace `$namespace`, only $offered", namespace in offered)
+            return
+        }
+
         assertEquals("Completion was offered inside a literal at ${place.id}", emptyList<String>(), offered)
         assertEquals("Completion edited a literal at ${place.id}", text, myFixture.editor.document.text)
     }

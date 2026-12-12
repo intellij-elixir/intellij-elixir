@@ -2025,13 +2025,17 @@ defmodule Matrix do
 
     # A struct of its own, which the field text names: a module that raises on that text as code leaves it whole.
     shape = ["defmodule #{prefix}.Shape do", "  defstruct [:namable_field]", "end", ""]
-    header = ["# #{@header}"] ++ shape ++ ["defmodule #{prefix} do", "  @namable_limit 1"]
+    # A `defmodule` whose name is partly typed, the namespace it is heading for defined in another file.
+    partial = ["defmodule NamespaceRo do", "end", ""]
+    other = Path.join(["lib", backing.id, "namespace_root.profile.ex"])
+    header = ["# #{@header}"] ++ shape ++ partial ++ ["defmodule #{prefix} do", "  @namable_limit 1"]
     attribute = {"attribute_value", ~s(  @message "@nam"), "@nam"}
     body = ["", "  def namable(x), do: {x, @namable_limit, @message}", "", "  def run do"]
     lines = header ++ [elem(attribute, 1)] ++ body ++ Enum.map(written, &elem(&1, 1)) ++ ["  end", "end"]
     source = Enum.join(lines, "\n") <> "\n"
     File.mkdir_p!(Path.dirname(path))
     File.write!(path, source)
+    File.write!(other, "# #{@header}\ndefmodule NamespaceRoot.Profile do\nend\n")
 
     {_modules, diagnostics} = Code.with_diagnostics(fn -> Code.compile_string(source, path) end)
     # A single-quoted charlist is deprecated but still a literal the plugin reads.
@@ -2044,7 +2048,13 @@ defmodule Matrix do
         %{"id" => id, "file" => path, "line" => line, "column" => start + 1, "name" => text, "arity" => 0, "binding" => nil, "literal" => true}
       end
 
-    impl_result(backing, form, world, path, prefix, sites)
+    namespace_line = 2 + length(shape)
+    {start, _} = :binary.match(hd(partial), "NamespaceRo")
+    namespace = %{"id" => "namespace", "file" => path, "line" => namespace_line, "column" => start + 1, "name" => "NamespaceRo", "arity" => 0, "binding" => nil, "literal" => true, "namespace" => "NamespaceRoot"}
+
+    # Listed so that the file is in the project.
+    impl_result(backing, form, world, path, prefix, sites ++ [namespace])
+    |> Map.update!("modules", fn [module] -> [module, %{module | "module" => "NamespaceRoot.Profile", "source" => other, "spec" => other}] end)
   end
 
   defp impl_scenario(backing, form, "impl_kernel_reimport" = world) do
