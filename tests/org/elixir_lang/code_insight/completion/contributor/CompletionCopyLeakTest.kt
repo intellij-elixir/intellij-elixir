@@ -1,7 +1,7 @@
 package org.elixir_lang.code_insight.completion.contributor
 
 import com.intellij.codeInsight.completion.CompletionType
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.psi.call.Call
 
 /**
@@ -12,7 +12,7 @@ import org.elixir_lang.psi.call.Call
  * Assert on `isPhysical`: a copy's `virtualFile` is null, not a `LightVirtualFile`, so the obvious check
  * passes on a leaked copy.
  */
-class CompletionCopyLeakTest : PlatformTestCase() {
+class CompletionCopyLeakTest : ExpanderSettingTestCase() {
     fun testLookupElementPointsAtTheRealFileForASameFileModular() {
         myFixture.configureByFiles("same_file_nested_usage.ex")
         myFixture.complete(CompletionType.BASIC, 1)

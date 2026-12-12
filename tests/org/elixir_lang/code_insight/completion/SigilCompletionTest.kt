@@ -24,6 +24,11 @@ class SigilCompletionTest : ExpanderSettingTestCase() {
     fun testATildeAtATopLevelOffersTheImportedSigilsLettersWithTheExpanderOn() =
         withTheExpanderOn(::assertATildeAtATopLevelOffersTheImportedSigilsLetters)
 
+    fun testASigilOfTwoClausesOffersItsLetterOnce() = assertASigilOfTwoClausesOffersItsLetterOnce()
+
+    fun testASigilOfTwoClausesOffersItsLetterOnceWithTheExpanderOn() =
+        withTheExpanderOn(::assertASigilOfTwoClausesOffersItsLetterOnce)
+
     fun testChoosingALetterWritesTheSigil() = assertChoosingALetterWritesTheSigil()
 
     fun testChoosingALetterWritesTheSigilWithTheExpanderOn() = withTheExpanderOn(::assertChoosingALetterWritesTheSigil)
@@ -65,20 +70,33 @@ class SigilCompletionTest : ExpanderSettingTestCase() {
         assertContainsElements(myFixture.lookupStringsWithPattern(""), "x", "XY")
     }
 
+    /** `Sigils` is in a file of its own: Elixir expands a file's top level before it runs, so it can't import a module the same file defines. */
     private fun assertATildeAtATopLevelOffersTheImportedSigilsLetters() {
-        myFixture.configureByText(
-            "sigil.exs",
-            """
-            defmodule Sigils do
-              def sigil_x(string, _modifiers), do: string
-            end
-
-            import Sigils
-            ~<caret>
-            """.trimIndent(),
-        )
+        myFixture.addFileToProject("lib/sigils.ex", "defmodule Sigils do\n  def sigil_x(string, _modifiers), do: string\nend\n")
+        myFixture.configureByText("sigil.exs", "import Sigils\n~<caret>\n")
 
         assertContainsElements(myFixture.lookupStringsWithPattern(""), "x")
+    }
+
+    /** `sigil_z` is one function written in two clauses, so `~z` is one item, as `sigil_z` is one. */
+    private fun assertASigilOfTwoClausesOffersItsLetterOnce() {
+        configure(
+            """
+            defmodule Twice do
+              def sigil_z(string, []), do: string
+              def sigil_z(string, _modifiers), do: string
+            end
+
+            defmodule Outer do
+              def g(x) do
+                import Twice
+                inspect(~<caret>)
+              end
+            end
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("z"), myFixture.lookupStringsWithPattern("").filter { it == "z" })
     }
 
     private fun assertChoosingALetterWritesTheSigil() {

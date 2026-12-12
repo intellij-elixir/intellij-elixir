@@ -15,10 +15,10 @@ import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import com.intellij.psi.PsiReferenceService
 import com.intellij.psi.PsiReferenceService.Hints.NO_HINTS
 import com.intellij.psi.util.PsiTreeUtil
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.code_insight.completion.callableUnqualified
+import org.elixir_lang.code_insight.completion.offeredAs
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
@@ -32,7 +32,7 @@ import org.elixir_lang.reference.CaptureNameArity
 import java.io.File
 
 /** What completion offers at the start of each reference: its lookup elements, each with what it declares. */
-class VisibleTest : PlatformTestCase() {
+class VisibleTest : ExpanderSettingTestCase() {
     fun testCallableDeclarationLookupsAreVisible() = assertLookupsAreVisible("psi/callable_declaration")
 
     fun testInputsLookupsAreVisible() = assertLookupsAreVisible("snapshot/inputs")
@@ -42,7 +42,7 @@ class VisibleTest : PlatformTestCase() {
     fun testAQualifiedCallSeesWhatQualifiedCompletionOffers() {
         myFixture.configureByFiles("declaration/visible/qualified.ex", "declaration/visible/other.ex")
         val call = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java).single { it.text == "Other.public(1)" }
-        val visible = sourceFor(Feature.COMPLETION).visible(call).map { it.lookupName to it.element }.toSet()
+        val visible = visibleAt(call).map { it.lookupName to it.element }.toSet()
 
         myFixture.configureByFile("declaration/visible/completion.ex")
         val offered = myFixture.completeBasic().map { it.lookupString to it.psiElement!! }.toSet()
@@ -86,7 +86,7 @@ class VisibleTest : PlatformTestCase() {
     fun testImplicitImportsAreVisible() {
         withKernel {
             for (call in uses("snapshot/inputs").filter { it is Unqualified }) {
-                val visible = sourceFor(Feature.COMPLETION).visible(call)
+                val visible = visibleAt(call)
                 val bySource = visible.groupingBy { it.element.containingFile.name }.eachCount()
 
                 assertEquals("Kernel at ${call.text}", KERNEL, bySource["Elixir.Kernel.ex"])
@@ -205,12 +205,21 @@ class VisibleTest : PlatformTestCase() {
         }
     }
 
-    /** Unqualified completion offers only the names Elixir can write unquoted; qualified completion offers each. */
+    /**
+     * Unqualified completion offers only the names Elixir can write unquoted, one for what each [offeredAs]; qualified
+     * completion offers each.
+     */
     private fun assertEveryLookupIsVisible(call: Call) {
         val lookups = offered(call).map { it.lookupString to it.psiElement!! }.toSet()
         val level = ElixirLanguageLevelResolver.languageLevelFor(call)
-        val visible = sourceFor(Feature.COMPLETION).visible(call)
-            .filter { call !is Unqualified || callableUnqualified(it.lookupName, level) }
+        val visible = visibleAt(call)
+            .let { entries ->
+                if (call is Unqualified) {
+                    entries.filter { callableUnqualified(it.lookupName, level) }.distinctBy(::offeredAs)
+                } else {
+                    entries
+                }
+            }
             .map { it.lookupName to it.element }
             .toSet()
 
@@ -256,11 +265,11 @@ class VisibleTest : PlatformTestCase() {
         myFixture.configureByText("imported.ex", text.trimIndent())
         val position = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java).single { it.text == call }
 
-        return sourceFor(Feature.COMPLETION).visible(position).single { it.lookupName == name }
+        return visibleAt(position).single { it.lookupName == name }
     }
 
     private fun assertNoAtomNoDeclaration() {
-        val visible = uses("psi/callable_declaration").flatMap { sourceFor(Feature.COMPLETION).visible(it) }
+        val visible = uses("psi/callable_declaration").flatMap(::visibleAt)
 
         assertTrue("an entry with no atom name", visible.any { it.name == null })
         for (entry in visible) {
@@ -269,10 +278,14 @@ class VisibleTest : PlatformTestCase() {
         }
     }
 
-    /** `Callable.getVariants` offers call definitions only at an unqualified call. */
+    /** What completion sees at [call]. */
+    private fun visibleAt(call: Call): List<Visible> =
+        sourceFor(Feature.COMPLETION).visible(CompletionPosition.OfCall(call))
+
+    /** What completion offers at [call], with no name typed in it. */
     private fun offered(call: Call): List<LookupElement> =
         when (call) {
-            is Unqualified -> unqualifiedLookupElements(call)
+            is Unqualified -> unqualifiedLookupElements(call, "")
             is Qualified -> qualifiedLookupElements(CompletionPosition.OfCall(call), QualifiedName.CALL)
             else -> emptyList()
         }

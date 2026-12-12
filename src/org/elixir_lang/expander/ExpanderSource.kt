@@ -27,6 +27,7 @@ import org.elixir_lang.beam.psi.CallDefinition
 import org.elixir_lang.beam.psi.stubs.ModuleStub
 import org.elixir_lang.code_insight.Beside
 import org.elixir_lang.code_insight.completion.captured
+import org.elixir_lang.code_insight.completion.startsWithTyped
 import org.elixir_lang.code_insight.eachNameOnce
 import org.elixir_lang.declaration.Answer
 import org.elixir_lang.declaration.Applicability
@@ -70,7 +71,6 @@ import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.Alias
-import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
@@ -260,7 +260,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val heads = (attributes.callbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEF } +
             (attributes.macrocallbacks ?: return at.gap(Uncertain.MODULE)).map { it to Definer.DEFMACRO }
 
-        return heads.filter { (head, _) -> name == null || head.nameArity.name == name }.mapNotNull { (head, definer) ->
+        val defined = heads.filter { (head, _) -> name == null || head.nameArity.name == name }.mapNotNull { (head, definer) ->
             val placement = placement(at.reads, located.file, head.at, head.injected) ?: return@mapNotNull unplaced(at)
             val call = placement.call
             val declared = Declared.Source(Form.CALLBACK, CallDefinitionClause.sourceOrigin(call))
@@ -268,6 +268,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
             placement.defined(declaration, call.takeIf { placement.form == Form.CALLBACK }, Module.indexName(result.module))
         }
+
+        return asItEnded(at, located, defined, fromItself = false)
     }
 
     /** The modules [entrance] is, as atoms: a source module's names, or a `.beam`'s. */
@@ -288,10 +290,20 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val call = use.entrance
         val wanted: (String) -> Boolean =
             if (call is Qualified) writtenModule(call.qualifier()) ?: return emptyList() else { _ -> true }
+
+        return indexFound(use, call, name, use.arity, UseSymbols.remote(use), inModuleOf(call), wanted)
+    }
+
+    /** Whether a module, by its index name, is the one [call] is in, read the first time it is asked. */
+    private fun inModuleOf(call: Call): (String) -> Boolean {
         val own by lazy { currentModularAt(call)?.let(::indexNames).orEmpty() }
 
-        return indexFound(use, call, name, use.arity, UseSymbols.remote(use), { module -> module in own }, wanted)
+        return { module -> module in own }
     }
+
+    /** [element]'s file, where its name index may be read: an Elixir file, outside dumb mode. */
+    private fun indexReadIn(element: PsiElement): ElixirFile? =
+        (element.containingFile as? ElixirFile)?.takeUnless { DumbService.isDumb(it.project) }
 
     /**
      * With no SDK inputs, a `@spec` head's finds are what the name index defines its name as in the module it is in, a
@@ -338,8 +350,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         isOwn: (String) -> Boolean,
         wanted: (String) -> Boolean,
     ): List<Found> {
-        val file = element.containingFile as? ElixirFile ?: return emptyList()
-        if (DumbService.isDumb(file.project)) return emptyList()
+        val file = indexReadIn(element) ?: return emptyList()
         val indexed = indexed(file, name, isOwn, wanted)
 
         val reached = beside(null, emptyList(), indexed, name, arity, remote, everyClause = use is Use.Link)
@@ -373,21 +384,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         } else {
             val isOwn = isOwn(at)
             val reached = buildList {
-                // Past where the env is known, what the code after it brings in may be any definition of the name; on
-                // reached code in a module not known to its end, any the module defines. Quoted code runs in neither.
+                // Quoted code runs where neither the env nor its module is read, so no index is.
                 val wanted: ((String) -> Boolean)? = if (quoted) {
                     addAll(unionWhereQuoted(at, call, name, use.arity))
                     null
                 } else {
                     val defined = ownDefined(at, name)
-                    // This lookup is the use's first, so a MODULE gap is one it met: what its module defines isn't known.
-                    val ownUnknown = Uncertain.MODULE in at.gaps
                     addAll(defined.flatMap { held(at, it, name, use.arity, remote = false, emptySet()) })
-                    when {
-                        at.uncertain != null -> { _ -> true }
-                        ownUnknown -> isOwn
-                        else -> null
-                    }
+                    indexWanted(at, isOwn)
                 }
                 addAll(imported(at, at.file, at.env.imports, name, use.arity, emptySet()))
                 addAll(specialForms(at, name, use.arity))
@@ -657,6 +661,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             if (absolute) { module -> module == name } else { module -> module == name || module.endsWith(suffix) }
         }
 
+    /**
+     * The modules whose definitions in the name index an unqualified lookup at [at] reads beside what it finds, `null`
+     * for none: past where the env is known, what the code after it brings in may be any module's; on reached code in a
+     * module not known to its end, the module's own ([isOwn]). Asked after the lookup's own module, so a
+     * [Uncertain.MODULE] gap is one that lookup met.
+     */
+    private fun indexWanted(at: At, isOwn: (String) -> Boolean): ((String) -> Boolean)? =
+        when {
+            at.uncertain != null -> { _ -> true }
+            Uncertain.MODULE in at.gaps -> isOwn
+            else -> null
+        }
+
     /** Whether a module is the one [at] is in, by its index name. */
     private fun isOwn(at: At): (String) -> Boolean {
         val own = at.env.module?.let(Module::indexName)
@@ -673,7 +690,21 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun visible(position: CompletionPosition): List<Visible> {
         ThreadingAssertions.assertReadAccess()
 
-        return inputs(position.element)?.let { visibleWith(position, it) }.orEmpty()
+        return inputs(position.element)?.let { visibleWith(position, it) } ?: visibleWithoutInputs(position)
+    }
+
+    /**
+     * With no SDK inputs no env is reached, so at an unqualified call with a prefix typed, what the name index defines
+     * under it, a private one only in the module the call is in, as [indexFound] reads a call's name; elsewhere, and in
+     * dumb mode, nothing.
+     */
+    private fun visibleWithoutInputs(position: CompletionPosition): List<Visible> {
+        val call = (position as? CompletionPosition.OfCall)?.call?.takeUnless { it is Qualified } ?: return emptyList()
+        if (position.prefix.isEmpty()) return emptyList()
+        val file = indexReadIn(call) ?: return emptyList()
+
+        return indexedByPrefix(file, position.prefix, inModuleOf(call), { true }, emptyList())
+            .map { visible(it, null).copy(uncertain = Uncertain.NO_EXPANSION) }
     }
 
     /** What is visible at the call [position], its file expanded with [inputs] in place of its SDK's. */
@@ -688,7 +719,11 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun visibleWith(position: CompletionPosition, inputs: ProjectModules.Inputs): List<Visible> =
         when (position) {
             is CompletionPosition.OfCall ->
-                if (position.call is Qualified) visibleAfterQualifier(position, inputs) else visibleAt(position.call, inputs)
+                if (position.call is Qualified) {
+                    visibleAfterQualifier(position, inputs)
+                } else {
+                    visibleAt(position.call, inputs, position.prefix)
+                }
             is CompletionPosition.At -> visibleAt(position.element, inputs)
             is CompletionPosition.AfterDot, is CompletionPosition.Capture, is CompletionPosition.Mfa ->
                 visibleAfterQualifier(position, inputs)
@@ -714,7 +749,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 written.none { it.declaration.name == callback.declaration.name && it.admits(arity) }
             }
 
-        return eachNameOnce(written.filter(ofForm), injected.filter(ofForm) + callbacks).mapNotNull { visible(it, null) }
+        return eachNameOnce(written.filter(ofForm), injected.filter(ofForm) + callbacks).map { visible(it, null) }
     }
 
     /**
@@ -740,28 +775,79 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return eachNameOnce(
             ofModule(at, module, null).filter { Applicability.remotelyCallable(it.declaration.capabilities) },
             byArity = captured(position.element),
-        ).mapNotNull { visible(it, null) }
+        ).map { visible(it, null) }
     }
 
-    private fun visibleAt(position: PsiElement, inputs: ProjectModules.Inputs): List<Visible> {
+    /**
+     * What the env at [position] sees, each marked as the env is, and, where [prefix] is typed and [indexWanted] reads the
+     * index, its definitions of each name starting with [prefix], as [called] reads one name, each function once.
+     */
+    private fun visibleAt(position: PsiElement, inputs: ProjectModules.Inputs, prefix: String = ""): List<Visible> {
         val at = at(position, inputs, readsEnv = true) ?: return emptyList()
+        val own = ownDefined(at, null)
+        val isOwn = isOwn(at)
+        val wanted = indexWanted(at, isOwn)
+        val imported = importedDefined(at, at.file, at.env.imports, null)
+        val specialForms = specialFormsDefined(at, null)
+        val indexed = if (prefix.isNotEmpty() && wanted != null) {
+            val known = buildList {
+                addAll(own)
+                imported.mapTo(this, Imported::defined)
+                addAll(specialForms)
+            }
+            indexedByPrefix(at.file, prefix, isOwn, wanted, known)
+        } else {
+            emptyList()
+        }
 
         return buildList {
-            ownDefined(at, null).mapNotNullTo(this) { visible(it, null) }
-            importedDefined(at, at.file, at.env.imports, null).mapNotNullTo(this) { (defined, _, _, arities) ->
-                visible(defined, importedArities(defined.declaration.arity) { it in arities })
+            own.mapTo(this) { visible(it, null, at.uncertain) }
+            imported.mapTo(this) { (defined, _, _, arities) ->
+                visible(defined, importedArities(defined.declaration.arity) { it in arities }, at.uncertain)
             }
-            specialFormsDefined(at, null).mapNotNullTo(this) { visible(it, null) }
+            specialForms.mapTo(this) { visible(it, null, at.uncertain) }
+            indexed.mapTo(this) { visible(it, null) }
         }
     }
 
-    /** `null` for a definition that may not be Elixir's, which completion doesn't offer. */
-    private fun visible(defined: Defined, importedArities: Set<Int>?): Visible? =
-        if (defined.uncertain == null) {
-            Visible(defined.declaration.name, defined.declaration.name, defined.declaration, defined.element, importedArities, defined.head)
-        } else {
-            null
-        }
+    /**
+     * The name index's definitions of each name starting with [prefix] in [file]'s scope that [wanted] and [own] take,
+     * as [indexed] reads one name, each function once beside [known].
+     */
+    private fun indexedByPrefix(
+        file: PsiFile,
+        prefix: String,
+        own: (String) -> Boolean,
+        wanted: (String) -> Boolean,
+        known: List<Defined>,
+    ): List<Defined> {
+        Probe.count(Probe.Counter.INDEX_READS_BY_PREFIX, 1)
+        val names = ArrayList<String>()
+        StubIndex.getInstance().processAllKeys(
+            AllName.KEY,
+            { name ->
+                ProgressManager.checkCanceled()
+                // A completion item matches by every spelling of its name, so a key is read the same way.
+                if (startsWithTyped(name, prefix, file)) names.add(name)
+                true
+            },
+            file.resolveScope,
+        )
+
+        // A key may name nothing in scope, so each is read for what it defines.
+        return unknown(known, names.flatMap { name -> ProgressManager.checkCanceled(); indexed(file, name, own, wanted) })
+    }
+
+    private fun visible(defined: Defined, importedArities: Set<Int>?, envUncertain: Uncertain? = null): Visible =
+        Visible(
+            defined.declaration.name,
+            defined.declaration.name,
+            defined.declaration,
+            defined.element,
+            importedArities,
+            defined.head,
+            defined.uncertain ?: envUncertain,
+        )
 
     /**
      * [defined] as completion offers a module's functions: of a source module's, the preferred head of each name its
@@ -891,7 +977,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         val at = at(importCall, readsEnv = false) ?: return null
         if (!at.indexed.envs.entered(at.range)) return null
-        // A module that raised is located nowhere, so its result is read from this file's expansion.
         val result = at.ownResult ?: return null
         val raised = (result.ended as? ExpansionResult.Ended.Raised)?.error?.takeIf { it.at.meta.origin == at.range }
 
@@ -1073,9 +1158,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * [Uncertain.INDEX].
      */
     private fun written(call: Call, form: Form): List<Pair<PsiElement, Defined>> {
-        val file = call.containingFile as? ElixirFile ?: return emptyList()
+        if (call.containingFile !is ElixirFile) return emptyList()
         val at by lazy(LazyThreadSafetyMode.NONE) { at(call) }
-        val indexReady = !DumbService.isDumb(file.project)
+        val indexFile = indexReadIn(call)
 
         return Declarations.of(form, call, ResolveState.initial()).mapNotNull { spelled ->
             val declaration = spelled.declaration ?: return@mapNotNull null
@@ -1083,7 +1168,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             val element = DeclaringForm.writtenName(call, form, head) ?: return@mapNotNull null
             val writes = { defined: Defined -> writes(call, defined, head) }
             val defined = at?.let { ownDefined(it, declaration.name) }.orEmpty().firstOrNull(writes)
-                ?: if (indexReady) indexed(file, declaration.name).firstOrNull(writes) else null
+                ?: indexFile?.let { indexed(it, declaration.name).firstOrNull(writes) }
 
             defined?.let { element to it }
         }
@@ -1311,11 +1396,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
     /**
-     * `Kernel.SpecialForms`' declarations of [name], or of every name when it is `null`, at the arities Elixir takes
-     * each at, which its declared arities leave out.
+     * `Kernel.SpecialForms`' macros named [name], or of every name when it is `null`, at the arities Elixir takes each
+     * at, which its declared arities leave out. Its `__info__/1` and `module_info/0,1` are the compilers' functions,
+     * called only as a remote.
      */
     private fun specialFormsDefined(at: At, name: String?): List<Defined> =
-        ofModule(at, SPECIAL_FORMS, name).map { defined ->
+        ofModule(at, SPECIAL_FORMS, name).filter { it.declaration.capabilities.compileTime }.map { defined ->
             val arity = specialFormArity(defined.declaration.name, at.inputs.level) ?: return@map defined
 
             defined.copy(declaration = defined.declaration.copy(arity = arity))
@@ -1337,7 +1423,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     ): List<Reached> {
         ProgressManager.checkCanceled()
 
-        val own = definedIn(at, located, module, name, arity.takeIf { remote }).flatMap { held(at, it, name, arity, remote, crossed) }
+        val own = definedIn(at, located, module, name, arity.takeIf { remote }, fromItself = !remote)
+            .flatMap { held(at, it, name, arity, remote, crossed) }
         val source = located as? ProjectModules.Located.Source ?: return own
         val result = source.result?.takeIf { imports } ?: return own
         val body = bodyEnv(result) ?: return own.also { at.gap(Uncertain.MODULE) }
@@ -1418,25 +1505,54 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         definedIn(at, at.locate(module), module, name)
 
     /**
-     * [module]'s declarations of [name], or of every name when it is `null`, in [located], with the gap it meets. A
-     * remote call at [arity] to a name the compilers add to a source module ([ModuleExports.adds]) meets an
-     * [Uncertain.UNPLACED] gap.
+     * [module]'s declarations of [name], or of every name when it is `null`, in [located], with the gap it meets, asked
+     * [fromItself] or from where [at] is. A remote call at [arity] to a name the compilers add to a source module
+     * ([ModuleExports.adds]) meets an [Uncertain.UNPLACED] gap.
      */
-    private fun definedIn(at: At, located: ProjectModules.Located, module: String, name: String?, arity: Int? = null): List<Defined> =
+    private fun definedIn(
+        at: At,
+        located: ProjectModules.Located,
+        module: String,
+        name: String?,
+        arity: Int? = null,
+        fromItself: Boolean = false,
+    ): List<Defined> =
         eachLocated(
             at,
             located,
             module,
-            { source -> definedInSource(at, source, name, arity) },
+            { source -> definedInSource(at, source, name, arity, fromItself) },
         ) { compiled -> compiled(at, compiled, module, name) }
 
     /** [definedIn] where [source] is the module's source. */
-    private fun definedInSource(at: At, source: ProjectModules.Located.Source, name: String?, arity: Int?): List<Defined> {
-        val result = known(at, source.result) ?: return emptyList()
+    private fun definedInSource(
+        at: At,
+        source: ProjectModules.Located.Source,
+        name: String?,
+        arity: Int?,
+        fromItself: Boolean,
+    ): List<Defined> {
+        // A module whose run ended loads nowhere, so it is read as it held itself where it ended.
+        val ended = source.result?.ended?.endsRun == true
+        val result = known(at, source.result, if (ended) ExpansionResult::ownDefinitionsKnown else ExpansionResult::definitionsKnown)
+            ?: return emptyList()
         val defined = defined(at, source.file, result, name)
         if (compilerAdds(result, name, arity)) at.gap(Uncertain.UNPLACED)
 
-        return defined
+        return asItEnded(at, source, defined, fromItself)
+    }
+
+    /**
+     * [defined], read from [source], as code at [at] sees it. A module whose run ended loads nowhere: its own code sees
+     * all it held, and anything else waits on it compiling, which may define more, as past a stop.
+     */
+    private fun asItEnded(at: At, source: ProjectModules.Located.Source, defined: List<Defined>, fromItself: Boolean): List<Defined> {
+        val result = source.result?.takeIf { it.ended.endsRun } ?: return defined
+        val own = source.file == at.file && (fromItself || at.env.module == result.module)
+        if (own && result.ownDefinitionsKnown) return defined
+        if (!own) at.gap(Uncertain.STOP)
+
+        return defined.map { it.marked(Uncertain.STOP) }
     }
 
     /** Whether the compilers add [name] at [arity] to [result]'s module, as [ModuleExports.adds] has it. */
@@ -1489,14 +1605,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun indexed(file: PsiFile, name: String): List<Defined> {
         val project = file.project
-        val modules = ProjectModules.getInstance(project)
         val byName = CachedValuesManager.getManager(project).getCachedValue(
             file,
             indexedByName,
             {
                 CachedValueProvider.Result.create(
                     ConcurrentHashMap<String, List<Defined>>(),
-                    *modules.copyTrackers(),
+                    *ProjectModules.getInstance(project).copyTrackers(),
                     PsiModificationTracker.MODIFICATION_COUNT,
                 )
             },
@@ -1505,6 +1620,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         return byName.getOrPut(name) {
             Probe.count(Probe.Counter.INDEX_QUERIES, 1)
+            val modules = ProjectModules.getInstance(project)
             val fromSource = HashMap<String, Boolean>()
 
             StubIndex.getElements(AllName.KEY, name, project, file.resolveScope, NamedElement::class.java)
@@ -1585,18 +1701,28 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             val held = found.mapTo(HashSet()) { it.defined.element }
             indexed.filterNot { it.element in held || at?.finished(it.element) == true }
         } else {
-            val known = found.mapTo(HashSet()) { it.defined.function }
-            val (source, compiled) = sourceAndCompiled(indexed)
-            val surviving = source.filterTo(HashSet()) { known.add(it.function) }
-            val project = found.map { it.defined }.filter { it.declaration.declared is Declared.Source } + surviving
-            // The project's definition of a function survives a library `.beam`'s that takes any of the arities it does,
-            // and each is answered where the index lists it.
-            compiled.filterTo(surviving) { known.add(it.function) && project.none { own -> own.overlaps(it) } }
-
-            indexed.filter { it in surviving }
+            unknown(found.map(Reached::defined), indexed)
         }
 
         return added.map { reached(it, Reach.INDEXED, emptyList(), name, arity, remote) }
+    }
+
+    /** One of [indexed] for each function none of [known] is a definition of, in [indexed]'s order. */
+    private fun unknown(known: List<Defined>, indexed: List<Defined>): List<Defined> {
+        val functions = known.mapTo(HashSet()) { it.function }
+        val (source, compiled) = sourceAndCompiled(indexed)
+        val surviving = source.filterTo(HashSet()) { functions.add(it.function) }
+        // Only a definition of the same name in the same module overlaps one.
+        val project = (known.filter { it.declaration.declared is Declared.Source } + surviving)
+            .groupBy { it.module to it.declaration.name }
+        // The project's definition of a function survives a library `.beam`'s that takes any of the arities it does,
+        // and each is answered where the index lists it.
+        compiled.filterTo(surviving) { defined ->
+            functions.add(defined.function) &&
+                project[defined.module to defined.declaration.name].orEmpty().none { own -> own.overlaps(defined) }
+        }
+
+        return indexed.filter { it in surviving }
     }
 
     /**
@@ -1943,12 +2069,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun indexName(module: BeamModule): String? =
         ((module as? StubBasedPsiElement<*>)?.stub as? ModuleStub<*>)?.canonicalNameSet()?.singleOrNull()
 
-    /** Whether an `import` of [arities] brings in [defined] at any of its arities, an unknown arity being any. */
-    private fun bringsIn(defined: Defined, arities: List<Int>): Boolean {
-        val interval = defined.declaration.arity.arityInterval() ?: ArityInterval(0)
-
-        return arities.any { it in interval }
-    }
+    /** Whether an `import` of [arities] brings in [defined] at any of its arities. */
+    private fun bringsIn(defined: Defined, arities: List<Int>): Boolean = arities.any(defined.declaration.arity::admits)
 
     /** The module [qualifier] names, in the env at [at] where the expansion didn't reach it. */
     private fun receiver(at: At, qualifier: PsiElement): String? =
@@ -2099,6 +2221,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
             /** Lookups of a module in its `.beam`'s stubs. */
             MODULE_LOOKUPS,
+
+            /** Reads of the name index for the names a prefix starts. */
+            INDEX_READS_BY_PREFIX,
         }
 
         @Volatile
@@ -2128,6 +2253,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         @TestOnly
         fun reset() = synchronized(counts) { counts.clear() }
+
+        /** Empties what [file] holds of the name index's finds by name, as completion's copy of a file holds none. */
+        @TestOnly
+        fun forgetIndexed(file: PsiFile) = file.putUserData(indexedByName, null)
     }
 
     /** How a value reads another module's copies and a `.beam`'s mirror, which the use's own file's expansion doesn't hold. */

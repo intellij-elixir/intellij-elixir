@@ -1,9 +1,7 @@
 package org.elixir_lang.code_insight.completion
 
-import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.openapi.application.ReadAction
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 import org.elixir_lang.expander.attachSdkSources
 
 /**
@@ -11,14 +9,13 @@ import org.elixir_lang.expander.attachSdkSources
  * module's own definitions of that form, and where the form is `def` or `defmacro`, the callbacks, or macro callbacks,
  * of its `@behaviour`s that no clause written in the module defines, each name inserted alone. A behaviour the SDK
  * holds as a `.beam` gives its callbacks from the source attached to it, and none where none is. The expander keeps the
- * behaviours and the definitions, and completion reads it only behind the harness's switch until it moves onto the
- * expander; with the setting off the walk, which reads no behaviour, offers none of them, as before.
+ * behaviours and the definitions; with the setting off the walk, which reads no behaviour, offers none of them, as before.
  */
 class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
     fun testADefHeadTheWalkOffersNone() = assertNoneOffered("def <caret>")
 
-    fun testADefHeadOffersTheCallbacksAndTheModulesPublicFunctionsWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testADefHeadOffersTheCallbacksAndTheModulesPublicFunctionsWithTheExpanderOn() =
+        withTheExpanderOn {
             configure("def <caret>")
             val offered = myFixture.shownLookupStrings()
 
@@ -28,7 +25,7 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
 
     fun testATypedNameTheWalkOffersNone() = assertNoneOffered("def p<caret>")
 
-    fun testATypedNameOffersThoseStartingWithItWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testATypedNameOffersThoseStartingWithItWithTheExpanderOn() = withTheExpanderOn {
         configure("def p<caret>")
         val offered = myFixture.shownLookupStrings()
 
@@ -39,7 +36,7 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
 
     fun testATypedNameTheWalkInsertsNone() = assertNoneOffered("def pi<caret>")
 
-    fun testANameIsInsertedAloneWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testANameIsInsertedAloneWithTheExpanderOn() = withTheExpanderOn {
         configure("def pi<caret>")
         myFixture.completeBasic()
 
@@ -48,8 +45,8 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
 
     fun testACallbackAWrittenClauseDefinesTheWalkOffersNone() = assertNoneOffered("def pon<caret>")
 
-    fun testACallbackAWrittenClauseDefinesIsOfferedOnceAsThatClauseWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testACallbackAWrittenClauseDefinesIsOfferedOnceAsThatClauseWithTheExpanderOn() =
+        withTheExpanderOn {
             configure("def pon<caret>")
             val items = myFixture.shownLookup().items
 
@@ -59,8 +56,8 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
 
     fun testADefmacroHeadTheWalkOffersNone() = assertNoneOffered("defmacro <caret>")
 
-    fun testADefmacroHeadOffersTheMacroCallbacksAndTheModulesPublicMacrosWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testADefmacroHeadOffersTheMacroCallbacksAndTheModulesPublicMacrosWithTheExpanderOn() =
+        withTheExpanderOn {
             configure("defmacro <caret>")
             val offered = myFixture.shownLookupStrings()
 
@@ -70,8 +67,8 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
 
     fun testADefpHeadTheWalkOffersNone() = assertNoneOffered("defp <caret>")
 
-    fun testADefpHeadOffersTheModulesPrivateFunctionsAndNoCallbackWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testADefpHeadOffersTheModulesPrivateFunctionsAndNoCallbackWithTheExpanderOn() =
+        withTheExpanderOn {
             configure("defp <caret>")
             val offered = myFixture.shownLookupStrings()
 
@@ -81,15 +78,39 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
 
     fun testTheNameBeingWrittenIsNotOffered() = assertNoneOffered("def zq<caret>")
 
-    fun testTheNameBeingWrittenIsNotOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testTheNameBeingWrittenIsNotOfferedWithTheExpanderOn() = withTheExpanderOn {
         configure("def zq<caret>")
 
         assertEmpty(myFixture.shownLookupStrings())
     }
 
+    fun testANameWithAGuardAfterTheCaretTheWalkOffersNone() {
+        configureServer(GUARDED)
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "later")
+    }
+
+    fun testANameWithAGuardAfterTheCaretOffersTheModulesLaterFunctionsWithTheExpanderOn() = withTheExpanderOn {
+        configureServer(GUARDED)
+
+        assertContainsElements(myFixture.shownLookupStrings(), "later")
+    }
+
+    fun testANameWithADefaultAfterTheCaretTheWalkOffersNone() {
+        configureServer(DEFAULTED)
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "later")
+    }
+
+    fun testANameWithADefaultAfterTheCaretOffersTheModulesLaterFunctionsWithTheExpanderOn() = withTheExpanderOn {
+        configureServer(DEFAULTED)
+
+        assertContainsElements(myFixture.shownLookupStrings(), "later")
+    }
+
     fun testABodyIsNoHead() = assertNoneOffered("def f(x), do: pi<caret>")
 
-    fun testABodyIsNoHeadWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testABodyIsNoHeadWithTheExpanderOn() = withTheExpanderOn {
         assertNoneOffered("def f(x), do: pi<caret>")
     }
 
@@ -99,15 +120,15 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(myFixture.shownLookupStrings(), SERVER_CALLBACKS)
     }
 
-    fun testACompiledBehaviourWithNoSourceOffersNoCallbackWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testACompiledBehaviourWithNoSourceOffersNoCallbackWithTheExpanderOn() =
+        withTheExpanderOn {
             configureServer("@behaviour GenServer\n\n  def handle_<caret>")
 
             assertDoesntContain(myFixture.shownLookupStrings(), SERVER_CALLBACKS)
         }
 
-    fun testACompiledBehaviourWithItsSourceOffersItsCallbacksWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testACompiledBehaviourWithItsSourceOffersItsCallbacksWithTheExpanderOn() =
+        withTheExpanderOn {
             attachSdkSources(module)
             configureServer("@behaviour GenServer\n\n  def handle_<caret>")
 
@@ -120,15 +141,15 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(myFixture.shownLookupStrings(), "init", "handle_call")
     }
 
-    fun testUseGenServerLeavesInitAndHandleCallOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testUseGenServerLeavesInitAndHandleCallOfferedWithTheExpanderOn() =
+        withTheExpanderOn {
             attachSdkSources(module)
             configureServer("use GenServer\n\n  def handle_cast(_request, state), do: {:noreply, state}\n\n  def <caret>")
 
             assertContainsElements(myFixture.shownLookupStrings(), "init", "handle_call")
         }
 
-    fun testUseGenServerOffersEachCallbackOnceWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testUseGenServerOffersEachCallbackOnceWithTheExpanderOn() = withTheExpanderOn {
         attachSdkSources(module)
         configureServer("use GenServer\n\n  def <caret>")
 
@@ -143,7 +164,7 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(myFixture.shownLookupStrings(), "two")
     }
 
-    fun testAFunctionOfSeveralClausesIsOfferedOnceWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAFunctionOfSeveralClausesIsOfferedOnceWithTheExpanderOn() = withTheExpanderOn {
         configureServer("def two(1), do: 1\n  def two(2), do: 2\n\n  def <caret>")
 
         assertContainsElements(myFixture.shownLookupStringsOnce(), "two")
@@ -156,23 +177,23 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
     }
 
     /** As completion offers a module's functions, a name stands for its bare head, not its first clause. */
-    fun testAFunctionWhoseFirstClauseIsNotItsHeadIsOfferedAsItsHeadWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testAFunctionWhoseFirstClauseIsNotItsHeadIsOfferedAsItsHeadWithTheExpanderOn() =
+        withTheExpanderOn {
             configureServer(FIRST_CLAUSE_NOT_THE_HEAD)
             val item = myFixture.shownLookup().items.single { it.lookupString == "two" }
 
             assertEquals("def two(n)", ReadAction.computeBlocking<String?, Throwable> { item.psiElement?.text })
-            assertEquals("(n)", LookupElementPresentation.renderElement(item).tailText?.substringBefore(' '))
+            assertEquals("(n)", parameterTail(item))
         }
 
     fun testADefHeadInAQuoteOffersNone() = assertNoneOffered("defmacro __using__(_) do\n    quote do\n      def <caret>\n    end\n  end")
 
-    fun testADefHeadInAQuoteOffersNoneWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testADefHeadInAQuoteOffersNoneWithTheExpanderOn() = withTheExpanderOn {
         assertNoneOffered("defmacro __using__(_) do\n    quote do\n      def <caret>\n    end\n  end")
     }
 
-    fun testADefHeadInAProtocolOffersItsOtherFunctionsWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testADefHeadInAProtocolOffersItsOtherFunctionsWithTheExpanderOn() =
+        withTheExpanderOn {
             myFixture.configureByText("proto.ex", "defprotocol Proto do\n  def size(t)\n\n  def <caret>\nend\n")
 
             assertContainsElements(myFixture.shownLookupStringsOnce(), "size")
@@ -183,9 +204,6 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
 
         assertDoesntContain(myFixture.shownLookupStrings(), "size")
     }
-
-    /** [test] with the expander on and behind completion. */
-    private fun withTheExpanderBehindCompletion(test: () -> Unit) = withTheExpanderOn { withExpanderSwitch(test) }
 
     private fun assertNoneOffered(head: String) {
         configure(head)
@@ -218,6 +236,12 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
     private companion object {
         val NAMES = listOf("ping", "pong", "helper", "mac", "secret", "own_macro")
         val SERVER_CALLBACKS = listOf("handle_call", "handle_cast", "handle_info", "handle_continue")
+
+        /** A caret before a guarded head's name, and a function written after it. */
+        const val GUARDED = "def <caret>zz(x) when x > 1 do\n    x\n  end\n\n  def later(y), do: y"
+
+        /** A caret before the name of a head with a default, and a function written after it. */
+        const val DEFAULTED = "def <caret>zz(x \\\\ 1), do: x\n\n  def later(y), do: y"
 
         /** `two`'s first clause is `two/2`'s; its bare head, `two/1`'s, comes after. */
         const val FIRST_CLAUSE_NOT_THE_HEAD =

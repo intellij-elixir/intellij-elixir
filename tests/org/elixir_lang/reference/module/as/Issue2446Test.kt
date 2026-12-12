@@ -1,9 +1,9 @@
 package org.elixir_lang.reference.module.`as`
 
 import com.intellij.codeInsight.completion.CompletionType
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
-class Issue2446Test : PlatformTestCase() {
+class Issue2446Test : ExpanderSettingTestCase() {
     fun testCompletion() {
         myFixture.configureByFiles("index.ex", "asd_xS@ps.ex")
         myFixture.complete(CompletionType.BASIC, 1)

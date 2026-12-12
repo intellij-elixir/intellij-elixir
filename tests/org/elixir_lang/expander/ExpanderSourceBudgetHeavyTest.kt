@@ -12,17 +12,20 @@ import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiFile
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.replaceService
+import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.elixir_surface.LegManifest.environment
 import org.elixir_lang.expander.PhoenixCorpus.Companion.APP
 import org.elixir_lang.expander.PhoenixCorpus.Companion.DEP
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import java.io.File
 import java.lang.ref.Reference
 import kotlin.math.ceil
+import kotlin.system.measureNanoTime
 import org.elixir_lang.sdk.Type as SdkRoots
 
 /**
@@ -97,13 +100,25 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
 
             fresh(held) {
                 for (phase in PHASES) {
-                    pass(times, "visible, no prefix", phase, asked, sampled = true) { _, use -> ExpanderSource.visible(use.entrance) }
+                    pass(times, "visible, no prefix", phase, asked, sampled = true) { _, use -> ExpanderSource.visible(CompletionPosition.OfCall(use.entrance)) }
+                }
+            }
+
+            // The corpus picks its uses wherever they are, so only the uses that reach the index read are paired.
+            val unqualified = unqualified(asked)
+            for ((label, prefixOf) in PREFIXES) {
+                fresh(held) {
+                    ExpanderSource.Probe.counting {
+                        for (phase in PAIRED_PHASES) {
+                            paired(times, "visible, past a stop, by prefix, $label, $phase", unqualified, prefixOf, phase == NAMES_EMPTY)
+                        }
+                    }
                 }
             }
         }
         Reference.reachabilityFence(held)
 
-        File(report, "time.txt").writeText(machine(setup) + times.against(TIME_BUDGET))
+        File(report, "time.txt").writeText(machine(setup) + times.against(TIME_BUDGET) + times.paired(PAIRED_BUDGET))
     }
 
     /**
@@ -191,9 +206,7 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
             for (file in files) {
                 ReadAction.computeBlocking<Unit, Throwable> {
                     for ((i, use) in (if (sampled) file.sampled else file.uses).withIndex()) {
-                        val start = System.nanoTime()
-                        ask(file, use)
-                        val nanos = System.nanoTime() - start
+                        val nanos = measureNanoTime { ask(file, use) }
                         total += nanos
                         times.add("$measure, $phase, per use, ${file.set}", nanos)
                         if (phase == COLD && i == 0) times.add("$measure, cold, first use in a file, ${file.set}", nanos)
@@ -202,6 +215,40 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
             }
         }
         times.add("$measure, $phase, a pass", total)
+    }
+
+    /** [asked] with only its unqualified uses, the ones whose completion reads a prefix. */
+    private fun unqualified(asked: List<PhoenixCorpus.Asked>): List<PhoenixCorpus.Asked> =
+        asked.map { file -> PhoenixCorpus.Asked(file.set, file.name, file.psi, file.uses.filter { it.entrance !is Qualified }) }
+
+    /**
+     * Times what is visible at each sampled use of [files] with no prefix, then with [prefixOf]'s, and pairs the two
+     * under [measure] where the one with the prefix read the name index by it; where [namesEmpty], with the file's
+     * finds by name emptied before each.
+     */
+    private fun paired(
+        times: Times,
+        measure: String,
+        files: List<PhoenixCorpus.Asked>,
+        prefixOf: (Use.OfCall) -> String,
+        namesEmpty: Boolean,
+    ) {
+        var reads = ExpanderSource.Probe.snapshot().getValue(ExpanderSource.Probe.Counter.INDEX_READS_BY_PREFIX)
+
+        corpus.quiet {
+            for (file in files) {
+                ReadAction.computeBlocking<Unit, Throwable> {
+                    for (use in file.sampled) {
+                        val without = measureNanoTime { ExpanderSource.visible(CompletionPosition.OfCall(use.entrance)) }
+                        if (namesEmpty) ExpanderSource.Probe.forgetIndexed(file.psi)
+                        val with = measureNanoTime { ExpanderSource.visible(CompletionPosition.OfCall(use.entrance, prefixOf(use))) }
+                        val now = ExpanderSource.Probe.snapshot().getValue(ExpanderSource.Probe.Counter.INDEX_READS_BY_PREFIX)
+                        if (now > reads) times.pair("$measure, ${file.set}", with, without)
+                        reads = now
+                    }
+                }
+            }
+        }
     }
 
     private fun inputs(file: PsiFile): ProjectModules.Inputs =
@@ -256,19 +303,23 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
 
     private fun proc(name: String): List<String>? = File("/proc/$name").takeIf(File::isFile)?.readLines()
 
-    /** Nanosecond samples by measure and repetition, pooled over the repetitions. */
+    /** Nanosecond samples by measure and repetition, and paired ones by measure, each pooled over the repetitions. */
     private class Times {
         var rep = 0
         private val samples = linkedMapOf<String, MutableList<Pair<Int, Long>>>()
+        private val pairs = linkedMapOf<String, MutableList<Pair<Long, Long>>>()
 
         fun add(measure: String, nanos: Long) {
             samples.getOrPut(measure) { mutableListOf() } += rep to nanos
         }
 
+        /** One use's time [with] what is measured and [without] it. */
+        fun pair(measure: String, with: Long, without: Long) {
+            pairs.getOrPut(measure) { mutableListOf() } += with to without
+        }
+
         fun time(measure: String, body: () -> Unit) {
-            val start = System.nanoTime()
-            body()
-            add(measure, System.nanoTime() - start)
+            add(measure, measureNanoTime(body))
         }
 
         fun against(budget: Map<String, Long>): String =
@@ -285,12 +336,32 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
                     )
                 }
             }
+
+        /** Each paired measure's p95 with and without what it measures over the same uses, and the first over the second. */
+        fun paired(budget: Map<String, Long>): String =
+            buildString {
+                appendLine()
+                appendLine("paired measure\tuses\tp95 with\tp95 without\tadded\tbudget (added)\tover")
+                for ((measure, pairs) in pairs) {
+                    val with = p95(pairs.map { it.first })
+                    val without = p95(pairs.map { it.second })
+                    val limit = budget[measure]
+                    appendLine(
+                        "$measure\t${pairs.size}\t${time(with)}\t${time(without)}\t${time(with - without)}\t" +
+                            "${limit?.let(::time) ?: "-"}\t${if (limit != null && with - without > limit) "OVER" else ""}"
+                    )
+                }
+            }
     }
 
     private companion object {
         const val REPETITIONS = 5
         const val COLD = "cold"
         val PHASES = listOf(COLD, "warm")
+
+        /** Warm but for the name index's finds by name, which completion's copy of a file starts without. */
+        const val NAMES_EMPTY = "warm, names empty"
+        val PAIRED_PHASES = listOf(COLD, NAMES_EMPTY, "warm")
         val HOLDER_KEYS = listOf("held", "chosen")
 
         /** The proposed budget, in nanoseconds, each a p95 over the five repetitions. */
@@ -309,6 +380,21 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
             "visible, no prefix, warm, per use, $APP" to 1_100_000L,
             "visible, no prefix, warm, per use, $DEP" to 1_100_000L,
         )
+
+        /** The prefixes completion past a stop is timed at, each reading the index: a name's first letter, and the whole name. */
+        val PREFIXES: List<Pair<String, (Use.OfCall) -> String>> = listOf(
+            "one letter" to { use -> (use as? Use.Named)?.name?.take(1).orEmpty() },
+            "whole name" to { use -> (use as? Use.Named)?.name.orEmpty() },
+        )
+
+        /**
+         * The time reading the name index by a prefix past a stop may add, in nanoseconds: over the app's uses that read
+         * it, the p95 with the prefix less the p95 of the same uses with none. The dependencies' rows are measured with
+         * no bound, as completion in their sources is rare.
+         */
+        val PAIRED_BUDGET = PREFIXES.associate { (label, _) ->
+            "visible, past a stop, by prefix, $label, $NAMES_EMPTY, $APP" to 50_000_000L
+        }
         val MEMORY_BUDGET = mapOf("PSI held" to "<= 340 MB, <= 460 kB a file", "PSI let go" to "<= 2 MB")
 
         fun median(values: List<Long>): Long = values.sorted()[(values.size - 1) / 2]

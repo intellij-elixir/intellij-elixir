@@ -10,6 +10,7 @@ import org.elixir_lang.expander.ExpanderSource
 import org.elixir_lang.expander.ExpanderSourceRows.candidates
 import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 import org.elixir_lang.expander.LegSdkFixtureTestCase
+import org.elixir_lang.expander.TypeQualifierShapes.STOPS
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
@@ -247,7 +248,7 @@ class PastAStopQuickDocumentationHeavyTest : LegSdkFixtureTestCase() {
      * can't follow.
      */
     private fun pastAStop(definitions: String, before: String? = null): PsiFile {
-        myFixture.addFileToProject("lib/m.ex", "defmodule M do\n  defmacro m, do: (:erlang.send(:erlang.self(), :decline); receive(do: (:decline -> :ok; x -> x), after: (0 -> :ok)))\nend\n")
+        myFixture.addFileToProject("lib/m.ex", STOPS)
         val written = before?.let { "  $it\n" }.orEmpty()
 
         return caller("defmodule Caller do\n  require M\n$written  M.m()\n  $definitions\nend")

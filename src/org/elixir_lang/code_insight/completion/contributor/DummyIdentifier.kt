@@ -13,6 +13,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.elementType
 import com.intellij.util.text.CharArrayUtil
 import org.elixir_lang.code_insight.completion.CaretContext
+import org.elixir_lang.code_insight.completion.HeadAtCaret
 import org.elixir_lang.code_insight.completion.StructBraces
 import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.atomNameAt
@@ -104,7 +105,6 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
             else -> NAME
         }
 
-        // The call's reference reads the whole name as the prefix.
         is CaretContext.LocalOrVar -> if (CaretContext.whole(context.hint)) NOTHING else NAME
 
         is CaretContext.UnquotedAtom -> if (context.hint.isEmpty()) dummyAfterColon(file, before, caret) else NAME
@@ -139,10 +139,13 @@ private fun dummyAtNone(before: PsiElement?, caret: Int): String? = when {
 /**
  * Whether the dummy is followed by a space, so the copy keeps it apart from the text after the caret where
  * Elixir reads that text apart: after a caret that starts a token, and before a keyword key's colon, after the
- * caret or after the rest of the name it is in, where [partsKey] says.
+ * caret or after the rest of the name it is in, where [partsKey] says. Never at a definition's name, which the dummy
+ * joins: spaced, it would take the head as its argument, a pattern, which can't hold the head's guard.
  */
 private fun spaced(file: PsiFile, context: CaretContext, caret: Int): Boolean {
-    if (file.findElementAt(caret).let { it == null || it is PsiWhiteSpace || it.elementType == ElixirTypes.EOL }) return false
+    val at = file.findElementAt(caret)
+    if (at == null || at is PsiWhiteSpace || at.elementType == ElixirTypes.EOL) return false
+    if (HeadAtCaret.at(context, at) is HeadAtCaret.Definition) return false
     // The rest of the name the caret is in, or else the name it starts.
     val keyEnd = (if (caret > 0) surroundEnd(file, caret - 1) else null)?.takeIf { it > caret } ?: surroundEnd(file, caret)
     val key = keywordKeyAt(file, keyEnd)

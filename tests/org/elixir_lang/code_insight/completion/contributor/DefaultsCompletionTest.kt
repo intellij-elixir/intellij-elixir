@@ -2,11 +2,15 @@ package org.elixir_lang.code_insight.completion.contributor
 
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElementPresentation
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.code_insight.completion.parameterTail
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
-class DefaultsCompletionTest : PlatformTestCase() {
-    /** With no bodiless head, the clause that declares the defaults speaks in the tail text, not the first. */
-    fun testTheTailTextIsTheClauseThatDeclaresTheDefaults() {
+class DefaultsCompletionTest : ExpanderSettingTestCase() {
+    /**
+     * With no bodiless head, the tail text is the signature Elixir records, `walk(list, acc)` as `Code.fetch_docs` gives
+     * it on 1.20.4, not the text of the clause that declares the defaults.
+     */
+    fun testTheTailTextIsTheRecordedSignature() {
         myFixture.configureByText(
             "defaults.ex",
             """
@@ -27,8 +31,6 @@ class DefaultsCompletionTest : PlatformTestCase() {
             LookupElementPresentation().also(lookupElement::renderElement).itemText == "walk"
         }
 
-        val tailText = LookupElementPresentation().also(walk::renderElement).tailText.orEmpty()
-
-        assertTrue("Expected `([], acc \\\\ [])` in the tail, got: $tailText", tailText.startsWith("([], acc \\\\ [])"))
+        assertEquals("(list, acc)", parameterTail(walk))
     }
 }

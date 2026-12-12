@@ -7,23 +7,23 @@ import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.template.Template
 import com.intellij.codeInsight.template.TemplateManager
 import com.intellij.codeInsight.template.impl.TextExpression
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
-import com.intellij.psi.ResolveState
+import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.AppExecutorUtil
+import java.util.concurrent.Callable
 import org.elixir_lang.Arity
 import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.beam.decompiler.generatedArguments
-import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
-import org.elixir_lang.code_insight.Signature
-import org.elixir_lang.declaration.Form
-import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
+import org.elixir_lang.code_insight.completion.OfferedSignature
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.operation.Infix
-import org.elixir_lang.psi.operation.Type
-import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
-import org.elixir_lang.psi.scope.call_definition_clause.Declarations
-import org.elixir_lang.structure_view.element.Callback
+import org.elixir_lang.util.ElixirProjectDisposable
 
 /**
  * Inserts a call-definition-clause completion's target as `name(a, b)`, with each parameter a live
@@ -32,8 +32,7 @@ import org.elixir_lang.structure_view.element.Callback
  * target with no parameters still gets a bare `()`.
  *
  * Attached by the two remote/BEAM qualified and `defdelegate` sites through [QualifiedName], and for every form
- * unqualified completion offers by [org.elixir_lang.code_insight.completion.unqualifiedLookupElements]. The target
- * PSI shape differs by form, so [parameters] dispatches on it independently of whatever produced the [LookupElement].
+ * unqualified completion offers by [org.elixir_lang.code_insight.completion.unqualifiedLookupElements].
  */
 class CallDefinitionClause private constructor(private val arity: Arity?) : InsertHandler<LookupElement> {
     override fun handleInsert(context: InsertionContext, item: LookupElement) {
@@ -48,14 +47,18 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
         }
 
         if (insertParentheses) {
-            val parameters = parameters(item).orEmpty()
+            // The insert runs on the EDT, in a write action, where the signature may not be read: chosen before its
+            // row was drawn, the item inserts `()` now and its parameters once they are read off it.
+            val unread = item.getUserData(SIGNATURE)?.readableHere() == false
+            val parameters = if (unread) emptyList() else parameters(item).orEmpty()
 
             if (parameters.isEmpty()) {
                 document.insertString(tailOffset, "()")
                 context.editor.caretModel.moveToOffset(tailOffset + 1)
             } else {
-                insertParameterTemplate(context, tailOffset, parameters)
+                insertParameterTemplate(context.project, context.editor, tailOffset, parameters)
             }
+            if (unread) context.laterRunnable = Runnable { fillIn(context.project, context.editor, tailOffset, item) }
 
             /* The caret now sits where the first argument goes (or, with a template, the platform has
                already put it at the first placeholder), but nothing has asked for the parameter hint:
@@ -76,8 +79,30 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
         return call != null && (call.parent as? Infix)?.leftOperand() == call
     }
 
-    private fun insertParameterTemplate(context: InsertionContext, offset: Int, parameters: List<String>) {
-        val template: Template = TemplateManager.getInstance(context.project).createTemplate("", "")
+    /**
+     * Replaces the `()` inserted at [offset] with [item]'s parameters once they are read off the EDT, unless the
+     * document or the caret has moved since: what was typed meanwhile stands.
+     */
+    private fun fillIn(project: Project, editor: Editor, offset: Int, item: LookupElement) {
+        val document = editor.document
+        val stamp = document.modificationStamp
+
+        ReadAction.nonBlocking(Callable { parameters(item) })
+            .expireWhen { editor.isDisposed || document.modificationStamp != stamp }
+            .expireWith(ElixirProjectDisposable.getInstance(project))
+            .finishOnUiThread(ModalityState.defaultModalityState()) { parameters ->
+                if (!parameters.isNullOrEmpty() && editor.caretModel.offset == offset + 1) {
+                    WriteCommandAction.runWriteCommandAction(project) {
+                        document.deleteString(offset, offset + 2)
+                        insertParameterTemplate(project, editor, offset, parameters)
+                    }
+                }
+            }
+            .submit(AppExecutorUtil.getAppExecutorService())
+    }
+
+    private fun insertParameterTemplate(project: Project, editor: Editor, offset: Int, parameters: List<String>) {
+        val template: Template = TemplateManager.getInstance(project).createTemplate("", "")
         template.isToReformat = false
 
         /* Each variable's name (not just its default text) is what the live-template engine keys a
@@ -92,8 +117,8 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
         }
         template.addTextSegment(")")
 
-        context.editor.caretModel.moveToOffset(offset)
-        TemplateManager.getInstance(context.project).startTemplate(context.editor, template)
+        editor.caretModel.moveToOffset(offset)
+        TemplateManager.getInstance(project).startTemplate(editor, template)
     }
 
     /**
@@ -101,25 +126,9 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
      * same as a target already known to take none.
      */
     private fun parameters(item: LookupElement): List<String>? =
-        item.getUserData(PLACED)?.let(::placedAtArity) ?: when (val psiElement = item.psiElement) {
-            is BeamCallDefinition -> Signature.parametersAt(psiElement)
-            is Call -> callParameters(psiElement, item.lookupString)
-            else -> null
-        }
-
-    private fun callParameters(call: Call, name: String): List<String>? =
-        when (val form = DeclaringForm.syntacticForm(call) ?: DeclaringForm.resolvingForm(call, ResolveState.initial())) {
-            Form.CALLBACK -> callbackParameters(call)
-            null -> null
-            else -> Declarations.named(form, call, name)?.let { Signature.declaredBy(call, it) }?.parameters?.let(::atArity)
-        }
-
-    /**
-     * The head's parameters at this handler's arity, each without its `name \\ default` default: that text inserted
-     * verbatim at a call site is a syntax error, as `\\` is only legal in a definition head.
-     */
-    private fun atArity(parameters: List<String>): List<String> =
-        ParameterText.reaching(parameters, arity ?: parameters.size)
+        item.getUserData(PLACED)?.let(::placedAtArity)
+            ?: item.getUserData(SIGNATURE)
+                ?.let { signature -> item.psiElement?.takeIf(PsiElement::isValid)?.let { signature.reaching(it, arity) } }
 
     /**
      * A placed head's [parameters] at this handler's arity, without their defaults, where their defaults reach it; else
@@ -131,16 +140,6 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
         return ParameterText.covered(parameters, target) ?: generatedArguments(target)
     }
 
-    /**
-     * The `@callback`/`@macrocallback` spec head's own arguments, stripped of a `name :: type`
-     * annotation down to `name` - the developer is about to write a value where the spec wrote a type.
-     */
-    private fun callbackParameters(call: Call): List<String>? =
-        (call as? AtUnqualifiedNoParenthesesCall<*>)
-            ?.let { Callback.headCall(it) }
-            ?.finalArguments()
-            ?.map { argument -> (argument as? Type)?.leftOperand()?.text ?: argument.text }
-
     companion object {
         val WHOLE_HEAD = CallDefinitionClause(null)
 
@@ -149,6 +148,9 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
          * head naming it.
          */
         val PLACED: Key<List<String>> = Key.create("org.elixir_lang.code_insight.completion.insert_handler.PLACED")
+
+        /** The signature a lookup's definition is shown and inserted with. */
+        val SIGNATURE: Key<OfferedSignature> = Key.create("org.elixir_lang.code_insight.completion.insert_handler.SIGNATURE")
 
         fun at(arity: Arity?): CallDefinitionClause = arity?.let(::CallDefinitionClause) ?: WHOLE_HEAD
     }

@@ -63,10 +63,6 @@ interface CandidateSource {
     @RequiresReadLock
     fun visible(position: CompletionPosition): List<Visible>
 
-    /** What completion offers at the call [position]. */
-    @RequiresReadLock
-    fun visible(position: Call): List<Visible> = visible(CompletionPosition.OfCall(position))
-
     /** The names the declaring [call] writes beyond a clause's own head word. */
     @RequiresReadLock
     fun writtenNames(call: Call): List<WrittenName>
@@ -300,8 +296,8 @@ sealed class CompletionPosition {
     /** The element that names the module whose functions are offered; `null` where none is named. */
     abstract val module: PsiElement?
 
-    /** A [call], qualified or not. */
-    data class OfCall(val call: Call) : CompletionPosition() {
+    /** A [call], qualified or not, whose name is typed up to the caret as [prefix]; empty where none is known. */
+    data class OfCall(val call: Call, val prefix: String = "") : CompletionPosition() {
         override val element: PsiElement get() = call
         override val module: PsiElement? get() = (call as? QualifiedPsi)?.qualifier()
     }
@@ -403,6 +399,14 @@ data class Head(val written: PsiElement?, val module: String?, val placedBy: Cal
 }
 
 /**
+ * The modular holding the call that places [element] in its module, [placedBy] (a [Head.placedBy]): the one holding
+ * the `use` for what a `use` injects, else the one [element] is written in.
+ */
+@RequiresReadLock
+fun placedIn(placedBy: Call?, element: PsiElement): Call? =
+    (placedBy ?: element as? Call)?.let { CallDefinitionClause.enclosingModularMacroCall(it) }
+
+/**
  * A use's [found], and why their holding nothing Elixir reaches may not prove the use reaches nothing, [absence],
  * `null` where it does.
  */
@@ -502,7 +506,7 @@ fun Found.definition(): Found.Definition =
  * no atom value. [importedArities] are the arities of [declaration]'s closed interval that the `import` it was reached
  * through brings in, `null` when no `import` reached it, that `import` brings in every arity of the interval, or the
  * interval is not closed; [declaration]'s arity stays the whole interval. [head] is the head that declares it, where the
- * source gives one: the walk places no head, so gives none.
+ * source gives one. [uncertain] is why it may not be what Elixir defines, `null` where it is: the walk marks nothing.
  */
 data class Visible(
     val lookupName: String,
@@ -511,6 +515,7 @@ data class Visible(
     val element: PsiElement,
     val importedArities: Set<Int>?,
     val head: Head? = null,
+    val uncertain: Uncertain? = null,
 )
 
 /** A use of a callable. */

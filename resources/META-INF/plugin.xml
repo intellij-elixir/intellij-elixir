@@ -345,6 +345,10 @@
                 language="Elixir"/>
 
         <completion.contributor
+                implementationClass="org.elixir_lang.code_insight.completion.contributor.CallableItems"
+                language="Elixir"/>
+
+        <completion.contributor
                 implementationClass="org.elixir_lang.code_insight.completion.contributor.CallDefinitionClause"
                 language="Elixir"/>
 

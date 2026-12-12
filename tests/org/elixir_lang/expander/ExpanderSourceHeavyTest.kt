@@ -1,14 +1,11 @@
 package org.elixir_lang.expander
 
-import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
-import com.intellij.psi.PsiReferenceService
-import com.intellij.psi.PsiReferenceService.Hints.NO_HINTS
 import com.intellij.psi.impl.source.PsiFileImpl
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.DumbModeTestUtils
@@ -21,6 +18,7 @@ import org.elixir_lang.declaration.Answer
 import org.elixir_lang.declaration.Applicability
 import org.elixir_lang.documentation.MarkdownFlavourDescriptor
 import org.elixir_lang.declaration.CandidateSource
+import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.EXPANDER_FEATURES
 import org.elixir_lang.declaration.Feature
@@ -59,7 +57,6 @@ import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.WalkTestSupport
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
-import org.elixir_lang.reference.CaptureNameArity
 import java.io.File
 
 /** What [ExpanderSource] answers a use with, in a project whose module has the leg's SDK. */
@@ -610,9 +607,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
     }
 
     /**
-     * A module body that stops, raising or at what isn't ported, answers what it defined before the stop. Elixir loads
-     * no module whose body raised for certain, nor one with an error in a function, so another module reaches neither;
-     * a module that may have been loaded answers what it defined.
+     * A module body that stops, raising or at what isn't ported, answers what it defined before the stop.
      */
     fun testAStoppedModuleBodyAnswersWhatItDefinedBeforeTheStop() {
         val file = file(
@@ -684,10 +679,11 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
                     "Tainted.target/1 INDEXED VALID via [] line 2 INDEX",
                 ).joinToString("\n"),
                 "Stopped.target/1 OWN VALID via [] line 7",
-                // What Raised defines isn't known to its end; Elixir loads no Tainted.
+                // What Raised defines isn't known to its end.
                 "Raised.target/1 INDEXED VALID via [] line 14 INDEX",
                 "Tainted.target/1 OWN VALID via [] line 2",
-                "",
+                // Elixir loads no Tainted, but a caller waits on it compiling.
+                "Tainted.target/1 OWN VALID via [] line 2 STOP",
             ),
             listOf(
                 candidates(file, "target(2)", "target(2)"),
@@ -1609,27 +1605,6 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
         assertEquals("pad/1..2 line 2", renderVisible(listOf(visible)))
         assertEquals(setOf(1), visible.importedArities)
-    }
-
-    /** A capture is offered a name a `.beam`'s macro injects at its own arity, not at the macro clause's. */
-    fun testACaptureIsOfferedWhatACompiledUseInjects() {
-        val beam = File("testData/org/elixir_lang/expander/injecting_use", "Elixir.InjectingUse.beam")
-        val file = file("defmodule A do\n  use InjectingUse\n  def g, do: &fo/0\nend")
-
-        val offered = withBeamLibrary(project, module, testRootDisposable, "injecting_use", beam) {
-            withExpanderSwitch {
-                read {
-                    val name = generateSequence(file.findElementAt(file.text.indexOf("fo/0"))) { it.parent }
-                        .flatMap { PsiReferenceService.getService().getReferences(it, NO_HINTS).asSequence() }
-                        .filterIsInstance<CaptureNameArity>()
-                        .first()
-
-                    name.variants.map { (it as LookupElement).lookupString }
-                }
-            }
-        }
-
-        assertTrue("`foo/0` offered at `&fo/0`, got: $offered", "foo" in offered)
     }
 
     fun testADefmoduleCallsCandidates() {
@@ -2654,7 +2629,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
             listOf(UNREQUIRED_MACROS) +
                 rows.mapIndexed { i, row -> "defmodule C$i do\n${row.body}\nend\n" + if (i == called) callers else "" },
         )
-        val quoteInjected = ExpanderSourceRows.use(files[0], "quote(do: Mod.mac(1))", "Mod.mac(1)")
+        val quoteInjected = use(files[0], "quote(do: Mod.mac(1))", "Mod.mac(1)")
 
         val answers = read {
             rows.withIndex().associate { (i, row) ->
@@ -2662,7 +2637,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
                 val use = if (call.startsWith("&")) {
                     Use.capture(ExpanderSourceRows.call(files[i + 1], call, call.drop(1)), 1)!!
                 } else {
-                    ExpanderSourceRows.use(files[i + 1], call, call)
+                    use(files[i + 1], call, call)
                 }
 
                 row.id to applicabilities(use)
@@ -2686,8 +2661,8 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
                 "defmodule Unrequired do\n  def r, do: Mod.mac(1)\nend\n" +
                 "defmodule RequiredAs do\n  require Mod, as: M\n  def r, do: M.mac(1)\nend\n",
         )
-        val unrequired = ExpanderSourceRows.use(file, "def r, do: Mod.mac(1)", "Mod.mac(1)")
-        val requiredAs = ExpanderSourceRows.use(file, "def r, do: M.mac(1)", "M.mac(1)")
+        val unrequired = use(file, "def r, do: Mod.mac(1)", "Mod.mac(1)")
+        val requiredAs = use(file, "def r, do: M.mac(1)", "M.mac(1)")
 
         val answers = ExpanderSourceRows.withoutExpanderSwitch {
             read {
@@ -3213,10 +3188,103 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
     }
 
     /**
-     * Elixir loads no module whose body raises, so a qualified call into it reaches nothing; past a stop, the qualifier
-     * may name another module than the env at the stop says, so it gets the index's definitions in the module named.
+     * Elixir loads none of a module whose body raised, yet a link from the module itself reads the definitions it held at
+     * the raise, each marked as past a stop, and never answers that it defines nothing.
      */
-    fun testAQualifiedCallIntoAModuleElixirLoadsNoneOfGetsItsIndexedDefinitionsOnlyPastAStop() {
+    fun testALinkFromAModuleWhoseBodyRaisedFindsWhatItHeldMarked() {
+        val file = file(
+            """
+            defmodule Sums do
+              def sum([], acc), do: acc
+              def sum(a, b, c), do: a + b + c
+              defoverridable nope: 0
+            end
+            """
+        )
+        val (sums) = modulars(file, "defmodule Sums")
+        val use = read { Use.link(sums, sums, "sum", 2) }
+
+        assertEquals(
+            rows("found" to "Sums.sum/2 OWN VALID via [] line 2 STOP\nSums.sum/3 OWN WRONG_ARITY via [] line 3 STOP", "absence" to "MODULE"),
+            rows("found" to ExpanderSourceRows.candidates(use), "absence" to absence(use)),
+        )
+    }
+
+    /**
+     * A link from another module to one whose body has an undefined variable waits on it compiling, as past a stop.
+     */
+    fun testALinkFromAnotherModuleToOneWithAnUndefinedVariableFindsItsFunctionsMarked() {
+        val file = file(
+            """
+            defmodule Sums do
+              def sum([], acc), do: acc
+              def sum(a, b, c), do: a + b + c
+              def go, do: su
+            end
+
+            defmodule Linker do
+              @moduledoc "See `Sums.sum/2`."
+            end
+            """
+        )
+        val (sums, linker) = modulars(file, "defmodule Sums", "defmodule Linker")
+
+        assertEquals(
+            "Sums.sum/2 OWN VALID via [] line 2 STOP\nSums.sum/3 OWN WRONG_ARITY via [] line 3 STOP",
+            ExpanderSourceRows.candidates(read { Use.link(linker, sums, "sum", 2) }),
+        )
+    }
+
+    /** A link from another module to the callbacks of one with an undefined variable finds them marked, as its functions are. */
+    fun testALinkFromAnotherModuleToTheCallbacksOfOneWithAnUndefinedVariableFindsThemMarked() {
+        val file = file(
+            """
+            defmodule Sums do
+              @callback sum(term) :: term
+              def go, do: su
+            end
+
+            defmodule Linker do
+              @moduledoc "See `c:Sums.sum/1` and `c:Sums.later/1`."
+            end
+            """
+        )
+        val (sums, linker) = modulars(file, "defmodule Sums", "defmodule Linker")
+        val (sum, later) = read { listOf(Use.link(linker, sums, "sum", 1), Use.link(linker, sums, "later", 1)) }
+
+        assertEquals(
+            rows("sum" to "sum STOP", "later" to "STOP"),
+            rows("sum" to callbacksFound(sum, ExpanderSource), "later" to absence(later)),
+        )
+    }
+
+    /**
+     * A half-typed name in one function, an undefined variable, leaves a link from its module finding the others: Elixir
+     * stores every definition before it reports it, so they are known.
+     */
+    fun testALinkFromAModuleWithAnUndefinedVariableFindsItsOtherFunctions() {
+        val file = file(
+            """
+            defmodule Sums do
+              def sum([], acc), do: acc
+              def sum(a, b, c), do: a + b + c
+              def go, do: su
+            end
+            """
+        )
+        val (sums) = modulars(file, "defmodule Sums")
+
+        assertEquals(
+            "Sums.sum/2 OWN VALID via [] line 2\nSums.sum/3 OWN WRONG_ARITY via [] line 3",
+            ExpanderSourceRows.candidates(read { Use.link(sums, sums, "sum", 2) }),
+        )
+    }
+
+    /**
+     * Elixir loads no module whose body raises, but a caller waits on it compiling, so a qualified call into it, before
+     * or past a stop, gets what its body held, marked.
+     */
+    fun testAQualifiedCallIntoAModuleElixirLoadsNoneOfGetsWhatItHeldMarked() {
         file(
             """
             defmodule Gone do
@@ -3236,9 +3304,31 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
         )
 
         assertEquals(
-            listOf("", "Gone.x/1 INDEXED VALID via [] line 2 INDEX"),
+            listOf("Gone.x/1 OWN VALID via [] line 2 STOP", "Gone.x/1 OWN VALID via [] line 2 STOP"),
             listOf(candidates(caller, "Gone.x(1)", "Gone.x(1)"), candidates(caller, "Gone.x(2)", "Gone.x(2)")),
         )
+    }
+
+    /**
+     * A module nested in one Elixir loads none of is outside it, so its qualified call into the outer module gets what
+     * the outer body held, marked, as a caller in another file does.
+     */
+    fun testANestedModulesCallIntoTheModuleAroundItThatElixirLoadsNoneOfGetsWhatItHeldMarked() {
+        val file = file(
+            """
+            defmodule Outer do
+              def x(a), do: a
+
+              defmodule Inner do
+                def run, do: Outer.x(1)
+              end
+
+              def g, do: __STACKTRACE__
+            end
+            """
+        )
+
+        assertEquals("Outer.x/1 OWN VALID via [] line 2 STOP", candidates(file, "Outer.x(1)", "Outer.x(1)"))
     }
 
     /**
@@ -4068,7 +4158,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
 
     /** What [ExpanderSource] makes visible at the call [call] in [context]. */
     private fun visible(file: PsiFile, context: String, call: String): List<Visible> {
-        val position = use(file, context, call).entrance
+        val position = CompletionPosition.OfCall(use(file, context, call).entrance)
 
         return read { ExpanderSource.visible(position) }
     }

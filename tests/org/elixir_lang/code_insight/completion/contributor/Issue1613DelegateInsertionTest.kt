@@ -1,7 +1,7 @@
 package org.elixir_lang.code_insight.completion.contributor
 
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completeCandidateAtCaret
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * Accepting a delegated function from completion must insert what accepting an ordinary `def` inserts.
@@ -10,7 +10,7 @@ import org.elixir_lang.code_insight.completeCandidateAtCaret
  * because delegation entries carried no insert handler. The MFA-atom case is why the flag is threaded
  * rather than the handler simply attached.
  */
-class Issue1613DelegateInsertionTest : PlatformTestCase() {
+class Issue1613DelegateInsertionTest : ExpanderSettingTestCase() {
     fun testAcceptingADelegatedFunctionInsertsParameterPlaceholders() {
         myFixture.configureByFiles("defdelegate_usage.ex", "defdelegate_declaration.ex")
 

@@ -2,14 +2,14 @@ package org.elixir_lang.psi.scope.call_definition_clause
 
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElement
-import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.psi.util.PsiTreeUtil
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.code_insight.completion.shownPresentation
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.psi.call.Call
 import java.io.File
 
-class VariantsTest : PlatformTestCase() {
+class VariantsTest : ExpanderSettingTestCase() {
     fun testIssue453() {
         myFixture.configureByFiles("defmodule.ex")
         myFixture.complete(CompletionType.BASIC)
@@ -55,12 +55,12 @@ class VariantsTest : PlatformTestCase() {
         assertRenderedVariant(
             variants,
             lookupString = "is_even_number",
-            expectedTailText = "(value) when rem(value, 2) == 0 (guard.ex defmodule GuardVariants)"
+            expectedTailText = "(value) (guard.ex defmodule GuardVariants)"
         )
         assertRenderedVariant(
             variants,
             lookupString = "is_even_tuple",
-            expectedTailText = "(value) when rem(tuple_size(value), 2) == 0 (guard.ex defmodule GuardVariants)"
+            expectedTailText = "(value) (guard.ex defmodule GuardVariants)"
         )
     }
 
@@ -188,7 +188,7 @@ class VariantsTest : PlatformTestCase() {
         val element = myFixture.file.findElementAt(myFixture.caretOffset - 1)
         val call = PsiTreeUtil.getParentOfType(element, Call::class.java)!!
 
-        return unqualifiedLookupElements(call).map { it.lookupString }
+        return unqualifiedLookupElements(call, "").map { it.lookupString }
     }
 
     /** Adds the decompiled module that declares the macro, so the call is recognised as defining a function. */
@@ -208,8 +208,7 @@ class VariantsTest : PlatformTestCase() {
         val variant = variants.find { it.lookupString == lookupString }
         assertNotNull("Completion variant '$lookupString' not offered", variant)
 
-        val presentation = LookupElementPresentation()
-        variant!!.renderElement(presentation)
+        val presentation = shownPresentation(variant!!)
         assertEquals(lookupString, presentation.itemText)
         assertEquals(expectedTailText, presentation.tailText)
     }

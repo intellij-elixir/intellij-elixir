@@ -1,0 +1,244 @@
+package org.elixir_lang.code_insight.completion
+
+import org.elixir_lang.declaration.CompletionPosition
+import org.elixir_lang.declaration.Visible
+import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.expander.ExpanderSource
+import org.elixir_lang.expander.ExpanderSourceRows.arity
+import org.elixir_lang.expander.ExpanderSourceRows.call
+import org.elixir_lang.expander.ExpanderSourceRows.read
+import org.elixir_lang.expander.ExpanderSourceRows.renderVisible
+import org.elixir_lang.expander.LegSdkFixtureTestCase
+import org.elixir_lang.expander.TypeQualifierShapes.STOPS
+import org.elixir_lang.expander.legLevel
+import org.elixir_lang.language_level.ElixirLanguageFeature.NORMALIZED_IDENTIFIERS
+import org.elixir_lang.model.psi.config.caret
+import org.elixir_lang.psi.call.Call
+
+/**
+ * What basic completion offers where the expander can't be sure a definition is Elixir's: completion suggests, so it
+ * offers such a definition too. The walk, which marks nothing, offers what it offered before.
+ */
+class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
+    fun testAfterAModuleWrittenTwiceTheWalkOffersItsFunctions() {
+        disableExpander(testRootDisposable)
+        twice()
+
+        assertContainsElements(offered("Twice.g<caret>"), "g")
+    }
+
+    fun testAfterAModuleWrittenTwiceItsFunctionsAreOfferedWithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+        twice()
+
+        assertContainsElements(offered("Twice.g<caret>"), "g")
+    }
+
+    /** `g` once, as after any module, marked `SEVERAL`: Elixir loads one of the copies, and which isn't known. */
+    fun testAfterAModuleWrittenTwiceItsFunctionIsMarkedSeveral() {
+        twice()
+        val call = callIn("Twice.g")
+
+        assertEquals(
+            "g/1 line 2 SEVERAL",
+            renderVisible(read { ExpanderSource.visible(CompletionPosition.OfCall(call)) }, marked = true),
+        )
+    }
+
+    fun testAFunctionInBranchesTheExpanderCannotChooseTheWalkOffers() {
+        disableExpander(testRootDisposable)
+        unchosen()
+
+        assertContainsElements(offered("do: unc<caret>"), "unchosen")
+    }
+
+    /** Each clause of `unchosen` is in a branch of an `if` the expander can't choose, so neither may be Elixir's. */
+    fun testAFunctionInBranchesTheExpanderCannotChooseIsOfferedWithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+        unchosen()
+
+        assertContainsElements(offered("do: unc<caret>"), "unchosen")
+    }
+
+    /** The walk reads no stop, so past one it offers what is in scope only. */
+    fun testPastAStopTheWalkOffersNoFunctionOnlyTheIndexFinds() {
+        disableExpander(testRootDisposable)
+        pastAStop("def go, do: oth")
+
+        assertDoesntContain(offered("do: oth<caret>"), "other_fun")
+    }
+
+    /** Past a stop, an `import` the expander didn't see may bring in any module's function, so the index's are offered. */
+    fun testPastAStopAFunctionOnlyTheIndexFindsIsOfferedWithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+        pastAStop("def go, do: oth")
+
+        assertContainsElements(offered("do: oth<caret>"), "other_fun")
+    }
+
+    /**
+     * Past a stop, a micro sign typed reads the index as Elixir reads it: from 1.14 as a Greek mu, so `μb` is offered;
+     * before, as a letter of its own, so it isn't.
+     */
+    fun testPastAStopAMicroSignReadsTheIndexsNameWrittenWithAMuAsTheSdkDoesWithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+        myFixture.addFileToProject("lib/mu.ex", "defmodule Mu do\n  def \u03bcb(a), do: a\nend\n")
+        pastAStop("def go, do: \u00b5")
+        val offered = offered("do: \u00b5<caret>")
+
+        if (NORMALIZED_IDENTIFIERS.isSufficient(legLevel())) {
+            assertContainsElements(offered, "\u03bcb")
+        } else {
+            assertDoesntContain(offered, "\u03bcb")
+        }
+    }
+
+    /**
+     * Past a stop, the index's definitions of the names typed so far are marked `INDEX`, each function once beside what
+     * the env at the stop sees, Kernel's `struct!`s, which are marked as the env is, `OPAQUE` past `M.m()`.
+     */
+    fun testPastAStopTheIndexsFindsAreMarkedIndexAndTheEnvsAsTheEnvIs() {
+        pastAStop("def go, do: stru")
+
+        assertEquals(
+            "marks [INDEX, OPAQUE]\nstruct!/1 Elixir.Kernel.beam OPAQUE\nstruct!/1 other.ex INDEX\nstruct!/2 Elixir.Kernel.beam OPAQUE\nstruct!/2 Elixir.Macro.beam INDEX",
+            marks(read { ExpanderSource.visible(CompletionPosition.OfCall(callIn("stru"), "stru")) }),
+        )
+    }
+
+    /** Past a stop, a caret with nothing typed offers what the env at the stop sees, Kernel's `struct!`s, and no index's. */
+    fun testPastAStopNothingTypedOffersTheEnvsDefinitionsOnly() {
+        enableExpander(testRootDisposable)
+        pastAStop("def go do\n    \n  end")
+
+        assertEquals(
+            listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam"),
+            offeredFiles("go do\n    <caret>\n", "struct!"),
+        )
+    }
+
+    /** With no prefix, the caret's place in the call isn't known, so no index is read. */
+    fun testPastAStopWithNoPrefixNoIndexIsRead() {
+        pastAStop("def go, do: stru")
+
+        assertEquals(
+            "marks [OPAQUE]\nstruct!/1 Elixir.Kernel.beam OPAQUE\nstruct!/2 Elixir.Kernel.beam OPAQUE",
+            marks(read { ExpanderSource.visible(CompletionPosition.OfCall(callIn("stru"))) }),
+        )
+    }
+
+    /** Before a stop later in its module, what the module defines isn't known, so the index's for the module are offered. */
+    fun testBeforeAStopLaterInItsModuleAFunctionDefinedAfterItIsOfferedWithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+        stopper()
+        caller("defmodule Caller do\n  require M\n  def go, do: hel\n  M.m()\n  def helper(a), do: a\nend")
+
+        assertContainsElements(offered("do: hel<caret>"), "helper")
+    }
+
+    /**
+     * `stru|` past a stop offers each `struct!`: the env's, Kernel's, and, as an `import` may bring them in, `Macro`'s and
+     * `Other`'s.
+     */
+    fun testPastAStopAPrefixOffersTheEnvsAndTheIndexsDefinitionsOfAName() {
+        enableExpander(testRootDisposable)
+        pastAStop("def go, do: stru")
+
+        assertEquals(
+            listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam", "Elixir.Macro.beam", "other.ex"),
+            offeredFiles("do: stru<caret>", "struct!"),
+        )
+    }
+
+    /** `struct!|(x)` past a stop, the whole name typed, offers each `struct!` as `stru|` does. */
+    fun testPastAStopAWholeNameOffersTheEnvsAndTheIndexsDefinitionsOfIt() {
+        enableExpander(testRootDisposable)
+        pastAStop("def go(x), do: struct!(x)")
+
+        assertEquals(
+            listOf("Elixir.Kernel.beam", "Elixir.Kernel.beam", "Elixir.Macro.beam", "other.ex"),
+            offeredFiles("do: struct!<caret>(x)", "struct!"),
+        )
+    }
+
+    /** `run!|` past a stop, the whole name typed at a line's end, where no reference covers the caret, offers what `ru|` does. */
+    fun testPastAStopAWholeNameAtALinesEndOffersWhatItsStartDoes() {
+        enableExpander(testRootDisposable)
+        pastAStop("def go, do: run!\n  def again, do: ru")
+
+        val whole = offeredFiles("do: run!<caret>\n", "run!")
+        myFixture.lookup?.hideLookup(true)
+        val start = offeredFiles("do: ru<caret>\n", "run!")
+
+        assertContainsElements(start, "other.ex")
+        assertEquals(start, whole)
+    }
+
+    /** `M`, whose macro `m` the expander can't see past, and `Other`, whose functions only the index finds from a caller. */
+    private fun stopper() {
+        myFixture.addFileToProject("lib/m.ex", STOPS)
+        myFixture.addFileToProject(
+            "lib/other.ex",
+            "defmodule Other do\n  def other_fun(a), do: a\n  def struct!(a), do: a\n  def run!(a), do: a\nend\n",
+        )
+    }
+
+    /** A caller whose [definitions] follow a call of `M.m()`, a stop. */
+    private fun pastAStop(definitions: String) {
+        stopper()
+        caller("defmodule Caller do\n  require M\n  M.m()\n  $definitions\nend")
+    }
+
+    /** The call in [CALLER] whose text is [text]. */
+    private fun callIn(text: String): Call =
+        read { call(myFixture.psiManager.findFile(myFixture.findFileInTempDir(CALLER))!!, text, text) }
+
+    /** The files that declare each item completion shows at `<caret>` in [marked] whose lookup string is [name], sorted. */
+    private fun offeredFiles(marked: String, name: String): List<String> {
+        myFixture.caret(CALLER, marked)
+
+        return myFixture.shownLookup().items.filter { it.lookupString == name }.map { it.psiElement?.containingFile?.name.toString() }.sorted()
+    }
+
+    /** `Twice`, written in two files, each defining `g/1`, and a caller of `Twice.g`. */
+    private fun twice() {
+        myFixture.addFileToProject("lib/twice_a.ex", "defmodule Twice do\n  def g(a), do: a\nend\n")
+        myFixture.addFileToProject("lib/twice_b.ex", "defmodule Twice do\n  def g(a), do: a\nend\n")
+        caller("defmodule Caller do\n  def go, do: Twice.g\nend")
+    }
+
+    /** `Unchosen`, whose `unchosen/1` is defined in each branch of an `if` on a call the expander can't run. */
+    private fun unchosen() {
+        caller(
+            """
+            defmodule Unchosen do
+              if Unknown.legacy?() do
+                def unchosen(a), do: a
+              else
+                def unchosen(a), do: [a]
+              end
+
+              def go, do: unc
+            end
+            """
+        )
+    }
+
+    /** What completion shows at `<caret>` in [marked], in the caller. */
+    private fun offered(marked: String): List<String> {
+        myFixture.caret(CALLER, marked)
+
+        return myFixture.shownLookupStrings()
+    }
+
+    /** Each mark [visible] holds, then its `struct!`s, each with its arity, the file that declares it and its mark. */
+    private fun marks(visible: List<Visible>): String =
+        read {
+            val structs = visible.filter { it.lookupName == "struct!" }
+                .map { "struct!/${arity(it.declaration!!.arity)} ${it.element.containingFile.name} ${it.uncertain}" }
+                .sorted()
+
+            "marks ${visible.map { it.uncertain.toString() }.toSortedSet()}\n${structs.joinToString("\n")}"
+        }
+}

@@ -2,53 +2,51 @@ package org.elixir_lang.code_insight.completion
 
 import com.intellij.codeInsight.lookup.LookupElementPresentation
 import org.elixir_lang.declaration.ExpanderSettingTestCase
-import org.elixir_lang.expander.ExpanderSourceRows.withExpanderSwitch
 
 /**
  * What basic completion offers as a struct's keys are typed, as IEx's `container_context` does: where the caret is the
  * last pair of `%Alias{...}` or of `%Alias{s | ...}`, the earlier pairs keywords, only the struct's fields, less the keys
  * already given, those starting `_` only once a name is typed; each shown and inserted as a keyword key. The fields come
- * from the expander's struct, which completion reads only behind the harness's switch until it moves onto the expander;
- * with the setting off no field is offered and what was offered before stands.
+ * from the expander's struct; with the setting off no field is offered and what was offered before stands.
  */
 class StructFieldCompletionTest : ExpanderSettingTestCase() {
     fun testAtAnEmptyStructTheWalkOffersNoField() = assertNoField("%Geo.Point{<caret>}")
 
-    fun testAtAnEmptyStructOnlyItsFieldsAreOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAtAnEmptyStructOnlyItsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{<caret>}", "alpha", "beta")
     }
 
     fun testAfterAGivenKeyTheWalkOffersNoField() = assertNoField("%Geo.Point{alpha: 1, <caret>}")
 
-    fun testAGivenKeyIsNotOfferedAgainWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAGivenKeyIsNotOfferedAgainWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{alpha: 1, <caret>}", "beta")
     }
 
     fun testAfterAGivenQuotedKeyTheWalkOffersNoField() = assertNoField("%Geo.Point{\"alpha\": 1, <caret>}")
 
-    fun testAGivenQuotedKeyIsNotOfferedAgainWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAGivenQuotedKeyIsNotOfferedAgainWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{\"alpha\": 1, <caret>}", "beta")
     }
 
     fun testOnTheirOwnLinesAfterAGivenKeyTheWalkOffersNoField() = assertNoField("%Geo.Point{\n  alpha: 1,\n  <caret>\n}")
 
-    fun testOnTheirOwnLinesAGivenKeyIsNotOfferedAgainWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testOnTheirOwnLinesAGivenKeyIsNotOfferedAgainWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{\n  alpha: 1,\n  <caret>\n}", "beta")
     }
 
     fun testAtATypedNameTheWalkOffersNoField() = assertNoField("%Geo.Point{al<caret>}")
 
-    fun testATypedNameOffersTheFieldsStartingWithItWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testATypedNameOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{al<caret>}", "alpha")
     }
 
     fun testAtATypedUnderscoreTheWalkOffersNoField() = assertNoField("%Geo.Point{_<caret>}")
 
-    fun testATypedUnderscoreOffersTheFieldsStartingWithItWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testATypedUnderscoreOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{_<caret>}", "_hidden")
     }
 
-    fun testAFieldIsShownAsAKeywordKeyWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAFieldIsShownAsAKeywordKeyWithTheExpanderOn() = withTheExpanderOn {
         configure("%Geo.Point{al<caret>}")
 
         val item = myFixture.shownLookup().items.single()
@@ -63,7 +61,7 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertFalse(myFixture.editor.document.text.contains("alpha:"))
     }
 
-    fun testAFieldIsInsertedAsAKeywordKeyWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAFieldIsInsertedAsAKeywordKeyWithTheExpanderOn() = withTheExpanderOn {
         configure("%Geo.Point{alph<caret>}")
         myFixture.completeBasic()
 
@@ -72,31 +70,31 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
 
     fun testAtAnAliasedStructTheWalkOffersNoField() = assertNoField("%Point{<caret>}", "alias Geo.Point\n\n  ")
 
-    fun testAnAliasedStructsFieldsAreOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAnAliasedStructsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Point{<caret>}", "alpha", "beta", before = "alias Geo.Point\n\n  ")
     }
 
     fun testInAnUpdateTheWalkOffersNoField() = assertNoField("%Geo.Point{point | <caret>}")
 
-    fun testInAnUpdateTheFieldsAreOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testInAnUpdateTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{point | <caret>}", "alpha", "beta")
     }
 
     fun testInAnUpdateAfterAGivenKeyTheWalkOffersNoField() = assertNoField("%Geo.Point{point | alpha: 1, <caret>}")
 
-    fun testInAnUpdateAGivenKeyIsNotOfferedAgainWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testInAnUpdateAGivenKeyIsNotOfferedAgainWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{point | alpha: 1, <caret>}", "beta")
     }
 
     fun testAfterAPairThatIsNotAKeywordNoFieldIsOffered() = assertNoField("%Geo.Point{\"alpha\" => 1, <caret>}")
 
-    fun testAfterAPairThatIsNotAKeywordNoFieldIsOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAfterAPairThatIsNotAKeywordNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertNoField("%Geo.Point{\"alpha\" => 1, <caret>}")
     }
 
     fun testAtAFieldsValueNoFieldIsOffered() = assertNoField("%Geo.Point{alpha: <caret>}")
 
-    fun testAtAFieldsValueNoFieldIsOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAtAFieldsValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertNoField("%Geo.Point{alpha: <caret>}")
     }
 
@@ -106,7 +104,7 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertNoField()
     }
 
-    fun testInTheModuleDefiningItItsFieldsAreOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testInTheModuleDefiningItItsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         configureDefining()
 
         assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
@@ -114,70 +112,70 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
 
     fun testAtAValuesAlternativeNoFieldIsOffered() = assertNoTypeField("integer | <caret>")
 
-    fun testAtAValuesAlternativeNoFieldIsOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAtAValuesAlternativeNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertNoTypeField("integer | <caret>")
     }
 
     fun testAfterAValuesAlternativeTheWalkOffersNoField() = assertNoTypeField("integer | nil, <caret>")
 
-    fun testAfterAValuesAlternativeTheFieldsNotGivenAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testAfterAValuesAlternativeTheFieldsNotGivenAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn {
             configureType("integer | nil, <caret>")
 
             assertSameElements(myFixture.shownLookupStrings(), "beta")
         }
 
-    fun testAfterAnAnonymousFunctionsValueTheFieldsAreOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAfterAnAnonymousFunctionsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{alpha: fn x, y -> x end, <caret>}", "beta")
     }
 
-    fun testAfterADoBlocksValueOnItsOwnLinesTheFieldsAreOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAfterADoBlocksValueOnItsOwnLinesTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{alpha: case 1 do\n    1 -> 1\n  end, <caret>}", "beta")
     }
 
-    fun testOnTheLineAfterAnUpdatesPipeTheFieldsAreOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testOnTheLineAfterAnUpdatesPipeTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Point{point |\n  <caret>}", "alpha", "beta")
     }
 
-    fun testAfterAValueContinuedOnTheNextLineTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha: 1 +\n  2, <caret>}", "beta") }
+    fun testAfterAValueContinuedOnTheNextLineTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha: 1 +\n  2, <caret>}", "beta") }
 
-    fun testAfterAKeyWhoseValueIsOnTheNextLineTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha:\n  1, <caret>}", "beta") }
+    fun testAfterAKeyWhoseValueIsOnTheNextLineTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha:\n  1, <caret>}", "beta") }
 
     /** A `\` before the line break joins the lines, so the `,` on the next line follows `alpha: 1`. */
-    fun testAfterALineABackslashContinuesTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha: 1 \\\n  , <caret>}", "beta") }
+    fun testAfterALineABackslashContinuesTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha: 1 \\\n  , <caret>}", "beta") }
 
     /** Elixir reads on past a line end where the next line starts with an operator it reads as binary, here `|>`. */
-    fun testAfterAValuePipedOnTheNextLineTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha: [1, 2]\n  |> Enum.sum(), <caret>}", "beta") }
+    fun testAfterAValuePipedOnTheNextLineTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha: [1, 2]\n  |> Enum.sum(), <caret>}", "beta") }
 
-    fun testAfterAValuePipedPastACommentTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha: [1, 2]\n  # sum\n  |> Enum.sum(), <caret>}", "beta") }
+    fun testAfterAValuePipedPastACommentTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha: [1, 2]\n  # sum\n  |> Enum.sum(), <caret>}", "beta") }
 
-    fun testAfterAValueCalledOnTheNextLineTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha: point\n  .alpha, <caret>}", "beta") }
+    fun testAfterAValueCalledOnTheNextLineTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha: point\n  .alpha, <caret>}", "beta") }
 
     /** A single `-` starting a line is unary to Elixir, which reads a new expression there, not more of the value. */
-    fun testAfterALineStartingWithAMinusNoFieldIsOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertNoField("%Geo.Point{alpha: 1\n  - 2, <caret>}") }
+    fun testAfterALineStartingWithAMinusNoFieldIsOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertNoField("%Geo.Point{alpha: 1\n  - 2, <caret>}") }
 
     /** A remote call named `do`, `end` or `fn` opens and closes no block. */
-    fun testAfterARemoteCallNamedDoTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha: Mod.do(), <caret>}", "beta") }
+    fun testAfterARemoteCallNamedDoTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha: Mod.do(), <caret>}", "beta") }
 
-    fun testAfterARemoteCallNamedEndTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha: Mod.end(), <caret>}", "beta") }
+    fun testAfterARemoteCallNamedEndTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha: Mod.end(), <caret>}", "beta") }
 
-    fun testAfterARemoteCallNamedFnTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha: Mod.fn(), <caret>}", "beta") }
+    fun testAfterARemoteCallNamedFnTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha: Mod.fn(), <caret>}", "beta") }
 
-    fun testAfterAFieldNamedDoTheFieldsAreOfferedWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion { assertOffered("%Geo.Point{alpha: point.do, <caret>}", "beta") }
+    fun testAfterAFieldNamedDoTheFieldsAreOfferedWithTheExpanderOn() =
+        withTheExpanderOn { assertOffered("%Geo.Point{alpha: point.do, <caret>}", "beta") }
 
-    fun testAFieldThatNeedsQuotesIsInsertedAsAQuotedKeyWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testAFieldThatNeedsQuotesIsInsertedAsAQuotedKeyWithTheExpanderOn() =
+        withTheExpanderOn {
             myFixture.addFileToProject("lib/person.ex", "defmodule Person do\n  defstruct [:\"first-name\"]\nend\n")
             myFixture.configureByText("user.ex", "defmodule User do\n  def f, do: %Person{fir<caret>}\nend\n")
             myFixture.completeBasic()
@@ -192,8 +190,8 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         myFixture.checkResult(text("%Geo.Point{alph<caret>: 1}"))
     }
 
-    fun testBeforeAWrittenColonAFieldIsInsertedWithoutAnotherWithTheExpanderBehindCompletion() =
-        withTheExpanderBehindCompletion {
+    fun testBeforeAWrittenColonAFieldIsInsertedWithoutAnotherWithTheExpanderOn() =
+        withTheExpanderOn {
             configure("%Geo.Point{alph<caret>: 1}")
             myFixture.completeBasic()
 
@@ -202,7 +200,7 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
 
     fun testAKeywordDefstructsFieldsTheWalkOffersNoField() = assertNoField("%Geo.Pair{<caret>}")
 
-    fun testAKeywordDefstructsFieldsAreOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testAKeywordDefstructsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         assertOffered("%Geo.Pair{<caret>}", "left", "right")
     }
 
@@ -212,14 +210,11 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(myFixture.shownLookupStrings(), "scheme")
     }
 
-    fun testACompiledStructsFieldsAreOfferedWithTheExpanderBehindCompletion() = withTheExpanderBehindCompletion {
+    fun testACompiledStructsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
         myFixture.configureByText("user.ex", text("%URI{sch<caret>}"))
 
         assertSameElements(myFixture.shownLookupStrings(), "scheme")
     }
-
-    /** [test] with the expander on and behind completion. */
-    private fun withTheExpanderBehindCompletion(test: () -> Unit) = withTheExpanderOn { withExpanderSwitch(test) }
 
     private fun configureDefining() {
         myFixture.configureByText(

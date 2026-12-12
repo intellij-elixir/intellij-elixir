@@ -506,8 +506,11 @@ class LoadedCopyTest : PlatformTestCase() {
         assertEquals("SEVERAL", expanderAbsence())
     }
 
-    /** Completion offers no copy that may not be the one Elixir loads, after the qualifier or through `Kernel`'s import. */
-    fun testCompletionOffersNoneOfSeveralCopies() {
+    /**
+     * The expander sees each copy, after the qualifier and through `Kernel`'s import, marked as one that may not be the
+     * one Elixir loads.
+     */
+    fun testTheExpanderSeesEachOfSeveralCopiesMarkedSeveral() {
         val kernel = legBeam(KERNEL_BEAM)
         layout(
             *copies("stale/ebin", "stale2/ebin"),
@@ -519,7 +522,10 @@ class LoadedCopyTest : PlatformTestCase() {
         staleLibrary("stale2", "stale2/ebin")
 
         assertEquals(
-            listOf(listOf<String>(), listOf()),
+            listOf(
+                listOf("stale/ebin/Elixir.Enumerable.beam SEVERAL", "stale2/ebin/Elixir.Enumerable.beam SEVERAL"),
+                listOf("stale/ebin/Elixir.Kernel.beam SEVERAL", "stale2/ebin/Elixir.Kernel.beam SEVERAL"),
+            ),
             listOf(expanderVisible { it is Qualified }, expanderVisible { it !is Qualified }),
         )
     }
@@ -536,12 +542,19 @@ class LoadedCopyTest : PlatformTestCase() {
     private fun expanderAbsence(): String =
         expander("missing") { use, inputs -> ExpanderSource.answer(use, inputs).absence?.name ?: "certain" }
 
-    /** The files of what the expander offers at the first `count` call in [CALLER] that [which] picks, from the stale copies. */
+    /**
+     * The files of what the expander offers at the first `count` call in [CALLER] that [which] picks, from the stale
+     * copies, each with its mark, once.
+     */
     private fun expanderVisible(which: (Call) -> Boolean): List<String> =
         inFile(CALLER) { file ->
             val call = PsiTreeUtil.findChildrenOfType(file, Call::class.java).first { it.functionName() == "count" && which(it) }
 
-            ExpanderSource.visible(call, inputs()).map { relative(it.element) }.filter { it.startsWith("stale") }.sorted()
+            ExpanderSource.visible(call, inputs())
+                .map { "${relative(it.element)} ${it.uncertain}" }
+                .filter { it.startsWith("stale") }
+                .distinct()
+                .sorted()
         }
 
     private fun <T> expander(name: String, answer: (Use.OfCall, ProjectModules.Inputs) -> T): T =

@@ -22,6 +22,7 @@ import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.Candidate
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.CompletionPosition
+import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Found
@@ -32,13 +33,13 @@ import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.WrittenName
+import org.elixir_lang.declaration.placedIn
 import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Alias.aliasNameIntroducedBy
 import org.elixir_lang.psi.Alias.aliasTargetName
-import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Import
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
@@ -521,47 +522,53 @@ object LegacyWalkSource : CandidateSource {
             val reach = reached.reach ?: return@mapNotNull null
 
             applicability(reached, use, remote || !reach.calledByTheUse)?.let { applicability ->
-                val paths = reached.visitedElementSet.filterIsInstance<Call>().filter(::isPath)
-
-                val via = paths + reached.via
-                val placedBy = placedBy(reached, reach, result.element, via)
+                val via = paths(reached.visitedElementSet) + reached.via
+                val placedBy = placedBy(reached.declaration, reach, result.element) { via }
 
                 Found(
                     Candidate(reached.declaration, reach, applicability),
                     result.element,
                     via,
-                    Head(
-                        DeclaringForm.written(result.element, reached.declaration),
-                        declaringModule(reached, placedBy),
-                        placedBy,
-                        reached.declaration.name,
-                        reached.declaration.arity,
-                    ),
+                    head(reached.declaration, result.element, placedBy),
                     delegatedThrough = null,
                 )
             }
         }
 
+    /** The calls the walk passed through on its way to a declaration, of those it [visited], in the order it passed them. */
+    internal fun paths(visited: Set<PsiElement>): List<Call> = visited.filterIsInstance<Call>().filter(::isPath)
+
+    /** The head [declaration], declared at [element], is found under, where [placedBy] places it in its module. */
+    @RequiresReadLock
+    internal fun head(declaration: Declaration, element: PsiElement, placedBy: Call?): Head =
+        Head(
+            DeclaringForm.written(element, declaration),
+            declaringModule(declaration, element, placedBy),
+            placedBy,
+            declaration.name,
+            declaration.arity,
+        )
+
     /**
-     * The call that places [reached] in the module that declares it: for a source one its own [element], or, for what
-     * a `use` injects, the first call [via] crossed, the `use`; none for a compiled one.
+     * The call that places [declaration] in the module that declares it: for a source one its own [element], or, for
+     * what a `use` injects, the first call [via] crossed, the `use`; none for a compiled one. [via] is read only for that.
      */
-    private fun placedBy(reached: ReachedDeclaration, reach: Reach, element: PsiElement, via: List<Call>): Call? =
-        when (reached.declaration.declared) {
+    internal fun placedBy(declaration: Declaration, reach: Reach, element: PsiElement, via: () -> List<Call>): Call? =
+        when (declaration.declared) {
             is Declared.Compiled -> null
-            is Declared.Source -> via.firstOrNull().takeIf { reach == Reach.USE } ?: element as? Call
+            is Declared.Source -> (if (reach == Reach.USE) via().firstOrNull() else null) ?: element as? Call
         }
 
     /**
-     * The name of the module that declares [reached]: a compiled one's own, and for a source one the module enclosing
-     * the call [placedBy] that places it, none where that is no module, as a `quote` is not.
+     * The name of the module that declares [declaration], declared at [element]: a compiled one's own, and for a
+     * source one the module [placedIn] finds for the call [placedBy] that places it, none where that is no module, as a
+     * `quote` is not.
      */
-    private fun declaringModule(reached: ReachedDeclaration, placedBy: Call?): String? =
-        when (val declared = reached.declaration.declared) {
+    private fun declaringModule(declaration: Declaration, element: PsiElement, placedBy: Call?): String? =
+        when (val declared = declaration.declared) {
             is Declared.Compiled -> declared.origin.module
             is Declared.Source ->
-                placedBy
-                    ?.let { CallDefinitionClause.enclosingModularMacroCall(it) }
+                placedIn(placedBy, element)
                     ?.takeIf { Stub.isModular(it) }
                     ?.let { SyntacticCall.of(it).canonicalName() }
         }

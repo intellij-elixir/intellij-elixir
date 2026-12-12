@@ -73,6 +73,6 @@ public class CallDefinitionClauseTest extends LightTestCase {
 
         return LookupElementBuilder
                 .createWithSmartPointer(name, maybeDefElement)
-                .withRenderer(new CallDefinitionClause(name));
+                .withRenderer(new CallDefinitionClause(name, element -> null));
     }
 }

@@ -5,6 +5,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import com.intellij.psi.PsiReferenceService
 import com.intellij.psi.PsiReferenceService.Hints.NO_HINTS
+import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
@@ -64,7 +65,7 @@ class CandidateSourceSnapshotTest : SnapshotTestCase() {
         val lines = uses(files).flatMap { (file, reference) ->
             val label = label(snapshot, file, reference)
 
-            source.visible(reference.element).map { "$label  ${describe(snapshot, it)}" }
+            source.visible(CompletionPosition.OfCall(reference.element)).map { "$label  ${describe(snapshot, it)}" }
         }
 
         assertGolden(golden, VISIBLE_HEADER, lines, REGENERATE)

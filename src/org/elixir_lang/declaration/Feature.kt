@@ -32,15 +32,16 @@ enum class Feature {
     /** Whether the feature's rule takes a definition that may not be Elixir's; one that states no rule takes none. */
     val takesUncertain: Boolean
         get() = when (this) {
-            // A place to go, a colour, a documentation entry or a parameter hint is a suggestion, so one is worth more than none.
+            // A place to go, a colour, a documentation entry, a parameter hint or a name to write is a suggestion, so one is
+            // worth more than none.
             SYMBOL_REFERENCES,
             IMPLEMENTATIONS,
             HIGHLIGHTING,
             DOCUMENTATION,
-            PARAMETER_INFO -> true
+            PARAMETER_INFO,
+            COMPLETION -> true
             REFERENCES_INSPECTION,
             IMPORT_INSPECTION,
-            COMPLETION,
             FIND_USAGES_AND_RENAME,
             STRUCTURE_VIEW,
             HEEX_COMPONENTS,
@@ -93,8 +94,8 @@ fun sourceFor(feature: Feature): CandidateSource =
             Feature.REFERENCES_INSPECTION,
             Feature.IMPORT_INSPECTION,
             Feature.IMPLEMENTATIONS,
-            Feature.EX_UNIT_TESTS -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
-            Feature.COMPLETION,
+            Feature.EX_UNIT_TESTS,
+            Feature.COMPLETION -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
             Feature.FIND_USAGES_AND_RENAME,
             Feature.STRUCTURE_VIEW,
             Feature.HEEX_COMPONENTS -> LegacyWalkSource
