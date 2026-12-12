@@ -180,6 +180,9 @@ const val VARIABLE_FORM = "variable"
 /** The form whose subject is a protocol's or behaviour's function, its implementations and their calls. */
 const val IMPL_FORM = "impl"
 
+/** The form whose sites are names typed inside a literal. */
+const val LITERAL_FORM = "literal"
+
 /** Whether [id] is the name in a `@spec`, which `generate.exs` marks `spec_<arity>`. */
 fun specName(id: String): Boolean = id.startsWith("spec_")
 
@@ -284,6 +287,9 @@ object Crossing {
             scenario.attribute -> attributeApplicability(scenario, feature, place)
             scenario.variable -> variableApplicability(scenario, feature, place)
             scenario.impl -> implApplicability(scenario, feature, place)
+            scenario.literal ->
+                if (feature == Feature.COMPLETION_OFFERED) Applicability.Applicable
+                else Applicability.NotApplicable("text in a literal is asked only what completion offers there")
             place is Place.Marked && namesModule(scenario, place) && feature != Feature.QUICK_DOCUMENTATION ->
                 Applicability.NotApplicable("a moduledoc world asks only what Quick Documentation shows of the module")
             feature == Feature.COMPLETION_AT_QUOTE && !(place is Place.Marked && unprefixed(scenario, place.id) in QUOTED_ATOM_ARGUMENT) ->
@@ -365,7 +371,7 @@ object Crossing {
      */
     private fun documentationLinkApplicability(scenario: Scenario, place: Place): Applicability =
         when {
-            scenario.attribute || scenario.variable || scenario.impl ->
+            scenario.attribute || scenario.variable || scenario.impl || scenario.literal ->
                 Applicability.NotApplicable("a link names a function, and the subject is not one")
             scenario.world !in DOCUMENTATION_LINK_WORLDS ->
                 Applicability.NotApplicable("a documentation link is asked of $DOCUMENTATION_LINK_WORLDS only, where the one definition is the subject")

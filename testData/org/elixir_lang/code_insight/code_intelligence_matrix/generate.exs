@@ -112,7 +112,9 @@ defmodule Matrix do
       %{id: "variable", variable: true},
       # Not a function: a protocol, its `defimpl`s and a behaviour with its implementer, whose same-named functions are
       # one function to the language where a protocol or a callback declares them. Only the impl world asks it.
-      %{id: "impl", impl: true}
+      %{id: "impl", impl: true},
+      # Not a function: names typed inside a string, charlist or sigil, where nothing is completed.
+      %{id: "literal", literal: true}
     ]
   end
 
@@ -746,7 +748,8 @@ defmodule Matrix do
 
     worlds = Enum.reduce(@attribute_world_ids, worlds, &Map.put(&2, &1, %{attribute: true}))
     worlds = Enum.reduce(@variable_world_ids, worlds, &Map.put(&2, &1, %{variable: true}))
-    Enum.reduce(@impl_world_ids, worlds, &Map.put(&2, &1, %{impl: true}))
+    worlds = Enum.reduce(@impl_world_ids, worlds, &Map.put(&2, &1, %{impl: true}))
+    Map.put(worlds, "x_literal", %{literal: true})
   end
 
   defp base_worlds do
@@ -975,6 +978,15 @@ defmodule Matrix do
   # `beamLanguage = "elixir"` and picks the same decompiler `ex_gen` gets. Measured over 1,090 comparable cells,
   # the two never once disagreed - not coincidence but the same code. One scenario is kept so the fallback itself
   # can be pinned by a guard; asking the features again would cost seconds and red cells to learn nothing.
+  def not_applicable(_backing, %{literal: true}, world) when world != "x_literal",
+    do: "the literal form's sites are text in literals, which only the literal world writes"
+
+  def not_applicable(_backing, form, "x_literal") when not is_map_key(form, :literal),
+    do: "the literal world holds no subject another form declares"
+
+  def not_applicable(%{id: backing}, %{literal: true}, _world) when backing != "src",
+    do: "a literal is a source concept"
+
   def not_applicable(_backing, %{impl: true}, world) when world not in @impl_world_ids,
     do: "the impl form's subject is a protocol or behaviour function, which only the impl world declares and calls"
 
@@ -1167,6 +1179,7 @@ defmodule Matrix do
                   form[:attribute] -> attribute_scenario(backing, form, world)
                   form[:variable] -> variable_scenario(backing, form, world)
                   form[:impl] -> impl_scenario(backing, form, world)
+                  form[:literal] -> literal_scenario(backing, form, world)
                   true -> scenario(backing, form, world, spec)
                 end
 
@@ -1918,6 +1931,51 @@ defmodule Matrix do
   defp impl_lines("impl_module_quote"), do: @impl_module_quote_lines
   defp impl_lines("impl_quote_alias"), do: @impl_quote_alias_lines
   defp impl_lines("copies_def_macro"), do: @impl_copies_lines
+
+  defp literal_scenario(backing, form, world) do
+    [prefix] = module_names(backing, form, world, 1)
+    path = Path.join(["lib", backing.id, (prefix |> Macro.underscore() |> String.replace("/", ".")) <> ".ex"])
+
+    typed = [
+      {"attribute", "@nam"},
+      {"local", "nam"},
+      {"remote", "#{prefix}.nam"},
+      {"module", String.slice(prefix, 0..-3//1)},
+      {"field", "%#{prefix}.Shape{nam"}
+    ]
+
+    literals = [{"string", &~s("#{&1}")}, {"charlist", &"'#{&1}'"}, {"sigil", &"~s(#{&1})"}]
+
+    written =
+      for {kind, literal} <- literals, {what, text} <- typed do
+        # Closed as the editor leaves a typed brace.
+        closed = if what == "field", do: text <> "}", else: text
+        {"#{kind}_#{what}", "    _ = #{literal.(closed)}", text}
+      end
+
+    # A struct of its own, which the field text names: a module that raises on that text as code leaves it whole.
+    shape = ["defmodule #{prefix}.Shape do", "  defstruct [:namable_field]", "end", ""]
+    header = ["# #{@header}"] ++ shape ++ ["defmodule #{prefix} do", "  @namable_limit 1"]
+    attribute = {"attribute_value", ~s(  @message "@nam"), "@nam"}
+    body = ["", "  def namable(x), do: {x, @namable_limit, @message}", "", "  def run do"]
+    lines = header ++ [elem(attribute, 1)] ++ body ++ Enum.map(written, &elem(&1, 1)) ++ ["  end", "end"]
+    source = Enum.join(lines, "\n") <> "\n"
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, source)
+
+    {_modules, diagnostics} = Code.with_diagnostics(fn -> Code.compile_string(source, path) end)
+    # A single-quoted charlist is deprecated but still a literal the plugin reads.
+    diagnostics = Enum.reject(diagnostics, &(&1.message =~ "single-quoted strings to represent charlists"))
+    if diagnostics != [], do: raise("#{path} compiled with diagnostics: #{inspect(diagnostics)}")
+
+    sites =
+      for {{id, line_text, text}, line} <- [{attribute, length(header) + 1} | Enum.with_index(written, length(header) + length(body) + 2)] do
+        {start, _} = :binary.match(line_text, text)
+        %{"id" => id, "file" => path, "line" => line, "column" => start + 1, "name" => text, "arity" => 0, "binding" => nil, "literal" => true}
+      end
+
+    impl_result(backing, form, world, path, prefix, sites)
+  end
 
   defp impl_scenario(backing, form, "impl_kernel_reimport" = world) do
     [prefix] = module_names(backing, form, world, 1)

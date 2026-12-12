@@ -62,6 +62,9 @@ class Scenario(
     /** Whether the subject is a protocol's or behaviour's function rather than a plain one; its module is then its own [caller]. */
     val impl: Boolean get() = form == IMPL_FORM
 
+    /** Whether the sites are text typed inside a literal; the module is then its own [caller]. */
+    val literal: Boolean get() = form == LITERAL_FORM
+
     /** Whether the main module's definitions are written in another module's source, as a `use` injects them. */
     val injected: Boolean get() = main.declarations.any { it.file != null }
 
@@ -190,6 +193,8 @@ class Site(
     val variable: VariableSite? = null,
     /** For a protocol or behaviour function's declaration, implementation head or call, which family it is of; null elsewhere. */
     val impl: ImplSite? = null,
+    /** Whether [name] is text typed inside a string, charlist or sigil, where nothing is completed. */
+    val literal: Boolean = false,
 )
 
 /**
