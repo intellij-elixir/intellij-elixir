@@ -7,6 +7,36 @@ defmodule Src.Literal.XLiteral.Keys do
   defstruct [:"first-name", :plain, :second]
 end
 
+defmodule Src.Literal.XLiteral.Marks do
+  def éa(x), do: x
+  def éb?(x), do: x
+  def éc!(x), do: x
+  def µa(x), do: x
+  def µb?(x), do: x
+  def µc!(x), do: x
+
+  def whole do
+    _ = Src.Literal.XLiteral.Marks.éa(1)
+    _ = &Src.Literal.XLiteral.Marks.éa/1
+    _ = &éa/1
+    _ = Src.Literal.XLiteral.Marks.éb?(1)
+    _ = &Src.Literal.XLiteral.Marks.éb?/1
+    _ = &éb?/1
+    _ = Src.Literal.XLiteral.Marks.éc!(1)
+    _ = &Src.Literal.XLiteral.Marks.éc!/1
+    _ = &éc!/1
+    _ = Src.Literal.XLiteral.Marks.µa(1)
+    _ = &Src.Literal.XLiteral.Marks.µa/1
+    _ = &µa/1
+    _ = Src.Literal.XLiteral.Marks.µb?(1)
+    _ = &Src.Literal.XLiteral.Marks.µb?/1
+    _ = &µb?/1
+    _ = Src.Literal.XLiteral.Marks.µc!(1)
+    _ = &Src.Literal.XLiteral.Marks.µc!/1
+    _ = &µc!/1
+  end
+end
+
 defmodule NamespaceRo do
 end
 

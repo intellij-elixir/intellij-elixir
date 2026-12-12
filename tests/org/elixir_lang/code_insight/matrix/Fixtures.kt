@@ -199,10 +199,10 @@ class Site(
     val namespace: String? = null,
     /** What follows [name] in a capture that divides it, typed after its prefix; choosing it must write `name()`. */
     val divided: String? = null,
-    /** The caret's line as typed, before and after the caret, where [fields] are completed. */
+    /** The caret's line as typed: before the typed prefix, the prefix the caret follows, and after the caret. */
     val typed: List<String>? = null,
-    /** Each field completion offers at [typed]'s caret, with the text choosing it writes. */
-    val fields: Map<String, String>? = null,
+    /** Each name completion offers at [typed]'s caret, with the text choosing it writes in place of the prefix. */
+    val completions: Map<String, String>? = null,
 )
 
 /**

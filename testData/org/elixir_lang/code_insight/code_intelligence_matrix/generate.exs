@@ -2029,6 +2029,24 @@ defmodule Matrix do
     # A `defmodule` whose name is partly typed, the namespace it is heading for defined in another file.
     partial = ["defmodule NamespaceRo do", "end", ""]
     other = Path.join(["lib", backing.id, "namespace_root.profile.ex"])
+    # Names spelled other than the atom Elixir reads them as (`e` then a combining accent; the micro sign), typed
+    # whole after a dot and before a capture's `/`.
+    marks = "#{prefix}.Marks"
+
+    spellings =
+      for {spelling, start} <- [{"decomposed", "e\u0301"}, {"micro", "\u00B5"}],
+          {ending, tail} <- [{"plain", "a"}, {"question", "b?"}, {"bang", "c!"}],
+          do: {"#{spelling}_#{ending}", start <> tail}
+
+    whole =
+      for {spelling, typed} <- spellings,
+          {place, head, after_name, written_after} <- [{"dot", "    _ = #{marks}.", "(1)", "(x)"}, {"capture", "    _ = &#{marks}.", "/1", "/1"}, {"local_capture", "    _ = &", "/1", "/1"}] do
+        atom = typed |> String.replace("\u00B5", "\u03BC") |> nfc()
+        {"#{spelling}_#{place}", head <> typed <> after_name, typed, [head, typed, if(place == "dot", do: "", else: after_name)], %{atom => atom <> if(place == "dot", do: written_after, else: "")}}
+      end
+
+    shape = shape ++ ["defmodule #{marks} do"] ++ Enum.map(spellings, fn {_, typed} -> "  def #{typed}(x), do: x" end) ++ ["", "  def whole do"] ++ Enum.map(whole, &elem(&1, 1)) ++ ["  end", "end", ""]
+
     header = ["# #{@header}"] ++ shape ++ partial ++ ["defmodule #{prefix} do", "  @namable_limit 1"]
     attribute = {"attribute_value", ~s(  @message "@nam"), "@nam"}
     body = ["", "  def namable(x), do: {x, @namable_limit, @message}", "", "  def zeroth, do: 2", "  def halved, do: 2", "  def halved(x), do: x", "", "  def run do"]
@@ -2095,8 +2113,12 @@ defmodule Matrix do
         name = if line_text =~ "Keys", do: "Keys", else: "second"
         {start, _} = :binary.match(line_text, name)
         inserted = Map.new(offered, &{&1, Macro.inspect_atom(:key, String.to_atom(&1)) <> " "})
-        %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "typed" => [before, rest], "fields" => inserted}
-      end
+        %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "typed" => [before, "", rest], "completions" => inserted}
+      end ++
+        for {id, line_text, name, typed, completions} <- whole do
+          {start, _} = :binary.match(line_text, name)
+          %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => nfc(name), "arity" => 0, "binding" => nil, "typed" => typed, "completions" => completions}
+        end
 
     namespace_line = 2 + length(shape)
     {start, _} = :binary.match(hd(partial), "NamespaceRo")
