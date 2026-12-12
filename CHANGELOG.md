@@ -399,6 +399,8 @@
 
 ### Bug Fixes
 
+- [#5049](https://github.com/intellij-elixir/intellij-elixir/pull/5049) [@sh41](https://github.com/sh41)
+  - **Enter, Auto-Indent Lines and Reformat Code keep a line of an Elixir example in documentation at its code block's column, rather than short of it or left of the heredoc's closing indent.** Fixes [#4966](https://github.com/intellij-elixir/intellij-elixir/issues/4966).
 - [#5043](https://github.com/intellij-elixir/intellij-elixir/pull/5043) [@sh41](https://github.com/sh41)
   - **Options written in brackets, or as `{:key, value}` tuples, read as they do without them: `defimpl P, [for: X] do ... end` is the implementation of `P` for `X`, named `P.X` in the index, Go to Class and breakpoints, not one for the enclosing module; an `Ecto.Query.API` call in a bracketed `join/5` `on:` or `with_cte/3` `as:` resolves; and `@count` resolves to `assign(socket, [count: 1])` and `@title` to a bracketed `live_component/3` option.** `defimpl P, [for: X], do: ...`, with a separate `do:` list, still reads as having no `for:`, though Elixir reads `for: X` there too. Fixes [#5038](https://github.com/intellij-elixir/intellij-elixir/issues/5038).
 - [#5035](https://github.com/intellij-elixir/intellij-elixir/pull/5035) [@sh41](https://github.com/sh41)
