@@ -2084,7 +2084,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 reached.paths + reached.delegations,
                 reached.defined.head,
                 reached.through,
-                reached.defined.uncertain ?: envUncertain,
+                (envUncertain?.let(reached.defined::marked) ?: reached.defined).uncertain,
                 reached.arities,
                 reached.defined.recordedDoc,
             )
