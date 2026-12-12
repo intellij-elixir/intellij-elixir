@@ -3,7 +3,6 @@ package org.elixir_lang.facet
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
-import org.elixir_lang.Facet
 import org.elixir_lang.beam.BeamLibraryTestCase.Companion.ERLANG_STDLIB_EBIN
 import org.elixir_lang.code_insight.completionStringsAtCaret
 import org.elixir_lang.declaration.disableExpander
@@ -11,7 +10,7 @@ import java.io.File
 
 /**
  * Completion reaches an SDK's own modules when that SDK is assigned the way a small IDE assigns one -
- * through Settings -> Languages & Frameworks -> Elixir, which writes [Facet.sdk].
+ * through Settings -> Languages & Frameworks -> Elixir, which writes [org.elixir_lang.Facet.sdk].
  *
  * `ErlangModuleCompletionTest` pins the same `:math.s` -> `sqrt` gesture against the same `math.beam`,
  * but attaches the `ebin` directory as a module library directly.

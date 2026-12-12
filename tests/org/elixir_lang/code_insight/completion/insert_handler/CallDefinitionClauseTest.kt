@@ -11,10 +11,6 @@ import org.elixir_lang.declaration.ExpanderSettingTestCase
  * parameters as editable placeholders (`name(a, b)`, tabbable) instead of an empty `()` - the empty
  * form creates a call at an arity nothing defines, and every code-intelligence feature goes dark on
  * it. Zero-parameter targets are unaffected: they still get a bare `()`.
- *
- * Covers every site that attaches [CallDefinitionClause] (this insert handler): remote/BEAM qualified completion and
- * `defdelegate` from [org.elixir_lang.code_insight.completion.ModuleFunctionLookupElements], and each form unqualified
- * completion offers through [org.elixir_lang.code_insight.completion.unqualifiedLookupElements].
  */
 class CallDefinitionClauseTest : ExpanderSettingTestCase() {
 

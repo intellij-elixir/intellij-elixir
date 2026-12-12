@@ -170,6 +170,6 @@ class GeneratedArgumentsTest : ExpanderSettingBeamLibraryTestCase() {
     }
 
     private companion object {
-        val HEAD = Regex("^  (def|defp|defmacro|defmacrop) .*")
+        val HEAD = Regex("^ {2}(def|defp|defmacro|defmacrop) .*")
     }
 }
