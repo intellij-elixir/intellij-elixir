@@ -216,6 +216,7 @@ class ProjectStructureDetectedTest {
             checkPaired(rows, row, renamed, erlang)
             val unedited = stored(NOT_FOUND).pairedErlang
             rows.check(row, "'$NOT_FOUND' is saved as it was: '$unedited'", unedited == GONE)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, homes.elixir.a, renamed, homes.erlang.b, erlang)
         }
     }
 

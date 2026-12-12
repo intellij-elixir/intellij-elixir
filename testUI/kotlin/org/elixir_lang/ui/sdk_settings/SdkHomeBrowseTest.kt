@@ -10,6 +10,7 @@ import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.under
+import org.elixir_lang.ui.sdk_choice.open
 import org.junit.jupiter.api.Test
 
 /**
@@ -41,13 +42,21 @@ class SdkHomeBrowseTest {
     @Test
     fun `on IntelliJ IDEA an Elixir SDK browsed to a new home takes its paths and version`() {
         val rows = Rows()
+        val project = stageIdeaProject("sdk_home_browse")
         launchIdea("SdkHomeBrowseTest-idea") { homes ->
             ensureWelcomeScreenInForeground()
             closeInternalErrors("setup")
+            var saved: Pair<String, String>? = null
             welcomeScreen {
                 val erlang = addErlangSdkFromDisk(homes.erlang.a)
                 ideaRow(rows, "E-pick", homes.elixir, erlang, pick = true)
-                ideaRow(rows, "E-disk", homes.elixir, erlang, pick = false)
+                saved = ideaRow(rows, "E-disk", homes.elixir, erlang, pick = false)?.let { it to erlang }
+            }
+            saved?.let { (elixir, erlang) ->
+                pageRow(rows, "E-disk") {
+                    open(project)
+                    checkWorksInAnEditor(rows, "E-disk", STAGED_SOURCE, "sdk_home_browse", homes.elixir.b, elixir, homes.erlang.a, erlang)
+                }
             }
         }
         rows.assertAllHeld()
@@ -96,9 +105,10 @@ class SdkHomeBrowseTest {
     /**
      * X, added at Elixir A paired with [erlang], browsed to B on Project Structure > SDKs: with [pick], by the popup's row
      * for Y, an SDK added at B; else from disk. The stored X is read after Apply and again after OK. The platform's own
-     * error from the browse is allowed; only an error through the plugin fails the row.
+     * error from the browse is allowed; only an error through the plugin fails the row. X's name at B, or null if the row
+     * threw.
      */
-    private fun WindowUiComponent.ideaRow(rows: Rows, row: String, home: Home, erlang: String, pick: Boolean) {
+    private fun WindowUiComponent.ideaRow(rows: Rows, row: String, home: Home, erlang: String, pick: Boolean): String? =
         driver.pageRow(rows, row) {
             val x = addElixirSdkFromDisk(home.a, erlang)
             val y = if (pick) addElixirSdkFromDisk(home.b, erlang) else null
@@ -121,9 +131,9 @@ class SdkHomeBrowseTest {
                 val ok = driver.errorsDuring("$row-ok") { clickButtonText("OK") }
                 rows.check(row, "the IDE reported no error through the plugin on OK: $ok", ok.isEmpty())
                 driver.checkAllB(rows, row, "after OK", moved, home)
+                moved
             }
         }
-    }
 
     /** The stored [model] has B's home, CLASSES and SOURCES under B and none under A, and a version naming B's. */
     private fun Driver.checkAllB(rows: Rows, row: String, step: String, model: String, home: Home) {

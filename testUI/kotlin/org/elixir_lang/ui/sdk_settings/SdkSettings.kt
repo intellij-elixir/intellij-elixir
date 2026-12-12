@@ -789,6 +789,10 @@ private const val SOURCE_TEXT = "defmodule SettingsAdd do\nend\n"
 internal fun stagePyCharmProject(name: String): Path =
     stageProject(name, moduleIml("PYTHON_MODULE", "<configuration />"), mapOf("mix.exs" to mixExs(name), STAGED_SOURCE to SOURCE_TEXT))
 
+/** A one-module project IntelliJ IDEA sets up, its module with no SDK; its folder. */
+internal fun stageIdeaProject(name: String): Path =
+    stageProject(name, moduleIml("ELIXIR_MODULE"), mapOf("mix.exs" to mixExs(name), STAGED_SOURCE to SOURCE_TEXT))
+
 /**
  * The project's [source] given [elixir] through the banner's chooser, then [proveSdk] for its [module], the project's own,
  * whose banner no longer asks or, given a [warning], says it.
