@@ -77,6 +77,7 @@ import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.elixir_lang.code_insight.matrix.Scenario
 import org.elixir_lang.code_insight.matrix.Shards
+import org.elixir_lang.code_insight.matrix.AT_NAME_START
 import org.elixir_lang.code_insight.matrix.Applicability
 import org.elixir_lang.code_insight.matrix.Backing
 import org.elixir_lang.code_insight.matrix.Binding
@@ -344,6 +345,7 @@ private class Group(val scenario: Scenario) {
     }
 
     private fun check(feature: Feature, binding: Binding?, name: String?) {
+        AT_NAME_START[feature]?.let { return checkAtNameStart(it, binding, name) }
         if (feature == Feature.HIGHLIGHT_USAGES_IN_FILE) return checkHighlightUsagesInFile()
         if (scenario.attribute) return checkAttribute(feature, name)
         if (scenario.variable) return checkVariable(feature)
@@ -356,6 +358,7 @@ private class Group(val scenario: Scenario) {
             Feature.DESCRIPTION -> checkDescription(binding!!, name!!)
             Feature.QUICK_DOCUMENTATION -> if (binding?.namesModule == true) checkModuleDocumentation(binding) else checkQuickDocumentation(binding)
             Feature.DOCUMENTATION_LINK -> checkDocumentationLink()
+            Feature.QUICK_DOCUMENTATION_NAME_START, Feature.DOCUMENTATION_LINK_NAME_START -> error("run through checkAtNameStart")
             Feature.UNAVAILABLE_NOTICE -> checkUnavailableNotice(binding)
             Feature.PARAMETER_INFO -> checkParameterInfo(binding)
             Feature.CTRL_CLICK -> checkCtrlClick(binding!!)
@@ -1998,6 +2001,22 @@ private class Group(val scenario: Scenario) {
         }
 
         myFixture.editor.caretModel.moveToOffset(offset + 1)
+    }
+
+    private fun checkAtNameStart(feature: Feature, binding: Binding?, name: String?) {
+        openAt(place)
+        val caret = myFixture.editor.caretModel
+        val inside = caret.offset
+        // A module's own name has no answer of its own to expect, only that the caret's column does not change it.
+        val sameAsInside = place is Place.ModuleName && feature == Feature.QUICK_DOCUMENTATION
+        val expected = if (sameAsInside) myFixture.quickDocumentationAtCaret(project) else null
+        caret.moveToOffset(inside - 1)
+        try {
+            if (sameAsInside) assertEquals(expected, myFixture.quickDocumentationAtCaret(project))
+            else check(feature, binding, name)
+        } finally {
+            caret.moveToOffset(inside)
+        }
     }
 
     /** Which site a usage is, or where it is when no site is there. */

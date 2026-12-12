@@ -43,6 +43,8 @@ enum class Feature(val testName: String, val edits: Boolean = false) {
     DESCRIPTION("description"),
     QUICK_DOCUMENTATION("quickDocumentation"),
     DOCUMENTATION_LINK("documentationLink"),
+    QUICK_DOCUMENTATION_NAME_START("quickDocumentationAtNameStart"),
+    DOCUMENTATION_LINK_NAME_START("documentationLinkAtNameStart"),
     UNAVAILABLE_NOTICE("unavailableNotice"),
     PARAMETER_INFO("parameterInfo"),
     CTRL_CLICK("ctrlClick"),
@@ -238,10 +240,26 @@ sealed interface Applicability {
     data class NotApplicable(val reason: String) : Applicability
 }
 
+/** The features asked again with the caret on the name's first character, keyed to the one whose check they run. */
+val AT_NAME_START = mapOf(
+    Feature.QUICK_DOCUMENTATION_NAME_START to Feature.QUICK_DOCUMENTATION,
+    Feature.DOCUMENTATION_LINK_NAME_START to Feature.DOCUMENTATION_LINK,
+)
+
 /** Which cells ask a question the scenario can answer. */
 object Crossing {
     fun applicability(scenario: Scenario, feature: Feature, place: Place): Applicability {
         val backing = Backing.of(scenario)
+        if (feature == Feature.QUICK_DOCUMENTATION_NAME_START && place is Place.ModuleName) {
+            return applicability(scenario, Feature.DOCUMENTATION_LINK, place)
+        }
+        AT_NAME_START[feature]?.let { base ->
+            return if (followsWhitespace(scenario, place)) {
+                applicability(scenario, base, place)
+            } else {
+                Applicability.NotApplicable("asked only where the name follows whitespace, so the offset before it names nothing else")
+            }
+        }
 
         return when {
             feature == Feature.COMPLETION_OFFERED_BARE_CAPTURE || feature == Feature.COMPLETION_INSERTED_BARE_CAPTURE ->
@@ -480,6 +498,20 @@ object Crossing {
         return scenario.module(site.binding?.module ?: scenario.main.module).definitions
             .none { it.name == site.name && site.sees(it) }
     }
+
+    /** A compiled module's places are in its mirror, where each name follows `def `, `defmodule ` or a line's indent. */
+    private fun followsWhitespace(scenario: Scenario, place: Place): Boolean =
+        when (place) {
+            is Place.ModuleName -> true
+            is Place.Head -> scenario.main.compiled ||
+                scenario.main.declarations.filter { it.name == place.name && it.arity == place.arity }.getOrNull(place.clause)
+                    ?.let { whitespaceBefore(it.file ?: scenario.main.source, it.line, it.column) } == true
+            is Place.Marked -> (place.id == LOCAL && scenario.main.compiled) ||
+                scenario.sites.single { it.id == place.id }.let { whitespaceBefore(it.file, it.line, it.column) }
+        }
+
+    private fun whitespaceBefore(file: String, line: Int, column: Int): Boolean =
+        Fixtures.file(file).useLines { it.elementAt(line - 1) }.getOrNull(column - 2)?.isWhitespace() ?: true
 
     /** An atom at [site] that no call takes as a function name, so completing it offers no function. */
     fun namesNoFunction(site: Site): Boolean = site.id in NOT_FUNCTION_ATOMS
