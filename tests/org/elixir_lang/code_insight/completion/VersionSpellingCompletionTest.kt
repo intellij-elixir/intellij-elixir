@@ -91,6 +91,12 @@ class VersionSpellingCompletionTest : ExpanderSettingTestCase() {
         assertContainsElements(offered, "${micro()}b?")
     }
 
+    fun testANameBeforeASlashIsOffered() = eachExpander(module, testRootDisposable) {
+        configure("def g, do: &zb?/<caret>1")
+
+        assertContainsElements(myFixture.shownLookupStrings(), "zb?")
+    }
+
     fun testAMixedScriptNameAfterAModuleIsWrittenAsTheSdkReadsIt() = eachExpander(module, testRootDisposable) {
         configure("def g, do: Q.hel<caret>")
 
@@ -239,7 +245,10 @@ class VersionSpellingCompletionTest : ExpanderSettingTestCase() {
 
         fun config(call: String): String = "import Config\n\n$call\n"
 
-        /** [body] in a module beside `Q`, which defines the non-ASCII functions and `**`, and modules named by atoms. */
+        /**
+         * [body] in a module beside `Q`, which defines the non-ASCII functions and `**`, and modules named by atoms. Those
+         * come last: Elixir raises at `:"..//"`, which it rejects as a module's name, and runs nothing after it.
+         */
         fun source(body: String): String =
             """
             defmodule Q do
@@ -250,17 +259,18 @@ class VersionSpellingCompletionTest : ExpanderSettingTestCase() {
               def left ** right, do: left * right
             end
 
-            defmodule :hello_привет do
-            end
-
-            defmodule :"..//" do
-            end
-
             defmodule Caller do
               def hello_привет(x), do: x
               def ƀar(x), do: x
               def µ(x), do: x
+              def zb?(x), do: x
               $body
+            end
+
+            defmodule :hello_привет do
+            end
+
+            defmodule :"..//" do
             end
             """.trimIndent()
     }
