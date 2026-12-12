@@ -457,7 +457,7 @@ defmodule Matrix do
   # `Queue` declares `snoc/2`; its `List` impl has a same-named `defp snoc/3` and its `Tuple` impl an undeclared `def
   # snoc/1`, neither of which the protocol dispatches to. `Stack` has the callback `push/2`; `ListStack` implements it
   # with a head whose default also covers `push/1`.
-  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote", "impl_quote_alias", "impl_kernel_reimport", "copies_def_macro", "impl_nested_alias"]
+  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote", "impl_quote_alias", "impl_kernel_reimport", "copies_def_macro", "impl_nested_alias", "impl_alias_chain"]
   @impl_names [:snoc, :push, :make_name, :overridden, :shown, :helper, :f]
 
   # The impl world's callback reached the other way a module takes one: a `use`d module's quote holds the `@behaviour`
@@ -1950,6 +1950,48 @@ defmodule Matrix do
   ]
 
   defp impl_lines("impl_nested_alias"), do: @impl_nested_alias_lines
+  # A name an alias chain stands for, each with a module of the unfollowed spelling beside it.
+  @impl_alias_chain_lines [
+    "defmodule ChainRoot.ChainMid.Tail do",
+    "  def helper(x), do: x # @tail_head",
+    "  def helper_tail(x), do: x",
+    "end",
+    "",
+    "defmodule ChainMid.Tail do",
+    "  def helper(x), do: x # @decoy_head",
+    "  def helper_decoy(x), do: x",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplAliasChain.AsOfAs do",
+    "  alias ChainRoot.ChainMid.Tail, as: First",
+    "  alias First, as: Second",
+    "",
+    "  def run(x), do: Second.helper(x) # @as_of_as",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplAliasChain.Segment do",
+    "  alias ChainRoot.ChainMid",
+    "  alias ChainMid.Tail",
+    "",
+    "  def run(x), do: Tail.helper(x) # @segment",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplAliasChain.AsSegment do",
+    "  alias ChainRoot.ChainMid, as: Middle",
+    "  alias Middle.Tail, as: Last",
+    "",
+    "  def run(x), do: Last.helper(x) # @as_segment",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplAliasChain.AsThenPlain do",
+    "  alias ChainRoot.ChainMid.Tail, as: Third",
+    "  alias Third",
+    "",
+    "  def run(x), do: Third.helper(x) # @as_then_plain",
+    "end"
+  ]
+
+  defp impl_lines("impl_alias_chain"), do: @impl_alias_chain_lines
   defp impl_lines("impl"), do: @impl_lines
   defp impl_lines("impl_use"), do: @impl_use_lines
   defp impl_lines("impl_nested"), do: @impl_nested_lines
@@ -2153,7 +2195,7 @@ defmodule Matrix do
               nil -> %{}
               names -> %{"offeredAtHead" => names}
             end)
-            |> Map.merge(if(world == "impl_nested_alias" and site.role == :call, do: %{"offeredAtCall" => impl_public_names(site.key)}, else: %{}))
+            |> Map.merge(if(world in ["impl_nested_alias", "impl_alias_chain"] and site.role == :call, do: %{"offeredAtCall" => impl_public_names(site.key)}, else: %{}))
         }
       end
 
@@ -2294,7 +2336,10 @@ defmodule Matrix do
   end
 
   defp impl_enter({:alias, _, [{:__aliases__, _, parts}]} = node, %{stack: [owner | _]} = state),
-    do: {node, %{state | aliases: [{owner, List.last(parts), Module.concat(parts)} | state.aliases]}}
+    do: {node, %{state | aliases: [{owner, List.last(parts), impl_resolve(state, parts)} | state.aliases]}}
+
+  defp impl_enter({:alias, _, [{:__aliases__, _, parts}, [as: {:__aliases__, _, [short]}]]} = node, %{stack: [owner | _]} = state),
+    do: {node, %{state | aliases: [{owner, short, impl_resolve(state, parts)} | state.aliases]}}
 
   defp impl_enter({:defimpl, _, [{:__aliases__, _, protocol}, [for: {:__aliases__, _, target}] | _]} = node, state),
     do: {node, %{state | stack: [Module.concat(Module.concat(protocol), Module.concat(target)) | state.stack]}}
