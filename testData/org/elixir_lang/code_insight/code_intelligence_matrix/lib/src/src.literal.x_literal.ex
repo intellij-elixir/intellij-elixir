@@ -3,6 +3,9 @@ defmodule Src.Literal.XLiteral.Shape do
   defstruct [:namable_field]
 end
 
+defmodule NamespaceRo do
+end
+
 defmodule Src.Literal.XLiteral do
   @namable_limit 1
   @message "@nam"

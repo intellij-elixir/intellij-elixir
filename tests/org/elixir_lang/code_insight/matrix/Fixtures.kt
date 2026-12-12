@@ -195,6 +195,8 @@ class Site(
     val impl: ImplSite? = null,
     /** Whether [name] is text typed inside a string, charlist or sigil, where nothing is completed. */
     val literal: Boolean = false,
+    /** The module namespace completion offers after [name], a partly typed `defmodule` name; null elsewhere. */
+    val namespace: String? = null,
 )
 
 /**
