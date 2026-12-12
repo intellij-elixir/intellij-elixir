@@ -999,8 +999,7 @@ class StoredStubTest : PlatformTestCase() {
         BEFORE_COMPILE_IN_A_QUOTE,
         "MODULE U [elixir.all.name:U, elixir.modular.name:U]",
         "PUBLIC_MACRO __using__ [elixir.all.name:__using__]",
-        "MODULE_ATTRIBUTE @before_compile [elixir.all.name:@before_compile, elixir.injector.target:Foo, " +
-            "elixir.quote.module_attribute.name:@before_compile]",
+        "MODULE_ATTRIBUTE @before_compile [elixir.all.name:@before_compile, elixir.injector.target:Foo]",
     )
 
     fun testBeforeCompileOfAModuleFunctionTupleKeysTheModule() = assertKeys(
@@ -1055,8 +1054,7 @@ class StoredStubTest : PlatformTestCase() {
             "    end\n  end\nend\n",
         "MODULE U [elixir.all.name:U, elixir.modular.name:U]",
         "PUBLIC_MACRO __using__ [elixir.all.name:__using__]",
-        "MODULE_ATTRIBUTE @before_compile [elixir.all.name:@before_compile, " +
-            "elixir.quote.module_attribute.name:@before_compile]",
+        "MODULE_ATTRIBUTE @before_compile [elixir.all.name:@before_compile]",
     )
 
     fun testUseOfAnUnquotedModuleHasNoStub() = assertKeys(

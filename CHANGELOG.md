@@ -1159,6 +1159,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#5046](https://github.com/intellij-elixir/intellij-elixir/pull/5046) [@sh41](https://github.com/sh41)
+  - **A module attribute written in a `quote` block no longer adds an entry to a stub index nothing reads, so the IDE has one less index to build and store.** Fixes [#5036](https://github.com/intellij-elixir/intellij-elixir/issues/5036).
 - [#4991](https://github.com/intellij-elixir/intellij-elixir/pull/4991) [@sh41](https://github.com/sh41)
   - **The plugin's threading annotations are now checked at runtime: the installed plugin logs an error when code that needs a read lock runs without one, and tests and sandboxes also throw when code breaks one of the other threading contracts.** Refs [#4937](https://github.com/intellij-elixir/intellij-elixir/issues/4937).
 - [#4980](https://github.com/intellij-elixir/intellij-elixir/pull/4980) [@sh41](https://github.com/sh41)

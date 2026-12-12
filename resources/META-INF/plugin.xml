@@ -624,7 +624,6 @@
         <gotoClassContributor implementation="org.elixir_lang.navigation.GotoClassContributor"/>
 
         <!-- `quote` blocks -->
-        <stubIndex implementation="org.elixir_lang.psi.stub.index.QuoteModuleAttributeName"/>
         <stubIndex implementation="org.elixir_lang.psi.stub.index.QuoteVariableName"/>
         <stubIndex implementation="org.elixir_lang.psi.stub.index.InjectorTarget"/>
 
