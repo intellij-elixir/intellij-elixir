@@ -78,8 +78,8 @@ private fun bannerOrNull(project: Project, file: VirtualFile): EditorNotificatio
 
 /**
  * The banner the open editor on [file] shows once the editors' notifications have settled, or null when it shows none.
- * Polled only after [awaitAnswer]: the scan asks the editors to update right after it answers, so a poll before then
- * could drain the editors while that update is being queued, which fails `completeAsyncTasks`'s own check.
+ * Read only once [rescan] returns, when every update a scan asked of the editors is queued: draining them while one is
+ * being queued fails `completeAsyncTasks`'s own check.
  */
 private fun openEditorsBanner(project: Project, file: VirtualFile): JComponent? {
     val editor = FileEditorManager.getInstance(project).openFile(file, false).first()
@@ -373,7 +373,8 @@ class ProviderTest : HeavyTestCase() {
         panel.click(REFRESH)
 
         awaitAnswer(project, "the scan the click asks for finds the classpath whole") { it.classpaths.isEmpty() }
-        SdkFixtures.waitUntil("that scan clears the open editor's banner") { openEditorsBanner(project, file) == null }
+        rescan(project)
+        assertNull("that scan clears the open editor's banner", openEditorsBanner(project, file))
     }
 
     fun testAnOtpMismatchShowsBeforeABrokenClasspath() {
@@ -416,7 +417,8 @@ class ProviderTest : HeavyTestCase() {
         panel.click(DONT_ASK_AGAIN)
 
         awaitAnswer(project, "the scan the click asks for drops the unmarked folders") { it.folderMarks.isEmpty() }
-        SdkFixtures.waitUntil("that scan clears the open editor's banner") { openEditorsBanner(project, file) == null }
+        rescan(project)
+        assertNull("that scan clears the open editor's banner", openEditorsBanner(project, file))
     }
 
     fun testAConditionOfItsSdkShowsBeforeAnUnmarkedFolder() {
