@@ -2,6 +2,8 @@ package org.elixir_lang.junit
 
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleTypeManager
+import com.intellij.openapi.project.getProjectDataPath
+import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.util.ThrowableRunnable
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
@@ -9,6 +11,13 @@ import org.elixir_lang.junit.logs.UnexpectedLogs
 
 /** A [HeavyPlatformTestCase] failed for any warning, error or uncaught exception it does not expect. */
 abstract class HeavyTestCase : HeavyPlatformTestCase() {
+    override fun setUp() {
+        super.setUp()
+        // A project's save writes its cache file into its data folder, below this one, and reads it back through VFS.
+        // VFS lets tests read the sandbox's system folder through the user home, which on Windows CI it is outside.
+        VfsRootAccess.allowRootAccess(testRootDisposable, project.getProjectDataPath("").parent.toString())
+    }
+
     @Throws(Throwable::class)
     override fun runBare(testRunnable: ThrowableRunnable<Throwable>) {
         UnexpectedLogs.failOnUnexpectedLogs { super.runBare(testRunnable) }
