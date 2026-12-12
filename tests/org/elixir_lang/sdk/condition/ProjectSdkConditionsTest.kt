@@ -6,6 +6,7 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.projectRoots.ProjectJdkTable
+import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
@@ -154,10 +155,17 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
     }
 
     /** The Erlang SDK is no module's dependency, and a rename moves no home, so only the table tells of it. */
-    fun testAnErlangSdkRenamedToThePairedNameReScans() {
+    fun testAnErlangSdkRenamedToThePairedNameReScans() = assertRenamedToThePairedNameReScans { name, home -> erlang(name, home) }
+
+    /** As [testAnErlangSdkRenamedToThePairedNameReScans], for an Erlang SDK of intellij-erlang's type. */
+    fun testAnIntellijErlangSdkRenamedToThePairedNameReScans() =
+        assertRenamedToThePairedNameReScans { name, home -> intellijErlang(name, home) }
+
+    /** An Erlang SDK made by [erlangOn], renamed to the name an Elixir SDK pairs with, re-scans. */
+    private fun assertRenamedToThePairedNameReScans(erlangOn: (name: String, home: String) -> Sdk) {
         val hub = elixirModule("hub")
         val elixir = elixirPairedBy("Paired by name") { SdkFixtures.commitPairing(it, "Wanted Erlang") }
-        val erlang = erlang("Other Erlang", SdkFixtures.erlangHome("27", "27.3.4"))
+        val erlang = erlangOn("Other Erlang", SdkFixtures.erlangHome("27", "27.3.4"))
         val erlangHome = erlang.homePath!!
         // Held and read already, as by another project, so the rename's re-ask reads nothing new and the store tells of nothing.
         SdkHomeHolds.getInstance().hold(testRootDisposable, listOf(erlangHome))
@@ -221,6 +229,28 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
 
         restoreOnDisk(home) { SdkFixtures.writeOtpVersion(it, "27", "27.3.4") }
         awaitScanned("the Erlang home restored", "hub", Runs(elixir, erlang, emptyList()))
+    }
+
+    /**
+     * intellij-erlang's Erlang SDK's home is followed as the plugin's own is. It has no class roots, so no module's roots
+     * change when it goes and only the home tells of it.
+     */
+    fun testAnIntellijErlangHomeDeletedOnDiskReScans() {
+        val hub = elixirModule("hub")
+        val erlang = intellijErlang("Gone intellij-erlang", SdkFixtures.erlangHome("27", "27.3.4"))
+        val elixir = elixirPairedBy("Paired with intellij-erlang") { SdkFixtures.commitPairing(it, erlang) }
+        on(hub, elixir)
+        rescan()
+        assertEquals(Runs(elixir, erlang, emptyList()), modules()!!["hub"])
+        val home = erlang.homePath!!
+
+        deleteOnDisk(home)
+
+        awaitScanned(
+            "the intellij-erlang home deleted",
+            "hub",
+            Refused(NoErlangSdk(elixir.name, FilesGone(erlang.name, home, null))),
+        )
     }
 
     fun testAnErlangHomeDeletedAfterItsElixirHomeReScans() {

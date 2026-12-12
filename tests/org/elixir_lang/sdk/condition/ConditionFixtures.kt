@@ -196,14 +196,11 @@ internal fun UsefulTestCase.erlang(name: String, home: String?): Sdk =
         testRootDisposable,
     )
 
-/** An Erlang SDK [name] of intellij-erlang's type, on a home with a `lib`, with the type registered for the test. */
-internal fun UsefulTestCase.intellijErlang(name: String): Sdk {
+/** An Erlang SDK [name] of intellij-erlang's type on [home], by default one with a `lib`, with the type registered for the test. */
+internal fun UsefulTestCase.intellijErlang(name: String, home: String = SdkFixtures.erlangHomeWithEbin("27", "27.0")): Sdk {
     val type = IntellijErlangSdkType()
     SdkType.EP_NAME.point.registerExtension(type, testRootDisposable)
-    return SdkFixtures.register(
-        SdkFixtures.erlangSdk(name, SdkFixtures.erlangHomeWithEbin("27", "27.0"), type),
-        testRootDisposable,
-    )
+    return SdkFixtures.register(SdkFixtures.erlangSdk(name, home, type), testRootDisposable)
 }
 
 /** Asserts [erlang]'s one class root is its home's `lib`, as intellij-erlang's type sets it up. */

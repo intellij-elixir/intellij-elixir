@@ -53,7 +53,8 @@ import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.foldsCase
 import org.elixir_lang.sdk.installationKey
-import org.elixir_lang.sdk.isElixirOrErlangSdk
+import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
+import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.settings.ElixirExperimentalSettings
 import org.elixir_lang.settings.ElixirExperimentalSettingsListener
 import org.elixir_lang.status_bar_widget.statusBarWidgetOn
@@ -129,7 +130,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             override fun facetConfigurationChanged(facet: Facet<*>) = request()
         })
         connection.subscribe(SdkVersionsListener.TOPIC, SdkVersionsListener { _, _ -> request() })
-        SdkTableChanges.follow(this, Sdk::isElixirOrErlangSdk) { _, _ -> request() }
+        SdkTableChanges.follow(this, Sdk::isElixirOrItsErlang) { _, _ -> request() }
         connection.subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
             override fun after(events: List<VFileEvent>) {
                 val homes = homes
@@ -253,11 +254,11 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 module.name to SdkConditions.of(module)
             }
 
-    /** The homes of every Elixir and Erlang SDK in the table, as [installationKey]s. */
+    /** The homes of every Elixir SDK in the table, and every SDK one may take as its Erlang SDK, as [installationKey]s. */
     @RequiresReadLock
     private fun tableHomes(): Set<String> =
         ProjectJdkTable.getInstance().allJdks
-            .filter(Sdk::isElixirOrErlangSdk)
+            .filter(Sdk::isElixirOrItsErlang)
             .mapNotNullTo(mutableSetOf()) { sdk -> installationKey(sdk.homePath) }
 
     override fun dispose() = Unit
@@ -273,3 +274,6 @@ internal class ProjectSdkConditionsStartup : ProjectActivity {
         project.service<ProjectSdkConditions>()
     }
 }
+
+/** Whether [this] is an Elixir SDK, or one an Elixir SDK may take as its Erlang SDK, whichever plugin's type it is. */
+internal fun Sdk.isElixirOrItsErlang(): Boolean = sdkType === ElixirSdkType.instance || staticIsValidDependency(this)
