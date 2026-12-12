@@ -22,6 +22,8 @@ import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.tree.TreeUtil
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
+import org.elixir_lang.sdk.choice.addTableSdksOn
+import org.elixir_lang.sdk.choice.machineOf
 import org.elixir_lang.sdk.choice.takenInFor
 import org.jetbrains.annotations.VisibleForTesting
 import java.awt.Component
@@ -162,7 +164,7 @@ internal class NoProjectStructureSdkPage : SdkPageInDialog {
     /** Settings' Elixir SDKs page at [sdk], over the model the SDK pages share, which takes [sdk] in first when [made]. */
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean {
         val service = SdksService.getInstance() ?: return false
-        val shared = service.getModel()
+        val shared = service.modelHolding(sdk)
         if (made) shared.addSdk(sdk)
         val copy = shared.projectSdks[sdk] ?: return false
         val page = ElixirSdksConfigurable()
@@ -170,13 +172,19 @@ internal class NoProjectStructureSdkPage : SdkPageInDialog {
     }
 }
 
-/** The SDK dialog's own model, over [project], and [made], the table SDK it was opened on as new. */
-internal class SdkDialogModel(val project: Project, val made: Sdk?) : ProjectSdksModel() {
+/** The SDK dialog's own model, over [project], opened on [opened], and [made], the table SDK it was opened on as new. */
+internal class SdkDialogModel(val project: Project, val made: Sdk?, private val opened: Sdk? = made) : ProjectSdksModel() {
     /** The dialog's list, once the dialog is built. */
     var tree: Tree? = null
 
     // The dialog's OK always applies: the page's edits to a copy never make the model read modified.
     override fun isModified(): Boolean = true
+
+    /** Also takes in [opened]'s machine's SDKs, which a `reset` over the default project leaves out. */
+    override fun reset(project: Project?) {
+        super.reset(project)
+        opened?.let(::machineOf)?.let(::addTableSdksOn)
+    }
 }
 
 /** IntelliJ IDEA's SDK pages. */
@@ -207,7 +215,7 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean =
         takenInFor(sdk, made) {
             // Not `showAndGet`, which refuses the modeless peer a headless test shows a dialog in.
-            SdkDialog(sdk, parent, SdkDialogModel(project, sdk.takeIf { made })).run { show(); isOK }
+            SdkDialog(sdk, parent, SdkDialogModel(project, sdk.takeIf { made }, sdk)).run { show(); isOK }
         }
 
     /**
@@ -245,5 +253,10 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
         /** The SDK whose page the dialog shows, its model's copy. */
         @get:VisibleForTesting
         internal val shown: Sdk? get() = list.selectedJdk
+
+        /** The names of the SDKs the dialog lists. */
+        @get:VisibleForTesting
+        internal val listed: List<String>
+            get() = (list.tree.model.root as TreeNode).children().toList().map { (it as MasterDetailsComponent.MyNode).displayName }
     }
 }

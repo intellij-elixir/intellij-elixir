@@ -18,6 +18,7 @@ import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Condition
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.EelMachine
 import com.intellij.platform.eel.provider.getResolvedEelMachine
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
@@ -34,7 +35,9 @@ import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.condition.isElixirOrItsErlang
+import org.elixir_lang.sdk.elixir.AddsPairedOnTheirPage
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
+import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
@@ -91,8 +94,8 @@ internal fun writeAnswer(project: Project, answer: SdkRowsAnswer) {
 }
 
 /**
- * Puts [sdk], a chooser model's SDK an Add made, into the table at once, saved, so the chooser's Cancel keeps it. Only
- * the new SDK: applying the model would write its copies back over SDKs committed since its last reset.
+ * Puts [sdk], a model's SDK an Add made, into the table, saved. Only the new SDK: applying the model would write its
+ * copies back over SDKs committed since its last reset.
  */
 @RequiresEdt
 internal fun commitAdded(sdk: Sdk) {
@@ -114,6 +117,24 @@ internal fun takenInFor(sdk: Sdk, made: Boolean, edit: () -> Boolean): Boolean {
     }
     return saved
 }
+
+/**
+ * Adds to this model the table's SDKs on [machine] that `reset` left out, as the internal
+ * `ProjectSdksModel.syncSdks(EelMachine)` would: `addSdk` copies each in and fires `sdkAdded`, and `apply` takes an SDK
+ * already in the table as an update, not an addition.
+ */
+@Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
+internal fun ProjectSdksModel.addTableSdksOn(machine: EelMachine) {
+    val projectSdks = projectSdks
+    for (sdk in ProjectJdkTable.getInstance().allJdks) {
+        if (projectSdks.containsKey(sdk) || projectSdks.containsValue(sdk)) continue
+        if (machineOf(sdk) == machine) addSdk(sdk)
+    }
+}
+
+/** The machine [sdk] is on, when that resolves. */
+@Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
+internal fun machineOf(sdk: Sdk): EelMachine? = SdkEnvironment.sdkDescriptor(sdk)?.getResolvedEelMachine()
 
 /** Makes [pins] into an Elixir SDK as the tool manager named [manager] does, under modal progress over [parent]. */
 @RequiresEdt
@@ -171,7 +192,7 @@ class SdkChoiceState @RequiresEdt constructor(
     val hostCommits: Boolean,
     private val startOf: (Path) -> ProcessStart,
 ) : Disposable {
-    private val model = ProjectSdksModel()
+    private val model = object : ProjectSdksModel(), AddsPairedOnTheirPage {}
     private val scope = service<ElixirAppCoroutineService>().supervisedChildScope(javaClass.simpleName)
     private var checking: Job? = null
 
@@ -277,17 +298,19 @@ class SdkChoiceState @RequiresEdt constructor(
     }
 
     /**
-     * Runs the SDK pages' create flow and picks the SDK it creates. That SDK goes into the table at once, so Cancel
-     * keeps it. Answers the pick, or null when the flow was cancelled, which keeps the pick there was.
+     * Runs the SDK pages' create flow, opens the new SDK's page over [parent], and picks the SDK once that page's OK saves
+     * it, so the chooser's Cancel keeps it. Answers the pick, or null when the flow or the page was cancelled, which keeps
+     * the pick there was.
      */
     @RequiresEdt
     fun add(parent: JComponent): SdkChoiceEntry? {
         var created: Sdk? = null
         model.doAdd(parent, Type.instance) { created = it }
         val sdk = created?.let { model.findSdk(it) } ?: return null
-        commitAdded(sdk)
-        reload(sdk)
-        return selected
+        val saved = SdkPageInDialog.getInstance().editInSdkDialog(project, sdk, parent, made = true)
+        // On Cancel too: `doAdd` left its copy in the model, where the next add's unique name would count it.
+        reload(if (saved) sdk else selected?.sdk)
+        return selected.takeIf { saved }
     }
 
     /**
@@ -370,33 +393,14 @@ class SdkChoiceState @RequiresEdt constructor(
     private fun reload(sdk: Sdk?) {
         // `reset` drops the copies it holds without disposing them, and each stays registered until the IDE exits.
         model.disposeUIResources()
-        // A wizard's project is the default project, whose `reset` keeps only local SDKs. Add...'s Erlang step lists the
-        // model's, so the target's go in too.
+        // A wizard's project is the default project, whose `reset` keeps only local SDKs.
         model.reset(project)
-        syncTargetSdks()
+        target?.getResolvedEelMachine()?.let(model::addTableSdksOn)
         val rows = load()
         // Before the rows go, so the list's emptying agrees with the pick and isn't taken for the user's.
         selected = null
         listModel.replaceAll(rows)
         selectRowOf(sdk)
-    }
-
-    /**
-     * Adds the table's SDKs in [target]'s environment that `reset` left out, as the internal
-     * `ProjectSdksModel.syncSdks(EelMachine)` would: `addSdk` copies each into [model] and fires `sdkAdded`, and `apply`
-     * takes an SDK already in the table as an update, not an addition.
-     */
-    private fun syncTargetSdks() {
-        val targetMachine = target?.getResolvedEelMachine() ?: return
-        val projectSdks = model.projectSdks
-
-        for (sdk in ProjectJdkTable.getInstance().allJdks) {
-            if (projectSdks.containsKey(sdk) || projectSdks.containsValue(sdk)) continue
-
-            if (SdkEnvironment.sdkDescriptor(sdk)?.getResolvedEelMachine() == targetMachine) {
-                model.addSdk(sdk)
-            }
-        }
     }
 
     private fun load(): List<SdkChoiceEntry> {
