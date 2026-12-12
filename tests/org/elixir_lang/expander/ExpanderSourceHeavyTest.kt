@@ -2629,7 +2629,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
             listOf(UNREQUIRED_MACROS) +
                 rows.mapIndexed { i, row -> "defmodule C$i do\n${row.body}\nend\n" + if (i == called) callers else "" },
         )
-        val quoteInjected = ExpanderSourceRows.use(files[0], "quote(do: Mod.mac(1))", "Mod.mac(1)")
+        val quoteInjected = use(files[0], "quote(do: Mod.mac(1))", "Mod.mac(1)")
 
         val answers = read {
             rows.withIndex().associate { (i, row) ->
@@ -2637,7 +2637,7 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
                 val use = if (call.startsWith("&")) {
                     Use.capture(ExpanderSourceRows.call(files[i + 1], call, call.drop(1)), 1)!!
                 } else {
-                    ExpanderSourceRows.use(files[i + 1], call, call)
+                    use(files[i + 1], call, call)
                 }
 
                 row.id to applicabilities(use)
@@ -2661,8 +2661,8 @@ class ExpanderSourceHeavyTest : HeavyTestCase() {
                 "defmodule Unrequired do\n  def r, do: Mod.mac(1)\nend\n" +
                 "defmodule RequiredAs do\n  require Mod, as: M\n  def r, do: M.mac(1)\nend\n",
         )
-        val unrequired = ExpanderSourceRows.use(file, "def r, do: Mod.mac(1)", "Mod.mac(1)")
-        val requiredAs = ExpanderSourceRows.use(file, "def r, do: M.mac(1)", "M.mac(1)")
+        val unrequired = use(file, "def r, do: Mod.mac(1)", "Mod.mac(1)")
+        val requiredAs = use(file, "def r, do: M.mac(1)", "M.mac(1)")
 
         val answers = ExpanderSourceRows.withoutExpanderSwitch {
             read {
