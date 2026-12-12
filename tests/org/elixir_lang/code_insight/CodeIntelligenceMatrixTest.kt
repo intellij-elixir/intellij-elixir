@@ -1,6 +1,8 @@
 package org.elixir_lang.code_insight
 
 import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.find.usages.api.PsiUsage
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ProjectRootManager
@@ -1525,15 +1527,19 @@ private class Group(val scenario: Scenario) {
     private fun checkHighlightUsagesInFile() {
         openAt(place)
         val (file, local) = myFixture.everyTargetPsiUsagesInFileAtCaret(project)
-        val strays = local.filter { it.file.originalFile != file.originalFile || it.range.endOffset > file.textLength }.map {
+        // A usage in an injected fragment is painted where the fragment sits in its host.
+        val injected = InjectedLanguageManager.getInstance(project)
+        fun hostFile(usage: PsiUsage) = injected.getTopLevelFile(usage.file).originalFile
+        fun hostRange(usage: PsiUsage) = injected.injectedToHost(usage.file, usage.range)
+        val strays = local.filter { hostFile(it) != file.originalFile || hostRange(it).endOffset > file.textLength }.map {
             "${it.file.name}:${it.range.startOffset}-${it.range.endOffset} (caret file ${file.name}, length ${file.textLength})"
         }.sorted()
 
         assertEquals("Highlight Usages in File from ${place.id} marked ranges outside the caret file", emptyList<String>(), strays)
 
-        val marked = local.filterNot { it.declaration }.map { it.range }.toSet()
+        val marked = local.filterNot { it.declaration }.map(::hostRange).toSet()
         val found = myFixture.everyTargetPsiUsagesAtCaret(project)
-            .filter { !it.declaration && it.file.originalFile == file.originalFile }.map { it.range }.toSet()
+            .filter { !it.declaration && hostFile(it) == file.originalFile }.map(::hostRange).toSet()
 
         assertEquals("Highlight Usages in File from ${place.id} did not mark the calls Find Usages finds in the file", found, marked)
     }
