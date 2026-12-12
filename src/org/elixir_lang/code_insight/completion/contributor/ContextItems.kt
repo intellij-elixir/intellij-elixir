@@ -24,9 +24,11 @@ import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.callableWith
 import org.elixir_lang.code_insight.completion.fieldLookupElements
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
+import org.elixir_lang.code_insight.completion.isTyped
 import org.elixir_lang.code_insight.completion.offered
 import org.elixir_lang.code_insight.completion.offeredAs
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
+import org.elixir_lang.code_insight.completion.startsWithTyped
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.declaration.CompletionPosition
@@ -231,7 +233,7 @@ private fun namedBeforeSlash(
     // Elixir reads past spaces on either side of the `/`.
     val slash = CharArrayUtil.shiftBackward(text, parameters.offset - 1, CaretContext.SPACES)
     val nameEnd = CharArrayUtil.shiftBackward(text, slash - 1, CaretContext.SPACES) + 1
-    val take = { visible: Visible -> visible.lookupName == name }
+    val take = { visible: Visible -> isTyped(visible.lookupName, name, visible.element) }
     val named = if (qualified) {
         qualifiedCallAt(file, nameEnd)?.let { namesAlone(CompletionPosition.OfCall(it), take) }.orEmpty()
     } else {
@@ -265,7 +267,7 @@ private fun moduleNameHead(context: CaretContext, parameters: CompletionParamete
  */
 @RequiresReadLock
 private fun wholeNamesEndingAt(file: PsiFile, caret: Int, dot: CaretContext.Dot): List<LookupElement> {
-    val take = { visible: Visible -> visible.lookupName.startsWith(dot.hint) }
+    val take = { visible: Visible -> startsWithTyped(visible.lookupName, dot.hint, visible.element) }
     val call = qualifiedCallAt(file, caret) ?: return emptyList()
     val position = CompletionPosition.OfCall(call)
 

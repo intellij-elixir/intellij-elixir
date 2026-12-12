@@ -102,14 +102,23 @@ internal fun offeredAs(visible: Visible): Pair<String, Any> {
     return visible.lookupName to (definition ?: visible.element)
 }
 
+/** Whether [typed] starts [name] as completion's matcher reads it ([readAs]). */
+@RequiresReadLock
+internal fun startsWithTyped(name: String, typed: String, element: PsiElement): Boolean =
+    readAs(name, element) { it.startsWith(typed) }
+
+/** Whether [typed] is [name] as completion's matcher reads it ([readAs]). */
+@RequiresReadLock
+internal fun isTyped(name: String, typed: String, element: PsiElement): Boolean =
+    readAs(name, element) { it == typed }
+
 /**
- * Whether [typed] starts [name] as completion's matcher reads it: [name] itself, or, for a non-ASCII name, any of the
+ * Whether [test] takes [name] as completion's matcher reads it: [name] itself, or, for a non-ASCII name, any of the
  * [ElixirUsageQueries.lookupStrings] its item matches by at [element].
  */
 @RequiresReadLock
-internal fun startsWithTyped(name: String, typed: String, element: PsiElement): Boolean =
-    name.startsWith(typed) ||
-        (!IOUtil.isAscii(name) && ElixirUsageQueries.lookupStrings(name, element).any { it.startsWith(typed) })
+private inline fun readAs(name: String, element: PsiElement, test: (String) -> Boolean): Boolean =
+    test(name) || (!IOUtil.isAscii(name) && ElixirUsageQueries.lookupStrings(name, element).any(test))
 
 /** A name [level]'s Elixir can write only quoted is not offered unqualified. */
 fun callableUnqualified(name: String, level: ElixirLanguageLevel): Boolean =

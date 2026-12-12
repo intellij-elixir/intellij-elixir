@@ -66,6 +66,31 @@ class VersionSpellingCompletionTest : ExpanderSettingTestCase() {
         checkResult("def g, do: Q.${micro()}(x)")
     }
 
+    /** A name ending in `?` is typed whole, and it is matched by every spelling as the name being typed is. */
+    fun testTheMicroSignNameEndingInAQuestionMarkAfterAModuleIsWrittenAsTheSdkReadsIt() =
+        eachExpander(module, testRootDisposable) {
+            configure("def g, do: Q.µb?<caret>")
+
+            choose("${micro()}b?")
+
+            checkResult("def g, do: Q.${micro()}b?(x)")
+        }
+
+    /** A name before a `/` is matched by every spelling too. */
+    fun testTheMicroSignNameBeforeASlashAfterAModuleIsOffered() = eachExpander(module, testRootDisposable) {
+        configure("def g, do: &Q.µb?/<caret>")
+
+        assertContainsElements(myFixture.shownLookupStrings(), "${micro()}b?")
+    }
+
+    /** So is one with no module before it. */
+    fun testTheMicroSignNameBeforeASlashIsOffered() = eachExpander(module, testRootDisposable) {
+        val offered =
+            myFixture.shownLookupStrings("slash.ex", "defmodule Slash do\n  def µb?(x), do: x\n  def g, do: &µb?/<caret>1\nend\n")
+
+        assertContainsElements(offered, "${micro()}b?")
+    }
+
     fun testAMixedScriptNameAfterAModuleIsWrittenAsTheSdkReadsIt() = eachExpander(module, testRootDisposable) {
         configure("def g, do: Q.hel<caret>")
 
@@ -221,6 +246,7 @@ class VersionSpellingCompletionTest : ExpanderSettingTestCase() {
               def hello_привет(x), do: x
               def ƀar(x), do: x
               def µ(x), do: x
+              def µb?(x), do: x
               def left ** right, do: left * right
             end
 
