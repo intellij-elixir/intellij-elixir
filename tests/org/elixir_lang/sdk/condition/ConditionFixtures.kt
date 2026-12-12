@@ -11,21 +11,32 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.OrderRootType
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.util.messages.MessageBus
+import junit.framework.TestCase.assertEquals
+import junit.framework.TestCase.assertNotNull
 import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -33,10 +44,13 @@ import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.settings.ElixirExperimentalSettings
+import org.elixir_lang.settings.ToggledSetting
 import java.io.File
 import javax.swing.JLabel
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
+import org.intellij.erlang.sdk.ErlangSdkType as IntellijErlangSdkType
 
 internal const val DISTRIBUTION = "Ubuntu-22.04"
 internal const val WSL_ELIXIR_HOME = "//wsl.localhost/$DISTRIBUTION/usr/lib/elixir"
@@ -45,6 +59,10 @@ internal const val WSL_ERLANG_HOME = "//wsl.localhost/$DISTRIBUTION/usr/lib/erla
 /** Scans [project] again, and returns once its answer is held, its notices posted and its banners updated. */
 internal fun HeavyTestCase.rescan(project: Project = this.project) =
     MixSyncTestHelpers.runSuspendOnPooledThread { project.service<ProjectSdkConditions>().rescan() }
+
+/** Waits, with no [rescan], until [project]'s latest answer meets [condition]. */
+internal fun awaitAnswer(project: Project, message: String, condition: (ProjectSdkAnswer) -> Boolean) =
+    SdkFixtures.waitUntil(message) { project.service<ProjectSdkConditions>().latest.value?.let(condition) == true }
 
 /**
  * The "Can't run" notices [bus] posts until [disposable] goes, each as its text and its links' labels, as they stand
@@ -86,15 +104,74 @@ internal fun UsefulTestCase.removeTheDistribution() {
 
 /** Deletes [home] on disk and refreshes its folder, as an uninstall seen by the IDE. */
 internal fun deleteOnDisk(home: String) {
+    // An index scan still reading the home when it goes logs an error, though its retry succeeds.
+    IndexingTestUtil.waitUntilIndexesAreReadyInAllOpenedProjects()
     val parent = LocalFileSystem.getInstance().refreshAndFindFileByPath(File(home).parent)!!
     assertTrue("deleted $home", FileUtil.delete(File(home)))
     VfsUtil.markDirtyAndRefresh(false, false, true, parent)
     assertNull("the VFS no longer has $home", LocalFileSystem.getInstance().findFileByPath(home))
 }
 
-/** An Elixir SDK [name] on a home on disk, paired with an Erlang SDK on a home on disk. */
-internal fun UsefulTestCase.paired(name: String): Pair<Sdk, Sdk> =
-    SdkFixtures.registerPaired(name, SdkFixtures.erlangHome("27", "27.3.4"), SdkFixtures.elixirHome("1.18.4"), testRootDisposable)
+/** Puts back a home [deleteOnDisk] removed, with what [write] writes in it, and refreshes its folder. */
+internal fun restoreOnDisk(home: String, write: (File) -> Unit) {
+    write(File(home))
+    writtenFolder(File(home).parentFile)
+    assertNotNull("the VFS has $home again", LocalFileSystem.getInstance().findFileByPath(home))
+}
+
+/** Makes [root] the Mix project [name], its `mix.exs` beside the folders [folders], none marked, and finds it in the VFS. */
+internal fun mixProject(root: File, name: String, vararg folders: String): VirtualFile {
+    writeMixProject(root, name, *folders)
+    return writtenFolder(root)
+}
+
+/** Makes [root] the Mix project [name] on disk, as [mixProject] does, without the VFS learning of it. */
+internal fun writeMixProject(root: File, name: String, vararg folders: String) {
+    File(root, "mix.exs").also { it.parentFile.mkdirs() }
+        .writeText("defmodule ${name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n")
+    for (folder in folders) File(root, folder).mkdirs()
+}
+
+/**
+ * A working Elixir SDK "[name] Elixir" on [elixirHome], paired with the Erlang SDK "[name] Erlang" on [erlangHome],
+ * each with its class roots, so no condition stands for it.
+ */
+internal fun UsefulTestCase.paired(
+    name: String,
+    erlangHome: String = SdkFixtures.erlangHomeWithEbin("27", "27.3.4"),
+    elixirHome: String = SdkFixtures.elixirHome("1.18.4"),
+): Pair<Sdk, Sdk> {
+    val (erlang, elixir) = SdkFixtures.pairedInTable(
+        "$name Elixir",
+        erlangHome,
+        "$name Erlang",
+        add = { SdkFixtures.register(it, testRootDisposable) },
+        elixirHomePath = elixirHome,
+    )
+    return elixir to erlang
+}
+
+/** Turns the SDK status widget's setting [on] or off until the test ends, and returns it to toggle as a user does. */
+internal fun UsefulTestCase.widgetSetting(on: Boolean): ToggledSetting {
+    val setting = ToggledSetting(ElixirExperimentalSettings.State::enableStatusBarWidget)
+    Disposer.register(testRootDisposable) { setting.restore() }
+    ElixirExperimentalSettings.instance.state.enableStatusBarWidget = on
+    return setting
+}
+
+/** A scope for a widget, which outlives it as the project's does, cancelled when the test ends. */
+internal fun UsefulTestCase.widgetScope(): CoroutineScope =
+    CoroutineScope(SupervisorJob()).also { scope -> Disposer.register(testRootDisposable) { scope.cancel() } }
+
+/** Empties [sdk]'s class roots, as a classpath lost from the SDK table. */
+internal fun breakClasspath(sdk: Sdk) = SdkFixtures.commit(sdk) { removeRoots(OrderRootType.CLASSES) }
+
+/** The Elixir SDK of [paired] [name], at 1.18.4, with its class roots emptied. */
+internal fun UsefulTestCase.pairedWithABrokenClasspath(name: String): Sdk =
+    paired(name).first.also {
+        SdkFixtures.commit(it) { versionString = "1.18.4" }
+        breakClasspath(it)
+    }
 
 /** An Elixir SDK on a home on disk, paired by [pair], which is given the Elixir SDK. */
 internal fun UsefulTestCase.elixirPairedBy(name: String, pair: (Sdk) -> Unit): Sdk =
@@ -119,21 +196,38 @@ internal fun UsefulTestCase.erlang(name: String, home: String?): Sdk =
         testRootDisposable,
     )
 
-/** An Elixir 1.20.4 built for OTP 29, paired with Erlang 28.3, as the Elixir SDK [name], on [erlangHome] and [elixirHome]. */
-internal fun UsefulTestCase.otpMismatched(
-    name: String = "Mismatched",
-    erlangHome: String = SdkFixtures.erlangHome("28", "28.3"),
-    elixirHome: String = SdkFixtures.elixirHome("1.20.4"),
-): Pair<Sdk, Sdk> {
-    val pair = SdkFixtures.registerPaired(name, erlangHome, elixirHome, testRootDisposable)
-    // The registration's own read of the homes would overwrite the versions set below.
-    SdkFixtures.waitForRegistrationFills()
-    readOtpMismatch(erlangHome, elixirHome)
-    return pair
+/** An Erlang SDK [name] of intellij-erlang's type on [home], by default one with a `lib`, with the type registered for the test. */
+internal fun UsefulTestCase.intellijErlang(name: String, home: String = SdkFixtures.erlangHomeWithEbin("27", "27.0")): Sdk {
+    val type = IntellijErlangSdkType()
+    SdkType.EP_NAME.point.registerExtension(type, testRootDisposable)
+    return SdkFixtures.register(SdkFixtures.erlangSdk(name, home, type), testRootDisposable)
 }
 
+/** Asserts [erlang]'s one class root is its home's `lib`, as intellij-erlang's type sets it up. */
+internal fun assertSetUpFromItsLib(erlang: Sdk) =
+    assertEquals(
+        "its home's lib",
+        listOf(FileUtil.toSystemIndependentName("${erlang.homePath}/lib")),
+        SdkFixtures.paths(erlang.rootProvider.getFiles(OrderRootType.CLASSES)),
+    )
+
+/**
+ * An Elixir 1.20.4 built for OTP 29, paired with Erlang 28.3, as the Elixir SDK "[name] Elixir", on [erlangHome] and
+ * [elixirHome], each with its class roots.
+ */
+internal fun UsefulTestCase.otpMismatched(
+    name: String = "Mismatched",
+    erlangHome: String = SdkFixtures.erlangHomeWithEbin("28", "28.3"),
+    elixirHome: String = SdkFixtures.elixirHome("1.20.4"),
+): Pair<Sdk, Sdk> =
+    paired(name, erlangHome, elixirHome).also {
+        // The registration's own read of the homes would overwrite the versions set below.
+        SdkFixtures.waitForRegistrationFills()
+        readOtpMismatch(erlangHome, elixirHome)
+    }
+
 /** What an Elixir SDK's condition warns of with [otpMismatched]'s versions. */
-internal const val OTP_MISMATCH = "Elixir 1.20.4 was built for OTP 29 but runs on Erlang 28.3."
+internal const val OTP_MISMATCH = "Elixir 1.20.4 was built for Erlang/OTP 29, but its Erlang SDK is Erlang/OTP 28.3."
 
 /** [otpMismatched]'s versions, as read from [erlangHome] and [elixirHome]: Erlang 28.3, and Elixir 1.20.4 built for OTP 29. */
 internal fun readOtpMismatch(erlangHome: String, elixirHome: String) {

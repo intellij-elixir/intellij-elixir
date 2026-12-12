@@ -129,13 +129,20 @@ class SdkChoiceTest : HeavyTestCase() {
         )
     }
 
+    fun testElixirSdksAreListedByNameIgnoringCase() {
+        elixir("Choice C")
+        elixir("choice b")
+
+        assertEquals(listOf("choice b", "Choice C"), panel().state.names())
+    }
+
     fun testEachRowShowsItsPairing() {
         SdkFixtures.commitPairing(elixir("Choice paired"), erlang())
         elixir("Choice unpaired")
         val panel = panel()
 
         assertEquals(
-            listOf("Choice paired  Erlang SDK 'Choice Erlang', OTP 27.3.4", "Choice unpaired  no Erlang SDK"),
+            listOf("Choice paired  Erlang SDK 'Choice Erlang', Erlang/OTP 27.3.4", "Choice unpaired  no Erlang SDK"),
             panel.state.entries.map(panel::rowText),
         )
     }
@@ -315,7 +322,7 @@ class SdkChoiceTest : HeavyTestCase() {
         SdkFixtures.commitPairing(unpaired, erlang)
         SdkFixtures.settle()
 
-        assertEquals(listOf("Choice unpaired  Erlang SDK 'Choice Erlang', OTP 27.3.4"), panel.state.entries.map(panel::rowText))
+        assertEquals(listOf("Choice unpaired  Erlang SDK 'Choice Erlang', Erlang/OTP 27.3.4"), panel.state.entries.map(panel::rowText))
     }
 
     fun testAddKeepsAPairingCommittedWhileTheChooserIsOpen() {

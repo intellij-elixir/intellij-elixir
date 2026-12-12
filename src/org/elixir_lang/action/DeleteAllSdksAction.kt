@@ -12,6 +12,7 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.ui.Messages
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import org.elixir_lang.notification.setup_sdk.Notifier
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
@@ -42,8 +43,8 @@ class DeleteAllSdksAction : AnAction() {
         val allSdks = projectJdkTable.allJdks
 
         // Find all Elixir and Erlang SDKs
-        val elixirSdks = allSdks.filter { it.sdkType is ElixirSdkType }
-        val erlangSdks = allSdks.filter { it.sdkType is ErlangSdkType }
+        val elixirSdks = allSdks.filter { it.sdkType is ElixirSdkType }.sortedWith(byName { it.name })
+        val erlangSdks = allSdks.filter { it.sdkType is ErlangSdkType }.sortedWith(byName { it.name })
         // Remove Erlang SDKs first since Elixir SDKs depend on them
         val allTargetSdks = erlangSdks + elixirSdks
 

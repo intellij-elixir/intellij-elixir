@@ -6,6 +6,7 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
@@ -26,13 +27,20 @@ import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.read
+import org.elixir_lang.mix.project.FolderMark
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.condition.OTP_MISMATCH
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
+import org.elixir_lang.sdk.condition.awaitAnswer
+import org.elixir_lang.sdk.condition.breakClasspath
+import org.elixir_lang.sdk.condition.pairedWithABrokenClasspath
 import org.elixir_lang.sdk.condition.deleteOnDisk
+import org.elixir_lang.sdk.condition.mixProject
 import org.elixir_lang.sdk.condition.namingMissing
 import org.elixir_lang.sdk.condition.on
 import org.elixir_lang.sdk.condition.otpMismatched
@@ -52,6 +60,9 @@ private const val CHOOSE = "Choose Elixir SDK..."
 private const val CHOOSE_ERLANG = "Choose Erlang SDK..."
 private const val EDIT = "Edit SDK..."
 private const val DONT_WARN = "Don't warn for this SDK"
+private const val REFRESH = "Refresh Elixir SDK"
+private const val RECONFIGURE_NOW = "Reconfigure Now"
+private const val DONT_ASK_AGAIN = "Don't ask again"
 
 /** An Elixir file under [root], a new content root of [module]. */
 private fun elixirFile(module: Module, root: VirtualFile): VirtualFile {
@@ -64,7 +75,11 @@ private fun bannerOrNull(project: Project, file: VirtualFile): EditorNotificatio
     read { Provider().collectNotificationData(project, file) }
         ?.apply(FileEditorManager.getInstance(project).openFile(file, false).first()) as EditorNotificationPanel?
 
-/** The banner the open editor on [file] shows once the editors' notifications have settled, or null when it shows none. */
+/**
+ * The banner the open editor on [file] shows once the editors' notifications have settled, or null when it shows none.
+ * Polled only after [awaitAnswer]: the scan asks the editors to update right after it answers, so a poll before then
+ * could drain the editors while that update is being queued, which fails `completeAsyncTasks`'s own check.
+ */
 private fun openEditorsBanner(project: Project, file: VirtualFile): JComponent? {
     val editor = FileEditorManager.getInstance(project).openFile(file, false).first()
     val notifications = EditorNotifications.getInstance(project) as EditorNotificationsImpl
@@ -297,7 +312,82 @@ class ProviderTest : HeavyTestCase() {
         rescan(project)
 
         val shown = openEditorsBanner(project, file) as EditorNotificationPanel?
-        assertEquals("Elixir 1.18.4 was built for OTP 26 but runs on Erlang 27.3.4.", shown?.text)
+        assertEquals("Elixir 1.18.4 was built for Erlang/OTP 26, but its Erlang SDK is Erlang/OTP 27.3.4.", shown?.text)
+    }
+
+    fun testABrokenClasspathShowsOnceScannedAndItsRefreshClearsIt() {
+        val hub = elixirModule("hub")
+        val broken = pairedWithABrokenClasspath("Broken")
+        on(hub, broken)
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+
+        rescan(project)
+
+        val panel = banner(project, file)
+        assertEquals(
+            "Elixir SDK 1.18.4: Missing Elixir ebin paths or classpath entries; " +
+                "Erlang SDK classpath entries missing - reopen SDK settings to fix.",
+            panel.text,
+        )
+        assertEquals(listOf(REFRESH), panel.links)
+
+        panel.click(REFRESH)
+
+        awaitAnswer(project, "the scan the click asks for finds the classpath whole") { it.classpaths.isEmpty() }
+        SdkFixtures.waitUntil("that scan clears the open editor's banner") { openEditorsBanner(project, file) == null }
+    }
+
+    fun testAnOtpMismatchShowsBeforeABrokenClasspath() {
+        val hub = elixirModule("hub")
+        val (mismatched, _) = otpMismatched()
+        breakClasspath(mismatched)
+        on(hub, mismatched)
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+
+        rescan(project)
+
+        assertEquals(
+            "precondition: the scan found the broken classpath",
+            setOf(mismatched.name),
+            project.service<ProjectSdkConditions>().latest.value?.classpaths?.keys,
+        )
+        val panel = banner(project, file)
+        assertEquals(OTP_MISMATCH, panel.text)
+        assertEquals(listOf(CHOOSE, CHOOSE_ERLANG, DONT_WARN), panel.links)
+    }
+
+    fun testAnUnmarkedFolderShowsOnceScannedAndDontAskAgainClearsIt() {
+        // A fake install's `erl` can't start on Windows, and the deps check isn't this row's subject.
+        disableMixDepsCheck(testRootDisposable)
+        val hub = elixirModule("hub")
+        on(hub, paired("Working").first)
+        val root = mixProject(createTempDir("hub"), "hub", "test")
+        val file = elixirFile(hub, root)
+
+        rescan(project)
+
+        val panel = banner(project, file)
+        assertEquals(
+            "test/ is not marked as ${FolderMark.TEST_SOURCES.displayName} in module 'hub'. " +
+                "Some code insight features may not work correctly.",
+            panel.text,
+        )
+        assertEquals(listOf(RECONFIGURE_NOW, DONT_ASK_AGAIN), panel.links)
+
+        panel.click(DONT_ASK_AGAIN)
+
+        awaitAnswer(project, "the scan the click asks for drops the unmarked folders") { it.folderMarks.isEmpty() }
+        SdkFixtures.waitUntil("that scan clears the open editor's banner") { openEditorsBanner(project, file) == null }
+    }
+
+    fun testAConditionOfItsSdkShowsBeforeAnUnmarkedFolder() {
+        val hub = elixirModule("hub")
+        val root = mixProject(createTempDir("hub"), "hub", "test")
+        val file = elixirFile(hub, root)
+
+        rescan(project)
+
+        assertEquals("hub has no Elixir SDK.", banner(project, file).text)
     }
 }
 

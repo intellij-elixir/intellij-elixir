@@ -35,7 +35,8 @@ internal class ProjectStructureFake(private val onProject: Project?) : SdkPageIn
 
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean = false
 
-    override fun listOf(page: JComponent, sdk: Sdk): SdkList = this
+    /** The list a dialog shows [page] beside, as the real one finds it, else this one. */
+    override fun listOf(page: JComponent, sdk: Sdk): SdkList = super.listOf(page, sdk) ?: this
 
     private fun inTree(sdk: Sdk): SdkList? = tree?.let { sdkListIn(it, sdk) }
 
@@ -48,6 +49,10 @@ internal class ProjectStructureFake(private val onProject: Project?) : SdkPageIn
 
     override fun select(sdk: Sdk) {
         selectedInList += sdk
+    }
+
+    override fun resetEditor(sdk: Sdk) {
+        inTree(sdk)?.resetEditor(sdk)
     }
 
     /** [name] typed into [sdk]'s Name field. */

@@ -61,12 +61,14 @@
 
         <editorNotificationProvider implementation="org.elixir_lang.notification.setup_sdk.Provider"/>
         <notificationGroup displayType="BALLOON" id="Elixir"/>
-        <notificationGroup displayType="STICKY_BALLOON" id="Elixir SDK"/>
         <notificationGroup displayType="STICKY_BALLOON" id="Elixir Mix Deps"/>
         <!-- One per SDK notice cause: the IDE frame shows one balloon per group (`org.elixir_lang.sdk.condition.NoticeCause`) -->
         <notificationGroup displayType="BALLOON" id="Elixir SDK not valid"/>
         <notificationGroup displayType="BALLOON" id="Erlang SDK missing"/>
         <notificationGroup displayType="BALLOON" id="OTP version mismatch"/>
+        <notificationGroup displayType="BALLOON" id="Elixir SDK Warning"/>
+        <notificationGroup displayType="BALLOON" id="Elixir: Project Structure Suboptimal"/>
+        <notificationGroup displayType="BALLOON" id="Elixir SDK tool manager"/>
 
         <!-- Stack-trace linking in every console of an Elixir project, the Terminal tool window included -->
         <consoleFilterProvider implementation="org.elixir_lang.console.ElixirConsoleFilterProvider"/>

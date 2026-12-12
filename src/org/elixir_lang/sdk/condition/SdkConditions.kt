@@ -2,6 +2,7 @@ package org.elixir_lang.sdk.condition
 
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.isElixirModule
@@ -26,12 +27,16 @@ object SdkConditions {
     @RequiresReadLock
     fun of(module: Module): SdkCondition = of(module.name, ElixirSdkLookup.resolve(module))
 
+    /**
+     * [elixirSdk]'s condition, its Erlang SDK looked up in [sdkModel] first when there is one: a settings dialog's,
+     * where an SDK added is not in the SDK table until applied.
+     */
     @RequiresReadLock
-    fun of(elixirSdk: Sdk): SdkCondition = of(elixirSdk, null)
+    fun of(elixirSdk: Sdk, sdkModel: SdkModel? = null): SdkCondition = ofSdk(elixirSdk, null, sdkModel)
 
     /** [elixirSdk]'s condition, its home's refusal naming [holder], the module or project that reads it, if any. */
-    private fun of(elixirSdk: Sdk, holder: String?): SdkCondition =
-        when (val pairing = pairing(elixirSdk)) {
+    private fun ofSdk(elixirSdk: Sdk, holder: String?, sdkModel: SdkModel? = null): SdkCondition =
+        when (val pairing = pairing(elixirSdk, sdkModel)) {
             is Pairing.Works -> Runs(elixirSdk, pairing.erlang, listOfNotNull(otpMismatch(elixirSdk, pairing.erlang)))
             PairingRefusal.ErlangUnpaired -> Refused(NoErlangSdk(elixirSdk.name, NoErlangSdk.Reason.Unpaired))
             is PairingRefusal.ErlangNotFound ->
@@ -61,7 +66,7 @@ object SdkConditions {
 
     private fun of(holder: String, resolution: ElixirSdkResolution): SdkCondition =
         when (resolution) {
-            is ElixirSdkResolution.Ready -> of(resolution.sdk, holder)
+            is ElixirSdkResolution.Ready -> ofSdk(resolution.sdk, holder)
             is ElixirSdkResolution.MissingElixirSdk ->
                 Refused(if (resolution.name.isEmpty()) NoElixirSdk(holder) else ElixirSdkNotFound(holder, resolution.name))
         }

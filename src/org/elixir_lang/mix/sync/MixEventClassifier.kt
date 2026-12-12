@@ -8,6 +8,7 @@ import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.isElixirMixModule
+import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.package_manager.virtualFile
 
@@ -18,7 +19,7 @@ import org.elixir_lang.package_manager.virtualFile
  * Intentionally limited to root-detection: given a batch of VFS events, answer "which
  * project roots need to act?" without deciding *what* action to take.
  *
- * The fine-grained structural matching (e.g. `_build/<env>/lib/<dep>/ebin` → `deps/<dep>`,
+ * The fine-grained structural matching (e.g. `_build/<env>/lib/<dep>/ebin` -> `deps/<dep>`,
  * delete-vs-sync classification) stays with each listener adapter because that logic differs
  * per listener and must not be conflated with this coarse root filter.
  *
@@ -97,7 +98,7 @@ object MixEventClassifier {
     fun isDepsPathForRoot(eventPath: String, rootPath: String): Boolean =
         FileUtil.isAncestor("$rootPath/deps", eventPath, false) ||
             FileUtil.isAncestor("$rootPath/_build", eventPath, false) ||
-            FileUtil.pathsEqual(eventPath, "$rootPath/mix.exs") ||
+            FileUtil.pathsEqual(eventPath, "$rootPath/$MIX_EXS") ||
             FileUtil.pathsEqual(eventPath, "$rootPath/mix.lock")
 
     /**

@@ -20,7 +20,6 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.WriteAction
-import com.intellij.openapi.module.ModuleManager
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
@@ -215,8 +214,6 @@ class SdkRowsDialogTest : HeavyTestCase() {
     }
 
     private fun folderOf(module: Module): Path = ModuleRootManager.getInstance(module).contentRoots.single().toNioPath()
-
-    private fun inModuleOrder(vararg modules: Module): List<Module> = ModuleManager.getInstance(project).modules.filter { it in modules }
 
     private fun waitForEntry(row: SdkRowsDialog.Row) = SdkFixtures.waitUntil("the mise entry is listed") { ENTRY in row.listed }
 
@@ -1677,25 +1674,29 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertSame(own, ModuleRootManager.getInstance(alpha).sdk)
     }
 
+    /** The banner's row comes first, then the others by name, made here out of name order. */
     fun testBannerRowFirstAndFocused() {
-        val alpha = inheriting("alpha")
-        val beta = inheriting("beta")
         val gamma = inheriting("gamma")
+        val beta = inheriting("beta")
+        val alpha = inheriting("alpha")
 
         val rows = rows(focus = beta)
 
-        assertEquals(listOf(beta) + inModuleOrder(alpha, gamma), rows.moduleRows.map { it.module })
+        assertEquals(listOf(beta, alpha, gamma), rows.moduleRows.map { it.module })
         assertSame(rows.row(beta).combo, rows.preferredFocusedComponent)
     }
 
-    fun testOtherAsksKeepModuleOrder() {
+    /** With no banner the rows go by name, made here out of name order. */
+    fun testOtherAsksGoByName() {
         SdkFixtures.inheritingFacetModule(module)
-        val alpha = inheriting("alpha")
         val beta = inheriting("beta")
+        val alpha = inheriting("alpha")
 
         val rows = rows()
 
-        assertEquals(inModuleOrder(module, alpha, beta), rows.moduleRows.map { it.module })
+        val shown = rows.moduleRows.map { it.module }
+        assertEquals(listOf(alpha, beta), shown.filter { it != module })
+        assertTrue("the facet-only module's row: $shown", module in shown)
         assertSame(rows.row(alpha).combo, rows.preferredFocusedComponent)
     }
 
@@ -1772,6 +1773,28 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertFalse(rows.row(hub).changed)
         rows.rowsPanel.waitForLine("umbrella: alpha, beta use hub's SDK")
         assertNull(rows.row(hub).appsLines.find { "OK gives" in it })
+    }
+
+    fun testUmbrellaAppsAreNamedInNameOrder() {
+        umbrella(apps = listOf("beta", "alpha"))
+
+        rows().rowsPanel.waitForLine("umbrella: alpha, beta use hub's SDK")
+    }
+
+    fun testSplitAppsAreNamedInNameOrder() {
+        projectSdk(working("Rows Elixir"))
+        val own = working("Elixir 1.19.5", "1.19.5")
+        val (hub, beta, alpha) = umbrella(apps = listOf("beta", "alpha"))
+        for (app in listOf(beta, alpha)) ModuleRootModificationUtil.setModuleSdk(app, own)
+
+        assertEquals(
+            listOf(
+                "umbrella: alpha, beta use hub's SDK",
+                "alpha uses Elixir 1.19.5; OK gives it hub's",
+                "beta uses Elixir 1.19.5; OK gives it hub's",
+            ),
+            rows().row(hub).appsLines,
+        )
     }
 
     fun testUmbrellaHasOneRow() {
@@ -1859,6 +1882,19 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertNull(rows.answer)
         assertSame(own, ModuleRootManager.getInstance(alpha).sdk)
         assertTrue(ModuleRootManager.getInstance(beta).isSdkInherited)
+    }
+
+    fun testTheRefusalNamesTheSplitAppsInNameOrder() {
+        projectSdk(working("Rows Elixir"))
+        val gone = working("Rows gone")
+        val (hub, beta) = umbrella(owning("hub", gone), apps = listOf("beta", "alpha"))
+        ModuleRootModificationUtil.setModuleSdk(beta, working("Rows own"))
+        removeFromTable(gone)
+        val rows = rows()
+
+        rows.clickOk()
+
+        assertEquals("No Elixir SDK to give alpha, beta.", rows.doValidateAll().singleOrNull { it.component === rows.row(hub).combo }?.message)
     }
 }
 

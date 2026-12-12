@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5041](https://github.com/intellij-elixir/intellij-elixir/pull/5041) [@sh41](https://github.com/sh41)
+  - **An Elixir SDK's broken classpath and Mix folders a module doesn't mark are each told in one notice, and in the editor banner when no other SDK problem of its module comes first, whether or not the SDK status widget is on, and the widget itself posts nothing.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+
 - [#5044](https://github.com/intellij-elixir/intellij-elixir/pull/5044) [@sh41](https://github.com/sh41)
   - **Rename's preview heads the `as:` it adds to a `defdelegate` with the delegation, the target that keeps its old name and why, and a usage Rename rewrites with more than the new name, such as a bare aliased module or a HEEx `<.component>` tag, keeps the heading Find Usages gives it.** Fixes [#5037](https://github.com/intellij-elixir/intellij-elixir/issues/5037).
 

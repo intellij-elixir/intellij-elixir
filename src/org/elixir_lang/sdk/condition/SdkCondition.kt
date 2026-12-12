@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.condition
 
 import com.intellij.openapi.projectRoots.Sdk
+import org.elixir_lang.sdk.elixir.otpMismatchSentence
 
 /** Whether a module, a file or an Elixir SDK can run Mix: [Runs], or [Refused] with the reason. */
 sealed interface SdkCondition {
@@ -12,6 +13,16 @@ sealed interface SdkCondition {
 /** The OTP mismatch a condition that [SdkCondition.Runs] warns of, or null with none. */
 val SdkCondition.otpMismatch: OtpMismatch?
     get() = (this as? SdkCondition.Runs)?.warnings?.firstNotNullOfOrNull { it as? OtpMismatch }
+
+/** Whether this condition's module names an Elixir SDK on this machine, its home there or not. */
+fun SdkCondition.namesAnElixirSdk(): Boolean =
+    when (this) {
+        is SdkCondition.Runs -> true
+        is SdkCondition.Refused -> when (refusal) {
+            is NoElixirSdk, is ElixirSdkNotFound -> false
+            is ElixirSdkHomeGone, is NoErlangSdk -> true
+        }
+    }
 
 /**
  * Why there is no working Elixir SDK, with its one sentence for the banner and a refused run. Each holds names, not a
@@ -65,7 +76,7 @@ sealed interface SdkWarning {
     val sentence: String
 }
 
-/** [elixirSdk], Elixir [elixirVersion], was built for OTP [elixirOtpMajor] but its Erlang SDK is [erlangVersion]. */
+/** [elixirSdk], Elixir [elixirVersion], was built for Erlang/OTP [elixirOtpMajor] but its Erlang SDK is [erlangVersion]. */
 data class OtpMismatch(
     val elixirSdk: String,
     val elixirVersion: String,
@@ -73,5 +84,5 @@ data class OtpMismatch(
     val erlangVersion: String,
 ) : SdkWarning {
     override val sentence: String
-        get() = "Elixir $elixirVersion was built for OTP $elixirOtpMajor but runs on Erlang $erlangVersion."
+        get() = otpMismatchSentence(elixirVersion, elixirOtpMajor, erlangVersion)
 }

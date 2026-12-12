@@ -21,7 +21,6 @@ import com.intellij.util.system.OS
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
-import org.elixir_lang.beam.SdkBeams
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.elixir_surface.LegManifest
 import org.elixir_lang.expander.ExpanderSource
@@ -188,10 +187,7 @@ class LoadedCopyTest : PlatformTestCase() {
     }
 
     fun testAnSdkCopyWinsForAnErlangModule() {
-        val lists = SdkBeams.forSdk(System.getenv("ERLANG_SDK_HOME"), "erlang")
-            .single { it.file.name == LISTS_BEAM }
-            .file
-            .readBytes()
+        val lists = legBeam(LISTS_BEAM)
 
         layout(
             "sdk/ebin/$LISTS_BEAM" to lists,
@@ -715,7 +711,9 @@ class LoadedCopyTest : PlatformTestCase() {
 
     private fun enumerableSource(): ByteArray = legSource("lib/enum.ex")
 
-    private fun legBeam(name: String): ByteArray = File(LegManifest.ebin(), name).readBytes()
+    /** The leg's `.beam` file [name], from its Elixir or its OTP apps. */
+    private fun legBeam(name: String): ByteArray =
+        checkNotNull(org.elixir_lang.expander.legBeam(name.removeSuffix(".beam"))) { "no $name in the leg" }.readBytes()
 
     private fun legSource(path: String): ByteArray = LegManifest.source(path).readBytes()
 

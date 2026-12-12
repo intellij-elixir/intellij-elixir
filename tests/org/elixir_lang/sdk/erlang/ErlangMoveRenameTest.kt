@@ -4,6 +4,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.projectRoots.ui.SdkEditor
 import com.intellij.openapi.ui.ComboBox
+import com.intellij.openapi.ui.Splitter
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.common.runAll
@@ -121,6 +122,38 @@ class ErlangMoveRenameTest : PlatformTestCase() {
                     assertEquals("$label's $which roots under Erlang A after the second Apply", 0, rootsUnder(held, erlangA))
                     assertTrue("$label's $which roots under the new home after the second Apply", rootsUnder(held, newHome) > 0)
                 }
+            }
+        }
+    }
+
+    /**
+     * (c)'s roots with a second SDK dialog open over Project Structure's model, as a facet's SDK dialog is: its editors are
+     * its own, in its own tree. After the move, a Name typed on P's page in that dialog and its OK leave P's code paths on
+     * E's new home, in the table and in the copy.
+     */
+    fun testADialogOverProjectStructuresModelKeepsTheNewRoots() {
+        val staged = stage()
+        val newHome = asStored(install("26", "26.2.5"))
+        val facetDialog = SdkFixtures.ProjectStructureEditors(
+            projectStructure.model,
+            SdkFixtures.openEditors(project, projectStructure.model, dialog),
+        )
+        // The dialog shows P's page beside its own list, as `MasterDetailsComponent` does.
+        Splitter().apply {
+            firstComponent = SdkFixtures.editorTree(facetDialog.editors)
+            secondComponent = facetDialog.pageOf(staged.p)
+        }
+
+        inADialog {
+            moveAndApply(staged.e, newHome)
+            assertTrue("precondition: P's code paths followed the move", rootsUnder(copyOf(staged.p), newHome) > 0)
+
+            facetDialog.editorOf(staged.p).setNewSdkName(MINE)
+            facetDialog.apply()
+
+            for ((which, held) in listOf("table" to staged.p, "copy" to copyOf(staged.p))) {
+                assertEquals("P's $which roots under Erlang A after the dialog's OK", 0, rootsUnder(held, erlangA))
+                assertTrue("P's $which roots under the new home after the dialog's OK", rootsUnder(held, newHome) > 0)
             }
         }
     }

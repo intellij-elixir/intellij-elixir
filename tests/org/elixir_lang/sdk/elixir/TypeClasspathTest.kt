@@ -9,11 +9,12 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.sdk.SdkFixtures
 import java.io.File
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
 /**
- * Tests for [ElixirSdkValidation.hasErlangClasspathInElixirSdk].
+ * Tests for [ElixirSdkValidation.hasErlangClasspathInRoots] over an Elixir SDK's class roots.
  *
  * This tests the validation logic that checks whether Erlang SDK classpath
  * entries are properly added to an Elixir SDK's classpath.
@@ -46,7 +47,7 @@ class TypeClasspathTest : PlatformTestCase() {
         erlangSdk = ProjectJdkImpl("Test Erlang SDK", erlangSdkType)
 
         // Erlang SDK has no home path set, should return false
-        val result = ElixirSdkValidation.hasErlangClasspathInElixirSdk(elixirSdk!!, erlangSdk!!)
+        val result = SdkFixtures.hasErlangClasspath(elixirSdk!!, erlangSdk!!)
         assertFalse("Should return false when Erlang SDK has no home path", result)
     }
 
@@ -74,7 +75,7 @@ class TypeClasspathTest : PlatformTestCase() {
         }
 
         // Elixir SDK has no classpath entries from Erlang
-        val result = ElixirSdkValidation.hasErlangClasspathInElixirSdk(elixirSdk!!, erlangSdk!!)
+        val result = SdkFixtures.hasErlangClasspath(elixirSdk!!, erlangSdk!!)
         assertFalse("Should return false when Elixir SDK has no Erlang classpath entries", result)
     }
 
@@ -111,7 +112,7 @@ class TypeClasspathTest : PlatformTestCase() {
 
         // The temp dir path won't start with erlangHomePath, so this should be false
         // This tests the negative case with real VirtualFiles
-        val result = ElixirSdkValidation.hasErlangClasspathInElixirSdk(elixirSdk!!, erlangSdk!!)
+        val result = SdkFixtures.hasErlangClasspath(elixirSdk!!, erlangSdk!!)
         assertFalse("Temp directory path doesn't start with fake erlang home", result)
     }
 
@@ -140,7 +141,7 @@ class TypeClasspathTest : PlatformTestCase() {
 
         assertTrue(
             "an ebin under the Erlang home is its classpath",
-            ElixirSdkValidation.hasErlangClasspathInElixirSdk(elixirSdk!!, erlangSdk!!),
+            SdkFixtures.hasErlangClasspath(elixirSdk!!, erlangSdk!!),
         )
     }
 }

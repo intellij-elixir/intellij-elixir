@@ -1,43 +1,40 @@
 package org.elixir_lang.tool_manager
 
 import com.intellij.notification.Notification
-import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.components.service
 import com.intellij.testFramework.PsiTestUtil
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.choice.FakeToolManager
-import org.elixir_lang.sdk.choice.dispatchForAWhile
-import org.elixir_lang.status_bar_widget.ElixirEditorBasedSdkWidget
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
+import org.elixir_lang.sdk.condition.rescan
+import org.elixir_lang.sdk.condition.widgetSetting
 import org.elixir_lang.trust.untrusted
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Trusting the project shows the SDK notice again only when what the chosen tool manager found changes it. */
 class ToolManagerNoticeTest : HeavyTestCase() {
     private val mise = FakeToolManager()
     private lateinit var notices: List<Notification>
-    // The widget's, not the SDK conditions' notices beside them.
-    private val shown: List<String> get() = synchronized(notices) { notices.filter { it.groupId == "Elixir SDK" }.map { it.content } }
-    private lateinit var scope: CoroutineScope
+    // The SDK conditions' notices: the tool manager's and the one saying a module's Elixir SDK isn't valid.
+    private val shown: List<String>
+        get() = synchronized(notices) { notices.filter { it.groupId in SDK_NOTICES }.map { it.content } }
+    // How many tool manager analyses have completed.
+    private val analyses = AtomicInteger()
 
     override fun setUp() {
         super.setUp()
-        scope = CoroutineScope(SupervisorJob())
+        // The tool manager's notice is told only while the widget's setting is on.
+        widgetSetting(on = true)
         mise.install(testRootDisposable)
         mise.answer = { ToolManagerResult.Error(mise.name, MISE_ERROR) }
         PsiTestUtil.addContentRoot(elixirModule("app"), tempDir.createVirtualDir())
         ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
         notices = notifiedOn(project.messageBus, testRootDisposable) { it }
-    }
-
-    override fun tearDown() {
-        try {
-            scope.cancel("test tearDown")
-        } finally {
-            super.tearDown()
-        }
+        project.messageBus.connect(testRootDisposable)
+            .subscribe(ToolManagerSdkAnalyser.ANALYSIS_TOPIC, ToolManagerAnalysisListener { analyses.incrementAndGet() })
     }
 
     fun testTrustingTheProjectShowsWhatTheChosenToolManagerFound() {
@@ -50,20 +47,23 @@ class ToolManagerNoticeTest : HeavyTestCase() {
     }
 
     fun testTrustingTheProjectBringsBackNoClearedNoticeWhenTheChosenToolManagerFindsNothing() {
-        mise.answer = { null }
+        // How many analyses had completed when mise was first asked, once trusted.
+        val analysedWhenAsked = AtomicInteger(-1)
+        mise.answer = {
+            analysedWhenAsked.compareAndSet(-1, analyses.get())
+            null
+        }
         untrusted(project) {
             showTheUntrustedNotice()
-            // The user clears it, as Clear All does; while it is live, the widget never shows an identical one beside it.
+            // The user clears it, as Clear All does.
             synchronized(notices) { notices.toList() }.forEach(Notification::expire)
         }
         val untrustedNotices = shown
 
-        // A scan that finds nothing publishes no analysis, so the widget looks again only on a later change, such as a module.
-        val another = tempDir.createVirtualDir()
-        PsiTestUtil.addContentRoot(elixirModule("other"), another)
-        SdkFixtures.waitUntil("mise is asked about the new module") { another.toNioPath() in mise.asked }
-        // Past the widget's notice debounce, so a second notice would have been shown.
-        dispatchForAWhile(millis = 2_000)
+        SdkFixtures.waitUntil("the analysis of mise's trusted answer") {
+            analysedWhenAsked.get() >= 0 && analyses.get() > analysedWhenAsked.get()
+        }
+        rescan()
 
         assertEquals(untrustedNotices, shown)
     }
@@ -71,13 +71,18 @@ class ToolManagerNoticeTest : HeavyTestCase() {
     private fun showTheUntrustedNotice() {
         // The analyser hears every scan only once it exists; tests run no startup activity, which starts the service.
         ToolManagerSdkAnalyser.getInstance(project)
-        Disposer.register(testRootDisposable, ElixirEditorBasedSdkWidget(project, scope))
+        project.service<ProjectSdkConditions>()
         ToolManagerSdkCheckerService.getInstance(project)
 
-        SdkFixtures.waitUntil("the untrusted project's SDK notice") { shown.isNotEmpty() }
+        // The untrusted scan's analysis, not the SDK notice the conditions post without one.
+        SdkFixtures.waitUntil("the untrusted project's tool manager analysis") { analyses.get() > 0 }
+        rescan()
+        assertTrue("the untrusted project's SDK notice", shown.isNotEmpty())
+        assertEquals("no tool manager runs untrusted", emptyList<Path>(), mise.asked.toList())
     }
 
     private companion object {
         const val MISE_ERROR = "mise's config here is not trusted"
+        val SDK_NOTICES = setOf("Elixir SDK tool manager", "Elixir SDK not valid")
     }
 }

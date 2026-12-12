@@ -48,6 +48,7 @@ import org.jdom.Element
 import java.io.File
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 import org.elixir_lang.sdk.elixir.NoProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SdkRenames
@@ -60,24 +61,35 @@ import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData as ElixirSdkAdditionalData
 
 internal object SdkFixtures {
-    fun elixirHome(vsn: String): String {
-        val home = FileUtil.createTempDirectory("elixir_home", null, true)
-        val ebin = File(home, "lib/elixir/ebin")
-        check(ebin.mkdirs()) { "Failed to create $ebin" }
-        File(ebin, "elixir.app").writeText("{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"$vsn\"}]}.\n")
-        return home.path
+    /** Writes [home]'s `elixir.app`, giving [vsn]. */
+    fun writeElixirApp(home: File, vsn: String) {
+        val app = File(home, "lib/elixir/ebin/elixir.app")
+        check(app.parentFile.mkdirs()) { "Failed to create ${app.parentFile}" }
+        app.writeText("{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"$vsn\"}]}.\n")
     }
+
+    fun elixirHome(vsn: String): String =
+        FileUtil.createTempDirectory("elixir_home", null, true).also { writeElixirApp(it, vsn) }.path
 
     /** An install prefix, as `make install PREFIX=<prefix>` lays one out: its `OTP_VERSION` is under `lib/erlang/releases`. */
     fun erlangPrefixHome(major: String, otpVersion: String): String =
         erlangHome(major, otpVersion, "lib/erlang/releases")
 
-    /** An Erlang install, in a directory named [name] when given, as the version string may show a home's name. */
-    fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases", name: String? = null): String {
-        val home = FileUtil.createTempDirectory("erlang_home", null, true).let { if (name == null) it else File(it, name) }
+    /** Whether [elixirSdk]'s class roots hold one under [erlangSdk]'s home. */
+    fun hasErlangClasspath(elixirSdk: Sdk, erlangSdk: Sdk): Boolean =
+        ElixirSdkValidation.hasErlangClasspathInRoots(elixirSdk.rootProvider.getFiles(OrderRootType.CLASSES), erlangSdk)
+
+    /** Writes [home]'s `OTP_VERSION` for [major] under [releasesDir], giving [otpVersion]. */
+    fun writeOtpVersion(home: File, major: String, otpVersion: String, releasesDir: String = "releases") {
         val release = File(home, "$releasesDir/$major")
         check(release.mkdirs()) { "Failed to create $release" }
         File(release, "OTP_VERSION").writeText("$otpVersion\n")
+    }
+
+    /** An Erlang install, in a directory named [name] when given, as the version string may show a home's name. */
+    fun erlangHome(major: String, otpVersion: String, releasesDir: String = "releases", name: String? = null): String {
+        val home = FileUtil.createTempDirectory("erlang_home", null, true).let { if (name == null) it else File(it, name) }
+        writeOtpVersion(home, major, otpVersion, releasesDir)
         return home.path
     }
 

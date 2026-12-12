@@ -40,9 +40,6 @@ private val LOG = logger<ToolManagerSdkChecker>()
  * SDKs that are not the tool manager's installs, building comparison tables, and configuring SDKs from
  * tool-manager results.
  *
- * The widget is responsible for threading (readAction / Dispatchers.IO / EDT) and for
- * combining the results here with its own non-tool-manager checks (dangling refs, classpath, etc.).
- *
  * @param project       The project this checker operates on.
  */
 internal class ToolManagerSdkChecker(private val project: Project) {
@@ -157,9 +154,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
 
     /**
      * Extracts all [ToolManagerResult.Error] entries from [toolManagerResultsByRoot].
-     *
-     * Called from the widget's notification scan so the widget can append tool-manager error
-     * descriptions to the active notification rather than silently suppressing them.
      */
     fun collectErrors(
         toolManagerResultsByRoot: Map<Path, ToolManagerResult?>,
@@ -233,8 +227,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                                 "Elixir SDK is $configured but $toolName's ${tmElixir.version} is not installed - " +
                                     runInstall
                             } ?: "$toolName resolves Elixir ${tmElixir.version}, which is not installed - $runInstall",
-                            isDangling = false,
-                            notInstalled = NotInstalled(toolName, "Elixir", tmElixir.version),
                         )
                     )
                 } else if (isMismatch) {
@@ -248,7 +240,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                                 } else {
                                     "Elixir SDK is ${data.elixirSdkVersion} but $toolName resolves ${tmElixir.version}"
                                 },
-                            isDangling = false,
                         )
                     )
                 }
@@ -279,8 +270,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                                 "Internal Erlang SDK is $configured but $toolName's ${tmErlang.version} is not " +
                                     "installed - $runInstall"
                             } ?: "$toolName resolves Erlang ${tmErlang.version}, which is not installed - $runInstall",
-                            isDangling = false,
-                            notInstalled = NotInstalled(toolName, "Erlang", tmErlang.version),
                         )
                     )
                 } else if (isMismatch) {
@@ -294,7 +283,6 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                                 } else {
                                     "Internal Erlang SDK ${data.erlangSdkVersion} does not match $toolName (${tmErlang.version})"
                                 },
-                            isDangling = false,
                         )
                     )
                 }
@@ -324,7 +312,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
      * content root has an *installed* tool-manager Elixir version, and its Erlang installed too if one is pinned.
      *
      * Only [ToolManagerResult.Success] entries are considered; [ToolManagerResult.Error] entries
-     * are ignored here (the widget surfaces them through a separate notification path).
+     * are ignored here.
      *
      * Used to populate the "Configure from <tool manager>" action in notifications.
      */

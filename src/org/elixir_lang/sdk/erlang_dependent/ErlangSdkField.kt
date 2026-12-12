@@ -8,9 +8,11 @@ import com.intellij.openapi.roots.ui.configuration.SdkComboBoxModel
 import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.ComboBox
+import com.intellij.ui.CollectionComboBoxModel
 import com.intellij.ui.SimpleListCellRenderer
+import org.elixir_lang.sdk.condition.addInOrder
+import org.elixir_lang.sdk.condition.byName
 import java.awt.event.ItemEvent
-import javax.swing.DefaultComboBoxModel
 import javax.swing.JComponent
 import javax.swing.JList
 
@@ -93,7 +95,9 @@ internal class PlatformErlangSdkField(project: Project, private val sdksModel: P
 
 /** A plain combo of the Erlang SDKs in [sdkModel]. */
 internal class ComboErlangSdkField(private val sdkModel: SdkModel) : ErlangSdkField {
-    private val comboBoxModel = PairingComboBoxModel()
+    /** Selects only what is picked or shown: no row added or removed moves the selection, which would show a pairing nobody picked. */
+    private val comboBoxModel = CollectionComboBoxModel<Sdk>()
+    private val order = byName<Sdk> { it.name }
     private val comboBox = ComboBox(comboBoxModel).apply {
         setRenderer(
             object : SimpleListCellRenderer<Sdk>() {
@@ -111,40 +115,28 @@ internal class ComboErlangSdkField(private val sdkModel: SdkModel) : ErlangSdkFi
         comboBox.addItemListener { listener(it.stateChange, it.item as Sdk) }
 
     override fun reload() {
-        comboBoxModel.removeAllElements()
-        sdkModel.sdks.filter { Type.staticIsValidDependency(it) }.forEach(comboBoxModel::addElement)
+        comboBoxModel.selectedItem = null
+        comboBoxModel.replaceAll(sdkModel.sdks.filter { Type.staticIsValidDependency(it) }.sortedWith(order))
     }
 
-    override fun added(erlangSdk: Sdk) = comboBoxModel.addElement(erlangSdk)
+    override fun added(erlangSdk: Sdk) = comboBoxModel.addInOrder(erlangSdk, order)
 
     override fun dropGone(): Sdk? {
         val held = sdkModel.sdks
         val selected = selectedSdk
         for (index in (0 until comboBoxModel.size).reversed()) {
             val listed = comboBoxModel.getElementAt(index)
-            if (held.none { it === listed }) comboBoxModel.removeElementAt(index)
+            if (held.none { it === listed }) {
+                if (selected === listed) comboBoxModel.selectedItem = null
+                comboBoxModel.remove(index)
+            }
         }
         return selected.takeIf { selectedSdk !== it }
     }
 
     override fun show(erlangSdk: Sdk?) {
-        comboBoxModel.indexOfName(erlangSdk?.name)?.let { comboBox.selectedIndex = it }
+        sdkRows().firstOrNull { it.name == erlangSdk?.name }?.let { comboBox.selectedItem = it }
     }
 
-    override fun sdkRows(): List<Sdk> = (0 until comboBoxModel.size).map(comboBoxModel::getElementAt)
-
-    /**
-     * `DefaultComboBoxModel` selects the first element added to an empty model, and a neighbour of a selected element
-     * removed, either of which would show a pairing nobody picked.
-     */
-    private class PairingComboBoxModel : DefaultComboBoxModel<Sdk>() {
-        override fun addElement(anObject: Sdk) = insertElementAt(anObject, size)
-
-        override fun removeElementAt(index: Int) {
-            if (selectedItem === getElementAt(index)) selectedItem = null
-            super.removeElementAt(index)
-        }
-
-        fun indexOfName(name: String?): Int? = (0 until size).firstOrNull { getElementAt(it).name == name }
-    }
+    override fun sdkRows(): List<Sdk> = comboBoxModel.items.toList()
 }

@@ -32,10 +32,11 @@ import kotlinx.coroutines.withContext
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.byName
+import org.elixir_lang.sdk.condition.isElixirOrItsErlang
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
-import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.tool_manager.ElixirToolManager
 import org.elixir_lang.tool_manager.PinsModel
@@ -126,15 +127,15 @@ internal suspend fun modalityOf(component: Component): ModalityState =
     withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { ModalityState.stateForComponent(component) }
 
 /**
- * Hands [body] the SDKs [listedOrPaired] keeps that the table touched, later on the EDT at [component]'s modality, until
- * [parent] goes: so not while a dialog is open over [component], as the table publishes inside its write action. One
- * pass for a burst, as an Apply on the SDK pages commits every SDK in the table.
+ * Hands [body] the SDKs the table touched that [isElixirOrItsErlang] keeps, later on the EDT at [component]'s modality,
+ * until [parent] goes: so not while a dialog is open over [component], as the table publishes inside its write action.
+ * One pass for a burst, as an Apply on the SDK pages commits every SDK in the table.
  */
 internal fun followTableAt(parent: Disposable, component: Component, body: (Collection<Sdk>) -> Unit) {
     val alive = Disposer.newCheckedDisposable(parent)
     val touched: MutableSet<Sdk> = ConcurrentHashMap.newKeySet()
     val queued = AtomicBoolean()
-    SdkTableChanges.follow(alive, ::listedOrPaired) { sdk, _ ->
+    SdkTableChanges.follow(alive, Sdk::isElixirOrItsErlang) { sdk, _ ->
         touched += sdk
         if (queued.compareAndSet(false, true)) {
             invokeLaterAtModalityOf(component, alive::isDisposed) {
@@ -144,9 +145,6 @@ internal fun followTableAt(parent: Disposable, component: Component, body: (Coll
         }
     }
 }
-
-/** Whether a chooser follows the table for [sdk]: an Elixir SDK it lists, or an Erlang SDK their pairings name. */
-private fun listedOrPaired(sdk: Sdk): Boolean = sdk.sdkType === Type.instance || staticIsValidDependency(sdk)
 
 /** Runs [body] later on the EDT at [component]'s modality, read on the EDT whatever modality is up, unless [expired]. */
 private fun invokeLaterAtModalityOf(component: Component, expired: () -> Boolean, body: () -> Unit) {
@@ -405,7 +403,7 @@ class SdkChoiceState @RequiresEdt constructor(
         val visible = SdkEnvironment.visibleFor(target)
         val sdks = model.projectSdks.entries
             .filter { it.value.sdkType === Type.instance && visible(it.key) }
-            .sortedBy { it.key.name }
+            .sortedWith(byName { it.key.name })
         return ReadAction.computeBlocking<List<SdkChoiceEntry>, Throwable> { sdks.map { (sdk, copy) -> entry(sdk, copy) } }
     }
 

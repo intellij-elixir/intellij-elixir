@@ -1,13 +1,17 @@
 package org.elixir_lang.sdk.condition
 
 import com.intellij.facet.impl.FacetUtil
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.projectRoots.ProjectJdkTable
+import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.ui.EditorNotificationProvider
 import com.intellij.ui.EditorNotifications
@@ -16,7 +20,10 @@ import kotlinx.coroutines.cancel
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.mix.project.FolderMark
+import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionsFiller
@@ -29,9 +36,14 @@ import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.condition.SdkCondition.Runs
 import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
+import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ElixirCoroutineService
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** IntelliJ IDEA, the status bar widget off: the service re-reads the conditions after each change that can alter one. */
 class ProjectSdkConditionsTest : HeavyTestCase() {
@@ -44,9 +56,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
      * that scan's notices are posted before the project closes.
      */
     private fun awaitScanned(source: String, module: String, expected: SdkCondition) {
-        SdkFixtures.waitUntil("$source re-scans: $module is $expected, latest ${modules()}") {
-            modules()?.get(module) == expected
-        }
+        awaitAnswer(project, "$source re-scans: $module is $expected, latest ${modules()}") { it.modules[module] == expected }
         rescan()
     }
 
@@ -145,10 +155,17 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
     }
 
     /** The Erlang SDK is no module's dependency, and a rename moves no home, so only the table tells of it. */
-    fun testAnErlangSdkRenamedToThePairedNameReScans() {
+    fun testAnErlangSdkRenamedToThePairedNameReScans() = assertRenamedToThePairedNameReScans { name, home -> erlang(name, home) }
+
+    /** As [testAnErlangSdkRenamedToThePairedNameReScans], for an Erlang SDK of intellij-erlang's type. */
+    fun testAnIntellijErlangSdkRenamedToThePairedNameReScans() =
+        assertRenamedToThePairedNameReScans { name, home -> intellijErlang(name, home) }
+
+    /** An Erlang SDK made by [erlangOn], renamed to the name an Elixir SDK pairs with, re-scans. */
+    private fun assertRenamedToThePairedNameReScans(erlangOn: (name: String, home: String) -> Sdk) {
         val hub = elixirModule("hub")
         val elixir = elixirPairedBy("Paired by name") { SdkFixtures.commitPairing(it, "Wanted Erlang") }
-        val erlang = erlang("Other Erlang", SdkFixtures.erlangHome("27", "27.3.4"))
+        val erlang = erlangOn("Other Erlang", SdkFixtures.erlangHome("27", "27.3.4"))
         val erlangHome = erlang.homePath!!
         // Held and read already, as by another project, so the rename's re-ask reads nothing new and the store tells of nothing.
         SdkHomeHolds.getInstance().hold(testRootDisposable, listOf(erlangHome))
@@ -192,7 +209,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         deleteOnDisk(home)
         awaitScanned("the home deleted", "hub", Refused(ElixirSdkHomeGone("hub", elixir.name, home, null)))
 
-        restoreOnDisk(home, "lib/elixir/ebin/elixir.app", "{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"1.18.4\"}]}.\n")
+        restoreOnDisk(home) { SdkFixtures.writeElixirApp(it, "1.18.4") }
         awaitScanned("the home restored", "hub", Runs(elixir, erlang, emptyList()))
     }
 
@@ -210,8 +227,30 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             Refused(NoErlangSdk(elixir.name, FilesGone(erlang.name, home, null))),
         )
 
-        restoreOnDisk(home, "releases/27/OTP_VERSION", "27.3.4\n")
+        restoreOnDisk(home) { SdkFixtures.writeOtpVersion(it, "27", "27.3.4") }
         awaitScanned("the Erlang home restored", "hub", Runs(elixir, erlang, emptyList()))
+    }
+
+    /**
+     * intellij-erlang's Erlang SDK's home is followed as the plugin's own is. It has no class roots, so no module's roots
+     * change when it goes and only the home tells of it.
+     */
+    fun testAnIntellijErlangHomeDeletedOnDiskReScans() {
+        val hub = elixirModule("hub")
+        val erlang = intellijErlang("Gone intellij-erlang", SdkFixtures.erlangHome("27", "27.3.4"))
+        val elixir = elixirPairedBy("Paired with intellij-erlang") { SdkFixtures.commitPairing(it, erlang) }
+        on(hub, elixir)
+        rescan()
+        assertEquals(Runs(elixir, erlang, emptyList()), modules()!!["hub"])
+        val home = erlang.homePath!!
+
+        deleteOnDisk(home)
+
+        awaitScanned(
+            "the intellij-erlang home deleted",
+            "hub",
+            Refused(NoErlangSdk(elixir.name, FilesGone(erlang.name, home, null))),
+        )
     }
 
     fun testAnErlangHomeDeletedAfterItsElixirHomeReScans() {
@@ -229,6 +268,178 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             "hub",
             Refused(NoErlangSdk(elixir.name, FilesGone(erlang.name, erlang.homePath!!, null))),
         )
+    }
+
+    /** Holds the next scan that reads [home]'s classpath there, until its [HeldClasspathRead.release]. */
+    private fun holdingTheClasspathRead(home: String): HeldClasspathRead =
+        HeldClasspathRead(wslCompat, home).also {
+            ApplicationManager.getApplication().registerOrReplaceServiceInstance(WslCompatService::class.java, it, testRootDisposable)
+            Disposer.register(testRootDisposable, it::release)
+        }
+
+    fun testABrokenClasspathOfAnSdkThatRunsIsInLatest() {
+        val broken = pairedWithABrokenClasspath("Broken")
+        on(elixirModule("hub"), broken)
+        on(elixirModule("alpha"), paired("Working").first)
+
+        rescan()
+
+        assertEquals(
+            mapOf(
+                broken.name to BrokenClasspath(
+                    "1.18.4",
+                    listOf("Missing Elixir ebin paths or classpath entries", "Erlang SDK classpath entries missing - reopen SDK settings to fix"),
+                ),
+            ),
+            conditions.latest.value?.classpaths,
+        )
+    }
+
+    fun testAClasspathKeepingOnlyItsErlangRootsIsBrokenInLatest() {
+        val (elixir, erlang) = paired("Erlang only")
+        val home = elixir.homePath!!
+        SdkFixtures.commit(elixir) {
+            versionString = "1.18.4"
+            val elixirRoots = getRoots(OrderRootType.CLASSES).filter { FileUtil.isAncestor(home, it.path, false) }
+            assertFalse("precondition: the SDK has class roots under its home", elixirRoots.isEmpty())
+            elixirRoots.forEach { removeRoot(it, OrderRootType.CLASSES) }
+        }
+        assertTrue(
+            "precondition: the Erlang SDK's roots stay",
+            SdkFixtures.hasErlangClasspath(elixir, erlang),
+        )
+        on(elixirModule("hub"), elixir)
+
+        rescan()
+
+        assertEquals(
+            mapOf(elixir.name to BrokenClasspath("1.18.4", listOf("Missing Elixir ebin paths or classpath entries"))),
+            conditions.latest.value?.classpaths,
+        )
+    }
+
+    fun testAnUnmarkedFolderIsInLatestWhateverItsModulesSdk() {
+        hubOn(mixProject(createTempDir("hub"), "hub", "test"), listOf(UNMARKED_TEST))
+    }
+
+    fun testAFolderMadeInAMixProjectReScans() {
+        val root = mixProject(createTempDir("hub"), "hub")
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { root.createChildDirectory(this, "test") }
+
+        awaitFolderMarks("the folder made", listOf(UNMARKED_TEST))
+    }
+
+    fun testAFolderDeletedFromAMixProjectReScans() {
+        val root = mixProject(createTempDir("hub"), "hub", "test")
+        hubOn(root, listOf(UNMARKED_TEST))
+
+        WriteAction.run<Throwable> { root.findChild("test")!!.delete(this) }
+
+        awaitFolderMarks("the folder deleted", emptyList())
+    }
+
+    fun testAFolderRenamedInAMixProjectReScans() {
+        val root = mixProject(createTempDir("hub"), "hub", "tests")
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { root.findChild("tests")!!.rename(this, "test") }
+
+        awaitFolderMarks("the folder renamed", listOf(UNMARKED_TEST))
+    }
+
+    fun testAFolderMovedIntoAMixProjectReScans() {
+        val root = mixProject(createTempDir("hub"), "hub")
+        val elsewhere = elsewhereWithATestFolder()
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { elsewhere.findChild("test")!!.move(this, root) }
+
+        awaitFolderMarks("the folder moved in", listOf(UNMARKED_TEST))
+    }
+
+    fun testAFolderCopiedIntoAMixProjectReScans() {
+        val root = mixProject(createTempDir("hub"), "hub")
+        val elsewhere = elsewhereWithATestFolder()
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { elsewhere.findChild("test")!!.copy(this, root, "test") }
+
+        awaitFolderMarks("the folder copied in", listOf(UNMARKED_TEST))
+    }
+
+    fun testAMixFileMadeInAContentRootReScans() {
+        val root = writtenFolder(createTempDir("hub").also { File(it, "test").mkdirs() })
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { root.createChildData(this, "mix.exs") }
+
+        awaitFolderMarks("the mix.exs made", listOf(UNMARKED_TEST))
+    }
+
+    fun testAFolderMadeInAnUmbrellaAppReScans() {
+        val dir = createTempDir("hub")
+        mixProject(File(dir, "apps/web").also(File::mkdirs), "web")
+        val root = mixProject(dir, "hub")
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { root.findFileByRelativePath("apps/web")!!.createChildDirectory(this, "test") }
+
+        awaitFolderMarks("the app's folder made", listOf(FolderMarkIssue("hub", "apps/web/test", FolderMark.TEST_SOURCES, "unmarked")))
+    }
+
+    fun testAFolderMadeWhereNoFolderIsMarkedAsksForNoScan() {
+        val root = mixProject(createTempDir("hub"), "hub", "test", "_build", "deps", "assets/node_modules", "lib")
+        val marked = listOf(UNMARKED_LIB, UNMARKED_TEST, FolderMarkIssue("hub", "deps", FolderMark.EXCLUDED, "unmarked"))
+        hubOn(root, marked)
+        // Only a scan reads this: its answer then holds no folder marks.
+        SdkNotices(project).dontAskAgain()
+
+        WriteAction.run<Throwable> {
+            root.findChild("_build")!!.createChildDirectory(this, "dev")
+            root.findChild("deps")!!.createChildDirectory(this, "jason")
+            root.findFileByRelativePath("assets/node_modules")!!.createChildDirectory(this, "esbuild")
+            root.findChild("lib")!!.createChildDirectory(this, "hub")
+        }
+        dispatchForAWhile(millis = 2_000)
+
+        assertEquals("no scan", marked, conditions.latest.value?.folderMarks)
+        // A folder a scan reads still asks for one.
+        WriteAction.run<Throwable> { root.createChildDirectory(this, "cover") }
+        awaitFolderMarks("the folder made", emptyList())
+    }
+
+    fun testAFolderMadeWhileTheFirstScanOfItsRootRunsReScans() {
+        disableMixDepsCheck(testRootDisposable)
+        val (elixir, _) = paired("Held")
+        val root = mixProject(createTempDir("hub"), "hub")
+        val held = holdingTheClasspathRead(elixir.homePath!!)
+        val hub = elixirModule("hub")
+        PsiTestUtil.addContentRoot(hub, root)
+        on(hub, elixir)
+
+        held.awaitEntered()
+        WriteAction.run<Throwable> { root.createChildDirectory(this, "test") }
+        held.release()
+
+        awaitFolderMarks("the folder made while the scan ran", listOf(UNMARKED_TEST))
+    }
+
+    /** The Elixir module `hub` with the content root [root], scanned, and its folder marks [expected]. */
+    private fun hubOn(root: VirtualFile, expected: List<FolderMarkIssue>) {
+        PsiTestUtil.addContentRoot(elixirModule("hub"), root)
+        rescan()
+        assertEquals(expected, conditions.latest.value?.folderMarks)
+    }
+
+    /** A folder outside every content root holding a `test` folder. */
+    private fun elsewhereWithATestFolder(): VirtualFile = writtenFolder(createTempDir("elsewhere").also { File(it, "test").mkdirs() })
+
+    /** Waits, with no [rescan], until a scan a change source requested answers [expected] folder marks, then rescans. */
+    private fun awaitFolderMarks(source: String, expected: List<FolderMarkIssue>) {
+        awaitAnswer(project, "$source re-scans: the folder marks are $expected") { it.folderMarks == expected }
+        rescan()
     }
 
     fun testTheFirstScanWaitsForTheJpsLoad() {
@@ -261,16 +472,6 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
             updates.seen.any { it?.containsKey("hub") == true },
         )
     }
-
-    /** Puts back a home [deleteOnDisk] removed, with [file] holding [text] in it, and refreshes its folder. */
-    private fun restoreOnDisk(home: String, file: String, text: String) {
-        File(home, file).apply {
-            check(parentFile.mkdirs()) { "Failed to create $parentFile" }
-            writeText(text)
-        }
-        writtenFolder(File(home).parentFile)
-        assertNotNull("the VFS has $home again", LocalFileSystem.getInstance().findFileByPath(home))
-    }
 }
 
 /** A JPS project load that has not finished until [release]; an action registered after it runs at once. */
@@ -285,6 +486,42 @@ private class HeldJpsLoad : JpsProjectLoadingManager {
 
     fun release() = synchronized(this) { released = true; held.toList() }.forEach(Runnable::run)
 }
+
+/**
+ * The real [WslCompatService], but the first time a scan's classpath read asks whether [home] is reachable, it waits for
+ * [release], so a change can land after the scan's reads and before it publishes.
+ */
+private class HeldClasspathRead(private val real: WslCompatService, private val home: String) : WslCompatService by real {
+    private val entered = CountDownLatch(1)
+    private val released = CountDownLatch(1)
+    private val held = AtomicBoolean()
+
+    override fun isReachable(path: String): Boolean {
+        if (path == home &&
+            !held.get() &&
+            Thread.currentThread().stackTrace.any { it.className.startsWith(CLASSPATH_READ) } &&
+            held.compareAndSet(false, true)
+        ) {
+            entered.countDown()
+            released.await(30, TimeUnit.SECONDS)
+        }
+        return real.isReachable(path)
+    }
+
+    fun awaitEntered() = SdkFixtures.waitUntil("a scan reads $home's classpath") { entered.count == 0L }
+
+    fun release() = released.countDown()
+
+    private companion object {
+        const val CLASSPATH_READ = "org.elixir_lang.sdk.condition.BrokenClasspathsKt"
+    }
+}
+
+/** `hub`'s `test` folder, unmarked. */
+private val UNMARKED_TEST = FolderMarkIssue("hub", "test", FolderMark.TEST_SOURCES, "unmarked")
+
+/** `hub`'s `lib` folder, unmarked. */
+private val UNMARKED_LIB = FolderMarkIssue("hub", "lib", FolderMark.SOURCES, "unmarked")
 
 /** [EditorNotifications] recording what [latest] held at each update of every banner. */
 private class RecordedUpdates(

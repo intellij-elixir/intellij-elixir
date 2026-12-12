@@ -62,9 +62,12 @@ interface SdkPageInDialog {
     /** Whether Apply over [sdkModel] applies every SDK's page at once: a dialog's does, Settings' each SDK type's on its own. */
     fun appliesEveryPage(sdkModel: SdkModel): Boolean = treeOf(sdkModel) != null
 
-    /** The list holding [sdk]'s page over [sdkModel]: the tree [treeOf] gives, shown or not, else the one showing [page]. */
+    /**
+     * The list holding [sdk]'s page [page] over [sdkModel]: the one showing it, else, while it isn't shown, the tree [treeOf]
+     * gives. A dialog over Project Structure's model, such as a facet's SDK dialog, shows its pages in a tree of its own.
+     */
     fun sdkListOf(sdkModel: SdkModel, page: JComponent?, sdk: Sdk): SdkList? =
-        treeOf(sdkModel)?.let { sdkListIn(it, sdk) } ?: page?.let { listOf(it, sdk) }
+        page?.let { listOf(it, sdk) } ?: treeOf(sdkModel)?.let { sdkListIn(it, sdk) }
 
     companion object {
         fun getInstance(): SdkPageInDialog =
@@ -101,6 +104,12 @@ interface SdkList {
 
     /** Moves the list to [sdk]. */
     fun select(sdk: Sdk)
+
+    /**
+     * [sdk]'s editor takes what the plugin wrote to [sdk], its copy, that `SdkEditor.reset` reads: until then it holds what
+     * it last read, and its next Apply would write that back. A list whose page resets its editors itself does nothing.
+     */
+    fun resetEditor(sdk: Sdk) {}
 }
 
 /** A list of SDKs that isn't a tree of `MasterDetailsComponent` nodes. */
@@ -124,14 +133,6 @@ internal fun node(tree: Tree, sdk: Sdk): MasterDetailsComponent.MyNode? =
 /** [tree] as [sdk]'s list, when one of its nodes holds [sdk]. */
 internal fun sdkListIn(tree: Tree, sdk: Sdk): SdkList? = tree.takeIf { node(it, sdk) != null }?.let(::TreeSdkList)
 
-/**
- * [copy]'s editor in [tree] takes what the plugin wrote to [copy] that `SdkEditor.reset` reads: until then it holds what it
- * last read, and its next Apply would write that back.
- */
-internal fun resetEditorFromCopy(tree: Tree, copy: Sdk) {
-    node(tree, copy)?.configurable?.reset()
-}
-
 private class TreeSdkList(private val tree: Tree) : SdkList {
     override fun nameOf(sdk: Sdk): String? = node(tree, sdk)?.configurable?.displayName
 
@@ -146,6 +147,10 @@ private class TreeSdkList(private val tree: Tree) : SdkList {
     override fun select(sdk: Sdk) {
         val node = node(tree, sdk) ?: return
         TreeUtil.selectInTree(node, true, tree, true)
+    }
+
+    override fun resetEditor(sdk: Sdk) {
+        node(tree, sdk)?.configurable?.reset()
     }
 }
 

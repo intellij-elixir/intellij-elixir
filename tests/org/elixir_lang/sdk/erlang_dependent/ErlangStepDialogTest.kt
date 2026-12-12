@@ -45,7 +45,7 @@ class ErlangStepDialogTest : PlatformTestCase() {
         dialog.pick(dialog.state.entries.single())
 
         assertTrue(dialog.isOtpMismatchWarningShown)
-        assertEquals("Elixir SDK was compiled for OTP 27 but is paired with OTP 26", dialog.otpMismatchWarningText)
+        assertEquals("Elixir 1.18.4 was built for Erlang/OTP 27, but its Erlang SDK is Erlang/OTP 26.2.5.", dialog.otpMismatchWarningText)
         assertTrue("the link to choose another Elixir install is offered", dialog.isAnotherInstallLinkShown)
         assertTrue("a mismatch is a warning, not a refusal", dialog.isOKActionEnabled)
     }
@@ -60,7 +60,7 @@ class ErlangStepDialogTest : PlatformTestCase() {
         dialog.pick(dialog.state.entries.single())
 
         assertTrue("the row shows a mismatch, and so does the warning", dialog.isOtpMismatchWarningShown)
-        assertEquals("Elixir SDK was compiled for OTP 27 but is paired with OTP 26", dialog.otpMismatchWarningText)
+        assertEquals("Elixir 1.18.4 was built for Erlang/OTP 27, but its Erlang SDK is Erlang/OTP 26.2.5.", dialog.otpMismatchWarningText)
     }
 
     fun testWithNoWayBackAMismatchedPickOffersNoLink() {

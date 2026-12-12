@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import org.elixir_lang.sdk.SdkVersionsFiller
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.erlang.PairingRepairs.Pairing
 import org.elixir_lang.sdk.erlang_dependent.afterVersionsRead
@@ -109,7 +110,7 @@ internal class ErlangPageLine(
         // The names shown may be for another home: until each home they read is read, the line names none.
         if (homes.any { !SdkVersionsFiller.isRead(it, touches = false) }) hide()
         naming = scope.afterVersionsRead(disposable, Dispatchers.IO, homes, read = {}) {
-            show(ErlangMoveChoice.renames(chosen, was, home, taken, pagesApplyLater).map { it.second })
+            show(ErlangMoveChoice.renames(chosen, was, home, taken, pagesApplyLater).map { it.second }.sortedWith(byName { it }))
         }
     }
 

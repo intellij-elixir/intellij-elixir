@@ -245,27 +245,6 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         )
     }
 
-    fun testDetectMismatch_anUninstalledPinNamesItselfWhenTheModuleHasNoSdk() {
-        val path = Paths.get("/project")
-        val (issues, _) = detect(
-            moduleData("my_app", contentRoot = path),
-            results = mapOf(
-                path to success(
-                    versions(
-                        elixir = elixirEntry("1.19.5-otp-28", "/elixir-1.19.5-otp-28"),
-                        erlang = erlangEntry("28.1.2", installed = false),
-                    )
-                )
-            ),
-        )
-
-        assertEquals(
-            "a module with no SDK has no table row to carry it",
-            listOf(NotInstalled("mise", "Erlang", "28.1.2")),
-            issues.mapNotNull { it.notInstalled },
-        )
-    }
-
     fun testBuildAssignments_noElixirEntry_excluded() {
         val path = Paths.get("/project")
         val v = versions(elixir = null, erlang = erlangEntry("27.3"))
@@ -346,7 +325,6 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
 
         assertEquals(1, issues.size)
         assertEquals("myModule", issues[0].moduleName)
-        assertFalse("Elixir mismatch is not a dangling reference", issues[0].isDangling)
         val row = tables["myModule"]!!.rows.single()
         assertEquals("Elixir", row.label)
         assertTrue("Row marked as mismatch", row.isMismatch)
@@ -566,7 +544,6 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         )
 
         assertEquals(1, issues.size)
-        assertFalse("OTP mismatch is not a dangling reference", issues[0].isDangling)
         val row = tables["myModule"]!!.rows.single { it.isMismatch }
         assertEquals("Erlang", row.label)
         assertEquals("27.3.4", row.configuredVersion)

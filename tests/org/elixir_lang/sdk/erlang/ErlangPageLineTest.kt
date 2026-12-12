@@ -15,6 +15,7 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.SdkFixtures.settle
 import org.elixir_lang.sdk.SdkFixtures.showBesideTabs
+import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.erlang.ErlangMoveTable.Companion.nameFor
 import org.elixir_lang.sdk.elixir.ProjectStructureSdkPage
 import org.elixir_lang.sdk.elixir.SdkDialogModel
@@ -69,6 +70,10 @@ class ErlangPageLineTest : PlatformTestCase() {
 
     fun testTheLineNamesWhatApplyRenamesOnSettings() = theLineNamesWhatApplyRenames(::onSettings)
 
+    fun testTheLineNamesItsSdksByNameOnProjectStructure() = theLineNamesItsSdksByName(::onProjectStructure)
+
+    fun testTheLineNamesItsSdksByNameOnSettings() = theLineNamesItsSdksByName(::onSettings)
+
     fun testTheLineNamesAPendingHomeAsApplyDoesOnProjectStructure() = theLineNamesAPendingHomeAsApplyDoes(::onProjectStructure)
 
     fun testTheLineNamesAPendingHomeAsApplyDoesOnSettings() = theLineNamesAPendingHomeAsApplyDoes(::onSettings)
@@ -119,6 +124,22 @@ class ErlangPageLineTest : PlatformTestCase() {
         assertEquals("Apply gives the name the line gave", nameFor(elixirHome, newHome), staged.p.name)
     }
 
+    /** Q, on an older Elixir paired with E and added after P: the line names Q first, as its name comes first. */
+    private fun theLineNamesItsSdksByName(open: (ErlangMoveTable) -> Host) {
+        val staged = stage()
+        val olderHome = elixirInstall("1.17.3", "27")
+        val older = SdkFixtures.register(SdkFixtures.elixirSdk(nameFor(olderHome, erlangA), olderHome))
+        SdkFixtures.commitPairing(older, staged.e, namedByPlugin = true).also(ElixirSdkPathConfigurator::configure)
+        SdkFixtures.waitForRegistrationFills()
+        settle()
+        val newHome = install("26", "26.2.5")
+        val host = open(staged)
+
+        host.moveErlang(newHome)
+
+        awaitLine(host, nameFor(olderHome, newHome), nameFor(elixirHome, newHome))
+    }
+
     /** P's home typed on its page, not yet applied: the line names P for that home, as Apply then does. */
     private fun theLineNamesAPendingHomeAsApplyDoes(open: (ErlangMoveTable) -> Host) {
         val staged = stage()
@@ -151,8 +172,8 @@ class ErlangPageLineTest : PlatformTestCase() {
     }
 
     /**
-     * R, on F, picked onto E on its page, then E moved to F's home: the line names P and R as [names] gives them from R's
-     * saved name, and Apply gives them those names.
+     * R, on F, picked onto E on its page, then E moved to F's home: the line names R's saved name and that name with " (2)",
+     * in name order, and Apply gives P and R those names as [names] gives them from R's saved name.
      */
     private fun theLineNamesRPickedOntoEMovedToFsHome(open: (ErlangMoveTable) -> Host, names: (String) -> Pair<String, String>) {
         val staged = stage()
@@ -163,7 +184,7 @@ class ErlangPageLineTest : PlatformTestCase() {
 
         host.moveErlang(erlangB)
 
-        awaitLine(host, p, r)
+        awaitLine(host, staged.oldR, "${staged.oldR} (2)")
         host.apply()
         assertEquals("Apply gives P the name the line gave", p, staged.p.name)
         assertEquals("Apply gives R the name the line gave", r, staged.r.name)

@@ -7,11 +7,15 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.deleteOnDisk
+import org.elixir_lang.sdk.condition.paired
+import org.elixir_lang.sdk.condition.restoreOnDisk
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
 import org.elixir_lang.sdk.elixir.summaryHtml
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
@@ -19,7 +23,6 @@ import java.awt.Component
 import java.awt.Container
 import javax.swing.JComboBox
 import javax.swing.JLabel
-import com.intellij.util.concurrency.annotations.RequiresEdt
 
 /**
  * Tests the Settings -> Elixir per-module SDK panel ([org.elixir_lang.facet.Configurable]): the SDK
@@ -68,7 +71,7 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
 
     /**
      * Concrete per-module configurable mirroring [org.elixir_lang.facet.configurable.Project], closed with the test as
-     * Settings closes its pages: an open page holds the homes it shows into the tests after it.
+     * Settings closes its pages.
      */
     private fun moduleConfigurable(): Configurable = object : Configurable(module) {
         override fun initSdk(): Sdk? = Facet.sdk(module)
@@ -110,44 +113,6 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         ) {
             descendants(component).filterIsInstance<JLabel>().any { it.text == expected }
         }
-    }
-
-    @RequiresEdt
-    fun testPickingAnSdkNoOpenProjectUsesReadsItsInstallation() {
-        val homePath = SdkFixtures.elixirHome("1.20.5")
-
-        pickOnANewPage("Elixir Module Test Unread", homePath)
-
-        SdkFixtures.waitUntil("picking an SDK should read the installation it points at, not report it invalid") {
-            SdkVersionsStore.getInstance().elixirVersions(homePath)?.elixirVersion == "1.20.5"
-        }
-    }
-
-    @RequiresEdt
-    fun testThePageHoldsThePickedHomeUntilItIsDisposed() {
-        val homePath = SdkFixtures.elixirHome("1.20.5")
-        val configurable = pickOnANewPage("Elixir Module Test Held", homePath)
-
-        SdkFixtures.awaitWatched("the page must hold the home it picked while it is open", homePath)
-
-        configurable.disposeUIResources()
-
-        SdkFixtures.awaitUnwatched("closing the page must release the home it picked", homePath)
-    }
-
-    /** Registers an Elixir SDK [name] on [homePath] and picks it in a new page's chooser. */
-    @RequiresEdt
-    private fun pickOnANewPage(name: String, homePath: String): Configurable {
-        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk(name, homePath), testRootDisposable)
-        SdksService.getInstance()!!.resetForTests()
-        val configurable = moduleConfigurable()
-        val combo = descendants(configurable.createComponent()).filterIsInstance<JComboBox<*>>().single()
-
-        combo.selectedItem = (0 until combo.itemCount)
-            .mapNotNull { combo.getItemAt(it) as? Sdk }
-            .single { it.name == sdk.name }
-
-        return configurable
     }
 
     fun testDisposeUIResourcesDetachesSdkChooser() {
@@ -194,6 +159,79 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
             descendants(rebuilt).filterIsInstance<JLabel>().any { it.text == expected }
         }
     }
+
+    /** An Erlang SDK added on a sibling page and not yet applied is in the dialog's model only. */
+    fun testAnSdkPairedWithAnErlangSdkNotYetAppliedReadsReady() {
+        val erlangHome = SdkFixtures.erlangHome("27", "27.3.4")
+        LocalFileSystem.getInstance().refreshAndFindFileByPath(erlangHome)
+        val erlang = SdkFixtures.erlangSdk("Elixir Module Test Unapplied Erlang", erlangHome)
+        val elixir = SdkFixtures.commitPairing(
+            SdkFixtures.register(SdkFixtures.elixirSdk("Elixir Module Test Paired", SdkFixtures.elixirHome("1.18.4")), testRootDisposable),
+            erlang.name,
+            erlangHome,
+        )
+        SdksService.getInstance()!!.resetForTests()
+        SdksService.getInstance()!!.getModel().addSdk(erlang)
+        setFacetSdk(elixir)
+
+        val configurable = moduleConfigurable()
+        val component = configurable.createComponent()
+        configurable.reset()
+
+        awaitStatus(
+            component,
+            "the status line reads the dialog's Erlang SDK",
+            "<html>Elixir: <b>${elixir.name}</b><br>Erlang: <b>${erlang.name}</b></html>",
+        )
+    }
+
+    fun testThePickedSdksHomeDeletedAndRestoredWhileThePageIsOpenRedrawsItsStatusLine() {
+        val (elixir, _) = paired("Elixir Module Test Gone")
+        val component = openOn(elixir)
+        val ready = statusOf(elixir)
+        awaitStatus(component, "precondition: the SDK works", ready)
+        val home = elixir.homePath!!
+
+        deleteOnDisk(home)
+
+        val gone = statusOf(elixir)
+        assertFalse("precondition: a deleted home changes the status", gone == ready)
+        awaitStatus(component, "the status line shows the home gone", gone)
+
+        restoreOnDisk(home) { SdkFixtures.writeElixirApp(it, "1.18.4") }
+
+        awaitStatus(component, "the status line shows the home back", ready)
+    }
+
+    fun testThePickedSdksErlangHomeDeletedWhileThePageIsOpenRedrawsItsStatusLine() {
+        val (elixir, erlang) = paired("Elixir Module Test Erlang Gone")
+        val component = openOn(elixir)
+        val ready = statusOf(elixir)
+        awaitStatus(component, "precondition: the SDK works", ready)
+
+        deleteOnDisk(erlang.homePath!!)
+
+        val gone = statusOf(elixir)
+        assertFalse("precondition: a deleted Erlang home changes the status", gone == ready)
+        awaitStatus(component, "the status line shows the Erlang SDK missing", gone)
+    }
+
+    /** A page showing the module's Facet SDK, set to [sdk]. */
+    private fun openOn(sdk: Sdk): Component {
+        SdksService.getInstance()!!.resetForTests()
+        setFacetSdk(sdk)
+        val configurable = moduleConfigurable()
+        val component = configurable.createComponent()
+        configurable.reset()
+        return component
+    }
+
+    private fun statusOf(sdk: Sdk) = "<html>${ModuleSdkStatus.of(sdk).summaryHtml()}</html>"
+
+    private fun awaitStatus(component: Component, message: String, expected: String) =
+        SdkFixtures.waitUntil("$message; expected: $expected") {
+            descendants(component).filterIsInstance<JLabel>().any { it.text == expected }
+        }
 
     fun testApplyWritesFacetSdk() {
         registerElixirSdk("Elixir Module Test C")

@@ -324,6 +324,20 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertFalse("the page no longer lists it; got ${page.listed()}", sdk.name in page.listed())
     }
 
+    fun testThePageListsItsSdksByNameIgnoringCase() {
+        addElixirSdkToTable("Elixir Order C")
+        registerElixirSdk("elixir order b")
+        val page = openPage()
+
+        addElixirSdkToTable("elixir order a")
+        settle()
+
+        assertEquals(
+            listOf("elixir order a", "elixir order b", "Elixir Order C"),
+            page.listed().filter { it.startsWith("elixir order", ignoreCase = true) },
+        )
+    }
+
     fun testAnSdkAddedOutsideIsListedOnAnOpenPage() {
         val page = openPage()
 
@@ -1505,6 +1519,44 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         LeakHunter.checkLeak(model, Editor::class.java)
         model.addSdk(ProjectJdkImpl("Erlang Added After Close", ErlangSdkType.instance))
         assertFalse("the closed page's editor no longer follows the model; got ${offered()}", "Erlang Added After Close" in offered())
+    }
+
+    fun testTheChooserListsItsSdksByNameIgnoringCase() {
+        addElixirSdkToTable("Elixir Order C")
+        registerElixirSdk("elixir order b")
+        val model = Model()
+        try {
+            service().getModel().addSdk(ProjectJdkImpl("elixir order a", ElixirSdkType.instance))
+
+            assertEquals(
+                listOf("elixir order a", "elixir order b", "Elixir Order C"),
+                comboNames(model).filter { it.startsWith("elixir order", ignoreCase = true) },
+            )
+        } finally {
+            model.detach()
+        }
+    }
+
+    fun testTheChooserPutsAnSdkAddedAfterARenameInNameOrderWithTheRenamedOne() {
+        registerElixirSdk("Elixir Rename Order A")
+        registerElixirSdk("Elixir Rename Order B")
+        val model = Model()
+        try {
+            val copy = service().getModel().findSdk("Elixir Rename Order A")!!
+            model.selectedItem = copy
+            SdkFixtures.commit(copy) { name = "Elixir Rename Order Z" }
+
+            service().getModel().addSdk(ProjectJdkImpl("Elixir Rename Order C", ElixirSdkType.instance))
+
+            assertEquals(
+                listOf("Elixir Rename Order B", "Elixir Rename Order C", "Elixir Rename Order Z"),
+                comboNames(model).filter { it.startsWith("Elixir Rename Order") },
+            )
+            assertNull("the null row first", model.items.first())
+            assertSame("the selection kept", copy, model.selectedItem)
+        } finally {
+            model.detach()
+        }
     }
 
     fun testRemovedSdkDoesNotGhostInChooser() {

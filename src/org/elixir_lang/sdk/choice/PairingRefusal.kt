@@ -1,10 +1,12 @@
 package org.elixir_lang.sdk.choice
 
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.util.NlsContexts
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResult
 import org.elixir_lang.sdk.erlang_dependent.MissingErlangSdkReason
+import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.wsl.wslCompat
 
 /** Whether an Elixir SDK works: Mix needs the Erlang SDK it is paired with, and both homes. */
@@ -47,11 +49,12 @@ private fun homeMessage(label: String, name: String, home: String?, distribution
     }
 
 /**
- * Whether the Elixir SDK [sdk] works, the Erlang SDK's home checked before its own. Kept apart from [pickRefusal], whose
- * no-SDK text is the Java plugin's, so the chooser reaches no Java class on the small IDEs.
+ * Whether the Elixir SDK [sdk] works, the Erlang SDK's home checked before its own, its Erlang SDK looked up in
+ * [sdkModel] first when there is one. Kept apart from [pickRefusal], whose no-SDK text is the Java plugin's, so the
+ * chooser reaches no Java class on the small IDEs.
  */
-internal fun pairing(sdk: Sdk): Pairing {
-    val erlang = when (val result = ErlangSdkResolver.getInstance().resolveErlangSdkResult(sdk)) {
+internal fun pairing(sdk: Sdk, sdkModel: SdkModel? = null): Pairing {
+    val erlang = when (val result = ErlangSdkResolver.getInstance().resolveErlangSdkResult(sdk, sdkModel)) {
         is ErlangSdkResult.Success -> result.sdk
         is ErlangSdkResult.Missing ->
             return if (result.reason == MissingErlangSdkReason.NOT_FOUND) {
@@ -67,6 +70,13 @@ internal fun pairing(sdk: Sdk): Pairing {
 
     return Pairing.Works(erlang)
 }
+
+/** The homes [pairing] can read for the Elixir SDK [sdk], as [installationKey]s, so a change on disk at one can be followed. */
+internal fun pairingHomes(sdk: Sdk, sdkModel: SdkModel?): Set<String> =
+    setOfNotNull(
+        installationKey(sdk.homePath),
+        installationKey(ErlangSdkResolver.getInstance().resolveErlangSdk(sdk, sdkModel)?.homePath),
+    )
 
 /** Why a pick of the Elixir SDK [sdk] is refused, or null when it is taken. */
 internal fun pairingRefusal(sdk: Sdk): PairingRefusal? = pairing(sdk) as? PairingRefusal

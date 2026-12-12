@@ -17,6 +17,7 @@ import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkHomeChooser
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 import org.elixir_lang.sdk.elixir.OtpMatch
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -199,7 +200,7 @@ class ErlangStep internal constructor(
             val row = { sdk: Sdk?, home: String ->
                 entry(elixirHome, sdk, home, if (inEnvironment(home)) null else Unpickable.OnAnotherMachine)
             }
-            val registered = listable(sdks, inEnvironment).sortedBy(Sdk::getName)
+            val registered = listable(sdks, inEnvironment).sortedWith(byName { it.name })
             val registeredEntries = registered.map { sdk -> row(sdk, sdk.homePath!!) }
             val installEntries = SdkHomeChooser.unregistered(installHomes, registered.mapNotNull(Sdk::getHomePath))
                 .map { home -> row(null, home) }

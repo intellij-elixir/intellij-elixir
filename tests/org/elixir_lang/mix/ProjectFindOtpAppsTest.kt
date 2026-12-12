@@ -3,6 +3,7 @@ package org.elixir_lang.mix
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.project.mixExs
 
 /** Which folders below a scanned folder hold its apps. */
@@ -75,14 +76,37 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
         assertEquals(listOf("/backend"), appPaths("folder"))
     }
 
+    fun testAppsComeInNameOrderIgnoringCase() {
+        addMixExs("folder/x", "gamma")
+        addMixExs("folder/y", "beta")
+        addMixExs("folder/z", "Alpha")
+
+        assertEquals(listOf("Alpha", "beta", "gamma"), appsUnder("folder").map { it.name })
+    }
+
+    fun testAppsOfOneNameComeInRootPathOrder() {
+        addMixExs("folder/b", "app")
+        addMixExs("folder/a", "App")
+
+        assertEquals(listOf("/a", "/b"), appPathsInScanOrder("folder"))
+    }
+
     private fun addMixExs(directory: String, app: String) {
         myFixture.addFileToProject("$directory/mix.exs", mixExs(app))
     }
 
-    /** Each app's path relative to [rootDirectory], so `/` is the app at the root. */
-    private fun appPaths(rootDirectory: String): List<String> {
-        val root: VirtualFile = myFixture.tempDirFixture.getFile(rootDirectory)!!
+    private fun rootOf(rootDirectory: String): VirtualFile = myFixture.tempDirFixture.getFile(rootDirectory)!!
 
-        return Project.findOtpApps(root, EmptyProgressIndicator()).map { it.root.path.removePrefix(root.path).ifEmpty { "/" } }.sorted()
+    /** The apps the scan finds under [rootDirectory], in its order. */
+    private fun appsUnder(rootDirectory: String): List<OtpApp> = Project.findOtpApps(rootOf(rootDirectory), EmptyProgressIndicator())
+
+    /** Each app's path relative to [rootDirectory], so `/` is the app at the root, in the scan's order. */
+    private fun appPathsInScanOrder(rootDirectory: String): List<String> {
+        val rootPath = rootOf(rootDirectory).path
+
+        return appsUnder(rootDirectory).map { it.root.path.removePrefix(rootPath).ifEmpty { "/" } }
     }
+
+    /** Each app's path relative to [rootDirectory], so `/` is the app at the root. */
+    private fun appPaths(rootDirectory: String): List<String> = appPathsInScanOrder(rootDirectory).sorted()
 }

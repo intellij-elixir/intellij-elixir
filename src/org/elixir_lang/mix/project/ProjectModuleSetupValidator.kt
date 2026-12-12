@@ -5,17 +5,18 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ContentEntry
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mixContentRoots
 
 /**
  * Validates each Elixir Mix module's folder marks against the canonical specification defined in
  * [CANONICAL_FOLDER_MARKS] (which mirrors [org.elixir_lang.mix.Project.addFolders]).
  *
- * Threading: follows the same contract as `detectModuleSdkIssues()` in `ElixirEditorBasedSdkWidget` -
- * accesses [ModuleRootManager] which requires read access.  Callers must either hold a read lock
+ * Threading: accesses [ModuleRootManager] which requires read access.  Callers must either hold a read lock
  * or call this inside a `readAction { }` block.
  */
 object ProjectModuleSetupValidator {
@@ -42,9 +43,7 @@ object ProjectModuleSetupValidator {
      *
      * **Threading**: must be called off the EDT (background thread).  The method accesses
      * [ModuleRootManager] which requires read access; the caller must either hold a read lock or
-     * call this inside a `readAction { }` block.  The current call site in
-     * `ElixirEditorBasedSdkWidget` follows the same contract as `detectModuleSdkIssues()` -
-     * both run in the background notification job triggered by rootsChanged.
+     * call this inside a `readAction { }` block.
      */
     @RequiresReadLock
     fun detectFolderMarkIssues(project: Project): List<FolderMarkIssue> {
@@ -80,6 +79,23 @@ object ProjectModuleSetupValidator {
     }
 
     /**
+     * Whether [detectFolderMarkIssues] reads the file at [relativePath] under a content root, or a folder above one it
+     * reads: a marked path, a `mix.exs`, an umbrella's `apps` and its apps, and inside an app what it reads in a root.
+     * [caseSensitive] is the content root's.
+     */
+    fun readsAt(relativePath: String, caseSensitive: Boolean): Boolean {
+        val inRoot =
+            if (FileUtil.startsWith(relativePath, "apps", caseSensitive)) {
+                relativePath.split('/', limit = 3).getOrNull(2) ?: return true
+            } else {
+                relativePath
+            }
+
+        return inRoot.equals(MIX_EXS, ignoreCase = !caseSensitive) ||
+            CANONICAL_FOLDER_MARKS.any { FileUtil.startsWith(it.relativePath, inRoot, caseSensitive) }
+    }
+
+    /**
      * Scans the `apps/` directory under [root] for umbrella sub-apps and adds [FolderMarkIssue]s
      * for any sub-app whose folders are not correctly marked (as reflected by [actualMarks]).
      *
@@ -97,7 +113,7 @@ object ProjectModuleSetupValidator {
 
         for (subAppDir in appsDir.children) {
             if (!subAppDir.isDirectory) continue
-            if (subAppDir.findChild("mix.exs") == null) continue
+            if (subAppDir.findChild(MIX_EXS) == null) continue
 
             // Skip if the sub-app already has its own content entry anywhere in the project.
             if (subAppDir.url in allContentEntryUrls) continue
@@ -147,7 +163,7 @@ object ProjectModuleSetupValidator {
         }
     }
 
-    // Build a unified map: folder URL → its actual mark (using the same
+    // Build a unified map: folder URL -> its actual mark (using the same
     // FolderMark enum so comparison is a simple equality check).
     private fun actualMarks(contentEntry: ContentEntry): Map<String, FolderMark> = buildMap {
         for (sourceFolder in contentEntry.sourceFolders) {

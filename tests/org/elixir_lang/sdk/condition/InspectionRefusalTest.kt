@@ -40,6 +40,28 @@ class InspectionRefusalTest : InspectionTestCase() {
         assertEquals("Dialyzer runs", 0, dialyzerRuns.get())
     }
 
+    fun testCredoNamesTheRefusedModulesByName() {
+        app("hub")
+        app("Beta")
+        app("alpha")
+
+        assertEquals(
+            listOf("" to "Can't run 'mix credo': alpha has no Elixir SDK. Beta has no Elixir SDK. hub has no Elixir SDK."),
+            noticesInspecting(Credo::class),
+        )
+    }
+
+    fun testDialyzerNamesTheRefusedModulesByName() {
+        app("hub")
+        app("Beta")
+        app("alpha")
+
+        assertEquals(
+            listOf("" to "Can't run 'mix dialyzer': alpha has no Elixir SDK. Beta has no Elixir SDK. hub has no Elixir SDK."),
+            noticesInspecting(Dialyzer::class),
+        )
+    }
+
     fun testCredoOverTwoModulesWithNoElixirSdkOffersOneChooseAskingForBoth() {
         val hub = app("hub")
         val alpha = app("alpha")

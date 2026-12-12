@@ -36,7 +36,6 @@ private val LOG = logger<ToolManagerSdkAnalyser>()
  * - Produces a [ToolManagerAnalysisResult] and publishes it on [ANALYSIS_TOPIC].
  *
  * This service has **no knowledge of the UI** - it only produces analysis results.
- * UI consumers (e.g. the status-bar widget) subscribe to [ANALYSIS_TOPIC] independently.
  */
 @Suppress("LightServiceMigrationCode")
 @OptIn(FlowPreview::class)
