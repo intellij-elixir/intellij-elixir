@@ -53,6 +53,7 @@ import com.intellij.refactoring.rename.api.RenameValidationResult
 import java.lang.management.ManagementFactory
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.codeInsight.CodeInsightSettings
+import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElement
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.structure_view.element.Delegation
@@ -350,6 +351,7 @@ private class Group(val scenario: Scenario) {
         if (scenario.attribute) return checkAttribute(feature, name)
         if (scenario.variable) return checkVariable(feature)
         if (scenario.impl) return checkImpl(feature)
+        if (scenario.literal) return checkLiteralCompletion()
 
         when (feature) {
             Feature.GO_TO_DECLARATION -> checkGoToDeclaration(binding)
@@ -755,6 +757,27 @@ private class Group(val scenario: Scenario) {
     private fun loggedError() = AssertionError("Completion at ${place.id} logged an error: ${logged.first()}")
 
     /** Every definition visible at the call whose name starts with what is typed, under its own name, byte for byte. */
+    private fun checkLiteralCompletion() {
+        val site = siteOrNull()!!
+        val file = fileOf(site)
+        myFixture.configureFromExistingVirtualFile(file)
+        myFixture.editor.caretModel.moveToOffset(offsetOf(file, site.line, site.column) + site.name.length)
+        opened = false
+        val text = myFixture.editor.document.text
+        val settings = CodeInsightSettings.getInstance()
+        val autocompleteWas = settings.AUTOCOMPLETE_ON_CODE_COMPLETION
+        settings.AUTOCOMPLETE_ON_CODE_COMPLETION = false
+
+        val offered = try {
+            myFixture.complete(CompletionType.BASIC)?.map { it.lookupString }.orEmpty()
+        } finally {
+            settings.AUTOCOMPLETE_ON_CODE_COMPLETION = autocompleteWas
+        }
+
+        assertEquals("Completion was offered inside a literal at ${place.id}", emptyList<String>(), offered)
+        assertEquals("Completion edited a literal at ${place.id}", text, myFixture.editor.document.text)
+    }
+
     private fun checkCompletionOffered() {
         val (name, prefix) = typeCallPrefix(null)
         if (Crossing.namesNoFunction(siteOrNull()!!)) {
