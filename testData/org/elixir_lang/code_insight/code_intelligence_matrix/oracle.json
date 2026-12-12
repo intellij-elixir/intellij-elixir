@@ -531963,7 +531963,7 @@
           "column": 13,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "attribute_value",
-          "line": 15,
+          "line": 45,
           "literal": true,
           "name": "@nam"
         },
@@ -531973,7 +531973,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_attribute",
-          "line": 24,
+          "line": 54,
           "literal": true,
           "name": "@nam"
         },
@@ -531983,7 +531983,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_local",
-          "line": 25,
+          "line": 55,
           "literal": true,
           "name": "nam"
         },
@@ -531993,7 +531993,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_remote",
-          "line": 26,
+          "line": 56,
           "literal": true,
           "name": "Src.Literal.XLiteral.nam"
         },
@@ -532003,7 +532003,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_module",
-          "line": 27,
+          "line": 57,
           "literal": true,
           "name": "Src.Literal.XLiter"
         },
@@ -532013,7 +532013,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_field",
-          "line": 28,
+          "line": 58,
           "literal": true,
           "name": "%Src.Literal.XLiteral.Shape{nam"
         },
@@ -532023,7 +532023,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_attribute",
-          "line": 29,
+          "line": 59,
           "literal": true,
           "name": "@nam"
         },
@@ -532033,7 +532033,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_local",
-          "line": 30,
+          "line": 60,
           "literal": true,
           "name": "nam"
         },
@@ -532043,7 +532043,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_remote",
-          "line": 31,
+          "line": 61,
           "literal": true,
           "name": "Src.Literal.XLiteral.nam"
         },
@@ -532053,7 +532053,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_module",
-          "line": 32,
+          "line": 62,
           "literal": true,
           "name": "Src.Literal.XLiter"
         },
@@ -532063,7 +532063,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_field",
-          "line": 33,
+          "line": 63,
           "literal": true,
           "name": "%Src.Literal.XLiteral.Shape{nam"
         },
@@ -532073,7 +532073,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_attribute",
-          "line": 34,
+          "line": 64,
           "literal": true,
           "name": "@nam"
         },
@@ -532083,7 +532083,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_local",
-          "line": 35,
+          "line": 65,
           "literal": true,
           "name": "nam"
         },
@@ -532093,7 +532093,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_remote",
-          "line": 36,
+          "line": 66,
           "literal": true,
           "name": "Src.Literal.XLiteral.nam"
         },
@@ -532103,7 +532103,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_module",
-          "line": 37,
+          "line": 67,
           "literal": true,
           "name": "Src.Literal.XLiter"
         },
@@ -532113,7 +532113,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_field",
-          "line": 38,
+          "line": 68,
           "literal": true,
           "name": "%Src.Literal.XLiteral.Shape{nam"
         },
@@ -532123,7 +532123,7 @@
           "column": 11,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "namespace",
-          "line": 10,
+          "line": 40,
           "literal": true,
           "name": "NamespaceRo",
           "namespace": "NamespaceRoot"
@@ -532135,7 +532135,7 @@
           "divided": " / &1)",
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "divided_remote",
-          "line": 39,
+          "line": 69,
           "name": "zeroth"
         },
         {
@@ -532145,7 +532145,7 @@
           "divided": " / &1)",
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "divided_local",
-          "line": 40,
+          "line": 70,
           "name": "zeroth"
         },
         {
@@ -532155,7 +532155,7 @@
           "divided": "/&1)",
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "divided_unspaced",
-          "line": 41,
+          "line": 71,
           "name": "zeroth"
         },
         {
@@ -532164,9 +532164,9 @@
           "column": 32,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "divided_resolves",
-          "line": 42,
+          "line": 72,
           "name": "halved",
-          "targets": [20]
+          "targets": [50]
         },
         {
           "arity": 0,
@@ -532174,25 +532174,26 @@
           "column": 31,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "hexadecimal_arity",
-          "line": 43,
+          "line": 73,
           "name": "halved",
-          "targets": [21]
+          "targets": [51]
         },
         {
           "arity": 0,
           "binding": null,
           "column": 31,
-          "fields": {
+          "completions": {
             "first-name": "\"first-name\": ",
             "plain": "plain: ",
             "second": "second: "
           },
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "field_quoted_key",
-          "line": 44,
+          "line": 74,
           "name": "Keys",
           "typed": [
             "    _ = %Src.Literal.XLiteral.Keys{",
+            "",
             "}"
           ]
         },
@@ -532200,16 +532201,17 @@
           "arity": 0,
           "binding": null,
           "column": 31,
-          "fields": {
+          "completions": {
             "first-name": "\"first-name\": ",
             "second": "second: "
           },
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "field_after_fn",
-          "line": 45,
+          "line": 75,
           "name": "Keys",
           "typed": [
             "    _ = %Src.Literal.XLiteral.Keys{plain: fn a, b -> {a, b} end, ",
+            "",
             "}"
           ]
         },
@@ -532217,16 +532219,17 @@
           "arity": 0,
           "binding": null,
           "column": 31,
-          "fields": {
+          "completions": {
             "first-name": "\"first-name\": ",
             "second": "second: "
           },
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "field_after_do",
-          "line": 46,
+          "line": 76,
           "name": "Keys",
           "typed": [
             "    _ = %Src.Literal.XLiteral.Keys{plain: with a <- 1, b <- 2 do {a, b} end, ",
+            "",
             "}"
           ]
         },
@@ -532234,17 +532237,18 @@
           "arity": 0,
           "binding": null,
           "column": 31,
-          "fields": {
+          "completions": {
             "first-name": "\"first-name\": ",
             "plain": "plain: ",
             "second": "second: "
           },
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "field_after_update_bar",
-          "line": 48,
+          "line": 78,
           "name": "Keys",
           "typed": [
             "    _ = %Src.Literal.XLiteral.Keys{keys | ",
+            "",
             "}"
           ]
         },
@@ -532252,16 +532256,17 @@
           "arity": 0,
           "binding": null,
           "column": 31,
-          "fields": {
+          "completions": {
             "first-name": "\"first-name\": ",
             "second": "second: "
           },
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "field_after_update_pair",
-          "line": 49,
+          "line": 79,
           "name": "Keys",
           "typed": [
             "    _ = %Src.Literal.XLiteral.Keys{keys | plain: 3, ",
+            "",
             "}"
           ]
         },
@@ -532269,17 +532274,288 @@
           "arity": 0,
           "binding": null,
           "column": 10,
-          "fields": {
+          "completions": {
             "first-name": "\"first-name\": ",
             "second": "second: "
           },
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "field_on_continued_line",
-          "line": 51,
+          "line": 81,
           "name": "second",
           "typed": [
             "      2, ",
+            "",
             "}"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 36,
+          "completions": { "éa": "éa(x)" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "decomposed_plain_dot",
+          "line": 19,
+          "name": "éa",
+          "typed": [
+            "    _ = Src.Literal.XLiteral.Marks.",
+            "éa",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 37,
+          "completions": { "éa": "éa" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "decomposed_plain_capture",
+          "line": 20,
+          "name": "éa",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.Marks.",
+            "éa",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "éa": "éa" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "decomposed_plain_local_capture",
+          "line": 21,
+          "name": "éa",
+          "typed": [
+            "    _ = &",
+            "éa",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 36,
+          "completions": { "éb?": "éb?(x)" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "decomposed_question_dot",
+          "line": 22,
+          "name": "éb?",
+          "typed": [
+            "    _ = Src.Literal.XLiteral.Marks.",
+            "éb?",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 37,
+          "completions": { "éb?": "éb?" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "decomposed_question_capture",
+          "line": 23,
+          "name": "éb?",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.Marks.",
+            "éb?",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "éb?": "éb?" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "decomposed_question_local_capture",
+          "line": 24,
+          "name": "éb?",
+          "typed": [
+            "    _ = &",
+            "éb?",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 36,
+          "completions": { "éc!": "éc!(x)" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "decomposed_bang_dot",
+          "line": 25,
+          "name": "éc!",
+          "typed": [
+            "    _ = Src.Literal.XLiteral.Marks.",
+            "éc!",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 37,
+          "completions": { "éc!": "éc!" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "decomposed_bang_capture",
+          "line": 26,
+          "name": "éc!",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.Marks.",
+            "éc!",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "éc!": "éc!" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "decomposed_bang_local_capture",
+          "line": 27,
+          "name": "éc!",
+          "typed": [
+            "    _ = &",
+            "éc!",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 36,
+          "completions": { "μa": "μa(x)" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "micro_plain_dot",
+          "line": 28,
+          "name": "µa",
+          "typed": [
+            "    _ = Src.Literal.XLiteral.Marks.",
+            "µa",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 37,
+          "completions": { "μa": "μa" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "micro_plain_capture",
+          "line": 29,
+          "name": "µa",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.Marks.",
+            "µa",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "μa": "μa" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "micro_plain_local_capture",
+          "line": 30,
+          "name": "µa",
+          "typed": [
+            "    _ = &",
+            "µa",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 36,
+          "completions": { "μb?": "μb?(x)" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "micro_question_dot",
+          "line": 31,
+          "name": "µb?",
+          "typed": [
+            "    _ = Src.Literal.XLiteral.Marks.",
+            "µb?",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 37,
+          "completions": { "μb?": "μb?" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "micro_question_capture",
+          "line": 32,
+          "name": "µb?",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.Marks.",
+            "µb?",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "μb?": "μb?" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "micro_question_local_capture",
+          "line": 33,
+          "name": "µb?",
+          "typed": [
+            "    _ = &",
+            "µb?",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 36,
+          "completions": { "μc!": "μc!(x)" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "micro_bang_dot",
+          "line": 34,
+          "name": "µc!",
+          "typed": [
+            "    _ = Src.Literal.XLiteral.Marks.",
+            "µc!",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 37,
+          "completions": { "μc!": "μc!" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "micro_bang_capture",
+          "line": 35,
+          "name": "µc!",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.Marks.",
+            "µc!",
+            "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "μc!": "μc!" },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "micro_bang_local_capture",
+          "line": 36,
+          "name": "µc!",
+          "typed": [
+            "    _ = &",
+            "µc!",
+            "/1"
           ]
         }
       ],

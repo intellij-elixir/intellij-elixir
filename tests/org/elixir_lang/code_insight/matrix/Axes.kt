@@ -291,7 +291,7 @@ object Crossing {
                 val site = scenario.sites.single { it.id == place.id }
                 val asked = when {
                     site.targets != null -> listOf(Feature.GO_TO_DECLARATION)
-                    site.fields != null -> listOf(Feature.COMPLETION_OFFERED, Feature.COMPLETION_INSERTED)
+                    site.completions != null -> listOf(Feature.COMPLETION_OFFERED, Feature.COMPLETION_INSERTED)
                     else -> listOf(Feature.COMPLETION_OFFERED)
                 }
                 if (feature in asked) Applicability.Applicable
