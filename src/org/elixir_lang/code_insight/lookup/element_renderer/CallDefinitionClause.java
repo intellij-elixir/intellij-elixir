@@ -58,12 +58,10 @@ public class CallDefinitionClause extends com.intellij.codeInsight.lookup.Lookup
      */
 
     private void renderCall(@NotNull Call call, @NotNull LookupElementPresentation presentation) {
-        if (org.elixir_lang.psi.CallDefinitionClause.is(call)) {
-            renderCallDefinitionClause(call, presentation);
+        if (!org.elixir_lang.psi.CallDefinitionClause.is(call)) {
+            return;
         }
-    }
 
-    private void renderCallDefinitionClause(@NotNull Call call, @NotNull LookupElementPresentation presentation) {
         org.elixir_lang.structure_view.element.CallDefinitionClause structureView =
                 org.elixir_lang.structure_view.element.CallDefinitionClause.Companion.fromCall(call);
 
