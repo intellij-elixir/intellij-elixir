@@ -77,12 +77,10 @@ interface SdkPageInDialog {
 
         /**
          * Whether a new Elixir SDK's page over [sdkModel] pairs it with an Erlang SDK, and refuses it until it has one: in
-         * Project Structure and the SDK dialog, on a small IDE in Settings, whose pages share [SdksService]'s model, and in
-         * the chooser, which opens the new SDK's page.
+         * Project Structure and the SDK dialog, and on a small IDE in Settings, whose pages share [SdksService]'s model.
          */
         fun pairsOnItsPage(sdkModel: SdkModel): Boolean =
-            sdkModel is AddsPairedOnTheirPage || getInstance().projectOf(sdkModel) != null ||
-                isSmallIde && SdksService.getInstance()?.holds(sdkModel) == true
+            getInstance().projectOf(sdkModel) != null || isSmallIde && SdksService.getInstance()?.holds(sdkModel) == true
 
         /**
          * Whether [sdk], the table SDK behind one of [sdkModel]'s copies, was saved before the dialog over [sdkModel] opened:
@@ -92,9 +90,6 @@ interface SdkPageInDialog {
             (sdkModel as? SdkDialogModel)?.made !== sdk && service<SdksService>().inTable(sdk)
     }
 }
-
-/** A model whose adds are paired later, on the new SDK's page. */
-interface AddsPairedOnTheirPage
 
 /** A dialog's SDK list, whose editors hold each SDK's Name until the dialog applies. */
 interface SdkList {

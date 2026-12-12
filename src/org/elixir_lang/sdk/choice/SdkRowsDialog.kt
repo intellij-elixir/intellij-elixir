@@ -48,7 +48,6 @@ import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.condition.otpMismatch
-import org.elixir_lang.sdk.elixir.AddsPairedOnTheirPage
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Target
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
@@ -784,7 +783,7 @@ class SdkRowsDialog(
     }
 
     /** The rows' model. Its project SDK is what a module row shows as "Project SDK", which the table needn't hold. */
-    private class RowsModel : ProjectSdksModel(), AddsPairedOnTheirPage {
+    private class RowsModel : ProjectSdksModel() {
         private var shown: Sdk? = null
 
         /** The project SDK [reset] read, as the model's copy. */

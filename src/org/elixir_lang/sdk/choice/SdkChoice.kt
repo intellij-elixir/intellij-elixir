@@ -35,7 +35,6 @@ import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.condition.isElixirOrItsErlang
-import org.elixir_lang.sdk.elixir.AddsPairedOnTheirPage
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type
@@ -192,7 +191,7 @@ class SdkChoiceState @RequiresEdt constructor(
     val hostCommits: Boolean,
     private val startOf: (Path) -> ProcessStart,
 ) : Disposable {
-    private val model = object : ProjectSdksModel(), AddsPairedOnTheirPage {}
+    private val model = ProjectSdksModel()
     private val scope = service<ElixirAppCoroutineService>().supervisedChildScope(javaClass.simpleName)
     private var checking: Job? = null
 
