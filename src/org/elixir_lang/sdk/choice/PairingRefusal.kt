@@ -6,6 +6,7 @@ import com.intellij.openapi.util.NlsContexts
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResult
 import org.elixir_lang.sdk.erlang_dependent.MissingErlangSdkReason
+import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.wsl.wslCompat
 
 /** Whether an Elixir SDK works: Mix needs the Erlang SDK it is paired with, and both homes. */
@@ -69,6 +70,13 @@ internal fun pairing(sdk: Sdk, sdkModel: SdkModel? = null): Pairing {
 
     return Pairing.Works(erlang)
 }
+
+/** The homes [pairing] can read for the Elixir SDK [sdk], as [installationKey]s, so a change on disk at one can be followed. */
+internal fun pairingHomes(sdk: Sdk, sdkModel: SdkModel?): Set<String> =
+    setOfNotNull(
+        installationKey(sdk.homePath),
+        installationKey(ErlangSdkResolver.getInstance().resolveErlangSdk(sdk, sdkModel)?.homePath),
+    )
 
 /** Why a pick of the Elixir SDK [sdk] is refused, or null when it is taken. */
 internal fun pairingRefusal(sdk: Sdk): PairingRefusal? = pairing(sdk) as? PairingRefusal

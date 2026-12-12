@@ -40,6 +40,7 @@ import org.elixir_lang.psi.definition
 import org.elixir_lang.psi.stub.call.Stubbic
 import org.elixir_lang.psi.stub.type.Named
 import org.elixir_lang.sdk.foldsCase
+import org.elixir_lang.util.changedPaths
 import org.jetbrains.annotations.TestOnly
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -218,17 +219,7 @@ internal class ModuleNamesTracker @JvmOverloads constructor(
     }
 
     private fun cameOrWent(event: VFileEvent) {
-        val paths = when (event) {
-            is VFileCreateEvent, is VFileCopyEvent, is VFileDeleteEvent -> listOf(event.path)
-            is VFileMoveEvent -> listOf(event.oldPath, event.newPath)
-            is VFilePropertyChangeEvent -> when {
-                event.isRename -> listOf(event.oldPath, event.newPath)
-                // A link given another target is another file or directory at its path.
-                event.propertyName == VirtualFile.PROP_SYMLINK_TARGET -> listOf(event.path)
-                else -> return
-            }
-            else -> return
-        }
+        val paths = changedPaths(event).ifEmpty { return }
         val directory = if (event is VFileCreateEvent) event.isDirectory else event.file?.isDirectory == true
 
         for (path in paths) cameOrWent(path, directory)

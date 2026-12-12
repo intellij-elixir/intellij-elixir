@@ -27,12 +27,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
-import com.intellij.openapi.vfs.newvfs.events.VFileCopyEvent
-import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
-import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
-import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
-import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.ui.EditorNotifications
 import com.intellij.util.Function
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -64,6 +59,7 @@ import org.elixir_lang.settings.ElixirExperimentalSettingsListener
 import org.elixir_lang.status_bar_widget.statusBarWidgetOn
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.util.awaitJpsProjectLoaded
+import org.elixir_lang.util.changeAPath
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -138,8 +134,8 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             override fun after(events: List<VFileEvent>) {
                 val homes = homes
                 val contentRoots = contentRoots
-                if (homes.isNotEmpty() && events.any { touchesAHome(homes, it) } ||
-                    contentRoots.isNotEmpty() && events.any { reshapesAContentRoot(contentRoots, it) }
+                if ((homes.isNotEmpty() || contentRoots.isNotEmpty()) &&
+                    events.changeAPath { touchesAHome(homes, it) || readsFolderMarks(contentRoots, it) }
                 ) {
                     request()
                 }
@@ -159,36 +155,12 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         scope.launch { posts() }
     }
 
-    private fun touchesAHome(homes: Set<String>, event: VFileEvent): Boolean =
-        when (event) {
-            is VFileDeleteEvent, is VFileCreateEvent -> touchesAHome(homes, event.path)
-            is VFileMoveEvent -> touchesAHome(homes, event.oldPath) || touchesAHome(homes, event.newPath)
-            is VFilePropertyChangeEvent -> event.isRename && (touchesAHome(homes, event.oldPath) || touchesAHome(homes, event.newPath))
-            else -> false
-        }
-
-    private fun touchesAHome(homes: Set<String>, path: String): Boolean {
-        val key = installationKey(path) ?: return false
-
-        return homes.any { home -> FileUtil.startsWith(key, home, true) || FileUtil.startsWith(home, key, true) }
-    }
-
     /**
-     * Whether [event] creates, deletes, moves, copies or renames a file at a path that
-     * [ProjectModuleSetupValidator.detectFolderMarkIssues] reads under one of [contentRoots], or a folder above one, which
-     * can change the folders a Mix project marks without changing the module's roots.
+     * Whether [path] is one that [ProjectModuleSetupValidator.detectFolderMarkIssues] reads under one of [contentRoots],
+     * or a folder above one, which can change the folders a Mix project marks without changing the module's roots.
      */
-    private fun reshapesAContentRoot(contentRoots: Set<String>, event: VFileEvent): Boolean =
-        when (event) {
-            is VFileCreateEvent, is VFileDeleteEvent, is VFileCopyEvent -> readsFolderMarks(contentRoots, event.path)
-            is VFileMoveEvent -> readsFolderMarks(contentRoots, event.oldPath) || readsFolderMarks(contentRoots, event.newPath)
-            is VFilePropertyChangeEvent ->
-                event.isRename && (readsFolderMarks(contentRoots, event.oldPath) || readsFolderMarks(contentRoots, event.newPath))
-            else -> false
-        }
-
-    // VFS paths are canonical already, so no `FileUtil.isAncestor`, which canonicalises both sides for every root.
     private fun readsFolderMarks(contentRoots: Set<String>, path: String): Boolean =
+        // VFS paths are canonical already, so no `FileUtil.isAncestor`, which canonicalises both sides for every root.
         contentRoots.any { root ->
             val caseSensitive = !foldsCase(root)
             FileUtil.startsWith(path, root, caseSensitive, true) &&

@@ -1,6 +1,7 @@
 package org.elixir_lang.facet
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.UI
 import com.intellij.openapi.application.asContextElement
@@ -11,6 +12,9 @@ import com.intellij.openapi.options.UnnamedConfigurable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.ui.DialogPanel
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.panel
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +23,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.facet.sdk.ComboBox
 import org.elixir_lang.facet.sdk.Model
+import org.elixir_lang.sdk.choice.pairingHomes
 import org.elixir_lang.sdk.condition.toolManagerOffers
+import org.elixir_lang.sdk.condition.touchesAHome
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
 import org.elixir_lang.sdk.elixir.summaryHtml
 import org.elixir_lang.util.ElixirCoroutineService
@@ -62,6 +68,10 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
     /** Live status line under the selector, mirroring the status-bar widget's per-module state. */
     private lateinit var statusLabel: JBLabel
 
+    /** The selected SDK's [pairingHomes] at the latest status read. Set on the EDT. */
+    @Volatile
+    private var selectedHomes: Set<String> = emptySet()
+
     override fun createComponent(): JComponent {
         rootPanel?.let { return it }
 
@@ -84,6 +94,19 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
 
         sdkComboBox.addActionListener { updateStatusLabel() }
         updateStatusLabel()
+
+        // The status reads the selected SDK's homes on disk. `any()` because the label must change while the modal
+        // dialog is open; setting it touches no model.
+        ApplicationManager.getApplication().messageBus.connect(scope).subscribe(
+            VirtualFileManager.VFS_CHANGES,
+            object : BulkFileListener {
+                override fun after(events: List<VFileEvent>) {
+                    if (touchesAHome(selectedHomes, events)) {
+                        ApplicationManager.getApplication().invokeLater({ updateStatusLabel() }, ModalityState.any())
+                    }
+                }
+            },
+        )
 
         return dialogPanel
     }
@@ -132,13 +155,18 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
         val modality = ModalityState.current().asContextElement()
 
         scope.launch {
+            // A slower result for an earlier pick must not overwrite a later one.
+            fun stillPicked() = sdkComboBox.selectedItem as? Sdk === selected
+
+            val homes = selected?.let { elixir -> readAction { pairingHomes(elixir, sdkModel) } }.orEmpty()
+            // Before the read they guard, so a home changed during it redraws again.
+            withContext(Dispatchers.UI + modality) {
+                if (stillPicked()) selectedHomes = homes
+            }
             val summary = "<html>${readAction { ModuleSdkStatus.of(selected, sdkModel) }.summaryHtml()}</html>"
 
             withContext(Dispatchers.UI + modality) {
-                // A slower result for an earlier pick must not overwrite a later one.
-                if (::statusLabel.isInitialized && sdkComboBox.selectedItem as? Sdk === selected) {
-                    statusLabel.text = summary
-                }
+                if (stillPicked()) statusLabel.text = summary
             }
         }
     }

@@ -13,6 +13,9 @@ import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.deleteOnDisk
+import org.elixir_lang.sdk.condition.paired
+import org.elixir_lang.sdk.condition.restoreOnDisk
 import org.elixir_lang.sdk.elixir.ModuleSdkStatus
 import org.elixir_lang.sdk.elixir.summaryHtml
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
@@ -175,11 +178,60 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         val component = configurable.createComponent()
         configurable.reset()
 
-        val expected = "<html>Elixir: <b>${elixir.name}</b><br>Erlang: <b>${erlang.name}</b></html>"
-        SdkFixtures.waitUntil("the status line reads the dialog's Erlang SDK; expected: $expected") {
+        awaitStatus(
+            component,
+            "the status line reads the dialog's Erlang SDK",
+            "<html>Elixir: <b>${elixir.name}</b><br>Erlang: <b>${erlang.name}</b></html>",
+        )
+    }
+
+    fun testThePickedSdksHomeDeletedAndRestoredWhileThePageIsOpenRedrawsItsStatusLine() {
+        val (elixir, _) = paired("Elixir Module Test Gone")
+        val component = openOn(elixir)
+        val ready = statusOf(elixir)
+        awaitStatus(component, "precondition: the SDK works", ready)
+        val home = elixir.homePath!!
+
+        deleteOnDisk(home)
+
+        val gone = statusOf(elixir)
+        assertFalse("precondition: a deleted home changes the status", gone == ready)
+        awaitStatus(component, "the status line shows the home gone", gone)
+
+        restoreOnDisk(home) { SdkFixtures.writeElixirApp(it, "1.18.4") }
+
+        awaitStatus(component, "the status line shows the home back", ready)
+    }
+
+    fun testThePickedSdksErlangHomeDeletedWhileThePageIsOpenRedrawsItsStatusLine() {
+        val (elixir, erlang) = paired("Elixir Module Test Erlang Gone")
+        val component = openOn(elixir)
+        val ready = statusOf(elixir)
+        awaitStatus(component, "precondition: the SDK works", ready)
+
+        deleteOnDisk(erlang.homePath!!)
+
+        val gone = statusOf(elixir)
+        assertFalse("precondition: a deleted Erlang home changes the status", gone == ready)
+        awaitStatus(component, "the status line shows the Erlang SDK missing", gone)
+    }
+
+    /** A page showing the module's Facet SDK, set to [sdk]. */
+    private fun openOn(sdk: Sdk): Component {
+        SdksService.getInstance()!!.resetForTests()
+        setFacetSdk(sdk)
+        val configurable = moduleConfigurable()
+        val component = configurable.createComponent()
+        configurable.reset()
+        return component
+    }
+
+    private fun statusOf(sdk: Sdk) = "<html>${ModuleSdkStatus.of(sdk).summaryHtml()}</html>"
+
+    private fun awaitStatus(component: Component, message: String, expected: String) =
+        SdkFixtures.waitUntil("$message; expected: $expected") {
             descendants(component).filterIsInstance<JLabel>().any { it.text == expected }
         }
-    }
 
     fun testApplyWritesFacetSdk() {
         registerElixirSdk("Elixir Module Test C")
