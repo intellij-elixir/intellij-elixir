@@ -58,6 +58,9 @@ internal fun markdownRangeInHost(documentation: HeredocLiteral): TextRange? =
         )
     }
 
+/** Whether [line] is blank to Markdown: it holds only spaces and tabs, so a no-break space is text. */
+internal fun isBlankLine(line: CharSequence): Boolean = CharArrayUtil.containsOnlyWhiteSpaces(line)
+
 internal enum class LineKind {
     LIST_START, LIST_CONTINUATION, PROSE, BLANK, CODE;
 
@@ -218,8 +221,7 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
 
     for ((index, whole) in wholeLines.withIndex()) {
         val lineMarkdownText = whole.text
-        // Markdown's blank line holds only spaces and tabs, so a no-break space is text
-        val blank = CharArrayUtil.containsOnlyWhiteSpaces(lineMarkdownText)
+        val blank = isBlankLine(lineMarkdownText)
         val followsBlank = afterBlank
 
         afterBlank = blank
