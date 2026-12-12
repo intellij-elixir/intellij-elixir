@@ -254,9 +254,13 @@ defmodule Matrix do
       ~s(  @moduledoc "The documented module."),
       "end"
     ],
+    "x_moduledoc_piped" => [~s(@moduledoc "The documented module.")],
     "x_moduledoc_protocol" => [~s(@moduledoc "The documented protocol.")]
   }
   @moduledoc_worlds Map.keys(@moduledocs)
+
+  # The moduledoc world whose main module is piped into its `defmodule`.
+  @piped_worlds ["x_moduledoc_piped"]
 
   # The moduledoc worlds whose main module is a `defprotocol`. Its body holds only bodiless heads, so it has no
   # `local_site` and no `module_local`; a `defimpl` of it in the caller is asked instead.
@@ -2923,6 +2927,7 @@ defmodule Matrix do
         moduledoc: primary != nil && Map.get(@moduledocs, world),
         lookalike: primary != nil and world == "x_embed_lookalike",
         protocol: primary != nil and world in @protocol_worlds,
+        piped: primary != nil and world in @piped_worlds,
         small_ints: primary != nil and world == "x_small_int_list"
       })
     extension = if(backing.language == :elixir, do: ".ex", else: ".erl")
@@ -3607,9 +3612,11 @@ defmodule Matrix do
     moduledoc = if lines = form[:moduledoc], do: Enum.map_join(lines, &("  " <> &1 <> "\n")) <> "\n", else: ""
     module_local = if form[:moduledoc], do: "\n\n  def module_local, do: #{module} # @module_local", else: ""
 
+    opening = if form[:piped], do: "#{module} |> defmodule do", else: "defmodule #{module} do"
+
     """
     # #{@header}
-    defmodule #{module} do
+    #{opening}
     #{moduledoc}#{requires}#{forward}#{Enum.join(clauses, "\n")}#{local}#{uses}#{lookalike}#{marker}#{small_ints}#{module_local}
     end
     """
@@ -4120,8 +4127,8 @@ defmodule Matrix do
   # makes, and the `defmodule`'s name, which is the module the compiler defined.
   defp module_sites(path, source, events, binary) do
     lines = source |> String.split("\n") |> Enum.with_index(1)
-    {declaration_text, declaration_line} = Enum.find(lines, fn {text, _} -> String.starts_with?(text, ["defmodule ", "defprotocol "]) end)
-    [_, definer, qualifier, declared] = Regex.run(~r/^(defmodule |defprotocol )((?:\S+\.)?)(\S+) do$/, declaration_text)
+    {declaration_text, declaration_line} = Enum.find(lines, fn {text, _} -> String.starts_with?(text, ["defmodule ", "defprotocol "]) or String.ends_with?(text, " |> defmodule do") end)
+    [_, definer, qualifier, declared] = Regex.run(~r/^(defmodule |defprotocol |)((?:\S+\.)?)(\S+) (?:\|> defmodule )?do$/, declaration_text)
     {:ok, {defined, _}} = :beam_lib.chunks(binary, [])
 
     local =
