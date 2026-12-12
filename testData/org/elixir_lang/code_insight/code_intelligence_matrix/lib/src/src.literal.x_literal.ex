@@ -12,6 +12,10 @@ defmodule Src.Literal.XLiteral do
 
   def namable(x), do: {x, @namable_limit, @message}
 
+  def zeroth, do: 2
+  def halved, do: 2
+  def halved(x), do: x
+
   def run do
     _ = "@nam"
     _ = "nam"
@@ -28,5 +32,10 @@ defmodule Src.Literal.XLiteral do
     _ = ~s(Src.Literal.XLiteral.nam)
     _ = ~s(Src.Literal.XLiter)
     _ = ~s(%Src.Literal.XLiteral.Shape{nam})
+    _ = &(Src.Literal.XLiteral.zeroth() / &1)
+    _ = &(zeroth() / &1)
+    _ = &(zeroth()/&1)
+    _ = &(Src.Literal.XLiteral.halved / &1)
+    _ = &Src.Literal.XLiteral.halved/0x1
   end
 end

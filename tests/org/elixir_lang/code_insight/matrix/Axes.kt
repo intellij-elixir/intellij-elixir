@@ -287,9 +287,11 @@ object Crossing {
             scenario.attribute -> attributeApplicability(scenario, feature, place)
             scenario.variable -> variableApplicability(scenario, feature, place)
             scenario.impl -> implApplicability(scenario, feature, place)
-            scenario.literal ->
-                if (feature == Feature.COMPLETION_OFFERED) Applicability.Applicable
-                else Applicability.NotApplicable("text in a literal is asked only what completion offers there")
+            scenario.literal -> {
+                val landing = scenario.sites.any { it.id == place.id && it.targets != null }
+                if (feature == if (landing) Feature.GO_TO_DECLARATION else Feature.COMPLETION_OFFERED) Applicability.Applicable
+                else Applicability.NotApplicable("a literal world site asks one thing of its text")
+            }
             place is Place.Marked && namesModule(scenario, place) && feature != Feature.QUICK_DOCUMENTATION ->
                 Applicability.NotApplicable("a moduledoc world asks only what Quick Documentation shows of the module")
             feature == Feature.COMPLETION_AT_QUOTE && !(place is Place.Marked && unprefixed(scenario, place.id) in QUOTED_ATOM_ARGUMENT) ->

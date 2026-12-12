@@ -1,6 +1,7 @@
 package org.elixir_lang.code_insight
 
 import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.codeInspection.LocalInspectionEP
@@ -351,7 +352,7 @@ private class Group(val scenario: Scenario) {
         if (scenario.attribute) return checkAttribute(feature, name)
         if (scenario.variable) return checkVariable(feature)
         if (scenario.impl) return checkImpl(feature)
-        if (scenario.literal) return checkLiteralCompletion()
+        if (scenario.literal && siteOrNull()?.targets == null) return checkLiteralCompletion()
 
         when (feature) {
             Feature.GO_TO_DECLARATION -> checkGoToDeclaration(binding)
@@ -756,9 +757,35 @@ private class Group(val scenario: Scenario) {
 
     private fun loggedError() = AssertionError("Completion at ${place.id} logged an error: ${logged.first()}")
 
+    private fun checkDividedCompletion(site: Site) {
+        val file = fileOf(site)
+        myFixture.configureFromExistingVirtualFile(file)
+        opened = false
+        val document = myFixture.editor.document
+        val lineStart = document.getLineStartOffset(site.line - 1)
+        val written = document.getText(TextRange(lineStart, document.getLineEndOffset(site.line - 1)))
+        val before = written.substring(0, offsetOf(file, site.line, site.column) - lineStart)
+        val prefix = site.name.dropLast(1)
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            document.replaceString(lineStart, lineStart + written.length, before + prefix + site.divided)
+        }
+        PsiDocumentManager.getInstance(project).commitDocument(document)
+        myFixture.editor.caretModel.moveToOffset(lineStart + before.length + prefix.length)
+        val text = myFixture.completeCandidateOrSoleMatchAtCaret(site.name, '\n') { it == site.name }
+
+        assertEquals(
+            "Completing `$prefix` in a capture that divides it at ${place.id} wrote the wrong line",
+            before + site.name + "()" + site.divided,
+            text.split('\n')[site.line - 1],
+        )
+    }
+
     /** Every definition visible at the call whose name starts with what is typed, under its own name, byte for byte. */
     private fun checkLiteralCompletion() {
         val site = siteOrNull()!!
+        if (site.divided != null) return checkDividedCompletion(site)
+
         val file = fileOf(site)
         myFixture.configureFromExistingVirtualFile(file)
         myFixture.editor.caretModel.moveToOffset(offsetOf(file, site.line, site.column) + site.name.length)

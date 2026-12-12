@@ -197,6 +197,8 @@ class Site(
     val literal: Boolean = false,
     /** The module namespace completion offers after [name], a partly typed `defmodule` name; null elsewhere. */
     val namespace: String? = null,
+    /** What follows [name] in a capture that divides it, typed after its prefix; choosing it must write `name()`. */
+    val divided: String? = null,
 )
 
 /**
