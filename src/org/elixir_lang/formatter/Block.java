@@ -1246,14 +1246,8 @@ public class Block extends AbstractBlock implements BlockEx {
         HeredocLiteral documentation = InjectorKt.documentationHeredoc(heredoc.getPsi());
         int[] lineIndex = {0};
         ASTNode heredocPrefix = heredoc.findChildByType(HEREDOC_PREFIX);
-        int heredocPrefixLength = 0;
-
-        if (heredocPrefix != null) {
-            heredocPrefixLength = heredocPrefix.getTextLength();
-        }
-
+        int heredocPrefixLength = heredocPrefix != null ? heredocPrefix.getTextLength() : 0;
         Indent indent = Indent.getNoneIndent();
-        int finalHeredocPrefixLength = heredocPrefixLength;
         int closingShift = documentation == null || closingMoves(heredoc, heredocPrefix) ?
                 0 :
                 closingShift(heredoc, documentation);
@@ -1264,7 +1258,7 @@ public class Block extends AbstractBlock implements BlockEx {
                     if (HEREDOC_LINE_TOKEN_SET.contains(childElementType)) {
                         blockList.addAll(
                                 buildHeredocLineChildren(
-                                        child, finalHeredocPrefixLength, documentation, lineIndex[0]++, closingShift
+                                        child, heredocPrefixLength, documentation, lineIndex[0]++, closingShift
                                 )
                         );
                     } else if (childElementType != HEREDOC_PREFIX) {
