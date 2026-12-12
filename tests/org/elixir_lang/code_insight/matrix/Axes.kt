@@ -418,6 +418,7 @@ object Crossing {
         val site = scenario.sites.single { it.id == place.id }
 
         return when {
+            feature == Feature.COMPLETION_OFFERED && site.impl!!.offeredAtHead != null -> Applicability.Applicable
             scenario.world == "impl_overridable" ->
                 if (site.impl!!.role == "call" && (feature == Feature.GO_TO_DECLARATION || feature == Feature.PARAMETER_INFO)) Applicability.Applicable
                 else Applicability.NotApplicable("an overridden arity is asked only where a call lands and the signature it shows")
@@ -518,7 +519,9 @@ object Crossing {
 
     /** What a user types at [site] to complete toward its name: three letters past the scenario's own prefix. */
     fun prefix(scenario: Scenario, site: Site): String =
-        site.name.take(if (scenario.attribute) 3 else "${scenario.backing}_${scenario.form}_${scenario.world}_".length + 3)
+        // One letter at a `def` head, so that the other names the head offers are asked too.
+        if (site.impl?.offeredAtHead != null) site.name.take(1)
+        else site.name.take(if (scenario.attribute) 3 else "${scenario.backing}_${scenario.form}_${scenario.world}_".length + 3)
 
     /**
      * The names completion should offer at [site] after its [prefix], raw: the reachable ones, less those its position
@@ -526,6 +529,7 @@ object Crossing {
      */
     fun offered(scenario: Scenario, site: Site): List<String> {
         val prefix = prefix(scenario, site)
+        site.impl?.offeredAtHead?.let { offered -> return offered.filter { it.startsWith(prefix) }.sorted() }
         site.attribute?.let { attribute -> return attribute.visible.orEmpty().filter { it.startsWith(prefix) }.distinct().sorted() }
         if (namesNoFunction(site)) return emptyList()
         val position = written(site).position

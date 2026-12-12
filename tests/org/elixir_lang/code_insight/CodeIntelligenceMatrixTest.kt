@@ -2180,8 +2180,9 @@ private class Group(val scenario: Scenario) {
             }
             features.flatMap { feature ->
                 val inserting = insertions[feature]
-                val others = if (inserting != null) {
-                    val site = scenario.sites.single { it.id == place.id }
+                val site = scenario.sites.singleOrNull { it.id == place.id }
+                // Elixir has no answer for what a `def` head's completion writes, so only the offer is asked.
+                val others = if (inserting != null && site!!.impl?.offeredAtHead == null) {
                     (Crossing.offered(scenario, site) - site.name).map { Cell(scenario, inserting, place, it) }
                 } else {
                     emptyList()
