@@ -103,54 +103,60 @@ class Injector : MultiHostInjector {
     }
 
     private fun injectElixirInCodeBlocksInQuote(registrar: MultiHostRegistrar, documentation: HeredocLiteral) {
-        // Consumes the same classification injectMarkdownInQuote's markdownInjection() builds from, so the
-        // two injections cannot disagree about where a code block starts or ends
-        var inCodeBlock = false
-
-        for (classifiedLine in classifyLines(documentation)) {
-            if (classifiedLine.kind.endsCodeBlock) {
-                if (inCodeBlock) {
-                    registrar.doneInjecting()
-
-                    inCodeBlock = false
-                }
-            } else if (classifiedLine.kind == LineKind.CODE) {
-                val places = elixirPlaces(documentation, classifiedLine)
-
-                if (places.isNotEmpty()) {
-                    if (!inCodeBlock) {
-                        registrar.startInjecting(ElixirLanguage)
-                            .frankensteinInjection(true)
-
-                        inCodeBlock = true
-                    }
-
-                    places.forEach { (range, suffix) -> registrar.addPlace(null, suffix, documentation, range) }
-                }
+        for (block in codeBlocks(documentation)) {
+            registrar.startInjecting(ElixirLanguage)
+                .frankensteinInjection(true)
+            for (line in block) {
+                line.places.forEach { (range, suffix) -> registrar.addPlace(null, suffix, documentation, range) }
             }
-        }
-
-        if (inCodeBlock) {
             registrar.doneInjecting()
         }
     }
 
-    /**
-     * The places, each with its suffix, of [line]'s Elixir. The line's newline is the last place's suffix, not host text,
-     * so a caret at the next line's start is not at the end of the code block's window.
-     */
-    private fun elixirPlaces(documentation: HeredocLiteral, line: ClassifiedLine): List<Pair<TextRange, String?>> {
-        val range = line.elixirRangeRelativeToQuote ?: return emptyList()
-        val parts = partsOutsideInterpolations(documentation, range)
-
-        if (!line.elixirOwnsNewline) return parts.map { it to null }
-
-        // With no part before the newline, a zero-length place at it carries the newline
-        val places = parts.ifEmpty { listOf(TextRange.from(range.endOffset, 0)) }
-
-        return places.mapIndexed { i, place -> place to "\n".takeIf { i == places.lastIndex } }
-    }
-
     override fun elementsToInjectIn(): List<Class<out PsiElement>> =
         listOf(HeredocLiteral::class.java, ElixirLine::class.java)
+}
+
+/** A line of a code block's Elixir: its index among the heredoc's lines, and its [elixirPlaces]. */
+internal class CodeBlockLine(val index: Int, val places: List<Pair<TextRange, String?>>)
+
+/**
+ * [documentation]'s code blocks as its Elixir injection holds them, each the lines that have Elixir. They come from the
+ * classification that the Markdown injection is built from, so the two cannot disagree about where a code block starts
+ * or ends.
+ */
+internal fun codeBlocks(documentation: HeredocLiteral): List<List<CodeBlockLine>> {
+    val blocks = mutableListOf<List<CodeBlockLine>>()
+    var block = mutableListOf<CodeBlockLine>()
+
+    for ((index, line) in classifyLines(documentation).withIndex()) {
+        if (line.kind.endsCodeBlock) {
+            if (block.isNotEmpty()) blocks += block
+            block = mutableListOf()
+        } else if (line.kind == LineKind.CODE) {
+            val places = elixirPlaces(documentation, line)
+
+            if (places.isNotEmpty()) block += CodeBlockLine(index, places)
+        }
+    }
+
+    if (block.isNotEmpty()) blocks += block
+
+    return blocks
+}
+
+/**
+ * The places, each with its suffix, of [line]'s Elixir. The line's newline is the last place's suffix, not host text,
+ * so a caret at the next line's start is not at the end of the code block's window.
+ */
+private fun elixirPlaces(documentation: HeredocLiteral, line: ClassifiedLine): List<Pair<TextRange, String?>> {
+    val range = line.elixirRangeRelativeToQuote ?: return emptyList()
+    val parts = partsOutsideInterpolations(documentation, range)
+
+    if (!line.elixirOwnsNewline) return parts.map { it to null }
+
+    // With no part before the newline, a zero-length place at it carries the newline
+    val places = parts.ifEmpty { listOf(TextRange.from(range.endOffset, 0)) }
+
+    return places.mapIndexed { i, place -> place to "\n".takeIf { i == places.lastIndex } }
 }
