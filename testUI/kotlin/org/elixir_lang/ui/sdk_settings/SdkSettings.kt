@@ -51,7 +51,10 @@ import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemFromList
 import org.elixir_lang.ui.framework.core.waitForIndicatorsOrChooser
 import org.elixir_lang.ui.sdk_choice.askTheChooser
+import org.elixir_lang.ui.sdk_choice.mixExs
+import org.elixir_lang.ui.sdk_choice.moduleIml
 import org.elixir_lang.ui.sdk_choice.pickInChooser
+import org.elixir_lang.ui.sdk_choice.stageProject
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.junit.jupiter.api.Assertions.fail
@@ -774,6 +777,14 @@ private fun Driver.validatorPopup(): Boolean = ui.xx(xQuery { byType(JEditorPane
 private interface ClientProperties {
     fun getClientProperty(key: Any): Any?
 }
+
+/** A staged project's source file, by path from its folder. */
+internal const val STAGED_SOURCE = "lib/settings_add.ex"
+private const val SOURCE_TEXT = "defmodule SettingsAdd do\nend\n"
+
+/** A one-module project PyCharm sets up, its module with an Elixir facet naming no SDK; its folder. */
+internal fun stagePyCharmProject(name: String): Path =
+    stageProject(name, moduleIml("PYTHON_MODULE", "<configuration />"), mapOf("mix.exs" to mixExs(name), STAGED_SOURCE to SOURCE_TEXT))
 
 /**
  * The project's [source] given [elixir] through the banner's chooser, then [proveSdk] for its [module], the project's own,
