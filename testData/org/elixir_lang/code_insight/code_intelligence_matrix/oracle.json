@@ -42,6 +42,12 @@
       "backing": "src",
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -319,6 +325,12 @@
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",
@@ -732,6 +744,12 @@
       "backing": "src",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -1093,6 +1111,12 @@
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",
@@ -1513,6 +1537,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",
@@ -1956,6 +1986,12 @@
       "backing": "src",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -2898,6 +2934,12 @@
       "backing": "src",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -3768,6 +3810,12 @@
       "backing": "src",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -4638,6 +4686,12 @@
       "backing": "src",
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -5520,6 +5574,12 @@
       "backing": "src",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -6564,6 +6624,12 @@
       "backing": "src",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -7638,6 +7704,12 @@
       "backing": "src",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -8712,6 +8784,12 @@
       "backing": "src",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -9786,6 +9864,12 @@
       "backing": "src",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -10855,6 +10939,12 @@
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",
@@ -11940,6 +12030,12 @@
       "backing": "src",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -13020,6 +13116,12 @@
       "backing": "src",
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -14089,6 +14191,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",
@@ -15048,6 +15156,12 @@
       "backing": "src",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -16092,6 +16206,12 @@
       "backing": "src",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -17131,6 +17251,12 @@
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",
@@ -18102,6 +18228,12 @@
       "backing": "src",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -19141,6 +19273,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",
@@ -20100,6 +20238,12 @@
       "backing": "src",
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -21181,6 +21325,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",
@@ -22266,6 +22416,12 @@
       "backing": "src",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -23269,6 +23425,12 @@
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",
@@ -25296,6 +25458,12 @@
       "backing": "src",
       "form": "literal",
       "reason": "the literal form's sites are text in literals, which only the literal world writes",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "src",
+      "form": "literal",
+      "reason": "the literal form's sites are text in literals, which only the literal world writes",
       "world": "impl_overridable"
     },
     {
@@ -26377,6 +26545,12 @@
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -27336,6 +27510,12 @@
       "backing": "ex_dbgi",
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -28320,6 +28500,12 @@
       "backing": "ex_dbgi",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -29269,6 +29455,12 @@
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -30361,6 +30553,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -31350,6 +31548,12 @@
       "backing": "ex_dbgi",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -32437,6 +32641,12 @@
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -33408,6 +33618,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -34495,6 +34711,12 @@
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -35478,6 +35700,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -36540,6 +36768,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -37632,6 +37866,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -38724,6 +38964,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -39816,6 +40062,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -40908,6 +41160,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -42000,6 +42258,12 @@
       "backing": "ex_dbgi",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -43087,6 +43351,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -44179,6 +44449,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -45234,6 +45510,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -46284,6 +46566,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -47334,6 +47622,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -48384,6 +48678,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -49434,6 +49734,12 @@
       "backing": "ex_dbgi",
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -50479,6 +50785,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -51565,6 +51877,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -52656,6 +52974,12 @@
       "backing": "ex_dbgi",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -53748,6 +54072,12 @@
       "backing": "ex_dbgi",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -54840,6 +55170,12 @@
       "backing": "ex_dbgi",
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl_overridable"
     },
     {
@@ -55927,6 +56263,12 @@
       "form": "literal",
       "reason": "the literal form's sites are text in literals, which only the literal world writes",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_dbgi",
+      "form": "literal",
+      "reason": "the literal form's sites are text in literals, which only the literal world writes",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_dbgi",
@@ -57024,6 +57366,12 @@
       "backing": "ex_docs",
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -57997,6 +58345,12 @@
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -59010,6 +59364,12 @@
       "backing": "ex_docs",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -59983,6 +60343,12 @@
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -61075,6 +61441,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -62082,6 +62454,12 @@
       "backing": "ex_docs",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -63169,6 +63547,12 @@
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -64140,6 +64524,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -65227,6 +65617,12 @@
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -66210,6 +66606,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -67272,6 +67674,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -68364,6 +68772,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -69456,6 +69870,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -70548,6 +70968,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -71640,6 +72066,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -72732,6 +73164,12 @@
       "backing": "ex_docs",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -73819,6 +74257,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -74911,6 +75355,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -75966,6 +76416,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -77016,6 +77472,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -78066,6 +78528,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -79116,6 +79584,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -80166,6 +80640,12 @@
       "backing": "ex_docs",
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -81211,6 +81691,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -82297,6 +82783,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -83388,6 +83880,12 @@
       "backing": "ex_docs",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -84480,6 +84978,12 @@
       "backing": "ex_docs",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -85572,6 +86076,12 @@
       "backing": "ex_docs",
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl_overridable"
     },
     {
@@ -86659,6 +87169,12 @@
       "form": "literal",
       "reason": "the literal form's sites are text in literals, which only the literal world writes",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_docs",
+      "form": "literal",
+      "reason": "the literal form's sites are text in literals, which only the literal world writes",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_docs",
@@ -87756,6 +88272,12 @@
       "backing": "ex_gen",
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -88729,6 +89251,12 @@
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -89742,6 +90270,12 @@
       "backing": "ex_gen",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -90715,6 +91249,12 @@
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -91807,6 +92347,12 @@
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -92814,6 +93360,12 @@
       "backing": "ex_gen",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -93901,6 +94453,12 @@
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -94872,6 +95430,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -95959,6 +96523,12 @@
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -96942,6 +97512,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -98004,6 +98580,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -99096,6 +99678,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -100188,6 +100776,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -101280,6 +101874,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -102372,6 +102972,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -103464,6 +104070,12 @@
       "backing": "ex_gen",
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -104551,6 +105163,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -105643,6 +106261,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -106698,6 +107322,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -107748,6 +108378,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -108798,6 +109434,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -109848,6 +110490,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -110898,6 +111546,12 @@
       "backing": "ex_gen",
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -111943,6 +112597,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -113029,6 +113689,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -114120,6 +114786,12 @@
       "backing": "ex_gen",
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -115212,6 +115884,12 @@
       "backing": "ex_gen",
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -116304,6 +116982,12 @@
       "backing": "ex_gen",
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl_overridable"
     },
     {
@@ -117391,6 +118075,12 @@
       "form": "literal",
       "reason": "the literal form's sites are text in literals, which only the literal world writes",
       "world": "impl_nested"
+    },
+    {
+      "backing": "ex_gen",
+      "form": "literal",
+      "reason": "the literal form's sites are text in literals, which only the literal world writes",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "ex_gen",
@@ -118483,6 +119173,12 @@
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -119490,6 +120186,12 @@
       "backing": "erl_abst",
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -120516,6 +121218,12 @@
       "backing": "erl_abst",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -121608,6 +122316,12 @@
       "backing": "erl_abst",
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -122700,6 +123414,12 @@
       "backing": "erl_abst",
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -123792,6 +124512,12 @@
       "backing": "erl_abst",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -124884,6 +125610,12 @@
       "backing": "erl_abst",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -125976,6 +126708,12 @@
       "backing": "erl_abst",
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -127063,6 +127801,12 @@
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -128155,6 +128899,12 @@
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -129247,6 +129997,12 @@
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -130339,6 +131095,12 @@
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -131431,6 +132193,12 @@
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -132523,6 +133291,12 @@
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -133615,6 +134389,12 @@
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -134707,6 +135487,12 @@
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -135799,6 +136585,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -136891,6 +137683,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -137983,6 +138781,12 @@
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -139075,6 +139879,12 @@
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -140167,6 +140977,12 @@
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -141259,6 +142075,12 @@
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -142351,6 +143173,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -143443,6 +144271,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -144535,6 +145369,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -145627,6 +146467,12 @@
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -146719,6 +147565,12 @@
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -147811,6 +148663,12 @@
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -148903,6 +149761,12 @@
       "form": "literal",
       "reason": "the literal form's sites are text in literals, which only the literal world writes",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_abst",
+      "form": "literal",
+      "reason": "the literal form's sites are text in literals, which only the literal world writes",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_abst",
@@ -150000,6 +150864,12 @@
       "backing": "erl_gen",
       "form": "def",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "def",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -151081,6 +151951,12 @@
       "form": "defp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -152178,6 +153054,12 @@
       "backing": "erl_gen",
       "form": "defmacro",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defmacro",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -153270,6 +154152,12 @@
       "backing": "erl_gen",
       "form": "defmacrop",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defmacrop",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -154362,6 +155250,12 @@
       "backing": "erl_gen",
       "form": "defguard",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defguard",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -155454,6 +156348,12 @@
       "backing": "erl_gen",
       "form": "defguardp",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defguardp",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -156546,6 +157446,12 @@
       "backing": "erl_gen",
       "form": "defdelegate",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_overridable"
     },
     {
@@ -157633,6 +158539,12 @@
       "form": "defdelegate_compiled",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_compiled",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -158725,6 +159637,12 @@
       "form": "defdelegate_unresolvable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_unresolvable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -159817,6 +160735,12 @@
       "form": "defdelegate_as",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_as",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -160909,6 +161833,12 @@
       "form": "defdelegate_imports",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_imports",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -162001,6 +162931,12 @@
       "form": "defdelegate_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -163093,6 +164029,12 @@
       "form": "defdelegate_list_trailing",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_list_trailing",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -164185,6 +165127,12 @@
       "form": "defdelegate_list_lines",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_list_lines",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -165277,6 +166225,12 @@
       "form": "defdelegate_as_list",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_as_list",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -166369,6 +167323,12 @@
       "form": "defdelegate_as_attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_as_attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -167461,6 +168421,12 @@
       "form": "defdelegate_doc",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defdelegate_doc",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -168553,6 +169519,12 @@
       "form": "eex_function_from",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -169645,6 +170617,12 @@
       "form": "eex_function_from_kind",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_kind",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -170737,6 +171715,12 @@
       "form": "eex_function_from_args",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_args",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -171829,6 +172813,12 @@
       "form": "eex_function_from_literal_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_literal_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -172921,6 +173911,12 @@
       "form": "eex_function_from_open_tail",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_open_tail",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -174013,6 +175009,12 @@
       "form": "eex_function_from_computed_name",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "eex_function_from_computed_name",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -175105,6 +176107,12 @@
       "form": "defexception",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "defexception",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -176197,6 +177205,12 @@
       "form": "generator_embed",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "generator_embed",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -177289,6 +178303,12 @@
       "form": "attribute",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "attribute",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -178381,6 +179401,12 @@
       "form": "variable",
       "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "variable",
+      "reason": "the impl world's subject is its protocol and behaviour, which no other form declares",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -179473,6 +180499,12 @@
       "form": "impl",
       "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "impl",
+      "reason": "a `defimpl` is a source concept: a compiled impl is a module of the protocol's name and the target's, with no head to ask",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -180565,6 +181597,12 @@
       "form": "literal",
       "reason": "the literal form's sites are text in literals, which only the literal world writes",
       "world": "impl_nested"
+    },
+    {
+      "backing": "erl_gen",
+      "form": "literal",
+      "reason": "the literal form's sites are text in literals, which only the literal world writes",
+      "world": "impl_nested_alias"
     },
     {
       "backing": "erl_gen",
@@ -529092,6 +530130,155 @@
         }
       ],
       "world": "impl_nested"
+    },
+    {
+      "backing": "src",
+      "brokenCallers": [],
+      "caller": "lib/src/src.impl.impl_nested_alias.ex",
+      "form": "impl",
+      "importCallers": [],
+      "modules": [
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Impl.ImplNestedAlias.Caller",
+          "source": "lib/src/src.impl.impl_nested_alias.ex",
+          "spec": "lib/src/src.impl.impl_nested_alias.ex"
+        }
+      ],
+      "sites": [
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 7,
+          "file": "lib/src/src.impl.impl_nested_alias.ex",
+          "id": "global_head",
+          "impl": {
+            "declarations": [
+              "global_head"
+            ],
+            "delegatesTo": null,
+            "family": "NestedRoot.Leaf.helper/1",
+            "offeredAtHead": [
+              "helper_global"
+            ],
+            "role": "head"
+          },
+          "line": 3,
+          "name": "helper"
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 39,
+          "file": "lib/src/src.impl.impl_nested_alias.ex",
+          "id": "before",
+          "impl": {
+            "declarations": [
+              "global_head"
+            ],
+            "delegatesTo": null,
+            "family": "NestedRoot.Leaf.helper/1",
+            "offeredAtCall": [
+              "helper",
+              "helper_global"
+            ],
+            "role": "call"
+          },
+          "line": 8,
+          "name": "helper"
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 9,
+          "file": "lib/src/src.impl.impl_nested_alias.ex",
+          "id": "nested_head",
+          "impl": {
+            "declarations": [
+              "nested_head"
+            ],
+            "delegatesTo": null,
+            "family": "Src.Impl.ImplNestedAlias.Outer.NestedRoot.Leaf.helper/1",
+            "offeredAtHead": [
+              "helper_nested"
+            ],
+            "role": "head"
+          },
+          "line": 11,
+          "name": "helper"
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 37,
+          "file": "lib/src/src.impl.impl_nested_alias.ex",
+          "id": "after",
+          "impl": {
+            "declarations": [
+              "nested_head"
+            ],
+            "delegatesTo": null,
+            "family": "Src.Impl.ImplNestedAlias.Outer.NestedRoot.Leaf.helper/1",
+            "offeredAtCall": [
+              "helper",
+              "helper_nested"
+            ],
+            "role": "call"
+          },
+          "line": 15,
+          "name": "helper"
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 37,
+          "file": "lib/src/src.impl.impl_nested_alias.ex",
+          "id": "nested_after",
+          "impl": {
+            "declarations": [
+              "nested_head"
+            ],
+            "delegatesTo": null,
+            "family": "Src.Impl.ImplNestedAlias.Outer.NestedRoot.Leaf.helper/1",
+            "offeredAtCall": [
+              "helper",
+              "helper_nested"
+            ],
+            "role": "call"
+          },
+          "line": 18,
+          "name": "helper"
+        },
+        {
+          "arity": 1,
+          "binding": null,
+          "column": 35,
+          "file": "lib/src/src.impl.impl_nested_alias.ex",
+          "id": "sibling",
+          "impl": {
+            "declarations": [
+              "global_head"
+            ],
+            "delegatesTo": null,
+            "family": "NestedRoot.Leaf.helper/1",
+            "offeredAtCall": [
+              "helper",
+              "helper_global"
+            ],
+            "role": "call"
+          },
+          "line": 23,
+          "name": "helper"
+        }
+      ],
+      "world": "impl_nested_alias"
     },
     {
       "backing": "src",

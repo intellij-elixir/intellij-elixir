@@ -217,9 +217,11 @@ class VariableSite(val binding: Boolean, val declarations: List<String>, val ren
  * declares is its own. [declarations] are the ids of the heads of the exact function a call is bound to. [signatures] are
  * the parameters Parameter Info shows at a call, where its world asks; null elsewhere. [shows] and [hides] are the
  * signatures Quick Documentation at a call includes and leaves out, where its world asks. [offeredAtHead] is what
- * completion at a `def` head offers; null elsewhere.
+ * completion at a `def` head offers, and [offeredAtCall] what it offers at a call, where its world asks; null elsewhere.
  */
-class ImplSite(val role: String, val family: String, val declarations: List<String>, val delegatesTo: String? = null, val signatures: List<String>? = null, val shows: List<String>? = null, val hides: List<String>? = null, val offeredAtHead: List<String>? = null)
+class ImplSite(val role: String, val family: String, val declarations: List<String>, val delegatesTo: String? = null, val signatures: List<String>? = null, val shows: List<String>? = null, val hides: List<String>? = null, val offeredAtHead: List<String>? = null, val offeredAtCall: List<String>? = null) {
+    val offeredNames: List<String>? get() = offeredAtHead ?: offeredAtCall
+}
 
 /** Whether a bare call at [this] site can reach [definition] at any of its arities: always, unless [Site.visible] says. */
 fun Site.sees(definition: Definition): Boolean =
