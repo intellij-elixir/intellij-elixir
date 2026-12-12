@@ -15,9 +15,7 @@ import org.elixir_lang.code_insight.RecordedSignature
 import org.elixir_lang.code_insight.completion.insert_handler.CallDefinitionClause as CallDefinitionClauseInsertHandler
 import org.elixir_lang.code_insight.lookup.element_renderer.CallDefinitionClause as CallDefinitionClauseRenderer
 import org.elixir_lang.code_insight.lookup.element_renderer.Callback as CallbackRenderer
-import org.elixir_lang.code_insight.lookup.element_renderer.Delegation as DelegationRenderer
-import org.elixir_lang.code_insight.lookup.element_renderer.EExFunctionFrom as EExFunctionFromRenderer
-import org.elixir_lang.code_insight.lookup.element_renderer.Generated as GeneratedRenderer
+import org.elixir_lang.code_insight.lookup.element_renderer.Definition as DefinitionRenderer
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Declared
@@ -34,6 +32,8 @@ import org.elixir_lang.model.psi.ElixirUsageQueries
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
+import org.elixir_lang.structure_view.element.Delegation
+import org.elixir_lang.structure_view.element.EExFunctionFrom
 
 /**
  * What unqualified completion offers at [position], from what is visible there for [prefix], the name typed in it up to
@@ -170,9 +170,11 @@ private fun renderer(
     when (form) {
         Form.CLAUSE -> CallDefinitionClauseRenderer(name, parameters)
         Form.CALLBACK -> CallbackRenderer(name)
-        Form.DELEGATION -> DelegationRenderer(name, parameters)
-        Form.EEX_FUNCTION_FROM -> EExFunctionFromRenderer(name, parameters)
-        Form.EXCEPTION, Form.GENERATOR_EMBED -> GeneratedRenderer(name, parameters = parameters)
+        Form.DELEGATION ->
+            DefinitionRenderer(name, bold = true, { Delegation.fromCall(it)?.presentation }, parameters)
+        Form.EEX_FUNCTION_FROM ->
+            DefinitionRenderer(name, bold = true, { EExFunctionFrom.fromCall(it)?.children?.firstOrNull()?.presentation }, parameters)
+        Form.EXCEPTION, Form.GENERATOR_EMBED -> DefinitionRenderer(name, parameters = parameters)
     }
 
 /**
@@ -186,7 +188,7 @@ private fun placed(visible: Visible, head: Head, element: PsiElement): LookupEle
     }
 
     return LookupElementBuilder.createWithSmartPointer(name, element)
-        .withRenderer(GeneratedRenderer(name, bold = true) { parameters })
+        .withRenderer(DefinitionRenderer(name, bold = true) { parameters })
         .withLookupStrings(ElixirUsageQueries.lookupStrings(name, element))
         .also { builder -> parameters?.let { builder.putUserData(CallDefinitionClauseInsertHandler.PLACED, it) } }
 }
