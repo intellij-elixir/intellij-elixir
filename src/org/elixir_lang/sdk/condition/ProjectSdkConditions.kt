@@ -190,6 +190,15 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         request()
     }
 
+    /**
+     * Scans again, telling the cause of [notification], one of the notices posted, afresh with its links now. Called on
+     * the EDT.
+     */
+    internal fun tellAgain(notification: Notification?) {
+        notification?.let(notices::forget)
+        request()
+    }
+
     @OptIn(FlowPreview::class)
     @Suppress("UnstableApiUsage") // `Notification.isDoNotAskFor` is `@Experimental`
     private suspend fun scans() {

@@ -22,6 +22,7 @@ import com.intellij.ui.HyperlinkLabel
 import com.intellij.util.ui.UIUtil
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertNotNull
+import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
@@ -286,6 +287,27 @@ class ProviderTest : HeavyTestCase() {
         assertEquals(listOf("Configure from ${mise.name}", CHOOSE), banner(project, file).links)
     }
 
+    fun testConditionOnesBannerLeadsWithUseForEachReasonOnceScanned() {
+        val hub = elixirModule("hub")
+        val alpha = elixirModule("alpha")
+        namingMissing(alpha, "Elixir 1.19.5")
+        val gamma = elixirModule("gamma")
+        val (gone, _) = paired("Gone")
+        on(gamma, gone)
+        val (working, _) = paired("Working")
+        val files = listOf(hub, alpha, gamma).associateWith { elixirFile(it, tempDir.createVirtualDir()) }
+        // Last: a home made after it would take its folder name again.
+        deleteOnDisk(gone.homePath!!)
+
+        rescan(project)
+
+        assertEquals(
+            "each reason's banner leads with Use",
+            files.keys.associate { it.name to "Use ${working.name}" },
+            files.entries.associate { (module, file) -> module.name to banner(project, file).links.first() },
+        )
+    }
+
     fun testAFixedConditionShowsNoBannerOnceRescanned() {
         val elixirModule = elixirModule("elixir")
         val file = elixirFile(elixirModule, tempDir.createVirtualDir())
@@ -409,6 +431,18 @@ class ProviderSmallIdeTest : SmallIdeFacetHeavyTestCase() {
         val elixirModule = elixirModule("elixir")
 
         assertEquals("elixir has no Elixir SDK.", banner(project, elixirModule, tempDir.createVirtualDir()).text)
+    }
+
+    fun testUseLeadsTheBannerOnceScannedAndSetsTheFacet() {
+        val (working, _) = paired("Working")
+        val file = elixirFile(faceted(module), tempDir.createVirtualDir())
+        rescan(project)
+        val panel = banner(project, file)
+        assertEquals(listOf("Use ${working.name}", CHOOSE), panel.links)
+
+        panel.click("Use ${working.name}")
+
+        assertSame(working, Facet.sdk(module))
     }
 
     fun testAFacetWithNoSdkShowsTheBannerBesideAnElixirProjectSdk() {

@@ -1,5 +1,6 @@
 package org.elixir_lang.sdk.condition
 
+import com.intellij.facet.FacetManager
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
@@ -14,6 +15,7 @@ import com.intellij.openapi.project.ex.ProjectManagerEx
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleJdkOrderEntry
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ProjectRootManager
@@ -31,9 +33,13 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.createTestOpenProjectOptions
+import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import kotlinx.coroutines.runBlocking
+import org.elixir_lang.Facet
+import org.elixir_lang.facet.FacetModelFixtures
+import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
@@ -51,6 +57,8 @@ import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
 import org.elixir_lang.sdk.elixir.SettingsPage
+import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.settings.Through
 import org.elixir_lang.status_bar_widget.ElixirEditorBasedSdkWidget
 import org.elixir_lang.tool_manager.ToolEntry
@@ -1042,6 +1050,232 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(emptyList<String>(), synchronized(notices) { notices.map { "${it.groupId}: ${it.title}: ${it.content}" } })
     }
 
+    fun testOneWorkingElixirSdkLeadsTheLinksWithUseThenChoose() {
+        val (working, _) = paired("Working")
+        elixirModule("hub")
+
+        rescan()
+
+        assertEquals(listOf(Shown(ELIXIR_SDK_NOT_VALID, listOf("hub has no Elixir SDK."), listOf(use(working), CHOOSE_ELIXIR_SDK))), shown())
+    }
+
+    fun testTwoWorkingElixirSdksGiveChooseAlone() {
+        paired("A")
+        paired("B")
+        elixirModule("hub")
+
+        rescan()
+
+        assertEquals(listOf(listOf(CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+    }
+
+    fun testNoWorkingElixirSdkGivesChooseAlone() {
+        elixirModule("hub")
+        unpaired("Unpaired")
+
+        rescan()
+
+        assertEquals(listOf(listOf(CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+    }
+
+    fun testAToolManagersOfferLeadsInsteadOfUse() {
+        mise.pinsTheOffer()
+        val hub = elixirModule("hub")
+        PsiTestUtil.addContentRoot(hub, tempDir.createVirtualDir())
+        ToolManagerSettings.adopt(project, ToolManagerOptIns(mise.name, environment = false))
+        paired("Working")
+        rescan()
+        onScreen(posted().single())
+
+        ToolManagerSdkCheckerService.getInstance(project)
+
+        SdkFixtures.waitUntil("mise's offer replaces Use: ${shown()}") { shown().singleOrNull()?.links == listOf(CONFIGURE_FROM_MISE, CHOOSE_ELIXIR_SDK) }
+    }
+
+    fun testAnOpenNoticeIsReplacedAsUsesOfferComesAndGoes() {
+        elixirModule("hub")
+        rescan()
+        val first = posted().single()
+        onScreen(first)
+
+        val (working, _) = paired("Working")
+        rescan()
+
+        assertTrue("the first expired as the offer came", first.isExpired)
+        assertEquals(listOf(listOf(use(working), CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+        val second = posted().last()
+        onScreen(second)
+
+        paired("Second")
+        rescan()
+
+        assertTrue("the second expired as the offer went", second.isExpired)
+        assertEquals(listOf(listOf(CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+    }
+
+    fun testADismissedNoticeStaysAwayAsUsesOfferComes() {
+        elixirModule("hub")
+        rescan()
+        posted().single().expire()
+
+        paired("Working")
+        rescan()
+
+        assertEquals(emptyList<Shown>(), shown())
+        assertEquals(1, posted().size)
+    }
+
+    fun testUseOnIdeaSetsTheProjectSdkLeavingTheModuleEntriesThenTheNoticeExpires() {
+        val (working, _) = paired("Working")
+        val hub = elixirModule("hub")
+        val alpha = elixirModule("alpha")
+        val jdk = SdkFixtures.jdk("Own JDK", testRootDisposable)
+        on(alpha, jdk)
+        clearProjectSdkAfterTheTest()
+        rescan()
+        val notice = posted().single()
+        assertEquals(listOf("alpha and hub have no Elixir SDK."), Shown(notice).lines)
+
+        click(notice, use(working), project)
+
+        assertSame("the project SDK", working, ProjectRootManager.getInstance(project).projectSdk)
+        assertNamesNoSdkOfItsOwn(hub)
+        assertSame("alpha keeps its own JDK", jdk, ModuleRootManager.getInstance(alpha).sdk)
+        assertEquals("no ask", emptyList<List<Module>>(), chooser.chooserAsked)
+        rescan()
+        assertTrue("the notice expired", notice.isExpired)
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
+    fun testUseWritesNothingForAnSdkDeletedFirst() {
+        val (working, _) = paired("Working")
+        val hub = elixirModule("hub")
+        rescan()
+        val notice = posted().single()
+
+        WriteAction.runAndWait<Throwable> { ProjectJdkTable.getInstance().removeJdk(working) }
+        click(notice, use(working), project)
+
+        assertNothingWritten(hub)
+    }
+
+    fun testUseWritesNothingForAnSdkRefusedFirst() {
+        val (working, _) = paired("Working")
+        val hub = elixirModule("hub")
+        rescan()
+        val notice = posted().single()
+
+        deleteOnDisk(working.homePath!!)
+        click(notice, use(working), project)
+
+        assertNothingWritten(hub)
+    }
+
+    /** A dismissed notice kept in the Notifications tool window writes nothing once a second working SDK is added. */
+    fun testADismissedNoticesUseWritesNothingOnceASecondWorkingSdkIsAdded() {
+        val (working, _) = paired("Working")
+        val hub = elixirModule("hub")
+        rescan()
+        val notice = posted().single()
+        notice.expire()
+
+        paired("Second")
+        rescan()
+        click(notice, use(working), project)
+
+        assertNothingWritten(hub)
+    }
+
+    /** A dismissed notice's "Use <name>" writes nothing once another SDK is the one working Elixir SDK. */
+    fun testADismissedNoticesUseWritesNothingOnceAnotherSdkIsTheOneWorking() {
+        val (first, _) = paired("First")
+        val hub = elixirModule("hub")
+        rescan()
+        val notice = posted().single()
+        notice.expire()
+
+        // Made first, as a home made after the deletion would take the deleted one's path.
+        val (second, _) = paired("Second")
+        deleteOnDisk(first.homePath!!)
+        rescan()
+        assertEquals("precondition: the notice kept", 1, posted().size)
+        assertEquals("precondition: the second works", second.name, project.service<ProjectSdkConditions>().latest.value?.onlyWorkingElixirSdk)
+        click(notice, use(first), project)
+
+        assertNothingWritten(hub)
+    }
+
+    /** A dismissed notice's refused "Use <name>" leaves the tool window, and the notice is told with its current links. */
+    fun testADismissedNoticesRefusedUseIsReplacedByTheNoticeWithItsCurrentLinks() {
+        val (working, _) = paired("Working")
+        val hub = elixirModule("hub")
+        rescan()
+        val notice = posted().single()
+        paired("Second")
+        rescan()
+        assertEquals("precondition: the dismissed notice kept as it was", listOf(Shown(notice)), shown())
+        assertEquals("precondition: its links", listOf(use(working), CHOOSE_ELIXIR_SDK), Shown(notice).links)
+
+        click(notice, use(working), project)
+
+        assertNothingWritten(hub)
+        assertTrue("the refused link's notification expired", notice.isExpired)
+        SdkFixtures.waitUntil("the click's scan tells the notice again: ${shown()}") { shown().isNotEmpty() }
+        assertEquals(listOf(listOf(CHOOSE_ELIXIR_SDK)), shown().map(Shown::links))
+    }
+
+    fun testUseOfAnSdkRefusedWithNoChangeSourceSeeingItScansAndReplacesTheNotice() {
+        val wsl = InstallableDistribution(createTempDir("wsl elixir"))
+        ApplicationManager.getApplication().registerOrReplaceServiceInstance(WslCompatService::class.java, wsl, testRootDisposable)
+        val erlang = erlang("WSL Erlang", SdkFixtures.erlangHomeWithEbin("27", "27.3.4"))
+        val elixir = elixirOn("WSL Elixir", WSL_ELIXIR_HOME, erlang)
+        val hub = elixirModule("hub")
+        rescan()
+        val notice = posted().single()
+        assertEquals("precondition: offered", listOf(use(elixir), CHOOSE_ELIXIR_SDK), Shown(notice).links)
+        onScreen(notice)
+
+        wsl.installed = false
+        click(notice, use(elixir), project)
+
+        assertNothingWritten(hub)
+        SdkFixtures.waitUntil("the click's scan replaces the notice: ${shown()}") { shown().singleOrNull()?.links == listOf(CHOOSE_ELIXIR_SDK) }
+        assertTrue("the first expired", notice.isExpired)
+    }
+
+    fun testUseLeadsAMissingAndAGoneSdksNoticeToo() {
+        val (gone, _) = paired("Gone")
+        val (working, _) = paired("Working")
+        deleteOnDisk(gone.homePath!!)
+        namingMissing(elixirModule("hub"), "Elixir 1.19.5")
+        on(elixirModule("alpha"), gone)
+
+        rescan()
+
+        assertEquals(listOf(listOf(use(working), CHOOSE_ELIXIR_SDK, EDIT_SDK)), shown().map(Shown::links))
+    }
+
+    /** Sets the project SDK back to none when the test ends, before its SDKs leave the table. */
+    private fun clearProjectSdkAfterTheTest() =
+        Disposer.register(testRootDisposable) {
+            WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = null }
+        }
+
+    /** Asserts [module] still reads the project SDK, naming no SDK of its own. */
+    private fun assertNamesNoSdkOfItsOwn(module: Module) =
+        assertEquals(
+            "${module.name} names no SDK of its own",
+            emptyList<ModuleJdkOrderEntry>(),
+            ModuleRootManager.getInstance(module).orderEntries.filterIsInstance<ModuleJdkOrderEntry>(),
+        )
+
+    /** Asserts a click wrote nothing: no project SDK, [module] still reading it, and no chooser asked. */
+    private fun assertNothingWritten(module: Module) {
+        assertNull("no project SDK", ProjectRootManager.getInstance(project).projectSdk)
+        assertNamesNoSdkOfItsOwn(module)
+        assertEquals("no ask", emptyList<List<Module>>(), chooser.chooserAsked)
+    }
+
     /** The one tool manager, mise, recording what it was asked. */
     private val mise by lazy { FakeToolManager().install(testRootDisposable) }
 
@@ -1169,5 +1403,70 @@ class SdkNoticesTest : HeavyTestCase() {
         const val TOOL_MANAGER = "Elixir SDK tool manager"
         const val MISE_ERROR = "mise's config here is not trusted"
         const val OPEN_RECORDED = "Open Recorded"
+
+        fun use(sdk: Sdk): String = "Use ${sdk.name}"
+    }
+}
+
+/** WSL as the IDE sees it: one distribution, its homes found in [root] while [installed], then not installed. */
+internal class InstallableDistribution(private val root: File) : WslCompatService by MockWslCompatService() {
+    @Volatile
+    var installed = true
+
+    init {
+        // Seen by the VFS now, so a lookup asking for no refresh, as the scan's under its read lock, finds it.
+        LocalFileSystem.getInstance().refreshAndFindFileByIoFile(root)
+    }
+
+    override fun isReachable(path: String): Boolean = installed || !isWslUncPath(path)
+
+    override fun findFileByPath(path: String, refresh: Boolean): VirtualFile? =
+        when {
+            !isWslUncPath(path) -> LocalFileSystem.getInstance().findFileByPath(path)
+            !installed -> null
+            refresh -> LocalFileSystem.getInstance().refreshAndFindFileByIoFile(root)
+            else -> LocalFileSystem.getInstance().findFileByIoFile(root)
+        }
+}
+
+/** A small IDE: "Use <name>" names the SDK in each named module's facet. */
+class SdkNoticesSmallIdeTest : SmallIdeFacetHeavyTestCase() {
+    private lateinit var notices: List<Notification>
+
+    override fun setUp() {
+        super.setUp()
+        notices = notifiedOn(project.messageBus, testRootDisposable) { it }
+    }
+
+    private fun notValid(): Notification = synchronized(notices) { notices.single { it.title == "Elixir SDK not valid" } }
+
+    fun testUseSetsEachNamedModulesFacet() {
+        val (working, _) = paired("Working")
+        FacetModelFixtures.facet(module)
+        val alpha = elixirModule("alpha")
+        rescan()
+
+        click(notValid(), "Use ${working.name}", project)
+
+        assertSame(working, Facet.sdk(module))
+        assertSame(working, Facet.sdk(alpha))
+        assertNull("no project SDK", ProjectRootManager.getInstance(project).projectSdk)
+    }
+
+    fun testUseLeavesAModuleWhoseFacetWasRemovedAfterItsNoticeWithoutOne() {
+        val (working, _) = paired("Working")
+        FacetModelFixtures.facet(module)
+        rescan()
+        val notice = notValid()
+        WriteAction.runAndWait<Throwable> {
+            val facets = FacetManager.getInstance(module).createModifiableModel()
+            facets.removeFacet(FacetManager.getInstance(module).getFacetByType(Facet.ID)!!)
+            facets.commit()
+        }
+
+        click(notice, "Use ${working.name}", project)
+
+        assertNull("the facet stays removed", FacetManager.getInstance(module).getFacetByType(Facet.ID))
+        assertNull("no project SDK", ProjectRootManager.getInstance(project).projectSdk)
     }
 }
