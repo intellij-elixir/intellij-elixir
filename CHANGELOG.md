@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5073](https://github.com/intellij-elixir/intellij-elixir/pull/5073) [@sh41](https://github.com/sh41)
+  - **While exactly one working Elixir SDK is on the machine and no tool manager offers to configure one, the "Elixir SDK not valid" notice and the editor banner lead with "Use <name>", which sets that SDK where each module they name reads its Elixir SDK, its own entry included when that names a missing SDK or one whose home is gone.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+
 - [#5074](https://github.com/intellij-elixir/intellij-elixir/pull/5074) [@sh41](https://github.com/sh41)
   - **An Elixir SDK added in Project Structure's Project SDK or Module SDK field opens on its own page, with a matching registered Erlang SDK preselected, and the Erlang SDK type shows the BEAM icon.** Refs [#5034](https://github.com/intellij-elixir/intellij-elixir/issues/5034).
 
@@ -408,6 +411,16 @@
 
 ### Bug Fixes
 
+- [#5073](https://github.com/intellij-elixir/intellij-elixir/pull/5073) [@sh41](https://github.com/sh41)
+  - **A folder inside a Mix project that is another module's content root is no longer marked in the Mix project's module when that module is set up, reported there as unmarked, or marked there by Reconfigure Now.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+  - **An umbrella's apps are found where Mix finds them, rather than as any `apps/<name>` holding a `mix.exs`, so an umbrella with another `apps_path:` or an `apps:` list no longer has its apps' folders left unmarked by Reconfigure Now and unreported by the notice, their dependencies left unwired in a single-module umbrella, or Credo run from the wrong folder: under its `apps_path:` where `mix.exs` writes it as a relative path, even outside the umbrella's folder, limited to those its `apps:` lists, and with the apps of an app that is itself an umbrella included. An absolute or computed `apps_path:` gives no apps, an app the umbrella's own entry excludes is left out, and an app's `in_umbrella:` dependency is the app beside it, as Mix reads it.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+  - **A project nested in another no longer takes the other's dependencies before its own are fetched, and an umbrella app takes its umbrella's rather than a leftover `deps` or a `deps_path:` of its own.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+  - **A project's dependencies' libraries come from its `deps_path:` where `mix.exs` writes it as a relative path, rather than always from `deps`, and each project takes its own library of a dependency, including a Git dependency read from its `sparse:` or `subdir:`, wherever its deps folder is and however many projects share it, and a `path:` dependency on a checkout in another project's deps folder or outside every content root takes its sources from that checkout and its classes from the project's own `_build`, where Mix builds it, rather than an empty library or one built from the folder two above it; a computed `deps_path:` is read as `deps` and an absolute one as none.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+  - **A whole sync of an umbrella imported one module per app now wires its apps, and removes the libraries an earlier sync made from an app's leftover `deps`; a fetch into, or a removal from, the umbrella's `deps` now updates its libraries, and a change in an app's leftover `deps` no longer does.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+  - **The Mix deps check runs only for Elixir modules' Mix projects: once for an umbrella imported one module per app, under its apps' Elixir SDK, with "Install deps" and "Run mix deps" running in the umbrella from its notice or from any file in it, and for a project nested in another on its own.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+  - **A change in a Mix project's dependencies no longer rebuilds the libraries of a separate Mix project nested in its folder, which takes none of them; that project's libraries come from a sync of its own dependencies, or of the whole project.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+  - **Credo now runs in a Mix project nested in another that isn't an umbrella, and runs in each project under the Elixir SDK the Mix deps check takes for it.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
+  - **Reconfigure Now clears the exclusion of a folder that should be a source folder and is marked both, so the folder-marks notice no longer stays after it.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
 - [#5069](https://github.com/intellij-elixir/intellij-elixir/pull/5069) [@sh41](https://github.com/sh41)
   - **The BEAM Chunks assembly toolbar's options and the File Structure popup's "Show used" option are in sentence case.**
 - [#5057](https://github.com/intellij-elixir/intellij-elixir/pull/5057) [@sh41](https://github.com/sh41)
