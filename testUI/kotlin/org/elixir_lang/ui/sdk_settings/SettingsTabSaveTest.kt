@@ -1,9 +1,7 @@
 package org.elixir_lang.ui.sdk_settings
 
-import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.junit.jupiter.api.Test
-import kotlin.io.path.createDirectories
 
 /**
  * PyCharm with "Show settings window as an editor tab" on: an Elixir Model's Erlang SDK changed on the SDKs tab and
@@ -23,8 +21,7 @@ class SettingsTabSaveTest {
                 checkPaired(rows, row, elixir, erlangA)
 
                 // A Settings tab opens in a project's editor area.
-                val project = NoScreen.privateHome.resolve("projects/plain").createDirectories()
-                openInThisWindow(project)
+                openInThisWindow(stagePyCharmProject("plain"))
                 val frame = frameOf("plain")
                 settingsAsTab(frame)
                 val tab = checkNotNull(settingsTab(frame, SdkPage.ELIXIR)) { "the Settings tree shows inside the project frame" }
@@ -35,7 +32,9 @@ class SettingsTabSaveTest {
                 }
                 rows.check(row, "the IDE reported no error on Save Changes: $saved", saved.isEmpty())
                 // A name the plugin gave follows the Erlang SDK, so the Model is the one SDK at its home.
-                checkPaired(rows, row, checkOneSdkAt(rows, row, homes.elixir.a), erlangB)
+                val followed = checkOneSdkAt(rows, row, homes.elixir.a)
+                checkPaired(rows, row, followed, erlangB)
+                checkWorksInAnEditor(rows, row, STAGED_SOURCE, "plain", homes.elixir.a, followed, homes.erlang.b, erlangB)
             }.onFailure { failure ->
                 rows.fail(row, failure)
                 closeInternalErrors("$row-failed")

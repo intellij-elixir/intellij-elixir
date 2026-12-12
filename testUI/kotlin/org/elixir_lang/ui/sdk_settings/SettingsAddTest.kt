@@ -68,6 +68,7 @@ class SettingsAddTest {
             val other = addElixirOnPage(homes.elixir.b, erlang)
             row(DISCARDS) { cancelDiscardsARefusedEdit(other) }
             row(RED) { redWhenViewedRefusedOnceEdited(other) }
+            row(SAVED) { savedSdksWorkInAnEditor(homes, other, erlang) }
         }
         rows.assertAllHeld()
     }
@@ -298,6 +299,13 @@ class SettingsAddTest {
         rows.check(RED, "'$NO_DATA' is saved as it was: $paired", paired == null)
     }
 
+    /** The Elixir SDK the rows above saved, renamed by them, works in a project opened after. */
+    private fun Driver.savedSdksWorkInAnEditor(homes: Homes, other: String, erlang: String) {
+        openPyCharmProject("settings_add_saved")
+        val saved = tableNames().single { it.startsWith(other) }
+        checkWorksInAnEditor(rows, SAVED, STAGED_SOURCE, "settings_add_saved", homes.elixir.b, saved, homes.erlang.b, erlang)
+    }
+
     /**
      * In its own Settings, an Add at [elixirHome], then [gesture], given the table's names from before, makes an Erlang in
      * the field; then Cancel: the table is unchanged and no page lists what it lacks.
@@ -399,6 +407,7 @@ class SettingsAddTest {
         const val RED = "a saved Elixir SDK with no Erlang is red when viewed and refused only once edited"
         const val DISCARDS = "Cancel discards a refused edit"
         const val INSTALL = "an install picked in the field is saved once"
+        const val SAVED = "the saved Elixir SDK works in an editor"
 
         /** The project PyCharm opens its welcome on. */
         const val WELCOME = "Welcome"

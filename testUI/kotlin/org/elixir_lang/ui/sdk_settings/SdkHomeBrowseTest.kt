@@ -24,9 +24,16 @@ class SdkHomeBrowseTest {
         launchPyCharm("SdkHomeBrowseTest") { homes ->
             closeInternalErrors("setup")
             addElixirOnPage(homes.elixir.a, addErlangOnPage(homes.erlang.a))
-            browseRow(rows, SdkPage.ERLANG, homes.erlang)
+            val erlang = browseRow(rows, SdkPage.ERLANG, homes.erlang)
             // The Erlang SDK's move renames the Elixir SDK the plugin named after it, so each row finds its Model by its home.
-            browseRow(rows, SdkPage.ELIXIR, homes.elixir)
+            val elixir = browseRow(rows, SdkPage.ELIXIR, homes.elixir)
+            if (erlang != null && elixir != null) {
+                val row = "the browsed SDKs work in an editor"
+                pageRow(rows, row) {
+                    openInThisWindow(stagePyCharmProject("sdk_home_browse_pycharm"))
+                    checkWorksInAnEditor(rows, row, STAGED_SOURCE, "sdk_home_browse_pycharm", homes.elixir.b, elixir, homes.erlang.b, erlang)
+                }
+            }
         }
         rows.assertAllHeld()
     }
@@ -46,7 +53,8 @@ class SdkHomeBrowseTest {
         rows.assertAllHeld()
     }
 
-    private fun Driver.browseRow(rows: Rows, sdkPage: SdkPage, home: Home) {
+    /** The Model at [home]'s A browsed to its B on [sdkPage]; its name at B, or null if the row threw. */
+    private fun Driver.browseRow(rows: Rows, sdkPage: SdkPage, home: Home): String? {
         val page = sdkPage.label
         val homeA = home.a
         val homeB = home.b
@@ -55,7 +63,7 @@ class SdkHomeBrowseTest {
         val before = stored(model)
         val versionA = before.version
         rows.check(page, "before Browse a CLASSES root lies under A '$homeA'", before.classesRoots.any { under(it, homeA) })
-        runCatching {
+        return runCatching {
             inSettings(sdkPage) {
                 val browsed = driver.errorsDuring("$page-browsed") { browseHome(model, sdkPage.chooserTitle, homeB) }
                 rows.check(page, "the IDE reported no error on Browse: $browsed", browsed.isEmpty())
@@ -67,7 +75,8 @@ class SdkHomeBrowseTest {
                 clickButtonText("OK")
             }
             // A name the plugin gave follows the home, so the Model is the one SDK at B.
-            val stored = stored(checkOneSdkAt(rows, page, homeB))
+            val moved = checkOneSdkAt(rows, page, homeB)
+            val stored = stored(moved)
             rows.check(page, "home '${stored.home}' is B '$homeB'", stored.isAt(homeB))
             rows.check(page, "a CLASSES root lies under B: ${stored.classesRoots}", stored.classesRoots.any { under(it, homeB) })
             rows.check(page, "no CLASSES root lies under A '$homeA'", stored.classesRoots.none { under(it, homeA) })
@@ -76,11 +85,12 @@ class SdkHomeBrowseTest {
                 "version '${stored.version}' is not A's '$versionA' and names B's '${home.bVersion}'",
                 stored.version != versionA && stored.version.orEmpty().contains(home.bVersion),
             )
+            moved
         }.onFailure { failure ->
             rows.fail(page, failure)
             closeInternalErrors("$page-failed")
             cancelSettings()
-        }
+        }.getOrNull()
     }
 
     /**
