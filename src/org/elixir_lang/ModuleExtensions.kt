@@ -12,6 +12,7 @@ import kotlin.collections.emptyList
 import kotlin.collections.isNotEmpty
 import kotlin.collections.mapNotNull
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
+import org.elixir_lang.mix.Project.MIX_EXS
 
 data class MixContentRoot(
     val contentEntry: ContentEntry,
@@ -36,7 +37,7 @@ fun Module.mixContentRoots(): List<MixContentRoot> {
 
     return ModuleRootManager.getInstance(this).contentEntries.mapNotNull { entry ->
         val root = entry.file ?: return@mapNotNull null
-        if (root.findChild("mix.exs") == null) return@mapNotNull null
+        if (root.findChild(MIX_EXS) == null) return@mapNotNull null
         MixContentRoot(entry, root)
     }
 }

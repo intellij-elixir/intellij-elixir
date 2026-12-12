@@ -432,7 +432,7 @@ private fun findAncestorDeps(contentRoot: VirtualFile): List<VirtualFile> {
     var current = contentRoot.parent
     var depth = 0
     while (current != null && depth < MAX_ANCESTOR_WALK_DEPTH) {
-        val hasMixExs = current.findChild("mix.exs")?.isValid == true
+        val hasMixExs = current.findChild(MixProject.MIX_EXS)?.isValid == true
         val deps = current.findChild("deps")
         if (hasMixExs && deps != null && deps.isDirectory) {
             return deps.children?.toList().orEmpty()
@@ -591,7 +591,7 @@ internal suspend fun buildModuleDepsPlan(
     val libraryDeps: Set<String> = readAction {
         val basePath = project.basePath?.let { FileUtil.toSystemIndependentName(it) }
         fun token(url: String) = contentRootToken(basePath, url)
-        val mixExsRoots by lazy { contentRoots.filter { it.findFileByRelativePath("mix.exs") != null } }
+        val mixExsRoots by lazy { contentRoots.filter { it.findFileByRelativePath(MixProject.MIX_EXS) != null } }
         deps.filter { it.type == Dep.Type.LIBRARY }.mapTo(LinkedHashSet()) { dep ->
             // Before the path is re-read against this module's roots, which is not where Mix looks for a dep's own
             // `path:` dep.

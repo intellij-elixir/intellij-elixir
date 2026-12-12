@@ -81,7 +81,7 @@ class ReconfigureModuleSetupAction : AnAction() {
 
                 for (contentEntry in model.contentEntries) {
                     val root = contentEntry.file ?: continue
-                    if (root.findChild("mix.exs") == null) continue  // Not a Mix app
+                    if (root.findChild(MixProject.MIX_EXS) == null) continue  // Not a Mix app
 
                     added += addMissingFolderMarks(contentEntry, root)
 
@@ -132,7 +132,7 @@ class ReconfigureModuleSetupAction : AnAction() {
 
         for (subAppDir in appsDir.children) {
             if (!subAppDir.isDirectory) continue
-            if (subAppDir.findChild("mix.exs") == null) continue
+            if (subAppDir.findChild(MixProject.MIX_EXS) == null) continue
 
             // Skip sub-apps already covered by their own content entry.
             if (subAppDir.url in allContentEntryUrls) continue

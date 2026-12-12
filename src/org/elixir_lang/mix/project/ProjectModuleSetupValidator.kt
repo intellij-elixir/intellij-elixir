@@ -113,7 +113,7 @@ object ProjectModuleSetupValidator {
 
         for (subAppDir in appsDir.children) {
             if (!subAppDir.isDirectory) continue
-            if (subAppDir.findChild("mix.exs") == null) continue
+            if (subAppDir.findChild(MIX_EXS) == null) continue
 
             // Skip if the sub-app already has its own content entry anywhere in the project.
             if (subAppDir.url in allContentEntryUrls) continue
