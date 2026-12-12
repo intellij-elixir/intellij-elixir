@@ -206,9 +206,7 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
             for (file in files) {
                 ReadAction.computeBlocking<Unit, Throwable> {
                     for ((i, use) in (if (sampled) file.sampled else file.uses).withIndex()) {
-                        val start = System.nanoTime()
-                        ask(file, use)
-                        val nanos = System.nanoTime() - start
+                        val nanos = measureNanoTime { ask(file, use) }
                         total += nanos
                         times.add("$measure, $phase, per use, ${file.set}", nanos)
                         if (phase == COLD && i == 0) times.add("$measure, cold, first use in a file, ${file.set}", nanos)
