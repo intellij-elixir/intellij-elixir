@@ -520590,6 +520590,7 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.CopiesDefMacro.Target.f/1 (def)",
+            "offeredAtHead": [],
             "role": "head"
           },
           "line": 3,
@@ -520607,6 +520608,7 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.CopiesDefMacro.Target.f/1 (macro)",
+            "offeredAtHead": [],
             "role": "head"
           },
           "line": 7,
@@ -520683,6 +520685,12 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.snoc/2",
+            "offeredAtHead": [
+              "MACRO-__deriving__",
+              "__protocol__",
+              "impl_for",
+              "impl_for!"
+            ],
             "role": "declaration"
           },
           "line": 3,
@@ -520700,6 +520708,10 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.snoc/2",
+            "offeredAtHead": [
+              "__impl__",
+              "snoc"
+            ],
             "role": "head"
           },
           "line": 7,
@@ -520734,6 +520746,7 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.List.snoc/3",
+            "offeredAtHead": [],
             "role": "head"
           },
           "line": 8,
@@ -520751,6 +520764,10 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.snoc/2",
+            "offeredAtHead": [
+              "__impl__",
+              "snoc"
+            ],
             "role": "head"
           },
           "line": 12,
@@ -520768,6 +520785,10 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.Impl.Queue.Tuple.snoc/1",
+            "offeredAtHead": [
+              "__impl__",
+              "snoc"
+            ],
             "role": "head"
           },
           "line": 13,
@@ -520804,6 +520825,9 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.Impl.Stack.push/2",
+            "offeredAtHead": [
+              "push"
+            ],
             "role": "head"
           },
           "line": 23,
@@ -520823,6 +520847,9 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.Impl.Stack.push/2",
+            "offeredAtHead": [
+              "push"
+            ],
             "role": "head"
           },
           "line": 24,
@@ -520842,6 +520869,9 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.Impl.Stack.push/2",
+            "offeredAtHead": [
+              "push"
+            ],
             "role": "head"
           },
           "line": 25,
@@ -521045,6 +521075,9 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.Lib.f/0",
+            "offeredAtHead": [
+              "helper"
+            ],
             "role": "head"
           },
           "line": 3,
@@ -521062,6 +521095,9 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.Lib.helper/1",
+            "offeredAtHead": [
+              "f"
+            ],
             "role": "head"
           },
           "line": 4,
@@ -521213,6 +521249,9 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplModuleQuote.UserBare.helper/1",
+            "offeredAtHead": [
+              "bare_call"
+            ],
             "role": "head"
           },
           "line": 62,
@@ -521272,6 +521311,7 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplNameCall.Names.make_name/0",
+            "offeredAtHead": [],
             "role": "head"
           },
           "line": 3,
@@ -521359,6 +521399,7 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplNested.Outer.Inner.snoc/2",
+            "offeredAtHead": [],
             "role": "head"
           },
           "line": 4,
@@ -521410,6 +521451,12 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplNested.First.Queue.snoc/2",
+            "offeredAtHead": [
+              "MACRO-__deriving__",
+              "__protocol__",
+              "impl_for",
+              "impl_for!"
+            ],
             "role": "declaration"
           },
           "line": 13,
@@ -521444,6 +521491,12 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplNested.Second.Queue.snoc/2",
+            "offeredAtHead": [
+              "MACRO-__deriving__",
+              "__protocol__",
+              "impl_for",
+              "impl_for!"
+            ],
             "role": "declaration"
           },
           "line": 21,
@@ -521521,6 +521574,9 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplOverridable.Subject.overridden/2",
+            "offeredAtHead": [
+              "overridden"
+            ],
             "role": "head"
           },
           "line": 3,
@@ -521539,6 +521595,9 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplOverridable.Subject.overridden/2",
+            "offeredAtHead": [
+              "overridden"
+            ],
             "role": "head"
           },
           "line": 7,
@@ -521672,6 +521731,7 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplQuoteAlias.User.Sub.helper/1",
+            "offeredAtHead": [],
             "role": "head"
           },
           "line": 15,
@@ -521689,6 +521749,11 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplQuoteAlias.User.helper/1",
+            "offeredAtHead": [
+              "me_call",
+              "me_sub_call",
+              "sub_call"
+            ],
             "role": "head"
           },
           "line": 21,
@@ -521807,6 +521872,10 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplVisibility.Subject.shown/1",
+            "offeredAtHead": [
+              "inside",
+              "shown"
+            ],
             "role": "head"
           },
           "line": 4,
@@ -521824,6 +521893,7 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplVisibility.Subject.shown/2",
+            "offeredAtHead": [],
             "role": "head"
           },
           "line": 6,
@@ -521841,6 +521911,10 @@
             ],
             "delegatesTo": null,
             "family": "Src.Impl.ImplVisibility.Subject.shown/3",
+            "offeredAtHead": [
+              "inside",
+              "shown"
+            ],
             "role": "head"
           },
           "line": 9,

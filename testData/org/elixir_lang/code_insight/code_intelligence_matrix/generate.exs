@@ -2037,6 +2037,8 @@ defmodule Matrix do
         end
       end)
 
+    offered = impl_offered(world, source, path, heads)
+
     sites =
       for site <- bound do
         %{
@@ -2061,10 +2063,90 @@ defmodule Matrix do
                 true -> %{}
               end
             )
+            |> Map.merge(case offered[{site.line, site.column}] do
+              nil -> %{}
+              names -> %{"offeredAtHead" => names}
+            end)
         }
       end
 
     impl_result(backing, form, world, path, prefix, sites)
+  end
+
+  # What completion at a `def` head offers, by head position: the names of the compiled module's definitions of that
+  # form that another line writes, and of its behaviours' callbacks that no other line defines.
+  defp impl_offered(world, source, path, heads) do
+    definitions = impl_definitions(world, source, path)
+    definers = impl_definers(source)
+
+    for %{line: line, column: column, module: module} <- heads, definer = definers[{line, column}], into: %{} do
+      {compiled, behaviours} = Map.fetch!(definitions, module)
+
+      written =
+        for {{name, arity}, kind, _, clauses} <- compiled,
+            Enum.any?(clauses, fn {meta, _, _, _} -> meta[:line] != line end),
+            do: {name, arity, kind}
+
+      own = for {name, _, ^definer} <- written, do: name
+      defined = MapSet.new(written, fn {name, arity, _} -> {name, arity} end)
+
+      callbacks =
+        for behaviour <- behaviours, {name, _} = callback <- behaviour.behaviour_info(:callbacks), not MapSet.member?(defined, callback), do: name
+
+      {{line, column}, (own ++ callbacks) |> Enum.map(&Atom.to_string/1) |> Enum.uniq() |> Enum.sort()}
+    end
+  end
+
+  # Each module's compiled definitions and behaviours. The two copies of one name are compiled apart.
+  defp impl_definitions("copies_def_macro", _source, path) do
+    for {kind, lines} <- [def: @copies_def, macro: @copies_macro], reduce: %{} do
+      all ->
+        # Padded so that each copy's lines keep their numbers in the world's file.
+        padding = if kind == :macro, do: List.duplicate("", length(@copies_def) + 1), else: []
+        source = Enum.join(["# #{@header}"] ++ padding ++ lines, "\n") <> "\n"
+        Enum.reduce(impl_modules(source, path), all, fn {module, found}, all -> Map.put(all, {:copy, module, kind}, found) end)
+    end
+  end
+
+  defp impl_definitions(_world, source, path), do: Map.new(impl_modules(source, path))
+
+  defp impl_modules(source, path) do
+    Matrix.Events.take()
+    {modules, _diagnostics} = Code.with_diagnostics(fn -> Code.compile_string(source, path) end)
+    Matrix.Events.take()
+
+    for {module, beam} <- modules do
+      {:ok, {^module, [debug_info: {:debug_info_v1, backend, data}]}} = :beam_lib.chunks(beam, [:debug_info])
+      {:ok, %{definitions: definitions, attributes: attributes}} = backend.debug_info(:elixir_v1, module, data, [])
+      {module, {definitions, for({:behaviour, behaviour} <- attributes, do: behaviour)}}
+    end
+  end
+
+  # The position of each head written as a direct statement of a module's `do` block, and the form that writes it.
+  defp impl_definers(source) do
+    {_ast, definers} =
+      source
+      |> Code.string_to_quoted!(columns: true, emit_warnings: false)
+      |> Macro.prewalk(%{}, fn
+        {kind, _, args} = node, definers when kind in [:defmodule, :defprotocol, :defimpl] ->
+          statements =
+            case List.last(args) do
+              [do: {:__block__, _, statements}] -> statements
+              [do: statement] -> [statement]
+              _ -> []
+            end
+
+          {node,
+           for {definer, _, [head | _]} <- statements, definer in [:def, :defp, :defmacro, :defmacrop], into: definers do
+             {_, meta, _} = with {:when, _, [inner | _]} <- head, do: inner
+             {{meta[:line], meta[:column]}, definer}
+           end}
+
+        node, definers ->
+          {node, definers}
+      end)
+
+    definers
   end
 
   defp impl_result(backing, form, world, path, prefix, sites) do
