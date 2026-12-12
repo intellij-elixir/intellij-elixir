@@ -1281,6 +1281,8 @@
 
 ### Build / CI
 
+- [#5054](https://github.com/intellij-elixir/intellij-elixir/pull/5054) [@sh41](https://github.com/sh41)
+  - **Heavy tests that open a new project no longer fail intermittently on Windows CI for reading the project's cache file in the test sandbox.** Refs [#4925](https://github.com/intellij-elixir/intellij-elixir/issues/4925).
 - [#5055](https://github.com/intellij-elixir/intellij-elixir/pull/5055) [@sh41](https://github.com/sh41)
   - **The nightly UI test run on `main` has 270 minutes for its suite instead of 150, which it had outgrown.** Refs [#5023](https://github.com/intellij-elixir/intellij-elixir/issues/5023).
 - [#5035](https://github.com/intellij-elixir/intellij-elixir/pull/5035) [@sh41](https://github.com/sh41)
