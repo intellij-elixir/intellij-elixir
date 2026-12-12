@@ -3,21 +3,27 @@ package org.elixir_lang.code_insight.lookup.element_renderer
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.codeInsight.lookup.LookupElementRenderer
+import com.intellij.navigation.ItemPresentation
 import com.intellij.psi.PsiElement
+import org.elixir_lang.psi.call.Call
 
 /**
- * Renders a function a macro defines with no head of its own, as `defexception` and `Mix.Generator`'s `embed_template`
- * and `embed_text` do, or a head a `use` places: its name, [bold] where asked, then the [parameters] given for it where
- * any are.
+ * Renders a definition by its [name], [bold] where asked, then the [parameters] given for its element where any are,
+ * with the icon and location [presentation] gives for its call where it gives one.
  */
-class Generated(
+class Definition(
     private val name: String,
     private val bold: Boolean = false,
+    private val presentation: (Call) -> ItemPresentation? = { null },
     private val parameters: (PsiElement) -> List<String>?
 ) : LookupElementRenderer<LookupElement>() {
     override fun renderElement(element: LookupElement, lookupElementPresentation: LookupElementPresentation) {
         lookupElementPresentation.itemText = name
         lookupElementPresentation.isItemTextBold = bold
-        lookupElementPresentation.putItemPresentation(null, element.psiElement?.let(parameters))
+        val psiElement = element.psiElement
+        lookupElementPresentation.putItemPresentation(
+            (psiElement as? Call)?.let(presentation),
+            psiElement?.let(parameters)
+        )
     }
 }
