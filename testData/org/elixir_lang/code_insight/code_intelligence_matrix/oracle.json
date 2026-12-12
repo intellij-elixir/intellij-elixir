@@ -531973,7 +531973,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_attribute",
-          "line": 16,
+          "line": 20,
           "literal": true,
           "name": "@nam"
         },
@@ -531983,7 +531983,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_local",
-          "line": 17,
+          "line": 21,
           "literal": true,
           "name": "nam"
         },
@@ -531993,7 +531993,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_remote",
-          "line": 18,
+          "line": 22,
           "literal": true,
           "name": "Src.Literal.XLiteral.nam"
         },
@@ -532003,7 +532003,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_module",
-          "line": 19,
+          "line": 23,
           "literal": true,
           "name": "Src.Literal.XLiter"
         },
@@ -532013,7 +532013,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_field",
-          "line": 20,
+          "line": 24,
           "literal": true,
           "name": "%Src.Literal.XLiteral.Shape{nam"
         },
@@ -532023,7 +532023,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_attribute",
-          "line": 21,
+          "line": 25,
           "literal": true,
           "name": "@nam"
         },
@@ -532033,7 +532033,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_local",
-          "line": 22,
+          "line": 26,
           "literal": true,
           "name": "nam"
         },
@@ -532043,7 +532043,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_remote",
-          "line": 23,
+          "line": 27,
           "literal": true,
           "name": "Src.Literal.XLiteral.nam"
         },
@@ -532053,7 +532053,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_module",
-          "line": 24,
+          "line": 28,
           "literal": true,
           "name": "Src.Literal.XLiter"
         },
@@ -532063,7 +532063,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_field",
-          "line": 25,
+          "line": 29,
           "literal": true,
           "name": "%Src.Literal.XLiteral.Shape{nam"
         },
@@ -532073,7 +532073,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_attribute",
-          "line": 26,
+          "line": 30,
           "literal": true,
           "name": "@nam"
         },
@@ -532083,7 +532083,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_local",
-          "line": 27,
+          "line": 31,
           "literal": true,
           "name": "nam"
         },
@@ -532093,7 +532093,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_remote",
-          "line": 28,
+          "line": 32,
           "literal": true,
           "name": "Src.Literal.XLiteral.nam"
         },
@@ -532103,7 +532103,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_module",
-          "line": 29,
+          "line": 33,
           "literal": true,
           "name": "Src.Literal.XLiter"
         },
@@ -532113,7 +532113,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_field",
-          "line": 30,
+          "line": 34,
           "literal": true,
           "name": "%Src.Literal.XLiteral.Shape{nam"
         },
@@ -532127,6 +532127,56 @@
           "literal": true,
           "name": "NamespaceRo",
           "namespace": "NamespaceRoot"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 32,
+          "divided": " / &1)",
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "divided_remote",
+          "line": 35,
+          "name": "zeroth"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 11,
+          "divided": " / &1)",
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "divided_local",
+          "line": 36,
+          "name": "zeroth"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 11,
+          "divided": "/&1)",
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "divided_unspaced",
+          "line": 37,
+          "name": "zeroth"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 32,
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "divided_resolves",
+          "line": 38,
+          "name": "halved",
+          "targets": [16]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 31,
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "hexadecimal_arity",
+          "line": 39,
+          "name": "halved",
+          "targets": [17]
         }
       ],
       "world": "x_literal"

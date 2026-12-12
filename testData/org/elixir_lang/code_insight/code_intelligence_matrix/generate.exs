@@ -2030,8 +2030,20 @@ defmodule Matrix do
     other = Path.join(["lib", backing.id, "namespace_root.profile.ex"])
     header = ["# #{@header}"] ++ shape ++ partial ++ ["defmodule #{prefix} do", "  @namable_limit 1"]
     attribute = {"attribute_value", ~s(  @message "@nam"), "@nam"}
-    body = ["", "  def namable(x), do: {x, @namable_limit, @message}", "", "  def run do"]
-    lines = header ++ [elem(attribute, 1)] ++ body ++ Enum.map(written, &elem(&1, 1)) ++ ["  end", "end"]
+    body = ["", "  def namable(x), do: {x, @namable_limit, @message}", "", "  def zeroth, do: 2", "  def halved, do: 2", "  def halved(x), do: x", "", "  def run do"]
+    # Captures where `/` before anything but an integer divides: `{id, line, name, what follows it once typed}`.
+    divided = [
+      {"divided_remote", "    _ = &(#{prefix}.zeroth() / &1)", "zeroth", " / &1)"},
+      {"divided_local", "    _ = &(zeroth() / &1)", "zeroth", " / &1)"},
+      {"divided_unspaced", "    _ = &(zeroth()/&1)", "zeroth", "/&1)"}
+    ]
+    # Where Go To Declaration lands from the name: `{id, line, name, definition line}`.
+    landing = [
+      {"divided_resolves", "    _ = &(#{prefix}.halved / &1)", "halved", "  def halved, do: 2"},
+      {"hexadecimal_arity", "    _ = &#{prefix}.halved/0x1", "halved", "  def halved(x), do: x"}
+    ]
+    typed_lines = Enum.map(written, &elem(&1, 1)) ++ Enum.map(divided, &elem(&1, 1)) ++ Enum.map(landing, &elem(&1, 1))
+    lines = header ++ [elem(attribute, 1)] ++ body ++ typed_lines ++ ["  end", "end"]
     source = Enum.join(lines, "\n") <> "\n"
     File.mkdir_p!(Path.dirname(path))
     File.write!(path, source)
@@ -2048,12 +2060,26 @@ defmodule Matrix do
         %{"id" => id, "file" => path, "line" => line, "column" => start + 1, "name" => text, "arity" => 0, "binding" => nil, "literal" => true}
       end
 
+    line_of = fn text -> Enum.find_index(lines, &(&1 == text)) + 1 end
+
+    captures =
+      for {id, line_text, name, after_name} <- divided do
+        {start, _} = :binary.match(line_text, name)
+        %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "divided" => after_name}
+      end
+
+    landings =
+      for {id, line_text, name, definition} <- landing do
+        {start, _} = :binary.match(line_text, name)
+        %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "targets" => [line_of.(definition)]}
+      end
+
     namespace_line = 2 + length(shape)
     {start, _} = :binary.match(hd(partial), "NamespaceRo")
     namespace = %{"id" => "namespace", "file" => path, "line" => namespace_line, "column" => start + 1, "name" => "NamespaceRo", "arity" => 0, "binding" => nil, "literal" => true, "namespace" => "NamespaceRoot"}
 
     # Listed so that the file is in the project.
-    impl_result(backing, form, world, path, prefix, sites ++ [namespace])
+    impl_result(backing, form, world, path, prefix, sites ++ [namespace] ++ captures ++ landings)
     |> Map.update!("modules", fn [module] -> [module, %{module | "module" => "NamespaceRoot.Profile", "source" => other, "spec" => other}] end)
   end
 
