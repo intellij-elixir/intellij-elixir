@@ -10,7 +10,14 @@ import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import org.elixir_lang.notification.setup_sdk.Notifier.MIX_DEPS_OUTDATED_TITLE
 import org.elixir_lang.ui.code_intelligence.addSdks
 import org.elixir_lang.ui.framework.core.*
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Homes
+import org.elixir_lang.ui.sdk_settings.Rows
+import org.elixir_lang.ui.sdk_settings.buildElixirHome
+import org.elixir_lang.ui.sdk_settings.buildErlangHome
+import org.elixir_lang.ui.sdk_settings.checkOneSdkAt
+import org.elixir_lang.ui.sdk_settings.stored
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.io.path.Path
@@ -28,6 +35,7 @@ import kotlin.time.Duration.Companion.minutes
 class UltimateProjectImportTest {
     @Test
     fun `import Elixir project and install its deps`() {
+        val rows = Rows()
         step("Run test: import Elixir project and install its deps") {
             val ctx = IdeTestContext.setupTestContext("UltimateProjectImportTest")
             IdeTestContext.installHexInPrivateHome()
@@ -74,7 +82,14 @@ class UltimateProjectImportTest {
                             assertTrue(notificationBalloon.notPresent())
                         }
                     }
+                    step("Verify the saved SDKs work in an editor") {
+                        val row = "the imported project"
+                        val elixir = checkOneSdkAt(rows, row, buildElixirHome)
+                        val erlang = checkNotNull(stored(elixir).pairedErlang) { "'$elixir' has no Erlang SDK" }
+                        proveSdk(rows, row, "quoter", "", ExpectedSdk(elixir, buildElixirHome), ExpectedSdk(erlang, buildErlangHome))
+                    }
                 }
         }
+        rows.assertAllHeld()
     }
 }
