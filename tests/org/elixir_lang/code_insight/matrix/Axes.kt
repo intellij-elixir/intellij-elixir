@@ -288,8 +288,13 @@ object Crossing {
             scenario.variable -> variableApplicability(scenario, feature, place)
             scenario.impl -> implApplicability(scenario, feature, place)
             scenario.literal -> {
-                val landing = scenario.sites.any { it.id == place.id && it.targets != null }
-                if (feature == if (landing) Feature.GO_TO_DECLARATION else Feature.COMPLETION_OFFERED) Applicability.Applicable
+                val site = scenario.sites.single { it.id == place.id }
+                val asked = when {
+                    site.targets != null -> listOf(Feature.GO_TO_DECLARATION)
+                    site.fields != null -> listOf(Feature.COMPLETION_OFFERED, Feature.COMPLETION_INSERTED)
+                    else -> listOf(Feature.COMPLETION_OFFERED)
+                }
+                if (feature in asked) Applicability.Applicable
                 else Applicability.NotApplicable("a literal world site asks one thing of its text")
             }
             place is Place.Marked && namesModule(scenario, place) && feature != Feature.QUICK_DOCUMENTATION ->
