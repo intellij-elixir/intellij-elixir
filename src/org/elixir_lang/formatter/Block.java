@@ -16,7 +16,10 @@ import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
 import org.elixir_lang.ElixirLanguage;
 import org.elixir_lang.code_style.CodeStyleSettings;
+import org.elixir_lang.injection.markdown.DocumentationLineIndentProviderKt;
+import org.elixir_lang.injection.markdown.InjectorKt;
 import org.elixir_lang.psi.ElixirTypes;
+import org.elixir_lang.psi.HeredocLiteral;
 import org.elixir_lang.psi.QuotableKeywordPair;
 import org.elixir_lang.psi.call.Call;
 import org.elixir_lang.psi.impl.QuotableKeywordPairImplKt;
@@ -281,9 +284,16 @@ public class Block extends AbstractBlock implements BlockEx {
     private final Indent indent;
     @NotNull
     private final SpacingBuilder spacingBuilder;
+    /** The range the model formats, so a documentation code line can tell whether its heredoc's closing moves. */
+    @Nullable
+    private final TextRange formattingRange;
 
     public Block(@NotNull ASTNode node, @NotNull SpacingBuilder spacingBuilder) {
-        this(node, null, null, spacingBuilder, null, null, null);
+        this(node, spacingBuilder, null);
+    }
+
+    public Block(@NotNull ASTNode node, @NotNull SpacingBuilder spacingBuilder, @Nullable TextRange formattingRange) {
+        this(node, null, null, spacingBuilder, null, null, null, formattingRange);
     }
 
     public Block(@NotNull ASTNode node,
@@ -292,9 +302,11 @@ public class Block extends AbstractBlock implements BlockEx {
                  @NotNull SpacingBuilder spacingBuilder,
                  @Nullable Indent indent,
                  @Nullable Wrap childrenWrap,
-                 @Nullable Alignment childrenAlignment) {
+                 @Nullable Alignment childrenAlignment,
+                 @Nullable TextRange formattingRange) {
         super(node, wrap, alignment);
         this.spacingBuilder = spacingBuilder;
+        this.formattingRange = formattingRange;
         this.indent = indent;
         this.childrenWrap = childrenWrap;
         this.childrenAlignment = childrenAlignment;
@@ -771,27 +783,27 @@ public class Block extends AbstractBlock implements BlockEx {
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child) {
-        return new Block(child, spacingBuilder);
+        return new Block(child, spacingBuilder, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Alignment alignment) {
-        return new Block(child, null, alignment, spacingBuilder, null, null, null);
+        return new Block(child, null, alignment, spacingBuilder, null, null, null, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Indent indent) {
-        return new Block(child, null, null, spacingBuilder, indent, null, null);
+        return new Block(child, null, null, spacingBuilder, indent, null, null, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Wrap wrap) {
-        return new Block(child, wrap, null, spacingBuilder, null, null, null);
+        return new Block(child, wrap, null, spacingBuilder, null, null, null, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Wrap wrap, @Nullable Alignment alignment) {
-        return new Block(child, wrap, alignment, spacingBuilder, null, null, null);
+        return new Block(child, wrap, alignment, spacingBuilder, null, null, null, formattingRange);
     }
 
     @NotNull
@@ -799,17 +811,17 @@ public class Block extends AbstractBlock implements BlockEx {
                              @Nullable Wrap wrap,
                              @Nullable @SuppressWarnings("SameParameterValue") Alignment alignment,
                              @Nullable Alignment childrenAlignment) {
-        return new Block(child, wrap, alignment, spacingBuilder, null, null, childrenAlignment);
+        return new Block(child, wrap, alignment, spacingBuilder, null, null, childrenAlignment, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Wrap wrap, @Nullable Indent indent) {
-        return new Block(child, wrap, null, spacingBuilder, indent, null, null);
+        return new Block(child, wrap, null, spacingBuilder, indent, null, null, formattingRange);
     }
 
     @NotNull
     private Block buildChild(@NotNull ASTNode child, @Nullable Alignment alignment, @Nullable Indent indent) {
-        return new Block(child, null, alignment, spacingBuilder, indent, null, null);
+        return new Block(child, null, alignment, spacingBuilder, indent, null, null, formattingRange);
     }
 
     @NotNull
@@ -817,7 +829,7 @@ public class Block extends AbstractBlock implements BlockEx {
                              @Nullable Wrap wrap,
                              @Nullable Alignment alignment,
                              @Nullable Indent indent) {
-        return new Block(child, wrap, alignment, spacingBuilder, indent, null, null);
+        return new Block(child, wrap, alignment, spacingBuilder, indent, null, null, formattingRange);
     }
 
     @NotNull
@@ -832,7 +844,8 @@ public class Block extends AbstractBlock implements BlockEx {
                 spacingBuilder,
                 indent,
                 childrenWrap,
-                null
+                null,
+                formattingRange
         );
     }
 
@@ -1230,21 +1243,24 @@ public class Block extends AbstractBlock implements BlockEx {
 
     @NotNull
     private List<com.intellij.formatting.Block> buildHeredocChildren(CompositeElement heredoc) {
+        HeredocLiteral documentation = InjectorKt.documentationHeredoc(heredoc.getPsi());
+        int[] lineIndex = {0};
         ASTNode heredocPrefix = heredoc.findChildByType(HEREDOC_PREFIX);
-        int heredocPrefixLength = 0;
-
-        if (heredocPrefix != null) {
-            heredocPrefixLength = heredocPrefix.getTextLength();
-        }
-
+        int heredocPrefixLength = heredocPrefix != null ? heredocPrefix.getTextLength() : 0;
         Indent indent = Indent.getNoneIndent();
-        int finalHeredocPrefixLength = heredocPrefixLength;
+        int closingShift = documentation == null || closingMoves(heredoc, heredocPrefix) ?
+                0 :
+                closingShift(heredoc, documentation);
 
         return buildChildren(
                 heredoc,
                 (child, childElementType, blockList) -> {
                     if (HEREDOC_LINE_TOKEN_SET.contains(childElementType)) {
-                        blockList.addAll(buildHeredocLineChildren(child, finalHeredocPrefixLength));
+                        blockList.addAll(
+                                buildHeredocLineChildren(
+                                        child, heredocPrefixLength, documentation, lineIndex[0]++, closingShift
+                                )
+                        );
                     } else if (childElementType != HEREDOC_PREFIX) {
                         /* The heredocPrefix while important for determining the significant white space in each heredoc
                            line, is normal, insignificant whitespace when shifting the lines, so it has no block */
@@ -1256,8 +1272,45 @@ public class Block extends AbstractBlock implements BlockEx {
         );
     }
 
+    /** Whether this model formats the whitespace before {@code heredoc}'s closing, so the closing moves where the model puts it. */
+    private boolean closingMoves(CompositeElement heredoc, @Nullable ASTNode heredocPrefix) {
+        if (formattingRange == null) {
+            return false;
+        }
+
+        TextRange closingWhitespace;
+
+        if (heredocPrefix != null) {
+            closingWhitespace = heredocPrefix.getTextRange();
+        } else {
+            ASTNode terminator = heredoc.findChildByType(HEREDOC_TERMINATOR);
+
+            if (terminator == null) {
+                return false;
+            }
+
+            closingWhitespace = TextRange.from(terminator.getStartOffset(), 0);
+        }
+
+        return formattingRange.intersects(closingWhitespace);
+    }
+
+    /**
+     * The spaces from the indent of the line {@code heredoc} opens on, where a space indent of its lines counts from, to
+     * the closing's indent as Elixir strips it from each line, a tab as one character.
+     */
+    private int closingShift(CompositeElement heredoc, @NotNull HeredocLiteral documentation) {
+        Integer opener = lineIndent(heredoc);
+
+        return opener == null ? 0 : DocumentationLineIndentProviderKt.closingIndent(documentation) - opener;
+    }
+
     @NotNull
-    private List<com.intellij.formatting.Block> buildHeredocLineChildren(ASTNode heredocLine, int heredocPrefixLength) {
+    private List<com.intellij.formatting.Block> buildHeredocLineChildren(ASTNode heredocLine,
+                                                                         int heredocPrefixLength,
+                                                                         @Nullable HeredocLiteral documentation,
+                                                                         int lineIndex,
+                                                                         int closingShift) {
         List<com.intellij.formatting.Block> blockList;
 
         if (heredocLine.getTextLength() == 1 && heredocLine.getText().equals("\n")) {
@@ -1265,7 +1318,9 @@ public class Block extends AbstractBlock implements BlockEx {
             blockList = Collections.emptyList();
         } else {
             blockList = Collections.singletonList(
-                    new HeredocLineBlock(heredocLine, heredocPrefixLength, spacingBuilder)
+                    new HeredocLineBlock(
+                            heredocLine, heredocPrefixLength, spacingBuilder, documentation, lineIndex, closingShift
+                    )
             );
         }
 
@@ -1681,7 +1736,8 @@ public class Block extends AbstractBlock implements BlockEx {
                                 block.spacingBuilder,
                                 block.indent,
                                 block.childrenWrap,
-                                block.childrenAlignment
+                                block.childrenAlignment,
+                                block.formattingRange
                         )
                 );
             }

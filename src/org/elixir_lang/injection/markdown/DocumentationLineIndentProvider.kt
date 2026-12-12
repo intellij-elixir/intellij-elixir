@@ -133,10 +133,7 @@ internal fun documentationHeredocAt(project: Project, editor: Editor, offset: In
 
     documentManager.commitDocument(hostDocument)
 
-    return file
-        .findElementAt(hostOffset)
-        ?.parentOfType<HeredocLiteral>(withSelf = true)
-        ?.takeIf { prose(it) == it }
+    return documentationHeredoc(file.findElementAt(hostOffset)?.parentOfType<HeredocLiteral>(withSelf = true))
 }
 
 /**
@@ -409,8 +406,7 @@ internal class DocumentationLineIndentProvider : FormatterBasedLineIndentProvide
     }
 
     private fun isBlank(window: DocumentWindow, line: Int): Boolean =
-        line < 0 ||
-            CharArrayUtil.isEmptyOrSpaces(window.charsSequence, window.getLineStartOffset(line), window.getLineEndOffset(line))
+        line < 0 || isBlankLine(window.charsSequence.subSequence(window.getLineStartOffset(line), window.getLineEndOffset(line)))
 
     private fun lastElementOnLine(file: PsiFile, window: DocumentWindow, line: Int): PsiElement? {
         val start = window.getLineStartOffset(line)

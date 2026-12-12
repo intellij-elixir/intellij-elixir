@@ -268,9 +268,9 @@ internal fun CodeInsightTestFixture.withWrapMargin(margin: Int?, text: () -> Str
     return result
 }
 
-/** The top-level editor's text, with its caret. */
-internal fun CodeInsightTestFixture.topLevelEditorText(): String =
-    EditorTestUtil.getTextWithCaretsAndSelections(InjectedLanguageEditorUtil.getTopLevelEditor(editor), true, false)
+/** The top-level editor's text, with its caret and, when [selections], its selection. */
+internal fun CodeInsightTestFixture.topLevelEditorText(selections: Boolean = false): String =
+    EditorTestUtil.getTextWithCaretsAndSelections(InjectedLanguageEditorUtil.getTopLevelEditor(editor), true, selections)
 
 /** The text and caret of a `.md` file of [lines] after [typed]. */
 internal fun CodeInsightTestFixture.textAfterInMarkdown(typed: String, lines: List<String>): String =

@@ -183,8 +183,7 @@ abstract class PlatformTestCase : LightTestCase() {
     protected fun reformattedWithoutMixFormat(fileName: String, source: String): String {
         var text = ""
 
-        CodeStyle.doWithTemporarySettings(project, CodeStyle.getSettings(project)) { settings ->
-            settings.getCustomSettings(CodeStyleSettings::class.java).MIX_FORMAT = false
+        withMixFormat(false) {
             myFixture.configureByText(fileName, source)
 
             WriteCommandAction.runWriteCommandAction(project) {
@@ -195,5 +194,13 @@ abstract class PlatformTestCase : LightTestCase() {
         }
 
         return text
+    }
+
+    /** Runs [block] with `mix format` set to [mixFormat]. */
+    protected fun withMixFormat(mixFormat: Boolean, block: () -> Unit) {
+        CodeStyle.doWithTemporarySettings(project, CodeStyle.getSettings(project)) { settings ->
+            settings.getCustomSettings(CodeStyleSettings::class.java).MIX_FORMAT = mixFormat
+            block()
+        }
     }
 }

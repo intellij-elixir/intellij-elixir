@@ -58,6 +58,12 @@ internal fun markdownRangeInHost(documentation: HeredocLiteral): TextRange? =
         )
     }
 
+/** Whether [line] is blank to Markdown: it holds only spaces and tabs, so a no-break space is text. */
+internal fun isBlankLine(line: CharSequence): Boolean = CharArrayUtil.containsOnlyWhiteSpaces(line)
+
+/** A doctest prompt: `iex> ` starts an expression, and `...> ` goes on with it. */
+internal enum class Prompt { IEX, CONTINUATION }
+
 internal enum class LineKind {
     LIST_START, LIST_CONTINUATION, PROSE, BLANK, CODE;
 
@@ -81,7 +87,9 @@ internal class ClassifiedLine(
     val lineStartRelativeToQuote: Int,
     val markdownOffsetRelativeToQuote: Int,
     val lineMarkdownText: String,
-    val markdownLength: Int
+    val markdownLength: Int,
+    /** The doctest prompt Markdown keeps before a code line's Elixir, if any. */
+    val prompt: Prompt?
 ) {
     /**
      * The Elixir a code block owns on this line before its newline, relative to the host documentation heredoc - `null`
@@ -145,8 +153,8 @@ private class ListItem(val indent: Int, val contentIndent: Int) {
  */
 private class WholeLine(val lineStart: Int, val textOffset: Int, val text: String) {
     /** This line as [kind], of which Markdown keeps [markdownLength], by default all of it. */
-    fun classified(kind: LineKind, markdownLength: Int = text.length) =
-        ClassifiedLine(kind, lineStart, textOffset, text, markdownLength)
+    fun classified(kind: LineKind, markdownLength: Int = text.length, prompt: Prompt? = null) =
+        ClassifiedLine(kind, lineStart, textOffset, text, markdownLength, prompt)
 }
 
 private val CLASSIFIED_LINES: Key<CachedValue<List<ClassifiedLine>>> = Key.create("ELIXIR_MARKDOWN_CLASSIFIED_LINES")
@@ -218,8 +226,7 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
 
     for ((index, whole) in wholeLines.withIndex()) {
         val lineMarkdownText = whole.text
-        // Markdown's blank line holds only spaces and tabs, so a no-break space is text
-        val blank = CharArrayUtil.containsOnlyWhiteSpaces(lineMarkdownText)
+        val blank = isBlankLine(lineMarkdownText)
         val followsBlank = afterBlank
 
         afterBlank = blank
@@ -276,15 +283,20 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
         }
 
         val lineCodeText = lineMarkdownText.substring(codeStart)
+        val prompt = when {
+            lineCodeText.startsWith(IEX_PROMPT) -> Prompt.IEX
+            lineCodeText.startsWith(IEX_CONTINUATION) -> Prompt.CONTINUATION
+            else -> null
+        }
 
         val markdownLength = when {
-            lineCodeText.startsWith(IEX_PROMPT) -> {
+            prompt == Prompt.IEX -> {
                 inException = false
 
                 codeStart + IEX_PROMPT_LENGTH
             }
 
-            lineCodeText.startsWith(IEX_CONTINUATION) -> {
+            prompt == Prompt.CONTINUATION -> {
                 // Resetting here is a deliberate tradeoff, not an oversight: a plain line right after
                 // `** (Error)` -> `...> code` now falls to the `else` branch below with `inException`
                 // already false, so its own text (past the indent) goes to Elixir instead of staying
@@ -320,7 +332,7 @@ private fun computeClassifiedLines(documentation: HeredocLiteral): List<Classifi
             }
         }
 
-        result.add(whole.classified(LineKind.CODE, markdownLength))
+        result.add(whole.classified(LineKind.CODE, markdownLength, prompt))
     }
 
     return result

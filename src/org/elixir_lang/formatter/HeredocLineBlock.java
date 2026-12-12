@@ -4,7 +4,9 @@ import com.intellij.formatting.*;
 import com.intellij.lang.ASTNode;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.formatter.common.AbstractBlock;
+import org.elixir_lang.injection.markdown.CodeLineColumnKt;
 import org.elixir_lang.psi.ElixirTypes;
+import org.elixir_lang.psi.HeredocLiteral;
 import org.elixir_lang.psi.HeredocLineTextKt;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -24,10 +26,51 @@ class HeredocLineBlock extends AbstractBlock {
     @Nullable
     private TextRange textRange;
 
-    HeredocLineBlock(ASTNode heredocLine, int heredocPrefixLength, @NotNull SpacingBuilder spacingBuilder) {
+    private final int heredocPrefixLength;
+    @Nullable
+    private final HeredocLiteral documentation;
+    private final int lineIndex;
+    @NotNull
+    private final Indent indent;
+
+    /**
+     * @param closingShift the spaces from the indent of the line the heredoc opens on to the closing's indent as Elixir
+     *                     strips it, or 0 where the model moves the closing to that indent
+     */
+    HeredocLineBlock(ASTNode heredocLine,
+                     int heredocPrefixLength,
+                     @NotNull SpacingBuilder spacingBuilder,
+                     @Nullable HeredocLiteral documentation,
+                     int lineIndex,
+                     int closingShift) {
         super(heredocLine, Wrap.createWrap(WrapType.NONE, false), null);
-        this.textStart = HeredocLineTextKt.heredocLineTextStart(heredocLine.getChars(), 0, heredocPrefixLength);
+        this.heredocPrefixLength = heredocPrefixLength;
+        this.documentation = documentation;
+        this.lineIndex = lineIndex;
+        // Where a documentation code line's text starts, past the closing's indent
+        Integer column = documentation != null ? CodeLineColumnKt.codeLineHostColumn(documentation, lineIndex) : null;
+        // A code line's leading whitespace is all the formatter's, so no whitespace leaf counts its code indent twice
+        this.textStart = HeredocLineTextKt.heredocLineTextStart(
+                heredocLine.getChars(), 0, column != null ? heredocLine.getTextLength() : heredocPrefixLength
+        );
+        this.indent = column == null ? Indent.getNoneIndent() : Indent.getSpaceIndent(closingShift + column);
         this.spacingBuilder = spacingBuilder;
+    }
+
+    @NotNull
+    @Override
+    public ChildAttributes getChildAttributes(int newChildIndex) {
+        if (documentation != null && newChildIndex == getSubBlocks().size()) {
+            Integer newLineColumn = CodeLineColumnKt.codeLineHostColumn(documentation, lineIndex, true);
+
+            /* `AbstractBlockWrapper.calculateChildOffset` ignores an absolute child indent; one relative to this block
+               is counted from its first leaf's column, a code line's text, which `textStart` spans */
+            if (newLineColumn != null) {
+                return new ChildAttributes(Indent.getSpaceIndent(heredocPrefixLength + newLineColumn - textStart, true), null);
+            }
+        }
+
+        return super.getChildAttributes(newChildIndex);
     }
 
     @Override
@@ -46,9 +89,10 @@ class HeredocLineBlock extends AbstractBlock {
         );
     }
 
+    @NotNull
     @Override
     public Indent getIndent() {
-        return Indent.getNoneIndent();
+        return indent;
     }
 
     @NotNull

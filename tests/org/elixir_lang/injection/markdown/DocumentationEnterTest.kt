@@ -357,12 +357,13 @@ class DocumentationEnterTest : PlatformTestCase() {
     fun testEnterAfterAMoreIndentedQuoteLine() =
         assertQuoteNewLine(if (isPlatform263OrLater) "  > " else "  ", listOf("> a", "  > b<caret>"))
 
-    // From 2026.3, a heredoc's new line is at column 4 whatever its closing indent, and `"..."` gives what `.md` does
+    // A known limit from 2026.3: the platform's Markdown reads the lazy line as an indented code block, so a heredoc's
+    // new line is at the code's column. `"..."` gives what `.md` does
     fun testEnterAfterAMoreIndentedLazyLine() {
         val before = quoteDocumentation(listOf("> a", "    lazy<caret>"))
 
         for (indent in CLOSINGS) {
-            val newLine = " ".repeat(if (isPlatform263OrLater) 4 else indent + 2)
+            val newLine = " ".repeat(indent + if (isPlatform263OrLater) 4 else 2)
 
             assertEnterKept(
                 documentationSource(indented(before, indent), indent),
@@ -539,21 +540,20 @@ class DocumentationEnterTest : PlatformTestCase() {
         documentationSource(listOf("  <p>a</p>", "  <caret>"), 2, attribute = COMMENTED_DOC)
     )
 
-    fun testEnterAfterACodeLineOfDocumentationAtClosingIndentTwo() = assertCodeLineKept(2, "x = 1")
+    fun testEnterAfterACodeLineOfDocumentationAtClosingIndentTwo() = assertCodeLineEnter(2, "x = 1", 4)
 
-    fun testEnterAfterACodeLineOfDocumentationAtClosingIndentFour() = assertCodeLineKept(4, "x = 1")
+    fun testEnterAfterACodeLineOfDocumentationAtClosingIndentFour() = assertCodeLineEnter(4, "x = 1", 4)
 
-    fun testEnterAfterAPromptLineOfDocumentationAtClosingIndentTwo() = assertCodeLineKept(2, "iex> 1 + 1")
+    fun testEnterAfterAPromptLineOfDocumentationAtClosingIndentTwo() = assertCodeLineEnter(2, "iex> 1 + 1", 9)
 
-    fun testEnterAfterAPromptLineOfDocumentationAtClosingIndentFour() = assertCodeLineKept(4, "iex> 1 + 1")
+    fun testEnterAfterAPromptLineOfDocumentationAtClosingIndentFour() = assertCodeLineEnter(4, "iex> 1 + 1", 9)
 
-    // The host's heredoc Enter puts the new line two columns past the closing indent
-    private fun assertCodeLineKept(indent: Int, line: String) {
+    private fun assertCodeLineEnter(indent: Int, line: String, column: Int) {
         val i = " ".repeat(indent)
 
         assertEnterKept(
             documentationSource(listOf("${i}Text.", "", "$i    $line<caret>"), indent),
-            documentationSource(listOf("${i}Text.", "", "$i    $line", "${" ".repeat(indent + 2)}<caret>"), indent)
+            documentationSource(listOf("${i}Text.", "", "$i    $line", "${" ".repeat(indent + column)}<caret>"), indent)
         )
     }
 

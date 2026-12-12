@@ -89,11 +89,13 @@ class DocumentationHostTypingTest : PlatformTestCase() {
         splitLine = Row(heredoc = 0, string = 0, stringAsMarkdown = AsMarkdown.FROM_263)
     )
 
+    // A known limit from 2026.3: the platform's Markdown reads the lazy line as an indented code block, so a new line
+    // after it is at the code's column
     fun testAQuotesLazyLinePastItsColumn() = assertGestures(
         listOf("> a", "    lazy aaaa bbbb<caret>"),
         wrap = Row(heredoc = 4, string = 4),
-        startNewLine = Row(heredoc = 0, string = 2, heredocAsMarkdown = AsMarkdown.FROM_263),
-        splitLine = Row(heredoc = 0, string = 0, stringAsMarkdown = AsMarkdown.FROM_263)
+        startNewLine = Row(heredoc = if (isPlatform263OrLater) 4 else 0, string = 2),
+        splitLine = Row(heredoc = if (isPlatform263OrLater) 4 else 0, string = 0, stringAsMarkdown = AsMarkdown.FROM_263)
     )
 
     fun testABlockQuoteInAListItem() = assertGestures(
@@ -163,7 +165,7 @@ class DocumentationHostTypingTest : PlatformTestCase() {
             val source = documentationSource(indented(CODE_BLOCK, closing), closing)
             val i = " ".repeat(closing)
             val wanted = documentationSource(
-                listOf("${i}Text.", "", "$i    x = 1", "$i    y = 2", "    <caret>", "", "${i}Second."),
+                listOf("${i}Text.", "", "$i    x = 1", "$i    y = 2", "$i    <caret>", "", "${i}Second."),
                 closing
             )
 
@@ -197,15 +199,14 @@ class DocumentationHostTypingTest : PlatformTestCase() {
         }
     }
 
-    // The wrap splits before a space, which stays after the copied indent, so the line is one column deeper than the
-    // code's and wraps again
+    // The wrapped `2` is a continuation of `y =`, so it is indented past the code's column
     fun testAutoWrapOnACodeBlocksSecondLine() = assertNoProblems {
         for (closing in CLOSINGS) {
             val source = documentationSource(indented(CODE_BLOCK, closing), closing)
             val i = " ".repeat(closing)
             val wanted = documentationSource(
                 listOf(
-                    "${i}Text.", "", "$i    x = 1", "$i    y =", "$i     2 ", "$i     dddd<caret>", "", "${i}Second."
+                    "${i}Text.", "", "$i    x = 1", "$i    y =", "$i      2", "$i    dddd<caret>", "", "${i}Second."
                 ),
                 closing
             )
@@ -285,13 +286,13 @@ class DocumentationHostTypingTest : PlatformTestCase() {
         listOf("Text.", "", "```elixir", "x = %{<caret>}", "```")
     ) { i -> listOf("${i}Text.", "", "$i```elixir", "${i}x = %{", "$i<caret>}", "$i```") }
 
-    // Before 2026.3 the `}` is at column 2, left of closing indent 4: it is placed by a formatter call that asks no line
-    // indent provider. From 2026.3 the caret's line counts the closing indent twice
+    // A known limit before 2026.3: the `}` is at column 2, left of closing indent 4, as it is placed by a formatter call
+    // that asks no line indent provider
     fun testEnterBetweenBracesInACodeBlock() = assertBracesKept(listOf("Text.", "", "    x = %{<caret>}")) { i ->
         if (isPlatform263OrLater) {
-            listOf("${i}Text.", "", "$i    x = %{", "$i$i      <caret>", "$i    }")
+            listOf("${i}Text.", "", "$i    x = %{", "$i      <caret>", "$i    }")
         } else {
-            listOf("${i}Text.", "", "$i    x = %{", "$i  <caret>", "  }")
+            listOf("${i}Text.", "", "$i    x = %{", "$i    <caret>", "  }")
         }
     }
 
