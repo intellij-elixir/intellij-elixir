@@ -356,6 +356,8 @@ private class Group(val scenario: Scenario) {
         if (scenario.impl) return checkImpl(feature)
         if (scenario.literal && siteOrNull()?.targets == null) {
             val site = siteOrNull()!!
+            if (site.documented != null) return checkShownDocumentation(site)
+            if (site.silent) return checkSilence()
             return if (site.completions == null) checkLiteralCompletion() else checkTypedCompletion(site, feature)
         }
 
@@ -803,6 +805,19 @@ private class Group(val scenario: Scenario) {
                 )
             }
         }
+    }
+
+    private fun checkShownDocumentation(site: Site) {
+        openAt(place)
+        val html = myFixture.quickDocumentationAtCaret(project)?.replace('\n', ' ').orEmpty()
+
+        site.documented!!.forEach { assertTrue("Quick Documentation at ${place.id} does not show `$it`: $html", it in html) }
+    }
+
+    private fun checkSilence() {
+        openAt(place)
+
+        assertEquals("The editor complains at ${place.id}", emptyList<String>(), inspectionDescriptionsAtCaret())
     }
 
     private fun checkDividedCompletion(site: Site) {
