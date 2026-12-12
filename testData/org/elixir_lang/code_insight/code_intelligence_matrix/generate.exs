@@ -457,7 +457,7 @@ defmodule Matrix do
   # `Queue` declares `snoc/2`; its `List` impl has a same-named `defp snoc/3` and its `Tuple` impl an undeclared `def
   # snoc/1`, neither of which the protocol dispatches to. `Stack` has the callback `push/2`; `ListStack` implements it
   # with a head whose default also covers `push/1`.
-  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote", "impl_quote_alias", "impl_kernel_reimport", "copies_def_macro"]
+  @impl_world_ids ["impl", "impl_use", "impl_nested", "impl_name_call", "impl_overridable", "impl_visibility", "impl_module_quote", "impl_quote_alias", "impl_kernel_reimport", "copies_def_macro", "impl_nested_alias"]
   @impl_names [:snoc, :push, :make_name, :overridden, :shown, :helper, :f]
 
   # The impl world's callback reached the other way a module takes one: a `use`d module's quote holds the `@behaviour`
@@ -1922,6 +1922,34 @@ defmodule Matrix do
     {"only_dropped", "Only", "import Kernel, only: [def: 2, map_size: 1]"}
   ]
 
+  # A nested `defmodule NestedRoot.Leaf` aliases `NestedRoot` from there on, inside the enclosing module only.
+  @impl_nested_alias_lines [
+    "defmodule NestedRoot.Leaf do",
+    "  def helper(x), do: x # @global_head",
+    "  def helper_global(x), do: x",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplNestedAlias.Outer do",
+    "  def earlier(x), do: NestedRoot.Leaf.helper(x) # @before",
+    "",
+    "  defmodule NestedRoot.Leaf do",
+    "    def helper(x), do: x # @nested_head",
+    "    def helper_nested(x), do: x",
+    "  end",
+    "",
+    "  def later(x), do: NestedRoot.Leaf.helper(x) # @after",
+    "",
+    "  defmodule Deeper do",
+    "    def run(x), do: NestedRoot.Leaf.helper(x) # @nested_after",
+    "  end",
+    "end",
+    "",
+    "defmodule Src.Impl.ImplNestedAlias.Sibling do",
+    "  def run(x), do: NestedRoot.Leaf.helper(x) # @sibling",
+    "end"
+  ]
+
+  defp impl_lines("impl_nested_alias"), do: @impl_nested_alias_lines
   defp impl_lines("impl"), do: @impl_lines
   defp impl_lines("impl_use"), do: @impl_use_lines
   defp impl_lines("impl_nested"), do: @impl_nested_lines
@@ -2125,11 +2153,14 @@ defmodule Matrix do
               nil -> %{}
               names -> %{"offeredAtHead" => names}
             end)
+            |> Map.merge(if(world == "impl_nested_alias" and site.role == :call, do: %{"offeredAtCall" => impl_public_names(site.key)}, else: %{}))
         }
       end
 
     impl_result(backing, form, world, path, prefix, sites)
   end
+
+  defp impl_public_names({module, _, _}), do: module.__info__(:functions) |> Enum.map(&Atom.to_string(elem(&1, 0))) |> Enum.uniq() |> Enum.sort()
 
   # What completion at a `def` head offers, by head position: the names of the compiled module's definitions of that
   # form that another line writes, and of its behaviours' callbacks that no other line defines.
