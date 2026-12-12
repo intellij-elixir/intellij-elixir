@@ -118,9 +118,15 @@ internal fun restoreOnDisk(home: String, write: (File) -> Unit) {
 
 /** Makes [root] the Mix project [name], its `mix.exs` beside the folders [folders], none marked, and finds it in the VFS. */
 internal fun mixProject(root: File, name: String, vararg folders: String): VirtualFile {
-    File(root, "mix.exs").writeText("defmodule ${name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n")
-    for (folder in folders) File(root, folder).mkdirs()
+    writeMixProject(root, name, *folders)
     return writtenFolder(root)
+}
+
+/** Makes [root] the Mix project [name] on disk, as [mixProject] does, without the VFS learning of it. */
+internal fun writeMixProject(root: File, name: String, vararg folders: String) {
+    File(root, "mix.exs").also { it.parentFile.mkdirs() }
+        .writeText("defmodule ${name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n")
+    for (folder in folders) File(root, folder).mkdirs()
 }
 
 /**

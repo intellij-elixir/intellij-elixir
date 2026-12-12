@@ -293,15 +293,16 @@ object Project {
      * from that list without going to disk. [findOtpApps] avoids this by refreshing its own root
      * before scanning; the folder-mark scans need the same.
      *
-     * Refreshes `apps/` and its immediate sub-directories rather than recursing, so the cost stays
-     * bounded on umbrellas whose children carry `deps/` and `_build/`. A sub-app that appears after
-     * `apps/` was last refreshed is therefore picked up on the following scan.
+     * Looks `apps/` up on disk when the VFS doesn't hold it, so an `apps/` written the same way is found, then refreshes
+     * `apps/` and its immediate sub-directories, rather than recursing, so the cost stays bounded on umbrellas whose
+     * children carry `deps/` and `_build/`. A sub-app that appears after `apps/` was last refreshed is therefore picked
+     * up on the following scan.
      *
      * Blocks until the refresh completes, so it must not be called under a read or write lock - a
      * synchronous refresh is not permitted inside one.
      */
     fun refreshUmbrellaSubApps(root: VirtualFile) {
-        val appsDir = root.findChild("apps") ?: return
+        val appsDir = VfsUtil.refreshAndFindChild(root, "apps") ?: return
         val targets = (listOf(appsDir) + appsDir.children.filter(VirtualFile::isDirectory)).toTypedArray()
 
         VfsUtil.markDirtyAndRefresh(false, false, true, *targets)

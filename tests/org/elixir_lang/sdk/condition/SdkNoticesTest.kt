@@ -785,11 +785,25 @@ class SdkNoticesTest : HeavyTestCase() {
         // `mix new --umbrella` writes apps/; `mix new` in it then writes an app the VFS learns of only from a refresh.
         val apps = mixRoot(hub, "apps").findChild("apps")!!
         apps.children
-        val app = File(apps.path, "alpha")
-        File(app, "test").mkdirs()
-        File(app, "mix.exs").writeText("defmodule Alpha.MixProject do\nend\n")
+        writeMixProject(File(apps.path, "alpha"), "alpha", "test")
         assertNull("precondition: the VFS doesn't hold the app", apps.findChild("alpha"))
 
+        assertAlphasTestIsTold()
+    }
+
+    fun testAnUmbrellaWhoseAppsFolderWasWrittenOutsideTheVfsIsTold() {
+        val hub = elixirModule("hub").also { on(it, paired("Working").first) }
+        val root = mixRoot(hub)
+        root.children
+        // `mix new` in a new `apps/` writes the folder the VFS learns of only from a refresh of the root.
+        writeMixProject(File(root.path, "apps/alpha"), "alpha", "test")
+        assertNull("precondition: the VFS doesn't hold apps/", root.findChild("apps"))
+
+        assertAlphasTestIsTold()
+    }
+
+    /** Scans again, and finds the one notice telling of the umbrella app `alpha`'s unmarked `test` folder in `hub`. */
+    private fun assertAlphasTestIsTold() {
         rescan()
 
         assertEquals(
