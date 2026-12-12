@@ -531954,6 +531954,19 @@
           "module": "NamespaceRoot.Profile",
           "source": "lib/src/namespace_root.profile.ex",
           "spec": "lib/src/namespace_root.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Literal.XLiteral.Raised",
+          "source": "lib/src/raised.profile.ex",
+          "spec": "lib/src/raised.profile.ex"
         }
       ],
       "sites": [
@@ -532556,6 +532569,182 @@
             "    _ = &",
             "µc!",
             "/1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 45,
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_call",
+          "line": 5,
+          "literal": false,
+          "name": "raised_function",
+          "targets": [29]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 57,
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_link",
+          "line": 3,
+          "literal": false,
+          "name": "raised_callback",
+          "targets": [25]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 45,
+          "documented": [
+            "The raised function.",
+            "raised_function(x)"
+          ],
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_call_doc",
+          "line": 5,
+          "literal": true,
+          "name": "raised_function"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 45,
+          "documented": [
+            "The expander could not confirm that this is the definition used here."
+          ],
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_call_marked",
+          "line": 5,
+          "literal": true,
+          "name": "raised_function"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 57,
+          "documented": [
+            "The raised callback."
+          ],
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_link_doc",
+          "line": 3,
+          "literal": true,
+          "name": "raised_callback"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 57,
+          "documented": [
+            "The expander could not confirm that this is the definition used here."
+          ],
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_link_marked",
+          "line": 3,
+          "literal": true,
+          "name": "raised_callback"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 38,
+          "documented": [
+            "The raised module."
+          ],
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_module_doc",
+          "line": 5,
+          "literal": true,
+          "name": "Raised"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 38,
+          "documented": [
+            "The expander could not confirm that this is the definition used here."
+          ],
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_module_marked",
+          "line": 5,
+          "literal": true,
+          "name": "Raised"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 47,
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_absent",
+          "line": 7,
+          "literal": true,
+          "name": "raised_absent",
+          "silent": true
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 49,
+          "completions": { "raised_function": "raised_function(x)" },
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_completion",
+          "line": 9,
+          "literal": false,
+          "name": "raised_f",
+          "typed": [
+            "  def complete, do: Src.Literal.XLiteral.Raised.",
+            "raised_f",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 47,
+          "completions": { "raised_field": "raised_field: " },
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_field",
+          "line": 11,
+          "literal": false,
+          "name": "rais",
+          "typed": [
+            "  def field, do: %Src.Literal.XLiteral.Raised{",
+            "rais",
+            "}"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 7,
+          "completions": { "raised_callback": "" },
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_callback_head",
+          "line": 16,
+          "literal": false,
+          "name": "raised_c",
+          "typed": [
+            "  def ",
+            "raised_c",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 12,
+          "completions": { "raised_macro": "" },
+          "file": "lib/src/raised.profile.ex",
+          "id": "raised_macrocallback_head",
+          "line": 17,
+          "literal": false,
+          "name": "raised_m",
+          "typed": [
+            "  defmacro ",
+            "raised_m",
+            ""
           ]
         }
       ],

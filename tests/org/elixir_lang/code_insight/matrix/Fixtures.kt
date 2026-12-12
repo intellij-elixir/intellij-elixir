@@ -203,6 +203,10 @@ class Site(
     val typed: List<String>? = null,
     /** Each name completion offers at [typed]'s caret, with the text choosing it writes in place of the prefix. */
     val completions: Map<String, String>? = null,
+    /** Each text Quick Documentation at [name] shows. */
+    val documented: List<String>? = null,
+    /** Whether the editor says nothing about [name], whose absence is not certain. */
+    val silent: Boolean = false,
 )
 
 /**
