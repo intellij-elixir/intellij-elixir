@@ -11,7 +11,7 @@ import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.condition.otpMismatch
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
-import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
+import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 
 class RefreshAllElixirSdksAction : AnAction() {
 
@@ -24,7 +24,7 @@ class RefreshAllElixirSdksAction : AnAction() {
     private fun refreshAllElixirSdkPaths(project: com.intellij.openapi.project.Project) {
         // Find all configured SDKs in the IDE
         val allElixirSdks = ProjectJdkTable.getInstance().getSdksOfType(ElixirSdkType.instance)
-        val allErlangSdks = ProjectJdkTable.getInstance().getSdksOfType(ErlangSdkType.instance)
+        val allErlangSdks = ProjectJdkTable.getInstance().allJdks.filter(::staticIsValidDependency)
 
         val totalElixirSdks = allElixirSdks.size
         val totalErlangSdks = allErlangSdks.size

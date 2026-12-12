@@ -10,8 +10,10 @@ import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.assertSetUpFromItsLib
 import org.elixir_lang.sdk.condition.elixirOn
 import org.elixir_lang.sdk.condition.erlang
+import org.elixir_lang.sdk.condition.intellijErlang
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
@@ -73,6 +75,30 @@ class RefreshAllElixirSdksActionTest : PlatformTestCase() {
 
         assertEquals("a cancelled refresh tells nothing", emptyList<String>(), notices.map { "${it.title}: ${it.content}" })
         assertInstanceOf(thrown, CancellationException::class.java)
+    }
+
+    /** intellij-erlang's Erlang SDK, paired with an Elixir SDK, is set up again as the plugin's own is. */
+    fun testAnIntellijErlangSdkIsSetUpAgain() {
+        val erlang = intellijErlang("Refresh all intellij-erlang")
+        elixirOn("Refresh all intellij-erlang's Elixir", SdkFixtures.elixirHome("1.18.4"), erlang)
+
+        capturedNotifications(project) { refreshAll() }
+
+        assertSetUpFromItsLib(erlang)
+    }
+
+    /** An Erlang SDK no Elixir SDK pairs with yet is one of the IDE's Erlang SDKs all the same, whichever plugin's type it is. */
+    fun testAnUnpairedIntellijErlangSdkIsSetUpAgain() {
+        val erlang = intellijErlang("Refresh all unpaired intellij-erlang")
+
+        val notices = capturedNotifications(project) { refreshAll() }
+
+        assertSetUpFromItsLib(erlang)
+        assertEquals(
+            "no warning that none is configured",
+            emptyList<String>(),
+            notices.map { it.content }.filter { it.startsWith("No Elixir or Erlang SDKs") },
+        )
     }
 
     private fun refreshAll() =

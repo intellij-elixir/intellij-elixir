@@ -7,15 +7,14 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.Elixir
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.sdk.SdkVersionsFiller
-import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
-import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.util.ReadActions
 import java.util.concurrent.CancellationException
 
@@ -79,9 +78,9 @@ internal data class Refreshed(val erlang: Int, val elixir: Int)
  */
 internal suspend fun refreshAgain(erlangSdks: Collection<Sdk>, elixirSdks: Collection<Sdk>): Refreshed {
     readVersionsAgain(erlangSdks + elixirSdks)
-    val erlang = setUpPathsAgain(erlangSdks) { (it.sdkType as ErlangSdkType).setupSdkPaths(it) }
+    val erlang = setUpPathsAgain(erlangSdks)
 
-    return Refreshed(erlang, setUpPathsAgain(elixirSdks, ElixirSdkType.instance::setupSdkPaths))
+    return Refreshed(erlang, setUpPathsAgain(elixirSdks))
 }
 
 /**
@@ -95,13 +94,14 @@ private suspend fun readVersionsAgain(sdks: Collection<Sdk>) {
 }
 
 /**
- * How many of [sdks] [setUp] sets up again. `setupSdkPaths` clears an SDK's paths, sets them up again and commits them
- * itself; one SDK failing leaves the others to refresh, and a cancellation stops them all.
+ * How many of [sdks] their own types set up again, whichever plugin's each is. `setupSdkPaths` clears an SDK's paths,
+ * sets them up again and commits them itself; one SDK failing leaves the others to refresh, and a cancellation stops
+ * them all.
  */
-internal fun setUpPathsAgain(sdks: Collection<Sdk>, setUp: (Sdk) -> Unit): Int =
+internal fun setUpPathsAgain(sdks: Collection<Sdk>): Int =
     sdks.count { sdk ->
         try {
-            setUp(sdk)
+            (sdk.sdkType as SdkType).setupSdkPaths(sdk)
             true
         } catch (ex: CancellationException) {
             throw ex

@@ -11,6 +11,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
@@ -26,6 +27,7 @@ import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.util.messages.MessageBus
+import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertNotNull
 import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
@@ -48,6 +50,7 @@ import java.io.File
 import javax.swing.JLabel
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
+import org.intellij.erlang.sdk.ErlangSdkType as IntellijErlangSdkType
 
 internal const val DISTRIBUTION = "Ubuntu-22.04"
 internal const val WSL_ELIXIR_HOME = "//wsl.localhost/$DISTRIBUTION/usr/lib/elixir"
@@ -191,6 +194,24 @@ internal fun UsefulTestCase.erlang(name: String, home: String?): Sdk =
     SdkFixtures.register(
         if (home == null) ProjectJdkImpl(name, ErlangSdkType.instance) else SdkFixtures.erlangSdk(name, home),
         testRootDisposable,
+    )
+
+/** An Erlang SDK [name] of intellij-erlang's type, on a home with a `lib`, with the type registered for the test. */
+internal fun UsefulTestCase.intellijErlang(name: String): Sdk {
+    val type = IntellijErlangSdkType()
+    SdkType.EP_NAME.point.registerExtension(type, testRootDisposable)
+    return SdkFixtures.register(
+        SdkFixtures.erlangSdk(name, SdkFixtures.erlangHomeWithEbin("27", "27.0"), type),
+        testRootDisposable,
+    )
+}
+
+/** Asserts [erlang]'s one class root is its home's `lib`, as intellij-erlang's type sets it up. */
+internal fun assertSetUpFromItsLib(erlang: Sdk) =
+    assertEquals(
+        "its home's lib",
+        listOf(FileUtil.toSystemIndependentName("${erlang.homePath}/lib")),
+        SdkFixtures.paths(erlang.rootProvider.getFiles(OrderRootType.CLASSES)),
     )
 
 /**
