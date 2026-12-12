@@ -10,6 +10,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
@@ -306,6 +307,23 @@ class ProviderTest : HeavyTestCase() {
             files.keys.associate { it.name to "Use ${working.name}" },
             files.entries.associate { (module, file) -> module.name to banner(project, file).links.first() },
         )
+    }
+
+    fun testUseOnTheBannerWritesForItsModuleAlone() {
+        val hub = elixirModule("hub")
+        namingMissing(hub, "Elixir 1.19.5")
+        val alpha = elixirModule("alpha")
+        namingMissing(alpha, "Elixir 1.19.5")
+        val (working, _) = paired("Working")
+        val file = elixirFile(alpha, tempDir.createVirtualDir())
+        rescan(project)
+
+        banner(project, file).click("Use ${working.name}")
+
+        assertSame("alpha's own entry", working, ModuleRootManager.getInstance(alpha).sdk)
+        assertNull("hub's own entry left naming the missing SDK", ModuleRootManager.getInstance(hub).sdk)
+        assertNull("no project SDK", ProjectRootManager.getInstance(project).projectSdk)
+        assertEquals("no ask", emptyList<List<Module>>(), recorded.chooserAsked)
     }
 
     fun testAFixedConditionShowsNoBannerOnceRescanned() {

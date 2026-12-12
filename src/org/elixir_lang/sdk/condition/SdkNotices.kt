@@ -365,7 +365,7 @@ private fun use(project: Project, name: String, named: () -> List<String>) =
 /**
  * The chooser's answer giving those of [named]'s modules whose Elixir SDK is still not valid the Elixir SDK [name], found
  * as a stored name is, renames followed; null unless it is [SdkConditions.onlyWorkingElixirSdk], or with no such module.
- * A module reading its facet is given it there; the rest read the project SDK.
+ * A module reading its facet, or naming an SDK of its own, is given it there; the rest read the project SDK.
  */
 @RequiresReadLock
 private fun useAnswer(project: Project, name: String, named: List<String>): SdkRowsAnswer? {
@@ -377,7 +377,7 @@ private fun useAnswer(project: Project, name: String, named: List<String>): SdkR
         .mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
         .filter { SdkConditions.covers(it) && ((SdkConditions.of(it) as? Refused)?.refusal?.let(ElixirMember::of) != null) }
         .takeIf { it.isNotEmpty() }
-        ?.partition { ElixirSdkAssignment.target(it) == ElixirSdkAssignment.Target.FACET }
+        ?.partition { ElixirSdkAssignment.entry(it) != ElixirSdkAssignment.Entry.Inherited }
         ?: return null
 
     return SdkRowsAnswer(sdk.takeIf { inheriting.isNotEmpty() }, own.associateWith { RowPick.Own(sdk) }, null)
