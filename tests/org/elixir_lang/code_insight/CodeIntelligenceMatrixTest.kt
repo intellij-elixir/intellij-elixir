@@ -4,7 +4,7 @@ import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.codeInspection.LocalInspectionEP
-import org.elixir_lang.declaration.expanderSwitchOn
+import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.LegSdk
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -267,7 +267,7 @@ private class Group(val scenario: Scenario) {
         // anyway would replace the real failure with an uninitialized-property one.
         if (this::myFixture.isInitialized) timed("tearDown") {
             try {
-                if (expanderSwitchOn()) {
+                if (expanderPathOn()) {
                     WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(myFixture.project).projectSdk = null }
                     LegSdk.tearDown(myFixture.module)
                 }
@@ -305,7 +305,7 @@ private class Group(val scenario: Scenario) {
         myFixture.testDataPath = Fixtures.DIRECTORY
         myFixture.setUp()
         // The expander reads the leg's SDK; the walk needs none, so the walk-backed cells stay as they were.
-        if (expanderSwitchOn()) {
+        if (expanderPathOn()) {
             val sdk = LegSdk.setUp(myFixture.module, myFixture.testRootDisposable)
             WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(myFixture.project).projectSdk = sdk }
         }
