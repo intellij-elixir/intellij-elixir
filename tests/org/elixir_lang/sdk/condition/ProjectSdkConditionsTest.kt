@@ -68,6 +68,20 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         assertEquals(mapOf("hub" to Refused(NoElixirSdk("hub"))), modules())
     }
 
+    fun testLatestCarriesTheOnlyWorkingElixirSdkUntilASecondIsAdded() {
+        elixirModule("hub")
+        val (working, _) = paired("Working")
+
+        rescan()
+
+        assertEquals(working.name, conditions.latest.value?.onlyWorkingElixirSdk)
+
+        paired("Second")
+        rescan()
+
+        assertNull("two working SDKs", conditions.latest.value?.onlyWorkingElixirSdk)
+    }
+
     fun testAModuleAddedReScans() {
         rescan()
         assertEquals("precondition: the plain module isn't covered", emptyMap<String, SdkCondition>(), modules())

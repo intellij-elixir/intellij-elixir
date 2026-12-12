@@ -98,6 +98,9 @@ internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManager
 internal fun noticesOf(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>): List<Notice> =
     listOfNotNull(elixirSdkNotValid(refusals, offers), erlangSdkMissing(refusals))
 
+/** Whether [refusals] give the Elixir SDK not valid notice, the one notice that offers "Use <name>". */
+internal fun offersUse(refusals: List<SdkRefusal>): Boolean = elixirSdkNotValid(refusals, emptyMap()) != null
+
 private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>): Notice? {
     val members = refusals
         .mapNotNull(ElixirMember::of)

@@ -50,7 +50,8 @@ internal class Provider : EditorNotificationProvider {
         val latest = project.service<ProjectSdkConditions>().latest.value
         val classpaths = (condition as? Runs)?.let { runs -> latest?.classpaths?.filterKeys(runs.elixir.name::equals) }
         val folderMarks = latest?.folderMarks.orEmpty().filter { it.moduleName == module.name }
-        val answer = ProjectSdkAnswer(mapOf(module.name to condition), classpaths.orEmpty(), folderMarks)
+        val answer =
+            ProjectSdkAnswer(mapOf(module.name to condition), classpaths.orEmpty(), folderMarks, latest?.onlyWorkingElixirSdk)
         // The first notice decides whether there is a banner; its condition's sentence, else its lines, what it says.
         val notice = noticesOf(answer, toolManagerOffers(project)).firstOrNull() ?: return null
         val sentence = when (condition) {

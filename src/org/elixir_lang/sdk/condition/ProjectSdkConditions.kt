@@ -65,13 +65,14 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * One scan's answer: the [SdkCondition] of each module [SdkConditions.covers], by its name; each Elixir SDK
- * that runs whose classpath is broken, by its name; and the folders not marked as Mix marks them, unless
- * the user asked not to be told in this project.
+ * that runs whose classpath is broken, by its name; the folders not marked as Mix marks them, unless
+ * the user asked not to be told in this project; and, while a notice [offersUse], [SdkConditions.onlyWorkingElixirSdk].
  */
 data class ProjectSdkAnswer(
     val modules: Map<String, SdkCondition>,
     val classpaths: Map<String, BrokenClasspath>,
     val folderMarks: List<FolderMarkIssue>,
+    val onlyWorkingElixirSdk: String?,
 )
 
 /** An Elixir SDK's broken classpath: its [version] as notices name it, and each of its classpath's [issues]. */
@@ -210,13 +211,24 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 }
             // `mix new` writes umbrella apps outside the VFS.
             withContext(Dispatchers.IO) { mixRoots.forEach { MixProject.refreshUmbrellaSubApps(it.root) } }
-            val (modules, folderMarks) = readAction {
+            val (modules, folderMarks, onlyWorkingElixirSdk) = readAction {
                 val modules = conditions()
                 // No home can change the answer of a project that covers no module.
                 homes = if (modules.isEmpty()) emptySet() else tableHomes()
-                modules to if (foldersAsked) ProjectModuleSetupValidator.detectFolderMarkIssues(project) else emptyList()
+                Triple(
+                    modules,
+                    if (foldersAsked) ProjectModuleSetupValidator.detectFolderMarkIssues(project) else emptyList(),
+                    // Only the notice that offers it reads it, so no other answer moves with the table.
+                    if (!offersUse(modules.values.filterIsInstance<SdkCondition.Refused>().map { it.refusal })) null
+                    else SdkConditions.onlyWorkingElixirSdk(project),
+                )
             }
-            val now = ProjectSdkAnswer(modules, brokenClasspaths(modules.values.filterIsInstance<SdkCondition.Runs>()), folderMarks)
+            val now = ProjectSdkAnswer(
+                modules,
+                brokenClasspaths(modules.values.filterIsInstance<SdkCondition.Runs>()),
+                folderMarks,
+                onlyWorkingElixirSdk,
+            )
             // A project disposed meanwhile, as a light test's is between tests, has no editors to update.
             if (project.isDisposed) return@collect
             val changed = answer.value != now
