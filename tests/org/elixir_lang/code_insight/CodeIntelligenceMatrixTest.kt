@@ -354,7 +354,10 @@ private class Group(val scenario: Scenario) {
         if (scenario.attribute) return checkAttribute(feature, name)
         if (scenario.variable) return checkVariable(feature)
         if (scenario.impl) return checkImpl(feature)
-        if (scenario.literal && siteOrNull()?.targets == null) return checkLiteralCompletion()
+        if (scenario.literal && siteOrNull()?.targets == null) {
+            val site = siteOrNull()!!
+            return if (site.fields == null) checkLiteralCompletion() else checkFieldCompletion(site, feature)
+        }
 
         when (feature) {
             Feature.GO_TO_DECLARATION -> checkGoToDeclaration(binding)
@@ -758,6 +761,49 @@ private class Group(val scenario: Scenario) {
     }
 
     private fun loggedError() = AssertionError("Completion at ${place.id} logged an error: ${logged.first()}")
+
+    private fun checkFieldCompletion(site: Site, feature: Feature) {
+        val file = fileOf(site)
+        myFixture.configureFromExistingVirtualFile(file)
+        opened = false
+        val document = myFixture.editor.document
+        val (before, after) = site.typed!!
+        val fields = site.fields!!
+
+        fun type() {
+            val lineStart = document.getLineStartOffset(site.line - 1)
+            WriteCommandAction.runWriteCommandAction(project) {
+                document.replaceString(lineStart, document.getLineEndOffset(site.line - 1), before + after)
+            }
+            PsiDocumentManager.getInstance(project).commitDocument(document)
+            myFixture.editor.caretModel.moveToOffset(lineStart + before.length)
+        }
+
+        if (feature == Feature.COMPLETION_OFFERED) {
+            type()
+            val settings = CodeInsightSettings.getInstance()
+            val autocompleteWas = settings.AUTOCOMPLETE_ON_CODE_COMPLETION
+            settings.AUTOCOMPLETE_ON_CODE_COMPLETION = false
+            val offered = try {
+                myFixture.complete(CompletionType.BASIC)?.map { it.lookupString }.orEmpty()
+            } finally {
+                settings.AUTOCOMPLETE_ON_CODE_COMPLETION = autocompleteWas
+            }
+
+            assertEquals("Completion at ${place.id} did not offer exactly the fields", fields.keys.sorted(), offered.sorted())
+        } else {
+            fields.toSortedMap().forEach { (name, written) ->
+                type()
+                val text = myFixture.completeCandidateOrSoleMatchAtCaret(name, '\n') { it == name }
+
+                assertEquals(
+                    "Choosing the field `$name` at ${place.id} wrote the wrong line",
+                    before + written + after,
+                    text.split('\n')[site.line - 1],
+                )
+            }
+        }
+    }
 
     private fun checkDividedCompletion(site: Site) {
         val file = fileOf(site)

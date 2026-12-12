@@ -531963,7 +531963,7 @@
           "column": 13,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "attribute_value",
-          "line": 11,
+          "line": 15,
           "literal": true,
           "name": "@nam"
         },
@@ -531973,7 +531973,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_attribute",
-          "line": 20,
+          "line": 24,
           "literal": true,
           "name": "@nam"
         },
@@ -531983,7 +531983,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_local",
-          "line": 21,
+          "line": 25,
           "literal": true,
           "name": "nam"
         },
@@ -531993,7 +531993,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_remote",
-          "line": 22,
+          "line": 26,
           "literal": true,
           "name": "Src.Literal.XLiteral.nam"
         },
@@ -532003,7 +532003,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_module",
-          "line": 23,
+          "line": 27,
           "literal": true,
           "name": "Src.Literal.XLiter"
         },
@@ -532013,7 +532013,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "string_field",
-          "line": 24,
+          "line": 28,
           "literal": true,
           "name": "%Src.Literal.XLiteral.Shape{nam"
         },
@@ -532023,7 +532023,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_attribute",
-          "line": 25,
+          "line": 29,
           "literal": true,
           "name": "@nam"
         },
@@ -532033,7 +532033,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_local",
-          "line": 26,
+          "line": 30,
           "literal": true,
           "name": "nam"
         },
@@ -532043,7 +532043,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_remote",
-          "line": 27,
+          "line": 31,
           "literal": true,
           "name": "Src.Literal.XLiteral.nam"
         },
@@ -532053,7 +532053,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_module",
-          "line": 28,
+          "line": 32,
           "literal": true,
           "name": "Src.Literal.XLiter"
         },
@@ -532063,7 +532063,7 @@
           "column": 10,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "charlist_field",
-          "line": 29,
+          "line": 33,
           "literal": true,
           "name": "%Src.Literal.XLiteral.Shape{nam"
         },
@@ -532073,7 +532073,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_attribute",
-          "line": 30,
+          "line": 34,
           "literal": true,
           "name": "@nam"
         },
@@ -532083,7 +532083,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_local",
-          "line": 31,
+          "line": 35,
           "literal": true,
           "name": "nam"
         },
@@ -532093,7 +532093,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_remote",
-          "line": 32,
+          "line": 36,
           "literal": true,
           "name": "Src.Literal.XLiteral.nam"
         },
@@ -532103,7 +532103,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_module",
-          "line": 33,
+          "line": 37,
           "literal": true,
           "name": "Src.Literal.XLiter"
         },
@@ -532113,7 +532113,7 @@
           "column": 12,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "sigil_field",
-          "line": 34,
+          "line": 38,
           "literal": true,
           "name": "%Src.Literal.XLiteral.Shape{nam"
         },
@@ -532123,7 +532123,7 @@
           "column": 11,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "namespace",
-          "line": 6,
+          "line": 10,
           "literal": true,
           "name": "NamespaceRo",
           "namespace": "NamespaceRoot"
@@ -532135,7 +532135,7 @@
           "divided": " / &1)",
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "divided_remote",
-          "line": 35,
+          "line": 39,
           "name": "zeroth"
         },
         {
@@ -532145,7 +532145,7 @@
           "divided": " / &1)",
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "divided_local",
-          "line": 36,
+          "line": 40,
           "name": "zeroth"
         },
         {
@@ -532155,7 +532155,7 @@
           "divided": "/&1)",
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "divided_unspaced",
-          "line": 37,
+          "line": 41,
           "name": "zeroth"
         },
         {
@@ -532164,9 +532164,9 @@
           "column": 32,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "divided_resolves",
-          "line": 38,
+          "line": 42,
           "name": "halved",
-          "targets": [16]
+          "targets": [20]
         },
         {
           "arity": 0,
@@ -532174,9 +532174,113 @@
           "column": 31,
           "file": "lib/src/src.literal.x_literal.ex",
           "id": "hexadecimal_arity",
-          "line": 39,
+          "line": 43,
           "name": "halved",
-          "targets": [17]
+          "targets": [21]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 31,
+          "fields": {
+            "first-name": "\"first-name\": ",
+            "plain": "plain: ",
+            "second": "second: "
+          },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "field_quoted_key",
+          "line": 44,
+          "name": "Keys",
+          "typed": [
+            "    _ = %Src.Literal.XLiteral.Keys{",
+            "}"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 31,
+          "fields": {
+            "first-name": "\"first-name\": ",
+            "second": "second: "
+          },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "field_after_fn",
+          "line": 45,
+          "name": "Keys",
+          "typed": [
+            "    _ = %Src.Literal.XLiteral.Keys{plain: fn a, b -> {a, b} end, ",
+            "}"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 31,
+          "fields": {
+            "first-name": "\"first-name\": ",
+            "second": "second: "
+          },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "field_after_do",
+          "line": 46,
+          "name": "Keys",
+          "typed": [
+            "    _ = %Src.Literal.XLiteral.Keys{plain: with a <- 1, b <- 2 do {a, b} end, ",
+            "}"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 31,
+          "fields": {
+            "first-name": "\"first-name\": ",
+            "plain": "plain: ",
+            "second": "second: "
+          },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "field_after_update_bar",
+          "line": 48,
+          "name": "Keys",
+          "typed": [
+            "    _ = %Src.Literal.XLiteral.Keys{keys | ",
+            "}"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 31,
+          "fields": {
+            "first-name": "\"first-name\": ",
+            "second": "second: "
+          },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "field_after_update_pair",
+          "line": 49,
+          "name": "Keys",
+          "typed": [
+            "    _ = %Src.Literal.XLiteral.Keys{keys | plain: 3, ",
+            "}"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "fields": {
+            "first-name": "\"first-name\": ",
+            "second": "second: "
+          },
+          "file": "lib/src/src.literal.x_literal.ex",
+          "id": "field_on_continued_line",
+          "line": 51,
+          "name": "second",
+          "typed": [
+            "      2, ",
+            "}"
+          ]
         }
       ],
       "world": "x_literal"

@@ -2024,7 +2024,8 @@ defmodule Matrix do
       end
 
     # A struct of its own, which the field text names: a module that raises on that text as code leaves it whole.
-    shape = ["defmodule #{prefix}.Shape do", "  defstruct [:namable_field]", "end", ""]
+    # The second struct has a field only a quoted key can name.
+    shape = ["defmodule #{prefix}.Shape do", "  defstruct [:namable_field]", "end", ""] ++ ["defmodule #{prefix}.Keys do", ~s(  defstruct [:"first-name", :plain, :second]), "end", ""]
     # A `defmodule` whose name is partly typed, the namespace it is heading for defined in another file.
     partial = ["defmodule NamespaceRo do", "end", ""]
     other = Path.join(["lib", backing.id, "namespace_root.profile.ex"])
@@ -2042,7 +2043,22 @@ defmodule Matrix do
       {"divided_resolves", "    _ = &(#{prefix}.halved / &1)", "halved", "  def halved, do: 2"},
       {"hexadecimal_arity", "    _ = &#{prefix}.halved/0x1", "halved", "  def halved(x), do: x"}
     ]
-    typed_lines = Enum.map(written, &elem(&1, 1)) ++ Enum.map(divided, &elem(&1, 1)) ++ Enum.map(landing, &elem(&1, 1))
+    # Fields completed after `{id, lines before, last line, what is typed for it up to and after the caret, fields offered}`.
+    keys = "%#{prefix}.Keys{"
+    all = ["first-name", "plain", "second"]
+    unset = ["first-name", "second"]
+
+    fields = [
+      {"field_quoted_key", [], "    _ = #{keys}}", {"    _ = #{keys}", "}"}, all},
+      {"field_after_fn", [], "    _ = #{keys}plain: fn a, b -> {a, b} end, second: 1}", {"    _ = #{keys}plain: fn a, b -> {a, b} end, ", "}"}, ["first-name", "second"]},
+      {"field_after_do", [], "    _ = #{keys}plain: with a <- 1, b <- 2 do {a, b} end, second: 1}", {"    _ = #{keys}plain: with a <- 1, b <- 2 do {a, b} end, ", "}"}, unset},
+      {"field_after_update_bar", ["    keys = #{keys}}"], "    _ = #{keys}keys | second: 1}", {"    _ = #{keys}keys | ", "}"}, all},
+      {"field_after_update_pair", [], "    _ = #{keys}keys | plain: 3, second: 4}", {"    _ = #{keys}keys | plain: 3, ", "}"}, unset},
+      {"field_on_continued_line", ["    _ = #{keys}plain: 1 +"], "      2, second: 3}", {"      2, ", "}"}, unset}
+    ]
+
+    field_lines = Enum.flat_map(fields, fn {_, before, line, _, _} -> before ++ [line] end)
+    typed_lines = Enum.map(written, &elem(&1, 1)) ++ Enum.map(divided, &elem(&1, 1)) ++ Enum.map(landing, &elem(&1, 1)) ++ field_lines
     lines = header ++ [elem(attribute, 1)] ++ body ++ typed_lines ++ ["  end", "end"]
     source = Enum.join(lines, "\n") <> "\n"
     File.mkdir_p!(Path.dirname(path))
@@ -2074,12 +2090,20 @@ defmodule Matrix do
         %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "targets" => [line_of.(definition)]}
       end
 
+    struct_fields =
+      for {id, _, line_text, {before, rest}, offered} <- fields do
+        name = if line_text =~ "Keys", do: "Keys", else: "second"
+        {start, _} = :binary.match(line_text, name)
+        inserted = Map.new(offered, &{&1, Macro.inspect_atom(:key, String.to_atom(&1)) <> " "})
+        %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "typed" => [before, rest], "fields" => inserted}
+      end
+
     namespace_line = 2 + length(shape)
     {start, _} = :binary.match(hd(partial), "NamespaceRo")
     namespace = %{"id" => "namespace", "file" => path, "line" => namespace_line, "column" => start + 1, "name" => "NamespaceRo", "arity" => 0, "binding" => nil, "literal" => true, "namespace" => "NamespaceRoot"}
 
     # Listed so that the file is in the project.
-    impl_result(backing, form, world, path, prefix, sites ++ [namespace] ++ captures ++ landings)
+    impl_result(backing, form, world, path, prefix, sites ++ [namespace] ++ captures ++ landings ++ struct_fields)
     |> Map.update!("modules", fn [module] -> [module, %{module | "module" => "NamespaceRoot.Profile", "source" => other, "spec" => other}] end)
   end
 

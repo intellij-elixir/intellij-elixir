@@ -3,6 +3,10 @@ defmodule Src.Literal.XLiteral.Shape do
   defstruct [:namable_field]
 end
 
+defmodule Src.Literal.XLiteral.Keys do
+  defstruct [:"first-name", :plain, :second]
+end
+
 defmodule NamespaceRo do
 end
 
@@ -37,5 +41,13 @@ defmodule Src.Literal.XLiteral do
     _ = &(zeroth()/&1)
     _ = &(Src.Literal.XLiteral.halved / &1)
     _ = &Src.Literal.XLiteral.halved/0x1
+    _ = %Src.Literal.XLiteral.Keys{}
+    _ = %Src.Literal.XLiteral.Keys{plain: fn a, b -> {a, b} end, second: 1}
+    _ = %Src.Literal.XLiteral.Keys{plain: with a <- 1, b <- 2 do {a, b} end, second: 1}
+    keys = %Src.Literal.XLiteral.Keys{}
+    _ = %Src.Literal.XLiteral.Keys{keys | second: 1}
+    _ = %Src.Literal.XLiteral.Keys{keys | plain: 3, second: 4}
+    _ = %Src.Literal.XLiteral.Keys{plain: 1 +
+      2, second: 3}
   end
 end
