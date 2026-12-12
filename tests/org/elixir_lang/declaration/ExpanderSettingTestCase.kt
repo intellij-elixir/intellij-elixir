@@ -7,6 +7,8 @@ import org.elixir_lang.expander.LegSdk
 abstract class ExpanderSettingTestCase : PlatformTestCase() {
     override fun setUp() {
         super.setUp()
+        // `-PdeclarationSource=expander`'s switch outranks the setting, so it is cleared too.
+        expanderSwitch(false, testRootDisposable)
         disableExpander(testRootDisposable)
     }
 
