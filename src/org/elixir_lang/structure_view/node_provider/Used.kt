@@ -25,7 +25,7 @@ import java.util.*
 
 class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
     override fun getActionIdForShortcut(): String = "FileStructurePopup"
-    override fun getCheckBoxText(): String = "Show Used"
+    override fun getCheckBoxText(): String = "Show used"
 
     /**
      * Returns a unique identifier for the action.
