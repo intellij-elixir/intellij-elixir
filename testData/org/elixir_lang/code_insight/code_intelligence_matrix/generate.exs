@@ -2457,7 +2457,7 @@ defmodule Matrix do
       site.("raised_link_doc", link, "raised_callback", Map.put(followed, "documented", ["The raised callback."])),
       site.("raised_link_marked", link, "raised_callback", Map.put(followed, "documented", [@plain_line])),
       site.("raised_module_doc", call, "Raised", %{"documented" => ["The raised module."]}),
-      site.("raised_module_marked", call, "Raised", %{"documented" => [@plain_line]}),
+      site.("raised_module_marked", call, "Raised", %{"documented" => ["The raised module."], "omitted" => [@plain_line]}),
       site.("raised_absent", absent, "raised_absent", %{"silent" => true}),
       typed.(complete, "raised_completion", %{"raised_function" => "raised_function(x)"}),
       typed.(field, "raised_field", %{"raised_field" => "raised_field: "}),

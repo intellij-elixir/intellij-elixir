@@ -211,6 +211,8 @@ class Site(
     val documented: List<String>? = null,
     /** Whether the editor says nothing about [name], whose absence is not certain. */
     val silent: Boolean = false,
+    /** What Quick Documentation must not show. */
+    val omitted: List<String>? = null,
     /** Nothing certainly defines the name, so usages are not listed and rename is refused. */
     val refused: Boolean = false,
 )
