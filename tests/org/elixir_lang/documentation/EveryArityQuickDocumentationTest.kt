@@ -448,8 +448,8 @@ class EveryArityQuickDocumentationTest : QuickDocumentationTestCase() {
             """.trimIndent()
         )
         assertEquals("Expected the signature linked once in the header, got: $documentation", 1, linkedHeads(documentation, "reduce").count { it == ("2" to "enumerable, fun") })
-        assertEquals("Expected the repeated head once, got: $documentation", 1, "def reduce(enumerable, fun)".toRegex(RegexOption.LITERAL).findAll(documentation).count())
-        assertEquals("Expected the other head of the entry kept, got: $documentation", 1, "def reduce([h | t], fun)".toRegex(RegexOption.LITERAL).findAll(documentation).count())
+        assertEquals("Expected the repeated head once, got: $documentation", 1, Regex.fromLiteral("def reduce(enumerable, fun)").findAll(documentation).count())
+        assertEquals("Expected the other head of the entry kept, got: $documentation", 1, Regex.fromLiteral("def reduce([h | t], fun)").findAll(documentation).count())
     }
 
     /** A function of one arity shows a head written twice once. */
@@ -468,8 +468,8 @@ class EveryArityQuickDocumentationTest : QuickDocumentationTestCase() {
             """.trimIndent()
         )
 
-        assertEquals("Expected the repeated head once, got: $documentation", 1, "def reduce(enumerable, fun)".toRegex(RegexOption.LITERAL).findAll(documentation).count())
-        assertEquals("Expected the other head kept, got: $documentation", 1, "def reduce([h | t], fun)".toRegex(RegexOption.LITERAL).findAll(documentation).count())
+        assertEquals("Expected the repeated head once, got: $documentation", 1, Regex.fromLiteral("def reduce(enumerable, fun)").findAll(documentation).count())
+        assertEquals("Expected the other head kept, got: $documentation", 1, Regex.fromLiteral("def reduce([h | t], fun)").findAll(documentation).count())
     }
 
     private fun assertOnlyTheVisibleArities(documentation: String) {
