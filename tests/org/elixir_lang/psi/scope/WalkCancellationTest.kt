@@ -103,6 +103,7 @@ class WalkCancellationTest : PlatformTestCase() {
         }
     }
 
+    @Suppress("KotlinMisorderedAssertEqualsArguments")
     private fun assertCancelled(
         point: CancelPoint,
         cancelled: () -> Unit = {},

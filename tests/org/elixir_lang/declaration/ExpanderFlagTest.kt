@@ -89,6 +89,7 @@ class ExpanderFlagTest : LightTestCase() {
         assertNull(System.getProperty(SOURCE_PROPERTY))
     }
 
+    @Suppress("KotlinMisorderedAssertEqualsArguments")
     private fun assertTheSwitchHelperRestores(original: String?) {
         assertEquals(original, System.getProperty(SOURCE_PROPERTY))
 

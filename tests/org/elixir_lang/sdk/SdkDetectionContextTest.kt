@@ -22,6 +22,7 @@ class SdkDetectionContextTest : PlatformTestCase() {
         assertNull(SdkDetectionContext.resolve(null))
     }
 
+    @Suppress("KotlinMisorderedAssertEqualsArguments")
     fun testPublishedDirectoryIsResolved() {
         val directory = FileUtil.createTempDirectory("sdkContext", null).path
 
