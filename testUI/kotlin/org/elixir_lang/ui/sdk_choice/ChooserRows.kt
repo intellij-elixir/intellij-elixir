@@ -17,6 +17,7 @@ import org.elixir_lang.ui.framework.core.SDK_FIELD
 import org.elixir_lang.ui.framework.core.chooser
 import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
+import org.elixir_lang.ui.framework.core.indexOfRow
 import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.popupList
 import org.elixir_lang.ui.framework.core.popupRows
@@ -111,9 +112,9 @@ internal fun UiComponent.rowItems(row: String): List<String> {
 /** [row]'s first item [matches] accepts, clicked, with no wait after, as for an item that opens a dialog; that item. */
 internal fun UiComponent.clickInRow(row: String, matches: (String) -> Boolean): String {
     val items = openRow(row, matches)
-    val item = items.first(matches)
-    driver.popupList().clickItemAtIndex(items.indexOf(item))
-    return item
+    val index = items.indexOfRow(matches)
+    driver.popupList().clickItemAtIndex(index)
+    return items[index]
 }
 
 /** [row]'s first item [matches] accepts, clicked, once its field shows it. */

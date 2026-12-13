@@ -44,6 +44,8 @@ import org.elixir_lang.ui.framework.core.fieldText
 import org.elixir_lang.ui.framework.core.isHome
 import org.elixir_lang.ui.framework.core.pickInErlangStep
 import org.elixir_lang.ui.framework.core.pickInField
+import org.elixir_lang.ui.framework.core.indexOfRow
+import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.popupList
 import org.elixir_lang.ui.framework.core.popupRows
 import org.elixir_lang.ui.framework.core.projectStructure
@@ -469,16 +471,17 @@ fun UiComponent.browseHomeFromDisk(home: String, title: String = SdkPage.ELIXIR.
 }
 
 /**
- * The home field's browse, and its popup's row for the SDK [name], whose version is [version], clicked. The driver can read
- * a highlighted row as blank, so a blank row is clicked when no row reads as the SDK's.
+ * The home field's browse, and its popup's row for the SDK [name] clicked. The driver can read a highlighted row as blank,
+ * so a blank row is clicked when no row reads as the SDK's.
  */
-fun UiComponent.browseHomePick(name: String, version: String?) {
-    val matches: (String) -> Boolean = { it.trim() == "$name ${version.orEmpty()}".trim() || it.trim() == name }
+fun UiComponent.browseHomePick(name: String) {
+    val drawn = isSdk(name)
+    val matches: (String) -> Boolean = { drawn(it.trim()) }
     popupRows("the popup's row for '$name'", { matches(it) || it.isBlank() }) { browseHomeField() }
     Thread.sleep(1_000)
     val list = driver.popupList()
     val items = list.items
-    list.clickItemAtIndex(items.indexOfFirst(matches).takeIf { it >= 0 } ?: items.indexOfFirst(String::isBlank))
+    list.clickItemAtIndex(items.indexOfRow(matches).takeIf { it >= 0 } ?: items.indexOfFirst(String::isBlank))
 }
 
 /** [model]'s home field's browse, then the chooser. */

@@ -117,7 +117,7 @@ class ProjectStructureDetectedTest {
             val elixir = frame.inProjectStructureSdks {
                 addDetected(::isElixirRow)
                 checkAnswered(row, namedAfter(row, homes.erlang.bVersion), preselected)
-                clickSdkFieldRow { registered in it }
+                pickInField(registered)
                 val elixir = namedAfter(row, homes.erlang.aVersion)
                 checkAnswered(row, elixir, registered)
                 clickButtonText("OK")

@@ -96,7 +96,7 @@ class SdkHomeBrowseTest {
             inProjectStructureSdks {
                 selectSdk(x)
                 val browsed = driver.errorsDuring("$row-browse") {
-                    if (y != null) browseHomePick(y, driver.stored(y).version) else browseHomeFromDisk(home.b)
+                    if (y != null) browseHomePick(y) else browseHomeFromDisk(home.b)
                     Thread.sleep(1_000)
                 }
                 rows.check(row, "the IDE reported no error through the plugin on Browse: $browsed", browsed.isEmpty())
