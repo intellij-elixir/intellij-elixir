@@ -9,6 +9,7 @@ import com.intellij.psi.SingleRootFileViewProvider;
 import com.intellij.psi.impl.source.html.HtmlFileImpl;
 import com.intellij.psi.templateLanguages.TemplateDataElementType;
 import com.intellij.psi.tree.IElementType;
+import com.intellij.psi.tree.OuterLanguageElementType;
 import com.intellij.testFramework.LightVirtualFile;
 import org.elixir_lang.heex.HeexLanguage;
 import org.elixir_lang.heex.html.HeexHTMLFileElementType;
@@ -19,11 +20,14 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public class TemplateData extends TemplateDataElementType {
+    // Declared before INSTANCE, which reads it during static initialization.
+    private static final IElementType OUTER_ELEMENT = new OuterLanguageElementType("HEEx", HeexLanguage.INSTANCE);
+
     public static final TemplateData INSTANCE = new TemplateData(
       "HEEX_TEMPLATE_DATA",
       HeexLanguage.INSTANCE,
       Types.DATA,
-      Types.HEEX_OUTER_ELEMENT
+      OUTER_ELEMENT
     );
 
     protected TemplateData(@NonNls String debugName, Language language, @NotNull IElementType templateElementType, @NotNull IElementType outerElementType) {
