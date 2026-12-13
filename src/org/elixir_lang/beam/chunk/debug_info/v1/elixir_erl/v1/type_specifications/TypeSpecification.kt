@@ -548,11 +548,16 @@ sealed class TypeSpecification {
                 }
 
         private fun mapToQuoted(arguments: OtpErlangObject): OtpErlangObject? =
-                if (arguments is OtpErlangAtom && arguments.atomValue() == "any") {
+            when (arguments) {
+                is OtpErlangAtom if arguments.atomValue() == "any" -> {
                     expr("map")
-                } else if (arguments is OtpErlangList) {
+                }
+
+                is OtpErlangList -> {
                     mapToQuoted(arguments)
-                } else {
+                }
+
+                else -> {
                     logger.error("""
                     map does not match `:any` or `list()`.
 
@@ -565,6 +570,7 @@ sealed class TypeSpecification {
 
                     null
                 }
+            }
 
         private fun mapToQuoted(arguments: OtpErlangList): OtpErlangObject? {
             val mapFieldList = arguments.mapNotNull { MapField.from(it) }

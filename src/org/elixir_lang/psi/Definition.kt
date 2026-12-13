@@ -63,34 +63,39 @@ fun variableDefinition(call: SyntacticCall): Definition? =
 
 fun definition(resolvedModuleName: String?, functionName: String?, resolvedFinalArity: Int, hasDoBlockOrKeyword: Boolean) =
         when (resolvedModuleName) {
-            KERNEL -> if (resolvedFinalArity == 3 && hasDoBlockOrKeyword) {
-                when (functionName) {
-                    DEFIMPL -> Definition.IMPLEMENTATION
-                    else -> null
+            KERNEL -> when (resolvedFinalArity) {
+                3 if hasDoBlockOrKeyword -> {
+                    when (functionName) {
+                        DEFIMPL -> Definition.IMPLEMENTATION
+                        else -> null
+                    }
                 }
-            } else if (resolvedFinalArity == 2 && hasDoBlockOrKeyword) {
-                when (functionName) {
-                    DEF -> Definition.PUBLIC_FUNCTION
-                    DEFP -> Definition.PRIVATE_FUNCTION
-                    DEFMACRO -> Definition.PUBLIC_MACRO
-                    DEFMACROP -> Definition.PRIVATE_MACRO
-                    DEFMODULE -> Definition.MODULE
-                    DEFIMPL -> Definition.IMPLEMENTATION
-                    DEFPROTOCOL -> Definition.PROTOCOL
-                    else -> null
+                2 if hasDoBlockOrKeyword -> {
+                    when (functionName) {
+                        DEF -> Definition.PUBLIC_FUNCTION
+                        DEFP -> Definition.PRIVATE_FUNCTION
+                        DEFMACRO -> Definition.PUBLIC_MACRO
+                        DEFMACROP -> Definition.PRIVATE_MACRO
+                        DEFMODULE -> Definition.MODULE
+                        DEFIMPL -> Definition.IMPLEMENTATION
+                        DEFPROTOCOL -> Definition.PROTOCOL
+                        else -> null
+                    }
                 }
-            } else if (resolvedFinalArity == 1) {
-                when (functionName) {
-                    DEF -> Definition.PUBLIC_FUNCTION
-                    DEFP -> Definition.PRIVATE_FUNCTION
-                    DEFGUARD -> Definition.PUBLIC_GUARD
-                    DEFGUARDP -> Definition.PRIVATE_GUARD
-                    DEFMACRO -> Definition.PUBLIC_MACRO
-                    DEFMACROP -> Definition.PRIVATE_MACRO
-                    else -> null
+                1 -> {
+                    when (functionName) {
+                        DEF -> Definition.PUBLIC_FUNCTION
+                        DEFP -> Definition.PRIVATE_FUNCTION
+                        DEFGUARD -> Definition.PUBLIC_GUARD
+                        DEFGUARDP -> Definition.PRIVATE_GUARD
+                        DEFMACRO -> Definition.PUBLIC_MACRO
+                        DEFMACROP -> Definition.PRIVATE_MACRO
+                        else -> null
+                    }
                 }
-            } else {
-                null
+                else -> {
+                    null
+                }
             }
             MODULE -> if (resolvedFinalArity == 3 && !hasDoBlockOrKeyword &&
                     (functionName == "put_attribute" || functionName == "register_attribute")) {
