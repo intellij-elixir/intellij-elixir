@@ -826,11 +826,22 @@ private class Group(val scenario: Scenario) {
             openAt(place)
             myFixture.quickDocumentationAtCaret(project)
         } else {
-            followed(site)?.let { ElixirDocumentationProvider().generateDoc(it, null) }
+            followedFromModuleDocumentation(site)
         }
         val html = documentation?.replace('\n', ' ').orEmpty()
 
         site.documented!!.forEach { assertTrue("Quick Documentation at ${place.id} does not show `$it`: $html", it in html) }
+        site.omitted?.forEach { assertFalse("Quick Documentation at ${place.id} shows `$it`: $html", it in html) }
+    }
+
+    /** A click in the documentation of the site's module, which carries the link to what it opens. */
+    private fun followedFromModuleDocumentation(site: Site): String? {
+        myFixture.configureFromExistingVirtualFile(fileOf(site))
+        opened = false
+        val text = myFixture.editor.document.text
+        myFixture.editor.caretModel.moveToOffset(text.indexOf(" do\n", text.indexOf("\ndefmodule ")) - 1)
+
+        return myFixture.followedLinkAtCaret(project, "psi_element://${site.link}")
     }
 
     private fun followed(site: Site): PsiElement? =

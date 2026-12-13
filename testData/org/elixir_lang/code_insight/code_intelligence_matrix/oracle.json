@@ -532786,13 +532786,16 @@
           "binding": null,
           "column": 38,
           "documented": [
-            "The expander could not confirm that this is the definition used here."
+            "The raised module."
           ],
           "file": "lib/src/raised.profile.ex",
           "id": "raised_module_marked",
           "line": 5,
           "literal": true,
-          "name": "Raised"
+          "name": "Raised",
+          "omitted": [
+            "The expander could not confirm that this is the definition used here."
+          ]
         },
         {
           "arity": 0,
