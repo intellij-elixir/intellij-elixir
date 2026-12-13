@@ -112,13 +112,13 @@ class Dialog(private val project: Project, val directory: PsiDirectory) : Create
     }
 
     override fun canClose(inputString: String): Boolean =
-        !inputString.isBlank() && getErrorText(inputString) == null
+        inputString.isNotBlank() && getErrorText(inputString) == null
 
     override fun checkInput(inputString: String): Boolean =
         checkFormat(inputString) && checkDoesNotExist(inputString, extension)
 
     override fun getErrorText(inputString: String): String? =
-        if (!inputString.isEmpty()) {
+        if (inputString.isNotEmpty()) {
             if (!checkFormat(inputString)) {
                 val invalidMessageFormat = invalidMessageFormat(templateName)
                 String.format(invalidMessageFormat, inputString)
