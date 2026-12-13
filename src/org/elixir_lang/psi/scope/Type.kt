@@ -109,7 +109,7 @@ abstract class Type : PsiScopeProcessor {
         executeOnChildren(stabNoParenthesesSignature.noParenthesesArguments, state)
 
     private fun executeOnChildren(parent: PsiElement, state: ResolveState): Boolean =
-        parent.whileInChildExpressions() {
+        parent.whileInChildExpressions {
             execute(it, state)
         }
 
