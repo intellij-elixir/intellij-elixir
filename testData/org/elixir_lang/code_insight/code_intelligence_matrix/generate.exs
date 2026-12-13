@@ -2120,7 +2120,7 @@ defmodule Matrix do
           %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => nfc(name), "arity" => 0, "binding" => nil, "typed" => typed, "completions" => completions}
         end
 
-    {raised, raised_sites} = raised_module(backing, prefix)
+    {[raised, raised_target], raised_sites} = raised_module(backing, prefix)
 
     namespace_line = 2 + length(shape)
     {start, _} = :binary.match(hd(partial), "NamespaceRo")
@@ -2129,38 +2129,21 @@ defmodule Matrix do
     # Listed so that the file is in the project.
     impl_result(backing, form, world, path, prefix, sites ++ [namespace] ++ captures ++ landings ++ struct_fields ++ raised_sites)
     |> Map.update!("modules", fn [module] ->
-      [module, %{module | "module" => "NamespaceRoot.Profile", "source" => other, "spec" => other}, %{module | "module" => "#{prefix}.Raised", "source" => raised, "spec" => raised}]
+      [module, %{module | "module" => "NamespaceRoot.Profile", "source" => other, "spec" => other}, %{module | "module" => "#{prefix}.Raised", "source" => raised_target, "spec" => raised_target},
+        %{module | "module" => "#{prefix}.RaisedReader", "source" => raised, "spec" => raised}]
     end)
   end
 
   @plain_line "The expander could not confirm that this is the definition used here."
 
-  # A module whose body raises, so Elixir loads none of it, and code reading what it held from outside it. It comes last,
-  # so that Elixir reaches the readers.
+  # A module whose body raises, so Elixir loads none of it, and code in another file reading what it held.
   defp raised_module(backing, prefix) do
     raised = "#{prefix}.Raised"
     path = Path.join(["lib", backing.id, "raised.profile.ex"])
+    target = Path.join(["lib", backing.id, "raised_target.profile.ex"])
 
-    lines = [
+    target_lines = [
       "# #{@header}",
-      "defmodule #{prefix}.RaisedReader do",
-      ~s(  @moduledoc "Calls back `c:#{raised}.raised_callback/1`."),
-      "",
-      "  def call, do: #{raised}.raised_function(1)",
-      "",
-      "  def absent, do: #{raised}.raised_absent()",
-      "",
-      "  def complete, do: #{raised}.raised_f",
-      "",
-      "  def field, do: %#{raised}{rais}",
-      "end",
-      "",
-      "defmodule #{prefix}.RaisedBehaviour do",
-      "  @behaviour #{raised}",
-      "  def raised_c",
-      "  defmacro raised_m",
-      "end",
-      "",
       "defmodule #{raised} do",
       ~s(  @moduledoc "The raised module."),
       "  defstruct [:raised_field]",
@@ -2176,44 +2159,74 @@ defmodule Matrix do
       "end"
     ]
 
-    source = Enum.join(lines, "\n") <> "\n"
+    target_source = Enum.join(target_lines, "\n") <> "\n"
     File.mkdir_p!(Path.dirname(path))
-    File.write!(path, source)
-    compile_expecting_failure(path, source)
-
-    line_of = fn text -> Enum.find_index(lines, &(&1 == text)) + 1 end
-
-    site = fn id, line_text, name, extra ->
-      {start, _} = :binary.match(line_text, name)
-      Map.merge(%{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "literal" => true}, extra)
-    end
+    File.write!(target, target_source)
+    compile_expecting_failure(target, target_source)
 
     link = ~s(  @moduledoc "Calls back `c:#{raised}.raised_callback/1`.")
     call = "  def call, do: #{raised}.raised_function(1)"
-    function = "  def raised_function(x), do: x"
-    callback = "  @callback raised_callback(term) :: term"
-    typed = fn line_text, prefix_text, completions ->
+    absent = "  def absent, do: #{raised}.raised_absent()"
+    # `{committed line, what is typed in its place, the prefix the caret follows}`: the committed line compiles.
+    complete = {"  def complete, do: #{raised}.raised_function(2)", "  def complete, do: #{raised}.raised_f", "raised_f"}
+    field = {"  def field, do: %#{raised}{raised_field: 1}", "  def field, do: %#{raised}{rais}", "rais"}
+    callback_head = {"  def raised_callback(x), do: x", "  def raised_c", "raised_c"}
+    macrocallback_head = {"  defmacro raised_macro(x), do: x", "  defmacro raised_m", "raised_m"}
+
+    lines = [
+      "# #{@header}",
+      "defmodule #{prefix}.RaisedReader do",
+      link,
+      "",
+      call,
+      "",
+      absent,
+      "",
+      elem(complete, 0),
+      "",
+      elem(field, 0),
+      "end",
+      "",
+      "defmodule #{prefix}.RaisedBehaviour do",
+      "  @behaviour #{raised}",
+      elem(callback_head, 0),
+      elem(macrocallback_head, 0),
+      "end"
+    ]
+
+    File.write!(path, Enum.join(lines, "\n") <> "\n")
+
+    line_of = fn lines, text -> Enum.find_index(lines, &(&1 == text)) + 1 end
+
+    site = fn id, line_text, name, extra ->
+      {start, _} = :binary.match(line_text, name)
+      Map.merge(%{"id" => id, "file" => path, "line" => line_of.(lines, line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "literal" => true}, extra)
+    end
+
+    lands = fn text -> %{"literal" => false, "targetFile" => target, "targets" => [line_of.(target_lines, text)]} end
+
+    typed = fn {committed, line_text, prefix_text}, id, completions ->
       [before, rest] = String.split(line_text, prefix_text, parts: 2)
-      %{"literal" => false, "typed" => [before, prefix_text, rest], "completions" => completions}
+      site.(id, committed, prefix_text, %{"literal" => false, "typed" => [before, prefix_text, rest], "completions" => completions})
     end
 
     sites = [
-      site.("raised_call", call, "raised_function", %{"literal" => false, "targets" => [line_of.(function)]}),
-      site.("raised_link", link, "raised_callback", %{"literal" => false, "targets" => [line_of.(callback)]}),
+      site.("raised_call", call, "raised_function", lands.("  def raised_function(x), do: x")),
+      site.("raised_link", link, "raised_callback", lands.("  @callback raised_callback(term) :: term")),
       site.("raised_call_doc", call, "raised_function", %{"documented" => ["The raised function.", "raised_function(x)"]}),
       site.("raised_call_marked", call, "raised_function", %{"documented" => [@plain_line]}),
       site.("raised_link_doc", link, "raised_callback", %{"documented" => ["The raised callback."]}),
       site.("raised_link_marked", link, "raised_callback", %{"documented" => [@plain_line]}),
       site.("raised_module_doc", call, "Raised", %{"documented" => ["The raised module."]}),
       site.("raised_module_marked", call, "Raised", %{"documented" => [@plain_line]}),
-      site.("raised_absent", "  def absent, do: #{raised}.raised_absent()", "raised_absent", %{"silent" => true}),
-      site.("raised_completion", "  def complete, do: #{raised}.raised_f", "raised_f", typed.("  def complete, do: #{raised}.raised_f", "raised_f", %{"raised_function" => "raised_function(x)"})),
-      site.("raised_field", "  def field, do: %#{raised}{rais}", "rais", typed.("  def field, do: %#{raised}{rais}", "rais", %{"raised_field" => "raised_field: "})),
-      site.("raised_callback_head", "  def raised_c", "raised_c", typed.("  def raised_c", "raised_c", %{"raised_callback" => ""})),
-      site.("raised_macrocallback_head", "  defmacro raised_m", "raised_m", typed.("  defmacro raised_m", "raised_m", %{"raised_macro" => ""}))
+      site.("raised_absent", absent, "raised_absent", %{"silent" => true}),
+      typed.(complete, "raised_completion", %{"raised_function" => "raised_function(x)"}),
+      typed.(field, "raised_field", %{"raised_field" => "raised_field: "}),
+      typed.(callback_head, "raised_callback_head", %{"raised_callback" => ""}),
+      typed.(macrocallback_head, "raised_macrocallback_head", %{"raised_macro" => ""})
     ]
 
-    {path, sites}
+    {[path, target], sites}
   end
 
   defp impl_scenario(backing, form, "impl_kernel_reimport" = world) do

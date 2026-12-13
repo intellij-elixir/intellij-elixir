@@ -531965,6 +531965,19 @@
           "delegateTo": null,
           "heads": [],
           "module": "Src.Literal.XLiteral.Raised",
+          "source": "lib/src/raised_target.profile.ex",
+          "spec": "lib/src/raised_target.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Literal.XLiteral.RaisedReader",
           "source": "lib/src/raised.profile.ex",
           "spec": "lib/src/raised.profile.ex"
         }
@@ -532580,7 +532593,8 @@
           "line": 5,
           "literal": false,
           "name": "raised_function",
-          "targets": [29]
+          "targetFile": "lib/src/raised_target.profile.ex",
+          "targets": [11]
         },
         {
           "arity": 0,
@@ -532591,7 +532605,8 @@
           "line": 3,
           "literal": false,
           "name": "raised_callback",
-          "targets": [25]
+          "targetFile": "lib/src/raised_target.profile.ex",
+          "targets": [7]
         },
         {
           "arity": 0,
