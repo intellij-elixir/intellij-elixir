@@ -85,7 +85,7 @@ class ProtocolFunctionFindUsagesTest : ExpanderSettingTestCase() {
 
     /**
      * Find Usages limited to a client's file lists its call of an implementation, though the implementing `defimpl`
-     * is outside that scope. The protocol's own declaration is always listed.
+     * is outside that scope.
      */
     fun testCallToImplementationIsListedInAScopeWithoutTheImplementation() {
         myFixture.configureByFiles("usages_scoped_implementation_calls.ex", "usages_scoped_implementation_calls_client.ex")
@@ -94,7 +94,7 @@ class ProtocolFunctionFindUsagesTest : ExpanderSettingTestCase() {
         val usages = myFixture.singleTargetPsiUsagesAtCaretInScope(project, GlobalSearchScope.fileScope(project, client))
 
         assertEquals(
-            listOf("def size(data)", "def by_implementation(data), do: UsagesScopedImplementationCalls.List.size(data)"),
+            listOf("def by_implementation(data), do: UsagesScopedImplementationCalls.List.size(data)"),
             usages.sortedBy { it.range.startOffset }.map { usage ->
                 val text = usage.file.text
                 text.lines()[text.take(usage.range.startOffset).count { it == '\n' }].trim()

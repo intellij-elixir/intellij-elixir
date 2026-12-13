@@ -402,6 +402,8 @@
 
 ### Bug Fixes
 
+- [#PR-TBD](https://github.com/intellij-elixir/intellij-elixir/pull/PR-TBD) [@sh41](https://github.com/sh41)
+  - **Find Usages and Highlight Usages in File list only usages in the scope searched, so a call into another file no longer marks that file's declaration range in the current editor or fails with `Invalid offsets`.** Fixes [#4784](https://github.com/intellij-elixir/intellij-elixir/issues/4784).
 - [#5049](https://github.com/intellij-elixir/intellij-elixir/pull/5049) [@sh41](https://github.com/sh41)
   - **Enter, Auto-Indent Lines and Reformat Code keep a line of an Elixir example in documentation at its code block's column, rather than short of it or left of the heredoc's closing indent.** Fixes [#4966](https://github.com/intellij-elixir/intellij-elixir/issues/4966).
 - [#5043](https://github.com/intellij-elixir/intellij-elixir/pull/5043) [@sh41](https://github.com/sh41)
