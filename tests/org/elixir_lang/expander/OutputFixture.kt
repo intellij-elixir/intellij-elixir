@@ -88,7 +88,7 @@ internal object OutputFixture {
 
         if ((map.elementAt(0) as? OtpErlangAtom)?.atomValue() != "%{}" || entries.any { it == null || it.arity() != 2 }) return null
 
-        val pairs = entries.map { (it!!.elementAt(0) as? OtpErlangAtom)?.atomValue() to it.elementAt(1) }.toMap()
+        val pairs = entries.associate { (it!!.elementAt(0) as? OtpErlangAtom)?.atomValue() to it.elementAt(1) }
 
         if (pairs["__struct__"] != OtpErlangAtom("Elixir.Regex")) return null
 
@@ -165,8 +165,8 @@ internal object OutputFixture {
         val found = LinkedHashSet<OtpErlangTuple>()
 
         fun walk(term: OtpErlangObject) {
-            when {
-                term is OtpErlangTuple && term.arity() == 3 -> {
+            when (term) {
+                is OtpErlangTuple if term.arity() == 3 -> {
                     (term.elementAt(1) as? OtpErlangList)?.elements()?.forEach { entry ->
                         val key = key(entry as OtpErlangTuple)
 
@@ -175,8 +175,8 @@ internal object OutputFixture {
                     walk(term.elementAt(0))
                     term.elementAt(2).takeIf { it is OtpErlangList || it is OtpErlangString }?.let(::walk)
                 }
-                term is OtpErlangTuple && term.arity() == 2 -> term.elements().forEach(::walk)
-                term is OtpErlangList -> term.elements().forEach(::walk)
+                is OtpErlangTuple if term.arity() == 2 -> term.elements().forEach(::walk)
+                is OtpErlangList -> term.elements().forEach(::walk)
             }
         }
 

@@ -54,7 +54,7 @@ class Graphemes private constructor(
             return when {
                 properties has CONTROL -> next
                 codePoint < LATIN_1_END && properties has PICTOGRAPHIC -> pictographic(next)
-                codePoint < LATIN_1_END -> if (at(next).let { it >= 0 && it < LATIN_1_END }) next else extend(next)
+                codePoint < LATIN_1_END -> if (at(next).let { it in 0..<LATIN_1_END }) next else extend(next)
                 // A Prepend takes the whole cluster after it, even an ASCII character, unless that starts with a control.
                 properties has PREPEND -> {
                     val prepended = at(next)

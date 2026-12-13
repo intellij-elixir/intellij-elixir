@@ -178,7 +178,7 @@ class QueryTest : PlatformTestCase() {
 
         assertEquals(
             listOf(expected to Reach.IMPORT),
-            found.map { it.element!!.text.lines().first() to it.candidate.reach }
+            found.map { it.element.text.lines().first() to it.candidate.reach }
         )
     }
 

@@ -37,7 +37,7 @@ class Resolution(
             progressIndicator: ProgressIndicator,
             vararg rootVirtualFiles: VirtualFile
         ): Resolution {
-            val rootVirtualFileQueue: Queue<VirtualFile> = ArrayDeque<VirtualFile>()
+            val rootVirtualFileQueue: Queue<VirtualFile> = ArrayDeque()
             rootVirtualFileQueue.addAll(rootVirtualFiles)
             // Anything reached by following a Dep.Type.LIBRARY dep is a dependency, and Mix resolves
             // its deps as one. A MODULE dep names an app of the same umbrella, which is a project
@@ -291,6 +291,6 @@ private data class PackageDeps(val depSet: Set<Dep>, val depsPath: String?) {
 }
 
 private val PROJECT_DEP_SET: Key<CachedValue<PackageDeps>> =
-    Key.create<CachedValue<PackageDeps>>("PROJECT_DEP_SET")
+    Key.create("PROJECT_DEP_SET")
 private val DEPENDENCY_DEP_SET: Key<CachedValue<PackageDeps>> =
-    Key.create<CachedValue<PackageDeps>>("DEPENDENCY_DEP_SET")
+    Key.create("DEPENDENCY_DEP_SET")

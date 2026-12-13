@@ -450,6 +450,6 @@ public class DecompilerTest extends PlatformTestCase {
     private String escapeForDisplay(String s) {
         return s.replace("\n", "⏎\n")
                 .replace("\r", "␍")
-                .replace("\t", "\u2192   ");
+                .replace("\t", "⇥   ");
     }
 }

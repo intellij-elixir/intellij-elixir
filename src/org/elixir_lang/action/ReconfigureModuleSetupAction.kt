@@ -159,20 +159,20 @@ class ReconfigureModuleSetupAction : AnAction() {
 
         var added = 0
 
-        for (canonical in CANONICAL_FOLDER_MARKS) {
-            val url = "$baseUrl/${canonical.relativePath}"
+        for ((relativePath, folderMark) in CANONICAL_FOLDER_MARKS) {
+            val url = "$baseUrl/$relativePath"
 
-            when (canonical.folderMark) {
+            when (folderMark) {
                 FolderMark.SOURCES, FolderMark.TEST_SOURCES -> {
                     val existingMark = existingSourceUrls[url]
-                    if (existingMark != canonical.folderMark) {
+                    if (existingMark != folderMark) {
                         // Remove incorrect mark if present (e.g. Sources instead of Test Sources)
                         if (existingMark != null) {
                             contentEntry.sourceFolders
                                 .find { it.url == url }
                                 ?.let { contentEntry.removeSourceFolder(it) }
                         }
-                        contentEntry.addSourceFolder(url, canonical.folderMark == FolderMark.TEST_SOURCES)
+                        contentEntry.addSourceFolder(url, folderMark == FolderMark.TEST_SOURCES)
                         added++
                     }
                 }

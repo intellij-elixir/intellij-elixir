@@ -42,7 +42,7 @@ internal class DefinitionsScopedSearch :
             processQuery(declaringModuleCall, consumer)
         } else {
             outerMostQualifiableAlias.maybeModularNameToModulars(qualifiableAlias.containingFile)
-                .map { modular ->
+                .forEach { modular ->
                     processQuery(modular, consumer)
                 }
         }

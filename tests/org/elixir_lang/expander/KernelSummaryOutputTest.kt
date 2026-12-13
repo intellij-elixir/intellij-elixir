@@ -124,7 +124,7 @@ class KernelSummaryOutputTest : ExpanderTestCase() {
                         }
                     }
                     is Expansion.Unported -> "UNPORTED `${expansion.at.meta.origin.substring(case.source)}`"
-                    is Expansion.Opaque -> "OPAQUE ${ExpanderTestCase.render(expansion.dispatch)}"
+                    is Expansion.Opaque -> "OPAQUE ${render(expansion.dispatch)}"
                     is Expansion.Expanded -> "EXPANDED"
                 }
         }

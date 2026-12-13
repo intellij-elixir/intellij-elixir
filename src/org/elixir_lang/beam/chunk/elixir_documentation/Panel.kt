@@ -35,9 +35,7 @@ class Panel(private val elixirDocumentationTree: Tree, project: Project, private
     }
 
     override fun valueChanged(event: TreeSelectionEvent) {
-        val lastPathComponent = event.path.lastPathComponent
-
-        val text: String = when (lastPathComponent) {
+        val text: String = when (val lastPathComponent = event.path.lastPathComponent) {
             is CallbackDoc -> callbackDoc(lastPathComponent)
             is CallbackDocs -> callbackDocs(lastPathComponent)
             is Doc -> doc(lastPathComponent)

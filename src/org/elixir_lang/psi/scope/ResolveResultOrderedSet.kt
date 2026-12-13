@@ -68,7 +68,7 @@ class ResolveResultOrderedSet {
     private val nameOrder = mutableListOf<String>()
 
     private fun hasValidResult() =
-            visitedElementSetResolveResultListByName.values.any {
-                it.any { it.isValidResult }
+            visitedElementSetResolveResultListByName.values.any { resultList ->
+                resultList.any { it.isValidResult }
             }
 }

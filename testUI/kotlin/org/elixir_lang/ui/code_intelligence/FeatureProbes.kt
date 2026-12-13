@@ -2,7 +2,6 @@ package org.elixir_lang.ui.code_intelligence
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
-import com.intellij.driver.client.utility
 import com.intellij.driver.sdk.Editor
 import com.intellij.driver.sdk.Project
 import com.intellij.driver.sdk.TextAttributesKey

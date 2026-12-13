@@ -19,7 +19,7 @@ class Strategy : com.intellij.spellchecker.tokenizer.SpellcheckingStrategy() {
             element
                     .elementType
                     .let { splitter(it) }
-                    ?.let { org.elixir_lang.spell_checking.Tokenizer(it) }
+                    ?.let { Tokenizer(it) }
                     ?: EMPTY_TOKENIZER
 
     private fun splitter(elementType: IElementType): Splitter? =

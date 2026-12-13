@@ -9,6 +9,7 @@ import org.junit.runners.Parameterized;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.*;
@@ -41,7 +42,7 @@ public class ResetTest extends Test {
         return Arrays.asList(new Object[][]{
                         {
                                 "a",
-                                Arrays.asList(
+                                Collections.singletonList(
                                         new TokenTypeState(ElixirTypes.IDENTIFIER_TOKEN, ElixirFlexLexer.AFTER_UNQUALIFIED_IDENTIFIER)
                                 )
                         },

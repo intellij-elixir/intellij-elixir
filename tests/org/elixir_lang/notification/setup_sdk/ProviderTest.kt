@@ -22,7 +22,6 @@ import com.intellij.ui.HyperlinkLabel
 import com.intellij.util.ui.UIUtil
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertNotNull
-import junit.framework.TestCase.assertNull
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase

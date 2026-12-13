@@ -122,7 +122,7 @@ public class ModelBuilder implements FormattingModelBuilder {
                 System.out.print(" ");
             }
 
-            System.out.println(sibling.toString() + " " + sibling.getTextRange().toString());
+            System.out.println(sibling + " " + sibling.getTextRange());
             printAST(sibling.getFirstChildNode(), indent + 2);
             sibling = sibling.getTreeNext();
         }

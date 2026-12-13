@@ -11,9 +11,6 @@ import org.elixir_lang.structure_view.element.modular.Module;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import static org.elixir_lang.psi.call.name.Function.QUOTE;
-import static org.elixir_lang.psi.call.name.Module.KERNEL;
-
 /**
  * A `quote ... do ... end` block
  */

@@ -29,7 +29,7 @@ open class Table(model: TableModel): JBTable(model) {
         val column = columnModel.getColumn(columnToPack)
         val expandedWidth = getExpandedColumnWidth(columnToPack)
         val headerWidth = preferredHeaderWidth(column, columnToPack)
-        val contentWidth = getColumnModel().columnMargin + Math.max(expandedWidth, headerWidth)
+        val contentWidth = getColumnModel().columnMargin + maxOf(expandedWidth, headerWidth)
         val newWidth = contentWidth.coerceAtMost(MAX_COLUMN_WIDTH)
 
         column.preferredWidth = newWidth

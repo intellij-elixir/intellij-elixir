@@ -5,7 +5,6 @@ import com.intellij.psi.stubs.IndexSink
 import com.intellij.psi.stubs.NamedStubBase
 import org.elixir_lang.Module
 import org.elixir_lang.psi.Definition
-import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.stub.call.Stubbic
 import org.elixir_lang.psi.stub.index.*
 import org.jetbrains.annotations.NonNls
@@ -38,21 +37,21 @@ abstract class Named<S : NamedStubBase<T>, T : PsiNameIdentifierOwner>(@NonNls d
             val nameKeys = indexedNames(definition, nameSet)
 
             nameKeys.forEach { name ->
-                sink.occurrence<NamedElement, String>(AllName.KEY, name)
+                sink.occurrence(AllName.KEY, name)
             }
 
             modularNames(definition) { nameSet }.forEach { name ->
-                sink.occurrence<NamedElement, String>(ModularName.KEY, name)
+                sink.occurrence(ModularName.KEY, name)
             }
 
             when (definition) {
                 Definition.IMPLEMENTATION ->
                     stubbic.implementedProtocolName?.let { implementedProtocolName ->
-                        sink.occurrence<NamedElement, String>(ImplementedProtocolName.KEY, implementedProtocolName)
+                        sink.occurrence(ImplementedProtocolName.KEY, implementedProtocolName)
                     }
                 Definition.VARIABLE ->
                     nameSet.forEach { name ->
-                        sink.occurrence<NamedElement, String>(QuoteVariableName.KEY, name)
+                        sink.occurrence(QuoteVariableName.KEY, name)
                     }
                 else -> Unit
             }

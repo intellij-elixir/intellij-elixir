@@ -75,7 +75,7 @@ open class Nested(val name: String, private val arityRangesByName: Map<String, A
             }
 
     private fun modulars(call: Call, initialState: ResolveState): Pair<List<Call>, ResolveState> {
-        val initialModularsByName = initialState.get(MODULARS_BY_NAME) ?: emptyMap()
+        val initialModularsByName = initialState.get(modularsByNameKey) ?: emptyMap()
         val cachedModulars = initialModularsByName[name]
 
         return if (cachedModulars != null) {
@@ -83,7 +83,7 @@ open class Nested(val name: String, private val arityRangesByName: Map<String, A
         } else {
             val computedModulars = modulars(call)
             val finalModularsByName = initialModularsByName + (name to computedModulars)
-            val finalState = initialState.put(MODULARS_BY_NAME, finalModularsByName)
+            val finalState = initialState.put(modularsByNameKey, finalModularsByName)
 
             computedModulars to finalState
         }
@@ -94,5 +94,5 @@ open class Nested(val name: String, private val arityRangesByName: Map<String, A
                     .resolvePreferred(call, name, incompleteCode = false, inScope = false)
                     .mapNotNull { it.element as? Call }
 
-    private val MODULARS_BY_NAME = Key<Map<String, List<Call>>>("MODULARS_BY_NAME")
+    private val modularsByNameKey = Key<Map<String, List<Call>>>("MODULARS_BY_NAME")
 }

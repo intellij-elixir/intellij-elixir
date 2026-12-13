@@ -138,7 +138,7 @@ private fun askThenReformat(psiFile: PsiFile) {
 }
 
 private fun workingDirectory(psiFile: PsiFile): String? =
-    ReadAction.nonBlocking(Callable<String?> {
+    ReadAction.nonBlocking(Callable {
         psiFile
             .virtualFile
             ?.let { virtualFile ->

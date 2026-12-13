@@ -56,9 +56,7 @@ class Panel(private val typeSpecificationTree: Tree, project: Project) : JPanel(
     }
 
     override fun valueChanged(event: TreeSelectionEvent) {
-        val lastPathComponent = event.path.lastPathComponent
-
-        val text: String = when (lastPathComponent) {
+        val text: String = when (val lastPathComponent = event.path.lastPathComponent) {
             is V1 -> moduleString(lastPathComponent)
             is Types -> typesModuleString(lastPathComponent, event.path.parentPath.lastPathComponent as V1)
             is Type -> typeModuleString(lastPathComponent, event.path.parentPath.parentPath.lastPathComponent as V1)

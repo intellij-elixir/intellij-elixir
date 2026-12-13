@@ -29,11 +29,11 @@ import org.elixir_lang.structure_view.element.structure.Structure
 
 /**
  * Every kind of call the structure view models as a child of a modular, in one ordered list, which
- * [Module.callChildren] and [Model.isSuitable] both derive from.
+ * [Module.callChildren] and [Model.isSuitableCall] both derive from.
  *
  * Scope is this dispatch only. `File.getChildren` and [org.elixir_lang.structure_view.element.Body]
  * build tree nodes from their own lists, so a call one of those misses can still be claimed by
- * [Model.isSuitable] - a `use Foo` inside a `def`.
+ * [Model.isSuitableCall] - a `use Foo` inside a `def`.
  *
  * Order decides which entry wins for a call several match. [Unknown] is last because `Unknown.is` is
  * `hasDoBlockOrKeyword()`, which most entries above it also satisfy; it is not a catch-all, and a call
@@ -51,9 +51,9 @@ object ChildCall {
     )
 
     /**
-     * @param handle `null` for an entry [Model.isSuitable] claims but this dispatch never builds; such
+     * @param handle `null` for an entry [Model.isSuitableCall] claims but this dispatch never builds; such
      *   an entry is skipped here rather than swallowing the call.
-     * @param suitable a non-inclusion, not an exclusion - [Model.isSuitable] asks whether *any*
+     * @param suitable a non-inclusion, not an exclusion - [Model.isSuitableCall] asks whether *any*
      *   suitable entry matches.
      */
     class Entry(

@@ -7,8 +7,8 @@ import org.elixir_lang.run.TestRunnerCommandLineState
 
 class State(environment: ExecutionEnvironment, configuration: Configuration) :
     TestRunnerCommandLineState<Configuration>(environment, configuration) {
-    override val TEST_FRAMEWORK_NAME = "ESpec"
+    override val testFrameworkName = "ESpec"
     override fun createTestConsoleProperties(executor: Executor): TestConsoleProperties =
-        TestConsoleProperties(configuration, TEST_FRAMEWORK_NAME, executor)
+        TestConsoleProperties(configuration, testFrameworkName, executor)
 
 }

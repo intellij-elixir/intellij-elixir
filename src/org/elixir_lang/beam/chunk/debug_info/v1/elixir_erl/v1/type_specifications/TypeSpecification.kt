@@ -75,7 +75,7 @@ sealed class TypeSpecification {
                 } else if (type.arity() == 3 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "remote_type") {
                     remoteTypeToQuoted(type.elementAt(2))
                 } else if (type.arity() == 3 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "type") {
-                    builtinTypeToQuoted(type.elementAt(2));
+                    builtinTypeToQuoted(type.elementAt(2))
                 } else if (type.arity() == 4 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "type") {
                     builtinTypeToQuoted(type.elementAt(2), type.elementAt(3))
                 } else if (type.arity() == 4 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "user_type") {
@@ -548,11 +548,16 @@ sealed class TypeSpecification {
                 }
 
         private fun mapToQuoted(arguments: OtpErlangObject): OtpErlangObject? =
-                if (arguments is OtpErlangAtom && arguments.atomValue() == "any") {
+            when (arguments) {
+                is OtpErlangAtom if arguments.atomValue() == "any" -> {
                     expr("map")
-                } else if (arguments is OtpErlangList) {
+                }
+
+                is OtpErlangList -> {
                     mapToQuoted(arguments)
-                } else {
+                }
+
+                else -> {
                     logger.error("""
                     map does not match `:any` or `list()`.
 
@@ -565,6 +570,7 @@ sealed class TypeSpecification {
 
                     null
                 }
+            }
 
         private fun mapToQuoted(arguments: OtpErlangList): OtpErlangObject? {
             val mapFieldList = arguments.mapNotNull { MapField.from(it) }
@@ -573,7 +579,7 @@ sealed class TypeSpecification {
                 if (mapFieldList.any { it is MapFieldOptional || it is MapFieldRequiredNonAtom }) {
                     associationMapToQuoted(mapFieldList)
                 } else {
-                    val mapFieldStruct = mapFieldList.mapNotNull { it as? MapFieldStruct }.singleOrNull()
+                    val mapFieldStruct = mapFieldList.filterIsInstance<MapFieldStruct>().singleOrNull()
 
                     if (mapFieldStruct != null) {
                         val mapFieldRequiredAtoms =
@@ -753,7 +759,7 @@ sealed class TypeSpecification {
         private fun unionToQuoted(arguments: OtpErlangObject): OtpErlangObject? =
                 if (arguments is OtpErlangList) {
                     arguments
-                            .map { TypeSpecification.toQuoted(it) ?: defaultQuoted() }
+                            .map { toQuoted(it) ?: defaultQuoted() }
                             .reduceRight { argumentQuoted, acc ->
                                 expr("|", argumentQuoted, acc)
                             }
@@ -843,9 +849,7 @@ object Function {
             if (body is OtpErlangList) {
                 val bodyQuotedList = body.mapNotNull { bodyElement -> bodyElementToQuoted(function, bodyElement) }
 
-                if (bodyQuotedList.isNotEmpty()) {
-                    bodyQuotedList
-                } else {
+                bodyQuotedList.ifEmpty {
                     null
                 }
             } else {
@@ -993,7 +997,7 @@ object Function {
                             function,
                             arityInputQuoted(arity)
                     ),
-                    TypeSpecification.defaultQuoted()
+                    defaultQuoted()
             )
 
     private fun arityInputQuoted(arity: Long): OtpErlangList =

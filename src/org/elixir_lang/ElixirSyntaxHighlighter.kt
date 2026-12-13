@@ -261,7 +261,7 @@ class ElixirSyntaxHighlighter : SyntaxHighlighterBase() {
             }
 
         @JvmField
-        val SIGIL_NAMES: kotlin.collections.List<Char> = ('A'..'Z').flatMap { letter ->
+        val SIGIL_NAMES: List<Char> = ('A'..'Z').flatMap { letter ->
             arrayOf("LOWER", "UPPER").map { capitalization ->
                 val name: Char = when (capitalization) {
                     "LOWER" -> letter.lowercaseChar()

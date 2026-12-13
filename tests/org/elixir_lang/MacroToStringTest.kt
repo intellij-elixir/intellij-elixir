@@ -225,7 +225,7 @@ class MacroToStringTest {
     private fun keywords(vararg pairs: Pair<String, OtpErlangObject>): OtpErlangList =
         OtpErlangList(pairs.map { (key, value) -> OtpErlangTuple(arrayOf(OtpErlangAtom(key), value)) }.toTypedArray<OtpErlangObject>())
 
-    private fun arrow(left: kotlin.collections.List<OtpErlangObject>, right: OtpErlangObject): OtpErlangTuple =
+    private fun arrow(left: List<OtpErlangObject>, right: OtpErlangObject): OtpErlangTuple =
         call("->", OtpErlangList(left.toTypedArray()), right)
 
     private fun variable(name: String): OtpErlangTuple =

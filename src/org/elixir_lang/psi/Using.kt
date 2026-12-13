@@ -159,120 +159,114 @@ object Using {
         val resolvedModuleName = lastChildCall.resolvedModuleName()
         val functionName = lastChildCall.functionName()
 
-        return if (resolvedModuleName != null && functionName != null) {
-            when {
-                resolvedModuleName == KERNEL && functionName == QUOTE -> {
-                    QuoteMacro.treeWalkUp(lastChildCall, resolveState, keepProcessing)
-                }
+        return resolvedModuleName == null || functionName == null || when (resolvedModuleName) {
+            KERNEL if functionName == QUOTE -> {
+                QuoteMacro.treeWalkUp(lastChildCall, resolveState, keepProcessing)
+            }
 
-                resolvedModuleName == KERNEL && functionName == APPLY -> {
-                    lastChildCall.finalArguments()?.let { arguments ->
-                        // TODO pipelines to apply/3
-                        if (arguments.size == 3) {
-                            arguments[0].let { maybeModularName ->
-                                val modulars = maybeModularName.maybeModularNameToModulars(
-                                    maxScope = maybeModularName.containingFile,
-                                    useCall = useCall,
-                                    incompleteCode = false
-                                )
+            KERNEL if functionName == APPLY -> {
+                lastChildCall.finalArguments()?.let { arguments ->
+                    // TODO pipelines to apply/3
+                    if (arguments.size == 3) {
+                        arguments[0].let { maybeModularName ->
+                            val modulars = maybeModularName.maybeModularNameToModulars(
+                                maxScope = maybeModularName.containingFile,
+                                useCall = useCall,
+                                incompleteCode = false
+                            )
 
-                                var accumlatedKeepProcessing = true
-                                // A `false` doesn't end the loop: the next modular is still walked, and the last answers.
-                                val applyResolveState = Recording.enter(
-                                    resolveState, "APPLY", lastChildCall, stops = false, absorbs = false, answersLast = true
-                                )
+                            var accumlatedKeepProcessing = true
+                            // A `false` doesn't end the loop: the next modular is still walked, and the last answers.
+                            val applyResolveState = Recording.enter(
+                                resolveState, "APPLY", lastChildCall, stops = false, absorbs = false, answersLast = true
+                            )
 
-                                for (modular in modulars) {
-                                    val modularResolveState = Recording.enter(applyResolveState, "APPLIED", modular, stops = true, absorbs = false)
-                                        .putVisitedElement(modular)
+                            for (modular in modulars) {
+                                val modularResolveState = Recording.enter(applyResolveState, "APPLIED", modular, stops = true, absorbs = false)
+                                    .putVisitedElement(modular)
 
-                                    val name = useCall?.finalArguments()?.let { arguments ->
-                                        if (arguments.size == 2) {
-                                            when (val which = arguments[1].stripAccessExpression()) {
-                                                is ElixirAtom -> quotedAtomValue(which)
-                                                else -> null
-                                            }
-                                        } else {
-                                            null
+                                val name = useCall?.finalArguments()?.let { arguments ->
+                                    if (arguments.size == 2) {
+                                        when (val which = arguments[1].stripAccessExpression()) {
+                                            is ElixirAtom -> quotedAtomValue(which)
+                                            else -> null
                                         }
+                                    } else {
+                                        null
                                     }
+                                }
 
-                                    accumlatedKeepProcessing = if (name != null) {
-                                        Modular.callDefinitionClauseCallFoldWhile(
-                                            modular,
-                                            name,
-                                            modularResolveState
-                                        ) { callDefinitionClauseCall, _, _, accResolveState ->
-                                            val finalContinue = treeWalkUp(
+                                accumlatedKeepProcessing = if (name != null) {
+                                    Modular.callDefinitionClauseCallFoldWhile(
+                                        modular,
+                                        name,
+                                        modularResolveState
+                                    ) { callDefinitionClauseCall, _, _, accResolveState ->
+                                        val finalContinue = treeWalkUp(
+                                            callDefinitionClauseCall,
+                                            useCall,
+                                            accResolveState,
+                                            keepProcessing
+                                        )
+                                        AccumulatorContinue(accResolveState, finalContinue)
+                                    }.`continue`
+                                } else {
+                                    Modular.callDefinitionClauseCallWhile(
+                                        modular,
+                                        modularResolveState
+                                    ) { callDefinitionClauseCall, accResolveState ->
+                                        val capabilities = CallDefinitionClause.capabilities(callDefinitionClauseCall)
+
+                                        if (capabilities?.runtimeFunction == true) {
+                                            treeWalkUp(
                                                 callDefinitionClauseCall,
                                                 useCall,
                                                 accResolveState,
                                                 keepProcessing
                                             )
-                                            AccumulatorContinue(accResolveState, finalContinue)
-                                        }.`continue`
-                                    } else {
-                                        Modular.callDefinitionClauseCallWhile(
-                                            modular,
-                                            modularResolveState
-                                        ) { callDefinitionClauseCall, accResolveState ->
-                                            val capabilities = CallDefinitionClause.capabilities(callDefinitionClauseCall)
-
-                                            if (capabilities?.runtimeFunction == true) {
-                                                treeWalkUp(
-                                                    callDefinitionClauseCall,
-                                                    useCall,
-                                                    accResolveState,
-                                                    keepProcessing
-                                                )
-                                            } else {
-                                                true
-                                            }
+                                        } else {
+                                            true
                                         }
                                     }
                                 }
-
-                                accumlatedKeepProcessing
                             }
+
+                            accumlatedKeepProcessing
+                        }
+                    } else {
+                        true
+                    }
+                } ?: true
+            }
+            KERNEL if functionName == CASE -> {
+                val lastChildCallResolveState = resolveState.putVisitedElement(lastChildCall)
+
+                Case.treeWalkUp(lastChildCall, lastChildCallResolveState, keepProcessing)
+            }
+            else -> {
+                var accumulatedKeepProcessing = true
+
+                for (reference in lastChildCall.references) {
+                    val resolvedList: List<PsiElement> = if (reference is PsiPolyVariantReference) {
+                        reference
+                            .multiResolve(false)
+                            .mapNotNull { it.element }
+                    } else {
+                        reference.resolve()?.let { listOf(it) } ?: emptyList()
+                    }.filter { !resolveState.hasBeenVisited(it) }
+
+                    for (resolved in resolvedList) {
+                        accumulatedKeepProcessing = if (resolved is Call && CallDefinitionClause.`is`(resolved)) {
+                            val resolvedResolveSet = resolveState.putVisitedElement(resolved)
+
+                            treeWalkUp(
+                                using = resolved,
+                                use = useCall,
+                                resolveState = resolvedResolveSet,
+                                keepProcessing = keepProcessing
+                            )
                         } else {
                             true
-                        }
-                    } ?: true
-                }
-                resolvedModuleName == KERNEL && functionName == CASE -> {
-                    val lastChildCallResolveState = resolveState.putVisitedElement(lastChildCall)
-
-                    Case.treeWalkUp(lastChildCall, lastChildCallResolveState, keepProcessing)
-                }
-                else -> {
-                    var accumulatedKeepProcessing = true
-
-                    for (reference in lastChildCall.references) {
-                        val resolvedList: List<PsiElement> = if (reference is PsiPolyVariantReference) {
-                            reference
-                                .multiResolve(false)
-                                .mapNotNull { it.element }
-                        } else {
-                            reference.resolve()?.let { listOf(it) } ?: emptyList()
-                        }.filter { !resolveState.hasBeenVisited(it) }
-
-                        for (resolved in resolvedList) {
-                            accumulatedKeepProcessing = if (resolved is Call && CallDefinitionClause.`is`(resolved)) {
-                                val resolvedResolveSet = resolveState.putVisitedElement(resolved)
-
-                                treeWalkUp(
-                                    using = resolved,
-                                    use = useCall,
-                                    resolveState = resolvedResolveSet,
-                                    keepProcessing = keepProcessing
-                                )
-                            } else {
-                                true
-                            }
-
-                            if (!accumulatedKeepProcessing) {
-                                break
-                            }
                         }
 
                         if (!accumulatedKeepProcessing) {
@@ -280,11 +274,13 @@ object Using {
                         }
                     }
 
-                    accumulatedKeepProcessing
+                    if (!accumulatedKeepProcessing) {
+                        break
+                    }
                 }
+
+                accumulatedKeepProcessing
             }
-        } else {
-            true
         }
     }
 

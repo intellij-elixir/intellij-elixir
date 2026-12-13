@@ -64,7 +64,7 @@ class BreakpointReached(private val node : Node, private val eventListener: List
         return OtpErlangAtom("ok")
     }
 
-    inner class Match(val pid: OtpErlangPid, val snapshotsWithStacks: OtpErlangList) : org.elixir_lang.clause.Match
+    class Match(val pid: OtpErlangPid, val snapshotsWithStacks: OtpErlangList) : org.elixir_lang.clause.Match
 }
 
 private val BREAKPOINT_REACHED = OtpErlangAtom("breakpoint_reached")

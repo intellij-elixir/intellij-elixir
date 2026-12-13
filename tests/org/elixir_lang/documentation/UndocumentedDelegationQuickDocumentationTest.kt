@@ -69,7 +69,7 @@ class UndocumentedDelegationQuickDocumentationTest : QuickDocumentationTestCase(
 
         assertNotNull("Expected a link to the target, got: $shown", href)
 
-        val link = com.intellij.openapi.util.text.StringUtil.unescapeXmlEntities(href!!)
+        val link = StringUtil.unescapeXmlEntities(href!!)
         val followed = myFixture.followedLinkAtCaret(project, link)
 
         assertEquals("Expected the name written as Elixir writes it", "psi_element://$module.Target.$written/1", link)

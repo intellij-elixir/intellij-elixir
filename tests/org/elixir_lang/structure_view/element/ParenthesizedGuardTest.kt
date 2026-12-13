@@ -2,7 +2,6 @@ package org.elixir_lang.structure_view.element
 
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.ide.structureView.StructureViewTreeElement
-import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiPolyVariantReference
 import org.elixir_lang.PlatformTestCase
@@ -128,7 +127,7 @@ class ParenthesizedGuardTest : PlatformTestCase() {
 
         assertEquals(
             listOf("h/2", "M"),
-            generateSequence<PsiElement>(leaf) { if (it is PsiFile) null else provider.getParent(it) }
+            generateSequence(leaf) { if (it is PsiFile) null else provider.getParent(it) }
                 .filter { provider.acceptElement(it) }
                 .map { provider.getElementInfo(it) }
                 .toList()

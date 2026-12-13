@@ -21,19 +21,19 @@ object RecordIndex {
     private fun fieldString(term: OtpErlangTuple): String =
             toField(term)
                     ?.let { fieldToString(it) }
-                    ?: AbstractCode.missing("field", "${TAG} field", term)
+                    ?: AbstractCode.missing("field", "$TAG field", term)
 
     private fun fieldToString(term: OtpErlangObject): String = AbstractCode.toString(term)
 
     private fun nameString(term: OtpErlangTuple): String =
             toName(term)
                     ?.let { nameToString(it) }
-                    ?: AbstractCode.missing("name", "${TAG} name", term)
+                    ?: AbstractCode.missing("name", "$TAG name", term)
 
     private fun nameToString(term: OtpErlangObject): String =
             when (term) {
                 is OtpErlangAtom -> inspectAsFunction(term, true)
-                else -> AbstractCode.unknown("name", "${TAG} name", term)
+                else -> AbstractCode.unknown("name", "$TAG name", term)
             }
 
     private fun toString(term: OtpErlangTuple): String {

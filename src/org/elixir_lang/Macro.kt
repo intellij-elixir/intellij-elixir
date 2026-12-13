@@ -1064,9 +1064,7 @@ object Macro {
         // https://github.com/elixir-lang/elixir/blob/v1.6.0-rc.1/lib/elixir/lib/macro.ex?utf8=%E2%9C%93#L735-L741
         ifTupleTo(other, 3) { tuple ->
             (tuple.elementAt(0) as? OtpErlangAtom)?.let { operator ->
-                val operatorAtomValue = operator.atomValue()
-
-                when (operatorAtomValue) {
+                when (val operatorAtomValue = operator.atomValue()) {
                     "*", "-" -> {
                         (tuple.elementAt(2) as? OtpErlangList)?.let { arguments ->
                             if (arguments.arity() == 2) {

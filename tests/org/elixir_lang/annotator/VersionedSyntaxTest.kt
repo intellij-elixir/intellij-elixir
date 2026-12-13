@@ -491,10 +491,10 @@ class VersionedSyntaxTest private constructor(
             pairs("testPowerOperatorBefore1_13", listOf(
                 "x.** \"\\xg\": 1" to listOf("\\x" to "missing hex sequence after \\x, expected \\xHH\"", "\\x" to HEX),
                 "x.** \"\\ug\": 1" to listOf("\\u" to "invalid Unicode sequence after \\u, expected \\uHHHH or \\u{H*}", "\\u" to UNICODE),
-            )) { source, (before1_12, from1_12) ->
-                assertErrors(elixir("1.11.0"), source, before1_12)
-                assertErrors(elixir("1.12.0"), source, from1_12)
-                assertErrors(elixir("1.13.0"), source, from1_12)
+            )) { source, (older, newer) ->
+                assertErrors(elixir("1.11.0"), source, older)
+                assertErrors(elixir("1.12.0"), source, newer)
+                assertErrors(elixir("1.13.0"), source, newer)
             }
             pairs("testPowerOperatorBefore1_13", listOf("x.** true: 1" to "true", "x.** false: 1" to "false", "x.** Foo: 1" to "'Foo'")) { source, token ->
                 assertErrors(elixir("1.11.0"), source, "**" to before(token))

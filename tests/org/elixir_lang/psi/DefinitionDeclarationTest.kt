@@ -42,7 +42,7 @@ class DefinitionDeclarationTest : PlatformTestCase() {
         assertEquals(Definer.DEF.capabilities, declaration.capabilities)
         assertTrue(declaration.capabilities.remoteCallable)
         assertEquals(Form.DELEGATION, (declaration.declared as Declared.Source).form)
-        assertEquals(CallDefinitionClause.sourceOrigin(call), (declaration.declared as Declared.Source).origin)
+        assertEquals(CallDefinitionClause.sourceOrigin(call), declaration.declared.origin)
         assertTrue(DefinitionDeclaration.`is`(call))
     }
 

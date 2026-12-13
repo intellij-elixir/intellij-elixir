@@ -235,14 +235,14 @@ private fun receiver(term: OtpErlangObject, inStruct: Boolean): Receiver {
 
     val (tag, elements) = tagged(term) ?: refuse("inside_dot", term)
 
-    return when {
-        tag == "alias" && elements.size == 1 -> Alias(hint(elements[0], term))
-        tag == "alias" && elements.size == 2 -> insideAlias(elements, term, inStruct)
-        tag == "dot" && elements.size == 2 -> Dot(receiver(elements[0], inStruct), hint(elements[1], term))
-        tag == "module_attribute" && elements.size == 1 -> ModuleAttribute(hint(elements[0], term))
-        tag == "unquoted_atom" && elements.size == 1 -> UnquotedAtom(hint(elements[0], term))
-        tag == "var" && elements.size == 1 && !inStruct -> Var(hint(elements[0], term))
-        tag == "local_or_var" && elements.size == 1 && inStruct -> LocalOrVar(hint(elements[0], term))
+    return when (tag) {
+        "alias" if elements.size == 1 -> Alias(hint(elements[0], term))
+        "alias" if elements.size == 2 -> insideAlias(elements, term, inStruct)
+        "dot" if elements.size == 2 -> Dot(receiver(elements[0], inStruct), hint(elements[1], term))
+        "module_attribute" if elements.size == 1 -> ModuleAttribute(hint(elements[0], term))
+        "unquoted_atom" if elements.size == 1 -> UnquotedAtom(hint(elements[0], term))
+        "var" if elements.size == 1 && !inStruct -> Var(hint(elements[0], term))
+        "local_or_var" if elements.size == 1 && inStruct -> LocalOrVar(hint(elements[0], term))
         else -> refuse("inside_dot", term)
     }
 }
@@ -250,10 +250,10 @@ private fun receiver(term: OtpErlangObject, inStruct: Boolean): Receiver {
 /** An alias continuing an expression; [inStruct], the expression may be a dot (`%foo.bar.Baz`, `fragment.ex:509`). */
 private fun insideAlias(elements: List<OtpErlangObject>, term: OtpErlangObject, inStruct: Boolean): InsideAlias {
     val (tag, inside) = tagged(elements[0]) ?: refuse("inside_alias", term)
-    val aliasInside = when {
-        tag == "local_or_var" && inside.size == 1 -> LocalOrVar(hint(inside[0], term))
-        tag == "module_attribute" && inside.size == 1 -> ModuleAttribute(hint(inside[0], term))
-        tag == "dot" && inside.size == 2 && inStruct -> Dot(receiver(inside[0], inStruct), hint(inside[1], term))
+    val aliasInside = when (tag) {
+        "local_or_var" if inside.size == 1 -> LocalOrVar(hint(inside[0], term))
+        "module_attribute" if inside.size == 1 -> ModuleAttribute(hint(inside[0], term))
+        "dot" if inside.size == 2 && inStruct -> Dot(receiver(inside[0], inStruct), hint(inside[1], term))
         else -> refuse("inside_alias", term)
     }
 
@@ -265,11 +265,11 @@ private fun structInside(term: OtpErlangObject): StructInside {
 
     val (tag, elements) = tagged(term) ?: refuse("inside_struct", term)
 
-    return when {
-        tag == "alias" && elements.size == 2 -> insideAlias(elements, term, inStruct = true)
-        tag == "local_or_var" && elements.size == 1 -> LocalOrVar(hint(elements[0], term))
-        tag == "module_attribute" && elements.size == 1 -> ModuleAttribute(hint(elements[0], term))
-        tag == "dot" && elements.size == 2 -> Dot(receiver(elements[0], inStruct = true), hint(elements[1], term))
+    return when (tag) {
+        "alias" if elements.size == 2 -> insideAlias(elements, term, inStruct = true)
+        "local_or_var" if elements.size == 1 -> LocalOrVar(hint(elements[0], term))
+        "module_attribute" if elements.size == 1 -> ModuleAttribute(hint(elements[0], term))
+        "dot" if elements.size == 2 -> Dot(receiver(elements[0], inStruct = true), hint(elements[1], term))
         else -> refuse("inside_struct", term)
     }
 }

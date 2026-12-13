@@ -25,7 +25,7 @@ import java.util.*
 
 class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
     override fun getActionIdForShortcut(): String = "FileStructurePopup"
-    override fun getCheckBoxText(): String = "Show Used"
+    override fun getCheckBoxText(): String = "Show used"
 
     /**
      * Returns a unique identifier for the action.
@@ -91,7 +91,7 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
                         val accessExpressionChild = firstFinalArgument.stripAccessExpression()
 
                         if (accessExpressionChild is QualifiableAlias) {
-                            val reference = accessExpressionChild.getReference()
+                            val reference = accessExpressionChild.reference
 
                             if (reference != null) {
                                 var ancestor = reference.resolve()
@@ -134,7 +134,7 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
                                                 }
                                             }
 
-                                            if (macroByNameArity.size > 0) {
+                                            if (macroByNameArity.isNotEmpty()) {
                                                 val macro: CallDefinition?
                                                 var matchingClause: CallDefinitionClause? = null
 

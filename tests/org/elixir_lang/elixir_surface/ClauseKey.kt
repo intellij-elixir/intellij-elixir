@@ -38,8 +38,8 @@ object ClauseKey {
         fun unused(side: OtpErlangObject): Boolean =
             isVariable(side) && (counts[variableName(side as OtpErlangTuple)] ?: 0) <= 1
 
-        return when {
-            term is OtpErlangTuple && tag(term) == "match" -> {
+        return when (term) {
+            is OtpErlangTuple if tag(term) == "match" -> {
                 val left = term.elementAt(2)
                 val right = term.elementAt(3)
 
@@ -49,18 +49,18 @@ object ClauseKey {
                     else -> OtpErlangTuple(arrayOf(term.elementAt(0), term.elementAt(1), dropAliases(left, counts), dropAliases(right, counts)))
                 }
             }
-            term is OtpErlangTuple -> OtpErlangTuple(term.elements().map { dropAliases(it, counts) }.toTypedArray())
-            term is OtpErlangList -> OtpErlangList(term.elements().map { dropAliases(it, counts) }.toTypedArray())
+            is OtpErlangTuple -> OtpErlangTuple(term.elements().map { dropAliases(it, counts) }.toTypedArray())
+            is OtpErlangList -> OtpErlangList(term.elements().map { dropAliases(it, counts) }.toTypedArray())
             else -> term
         }
     }
 
     private fun collectVariables(term: OtpErlangObject, into: MutableList<String>) {
-        when {
-            term is OtpErlangTuple && isVariable(term) -> variableName(term).takeIf { it != "_" }?.let { into += it }
-            term is OtpErlangTuple && isForm(term) -> term.elements().drop(2).forEach { collectVariables(it, into) }
-            term is OtpErlangTuple -> term.elements().forEach { collectVariables(it, into) }
-            term is OtpErlangList -> term.elements().forEach { collectVariables(it, into) }
+        when (term) {
+            is OtpErlangTuple if isVariable(term) -> variableName(term).takeIf { it != "_" }?.let { into += it }
+            is OtpErlangTuple if isForm(term) -> term.elements().drop(2).forEach { collectVariables(it, into) }
+            is OtpErlangTuple -> term.elements().forEach { collectVariables(it, into) }
+            is OtpErlangList -> term.elements().forEach { collectVariables(it, into) }
         }
     }
 
@@ -98,10 +98,10 @@ object ClauseKey {
         }
 
         private fun any(term: OtpErlangObject): String =
-            when {
-                term is OtpErlangTuple && isForm(term) -> render(term, true)
-                term is OtpErlangTuple -> "{" + term.elements().joinToString(",") { any(it) } + "}"
-                term is OtpErlangList -> "[" + term.elements().joinToString(",") { any(it) } + "]"
+            when (term) {
+                is OtpErlangTuple if isForm(term) -> render(term, true)
+                is OtpErlangTuple -> "{" + term.elements().joinToString(",") { any(it) } + "}"
+                is OtpErlangList -> "[" + term.elements().joinToString(",") { any(it) } + "]"
                 else -> raw(term)
             }
 

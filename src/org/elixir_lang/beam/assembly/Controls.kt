@@ -37,7 +37,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         val scrollable = JPanel()
         scrollable.layout = BoxLayout(scrollable, BoxLayout.LINE_AXIS)
 
-        val inlineAtomsCheckBox = JBCheckBox("Inline Atoms", assemblyOptions.inline.atoms)
+        val inlineAtomsCheckBox = JBCheckBox("Inline atoms", assemblyOptions.inline.atoms)
         inlineAtomsCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->
@@ -50,7 +50,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         }
         scrollable.add(inlineAtomsCheckBox)
 
-        val inlineFunctionsCheckBox = JBCheckBox("Inline Functions", assemblyOptions.inline.functions)
+        val inlineFunctionsCheckBox = JBCheckBox("Inline functions", assemblyOptions.inline.functions)
         inlineFunctionsCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->
@@ -63,7 +63,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         }
         scrollable.add(inlineFunctionsCheckBox)
 
-        val inlineImportsCheckBox = JBCheckBox("Inline Imports", assemblyOptions.inline.imports)
+        val inlineImportsCheckBox = JBCheckBox("Inline imports", assemblyOptions.inline.imports)
         inlineImportsCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->
@@ -76,7 +76,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         }
         scrollable.add(inlineImportsCheckBox)
 
-        val inlineIntegersCheckBox = JBCheckBox("Inline Integers", assemblyOptions.inline.integers)
+        val inlineIntegersCheckBox = JBCheckBox("Inline integers", assemblyOptions.inline.integers)
         inlineIntegersCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->
@@ -89,7 +89,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         }
         scrollable.add(inlineIntegersCheckBox)
 
-        val inlineLabelsCheckBox = JBCheckBox("Inline Labels", assemblyOptions.inline.labels)
+        val inlineLabelsCheckBox = JBCheckBox("Inline labels", assemblyOptions.inline.labels)
         inlineLabelsCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->
@@ -102,7 +102,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         }
         scrollable.add(inlineLabelsCheckBox)
 
-        val inlineLinesCheckBox = JBCheckBox("Inline Lines", assemblyOptions.inline.lines)
+        val inlineLinesCheckBox = JBCheckBox("Inline lines", assemblyOptions.inline.lines)
         inlineLinesCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->
@@ -115,7 +115,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         }
         scrollable.add(inlineLinesCheckBox)
 
-        val inlineLiteralsCheckBox = JBCheckBox("Inline Literals", assemblyOptions.inline.literals)
+        val inlineLiteralsCheckBox = JBCheckBox("Inline literals", assemblyOptions.inline.literals)
         inlineLiteralsCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->
@@ -128,7 +128,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         }
         scrollable.add(inlineLiteralsCheckBox)
 
-        val inlineLocalCallsCheckBox = JBCheckBox("Inline Local Calls", assemblyOptions.inline.localCalls)
+        val inlineLocalCallsCheckBox = JBCheckBox("Inline local calls", assemblyOptions.inline.localCalls)
         inlineLocalCallsCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->
@@ -141,7 +141,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         }
         scrollable.add(inlineLocalCallsCheckBox)
 
-        val inlineStringsCheckBox = JBCheckBox("Inline Strings", assemblyOptions.inline.strings)
+        val inlineStringsCheckBox = JBCheckBox("Inline strings", assemblyOptions.inline.strings)
         inlineStringsCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->
@@ -155,7 +155,7 @@ class Controls(val cache: CachedBeamReader, val project: Project): JBScrollPane(
         scrollable.add(inlineStringsCheckBox)
 
 
-        val showArgumentNamesCheckBox = JBCheckBox("Show Argument Names", assemblyOptions.showArgumentNames)
+        val showArgumentNamesCheckBox = JBCheckBox("Show argument names", assemblyOptions.showArgumentNames)
         showArgumentNamesCheckBox.addItemListener { itemEvent ->
             when (itemEvent.stateChange) {
                 DESELECTED ->

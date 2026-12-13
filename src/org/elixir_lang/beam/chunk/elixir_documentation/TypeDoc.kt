@@ -19,7 +19,7 @@ class TypeDoc(val nameArity: NameArity, val line: Int, val kind: Kind, val doc: 
         val attribute: String by lazy { "@$attributeName" }
 
         companion object {
-            private val KIND_BY_ATTRIBUTE_NAME = Kind.values().associateBy { it.attributeName }
+            private val KIND_BY_ATTRIBUTE_NAME = Kind.entries.associateBy { it.attributeName }
             private val logger = Logger.getInstance(Kind::class.java)
 
             fun from(term: OtpErlangObject): Kind? =

@@ -90,6 +90,6 @@ public class CallDefinitionHead implements ItemPresentation {
         return psiElement.getText()
                 .replaceAll("\\s+", " ")
                 .replaceAll("([\\[(]) ?", "$1")
-                .replaceAll(" ?(\\]|\\))", "$1");
+                .replaceAll(" ?([)\\]])", "$1");
     }
 }

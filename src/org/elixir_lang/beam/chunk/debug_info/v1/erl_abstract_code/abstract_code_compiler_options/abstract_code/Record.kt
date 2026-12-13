@@ -16,7 +16,7 @@ object Record {
             when (term.arity()) {
                 4 -> creationToMacroStringDeclaredScope(term, scope)
                 5 -> updateToMacroStringDeclaredScope(term, scope)
-                else -> MacroStringDeclaredScope.unknown("${TAG}_arity", "${TAG} arity", term)
+                else -> MacroStringDeclaredScope.unknown("${TAG}_arity", "$TAG arity", term)
             }
 
     fun nameToString(name: OtpErlangAtom): String = inspectAsFunction(name, true)
@@ -24,7 +24,7 @@ object Record {
     internal fun nameToString(term: OtpErlangObject): String =
             when (term) {
                 is OtpErlangAtom -> nameToString(term)
-                else -> AbstractCode.unknown("${TAG}_name", "${TAG} name", term)
+                else -> AbstractCode.unknown("${TAG}_name", "$TAG name", term)
             }
 
     private const val TAG = "record"
@@ -59,12 +59,12 @@ object Record {
     private fun updatableString(term: OtpErlangTuple, scope: Scope): String =
             toUpdatable(term)
                     ?.let { AbstractCode.toString(it, scope) }
-                    ?: AbstractCode.unknown("updatable", "${TAG} updatable", term)
+                    ?: AbstractCode.unknown("updatable", "$TAG updatable", term)
 
     private fun updateNameString(term: OtpErlangTuple): String =
             toUpdateName(term)
                     ?.let { nameToString(it) }
-                    ?: AbstractCode.missing("update_name", "${TAG} update name", term)
+                    ?: AbstractCode.missing("update_name", "$TAG update name", term)
 
     private fun updateRecordFieldsString(term: OtpErlangTuple, scope: Scope): String =
             toUpdateRecordFields(term)
@@ -75,10 +75,10 @@ object Record {
                             } else {
                                 Sequence.toCommaSeparatedString(updateRecordFields, scope)
                             }
-                            else -> AbstractCode.unknown("update_record_fields", "${TAG} update record fields", updateRecordFields)
+                            else -> AbstractCode.unknown("update_record_fields", "$TAG update record fields", updateRecordFields)
                         }
                     }
-                    ?: AbstractCode.missing("record_fields", "${TAG} record fields", term)
+                    ?: AbstractCode.missing("record_fields", "$TAG record fields", term)
 
     private fun updateToMacroStringDeclaredScope(term: OtpErlangTuple, scope: Scope): MacroStringDeclaredScope {
         val updatableString = updatableString(term, scope)

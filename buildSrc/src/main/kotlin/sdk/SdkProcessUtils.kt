@@ -41,8 +41,7 @@ fun execAndCapture(
 fun lastNonEmptyLine(text: String): String? {
     return text.lineSequence()
         .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .lastOrNull()
+        .lastOrNull { it.isNotEmpty() }
 }
 
 /**

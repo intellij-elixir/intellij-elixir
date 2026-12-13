@@ -59,23 +59,23 @@ class ResolveUsagesAgreementTest : SnapshotTestCase() {
             val disagreements = mutableListOf<Disagreement>()
             val searched = linkedMapOf<String, SearchTarget>()
 
-            for (reference in references) {
-                val offset = reference.range.startOffset
-                val searchTargets = searchTargets(reference.file, offset).associateBy(::describe).toSortedMap()
+            for ((path, _, _, file, range, label, resolves, symbols) in references) {
+                val offset = range.startOffset
+                val searchTargets = searchTargets(file, offset).associateBy(::describe).toSortedMap()
                 searched.putAll(searchTargets)
 
-                val location = snapshot.location(reference.file, reference.range)
+                val location = snapshot.location(file, range)
                 fun disagree(check: String, detail: String) {
                     disagreements +=
-                        Disagreement(reference.path, offset, "$location  $check  ${reference.label}  $detail")
+                        Disagreement(path, offset, "$location  $check  $label  $detail")
                 }
 
-                if (reference.resolves && searchTargets.isEmpty()) {
+                if (resolves && searchTargets.isEmpty()) {
                     disagree("(a)", "resolves, but Find Usages has no target")
                 }
 
                 // As the platform maps a Symbol to the target Find Usages searches.
-                val symbolTargets = reference.symbols.map { describe(symbolSearchTarget(project, it) ?: it) }
+                val symbolTargets = symbols.map { describe(symbolSearchTarget(project, it) ?: it) }
                 for (symbol in symbolTargets.distinct().sorted()) {
                     if (symbol !in searchTargets) disagree("(b)", "$symbol is not a Find Usages target")
                 }
@@ -83,14 +83,14 @@ class ResolveUsagesAgreementTest : SnapshotTestCase() {
                 for ((description, target) in searchTargets) {
                     val usages = usages(description, target)
                     val covered = usages.any {
-                        it.file.viewProvider == reference.file.viewProvider && reference.range in it.range
+                        it.file.viewProvider == file.viewProvider && range in it.range
                     }
                     if (!covered) {
                         disagree("(c)", "$description's usages miss it: ${locations(usages)}")
                     }
                 }
 
-                val renameTargets = targetSymbols(reference.file, offset)
+                val renameTargets = targetSymbols(file, offset)
                     .mapNotNull { renameTarget(it) }
                     .map(::describe)
                     .toSortedSet()

@@ -32,7 +32,7 @@ object Fun {
             parameterReturnToString: (OtpErlangList) -> String
     ): String = when (val parameterReturn = toParameterReturn(type)) {
         is OtpErlangList -> parameterReturnToString(parameterReturn)
-        else -> AbstractCode.unknown("parameter_return", "${SUBTYPE} parameter and return", type)
+        else -> AbstractCode.unknown("parameter_return", "$SUBTYPE parameter and return", type)
     }
 
     internal fun toParameterReturn(type: OtpErlangTuple): OtpErlangObject? = type.elementAt(3)

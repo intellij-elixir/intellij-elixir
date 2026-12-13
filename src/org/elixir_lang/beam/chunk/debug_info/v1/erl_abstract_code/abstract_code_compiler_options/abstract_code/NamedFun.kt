@@ -46,20 +46,20 @@ object NamedFun {
     private fun nameString(term: OtpErlangTuple): String =
             toName(term)
                     ?.let { nameToString(it) }
-                    ?: AbstractCode.missing("named_fun_name", "${TAG} name", term)
+                    ?: AbstractCode.missing("named_fun_name", "$TAG name", term)
 
     private fun toName(term: OtpErlangTuple): OtpErlangObject? = term.elementAt(2)
 
     private fun nameToString(name: OtpErlangObject) =
             when (name) {
                 is OtpErlangAtom -> Var.nameToString(name)
-                else -> AbstractCode.unknown("${TAG}_name", "${TAG} name", name)
+                else -> AbstractCode.unknown("${TAG}_name", "$TAG name", name)
             }
 
     private fun clausesString(term: OtpErlangTuple, scope: Scope): String =
             toClauses(term)
                     ?.let { clausesToString(it, scope) }
-                    ?: AbstractCode.missing("clauses", "${TAG} clauses", term)
+                    ?: AbstractCode.missing("clauses", "$TAG clauses", term)
 
     private fun toClauses(term: OtpErlangTuple): OtpErlangObject? = term.elementAt(3)
 
@@ -73,7 +73,7 @@ object NamedFun {
             clauses
                     .joinToString("\n") {
                         Clause.ifToString(it, scope) ?:
-                        AbstractCode.unknown("clause", "${TAG} clause", clauses)
+                        AbstractCode.unknown("clause", "$TAG clause", clauses)
                     }
                     .let { Macro.adjustNewLines(it, "\n  ") }
 }

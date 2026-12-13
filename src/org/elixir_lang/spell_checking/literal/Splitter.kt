@@ -20,5 +20,18 @@ object Splitter : BaseSplitter() {
         }
     }
 
-    private val ESCAPE_SEQUENCE_PATTERN = Regex("\\\\+(e\\[([0-9]|[1-9][0-9])m|\\\\x([0-9A-Fa-f]{1,2}|\\{[0-9A-Fa-f]{1,6}\\})|\\\\u([0-9A-Fa-f]{1,4}|\\{[0-9A-Fa-f]{1,6}\\})|.)|%[0-9A-Fa-f]{2}").toPattern()
+    private const val HEX = "[0-9A-Fa-f]"
+
+    private val ESCAPE_SEQUENCE_PATTERN = Regex(
+        """(?x)  # comments mode: whitespace is ignored and # starts a comment
+          \\+                                       # one or more backslashes, then
+          (?:
+              e\[ [1-9]?[0-9] m                     # an ANSI colour, \e[31m
+            | \\x (?: $HEX{1,2} | \{ $HEX{1,6} } )   # \xFF or \x{FFFF}
+            | \\u (?: $HEX{1,4} | \{ $HEX{1,6} } )   # \uFFFF or \u{10FFFF}
+            | .                                     # any other escaped character
+          )
+        | % $HEX{2}                                 # a URL percent-encoding, %20
+        """,
+    ).toPattern()
 }

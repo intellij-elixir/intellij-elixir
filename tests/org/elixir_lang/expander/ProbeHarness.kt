@@ -817,7 +817,7 @@ internal fun unquoted(node: ElixirAst): List<ElixirAst> {
             (node as ElixirAst.Call).arguments?.takeIf { it.size == 2 }?.let { unquoted(it.first()) }.orEmpty()
         isCall(node, "unquote", 1) || isCall(node, "unquote_splicing", 1) -> (node as ElixirAst.Call).arguments!!
         // `Left.unquote(expr)`, whose `expr` names the call.
-        receiver != null -> (node as ElixirAst.Call).arguments!! + unquoted(receiver)
+        receiver != null -> node.arguments!! + unquoted(receiver)
         else -> (listOfNotNull((node as? ElixirAst.Call)?.callee) + children(node)).flatMap(::unquoted)
     }
 }

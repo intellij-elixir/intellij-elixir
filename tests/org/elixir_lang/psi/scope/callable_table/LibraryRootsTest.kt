@@ -48,7 +48,7 @@ class LibraryRootsTest : PlatformTestCase() {
             val buildsAfter = WalkProbe.snapshot().getValue(Counter.TABLE_BUILD)
 
             assertContainsElements(after, "queue.beam.decompiled.ex new/0")
-            assertTrue("tables built: $buildsBefore, then $buildsAfter", buildsBefore > 0 && buildsAfter > buildsBefore)
+            assertTrue("tables built: $buildsBefore, then $buildsAfter", buildsBefore in 1..<buildsAfter)
         }
     }
 

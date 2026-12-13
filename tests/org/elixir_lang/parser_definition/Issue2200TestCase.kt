@@ -1,6 +1,5 @@
 package org.elixir_lang.parser_definition
 
-import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.elixir
 
 class Issue2200TestCase : ParsingTestCase() {

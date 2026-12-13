@@ -88,8 +88,8 @@ object PresentationImpl {
             private val _locationString by lazy { call.locationString() }
 
             override fun getIcon(b: Boolean): Icon? = call.getIcon(0)
-            override fun getLocationString(): String? = _locationString
-            override fun getPresentableText(): String? = text
+            override fun getLocationString(): String = _locationString
+            override fun getPresentableText(): String = text
         }
     }
 }
@@ -102,9 +102,7 @@ fun Call.locationString(): String =
     }
 
 fun PsiFile.locationString(project: Project): String {
-    val originalFile = originalFile
-
-    return when (originalFile) {
+    return when (val originalFile = originalFile) {
         is BeamFileImpl -> originalFile.virtualFile.locationString(project).let { "$it.decompiled.ex" }
         else -> virtualFile?.locationString(project)
     } ?: name

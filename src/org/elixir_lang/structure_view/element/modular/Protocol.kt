@@ -3,7 +3,6 @@ package org.elixir_lang.structure_view.element.modular
 import com.intellij.navigation.ItemPresentation
 import org.elixir_lang.navigation.item_presentation.modular.Protocol
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.name.Function
 
 /**
  * A protocol definition

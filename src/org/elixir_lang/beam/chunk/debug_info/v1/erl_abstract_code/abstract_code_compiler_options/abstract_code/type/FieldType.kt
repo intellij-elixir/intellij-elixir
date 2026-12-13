@@ -5,8 +5,6 @@ import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangTuple
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.AbstractCode
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Atom
-import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.MacroString
-import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Scope
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Type.ifSubtypeTo
 import org.elixir_lang.code.Identifier
 
@@ -18,14 +16,14 @@ object FieldType {
     private fun toString(fieldType: OtpErlangTuple): String =
         toPair(fieldType)
                 ?.let { pairToString(it) }
-                ?: AbstractCode.missing("pair", "${SUBTYPE} pair", fieldType)
+                ?: AbstractCode.missing("pair", "$SUBTYPE pair", fieldType)
 
     private fun toPair(type: OtpErlangTuple): OtpErlangObject? = type.elementAt(3)
 
     private fun pairToString(pair: OtpErlangObject): String =
             when (pair) {
                 is OtpErlangList -> pairToString(pair)
-                else -> AbstractCode.unknown("pair", "${SUBTYPE} pair", pair)
+                else -> AbstractCode.unknown("pair", "$SUBTYPE pair", pair)
             }
 
     private fun pairToString(pair: OtpErlangList): String {
@@ -38,7 +36,7 @@ object FieldType {
     private fun fieldString(pair: OtpErlangList) =
             pairToField(pair)
                     ?.let { fieldToString(it) }
-                    ?: AbstractCode.missing("field", "${SUBTYPE} field", pair)
+                    ?: AbstractCode.missing("field", "$SUBTYPE field", pair)
 
     private fun pairToField(pair: OtpErlangList): OtpErlangObject? = pair.elementAt(0)
 
@@ -46,12 +44,12 @@ object FieldType {
             Atom.toElixirAtom(field)?.let { elixirAtom ->
                 Identifier.inspectAsFunction(elixirAtom, true)
             } ?:
-            AbstractCode.unknown("field", "${SUBTYPE} field", field)
+            AbstractCode.unknown("field", "$SUBTYPE field", field)
 
     private fun typeString(pair: OtpErlangList) =
             pairToType(pair)
                     ?.let { typeToString(it) }
-                    ?: AbstractCode.missing("type", "${SUBTYPE} type", pair)
+                    ?: AbstractCode.missing("type", "$SUBTYPE type", pair)
 
     private fun pairToType(pair: OtpErlangList) = pair.elementAt(1)
 

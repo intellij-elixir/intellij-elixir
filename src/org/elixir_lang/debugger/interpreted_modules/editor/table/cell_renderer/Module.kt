@@ -18,7 +18,7 @@ class Module(private val editor: Editor) : DefaultTableCellRenderer() {
 
             super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column).apply {
                 if (this is JLabel) {
-                    border = DefaultTableCellRenderer.noFocusBorder
+                    border = noFocusBorder
                 }
 
                 isEnabled = isSelected || editor.isEnabled && table.getValueAt(row, Model.INTERPRETED_COLUMN_INDEX) as Boolean

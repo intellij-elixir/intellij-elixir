@@ -27,9 +27,7 @@ class ModuleFunctionArguments(val module: String, val function: String, val argu
         // Private Functions
 
         private fun arguments(tuple: OtpErlangTuple): List<OtpErlangObject>? {
-            val arguments = tuple.elementAt(2)
-
-            return when (arguments) {
+            return when (val arguments = tuple.elementAt(2)) {
                 is OtpErlangList ->
                     arguments.iterator().asSequence().toList()
                 is OtpErlangString ->

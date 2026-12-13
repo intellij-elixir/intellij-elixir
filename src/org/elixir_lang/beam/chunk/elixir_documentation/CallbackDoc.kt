@@ -19,7 +19,7 @@ data class CallbackDoc(val nameArity: NameArity, val line: Int, val kind: Kind, 
 
         companion object {
             private val KIND_BY_ATTRIBUTE_NAME =
-                Kind.values().associateBy { it.attributeName }
+                Kind.entries.associateBy { it.attributeName }
 
             fun from(term: OtpErlangObject): Kind? =
                 when (term) {

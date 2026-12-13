@@ -8,5 +8,5 @@ import com.intellij.psi.tree.TokenSet;
  * Created by kadie.enheduanna.inanna on 3/18/15.
  */
 public interface Operator extends Quotable {
-    public TokenSet operatorTokenSet();
+    TokenSet operatorTokenSet();
 }

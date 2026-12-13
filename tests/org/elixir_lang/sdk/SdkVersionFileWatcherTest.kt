@@ -154,7 +154,7 @@ class SdkVersionFileWatcherTest : PlatformTestCase() {
     private fun watchUnderADisposedParent(home: String): Set<String> {
         val parent = Disposer.newDisposable().also(Disposer::dispose)
 
-        return onPooledThread<Set<String>>(TimeUnit.SECONDS.toMillis(30)) { SdkVersionFileWatcher.watch(listOf(home), parent) {} }
+        return onPooledThread(TimeUnit.SECONDS.toMillis(30)) { SdkVersionFileWatcher.watch(listOf(home), parent) {} }
     }
 
     private fun contentChange(path: String): VFileContentChangeEvent =

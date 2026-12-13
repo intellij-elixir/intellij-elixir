@@ -58,7 +58,7 @@ class DefinedDirectiveTest : ExpanderTestCase() {
 
             "context ${env.contextModules.joinToString(", ", "[", "]")} " +
                 "aliases ${env.aliases.joinToString(", ", "[", "]") { "${it.alias}: ${it.module}" }} " +
-                "requires ${(env.requires - DEFAULT_REQUIRES).joinToString(", ", "[", "]")} " +
+                "requires ${(env.requires - defaultRequires).joinToString(", ", "[", "]")} " +
                 "value ${(expansion.value as? Term.Atom)?.name ?: expansion.value}"
         } else {
             super.render(code, expansion)
@@ -87,7 +87,7 @@ class DefinedDirectiveTest : ExpanderTestCase() {
         )
 
     /** Every module the empty env requires at some level, which the rendering leaves out. */
-    private val DEFAULT_REQUIRES = listOf("Elixir.Application", "Elixir.Kernel", "Elixir.Kernel.Typespec")
+    private val defaultRequires = listOf("Elixir.Application", "Elixir.Kernel", "Elixir.Kernel.Typespec")
 
     private fun defining(node: ElixirAst, module: String): ElixirAst =
         when (node) {

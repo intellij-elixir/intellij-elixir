@@ -543,13 +543,9 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
                 else -> {
                     val arguments = expression.finalArguments()
 
-                    val argumentsAccumulatorContinue = if (arguments != null) {
-                        arguments.foldWhile(initial) { argument, accumulator ->
-                            resolveInToRendered(assign, incompleteCode, argument, accumulator)
-                        }
-                    } else {
-                        AccumulatorContinue(initial, true)
-                    }
+                    val argumentsAccumulatorContinue = arguments?.foldWhile(initial) { argument, accumulator ->
+                        resolveInToRendered(assign, incompleteCode, argument, accumulator)
+                    } ?: AccumulatorContinue(initial, true)
 
                     if (argumentsAccumulatorContinue.`continue`) {
                         val stab = expression.doBlock?.stab
@@ -684,13 +680,9 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
             is Call -> {
                 val arguments = expression.finalArguments()
 
-                val argumentsAccumulatorContinue = if (arguments != null) {
-                    arguments.foldWhile(initial) { argument, accumulator ->
-                        resolveMyself(assign, incompleteCode, argument, accumulator)
-                    }
-                } else {
-                    AccumulatorContinue(initial, true)
-                }
+                val argumentsAccumulatorContinue = arguments?.foldWhile(initial) { argument, accumulator ->
+                    resolveMyself(assign, incompleteCode, argument, accumulator)
+                } ?: AccumulatorContinue(initial, true)
 
                 if (argumentsAccumulatorContinue.`continue`) {
                     val stab = expression.doBlock?.stab

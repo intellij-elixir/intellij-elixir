@@ -5,7 +5,6 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.expander.DirectoryListing
 import org.elixir_lang.expander.FileEntry
 import org.elixir_lang.expander.cancelledAfter
-import org.junit.Assert.assertThrows
 
 /**
  * `filelib:wildcard/1` over a tree that the OS resolves a path in, where the rows `InterpreterTest` checks against Elixir
@@ -78,7 +77,7 @@ class FilelibTest : PlatformTestCase() {
      * it names isn't read.
      */
     fun testWindowsAnUnreadPartDeclines() {
-        for (pattern in listOf("c:/tree./*.ex", "c:/tree/nul", "c:/tree/Com1.txt/*.ex", "c:/tree/a.ex::\$DATA")) {
+        for (pattern in listOf("c:/tree./*.ex", "c:/tree/nul", "c:/tree/Com1.txt/*.ex", $$"c:/tree/a.ex::$DATA")) {
             assertThrows(Filelib.Unanswered::class.java) { wildcard(pattern, OS.Windows) }
         }
         assertEquals(emptyList<String>(), wildcard("/tree./*.ex", OS.Linux))

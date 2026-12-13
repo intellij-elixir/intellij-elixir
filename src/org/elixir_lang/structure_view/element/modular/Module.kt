@@ -54,7 +54,7 @@ open class Module(protected val parent: Modular?, call: Call) : Element<Call>(ca
         return org.elixir_lang.navigation.item_presentation.modular.Module(location(), navigationItem)
     }
 
-    protected fun location(): String? =
+    protected fun location(): String =
             parent?.presentation.let { it as? Parent }?.locatedPresentableText ?: navigationItem.locationString()
 
     companion object {
@@ -148,7 +148,7 @@ open class Module(protected val parent: Modular?, call: Call) : Element<Call>(ca
             var treeElements: Array<TreeElement>? = null
 
             if (childCalls != null) {
-                val childCallQueue = ArrayDeque(Arrays.asList(*childCalls))
+                val childCallQueue = ArrayDeque(listOf(*childCalls))
                 val length = childCalls.size
                 val treeElementList = ArrayList<TreeElement>(length)
                 val functionByNameArity = FunctionByNameArity(length, treeElementList, modular)

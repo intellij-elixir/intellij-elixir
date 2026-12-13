@@ -1,8 +1,6 @@
 package org.elixir_lang.ui.sdk_proof
 
 import com.intellij.driver.client.Driver
-import com.intellij.driver.client.service
-import com.intellij.driver.client.utility
 import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.openEditor
 import com.intellij.driver.sdk.singleProject

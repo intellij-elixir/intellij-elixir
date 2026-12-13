@@ -2,7 +2,6 @@ package org.elixir_lang;
 
 import com.intellij.codeInsight.editorActions.TypedHandlerDelegate;
 import com.intellij.openapi.editor.Editor;
-import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.highlighter.EditorHighlighter;
 import com.intellij.openapi.editor.highlighter.HighlighterIterator;
 import com.intellij.openapi.project.Project;
@@ -36,7 +35,7 @@ public class TypedHandler extends TypedHandlerDelegate {
                 int caret = editor.getCaretModel().getOffset();
 
                 if (caret > 2) { // "(do|fn)<space><caret>"
-                    final EditorHighlighter highlighter = ((EditorEx)editor).getHighlighter();
+                    final EditorHighlighter highlighter = editor.getHighlighter();
                     HighlighterIterator iterator = highlighter.createIterator(caret - 2);
                     IElementType tokenType = iterator.getTokenType();
 
@@ -49,7 +48,7 @@ public class TypedHandler extends TypedHandlerDelegate {
                 int caret = editor.getCaretModel().getOffset();
 
                 if (caret > 2) { // "~<sigil_name><"
-                    final EditorHighlighter highlighter = ((EditorEx)editor).getHighlighter();
+                    final EditorHighlighter highlighter = editor.getHighlighter();
                     HighlighterIterator iterator = highlighter.createIterator(caret - 1);
                     IElementType tokenType = iterator.getTokenType();
 
@@ -60,7 +59,7 @@ public class TypedHandler extends TypedHandlerDelegate {
                 }
 
                 if (result == Result.CONTINUE && caret > 1) { // "<<"
-                    final EditorHighlighter highlighter = ((EditorEx)editor).getHighlighter();
+                    final EditorHighlighter highlighter = editor.getHighlighter();
                     HighlighterIterator iterator = highlighter.createIterator(caret - 2);
 
                     if (iterator.getTokenType() == ElixirTypes.OPENING_BIT) {
@@ -72,7 +71,7 @@ public class TypedHandler extends TypedHandlerDelegate {
                 int caret = editor.getCaretModel().getOffset();
 
                 if (caret > 2) { // "~<sigil_name>(/|\|)"
-                    final EditorHighlighter highlighter = ((EditorEx)editor).getHighlighter();
+                    final EditorHighlighter highlighter = editor.getHighlighter();
                     HighlighterIterator iterator = highlighter.createIterator(caret - 1);
                     IElementType tokenType = iterator.getTokenType();
 
@@ -85,7 +84,7 @@ public class TypedHandler extends TypedHandlerDelegate {
                 int caret = editor.getCaretModel().getOffset();
 
                 if (caret > 1) {
-                    final EditorHighlighter highlighter = ((EditorEx) editor).getHighlighter();
+                    final EditorHighlighter highlighter = editor.getHighlighter();
                     HighlighterIterator iterator = highlighter.createIterator(caret - 1);
                     IElementType tokenType = iterator.getTokenType();
 

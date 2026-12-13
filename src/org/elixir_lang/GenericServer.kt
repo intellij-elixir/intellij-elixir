@@ -74,6 +74,6 @@ object GenericServer {
                     timeout
             )
 
-    val GEN_CALL = OtpErlangAtom("\$gen_call")
-    val GEN_CAST = OtpErlangAtom("\$gen_cast")
+    val GEN_CALL = OtpErlangAtom($$"$gen_call")
+    val GEN_CAST = OtpErlangAtom($$"$gen_cast")
 }

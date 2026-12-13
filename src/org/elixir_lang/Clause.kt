@@ -13,10 +13,8 @@ interface Clause {
 }
 
 fun Iterable<Clause>.run(arguments: OtpErlangList): OtpErlangObject =
-    asSequence()
-            .mapNotNull { clause ->
-                clause.match(arguments)?.let { match ->
-                    clause.run(match)
-                }
-            }
-            .first()
+    asSequence().firstNotNullOf { clause ->
+        clause.match(arguments)?.let { match ->
+            clause.run(match)
+        }
+    }

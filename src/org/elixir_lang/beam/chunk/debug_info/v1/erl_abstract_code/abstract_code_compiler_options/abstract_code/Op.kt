@@ -14,7 +14,7 @@ object Op {
     fun toMacroStringDeclaredScope(term: OtpErlangTuple, scope: Scope): MacroStringDeclaredScope =
             toOperator(term)
                     ?.let { operationToMacroStringDeclaredScope(it, toOperands(term), scope) }
-                    ?: MacroStringDeclaredScope.missing("operator", "${TAG} operator", term)
+                    ?: MacroStringDeclaredScope.missing("operator", "$TAG operator", term)
 
     private const val TAG = "op"
 
@@ -90,7 +90,7 @@ object Op {
         val operandString = operandMacroString.string
 
         // Always add a space after word-based unary operators (e.g. `not`) to prevent
-        // keyword syntax ambiguity when the operand starts with ':' — without the space,
+        // keyword syntax ambiguity when the operand starts with ':' - without the space,
         // `not:erlang.is_tuple(x)` is parsed as keyword argument `not:` followed by `erlang`.
         if (operatorString.first().isLetter()) {
             stringBuilder.append(' ')

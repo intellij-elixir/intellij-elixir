@@ -33,6 +33,8 @@ class MixFormatPanel(settings: CodeStyleSettings?) : OptionTreeWithPreviewPanel(
         LanguageCodeStyleSettingsProvider.forLanguage(ElixirLanguage)!!.customizeSettings(this, settingsType)
     }
 
+    // `mix format` is the command's name.
+    @Suppress("DialogTitleCapitalization")
     override fun getTabTitle(): @TabTitle String = "mix format"
     override fun getDefaultLanguage(): Language = ElixirLanguage
 }

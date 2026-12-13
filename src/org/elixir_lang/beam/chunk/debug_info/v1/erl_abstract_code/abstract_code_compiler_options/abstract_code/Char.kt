@@ -17,9 +17,7 @@ object Char {
 
     private fun codePointToString(term: OtpErlangLong): String {
         val macroStringBuilder = StringBuilder().append('?')
-        val codePoint = term.intValue()
-
-        when (codePoint) {
+        when (val codePoint = term.intValue()) {
             '\\'.code -> macroStringBuilder.append("\\\\")
             '\n'.code -> macroStringBuilder.append("\\n")
             '\r'.code -> macroStringBuilder.append("\\r")

@@ -20,7 +20,7 @@ import org.elixir_lang.structure_view.element.ex_unit.case.Describe as DescribeE
 import org.elixir_lang.structure_view.element.ex_unit.case.Test as TestElement
 
 /**
- * `ExUnit.Case`'s two child forms, which [Model.isSuitable] and the tree dispatch decide separately.
+ * `ExUnit.Case`'s two child forms, which [Model.isSuitableCall] and the tree dispatch decide separately.
  */
 class CaseNodeTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/structure_view/ex_unit"
@@ -253,7 +253,7 @@ class CaseNodeTest : PlatformTestCase() {
         )
     }
 
-    /** [Model.isSuitable] consulting the flag, rather than `ChildCallTest` reading it off the table. */
+    /** [Model.isSuitableCall] consulting the flag, rather than `ChildCallTest` reading it off the table. */
     fun testAnOrIsNotACaretSyncTarget() {
         val tree = build()
 
@@ -274,7 +274,7 @@ class CaseNodeTest : PlatformTestCase() {
 
         assertFalse(
             "an `or` is unwrapped by the dispatch, so the caret must not sync to it",
-            Model.isSuitable(call)
+            Model.isSuitableCall(call)
         )
         assertFalse("and it must build no node of its own", call in tree.values)
     }
@@ -295,8 +295,8 @@ class CaseNodeTest : PlatformTestCase() {
             caseChildren.isEmpty()
         )
 
-        val unclaimed = caseChildren.filterNot { call -> Model.isSuitable(call) }.map { it.text.lineSequence().first() }
-        assertEquals("Model.isSuitable must claim every ExUnit.Case child", emptyList<String>(), unclaimed)
+        val unclaimed = caseChildren.filterNot { call -> Model.isSuitableCall(call) }.map { it.text.lineSequence().first() }
+        assertEquals("Model.isSuitableCall must claim every ExUnit.Case child", emptyList<String>(), unclaimed)
 
         val unbuilt = caseChildren.filterNot { call -> call in tree.values }.map { it.text.lineSequence().first() }
         assertEquals("the tree must build a node for every call isSuitable claims", emptyList<String>(), unbuilt)

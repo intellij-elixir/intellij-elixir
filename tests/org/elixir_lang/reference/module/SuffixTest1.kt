@@ -27,7 +27,7 @@ class SuffixTest : PlatformTestCase() {
         assertNotNull(polyVariantReference)
 
         val resolveResults = polyVariantReference!!.multiResolve(false)
-        assertEquals(resolveResults.size, 2)
+        assertEquals(2, resolveResults.size)
 
         // defmodule
         assertEquals("defmodule Prefix.Suffix do\nend", resolveResults[0].element!!.text)

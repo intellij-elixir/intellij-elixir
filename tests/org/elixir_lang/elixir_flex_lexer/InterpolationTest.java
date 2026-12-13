@@ -10,6 +10,7 @@ import org.junit.runners.Parameterized;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -75,7 +76,7 @@ public class InterpolationTest extends Test {
                         },
                         {
                                 "#",
-                                Arrays.asList(
+                                Collections.singletonList(
                                         new TokenTypeState(ElixirTypes.COMMENT, ElixirFlexLexer.INTERPOLATION)
                                 )
                         },

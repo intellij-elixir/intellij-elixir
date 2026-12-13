@@ -113,6 +113,7 @@ class SdkChoiceRowTest : PlatformTestCase() {
         assertEmpty(validate())
     }
 
+    @Suppress("KotlinMisorderedAssertEqualsArguments")
     fun testALocationIsPublishedForDetectionUntilTheWizardCloses() {
         val location = propertyGraph.property("")
         row(location)

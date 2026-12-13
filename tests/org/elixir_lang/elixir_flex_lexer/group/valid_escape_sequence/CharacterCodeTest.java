@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
 
 /**
  * Created by kadie.enheduanna.inanna on 10/14/14.
@@ -72,7 +72,7 @@ public class CharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.Test {
             charSequences.add("\\x" + digit);
         }
 
-        return charSequences.toArray(new CharSequence[charSequences.size()]);
+        return charSequences.toArray(new CharSequence[0]);
     }
 
     @Override
@@ -106,6 +106,6 @@ public class CharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.Test {
 
         lexer.advance();
 
-        assertTrue("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType() == null);
-    };
+        assertNull("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType());
+    }
 }

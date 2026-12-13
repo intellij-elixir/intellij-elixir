@@ -16,8 +16,8 @@ object Pattern {
      */
     fun toMacroStringDeclaredScope(term: OtpErlangObject, scope: Scope): MacroStringDeclaredScope =
             toElixirString(term)
-                    ?.let {
-                        inspect(it).let { MacroStringDeclaredScope(it, doBlock = false, Scope.EMPTY) }
+                    ?.let { elixirString ->
+                        inspect(elixirString).let { MacroStringDeclaredScope(it, doBlock = false, Scope.EMPTY) }
                     }
                     ?: AbstractCode.toMacroStringDeclaredScope(term, scope)
 }

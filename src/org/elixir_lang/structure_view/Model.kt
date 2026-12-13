@@ -17,7 +17,6 @@ import org.elixir_lang.structure_view.element.structure.FieldWithDefaultValue
 import org.elixir_lang.structure_view.node_provider.Used
 import org.elixir_lang.structure_view.sorter.Time
 import org.elixir_lang.structure_view.sorter.Visibility
-import java.util.*
 
 class Model(elixirFile: ElixirFile, editor: Editor?) : TextEditorBasedStructureViewModel(editor, elixirFile), ElementInfoProvider {
     override fun getNodeProviders(): Collection<NodeProvider<*>> = NODE_PROVIDERS
@@ -46,16 +45,12 @@ class Model(elixirFile: ElixirFile, editor: Editor?) : TextEditorBasedStructureV
     override fun isAlwaysShowsPlus(element: StructureViewTreeElement): Boolean = false
     override fun isAlwaysLeaf(element: StructureViewTreeElement): Boolean = false
 
-    override fun isSuitable(element: PsiElement): Boolean = if (super.isSuitable(element)) {
-        // calls can be nested in calls, so need to check for sure
-        when (element) {
-            is Call -> Companion.isSuitable(element)
-            is ElixirAtom -> Field.`is`(element)
-            is QuotableKeywordPair -> FieldWithDefaultValue.`is`(element)
-            else -> false
-        }
-    } else {
-        false
+    // calls can be nested in calls, so need to check for sure
+    override fun isSuitable(element: PsiElement): Boolean = super.isSuitable(element) && when (element) {
+        is Call -> isSuitableCall(element)
+        is ElixirAtom -> Field.`is`(element)
+        is QuotableKeywordPair -> FieldWithDefaultValue.`is`(element)
+        else -> false
     }
 
     /**
@@ -66,10 +61,9 @@ class Model(elixirFile: ElixirFile, editor: Editor?) : TextEditorBasedStructureV
     override fun getRoot(): StructureViewTreeElement = File(psiFile)
 
     companion object {
-        private val NODE_PROVIDERS: Collection<NodeProvider<*>> = Arrays.asList<NodeProvider<*>>(Used())
+        private val NODE_PROVIDERS: Collection<NodeProvider<*>> = listOf<NodeProvider<*>>(Used())
 
         @RequiresReadLock
-        fun isSuitable(call: Call?): Boolean =
-                ChildCall.isSuitable(call!!, ResolveState.initial())
+        fun isSuitableCall(call: Call): Boolean = ChildCall.isSuitable(call, ResolveState.initial())
     }
 }

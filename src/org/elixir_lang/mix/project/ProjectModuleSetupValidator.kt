@@ -58,10 +58,8 @@ object ProjectModuleSetupValidator {
             .toSet()
 
         for (module in ModuleManager.getInstance(project).modules) {
-            for (mixContentRoot in module.mixContentRoots()) {
+            for ((contentEntry, root) in module.mixContentRoots()) {
                 ProgressManager.checkCanceled()
-                val contentEntry = mixContentRoot.contentEntry
-                val root = mixContentRoot.root
                 val actualMarks = actualMarks(contentEntry)
 
                 // --- Top-level canonical mark check ---
@@ -138,14 +136,14 @@ object ProjectModuleSetupValidator {
         actualMarks: Map<String, FolderMark>,
         issues: MutableList<FolderMarkIssue>,
     ) {
-        for (canonical in CANONICAL_FOLDER_MARKS) {
+        for ((canonicalPath, folderMark) in CANONICAL_FOLDER_MARKS) {
             val relativePath =
-                if (pathPrefix.isEmpty()) canonical.relativePath else "$pathPrefix/${canonical.relativePath}"
+                if (pathPrefix.isEmpty()) canonicalPath else "$pathPrefix/$canonicalPath"
             val url = "${root.url}/$relativePath"
 
             val actualMark = actualMarks[url]
 
-            if (actualMark != canonical.folderMark) {
+            if (actualMark != folderMark) {
                 // Only warn when the folder actually exists on disk (via VFS).
                 // Non-existent folders with no mark are expected - the reconfigure action
                 // applies marks by URL so they're ready when the folder appears later.
@@ -155,7 +153,7 @@ object ProjectModuleSetupValidator {
                     FolderMarkIssue(
                         moduleName = moduleName,
                         folderRelativePath = relativePath,
-                        folderMark = canonical.folderMark,
+                        folderMark = folderMark,
                         currentState = actualMark?.displayName?.lowercase() ?: "unmarked",
                     )
                 )

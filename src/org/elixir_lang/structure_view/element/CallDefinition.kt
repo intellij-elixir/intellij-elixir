@@ -90,14 +90,14 @@ class CallDefinition(val modular: Modular, private val time: Timed.Time, private
      *
      * @return `true` if [.clauseList] size is greater than 0; otherwise, `false`.
      */
-    override fun canNavigate(): Boolean = clauseList.size > 0
+    override fun canNavigate(): Boolean = clauseList.isNotEmpty()
 
     /**
      * A macro groups together one or more [CallDefinitionClause] elements, so it can navigate if it has clauses.
      *
      * @return `true` if [.clauseList] size is greater than 0; otherwise, `false`.
      */
-    override fun canNavigateToSource(): Boolean = clauseList.size > 0
+    override fun canNavigateToSource(): Boolean = clauseList.isNotEmpty()
 
     override fun getName(): String = "$name/$arity"
 

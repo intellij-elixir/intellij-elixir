@@ -2,7 +2,6 @@ package org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code
 
 import com.intellij.openapi.project.Project
 import com.intellij.ui.TabbedPaneWrapper
-import com.intellij.ui.tabs.impl.JBEditorTabs
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.AbstractCodeCompileOptions
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Splitter
 import javax.swing.JPanel
@@ -13,16 +12,16 @@ import javax.swing.event.ChangeListener
 class Component(
         private val debugInfo: AbstractCodeCompileOptions,
         private val project: Project,
-        tabbedPane: TabbedPaneWrapper
+        private val tabbedPane: TabbedPaneWrapper
 ):
-        JTabbedPane(JTabbedPane.TOP, JTabbedPane.WRAP_TAB_LAYOUT), ChangeListener {
+        JTabbedPane(TOP, WRAP_TAB_LAYOUT), ChangeListener {
 
     init {
         tabbedPane.addChangeListener(this)
     }
 
     override fun stateChanged(changeEvent: ChangeEvent) {
-        if (changeEvent.source.let { it as JBEditorTabs }.selectedInfo?.component == parent) {
+        if (tabbedPane.selectedComponent === this) {
             ensureChildrenAdded()
         }
     }

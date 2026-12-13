@@ -147,7 +147,7 @@ class DecompilerExternalChunkTest : PlatformTestCase() {
         val beamPath = "$ebinDir/$moduleName.beam"
         val goldenPath = "$ebinDir/$moduleName.ex"
 
-        VfsRootAccess.allowRootAccess(getTestRootDisposable(), testDataPath)
+        VfsRootAccess.allowRootAccess(testRootDisposable, testDataPath)
 
         val virtualFile = LocalFileSystem
             .getInstance()

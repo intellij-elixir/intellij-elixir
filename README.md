@@ -3531,12 +3531,12 @@ By default as many references to other chunks and references to other parts of `
   </thead>
   <tbody>
     <tr>
-      <td rowspan="2">Inline Atoms</td>
+      <td rowspan="2">Inline atoms</td>
       <td>
         <code>atom(0)</code> is inlined as <code>nil</code>
       </td>
       <td>
-        <code>atom(N)</code> if "Inline Integers" is Off
+        <code>atom(N)</code> if "Inline integers" is Off
       </td>
     </tr>
     <tr>
@@ -3544,74 +3544,74 @@ By default as many references to other chunks and references to other parts of `
         <code>atom(n)</code> looks up index `n` in `Atom`/`AtU8` chunk and inlines its `inspect`ed version
       </td>
       <td>
-        <code>N</code> if "Inline Integers" is On and the argument supports "Inline Integers"
+        <code>N</code> if "Inline integers" is On and the argument supports "Inline integers"
       </td>
     </tr>
     <tr>
-      <td rowspan="2">Inline Functions</td>
+      <td rowspan="2">Inline functions</td>
       <td rowspan="2">
-        <code>literal(n)</code> looks up index <code>n</code> in <code>FunT</code> chunk and inlines the name if the argument supports "Inline Functions"
+        <code>literal(n)</code> looks up index <code>n</code> in <code>FunT</code> chunk and inlines the name if the argument supports "Inline functions"
       </td>
       <td>
-        <code>literal(n)</code> if "Inline Integers" is Off
+        <code>literal(n)</code> if "Inline integers" is Off
       </td>
     </tr>
     <tr>
       <td>
-        <code>n</code> if "Inline Integers" is On and the argument supports "Inline Integers"
+        <code>n</code> if "Inline integers" is On and the argument supports "Inline integers"
       </td>
     </tr>
     <tr>
       <td rowspan="2">
-        Inline Imports
+        Inline imports
       </td>
       <td rowspan="2">
-        <code>literal(n)</code> looks up index <code>n</code> in <code>ImpT</code> and inlines it as a function reference: <code>&amp;module.name/arity</code> if argument supports "Inline Functions"
+        <code>literal(n)</code> looks up index <code>n</code> in <code>ImpT</code> and inlines it as a function reference: <code>&amp;module.name/arity</code> if argument supports "Inline functions"
       </td>
       <td>
-        <code>literal(n)</code> if "Inline Integers" Is Off
+        <code>literal(n)</code> if "Inline integers" Is Off
       </td>
     </tr>
     <tr>
       <td>
-        <code>n</code> if "Inline Integers" is On and the argument supports "Inline Integers"
+        <code>n</code> if "Inline integers" is On and the argument supports "Inline integers"
       </td>
     </tr>
     <tr>
-      <td rowspan="2">Inline Integers</td>
-      <td><code>atom(n)</code> and <code>literal(n)</code> inline as <code>n</code> if argument supports "Inline Integers"</td>
+      <td rowspan="2">Inline integers</td>
+      <td><code>atom(n)</code> and <code>literal(n)</code> inline as <code>n</code> if argument supports "Inline integers"</td>
       <td rowspan="2"><code>atom(n)</code>, <code>integer(n)</code>, and <code>literal(n)</code></td>
     </tr>
     <tr>
       <td><code>integer(n)</code> inlines as <code>n</code></td>
     </tr>
     <tr>
-      <td>Inline Labels</td>
-      <td><code>label(n)</code> inlines as <code>n</code> if argument supports "Inline Labels"</td>
+      <td>Inline labels</td>
+      <td><code>label(n)</code> inlines as <code>n</code> if argument supports "Inline labels"</td>
       <td><code>label(n)</code></td>
     </tr>
     <tr>
-      <td>Inline Lines</td>
+      <td>Inline lines</td>
       <td><code>line(literal(n))</code> looks up index `n` in the "Line Reference" table in the `Lines` chunk.  The Line Reference contains a file name index and line.  The file name index is looked up in the "File Name" table in the `Lines` chunk.  The line from the Line Reference and the File name from the "File Name" table are inlined as `line(file_name: file_name, line: line)`.</td>
       <td><code>line</code> operations are left as is</td>
     </tr>
     <tr>
-      <td>Inline Literals</td>
-      <td><code>literal(n)</code> looks up index <code>n</code> in <code>LitT</code> chunk and inlines its `inspect`ed version if the argument supports "Inline Literals"</td>
+      <td>Inline literals</td>
+      <td><code>literal(n)</code> looks up index <code>n</code> in <code>LitT</code> chunk and inlines its `inspect`ed version if the argument supports "Inline literals"</td>
       <td><code>literal(n)</code></td>
     </tr>
     <tr>
-      <td>Inline Local Calls</td>
-      <td><code>label(n)</code> finds <code>label(n)</code> in <code>Code</code> chunk, then searches back for the previous <code>func_info</code> operation, then inlines it as a function reference: <code>&amp;module.name/arity</code> if argument supports "Inline Local Calls"</td>
+      <td>Inline local calls</td>
+      <td><code>label(n)</code> finds <code>label(n)</code> in <code>Code</code> chunk, then searches back for the previous <code>func_info</code> operation, then inlines it as a function reference: <code>&amp;module.name/arity</code> if argument supports "Inline local calls"</td>
       <td><code>label(n)</code></td>
     </tr>
     <tr>
-      <td>Inline Strings</td>
+      <td>Inline strings</td>
       <td>Looks up <code>bit_length</code> and <code>byte_offset</code> into `StrT` chunk as their CharList value if supported by operation as value to <code>string</code> argument name</td>
       <td><code>bit_length</code> and <code>byte_offset</code>arguments are left as is</td>
     </tr>
     <tr>
-      <td>Show Argument Names</td>
+      <td>Show argument names</td>
       <td>Adds keyword argument names before each argument value</td>
       <td>Leaves values as positional arguments</td>
     </tr>
