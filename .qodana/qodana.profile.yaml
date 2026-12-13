@@ -51,3 +51,7 @@ inspections:
   # Its fix turns `a + b + c` into a longer `buildList { }` block to save copies of small lists.
   - inspection: CollectionConcatenationToBuildCollection
     enabled: false
+
+  # The repeated spaces in this repository's regexes match indentation exactly; ` {4}` would hide it.
+  - inspection: RegExpRepeatedSpace
+    enabled: false
