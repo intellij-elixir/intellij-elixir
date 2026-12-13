@@ -24,7 +24,7 @@ object Fun {
     private fun argumentToMacroString(argument: OtpErlangObject, scope: Scope): MacroString =
             Function.ifToMacroString(argument, scope) ?:
             Clauses.ifToMacroString(argument, scope) ?:
-            MacroString.unknown("unknown_fun_argument", "${TAG} argument", argument)
+            MacroString.unknown("unknown_fun_argument", "$TAG argument", argument)
 
     private fun toArgument(term: OtpErlangTuple): OtpErlangObject = term.elementAt(2)
 

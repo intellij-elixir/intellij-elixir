@@ -26,7 +26,7 @@ object RecordField {
             Atom.toElixirAtom(term)
                     ?.let { inspectAsKey(it) }
                     ?: Var.ifToKey(term)
-                    ?: AbstractCode.error("unknown_field:", "${TAG} field is unknown", term)
+                    ?: AbstractCode.error("unknown_field:", "$TAG field is unknown", term)
 
     private fun getExpressionMacroString(term: OtpErlangTuple): MacroString =
             getToExpression(term).let { AbstractCode.toMacroStringDeclaredScope(it, Scope.EMPTY).macroString }

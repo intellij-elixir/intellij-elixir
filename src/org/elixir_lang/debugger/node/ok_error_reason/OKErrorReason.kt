@@ -60,7 +60,7 @@ data class ErrorReason(val reason: OtpErlangObject): OKErrorReason() {
                     null
                 }
             } else {
-                LOGGER.error("ErrorReason (${inspect(tuple)}) arity ($arity) is not ${ARITY}")
+                LOGGER.error("ErrorReason (${inspect(tuple)}) arity ($arity) is not $ARITY")
 
                 null
             }

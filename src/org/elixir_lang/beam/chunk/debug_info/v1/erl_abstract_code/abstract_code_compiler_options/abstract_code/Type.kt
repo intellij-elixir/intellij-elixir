@@ -32,7 +32,7 @@ object Type {
     fun subtypeString(type: OtpErlangTuple): String =
             toSubtype(type)
                     ?.let { subtypeToString(it) }
-                    ?: AbstractCode.missing("subtype", "${TAG} subtype", type)
+                    ?: AbstractCode.missing("subtype", "$TAG subtype", type)
 
     private const val TAG = "type"
 
@@ -41,7 +41,7 @@ object Type {
     private fun subtypeToString(subtype: OtpErlangObject): String =
             when (subtype) {
                 is OtpErlangAtom -> subtypeToString(subtype)
-                else -> AbstractCode.unknown("subtype", "${TAG} subtype", subtype)
+                else -> AbstractCode.unknown("subtype", "$TAG subtype", subtype)
             }
 
     private fun toString(type: OtpErlangTuple): String =

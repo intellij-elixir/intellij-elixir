@@ -18,7 +18,7 @@ object Tuple {
     private fun elementsMacroStringDeclaredScope(term: OtpErlangTuple, scope: Scope) =
             toElements(term)
                     ?.let { Elements.toMacroStringDeclaredScope(it, scope) }
-                    ?: MacroStringDeclaredScope.missing("elements", "${TAG} elements", term)
+                    ?: MacroStringDeclaredScope.missing("elements", "$TAG elements", term)
 
     private fun toElements(term: OtpErlangTuple): OtpErlangObject? = term.elementAt(2)
 }
