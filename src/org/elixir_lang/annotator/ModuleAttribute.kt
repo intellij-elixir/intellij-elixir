@@ -553,8 +553,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 }
             } else if (argument is When) {
                 val rightOperand: PsiElement? = argument.rightOperand()
-                val typeParameterNameSet: Set<String?>
-                typeParameterNameSet = rightOperand?.let { specificationTypeParameterNameSet(it) } ?: emptySet<String>()
+                val typeParameterNameSet: Set<String?> = rightOperand?.let { specificationTypeParameterNameSet(it) } ?: emptySet<String>()
 
                 when (val leftOperand: PsiElement? = argument.leftOperand()) {
                     is Type -> {
