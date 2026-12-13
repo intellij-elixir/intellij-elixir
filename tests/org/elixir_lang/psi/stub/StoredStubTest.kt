@@ -10,6 +10,7 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.psi.stubs.serializedAndBack
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
@@ -1095,6 +1096,32 @@ class StoredStubTest : PlatformTestCase() {
             targets(built),
         )
         assertEquals(targets(built), targets(serializedAndBack(built) as StubElement<*>))
+    }
+
+    fun testModuleNamedByQuotedAtomPastTheByteLimitWritesNoNameKey() = assertKeys(
+        "defmodule :\"${"é".repeat(128)}\" do\nend\n",
+        "MODULE ? []",
+    )
+
+    fun testModuleNamedByQuotedAtomAtTheByteLimitWritesItsKey() {
+        val atLimit = "é".repeat(127) + "a"
+
+        assertKeys(
+            "defmodule :\"$atLimit\" do\nend\n",
+            "MODULE :$atLimit [elixir.all.name::$atLimit, elixir.modular.name::$atLimit]",
+        )
+    }
+
+    fun testUseOfQuotedAtomPastTheByteLimitHasNoStub() = assertKeys("use :\"${"é".repeat(128)}\"\n")
+
+    fun testUseOfQuotedAtomAtTheByteLimitKeysTheAtom() {
+        val atLimit = "é".repeat(127) + "a"
+
+        assertKeys("use :\"$atLimit\"\n", "- use [elixir.injector.target::$atLimit]")
+    }
+
+    fun testFileStubVersionCarriesAtomNameVersion() {
+        assertEquals(File.VERSION * 1000 + AtomName.VERSION, File.INSTANCE.stubVersion)
     }
 
     private fun assertCanonicalNames(source: String, vararg expected: String) {

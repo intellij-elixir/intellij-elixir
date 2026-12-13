@@ -2,8 +2,10 @@ package org.elixir_lang.lowering
 
 import com.intellij.psi.PsiElement
 import com.intellij.psi.impl.source.tree.CompositeElement
+import com.intellij.psi.stubs.StubElement
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.util.PsiTreeUtil
+import org.elixir_lang.Module
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
@@ -21,6 +23,8 @@ import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.psi.Operator
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
+import org.elixir_lang.psi.stub.call.Stubbic
+import org.elixir_lang.psi.stub.type.File
 import java.lang.reflect.Modifier
 
 /** [AtomName] gives each name the atom its full lowering builds, without lowering. */
@@ -173,6 +177,44 @@ class AtomNameTest : PlatformTestCase() {
             PsiTreeUtil.findChildrenOfType(myFixture.file, AtOperation::class.java).single()
         )
     }
+
+    /** Persisted PSI file stubs depend on [AtomName], so bumping [AtomName.VERSION] must invalidate them. */
+    fun testFileStubVersionIncludesAtomNameVersion() {
+        assertEquals(
+            "File stub version must include AtomName.VERSION",
+            File.VERSION * 1000 + AtomName.VERSION,
+            File.INSTANCE.stubVersion,
+        )
+    }
+
+    /** A quoted atom over 255 UTF-8 bytes produces neither a module canonical name nor an injector target stub. */
+    fun testQuotedAtomPastTheByteLimitDoesNotPersistStubNamesOrInjectorTargets() {
+        val overlong = "é".repeat(128)
+        val atLimit = "é".repeat(127) + "a"
+
+        assertEquals(
+            listOf(setOf(Module.NO_VALUE)),
+            stubbics("defmodule :\"$overlong\" do\nend\n").map { it.canonicalNameSet() },
+        )
+        assertEquals(
+            listOf(setOf(":$atLimit")),
+            stubbics("defmodule :\"$atLimit\" do\nend\n").map { it.canonicalNameSet() },
+        )
+        assertEquals(
+            emptyList<Set<String>>(),
+            stubbics("use :\"$overlong\"\n").map { it.injectorTargets },
+        )
+        assertEquals(
+            listOf(setOf(":$atLimit")),
+            stubbics("use :\"$atLimit\"\n").map { it.injectorTargets },
+        )
+    }
+
+    private fun stubbics(source: String): List<Stubbic> =
+        stubbics(File.INSTANCE.builder.buildStubTree(myFixture.configureByText("atom_name.ex", source)))
+
+    private fun stubbics(stub: StubElement<*>): List<Stubbic> =
+        stub.childrenStubs.flatMap { child -> listOfNotNull(child as? Stubbic) + stubbics(child) }
 
     private fun assertAttributeBracketReadNames(text: String, operationType: IElementType) {
         myFixture.configureByText("atom_name.ex", text)

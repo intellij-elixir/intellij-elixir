@@ -68,7 +68,8 @@ object AtomName {
     data class Occurrence(val element: PsiElement, val name: String)
 
     /**
-     * Bumped when any [occurrence] answer changes, its element included, as the spellings index keys on both.
+     * Bumped when any [occurrence] answer changes, its element included, as the spellings indexes, config index and
+     * persisted PSI file stubs depend on it.
      */
     const val VERSION = 4
 
