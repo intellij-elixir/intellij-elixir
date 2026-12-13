@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * Completion reaches an SDK's own modules when that SDK is assigned the way a small IDE assigns one -
- * through Settings -> Languages & Frameworks -> Elixir, which writes [Facet.sdk].
+ * through Settings -> Languages & Frameworks -> Elixir, which writes [org.elixir_lang.Facet.sdk].
  *
  * `ErlangModuleCompletionTest` pins the same `:math.s` -> `sqrt` gesture against the same `math.beam`,
  * but attaches the `ebin` directory as a module library directly.

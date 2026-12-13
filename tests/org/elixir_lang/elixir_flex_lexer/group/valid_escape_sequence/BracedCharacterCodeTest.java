@@ -28,7 +28,7 @@ public class BracedCharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.T
 
     @DataPoints
     public static CharSequence[] dataPoints() {
-        Vector<CharSequence> charSequences = new Vector<CharSequence>();
+        Vector<CharSequence> charSequences = new Vector<>();
 
         // ensure all valid digits are covered for each length
 
@@ -93,7 +93,6 @@ public class BracedCharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.T
         return charSequences.toArray(new CharSequence[0]);
     }
 
-    @NotNull
     protected void start(@NotNull CharSequence charSequence) {
         // start of "\"" + promoter to trigger GROUP state
         CharSequence fullCharSequence = "\"" + charSequence;
