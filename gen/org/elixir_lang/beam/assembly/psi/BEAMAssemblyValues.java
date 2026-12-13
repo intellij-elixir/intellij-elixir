@@ -1,12 +1,13 @@
 // This is a generated file. Not intended for manual editing.
 package org.elixir_lang.beam.assembly.psi;
 
+import java.util.List;
 import org.jetbrains.annotations.*;
 import com.intellij.psi.PsiElement;
 
-public interface Values extends PsiElement {
+public interface BEAMAssemblyValues extends PsiElement {
 
   @NotNull
-  java.util.List<Term> getTermList();
+  List<BEAMAssemblyTerm> getTermList();
 
 }

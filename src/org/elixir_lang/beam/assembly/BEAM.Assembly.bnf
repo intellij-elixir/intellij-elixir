@@ -3,6 +3,7 @@
 
   extends="com.intellij.extapi.psi.ASTWrapperPsiElement"
 
+  psiClassPrefix="BEAMAssembly"
   psiImplClassSuffix="Impl"
   psiPackage="org.elixir_lang.beam.assembly.psi"
   psiImplPackage="org.elixir_lang.beam.assembly.psi.impl"

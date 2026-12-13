@@ -49,44 +49,44 @@ public interface Types {
   class Factory {
     public static PsiElement createElement(ASTNode node) {
       IElementType type = node.getElementType();
-       if (type == BIT_STRING) {
-        return new BitStringImpl(node);
+      if (type == BIT_STRING) {
+        return new BEAMAssemblyBitStringImpl(node);
       }
       else if (type == FUNCTION_REFERENCE) {
-        return new FunctionReferenceImpl(node);
+        return new BEAMAssemblyFunctionReferenceImpl(node);
       }
       else if (type == LAST_TAIL) {
-        return new LastTailImpl(node);
+        return new BEAMAssemblyLastTailImpl(node);
       }
       else if (type == LIST) {
-        return new ListImpl(node);
+        return new BEAMAssemblyListImpl(node);
       }
       else if (type == MAP) {
-        return new MapImpl(node);
+        return new BEAMAssemblyMapImpl(node);
       }
       else if (type == OPERANDS) {
-        return new OperandsImpl(node);
+        return new BEAMAssemblyOperandsImpl(node);
       }
       else if (type == OPERATION) {
-        return new OperationImpl(node);
+        return new BEAMAssemblyOperationImpl(node);
       }
       else if (type == QUALIFIER) {
-        return new QualifierImpl(node);
+        return new BEAMAssemblyQualifierImpl(node);
       }
       else if (type == RELATIVE) {
-        return new RelativeImpl(node);
+        return new BEAMAssemblyRelativeImpl(node);
       }
       else if (type == STRUCT) {
-        return new StructImpl(node);
+        return new BEAMAssemblyStructImpl(node);
       }
       else if (type == TERM) {
-        return new TermImpl(node);
+        return new BEAMAssemblyTermImpl(node);
       }
       else if (type == TUPLE) {
-        return new TupleImpl(node);
+        return new BEAMAssemblyTupleImpl(node);
       }
       else if (type == VALUES) {
-        return new ValuesImpl(node);
+        return new BEAMAssemblyValuesImpl(node);
       }
       throw new AssertionError("Unknown element type: " + type);
     }

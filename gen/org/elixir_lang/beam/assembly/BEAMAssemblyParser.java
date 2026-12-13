@@ -23,52 +23,15 @@ public class BEAMAssemblyParser implements PsiParser, LightPsiParser {
     boolean r;
     b = adapt_builder_(t, b, this, null);
     Marker m = enter_section_(b, 0, _COLLAPSE_, null);
-    if (t == BIT_STRING) {
-      r = bitString(b, 0);
-    }
-    else if (t == FUNCTION_REFERENCE) {
-      r = functionReference(b, 0);
-    }
-    else if (t == LAST_TAIL) {
-      r = lastTail(b, 0);
-    }
-    else if (t == LIST) {
-      r = list(b, 0);
-    }
-    else if (t == MAP) {
-      r = map(b, 0);
-    }
-    else if (t == OPERANDS) {
-      r = operands(b, 0);
-    }
-    else if (t == OPERATION) {
-      r = operation(b, 0);
-    }
-    else if (t == QUALIFIER) {
-      r = qualifier(b, 0);
-    }
-    else if (t == RELATIVE) {
-      r = relative(b, 0);
-    }
-    else if (t == STRUCT) {
-      r = struct(b, 0);
-    }
-    else if (t == TERM) {
-      r = term(b, 0);
-    }
-    else if (t == TUPLE) {
-      r = tuple(b, 0);
-    }
-    else if (t == VALUES) {
-      r = values(b, 0);
-    }
-    else {
-      r = parse_root_(t, b, 0);
-    }
+    r = parse_root_(t, b);
     exit_section_(b, 0, m, t, r, true, TRUE_CONDITION);
   }
 
-  protected boolean parse_root_(IElementType t, PsiBuilder b, int l) {
+  protected boolean parse_root_(IElementType t, PsiBuilder b) {
+    return parse_root_(t, b, 0);
+  }
+
+  static boolean parse_root_(IElementType t, PsiBuilder b, int l) {
     return beamAssemblyFile(b, l + 1);
   }
 
@@ -76,11 +39,10 @@ public class BEAMAssemblyParser implements PsiParser, LightPsiParser {
   // operation*
   static boolean beamAssemblyFile(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "beamAssemblyFile")) return false;
-    int c = current_position_(b);
     while (true) {
+      int c = current_position_(b);
       if (!operation(b, l + 1)) break;
       if (!empty_element_parsed_guard_(b, "beamAssemblyFile", c)) break;
-      c = current_position_(b);
     }
     return true;
   }
@@ -131,7 +93,7 @@ public class BEAMAssemblyParser implements PsiParser, LightPsiParser {
     r = consumeToken(b, KEY);
     p = r; // pin = 1
     r = r && term(b, l + 1);
-    exit_section_(b, l, m, r, p, keywordRecoverWhile_parser_);
+    exit_section_(b, l, m, r, p, BEAMAssemblyParser::keywordRecoverWhile);
     return r || p;
   }
 
@@ -151,11 +113,10 @@ public class BEAMAssemblyParser implements PsiParser, LightPsiParser {
   // (COMMA keyword)*
   private static boolean keywordList_1(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "keywordList_1")) return false;
-    int c = current_position_(b);
     while (true) {
+      int c = current_position_(b);
       if (!keywordList_1_0(b, l + 1)) break;
       if (!empty_element_parsed_guard_(b, "keywordList_1", c)) break;
-      c = current_position_(b);
     }
     return true;
   }
@@ -176,12 +137,10 @@ public class BEAMAssemblyParser implements PsiParser, LightPsiParser {
   static boolean keywordRecoverUntil(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "keywordRecoverUntil")) return false;
     boolean r;
-    Marker m = enter_section_(b);
     r = consumeToken(b, COMMA);
     if (!r) r = consumeToken(b, CLOSING_BRACKET);
     if (!r) r = consumeToken(b, CLOSING_CURLY);
     if (!r) r = consumeToken(b, CLOSING_PARENTHESIS);
-    exit_section_(b, m, null, r);
     return r;
   }
 
@@ -292,7 +251,7 @@ public class BEAMAssemblyParser implements PsiParser, LightPsiParser {
     p = r; // pin = 2
     r = r && report_error_(b, operation_2(b, l + 1));
     r = p && consumeToken(b, CLOSING_PARENTHESIS) && r;
-    exit_section_(b, l, m, r, p, operationRecoverWhile_parser_);
+    exit_section_(b, l, m, r, p, BEAMAssemblyParser::operationRecoverWhile);
     return r || p;
   }
 
@@ -408,11 +367,10 @@ public class BEAMAssemblyParser implements PsiParser, LightPsiParser {
   // (COMMA term)*
   private static boolean termList_1(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "termList_1")) return false;
-    int c = current_position_(b);
     while (true) {
+      int c = current_position_(b);
       if (!termList_1_0(b, l + 1)) break;
       if (!empty_element_parsed_guard_(b, "termList_1", c)) break;
-      c = current_position_(b);
     }
     return true;
   }
@@ -476,14 +434,4 @@ public class BEAMAssemblyParser implements PsiParser, LightPsiParser {
     return r;
   }
 
-  final static Parser keywordRecoverWhile_parser_ = new Parser() {
-    public boolean parse(PsiBuilder b, int l) {
-      return keywordRecoverWhile(b, l + 1);
-    }
-  };
-  final static Parser operationRecoverWhile_parser_ = new Parser() {
-    public boolean parse(PsiBuilder b, int l) {
-      return operationRecoverWhile(b, l + 1);
-    }
-  };
 }

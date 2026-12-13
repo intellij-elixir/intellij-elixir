@@ -1,6 +1,7 @@
 // This is a generated file. Not intended for manual editing.
 package org.elixir_lang.beam.assembly.psi.impl;
 
+import java.util.List;
 import org.jetbrains.annotations.*;
 import com.intellij.lang.ASTNode;
 import com.intellij.psi.PsiElement;
@@ -10,25 +11,26 @@ import static org.elixir_lang.beam.assembly.psi.Types.*;
 import com.intellij.extapi.psi.ASTWrapperPsiElement;
 import org.elixir_lang.beam.assembly.psi.*;
 
-public class TupleImpl extends ASTWrapperPsiElement implements Tuple {
+public class BEAMAssemblyLastTailImpl extends ASTWrapperPsiElement implements BEAMAssemblyLastTail {
 
-  public TupleImpl(ASTNode node) {
+  public BEAMAssemblyLastTailImpl(@NotNull ASTNode node) {
     super(node);
   }
 
-  public void accept(@NotNull Visitor visitor) {
-    visitor.visitTuple(this);
+  public void accept(@NotNull BEAMAssemblyVisitor visitor) {
+    visitor.visitLastTail(this);
   }
 
+  @Override
   public void accept(@NotNull PsiElementVisitor visitor) {
-    if (visitor instanceof Visitor) accept((Visitor)visitor);
+    if (visitor instanceof BEAMAssemblyVisitor) accept((BEAMAssemblyVisitor)visitor);
     else super.accept(visitor);
   }
 
   @Override
   @NotNull
-  public java.util.List<Term> getTermList() {
-    return PsiTreeUtil.getChildrenOfTypeAsList(this, Term.class);
+  public BEAMAssemblyTerm getTerm() {
+    return findNotNullChildByClass(BEAMAssemblyTerm.class);
   }
 
 }
