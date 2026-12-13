@@ -56,7 +56,7 @@ public class Exception extends Element<Call> {
      *
      * @param callback the callback function: either exception/1 or message/1.
      */
-    @Contract(pure = false)
+    @Contract
     public void callback(@NotNull final CallDefinition callback) {
         assert callback.getArity() == 1;
         assert callback.time() == Timed.Time.RUN;
