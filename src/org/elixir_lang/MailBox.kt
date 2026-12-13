@@ -99,7 +99,7 @@ class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, privat
         }
     }
 
-    private val GEN_CALL = OtpErlangAtom("\$gen_call")
+    private val GEN_CALL = OtpErlangAtom($$"$gen_call")
 
     private fun genericServerUnmonitoredCall(remote: Server, request: OtpErlangObject, timeout: Int): OtpErlangObject =
             genericUnmonitoredCall(remote, GEN_CALL, request, timeout)

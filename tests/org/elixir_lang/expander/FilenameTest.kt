@@ -171,7 +171,7 @@ class FilenameTest : TestCase() {
     fun testAWindowsPartItMayReadAsOtherThanItsNameIsntResolved() {
         val paths = listOf(
             "c:/p/text.txt.", "c:/p/tree./a.ex", "c:/p/a.ex ", "c:/p/a.ex. ", "c:/p/NUL", "c:/p/con.txt", "c:/p/lpt9 .ex/a",
-            "c:/p/COM\u00B9", "c:/p/lpt\u00B3.txt", "c:/p/a.ex::\$DATA", "c:/p/a.ex:s/b",
+            "c:/p/COM\u00B9", "c:/p/lpt\u00B3.txt", $$"c:/p/a.ex::$DATA", "c:/p/a.ex:s/b",
         )
         for (path in paths) {
             assertEquals(path, "unread", resolved(path, OS.Windows))
@@ -181,7 +181,7 @@ class FilenameTest : TestCase() {
         assertEquals("/p/text.txt.", resolved("/p/text.txt.", OS.Linux))
         assertEquals("/p/a.ex ", resolved("/p/a.ex ", OS.Linux))
         assertEquals("/p/NUL", resolved("/p/NUL", OS.Linux))
-        assertEquals("/p/a.ex::\$DATA", resolved("/p/a.ex::\$DATA", OS.Linux))
+        assertEquals($$"/p/a.ex::$DATA", resolved($$"/p/a.ex::$DATA", OS.Linux))
     }
 
     /** On Windows a `.` or `?` after a leading `//` names a namespace, a device's or a long path's, not a server. */

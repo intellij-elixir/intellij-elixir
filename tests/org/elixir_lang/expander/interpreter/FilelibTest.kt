@@ -77,7 +77,7 @@ class FilelibTest : PlatformTestCase() {
      * it names isn't read.
      */
     fun testWindowsAnUnreadPartDeclines() {
-        for (pattern in listOf("c:/tree./*.ex", "c:/tree/nul", "c:/tree/Com1.txt/*.ex", "c:/tree/a.ex::\$DATA")) {
+        for (pattern in listOf("c:/tree./*.ex", "c:/tree/nul", "c:/tree/Com1.txt/*.ex", $$"c:/tree/a.ex::$DATA")) {
             assertThrows(Filelib.Unanswered::class.java) { wildcard(pattern, OS.Windows) }
         }
         assertEquals(emptyList<String>(), wildcard("/tree./*.ex", OS.Linux))
