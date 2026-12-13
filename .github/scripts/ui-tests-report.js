@@ -42,7 +42,7 @@ function attributes(tag) {
 // system-out can hold anything and a failure's message is an attribute, not its body.
 function failedTests(xml) {
   const found = [];
-  const text = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
+  const text = xml.replace(/<!\[CDATA\[[\s\S]*?]]>/g, '');
   for (const m of text.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
     const body = m[3] || '';
     const problem = /<(failure|error)\b([^>]*)/.exec(body);
