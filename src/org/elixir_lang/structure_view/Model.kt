@@ -49,7 +49,7 @@ class Model(elixirFile: ElixirFile, editor: Editor?) : TextEditorBasedStructureV
     override fun isSuitable(element: PsiElement): Boolean = if (super.isSuitable(element)) {
         // calls can be nested in calls, so need to check for sure
         when (element) {
-            is Call -> Companion.isSuitable(element)
+            is Call -> isSuitableCall(element)
             is ElixirAtom -> Field.`is`(element)
             is QuotableKeywordPair -> FieldWithDefaultValue.`is`(element)
             else -> false
@@ -69,7 +69,6 @@ class Model(elixirFile: ElixirFile, editor: Editor?) : TextEditorBasedStructureV
         private val NODE_PROVIDERS: Collection<NodeProvider<*>> = Arrays.asList<NodeProvider<*>>(Used())
 
         @RequiresReadLock
-        fun isSuitable(call: Call?): Boolean =
-                ChildCall.isSuitable(call!!, ResolveState.initial())
+        fun isSuitableCall(call: Call): Boolean = ChildCall.isSuitable(call, ResolveState.initial())
     }
 }
