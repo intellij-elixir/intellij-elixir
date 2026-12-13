@@ -6,12 +6,6 @@ import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.dialogs.NewProjectDialogUI
 import com.intellij.driver.sdk.ui.components.common.dialogs.newProjectDialog
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
-import com.intellij.driver.sdk.ui.components.elements.dialog
-import com.intellij.driver.sdk.ui.ui
-import com.intellij.driver.sdk.ui.xQuery
-import org.elixir_lang.ui.framework.core.choosePath
-import org.elixir_lang.ui.framework.core.clickButtonText
-import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.CONFIGURE_SDK
@@ -19,9 +13,6 @@ import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.appearsReading
-import org.elixir_lang.ui.sdk_settings.checkNoErlangStep
-import org.elixir_lang.ui.sdk_settings.checkPreselects
-import org.elixir_lang.ui.sdk_settings.dialogShown
 import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
@@ -122,17 +113,7 @@ class WizardChooserTest {
      */
     private fun NewProjectDialogUI.addSelectsWhatItMakes(rows: Rows, home: String, erlang: String, erlangVersion: String): String {
         x("//div[@class='SdkChoicePanel']//div[@class='JButton' and @text='Add...']").click()
-        driver.choosePath(SdkPage.ELIXIR.chooserTitle, home)
-        driver.checkNoErlangStep(rows, ADD)
-        val opened = appears("the new SDK's page", 30.seconds) { driver.dialogShown(CONFIGURE_SDK) }
-        rows.check(ADD, "Add... opens the new SDK's page", opened)
-        driver.ui.dialog(xQuery { byTitle(CONFIGURE_SDK) }).apply {
-            checkPreselects(rows, ADD, erlang)
-            clickButtonText("OK")
-        }
-        val added = appears("the SDK Add... made", 30.seconds) { driver.sdksAt(home).isNotEmpty() }
-        rows.check(ADD, "Add... put an SDK at $home in the table", added)
-        val made = driver.sdksAt(home).single()
+        val made = driver.addFromDiskOnItsPage(rows, ADD, driver.sdkDialog(), home, erlang)
         val selected = appears("the chooser to select '$made'", 10.seconds) { chooserList().selectedItems.singleOrNull()?.startsWith("$made ") == true }
         rows.check(ADD, "the chooser selects '$made': ${chooserList().selectedItems}", selected)
         rows.check(ADD, "'$made' is named after its Erlang, at $erlangVersion", made.endsWith("(Erlang $erlangVersion)"))
