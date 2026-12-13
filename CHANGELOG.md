@@ -1286,6 +1286,8 @@
 
 ### Build / CI
 
+- [#5068](https://github.com/intellij-elixir/intellij-elixir/pull/5068) [@sh41](https://github.com/sh41)
+  - **The in-place rename tests wait for the rename to be written before they check the file, instead of failing intermittently on a slow CI runner.** Fixes [#5064](https://github.com/intellij-elixir/intellij-elixir/issues/5064).
 - [#5060](https://github.com/intellij-elixir/intellij-elixir/pull/5060) [@sh41](https://github.com/sh41)
   - **The UI tests that only saved an SDK now end by checking that the saved SDK works in an editor.** Refs [#4928](https://github.com/intellij-elixir/intellij-elixir/issues/4928).
 - [#5054](https://github.com/intellij-elixir/intellij-elixir/pull/5054) [@sh41](https://github.com/sh41)
