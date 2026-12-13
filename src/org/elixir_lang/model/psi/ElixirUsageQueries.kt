@@ -199,30 +199,41 @@ internal object ElixirUsageQueries {
         // `.beam` file's indexed content is its binary bytes - the decompiled text is never scanned. Re-run
         // the same per-symbol queries against a LocalSearchScope over the decompiled mirror: a
         // LocalSearchScope makes searchWord scan the given PSI text directly (no index), so the in-memory
-        // mirror's occurrences are found. The global pass above cannot see these, so there is no overlap.
-        val compiledFile = target.compiledFile
-        if (compiledFile != null) {
-            // The decompiled mirror to scan (the same cached instance whether `target.file` arrived as the
-            // compiled file or as the mirror restored through the pointer - `getMirror()` caches it).
-            val mirror = compiledFile.decompiledPsiFile
-            // The per-symbol mappers anchor each usage to the mirror element's `containingFile` - the
-            // in-memory mirror `ElixirFile`, which has no editor document/VirtualFile. The usage view cannot
-            // map such usages to real lines, so they all collapse onto a single line. Re-anchor them to the
-            // navigable compiled BEAM file (the mirror's `originalFile`): the mirror text is byte-for-byte the
-            // decompiled editor's document text, so the absolute offsets are identical and now resolve to the
-            // correct decompiled-editor lines - exactly like the declaration usage and Go To Declaration.
-            usageQueries(project, target, LocalSearchScope(mirror)).mapTo(queries) { query ->
-                query.mapping { usage: Usage ->
-                    if (usage is ElixirPsiUsage && usage.file !== compiledFile) {
-                        ElixirPsiUsage(compiledFile, usage.range, usage.declaration, usage.usageType, usage.usageTextByName)
-                    } else {
-                        usage
-                    }
+        // mirror's occurrences are found.
+        val compiledFile = target.compiledFile ?: return queries
+        // The decompiled mirror to scan (the same cached instance whether `target.file` arrived as the
+        // compiled file or as the mirror restored through the pointer - `getMirror()` caches it).
+        val mirror = compiledFile.decompiledPsiFile
+        // An element of a documentation example is in the mirror too, through the file it is injected in.
+        val injectedLanguageManager = InjectedLanguageManager.getInstance(project)
+        val liesInMirror = { element: PsiElement -> injectedLanguageManager.getTopLevelFile(element) === mirror }
+        // A scope over the mirror's own elements, as a type variable's is, has the queries above search it already.
+        if (searchScope !is LocalSearchScope || searchScope.scope.none(liesInMirror)) {
+            queries += usageQueries(project, target, LocalSearchScope(mirror))
+        }
+
+        // The per-symbol mappers anchor each usage to the mirror element's `containingFile` - the
+        // in-memory mirror `ElixirFile`, which has no editor document/VirtualFile. The usage view cannot
+        // map such usages to real lines, so they all collapse onto a single line. Re-anchor them to the
+        // navigable compiled BEAM file (the mirror's `originalFile`): the mirror text is byte-for-byte the
+        // decompiled editor's document text, so the absolute offsets are identical and now resolve to the
+        // correct decompiled-editor lines - exactly like Go To Declaration.
+        // A use in a documentation example is found in a fragment of the mirror, so its range is read in the host.
+        return queries.map { query ->
+            query.mapping { usage: Usage ->
+                if (usage is ElixirPsiUsage && liesInMirror(usage.file)) {
+                    ElixirPsiUsage(
+                        compiledFile,
+                        injectedLanguageManager.injectedToHost(usage.file, usage.range),
+                        usage.declaration,
+                        usage.usageType,
+                        usage.usageTextByName
+                    )
+                } else {
+                    usage
                 }
             }
         }
-
-        return queries
     }
 
     /**
