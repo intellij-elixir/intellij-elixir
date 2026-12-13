@@ -45,16 +45,12 @@ class Model(elixirFile: ElixirFile, editor: Editor?) : TextEditorBasedStructureV
     override fun isAlwaysShowsPlus(element: StructureViewTreeElement): Boolean = false
     override fun isAlwaysLeaf(element: StructureViewTreeElement): Boolean = false
 
-    override fun isSuitable(element: PsiElement): Boolean = if (super.isSuitable(element)) {
-        // calls can be nested in calls, so need to check for sure
-        when (element) {
-            is Call -> isSuitableCall(element)
-            is ElixirAtom -> Field.`is`(element)
-            is QuotableKeywordPair -> FieldWithDefaultValue.`is`(element)
-            else -> false
-        }
-    } else {
-        false
+    // calls can be nested in calls, so need to check for sure
+    override fun isSuitable(element: PsiElement): Boolean = super.isSuitable(element) && when (element) {
+        is Call -> isSuitableCall(element)
+        is ElixirAtom -> Field.`is`(element)
+        is QuotableKeywordPair -> FieldWithDefaultValue.`is`(element)
+        else -> false
     }
 
     /**

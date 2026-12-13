@@ -193,13 +193,9 @@ abstract class Type : PsiScopeProcessor {
 
     private fun executeOn__protocol__DefinitionExpression(expression: PsiElement, state: ResolveState): Boolean =
         expression.let { it as? Call }?.let { call ->
-            if (Module.`is`(call)) {
-                // treat the module the same as an inline quote block as the `defprotocol` will replace itself with
-                // the `defmodule`
-                QuoteMacro.treeWalkUp(call, state, ::execute)
-            } else {
-                true
-            }
+            // treat the module the same as an inline quote block as the `defprotocol` will replace itself with
+            // the `defmodule`
+            !Module.`is`(call) || QuoteMacro.treeWalkUp(call, state, ::execute)
         } ?: true
 }
 
