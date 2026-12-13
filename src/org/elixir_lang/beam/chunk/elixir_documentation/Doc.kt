@@ -20,7 +20,7 @@ data class Doc(val nameArity: NameArity, val line: Int, val kind: Kind, val argu
         val macro: String by lazy { name.lowercase(getDefault()) }
 
         companion object {
-            private val KIND_BY_MACRO = Kind.values().associateBy { it.macro }
+            private val KIND_BY_MACRO = Kind.entries.associateBy { it.macro }
             private val logger = Logger.getInstance(Doc::class.java)
 
             fun from(term: OtpErlangObject): Kind? =
