@@ -70,15 +70,14 @@ class ReconfigureModuleSetupAction : AnAction() {
             val contentRootUrls = ProjectRootManager.getInstance(project).contentRootUrls
 
             for (module in ModuleManager.getInstance(project).modules) {
-                if (!module.isElixirMixModule()) continue
+                val mixRoots = module.mixContentRoots().associate { it.contentEntry.url to it.root }
+                if (mixRoots.isEmpty()) continue
                 val model = ModuleRootManager.getInstance(module).modifiableModel
 
                 var added = 0
 
                 for (contentEntry in model.contentEntries) {
-                    val root = contentEntry.file ?: continue
-                    if (root.findChild(MixProject.MIX_EXS) == null) continue  // Not a Mix app
-
+                    val root = mixRoots[contentEntry.url] ?: continue
                     added += applyMarks(contentEntry, ProjectModuleSetupValidator.foldersToMark(root, contentRootUrls))
                 }
 
