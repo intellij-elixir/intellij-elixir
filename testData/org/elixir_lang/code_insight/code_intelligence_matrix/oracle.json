@@ -532603,6 +532603,7 @@
           "file": "lib/src/raised.profile.ex",
           "id": "raised_link",
           "line": 3,
+          "link": "c:Src.Literal.XLiteral.Raised.raised_callback/1",
           "literal": false,
           "name": "raised_callback",
           "targetFile": "lib/src/raised_target.profile.ex",
@@ -532645,6 +532646,7 @@
           "file": "lib/src/raised.profile.ex",
           "id": "raised_link_doc",
           "line": 3,
+          "link": "c:Src.Literal.XLiteral.Raised.raised_callback/1",
           "literal": true,
           "name": "raised_callback"
         },
@@ -532658,6 +532660,7 @@
           "file": "lib/src/raised.profile.ex",
           "id": "raised_link_marked",
           "line": 3,
+          "link": "c:Src.Literal.XLiteral.Raised.raised_callback/1",
           "literal": true,
           "name": "raised_callback"
         },

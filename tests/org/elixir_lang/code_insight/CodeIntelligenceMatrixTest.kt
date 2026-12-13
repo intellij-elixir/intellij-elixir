@@ -7,6 +7,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.codeInspection.LocalInspectionEP
+import org.elixir_lang.documentation.ElixirDocumentationProvider
 import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.LegSdk
 import com.intellij.lang.annotation.HighlightSeverity
@@ -808,11 +809,20 @@ private class Group(val scenario: Scenario) {
     }
 
     private fun checkShownDocumentation(site: Site) {
-        openAt(place)
-        val html = myFixture.quickDocumentationAtCaret(project)?.replace('\n', ' ').orEmpty()
+        val documentation = if (site.link == null) {
+            openAt(place)
+            myFixture.quickDocumentationAtCaret(project)
+        } else {
+            followed(site)?.let { ElixirDocumentationProvider().generateDoc(it, null) }
+        }
+        val html = documentation?.replace('\n', ' ').orEmpty()
 
         site.documented!!.forEach { assertTrue("Quick Documentation at ${place.id} does not show `$it`: $html", it in html) }
     }
+
+    private fun followed(site: Site): PsiElement? =
+        ElixirDocumentationProvider()
+            .getDocumentationElementForLink(myFixture.psiManager, site.link!!, myFixture.psiManager.findFile(fileOf(site))!!)
 
     private fun checkSilence() {
         openAt(place)
@@ -1563,10 +1573,14 @@ private class Group(val scenario: Scenario) {
      * useful answer available. A place that is not a call at all still navigates nowhere.
      */
     private fun checkGoToDeclaration(binding: Binding?) {
-        openAt(place)
-        val landed = myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { target ->
-            target.destination?.let(::describeLine) ?: "a target with no destination"
-        }.sorted()
+        val landed = if (siteOrNull()?.link == null) {
+            openAt(place)
+            myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { target ->
+                target.destination?.let(::describeLine) ?: "a target with no destination"
+            }.sorted()
+        } else {
+            listOfNotNull(followed(siteOrNull()!!)).map(::describeLine)
+        }
         val targets = siteOrNull()?.let { site -> site.targets?.map { describeLine(fileOf(site.targetFile ?: site.file), it) } }
 
         if (targets != null) {
