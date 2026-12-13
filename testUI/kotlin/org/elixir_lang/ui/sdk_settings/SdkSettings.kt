@@ -573,10 +573,20 @@ fun Driver.openInThisWindow(project: Path): Unit = step("File > Open $project") 
     utility(LocalFileSystemRef::class).getInstance().refreshAndFindFileByPath(project.toString())
     invokeAction("OpenFile", now = false)
     choosePath("Open File or Project", project.toString())
-    val thisWindow = ui.x("//div[@visible_text='This Window' or @accessiblename='This Window']")
-    if (appears("the where-to-open question", 15.seconds) { thisWindow.present() }) thisWindow.click()
-    val opened = waitNotNull("$project to open", 2.minutes) { getOpenProjects().firstOrNull { Path.of(it.getBasePath()) == project } }
+    val opened = waitNotNull("$project to open", 2.minutes) {
+        answerWhereToOpen()
+        getOpenProjects().firstOrNull { Path.of(it.getBasePath()) == project }
+    }
     waitForIndicatorsOrChooser(opened, 5.minutes)
+}
+
+/**
+ * This Window clicked, if the where-to-open question is showing. It shows only over an open project, so an open calls this
+ * while it waits for its project.
+ */
+internal fun Driver.answerWhereToOpen() {
+    val thisWindow = ui.x("//div[@visible_text='This Window' or @accessiblename='This Window']")
+    if (thisWindow.present()) thisWindow.click()
 }
 
 @Remote("com.intellij.diagnostic.MessagePool")
