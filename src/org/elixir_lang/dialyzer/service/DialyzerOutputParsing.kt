@@ -7,7 +7,7 @@ fun parseDialyzerOutput(out: Pair<String, String>) : List<DialyzerWarn> {
     return parseStdErr(stderr) + parseStdOut(stdout)
 }
 
-private val filePattern: Pattern = Pattern.compile("(?<name>[\\w/.]+):(?<line>[\\d]+).*$")
+private val filePattern: Pattern = Pattern.compile("(?<name>[\\w/.]+):(?<line>\\d+).*$")
 private fun parseStdErr(stderr: String): List<DialyzerWarn> {
     val separator = "________________________________________________________________________________"
     val entry = mutableListOf<String>()
