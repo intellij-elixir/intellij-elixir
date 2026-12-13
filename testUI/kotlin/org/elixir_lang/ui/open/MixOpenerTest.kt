@@ -25,6 +25,7 @@ import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.dialogShown
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.launchPyCharm
+import org.elixir_lang.ui.sdk_settings.projectAt
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArraySet
@@ -193,10 +194,6 @@ private fun Driver.answerQuestion(button: Button): Boolean {
 
 private fun Driver.questionButton(text: String) =
     ui.x("//div[@class='JButton' and (@visible_text='$text' or @accessiblename='$text')]")
-
-/** The open project whose base path is [folder], or null. */
-private fun Driver.projectAt(folder: Path): Project? =
-    getOpenProjects().firstOrNull { runCatching { Path.of(it.getBasePath()) == folder }.getOrDefault(false) }
 
 /** The paths of every open project's editor tabs. */
 private fun Driver.openTabs(): List<Path> = getOpenProjects().flatMap { project ->

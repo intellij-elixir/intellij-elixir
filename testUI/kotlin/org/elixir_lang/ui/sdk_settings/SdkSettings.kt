@@ -2,6 +2,7 @@ package org.elixir_lang.ui.sdk_settings
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
+import com.intellij.driver.sdk.Project
 import com.intellij.driver.sdk.getOpenProjects
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.step
@@ -575,7 +576,7 @@ fun Driver.openInThisWindow(project: Path): Unit = step("File > Open $project") 
     choosePath("Open File or Project", project.toString())
     val opened = waitNotNull("$project to open", 2.minutes) {
         answerWhereToOpen()
-        getOpenProjects().firstOrNull { Path.of(it.getBasePath()) == project }
+        projectAt(project)
     }
     waitForIndicatorsOrChooser(opened, 5.minutes)
 }
@@ -588,6 +589,10 @@ internal fun Driver.answerWhereToOpen() {
     val thisWindow = ui.x("//div[@visible_text='This Window' or @accessiblename='This Window']")
     if (thisWindow.present()) thisWindow.click()
 }
+
+/** The open project whose base path is [folder], or null. */
+internal fun Driver.projectAt(folder: Path): Project? =
+    getOpenProjects().firstOrNull { runCatching { Path.of(it.getBasePath()) == folder }.getOrDefault(false) }
 
 @Remote("com.intellij.diagnostic.MessagePool")
 interface MessagePoolRef {
