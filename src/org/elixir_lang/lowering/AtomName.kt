@@ -70,7 +70,7 @@ object AtomName {
     /**
      * Bumped when any [occurrence] answer changes, its element included, as the spellings index keys on both.
      */
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** An arm of [NAMES] whose name is spelled by the element itself. */
     private fun named(name: (PsiElement, ElixirLanguageLevel) -> String?): (PsiElement, ElixirLanguageLevel) -> Occurrence? =
@@ -138,8 +138,9 @@ object AtomName {
     internal fun unquoted(text: String, languageLevel: ElixirLanguageLevel): String? =
         identifierAtomName(text) { languageLevel }.takeIf(::fitsAnAtom)
 
-    /** The name quoted [content] spells, if it has no interpolation and an atom may be that long. */
-    internal fun literal(content: Content): String? = literalText(content)?.takeIf(::fitsAnAtom)
+    /** The name quoted [content] spells, if it has no interpolation and Elixir's tokenizer accepts its UTF-8 bytes. */
+    internal fun literal(content: Content): String? =
+        literalBytes(content)?.takeIf(::fitsAnAtomInBytes)?.let(::text)
 
     /** The text quoted [content] spells, if it has no interpolation. */
     internal fun literalText(content: Content): String? = literalBytes(content)?.let(::text)
@@ -211,7 +212,11 @@ internal sealed interface RemoteCallName {
     data object Broken : RemoteCallName
 }
 
+/** Whether ERTS accepts [name] as an atom at runtime, where it counts code points. */
 internal fun fitsAnAtom(name: String): Boolean = name.codePointCount(0, name.length) <= OtpExternal.maxAtomLength
+
+/** Whether Elixir's tokenizer accepts [bytes] as a quoted atom's unescaped value, where it counts UTF-8 bytes. */
+internal fun fitsAnAtomInBytes(bytes: ByteArray): Boolean = bytes.size <= OtpExternal.maxAtomLength
 
 /** A quoted atom, keyword key or remote call name's pieces. */
 internal fun ElixirLine.pieces(): List<Piece> = lineBody?.node?.getChildren(null)?.toList().orEmpty().pieces()

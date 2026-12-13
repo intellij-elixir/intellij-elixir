@@ -56,6 +56,17 @@ class AtomNameTest : PlatformTestCase() {
     fun testMicroSignAtom() = assertLoweringsName(":duration_µs", ElixirAtom::class.java, "duration_μs")
     fun testOverlongAtom() = assertLoweringsName(":" + "a".repeat(256), ElixirAtom::class.java, null)
     fun testOverlongQuotedAtom() = assertLoweringsName(":\"" + "a".repeat(256) + "\"", ElixirAtom::class.java, null)
+
+    /** A quoted name's limit is its unescaped UTF-8 byte size, not its code points. */
+    fun testQuotedAtomPastTheByteLimit() =
+        assertLoweringsName(":\"" + "é".repeat(128) + "\"", ElixirAtom::class.java, null)
+
+    fun testQuotedAtomAtTheByteLimit() =
+        assertLoweringsName(":\"" + "é".repeat(127) + "a\"", ElixirAtom::class.java, "é".repeat(127) + "a")
+
+    fun testEscapedByteQuotedAtomPastTheByteLimit() =
+        assertLoweringsName(":\"" + "\\xC3\\xA9".repeat(128) + "\"", ElixirAtom::class.java, null)
+
     fun testPlainKeywordKey() = assertLoweringsName("[foo: 1]", ElixirKeywordKey::class.java, "foo")
     fun testQuotedKeywordKey() = assertLoweringsName("[\"foo\": 1]", ElixirKeywordKey::class.java, "foo")
     fun testEscapedKeywordKey() = assertLoweringsName("[\"fo\\x6f\": 1]", ElixirKeywordKey::class.java, "foo")
@@ -73,10 +84,20 @@ class AtomNameTest : PlatformTestCase() {
     fun testEscapedRemoteCallNameFrom1_18() =
         assertLoweringsName("M.\"a\\x62\"(1)", ElixirRelativeIdentifier::class.java, "ab", elixir("1.18.0"))
 
+    fun testQuotedRemoteCallNamePastTheByteLimitFrom1_18() =
+        assertLoweringsName("M.\"" + "é".repeat(128) + "\"(1)", ElixirRelativeIdentifier::class.java, null, elixir("1.18.0"))
+
+    /** Before 1.18 a quoted call name is limited by characters, so the same name still names the call. */
+    fun testQuotedRemoteCallNamePastTheByteLimitBefore1_18() =
+        assertLoweringsName("M.\"" + "é".repeat(128) + "\"(1)", ElixirRelativeIdentifier::class.java, "é".repeat(128), elixir("1.17.0"))
+
     fun testOperator() = assertLoweringsName("a + b", ElixirAdditionInfixOperator::class.java, "+")
     fun testOverlongKeywordKey() = assertLoweringsName("[" + "a".repeat(256) + ": 1]", ElixirKeywordKey::class.java, null)
     fun testOverlongQuotedKeywordKey() =
         assertLoweringsName("[\"" + "a".repeat(256) + "\": 1]", ElixirKeywordKey::class.java, null)
+
+    fun testQuotedKeywordKeyPastTheByteLimit() =
+        assertLoweringsName("[\"" + "é".repeat(128) + "\": 1]", ElixirKeywordKey::class.java, null)
 
     fun testAtomKeywordRemoteCallName() = assertLoweringsName("M.true(1)", ElixirRelativeIdentifier::class.java, "true")
     fun testAtomKeyword() = assertLoweringsName("true", ElixirAtomKeyword::class.java, "true")
