@@ -148,7 +148,7 @@ class RowsSdkPageTest {
                 checkNoErlangStep(rows, ASKS)
                 sdkDialog().apply {
                     rows.check(ASKS, "the page says '$ERLANG_NOT_CHOSEN'", appears("the text", 20.seconds) { messageShown() })
-                    rows.check(ASKS, "no Erlang SDK is chosen: '${fieldText()}'", OTHER_ERLANG !in fieldText())
+                    rows.check(ASKS, "no Erlang SDK is chosen: '${fieldText()}'", !isSdk(OTHER_ERLANG)(fieldText()))
                     rows.check(ASKS, "the field has the error outline", x(SDK_FIELD).outline() == ERROR_OUTLINE)
                 }
             }

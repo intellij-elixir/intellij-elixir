@@ -634,7 +634,7 @@ fun Driver.checkPaired(rows: Rows, row: String, elixir: String, erlang: String) 
 
 /** The page's Erlang SDK field shows [erlang] within 20 seconds; checked under [label]. */
 fun UiComponent.checkPreselects(rows: Rows, label: String, erlang: String) =
-    rows.check(label, "the page preselects '$erlang': '${fieldText()}'", appears("the preselection", 20.seconds) { erlang in fieldText() })
+    rows.check(label, "the page preselects '$erlang': '${fieldText()}'", appears("the preselection", 20.seconds) { isSdk(erlang)(fieldText()) })
 
 /** The names of the table's Elixir and Erlang SDKs, in the table's order; PyCharm adds its own interpreter for the project it starts with. */
 fun Driver.tableNames(): List<String> = withReadAction {

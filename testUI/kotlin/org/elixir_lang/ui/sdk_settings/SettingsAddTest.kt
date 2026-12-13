@@ -10,6 +10,7 @@ import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.clickSdkFieldRow
 import org.elixir_lang.ui.framework.core.fieldText
+import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.openSdkField
 import org.elixir_lang.ui.framework.core.pickInField
 import org.elixir_lang.ui.framework.core.popupList
@@ -213,11 +214,11 @@ class SettingsAddTest {
         val typed = "Elixir Typed On Settings"
         val (picked, kept) = inSettings(SdkPage.ELIXIR) {
             addFromDisk(NAME, homes.elixir.a)
-            val listed = openSdkField { it.startsWith(erlangA) || it.startsWith(erlangB) }
+            val listed = openSdkField { isSdk(erlangA)(it) || isSdk(erlangB)(it) }
             driver.popupList().keyboard { key(KeyEvent.VK_ESCAPE) }
-            rows.check(NAME, "the field lists '$erlangA' and '$erlangB': $listed", listed.any { it.startsWith(erlangA) } && listed.any { it.startsWith(erlangB) })
-            waitFor("the preselection", 20.seconds) { fieldText().let { erlangA in it || erlangB in it } }
-            val (preselected, other) = if (erlangA in fieldText()) erlangA to erlangB else erlangB to erlangA
+            rows.check(NAME, "the field lists '$erlangA' and '$erlangB': $listed", listed.any(isSdk(erlangA)) && listed.any(isSdk(erlangB)))
+            waitFor("the preselection", 20.seconds) { fieldText().let { isSdk(erlangA)(it) || isSdk(erlangB)(it) } }
+            val (preselected, other) = if (isSdk(erlangA)(fieldText())) erlangA to erlangB else erlangB to erlangA
             pickInField(other)
             val named = appears("the Name to follow the pick", 10.seconds) { nameField().text.endsWith("(Erlang ${version[other]})") }
             rows.check(NAME, "the Name follows a pick of '$other': '${nameField().text}'", named)
