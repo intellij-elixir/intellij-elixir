@@ -22,6 +22,8 @@ import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.tree.TreeUtil
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
+import org.elixir_lang.sdk.choice.addTableSdksOn
+import org.elixir_lang.sdk.choice.machineOf
 import org.elixir_lang.sdk.choice.takenInFor
 import org.jetbrains.annotations.VisibleForTesting
 import java.awt.Component
@@ -75,12 +77,10 @@ interface SdkPageInDialog {
 
         /**
          * Whether a new Elixir SDK's page over [sdkModel] pairs it with an Erlang SDK, and refuses it until it has one: in
-         * Project Structure and the SDK dialog, on a small IDE in Settings, whose pages share [SdksService]'s model, and in
-         * the chooser, which opens the new SDK's page.
+         * Project Structure and the SDK dialog, and on a small IDE in Settings, whose pages share [SdksService]'s model.
          */
         fun pairsOnItsPage(sdkModel: SdkModel): Boolean =
-            sdkModel is AddsPairedOnTheirPage || getInstance().projectOf(sdkModel) != null ||
-                isSmallIde && SdksService.getInstance()?.holds(sdkModel) == true
+            getInstance().projectOf(sdkModel) != null || isSmallIde && SdksService.getInstance()?.holds(sdkModel) == true
 
         /**
          * Whether [sdk], the table SDK behind one of [sdkModel]'s copies, was saved before the dialog over [sdkModel] opened:
@@ -90,9 +90,6 @@ interface SdkPageInDialog {
             (sdkModel as? SdkDialogModel)?.made !== sdk && service<SdksService>().inTable(sdk)
     }
 }
-
-/** A model whose adds are paired later, on the new SDK's page. */
-interface AddsPairedOnTheirPage
 
 /** A dialog's SDK list, whose editors hold each SDK's Name until the dialog applies. */
 interface SdkList {
@@ -162,7 +159,7 @@ internal class NoProjectStructureSdkPage : SdkPageInDialog {
     /** Settings' Elixir SDKs page at [sdk], over the model the SDK pages share, which takes [sdk] in first when [made]. */
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean {
         val service = SdksService.getInstance() ?: return false
-        val shared = service.getModel()
+        val shared = service.modelHolding(sdk)
         if (made) shared.addSdk(sdk)
         val copy = shared.projectSdks[sdk] ?: return false
         val page = ElixirSdksConfigurable()
@@ -170,13 +167,19 @@ internal class NoProjectStructureSdkPage : SdkPageInDialog {
     }
 }
 
-/** The SDK dialog's own model, over [project], and [made], the table SDK it was opened on as new. */
-internal class SdkDialogModel(val project: Project, val made: Sdk?) : ProjectSdksModel() {
+/** The SDK dialog's own model, over [project], opened on [opened], and [made], the table SDK it was opened on as new. */
+internal class SdkDialogModel(val project: Project, val made: Sdk?, private val opened: Sdk? = made) : ProjectSdksModel() {
     /** The dialog's list, once the dialog is built. */
     var tree: Tree? = null
 
     // The dialog's OK always applies: the page's edits to a copy never make the model read modified.
     override fun isModified(): Boolean = true
+
+    /** Also takes in [opened]'s machine's SDKs, which a `reset` over the default project leaves out. */
+    override fun reset(project: Project?) {
+        super.reset(project)
+        opened?.let(::machineOf)?.let(::addTableSdksOn)
+    }
 }
 
 /** IntelliJ IDEA's SDK pages. */
@@ -207,7 +210,7 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
     override fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean =
         takenInFor(sdk, made) {
             // Not `showAndGet`, which refuses the modeless peer a headless test shows a dialog in.
-            SdkDialog(sdk, parent, SdkDialogModel(project, sdk.takeIf { made })).run { show(); isOK }
+            SdkDialog(sdk, parent, SdkDialogModel(project, sdk.takeIf { made }, sdk)).run { show(); isOK }
         }
 
     /**
@@ -245,5 +248,10 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
         /** The SDK whose page the dialog shows, its model's copy. */
         @get:VisibleForTesting
         internal val shown: Sdk? get() = list.selectedJdk
+
+        /** The names of the SDKs the dialog lists. */
+        @get:VisibleForTesting
+        internal val listed: List<String>
+            get() = (list.tree.model.root as TreeNode).children().toList().map { (it as MasterDetailsComponent.MyNode).displayName }
     }
 }

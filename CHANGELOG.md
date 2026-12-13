@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5056](https://github.com/intellij-elixir/intellij-elixir/pull/5056) [@sh41](https://github.com/sh41)
+  - **The Elixir SDK chooser's Add... in the New Project, New Module and import wizards opens the new Elixir SDK's page, where its Erlang SDK is preselected and chosen, in place of a separate Erlang SDK step.** Refs [#5034](https://github.com/intellij-elixir/intellij-elixir/issues/5034).
+
 - [#5041](https://github.com/intellij-elixir/intellij-elixir/pull/5041) [@sh41](https://github.com/sh41)
   - **An Elixir SDK's broken classpath and Mix folders a module doesn't mark are each told in one notice, and in the editor banner when no other SDK problem of its module comes first, whether or not the SDK status widget is on, and the widget itself posts nothing.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
 

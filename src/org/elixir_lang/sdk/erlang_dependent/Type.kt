@@ -1,23 +1,13 @@
 package org.elixir_lang.sdk.erlang_dependent
 
-import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.*
 import com.intellij.openapi.projectRoots.AdditionalDataConfigurable
 import com.intellij.openapi.projectRoots.SdkAdditionalData
 import com.intellij.openapi.projectRoots.impl.DependentSdkType
-import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.OrderRootType
-import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.util.use
-import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 import org.elixir_lang.sdk.SdkHomeChooser
-import org.elixir_lang.sdk.SdkHomeHolds
-import org.elixir_lang.sdk.SdkVersionsFiller
-import org.elixir_lang.sdk.elixir.ElixirSdkMutation
-import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.Type.Companion.erlangSdkType
-import org.elixir_lang.sdk.erlang.PluginsNames
 import org.jdom.Element
 import java.util.function.Consumer
 import javax.swing.JComponent
@@ -60,43 +50,15 @@ abstract class Type protected constructor(name: String) : DependentSdkType(name)
         // intentionally left blank
     }
 
-    /**
-     * The Elixir install first, then the Erlang it runs on, from the Erlang step, which the SDK is named after. A pick
-     * built for another OTP can go back to choose another Elixir install, opening at one built for the pick's OTP.
-     *
-     * Where [SdkPageInDialog.pairsOnItsPage], only the Elixir install: the SDK gets no Erlang and the type's own name, and its page
-     * pairs and names it.
-     */
+    /** Only the Elixir install: the SDK gets no Erlang and the type's own name. */
     override fun showCustomCreateUI(
         sdkModel: SdkModel, parentComponent: JComponent, selectedSdk: Sdk?,
         sdkCreatedCallback: Consumer<in Sdk?>
     ) {
-        val basePath = SdkHomeChooser.defaultBasePath(SdkHomeChooser.projectOf(parentComponent))
-
-        @RequiresEdt
-        fun create(preferredOtpMajor: Int?) {
-            SdkHomeChooser.selectSdkHome(this, basePath, SdkHomeChooser.registeredHomes(sdkModel, this), preferredOtpMajor) { elixirHome ->
-                val sdks = sdkModel.sdks.asList()
-                if (SdkPageInDialog.pairsOnItsPage(sdkModel)) {
-                    sdkCreatedCallback.accept(SdkConfigurationUtil.createSdk(sdks, elixirHome, this, null, null))
-                    return@selectSdkHome
-                }
-                // Held until the name is read, because the step releases the homes it read as it returns.
-                val (erlangSdk, name) = Disposer.newDisposable("Elixir SDK add homes").use { naming ->
-                    SdkHomeHolds.getInstance().hold(naming, listOf(elixirHome))
-                    val erlangSdk = ErlangStep.getInstance().ask(parentComponent, elixirHome, sdkModel, chooseAnotherInstall = ::create)
-                        ?: return@selectSdkHome
-                    SdkVersionsFiller.fillIfUnreadBlocking(listOfNotNull(erlangSdk.homePath), heldBy = naming)
-                    erlangSdk to PluginsNames.name(elixirHome, erlangSdk.homePath, PluginsNames.taken(sdks, emptyList(), shownIn = emptyList()))
-                }
-                val elixirSdk = SdkConfigurationUtil.createSdk(sdks, elixirHome, this, null, name)
-                // Before the callback's `setupSdkPaths`, which reads the pick from `ERLANG_SDK_KEY`.
-                WriteAction.run<Throwable> { ElixirSdkMutation.applyDependencySelection(elixirSdk, erlangSdk, namedByPlugin = true) }
-                sdkCreatedCallback.accept(elixirSdk)
-            }
-        }
-
-        create(null)
+        SdkHomeChooser.createSdk(
+            sdkModel, this, SdkHomeChooser.defaultBasePath(SdkHomeChooser.projectOf(parentComponent)),
+            sdkCreatedCallback::accept,
+        )
     }
 
     companion object {

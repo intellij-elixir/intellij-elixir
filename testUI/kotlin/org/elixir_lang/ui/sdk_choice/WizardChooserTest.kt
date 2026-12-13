@@ -6,15 +6,22 @@ import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.dialogs.NewProjectDialogUI
 import com.intellij.driver.sdk.ui.components.common.dialogs.newProjectDialog
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
+import com.intellij.driver.sdk.ui.components.elements.dialog
+import com.intellij.driver.sdk.ui.ui
+import com.intellij.driver.sdk.ui.xQuery
 import org.elixir_lang.ui.framework.core.choosePath
-import org.elixir_lang.ui.framework.core.pickInErlangStep
+import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
+import org.elixir_lang.ui.sdk_settings.CONFIGURE_SDK
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.SdkPage
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.appearsReading
+import org.elixir_lang.ui.sdk_settings.checkNoErlangStep
+import org.elixir_lang.ui.sdk_settings.checkPreselects
+import org.elixir_lang.ui.sdk_settings.dialogShown
 import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
@@ -27,9 +34,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * IntelliJ IDEA's New Project and New Module wizards, Elixir generator: the "Elixir SDK:" row is the chooser, listing each
- * Elixir SDK with its Erlang SDK and selecting none, and Create is refused until there is a pick. Add... selects the SDK
- * it makes, which New Project creates with. The pick becomes the SDK of the module the wizard makes: New Project's, or New
- * Module's own module, with the project's module left as it was.
+ * Elixir SDK with its Erlang SDK and selecting none, and Create is refused until there is a pick. Add... opens the
+ * new SDK's page, where its Erlang SDK is chosen, and selects the SDK it makes, which New Project creates with. The
+ * pick becomes the SDK of the module the wizard makes: New Project's, or New Module's own module, with the project's
+ * module left as it was.
  */
 class WizardChooserTest {
     @Test
@@ -108,11 +116,20 @@ class WizardChooserTest {
         rows.check(row, "Create with no pick leaves the wizard open", refused)
     }
 
-    /** Add... with the Elixir home [home], paired with [erlang]: the chooser selects the SDK it made, which is answered. */
+    /**
+     * Add... with the Elixir home [home]: no Erlang step, and the new SDK's page opens with [erlang] preselected, whose OK
+     * saves it. The chooser selects the SDK it made, which is answered.
+     */
     private fun NewProjectDialogUI.addSelectsWhatItMakes(rows: Rows, home: String, erlang: String, erlangVersion: String): String {
         x("//div[@class='SdkChoicePanel']//div[@class='JButton' and @text='Add...']").click()
         driver.choosePath(SdkPage.ELIXIR.chooserTitle, home)
-        driver.pickInErlangStep(erlang)
+        driver.checkNoErlangStep(rows, ADD)
+        val opened = appears("the new SDK's page", 30.seconds) { driver.dialogShown(CONFIGURE_SDK) }
+        rows.check(ADD, "Add... opens the new SDK's page", opened)
+        driver.ui.dialog(xQuery { byTitle(CONFIGURE_SDK) }).apply {
+            checkPreselects(rows, ADD, erlang)
+            clickButtonText("OK")
+        }
         val added = appears("the SDK Add... made", 30.seconds) { driver.sdksAt(home).isNotEmpty() }
         rows.check(ADD, "Add... put an SDK at $home in the table", added)
         val made = driver.sdksAt(home).single()
@@ -130,7 +147,7 @@ class WizardChooserTest {
     private fun Driver.project(name: String) = getOpenProjects().firstOrNull { it.getName() == name }
 
     private fun NewProjectDialogUI.failedKeepingWizard(rows: Rows, row: String, failure: Throwable) =
-        driver.failedErlangStepRow(rows, row, failure) { cancelDialogs(SdkPage.ELIXIR.chooserTitle) }
+        driver.failedErlangStepRow(rows, row, failure) { cancelDialogs(SdkPage.ELIXIR.chooserTitle, CONFIGURE_SDK) }
 
     private fun Driver.failedClosingWizard(rows: Rows, row: String, failure: Throwable) =
         failedErlangStepRow(rows, row, failure) { cancelDialogs("New Project", "New Module") }

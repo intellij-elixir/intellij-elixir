@@ -21,7 +21,7 @@ import java.nio.file.Path
  * implementing Project to fake the path violates @NonExtendable on Project -- see
  * https://youtrack.jetbrains.com/issue/IJPL-243914. Instead, the target environment is resolved
  * from the wizard's directory with the public (experimental) Path.getEelDescriptor(), and
- * matching SDKs are re-added via the public ProjectSdksModel.addSdk() by the chooser.
+ * matching SDKs are re-added via the public ProjectSdksModel.addSdk().
  *
  * Environments are compared by EelMachine, resolved from the descriptor with
  * getResolvedEelMachine(), because that is what the internal syncSdks(EelMachine) keys on.

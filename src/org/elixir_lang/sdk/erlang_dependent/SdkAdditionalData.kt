@@ -167,8 +167,7 @@ class SdkAdditionalData :
             return
         }
 
-        // Where the page pairs, a saved SDK is refused only once it, or the Erlang SDK it is judged with, is edited. The
-        // model holds no copy of an SDK on another machine than the project, so the table's own can't be edited here.
+        // Where the page pairs, a saved SDK is refused only once it, or the Erlang SDK it is judged with, is edited.
         val erlangEditedHere = erlangSdk != null && copies.values.any { it === erlangSdk } && !unchangedSavedCopy(erlangSdk, sdkModel)
         if (SdkPageInDialog.pairsOnItsPage(sdkModel) && unchangedSavedCopy(elixirSdk, sdkModel, this) && !erlangEditedHere) return
         LOG.debug("Validation failed for ${elixirSdk.name}: $message")

@@ -25,7 +25,6 @@ import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdks.SdksPage
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
-import org.elixir_lang.sdk.choice.SdkRowsDialog
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.registeredErlang
@@ -359,16 +358,6 @@ class SdkPageInDialogTest : PlatformTestCase() {
             false
         }
         assertFalse(SdkPageInDialog.getInstance().editInSdkDialog(project, saved, JPanel(), made = false))
-    }
-
-    fun testChooserModelPairsOnItsPage() {
-        val rows = SdkRowsDialog(project, null, emptyList(), null)
-        try {
-            assertTrue(SdkPageInDialog.pairsOnItsPage(rows.model))
-            assertNull(SdkPageInDialog.getInstance().projectOf(rows.model))
-        } finally {
-            Disposer.dispose(rows.disposable)
-        }
     }
 
     fun testSdksServiceModelPairsOnItsPageOnASmallIde() = inASmallIde {

@@ -19,9 +19,9 @@ object ElixirInternalErlangSdkSetup {
     private val LOG = Logger.getInstance(ElixirInternalErlangSdkSetup::class.java)
 
     /**
-     * The Erlang SDK the create flow put in [ERLANG_SDK_KEY], else the one [elixirSdk]'s stored pairing resolves to,
-     * looked up in [sdkModel] before ProjectJdkTable so a dependency chosen in the same dialog resolves before it is
-     * committed. With neither, [elixirSdk] is left unpaired.
+     * The Erlang SDK in [ERLANG_SDK_KEY], else the one [elixirSdk]'s stored pairing resolves to, looked up in [sdkModel]
+     * before ProjectJdkTable so a dependency chosen in the same dialog resolves before it is committed. With neither,
+     * [elixirSdk] is left unpaired.
      */
     internal fun configureInternalErlangSdk(
         elixirSdk: Sdk,
