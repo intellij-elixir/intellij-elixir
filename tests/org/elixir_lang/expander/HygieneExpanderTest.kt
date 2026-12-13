@@ -185,11 +185,9 @@ class HygieneExpanderTest : ExpanderTestCase() {
         val code = "var!(x) = 1"
         val entered = mutableListOf<String>()
 
-        expand(code, "1.20.4", object : ExpansionObserver {
-            override fun entering(node: ElixirAst, state: ExState, env: Env) {
-                if (isVariable(node)) entered.add(node.meta.origin.substring(code))
-            }
-        })
+        expand(code, "1.20.4") { node, _, _ ->
+            if (isVariable(node)) entered.add(node.meta.origin.substring(code))
+        }
 
         assertEquals(listOf("x"), entered)
     }
@@ -439,18 +437,16 @@ class HygieneExpanderTest : ExpanderTestCase() {
             versions.joinToString("\n") { version ->
                 val keys = mutableListOf<String>()
 
-                expand("&(&1 + 1)", version, object : ExpansionObserver {
-                    override fun entering(node: ElixirAst, state: ExState, env: Env) {
-                        if (isVariable(node)) {
-                            keys += node.meta.keys.filterIsInstance<Meta.Key.Entry>().joinToString(" ") {
-                                when (val value = it.value) {
-                                    is Meta.Value.Integer -> "${it.name}:${value.value}"
-                                    else -> it.name
-                                }
+                expand("&(&1 + 1)", version) { node, _, _ ->
+                    if (isVariable(node)) {
+                        keys += node.meta.keys.filterIsInstance<Meta.Key.Entry>().joinToString(" ") {
+                            when (val value = it.value) {
+                                is Meta.Value.Integer -> "${it.name}:${value.value}"
+                                else -> it.name
                             }
                         }
                     }
-                })
+                }
 
                 "$version: " + keys.joinToString()
             }
@@ -470,11 +466,7 @@ class HygieneExpanderTest : ExpanderTestCase() {
             exports,
             structs,
             NO_APP_ENV,
-            object : ExpansionObserver {
-                override fun entering(node: ElixirAst, state: ExState, env: Env) {
-                    inside = state.read
-                }
-            },
+            { _, state, _ -> inside = state.read },
             counters,
         )
 
