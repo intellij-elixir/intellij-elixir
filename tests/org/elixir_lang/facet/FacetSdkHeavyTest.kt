@@ -30,29 +30,29 @@ class FacetSdkHeavyTest : SmallIdeFacetHeavyTestCase() {
         val sdk = models.register("Facet Heavy Test B", roots)
         val projectDir = createTempDir("facet_named_project").toPath()
         projectDir.resolve(".idea").createDirectories().resolve("modules.xml").writeText(
-            """
+            $$"""
             <?xml version="1.0" encoding="UTF-8"?>
             <project version="4">
               <component name="ProjectModuleManager">
                 <modules>
-                  <module fileurl="file://${'$'}PROJECT_DIR${'$'}/named.iml"
-                          filepath="${'$'}PROJECT_DIR${'$'}/named.iml" />
+                  <module fileurl="file://$PROJECT_DIR$/named.iml"
+                          filepath="$PROJECT_DIR$/named.iml" />
                 </modules>
               </component>
             </project>
             """.trimIndent()
         )
         projectDir.resolve("named.iml").writeText(
-            """
+            $$"""
             <?xml version="1.0" encoding="UTF-8"?>
             <module type="EMPTY_MODULE" version="4">
               <component name="FacetManager">
                 <facet type="Elixir" name="Elixir">
-                  <configuration sdkName="${sdk.name}" />
+                  <configuration sdkName="$${sdk.name}" />
                 </facet>
               </component>
               <component name="NewModuleRootManager">
-                <content url="file://${'$'}MODULE_DIR${'$'}" />
+                <content url="file://$MODULE_DIR$" />
                 <orderEntry type="sourceFolder" forTests="false" />
               </component>
             </module>
