@@ -19,11 +19,10 @@ internal object UsageScope {
         }
 
     private fun holdsLocally(scope: LocalSearchScope, file: PsiFile, range: TextRange): Boolean {
-        // A template file's roots share one view provider and one text, and a decompiled mirror's original file is
-        // the compiled file the decompiled editor shows.
-        val viewProvider = file.originalFile.viewProvider
+        // A template file's roots share one view provider and one text, and a scope over decompiled mirror elements
+        // covers the compiled file, the mirror's original file.
         val holdsItself = scope.scope.any {
-            it.containingFile?.originalFile?.viewProvider == viewProvider && it.textRange.contains(range)
+            it.containingFile?.originalFile?.viewProvider == file.viewProvider && it.textRange.contains(range)
         }
         if (holdsItself) return true
 

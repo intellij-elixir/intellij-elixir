@@ -4,6 +4,7 @@ import com.intellij.ide.impl.HeadlessDataManager
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaretInScope
 import org.elixir_lang.declaration.disableExpander
+import java.io.File
 
 /** Highlight Usages in File at a type declared in a `.beam` marks only the uses in the editor it runs in. */
 class HighlightUsagesInFileBeamTest : BeamLibraryTestCase() {
@@ -36,14 +37,26 @@ class HighlightUsagesInFileBeamTest : BeamLibraryTestCase() {
         val usages = myFixture.singleTargetPsiUsagesAtCaretInScope(project, myFixture.platformFindUsagesScope())
 
         assertEquals(
-            listOf(
-                "queue.beam.decompiled.ex:8:item",
-                "queue.beam.decompiled.ex:8:item",
-                "queue.beam.decompiled.ex:8:item (declaration)",
-                "queue.beam:8:item",
-                "queue.beam:8:item"
-            ),
+            listOf("queue.beam:8:item", "queue.beam:8:item", "queue.beam:8:item (declaration)"),
             usages.map { describeUsage(project, it) }.sorted()
         )
+    }
+}
+
+/** Highlight Usages in File in a decompiled `.beam` whose documentation examples call the function at the caret. */
+class HighlightUsagesInDecompiledDocumentationTest : BeamLibraryTestCase() {
+    override val ebinDirectory: File
+        get() = File("testData/org/elixir_lang/beam/decompiler/Docs").absoluteFile
+
+    override fun setUp() {
+        super.setUp()
+        HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
+        disableExpander(myFixture.testRootDisposable)
+    }
+
+    fun testACallInADocumentationExampleIsMarkedWhereItIsWritten() {
+        openBeamAndMoveCaretTo("Elixir.Kernel.beam", "def max")
+
+        assertEquals(listOf("max", "max", "max", "max"), myFixture.highlightUsagesInFileByAction())
     }
 }
