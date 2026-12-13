@@ -6,27 +6,13 @@ defmodule Src.Literal.XLiteral.RaisedReader do
 
   def absent, do: Src.Literal.XLiteral.Raised.raised_absent()
 
-  def complete, do: Src.Literal.XLiteral.Raised.raised_f
+  def complete, do: Src.Literal.XLiteral.Raised.raised_function(2)
 
-  def field, do: %Src.Literal.XLiteral.Raised{rais}
+  def field, do: %Src.Literal.XLiteral.Raised{raised_field: 1}
 end
 
 defmodule Src.Literal.XLiteral.RaisedBehaviour do
   @behaviour Src.Literal.XLiteral.Raised
-  def raised_c
-  defmacro raised_m
-end
-
-defmodule Src.Literal.XLiteral.Raised do
-  @moduledoc "The raised module."
-  defstruct [:raised_field]
-
-  @doc "The raised callback."
-  @callback raised_callback(term) :: term
-  @macrocallback raised_macro(term) :: term
-
-  @doc "The raised function."
-  def raised_function(x), do: x
-
-  def go, do: su
+  def raised_callback(x), do: x
+  defmacro raised_macro(x), do: x
 end

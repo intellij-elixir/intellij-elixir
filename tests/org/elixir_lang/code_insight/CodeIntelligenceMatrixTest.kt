@@ -1406,8 +1406,10 @@ private class Group(val scenario: Scenario) {
         return (name ?: site.name) to prefix
     }
 
-    private fun fileOf(site: Site): VirtualFile =
-        callerFiles[site.file] ?: sourceFiles.getValue(scenario.modules.single { it.source == site.file })
+    private fun fileOf(site: Site): VirtualFile = fileOf(site.file)
+
+    private fun fileOf(path: String): VirtualFile =
+        callerFiles[path] ?: sourceFiles.getValue(scenario.modules.single { it.source == path })
 
     // -- Renaming ---------------------------------------------------------------------------
 
@@ -1565,7 +1567,7 @@ private class Group(val scenario: Scenario) {
         val landed = myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { target ->
             target.destination?.let(::describeLine) ?: "a target with no destination"
         }.sorted()
-        val targets = siteOrNull()?.let { site -> site.targets?.map { describeLine(fileOf(site), it) } }
+        val targets = siteOrNull()?.let { site -> site.targets?.map { describeLine(fileOf(site.targetFile ?: site.file), it) } }
 
         if (targets != null) {
             assertEquals("Go To Declaration from ${place.id} landed on the wrong modules", targets.sorted(), landed)
