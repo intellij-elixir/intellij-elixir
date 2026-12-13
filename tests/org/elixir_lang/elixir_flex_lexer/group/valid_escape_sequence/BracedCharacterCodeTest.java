@@ -11,7 +11,7 @@ import org.junit.runner.RunWith;
 import java.util.Vector;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
 
 /**
  * Created by kadie.enheduanna.inanna on 10/13/14.
@@ -134,6 +134,6 @@ public class BracedCharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.T
 
         lexer.advance();
 
-        assertTrue("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType() == null);
+        assertNull("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType());
     }
 }

@@ -11,7 +11,7 @@ import org.junit.runner.RunWith;
 import java.io.IOException;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
 
 /**
  * Created by kadie.enheduanna.inanna on 10/14/14.
@@ -70,6 +70,6 @@ public class CharacterTest extends org.elixir_lang.elixir_flex_lexer.Test {
 
         lexer.advance();
 
-        assertTrue("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType() == null);
+        assertNull("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType());
     }
 }
