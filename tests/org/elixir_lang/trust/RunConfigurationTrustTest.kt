@@ -17,7 +17,7 @@ class RunConfigurationTrustTest : HeavyTestCase() {
         val environment = ExecutionEnvironmentBuilder.create(project, executor, configuration).build()
 
         assertThrows(ExecutionException::class.java, ProjectProcesses.REFUSAL) {
-            untrusted(project) { configuration.getState(executor, environment)!!.execute(executor, environment.runner) }
+            untrusted(project) { configuration.getState(executor, environment).execute(executor, environment.runner) }
         }
 
         assertEquals("asked", 1, question.asked)
