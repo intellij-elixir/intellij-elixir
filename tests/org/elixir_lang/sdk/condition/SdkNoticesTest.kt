@@ -749,6 +749,16 @@ class SdkNoticesTest : HeavyTestCase() {
         assertEquals(emptyList<Shown>(), shown())
     }
 
+    fun testAFolderThatIsAnotherModulesContentRootGetsNoNotice() {
+        val hub = elixirModule("hub").also { on(it, paired("Working").first) }
+        val root = mixRoot(hub, "web")
+        PsiTestUtil.addContentRoot(createModule("web"), root.findChild("web")!!)
+
+        rescan()
+
+        assertEquals(emptyList<Shown>(), shown())
+    }
+
     fun testUnmarkedFoldersAcrossModulesShareOneNotice() {
         mixRoot(elixirModule("hub"), "test", "lib")
         mixRoot(elixirModule("alpha"), "test")

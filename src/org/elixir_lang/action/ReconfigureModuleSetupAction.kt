@@ -11,9 +11,9 @@ import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.*
 import com.intellij.openapi.util.text.StringUtil
-import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.mix.project.CANONICAL_FOLDER_MARKS
 import org.elixir_lang.mix.project.FolderMark
+import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.isElixirMixModule
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.mix.Project as MixProject
@@ -67,11 +67,7 @@ class ReconfigureModuleSetupAction : AnAction() {
         var foldersAdded = 0
 
         WriteCommandAction.runWriteCommandAction(project, "Reconfigure Elixir Modules", null, {
-            // Collect all content entry URLs upfront so umbrella sub-app detection can skip
-            // sub-apps that are already covered by their own content entry.
-            val allContentEntryUrls: Set<String> = ModuleManager.getInstance(project).modules
-                .flatMap { ModuleRootManager.getInstance(it).contentEntries.map { ce -> ce.url } }
-                .toSet()
+            val contentRootUrls = ProjectRootManager.getInstance(project).contentRootUrls
 
             for (module in ModuleManager.getInstance(project).modules) {
                 if (!module.isElixirMixModule()) continue
@@ -83,11 +79,7 @@ class ReconfigureModuleSetupAction : AnAction() {
                     val root = contentEntry.file ?: continue
                     if (root.findChild(MixProject.MIX_EXS) == null) continue  // Not a Mix app
 
-                    added += addMissingFolderMarks(contentEntry, root)
-
-                    // Also apply marks for umbrella sub-apps that are not already covered by
-                    // their own content entry.
-                    added += addMissingUmbrellaSubAppFolderMarks(contentEntry, root, allContentEntryUrls)
+                    added += applyMarks(contentEntry, ProjectModuleSetupValidator.foldersToMark(root, contentRootUrls))
                 }
 
                 if (added > 0) {
@@ -107,51 +99,11 @@ class ReconfigureModuleSetupAction : AnAction() {
     }
 
     /**
-     * Additively applies missing source folder marks and exclusions from [CANONICAL_FOLDER_MARKS]
-     * to [contentEntry] by URL (even if the backing directory does not yet exist on disk).
-     * Returns the number of marks added.
+     * Applies [folders]' marks to [contentEntry] by URL, even where a folder is not yet on disk. Existing correct marks are
+     * left untouched; incorrect source marks are replaced; missing exclusions are added. Returns the number of marks added
+     * or replaced.
      */
-    private fun addMissingFolderMarks(contentEntry: ContentEntry, root: VirtualFile): Int =
-        applyCanonicalMarksForBaseUrl(contentEntry, root.url)
-
-    /**
-     * Scans the `apps/` directory under [root] for umbrella sub-apps that are NOT already
-     * covered by their own content entry (i.e. whose URL is absent from [allContentEntryUrls]),
-     * and additively applies missing canonical folder marks for each such sub-app on [contentEntry].
-     *
-     * Returns the total number of marks added across all discovered sub-apps.
-     */
-    private fun addMissingUmbrellaSubAppFolderMarks(
-        contentEntry: ContentEntry,
-        root: VirtualFile,
-        allContentEntryUrls: Set<String>,
-    ): Int {
-        val appsDir = root.findChild("apps") ?: return 0
-
-        var added = 0
-
-        for (subAppDir in appsDir.children) {
-            if (!subAppDir.isDirectory) continue
-            if (subAppDir.findChild(MixProject.MIX_EXS) == null) continue
-
-            // Skip sub-apps already covered by their own content entry.
-            if (subAppDir.url in allContentEntryUrls) continue
-
-            added += applyCanonicalMarksForBaseUrl(contentEntry, "${root.url}/apps/${subAppDir.name}")
-        }
-
-        return added
-    }
-
-    /**
-     * Applies [CANONICAL_FOLDER_MARKS] to [contentEntry] for every canonical folder relative to
-     * [baseUrl].  Existing correct marks are left untouched; incorrect source marks are replaced;
-     * missing exclusions are added.  Returns the number of marks added or replaced.
-     *
-     * This is the single implementation shared by [addMissingFolderMarks] (top-level content root)
-     * and [addMissingUmbrellaSubAppFolderMarks] (umbrella sub-apps).
-     */
-    private fun applyCanonicalMarksForBaseUrl(contentEntry: ContentEntry, baseUrl: String): Int {
+    private fun applyMarks(contentEntry: ContentEntry, folders: List<ProjectModuleSetupValidator.MixFolder>): Int {
         val existingSourceUrls = contentEntry.sourceFolders.associate {
             it.url to if (it.isTestSource) FolderMark.TEST_SOURCES else FolderMark.SOURCES
         }
@@ -159,9 +111,7 @@ class ReconfigureModuleSetupAction : AnAction() {
 
         var added = 0
 
-        for ((relativePath, folderMark) in CANONICAL_FOLDER_MARKS) {
-            val url = "$baseUrl/$relativePath"
-
+        for ((url, _, folderMark) in folders) {
             when (folderMark) {
                 FolderMark.SOURCES, FolderMark.TEST_SOURCES -> {
                     val existingMark = existingSourceUrls[url]

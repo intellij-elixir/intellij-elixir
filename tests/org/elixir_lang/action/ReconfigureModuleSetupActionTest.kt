@@ -475,3 +475,20 @@ class ReconfigureModuleSetupActionSdkTest : HeavyTestCase() {
         assertSame(own, ModuleRootManager.getInstance(app).sdk)
     }
 }
+
+/** Reconfigure marks nothing in a Mix root's entry at or inside another module's content root under it. */
+class ReconfigureModuleSetupActionNestedRootTest : HeavyTestCase() {
+    fun testAFolderThatIsAnotherModulesContentRootGetsNoMark() {
+        val base = getOrCreateProjectBaseDir()
+        VfsTestUtil.createFile(base, "hub/mix.exs", "")
+        val web = VfsTestUtil.createDir(base, "hub/web")
+        val hub = elixirModule("hub").also { PsiTestUtil.addContentRoot(it, base.findChild("hub")!!) }
+        PsiTestUtil.addContentRoot(createModule("web"), web)
+
+        runReconfigure(project)
+
+        val marked = ModuleRootManager.getInstance(hub).contentEntries.single().sourceFolders.map { it.url }
+        assertFalse("hub's entry marks nothing at web/: $marked", web.url in marked)
+        assertTrue("hub's entry marks lib/: $marked", "${base.url}/hub/lib" in marked)
+    }
+}

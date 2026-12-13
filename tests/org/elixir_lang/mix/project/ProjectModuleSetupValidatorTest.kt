@@ -4,9 +4,12 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetType
 import com.intellij.facet.impl.FacetUtil
+import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.VfsTestUtil
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.Type
+import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.detectFolderMarkIssues
 
@@ -487,4 +490,42 @@ class ProjectModuleSetupValidatorTest : PlatformTestCase() {
     }
 
     override fun getTestDataPath(): String = "testData/org/elixir_lang/mix/project"
+}
+
+/** Folders under a Mix root that another module holds as, or inside, its own content root. */
+class ProjectModuleSetupValidatorHeavyTest : HeavyTestCase() {
+    fun testAFolderThatIsAnotherModulesContentRootIsNotReported() {
+        val root = mixRoot("lib", "web")
+        PsiTestUtil.addContentRoot(createModule("web"), root.findChild("web")!!)
+
+        assertEquals(listOf("lib"), reported())
+    }
+
+    fun testAFolderInsideAnotherModulesContentRootIsNotReported() {
+        val root = mixRoot("deps", "assets/node_modules/phoenix")
+        PsiTestUtil.addContentRoot(createModule("assets"), root.findChild("assets")!!)
+
+        assertEquals(listOf("deps"), reported())
+    }
+
+    fun testAnUmbrellaAppThatIsAnotherModulesContentRootIsNotReported() {
+        val root = mixRoot("apps/alpha/lib", "apps/beta/lib")
+        VfsTestUtil.createFile(root, "apps/alpha/mix.exs", "")
+        VfsTestUtil.createFile(root, "apps/beta/mix.exs", "")
+        PsiTestUtil.addContentRoot(createModule("alpha"), root.findFileByRelativePath("apps/alpha")!!)
+
+        assertEquals(listOf("apps/beta/lib"), reported())
+    }
+
+    /** The content root of a new Elixir module `hub`, a Mix project holding the folders [folders], none marked. */
+    private fun mixRoot(vararg folders: String) =
+        getOrCreateProjectBaseDir().let { base ->
+            VfsTestUtil.createFile(base, "hub/mix.exs", "")
+            for (folder in folders) VfsTestUtil.createDir(base, "hub/$folder")
+            base.findChild("hub")!!.also { PsiTestUtil.addContentRoot(elixirModule("hub"), it) }
+        }
+
+    /** The folders [detectFolderMarkIssues] reports for `hub`, by their paths. */
+    private fun reported(): List<String> =
+        readOnPooledThread { detectFolderMarkIssues(project) }.filter { it.moduleName == "hub" }.map { it.folderRelativePath }.sorted()
 }

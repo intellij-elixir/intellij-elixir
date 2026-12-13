@@ -4,6 +4,7 @@ import com.intellij.configurationStore.saveSettings
 import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetType
 import com.intellij.facet.impl.FacetUtil
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
@@ -12,26 +13,28 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleType
 import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.ModuleListener
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.roots.ContentEntry
 import com.intellij.openapi.roots.ModifiableRootModel
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileVisitor
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.elixir_lang.Facet
-import org.elixir_lang.mix.project.CANONICAL_FOLDER_MARKS
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
+import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.sdk.condition.byName
@@ -44,19 +47,6 @@ object Project {
     // Qualified because an explicit import outranks a declaration in the same file: the bare name
     // resolves to the imported com.intellij.openapi.project.Project.
     private val LOG = Logger.getInstance(org.elixir_lang.mix.Project::class.java)
-
-    fun addSourceDirToContent(
-        content: ContentEntry,
-        root: VirtualFile,
-        sourceDir: String,
-        test: Boolean
-    ) {
-        content.addSourceFolder("${root.url}/$sourceDir", test)
-    }
-
-    fun excludeDirFromContent(content: ContentEntry, root: VirtualFile, excludedDir: String) {
-        content.addExcludeFolder("${root.url}/$excludedDir")
-    }
 
     /**
      * [findOtpApps] off the EDT. The indicator `coroutineToIndicator` installs is backed by the calling coroutine's Job,
@@ -227,6 +217,7 @@ object Project {
      * module rooted at the app, which is then reused: a module of the name elsewhere, such as the one the platform names
      * after the opened folder, passes it on.
      */
+    @RequiresEdt
     private fun createModuleForOtpApp(
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
@@ -247,6 +238,7 @@ object Project {
     }
 
     /** [otpApp]'s new module [name], of the project at [projectRoot]. */
+    @RequiresEdt
     private fun newModuleForOtpApp(
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
@@ -259,9 +251,9 @@ object Project {
 
         // The app's own module file is under its own name, so a path name's module has none.
         return module to if (otpApp.ideaModuleFile == null || !isOwnName) {
-            val rootModel = ModuleRootManager.getInstance(module).modifiableModel
-
-            addFolders(rootModel, otpApp.root)
+            val rootModel = ReadAction.computeBlocking<ModifiableRootModel, Throwable> {
+                ModuleRootManager.getInstance(module).modifiableModel.also { addFolders(it, otpApp.root) }
+            }
             shape.buildOutput(rootModel, otpApp.root, projectRoot, otpApp.name, ownsBeams = true)
 
             rootModel
@@ -270,16 +262,20 @@ object Project {
         }
     }
 
+    @RequiresReadLock
     fun addFolders(modifiableRootModel: ModifiableRootModel, root: VirtualFile) {
         ModuleShape.getInstance().includeOutput(modifiableRootModel)
 
         val content = modifiableRootModel.addContentEntry(root)
+        val contentRootUrls = ProjectRootManager.getInstance(modifiableRootModel.project).contentRootUrls
 
-        for ((relativePath, folderMark) in CANONICAL_FOLDER_MARKS) {
+        // The apps under an umbrella's `apps` get their own modules, which aren't in the project yet to be left out.
+        for ((url, _, folderMark) in ProjectModuleSetupValidator.foldersToMark(root, contentRootUrls, umbrellaApps = false)) {
+            ProgressManager.checkCanceled()
             when (folderMark) {
-                FolderMark.SOURCES -> addSourceDirToContent(content, root, relativePath, false)
-                FolderMark.TEST_SOURCES -> addSourceDirToContent(content, root, relativePath, true)
-                FolderMark.EXCLUDED -> excludeDirFromContent(content, root, relativePath)
+                FolderMark.SOURCES -> content.addSourceFolder(url, false)
+                FolderMark.TEST_SOURCES -> content.addSourceFolder(url, true)
+                FolderMark.EXCLUDED -> content.addExcludeFolder(url)
             }
         }
     }

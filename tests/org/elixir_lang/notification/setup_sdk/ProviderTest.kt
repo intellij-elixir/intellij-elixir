@@ -421,6 +421,20 @@ class ProviderTest : HeavyTestCase() {
         assertNull("that scan clears the open editor's banner", openEditorsBanner(project, file))
     }
 
+    fun testAFolderThatIsAnotherModulesContentRootGetsNoBanner() {
+        // A fake install's `erl` can't start on Windows, and the deps check isn't this row's subject.
+        disableMixDepsCheck(testRootDisposable)
+        val hub = elixirModule("hub")
+        on(hub, paired("Working").first)
+        val root = mixProject(createTempDir("hub"), "hub", "web")
+        val file = elixirFile(hub, root)
+        PsiTestUtil.addContentRoot(createModule("web"), root.findChild("web")!!)
+
+        rescan(project)
+
+        assertNull("no banner", bannerOrNull(project, file))
+    }
+
     fun testAConditionOfItsSdkShowsBeforeAnUnmarkedFolder() {
         val hub = elixirModule("hub")
         val root = mixProject(createTempDir("hub"), "hub", "test")

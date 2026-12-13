@@ -5,7 +5,9 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ContentEntry
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -50,26 +52,27 @@ object ProjectModuleSetupValidator {
         ThreadingAssertions.assertBackgroundThread()
 
         val issues = mutableListOf<FolderMarkIssue>()
-
-        // Collect all content entry URLs across all modules so the umbrella scan can skip
-        // sub-apps that are already covered by their own content entry.
-        val allContentEntryUrls: Set<String> = ModuleManager.getInstance(project).modules
-            .flatMap { ModuleRootManager.getInstance(it).contentEntries.map { ce -> ce.url } }
-            .toSet()
+        val contentRootUrls = ProjectRootManager.getInstance(project).contentRootUrls
 
         for (module in ModuleManager.getInstance(project).modules) {
             for ((contentEntry, root) in module.mixContentRoots()) {
                 ProgressManager.checkCanceled()
                 val actualMarks = actualMarks(contentEntry)
 
-                // --- Top-level canonical mark check ---
-                checkCanonicalMarks(module.name, root, "", actualMarks, issues)
-
-                // --- Umbrella sub-app detection ---
-                // If this content root looks like an umbrella project (has an apps/ directory
-                // containing sub-apps with their own mix.exs), validate folder marks for any
-                // sub-app that is NOT already covered by its own content entry.
-                detectUmbrellaSubAppIssues(module.name, root, actualMarks, allContentEntryUrls, issues)
+                for ((url, relativePath, folderMark) in foldersToMark(root, contentRootUrls)) {
+                    ProgressManager.checkCanceled()
+                    val actualMark = actualMarks[url]
+                    // A folder not on disk isn't told: Reconfigure marks by URL, so the mark is there when it appears.
+                    if (actualMark == folderMark || root.findFileByRelativePath(relativePath) == null) continue
+                    issues.add(
+                        FolderMarkIssue(
+                            moduleName = module.name,
+                            folderRelativePath = relativePath,
+                            folderMark = folderMark,
+                            currentState = actualMark?.displayName?.lowercase() ?: "unmarked",
+                        )
+                    )
+                }
             }
         }
 
@@ -93,72 +96,30 @@ object ProjectModuleSetupValidator {
             CANONICAL_FOLDER_MARKS.any { FileUtil.startsWith(it.relativePath, inRoot, caseSensitive) }
     }
 
-    /**
-     * Scans the `apps/` directory under [root] for umbrella sub-apps and adds [FolderMarkIssue]s
-     * for any sub-app whose folders are not correctly marked (as reflected by [actualMarks]).
-     *
-     * Sub-apps whose directory URL is already present in [allContentEntryUrls] are skipped because
-     * they are validated independently via the standard per-content-entry loop.
-     */
-    private fun detectUmbrellaSubAppIssues(
-        moduleName: String,
-        root: VirtualFile,
-        actualMarks: Map<String, FolderMark>,
-        allContentEntryUrls: Set<String>,
-        issues: MutableList<FolderMarkIssue>,
-    ) {
-        val appsDir = root.findChild("apps") ?: return
-
-        for (subAppDir in appsDir.children) {
-            if (!subAppDir.isDirectory) continue
-            if (subAppDir.findChild(MIX_EXS) == null) continue
-
-            // Skip if the sub-app already has its own content entry anywhere in the project.
-            if (subAppDir.url in allContentEntryUrls) continue
-
-            checkCanonicalMarks(moduleName, root, "apps/${subAppDir.name}", actualMarks, issues)
-        }
-    }
+    /** A folder a Mix root's content entry should mark: its [url], its [relativePath] under that root, and [folderMark]. */
+    data class MixFolder(val url: String, val relativePath: String, val folderMark: FolderMark)
 
     /**
-     * Checks [CANONICAL_FOLDER_MARKS] for a single content root (or umbrella sub-app) and appends
-     * any discrepancies to [issues].
-     *
-     * @param pathPrefix  Empty string for a top-level content root; `"apps/{name}"` for an
-     *                    umbrella sub-app.  The final relative path is
-     *                    `"$pathPrefix/${canonical.relativePath}"` (or just `canonical.relativePath`
-     *                    when [pathPrefix] is empty).
+     * The folders the content entry of the Mix project at [root] should mark: [CANONICAL_FOLDER_MARKS] in [root], and, with
+     * [umbrellaApps], in each umbrella app under its `apps` that has a `mix.exs`. A folder at or inside another of
+     * [contentRootUrls] under [root] is left out: that root's own entry marks it.
      */
-    private fun checkCanonicalMarks(
-        moduleName: String,
-        root: VirtualFile,
-        pathPrefix: String,
-        actualMarks: Map<String, FolderMark>,
-        issues: MutableList<FolderMarkIssue>,
-    ) {
-        for ((canonicalPath, folderMark) in CANONICAL_FOLDER_MARKS) {
-            val relativePath =
-                if (pathPrefix.isEmpty()) canonicalPath else "$pathPrefix/$canonicalPath"
-            val url = "${root.url}/$relativePath"
+    @RequiresReadLock
+    fun foldersToMark(root: VirtualFile, contentRootUrls: List<String>, umbrellaApps: Boolean = true): List<MixFolder> {
+        val rootUrl = root.url
+        val nested = contentRootUrls.filter { it != rootUrl && VfsUtilCore.isEqualOrAncestor(rootUrl, it) }
+        val apps = if (!umbrellaApps) emptyList() else root.findChild("apps")?.children.orEmpty()
+            .filter { it.isDirectory && it.findChild(MIX_EXS) != null }
+            .map { "apps/${it.name}/" }
 
-            val actualMark = actualMarks[url]
-
-            if (actualMark != folderMark) {
-                // Only warn when the folder actually exists on disk (via VFS).
-                // Non-existent folders with no mark are expected - the reconfigure action
-                // applies marks by URL so they're ready when the folder appears later.
-                if (root.findFileByRelativePath(relativePath) == null) continue
-
-                issues.add(
-                    FolderMarkIssue(
-                        moduleName = moduleName,
-                        folderRelativePath = relativePath,
-                        folderMark = folderMark,
-                        currentState = actualMark?.displayName?.lowercase() ?: "unmarked",
-                    )
-                )
+        return (listOf("") + apps)
+            .flatMap { prefix ->
+                CANONICAL_FOLDER_MARKS.map { canonical ->
+                    val relativePath = prefix + canonical.relativePath
+                    MixFolder("$rootUrl/$relativePath", relativePath, canonical.folderMark)
+                }
             }
-        }
+            .filterNot { folder -> nested.any { VfsUtilCore.isEqualOrAncestor(it, folder.url) } }
     }
 
     // Build a unified map: folder URL -> its actual mark (using the same
