@@ -4,7 +4,7 @@ import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpOutputStream
 
 class Bind(private val name: String) : OtpErlangObject() {
-    override fun <T : Any?> match(term: OtpErlangObject, binds: T): Boolean =
+    override fun <T> match(term: OtpErlangObject, binds: T): Boolean =
             if (binds is Binds) {
                 true
             } else {
