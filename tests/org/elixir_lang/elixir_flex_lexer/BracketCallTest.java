@@ -22,8 +22,8 @@ public class BracketCallTest extends Test {
      * Fields
      */
 
-    private CharSequence identifierCharSequence;
-    private List<TokenTypeState> tokenTypeStates;
+    private final CharSequence identifierCharSequence;
+    private final List<TokenTypeState> tokenTypeStates;
 
     /*
      * Constructors
