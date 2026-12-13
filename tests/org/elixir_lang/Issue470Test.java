@@ -1,6 +1,6 @@
 package org.elixir_lang;
 
-public class Issue470 extends PlatformTestCase {
+public class Issue470Test extends PlatformTestCase {
     /*
      * Tests
      */
