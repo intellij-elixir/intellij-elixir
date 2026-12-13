@@ -146,5 +146,8 @@ object Icons {
     val LANGUAGE = IconLoader.getIcon("/icons/language/elixir.svg", Icons.javaClass)
 
     @JvmField
+    val BEAM_LANGUAGE = IconLoader.getIcon("/icons/language/beam.svg", Icons.javaClass)
+
+    @JvmField
     val MODULE = IconLoader.getIcon("/icons/module/elixir.svg", Icons.javaClass)
 }
