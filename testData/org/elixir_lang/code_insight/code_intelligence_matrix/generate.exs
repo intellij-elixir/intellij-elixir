@@ -2210,13 +2210,16 @@ defmodule Matrix do
       site.(id, committed, prefix_text, %{"literal" => false, "typed" => [before, prefix_text, rest], "completions" => completions})
     end
 
+    # Followed from rendered documentation, so the link is not clickable in the source.
+    followed = %{"link" => "c:#{raised}.raised_callback/1"}
+
     sites = [
       site.("raised_call", call, "raised_function", lands.("  def raised_function(x), do: x")),
-      site.("raised_link", link, "raised_callback", lands.("  @callback raised_callback(term) :: term")),
+      site.("raised_link", link, "raised_callback", Map.merge(followed, lands.("  @callback raised_callback(term) :: term"))),
       site.("raised_call_doc", call, "raised_function", %{"documented" => ["The raised function.", "raised_function(x)"]}),
       site.("raised_call_marked", call, "raised_function", %{"documented" => [@plain_line]}),
-      site.("raised_link_doc", link, "raised_callback", %{"documented" => ["The raised callback."]}),
-      site.("raised_link_marked", link, "raised_callback", %{"documented" => [@plain_line]}),
+      site.("raised_link_doc", link, "raised_callback", Map.put(followed, "documented", ["The raised callback."])),
+      site.("raised_link_marked", link, "raised_callback", Map.put(followed, "documented", [@plain_line])),
       site.("raised_module_doc", call, "Raised", %{"documented" => ["The raised module."]}),
       site.("raised_module_marked", call, "Raised", %{"documented" => [@plain_line]}),
       site.("raised_absent", absent, "raised_absent", %{"silent" => true}),
