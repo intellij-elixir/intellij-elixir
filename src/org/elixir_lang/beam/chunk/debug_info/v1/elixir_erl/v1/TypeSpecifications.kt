@@ -7,32 +7,32 @@ import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specification
 class TypeSpecifications(private val typeSpecificationList: List<TypeSpecification>) {
     val callbacks: Callbacks by lazy {
         typeSpecificationList
-                .mapNotNull { it as? Callback }
+                .filterIsInstance<Callback>()
                 .let { Callbacks(it) }
     }
 
     val optionalCallbacks: OptionalCallbacks by lazy {
         typeSpecificationList
-                .mapNotNull { it as? OptionalCallback }
+                .filterIsInstance<OptionalCallback>()
                 .let { OptionalCallbacks(it) }
     }
 
     val specifications: Specifications by lazy {
         typeSpecificationList
-                .mapNotNull { it as? Specification }
+                .filterIsInstance<Specification>()
                 .let { Specifications(it) }
     }
 
     val types: Types by lazy {
         typeSpecificationList
-                .mapNotNull { it as? Type }
+                .filterIsInstance<Type>()
                 .filter { isExported(it.name, it.arity) }
                 .let { Types(it) }
     }
 
     val opaques: Opaques by lazy {
         typeSpecificationList
-                .mapNotNull { it as? Opaque }
+                .filterIsInstance<Opaque>()
                 .let { Opaques(it) }
     }
 

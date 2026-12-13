@@ -582,7 +582,7 @@ class ExUnitBodyOriginsHeavyTest : HeavyTestCase() {
 
         assertEquals("forms compile: ${compiled.failure}", OtpErlangAtom("ok"), compiled.status)
 
-        return compiled.messages.mapNotNull { it as OtpErlangTuple }
+        return compiled.messages.map { it as OtpErlangTuple }
             .filter { it.elementAt(0) == OtpErlangAtom("variables") }
             .associate { message ->
                 val path = String((message.elementAt(1) as OtpErlangBinary).binaryValue()).removePrefix(prefix)

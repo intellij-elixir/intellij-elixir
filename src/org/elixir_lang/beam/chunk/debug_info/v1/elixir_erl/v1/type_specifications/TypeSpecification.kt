@@ -573,7 +573,7 @@ sealed class TypeSpecification {
                 if (mapFieldList.any { it is MapFieldOptional || it is MapFieldRequiredNonAtom }) {
                     associationMapToQuoted(mapFieldList)
                 } else {
-                    val mapFieldStruct = mapFieldList.mapNotNull { it as? MapFieldStruct }.singleOrNull()
+                    val mapFieldStruct = mapFieldList.filterIsInstance<MapFieldStruct>().singleOrNull()
 
                     if (mapFieldStruct != null) {
                         val mapFieldRequiredAtoms =

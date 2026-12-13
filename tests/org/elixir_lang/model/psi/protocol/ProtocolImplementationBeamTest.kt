@@ -43,7 +43,7 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
 
         val targets = gutterTargets(myFixture.file, ImplementationMarker())
 
-        assertEquals(emptyList<PsiElement>(), targets.filter { it is CallDefinition })
+        assertEquals(emptyList<PsiElement>(), targets.filterIsInstance<CallDefinition>())
     }
 
     fun testImplementationGutterLinksACompiledFunctionMember() {
