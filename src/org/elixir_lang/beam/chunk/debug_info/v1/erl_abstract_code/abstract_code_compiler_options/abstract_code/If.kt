@@ -23,11 +23,11 @@ object If {
 
     private fun clausesToString(caseClauses: OtpErlangList, scope: Scope): String =
             caseClauses
-                    .joinToString("\n") {
-                        Clause.ifTo(it) {
+                    .joinToString("\n") { clause ->
+                        Clause.ifTo(clause) {
                             clauseToString(it, scope)
                         } ?:
-                        AbstractCode.unknown("clause", "if clause", it)
+                        AbstractCode.unknown("clause", "if clause", clause)
                     }
                     .let { Macro.adjustNewLines(it, "\n  ") }
 

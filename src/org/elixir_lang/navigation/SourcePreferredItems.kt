@@ -168,13 +168,13 @@ class SourcePreferredItems {
             modularListByName.values.flatten().map { it as NavigationItem } +
                     beamModuleListByName.values.flatten() +
                     beamTypeDefinitionListByName.values.flatten() +
-                    callDefinitionClauseListByArityByNameByModularName.values.flatMap { it.values.flatMap { it.values.flatten() } } +
-                    callDefinitionListByArityByNameByModularName.values.flatMap { it.values.flatMap { it.values.flatten() } } +
-                    beamCallDefinitionListByArityByNameByModularName.values.flatMap {
-                        it.values.flatMap { it.values.flatten() }
+                    callDefinitionClauseListByArityByNameByModularName.values.flatMap { listByArityByName -> listByArityByName.values.flatMap { it.values.flatten() } } +
+                    callDefinitionListByArityByNameByModularName.values.flatMap { listByArityByName -> listByArityByName.values.flatMap { it.values.flatten() } } +
+                    beamCallDefinitionListByArityByNameByModularName.values.flatMap { listByArityByName ->
+                        listByArityByName.values.flatMap { it.values.flatten() }
                     } +
                     callDefinitionSpecificationList +
-                    callDefinitionHeadListByArityByNameByModularName.values.flatMap { it.values.flatMap { it.values.flatten() } } +
+                    callDefinitionHeadListByArityByNameByModularName.values.flatMap { listByArityByName -> listByArityByName.values.flatMap { it.values.flatten() } } +
                     callbackList
 
         return navigationItemList

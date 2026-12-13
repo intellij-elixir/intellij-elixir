@@ -10,8 +10,8 @@ import org.elixir_lang.beam.term.inspect
 object Bin {
     fun ifBinElementsToMacroStringDeclaredScope(term: OtpErlangTuple, scope: Scope): MacroStringDeclaredScope? =
         toBinElements(term)?.let { binElements ->
-            BinElements.toElixirString(binElements)?.let {
-                inspect(it)
+            BinElements.toElixirString(binElements)?.let { elixirString ->
+                inspect(elixirString)
                         .let { MacroStringDeclaredScope(it, doBlock = false, Scope.EMPTY) }
             } ?:
             BinElements.toMacroStringDeclaredScope(binElements, scope)

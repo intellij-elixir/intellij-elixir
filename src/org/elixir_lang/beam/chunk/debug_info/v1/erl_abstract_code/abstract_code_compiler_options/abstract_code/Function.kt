@@ -14,13 +14,12 @@ class Function(term: OtpErlangTuple, attributes: Attributes): Node(term) {
     val name by lazy { term.elementAt(2) as? OtpErlangAtom }
     val arity by lazy { (term.elementAt(3) as? OtpErlangLong)?.intValue() }
     val clauses by lazy {
-        (term.elementAt(4) as? OtpErlangList)?.let {
-            it
-                    .asSequence()
-                    .filterIsInstance<OtpErlangTuple>()
-                    .mapNotNull { Clause.from(it, attributes, this) }
-                    .toList()
-        } ?: emptyList()
+        (term.elementAt(4) as? OtpErlangList)
+                ?.asSequence()
+                ?.filterIsInstance<OtpErlangTuple>()
+                ?.mapNotNull { Clause.from(it, attributes, this) }
+                ?.toList()
+                ?: emptyList()
     }
     val macroNameArity by lazy {
         val nameString = name?.atomValue() ?: "unknown_name"
