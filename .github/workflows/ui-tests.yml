@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-24.04
     # A backstop only: a job past its limit ends cancelled with no step recorded. The steps below each carry a
     # limit that keeps the total under this, so a hang ends as a failed step instead.
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - name: Checkout
         id: checkout
@@ -107,12 +107,12 @@ jobs:
         timeout-minutes: 10
         run: testUI/subjects/generate-own.sh "$RUNNER_TEMP/subjects"
 
-      # testUiTimeoutMinutes is about 1.5x the suite's measured time on CI: as the suite grows, raise it, and this
-      # step's and the job's limits with it.
+      # testUiTimeoutMinutes is about 1.5x the suite's measured time on CI. The job is at GitHub's 360-minute ceiling
+      # for a hosted job, so a suite that outgrows this bound is split, not given more time.
       - name: Run the UI suite
         id: test
-        timeout-minutes: 160
-        run: ./gradlew $GRADLE_FLAGS testUI -PtestUiSubject="$RUNNER_TEMP/subjects/own" -PtestUiTimeoutMinutes=150
+        timeout-minutes: 280
+        run: ./gradlew $GRADLE_FLAGS testUI -PtestUiSubject="$RUNNER_TEMP/subjects/own" -PtestUiTimeoutMinutes=270
 
       - name: Upload results
         id: upload

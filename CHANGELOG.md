@@ -1281,6 +1281,8 @@
 
 ### Build / CI
 
+- [#5055](https://github.com/intellij-elixir/intellij-elixir/pull/5055) [@sh41](https://github.com/sh41)
+  - **The nightly UI test run on `main` has 270 minutes for its suite instead of 150, which it had outgrown.** Refs [#5023](https://github.com/intellij-elixir/intellij-elixir/issues/5023).
 - [#5035](https://github.com/intellij-elixir/intellij-elixir/pull/5035) [@sh41](https://github.com/sh41)
   - **The UI tests that set up an SDK now end by checking that Go to Declaration on a standard-library call lands in the SDKs they set up.** Refs [#4921](https://github.com/intellij-elixir/intellij-elixir/issues/4921).
 - [#5026](https://github.com/intellij-elixir/intellij-elixir/pull/5026) [@sh41](https://github.com/sh41)
