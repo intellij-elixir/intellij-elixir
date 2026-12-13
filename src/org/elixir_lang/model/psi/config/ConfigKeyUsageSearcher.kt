@@ -6,14 +6,13 @@ import com.intellij.find.usages.api.UsageSearchParameters
 import com.intellij.find.usages.api.UsageSearcher
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.project.Project
-import com.intellij.psi.PsiElement
 import com.intellij.psi.search.GlobalSearchScopeUtil
-import com.intellij.psi.search.PsiSearchScopeUtil
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.AbstractQuery
 import com.intellij.util.Processor
 import com.intellij.util.Query
 import org.elixir_lang.model.psi.ElixirPsiUsage
+import org.elixir_lang.model.psi.UsageScope
 import java.util.concurrent.Callable
 
 /** Find Usages of a [ConfigKeySymbol]: its reads are its usages, and the config lines that set it its declarations. */
@@ -35,18 +34,18 @@ internal class ConfigKeyUsageSearcher : UsageSearcher {
         override fun processResults(consumer: Processor<in PsiUsage>): Boolean =
             ReadAction.nonBlocking(Callable {
                 val scope = GlobalSearchScopeUtil.toGlobalSearchScope(searchScope, project)
-                // The global scope bounds whole files; a local scope bounds elements within them too.
-                val inScope = { element: PsiElement -> PsiSearchScopeUtil.isInScope(searchScope, element) }
                 val reads =
                     ConfigReads.of(project, symbol.app, symbol.key, scope)
-                        .filter { it.decided && inScope(it.element) }
+                        .filter { it.decided }
                         .map { ElixirPsiUsage.create(it.element, it.range) }
                 val settings =
                     ConfigSettings.of(project, symbol.app, symbol.key, ConfigFiles.counted(project).intersectWith(scope))
-                        .filter(inScope)
                         .map { ElixirPsiUsage.create(it, Keys.range(it), declaration = true) }
 
-                (reads + settings).all { consumer.process(it) }
+                // The global scope bounds whole files; a local scope bounds ranges within them too.
+                (reads + settings)
+                    .filter { UsageScope.holds(searchScope, it) }
+                    .all { consumer.process(it) }
             }).executeSynchronously()
     }
 }
