@@ -10,9 +10,18 @@ import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import org.elixir_lang.notification.setup_sdk.Notifier.MIX_DEPS_OUTDATED_TITLE
 import org.elixir_lang.ui.code_intelligence.addSdks
 import org.elixir_lang.ui.framework.core.*
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
+import org.elixir_lang.ui.sdk_settings.Homes
+import org.elixir_lang.ui.sdk_settings.Rows
+import org.elixir_lang.ui.sdk_settings.buildElixirHome
+import org.elixir_lang.ui.sdk_settings.buildErlangHome
+import org.elixir_lang.ui.sdk_settings.checkOneSdkAt
+import org.elixir_lang.ui.sdk_settings.stored
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.io.path.Path
+import kotlin.io.path.createDirectories
 import kotlin.io.path.name
 import kotlin.time.Duration.Companion.minutes
 
@@ -24,18 +33,21 @@ import kotlin.time.Duration.Companion.minutes
  * 4. Running tests via the IDE
  */
 class UltimateProjectImportTest {
-    /** The notification names the project's root. */
-    private val depsOutdated = "$MIX_DEPS_OUTDATED_TITLE (${Path(IdeTestContext.projectPath).name})"
-
     @Test
     fun `import Elixir project and install its deps`() {
+        val rows = Rows()
         step("Run test: import Elixir project and install its deps") {
             val ctx = IdeTestContext.setupTestContext("UltimateProjectImportTest")
             IdeTestContext.installHexInPrivateHome()
+            // A copy, as `openProjectAt` deletes `deps` and `_build`, and the unit tests' quoter is built in the original.
+            val projects = NoScreen.privateHome.resolve("projects").createDirectories()
+            val project = Homes.copy(Path(IdeTestContext.projectPath), projects.resolve("quoter"))
+            // The notification names the project's root.
+            val depsOutdated = "$MIX_DEPS_OUTDATED_TITLE (${project.name})"
 
             ctx.runIdeWithDriver().useDriverAndCloseIde {
                     addSdks()
-                    openProjectAt(IdeTestContext.projectPath)
+                    openProjectAt(project.toString())
                     ensureIdeInForeground()
                     assignElixirSdk()
                     step("Install Mix deps") {
@@ -51,7 +63,7 @@ class UltimateProjectImportTest {
                     step("Run ExUnit tests") {
                         ideFrame {
                             projectView {
-                                projectViewTree.rightClickPath(".", "test", fullMatch = false)
+                                projectViewTree.rightClickPath(project.name, "test", fullMatch = false)
                             }
                             popupMenu().selectContains("Run 'Mix ExUnit")
 
@@ -70,7 +82,14 @@ class UltimateProjectImportTest {
                             assertTrue(notificationBalloon.notPresent())
                         }
                     }
+                    step("Verify the saved SDKs work in an editor") {
+                        val row = "the imported project"
+                        val elixir = checkOneSdkAt(rows, row, buildElixirHome)
+                        val erlang = checkNotNull(stored(elixir).pairedErlang) { "'$elixir' has no Erlang SDK" }
+                        proveSdk(rows, row, "quoter", "", ExpectedSdk(elixir, buildElixirHome), ExpectedSdk(erlang, buildErlangHome))
+                    }
                 }
         }
+        rows.assertAllHeld()
     }
 }

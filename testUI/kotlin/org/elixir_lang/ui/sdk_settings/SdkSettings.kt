@@ -2,6 +2,7 @@ package org.elixir_lang.ui.sdk_settings
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
+import com.intellij.driver.sdk.Project
 import com.intellij.driver.sdk.getOpenProjects
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.step
@@ -44,6 +45,8 @@ import org.elixir_lang.ui.framework.core.fieldText
 import org.elixir_lang.ui.framework.core.isHome
 import org.elixir_lang.ui.framework.core.pickInErlangStep
 import org.elixir_lang.ui.framework.core.pickInField
+import org.elixir_lang.ui.framework.core.indexOfRow
+import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.popupList
 import org.elixir_lang.ui.framework.core.popupRows
 import org.elixir_lang.ui.framework.core.projectStructure
@@ -51,7 +54,10 @@ import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemFromList
 import org.elixir_lang.ui.framework.core.waitForIndicatorsOrChooser
 import org.elixir_lang.ui.sdk_choice.askTheChooser
+import org.elixir_lang.ui.sdk_choice.mixExs
+import org.elixir_lang.ui.sdk_choice.moduleIml
 import org.elixir_lang.ui.sdk_choice.pickInChooser
+import org.elixir_lang.ui.sdk_choice.stageProject
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.junit.jupiter.api.Assertions.fail
@@ -466,16 +472,17 @@ fun UiComponent.browseHomeFromDisk(home: String, title: String = SdkPage.ELIXIR.
 }
 
 /**
- * The home field's browse, and its popup's row for the SDK [name], whose version is [version], clicked. The driver can read
- * a highlighted row as blank, so a blank row is clicked when no row reads as the SDK's.
+ * The home field's browse, and its popup's row for the SDK [name] clicked. The driver can read a highlighted row as blank,
+ * so a blank row is clicked when no row reads as the SDK's.
  */
-fun UiComponent.browseHomePick(name: String, version: String?) {
-    val matches: (String) -> Boolean = { it.trim() == "$name ${version.orEmpty()}".trim() || it.trim() == name }
+fun UiComponent.browseHomePick(name: String) {
+    val drawn = isSdk(name)
+    val matches: (String) -> Boolean = { drawn(it.trim()) }
     popupRows("the popup's row for '$name'", { matches(it) || it.isBlank() }) { browseHomeField() }
     Thread.sleep(1_000)
     val list = driver.popupList()
     val items = list.items
-    list.clickItemAtIndex(items.indexOfFirst(matches).takeIf { it >= 0 } ?: items.indexOfFirst(String::isBlank))
+    list.clickItemAtIndex(items.indexOfRow(matches).takeIf { it >= 0 } ?: items.indexOfFirst(String::isBlank))
 }
 
 /** [model]'s home field's browse, then the chooser. */
@@ -567,11 +574,25 @@ fun Driver.openInThisWindow(project: Path): Unit = step("File > Open $project") 
     utility(LocalFileSystemRef::class).getInstance().refreshAndFindFileByPath(project.toString())
     invokeAction("OpenFile", now = false)
     choosePath("Open File or Project", project.toString())
-    val thisWindow = ui.x("//div[@visible_text='This Window' or @accessiblename='This Window']")
-    if (appears("the where-to-open question", 15.seconds) { thisWindow.present() }) thisWindow.click()
-    val opened = waitNotNull("$project to open", 2.minutes) { getOpenProjects().firstOrNull { Path.of(it.getBasePath()) == project } }
+    val opened = waitNotNull("$project to open", 2.minutes) {
+        answerWhereToOpen()
+        projectAt(project)
+    }
     waitForIndicatorsOrChooser(opened, 5.minutes)
 }
+
+/**
+ * This Window clicked, if the where-to-open question is showing. It shows only over an open project, so an open calls this
+ * while it waits for its project.
+ */
+internal fun Driver.answerWhereToOpen() {
+    val thisWindow = ui.x("//div[@visible_text='This Window' or @accessiblename='This Window']")
+    if (thisWindow.present()) thisWindow.click()
+}
+
+/** The open project whose base path is [folder], or null. */
+internal fun Driver.projectAt(folder: Path): Project? =
+    getOpenProjects().firstOrNull { runCatching { Path.of(it.getBasePath()) == folder }.getOrDefault(false) }
 
 @Remote("com.intellij.diagnostic.MessagePool")
 interface MessagePoolRef {
@@ -628,7 +649,7 @@ fun Driver.checkPaired(rows: Rows, row: String, elixir: String, erlang: String) 
 
 /** The page's Erlang SDK field shows [erlang] within 20 seconds; checked under [label]. */
 fun UiComponent.checkPreselects(rows: Rows, label: String, erlang: String) =
-    rows.check(label, "the page preselects '$erlang': '${fieldText()}'", appears("the preselection", 20.seconds) { erlang in fieldText() })
+    rows.check(label, "the page preselects '$erlang': '${fieldText()}'", appears("the preselection", 20.seconds) { isSdk(erlang)(fieldText()) })
 
 /** The names of the table's Elixir and Erlang SDKs, in the table's order; PyCharm adds its own interpreter for the project it starts with. */
 fun Driver.tableNames(): List<String> = withReadAction {
@@ -774,6 +795,18 @@ private fun Driver.validatorPopup(): Boolean = ui.xx(xQuery { byType(JEditorPane
 private interface ClientProperties {
     fun getClientProperty(key: Any): Any?
 }
+
+/** A staged project's source file, by path from its folder. */
+internal const val STAGED_SOURCE = "lib/settings_add.ex"
+private const val SOURCE_TEXT = "defmodule SettingsAdd do\nend\n"
+
+/** A one-module project PyCharm sets up, its module with an Elixir facet naming no SDK; its folder. */
+internal fun stagePyCharmProject(name: String): Path =
+    stageProject(name, moduleIml("PYTHON_MODULE", "<configuration />"), mapOf("mix.exs" to mixExs(name), STAGED_SOURCE to SOURCE_TEXT))
+
+/** A one-module project IntelliJ IDEA sets up, its module with no SDK; its folder. */
+internal fun stageIdeaProject(name: String): Path =
+    stageProject(name, moduleIml("ELIXIR_MODULE"), mapOf("mix.exs" to mixExs(name), STAGED_SOURCE to SOURCE_TEXT))
 
 /**
  * The project's [source] given [elixir] through the banner's chooser, then [proveSdk] for its [module], the project's own,

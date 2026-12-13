@@ -10,14 +10,12 @@ import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.clickSdkFieldRow
 import org.elixir_lang.ui.framework.core.fieldText
+import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.openSdkField
 import org.elixir_lang.ui.framework.core.pickInField
 import org.elixir_lang.ui.framework.core.popupList
 import org.elixir_lang.ui.framework.core.sdksAt
-import org.elixir_lang.ui.sdk_choice.mixExs
-import org.elixir_lang.ui.sdk_choice.moduleIml
 import org.elixir_lang.ui.sdk_choice.open
-import org.elixir_lang.ui.sdk_choice.stageProject
 import org.junit.jupiter.api.Test
 import java.awt.event.KeyEvent
 import java.nio.file.Path
@@ -71,6 +69,7 @@ class SettingsAddTest {
             val other = addElixirOnPage(homes.elixir.b, erlang)
             row(DISCARDS) { cancelDiscardsARefusedEdit(other) }
             row(RED) { redWhenViewedRefusedOnceEdited(other) }
+            row(SAVED) { savedSdksWorkInAnEditor(homes, other, erlang) }
         }
         rows.assertAllHeld()
     }
@@ -98,7 +97,7 @@ class SettingsAddTest {
         checkPaired(rows, ASKS, elixir, erlang)
         val table = tableNames()
         rows.check(ASKS, "the one OK saves both: $table", elixir in table && erlang in table)
-        checkWorksInAnEditor(rows, ASKS, SOURCE, "settings_add_asks", homes.elixir.a, elixir, erlangHome, erlang, OTP_MISMATCH)
+        checkWorksInAnEditor(rows, ASKS, STAGED_SOURCE, "settings_add_asks", homes.elixir.a, elixir, erlangHome, erlang, OTP_MISMATCH)
     }
 
     /**
@@ -150,7 +149,7 @@ class SettingsAddTest {
         val table = tableNames()
         rows.check(CANCEL, "Apply then Cancel keeps the Elixir SDK: $table", elixir in table)
         checkPaired(rows, CANCEL, elixir, erlang)
-        checkWorksInAnEditor(rows, CANCEL, SOURCE, "settings_add_cancel", homes.elixir.a, elixir, second, erlang, OTP_MISMATCH)
+        checkWorksInAnEditor(rows, CANCEL, STAGED_SOURCE, "settings_add_cancel", homes.elixir.a, elixir, second, erlang, OTP_MISMATCH)
     }
 
     /**
@@ -177,7 +176,7 @@ class SettingsAddTest {
         }
         val removed = appears("the removal", 10.seconds) { sdksAt(firstHome).isEmpty() }
         rows.check(REPLACED, "'-' on Internal Erlang SDKs removes '$replaced': ${sdksAt(firstHome)}", removed)
-        checkWorksInAnEditor(rows, REPLACED, SOURCE, "settings_add_replaced", homes.elixir.a, elixir, secondHome, erlang, OTP_MISMATCH)
+        checkWorksInAnEditor(rows, REPLACED, STAGED_SOURCE, "settings_add_replaced", homes.elixir.a, elixir, secondHome, erlang, OTP_MISMATCH)
     }
 
     /**
@@ -201,7 +200,7 @@ class SettingsAddTest {
         }
         checkPaired(rows, PRESELECTED, elixir, erlangB)
         open(project)
-        checkWorksInAnEditor(rows, PRESELECTED, SOURCE, "settings_add_preselected", homes.elixir.a, elixir, homes.erlang.b, erlangB)
+        checkWorksInAnEditor(rows, PRESELECTED, STAGED_SOURCE, "settings_add_preselected", homes.elixir.a, elixir, homes.erlang.b, erlangB)
     }
 
     /**
@@ -215,11 +214,11 @@ class SettingsAddTest {
         val typed = "Elixir Typed On Settings"
         val (picked, kept) = inSettings(SdkPage.ELIXIR) {
             addFromDisk(NAME, homes.elixir.a)
-            val listed = openSdkField { it.startsWith(erlangA) || it.startsWith(erlangB) }
+            val listed = openSdkField { isSdk(erlangA)(it) || isSdk(erlangB)(it) }
             driver.popupList().keyboard { key(KeyEvent.VK_ESCAPE) }
-            rows.check(NAME, "the field lists '$erlangA' and '$erlangB': $listed", listed.any { it.startsWith(erlangA) } && listed.any { it.startsWith(erlangB) })
-            waitFor("the preselection", 20.seconds) { fieldText().let { erlangA in it || erlangB in it } }
-            val (preselected, other) = if (erlangA in fieldText()) erlangA to erlangB else erlangB to erlangA
+            rows.check(NAME, "the field lists '$erlangA' and '$erlangB': $listed", listed.any(isSdk(erlangA)) && listed.any(isSdk(erlangB)))
+            waitFor("the preselection", 20.seconds) { fieldText().let { isSdk(erlangA)(it) || isSdk(erlangB)(it) } }
+            val (preselected, other) = if (isSdk(erlangA)(fieldText())) erlangA to erlangB else erlangB to erlangA
             pickInField(other)
             val named = appears("the Name to follow the pick", 10.seconds) { nameField().text.endsWith("(Erlang ${version[other]})") }
             rows.check(NAME, "the Name follows a pick of '$other': '${nameField().text}'", named)
@@ -240,7 +239,7 @@ class SettingsAddTest {
         checkPaired(rows, NAME, typed, picked)
         val table = tableNames()
         rows.check(NAME, "the first add is saved as named: $table", kept in table)
-        checkWorksInAnEditor(rows, NAME, SOURCE, "settings_add_name", homes.elixir.a, typed, home.getValue(picked), picked)
+        checkWorksInAnEditor(rows, NAME, STAGED_SOURCE, "settings_add_name", homes.elixir.a, typed, home.getValue(picked), picked)
     }
 
     /** An install picked in the field: the new SDK is selected, and after Apply one Erlang SDK has the install's home. */
@@ -262,7 +261,7 @@ class SettingsAddTest {
         }
         val erlang = checkOneSdkAt(rows, INSTALL, install)
         checkPaired(rows, INSTALL, elixir, erlang)
-        checkWorksInAnEditor(rows, INSTALL, SOURCE, "settings_add_install", homes.elixir.b, elixir, install, erlang)
+        checkWorksInAnEditor(rows, INSTALL, STAGED_SOURCE, "settings_add_install", homes.elixir.b, elixir, install, erlang)
     }
 
     /** `Elixir NoData`'s OTP box toggled, Apply refused, then Cancel: in the next Settings, renaming [other] applies. */
@@ -299,6 +298,13 @@ class SettingsAddTest {
         }
         val paired = stored(NO_DATA).pairedErlang
         rows.check(RED, "'$NO_DATA' is saved as it was: $paired", paired == null)
+    }
+
+    /** The Elixir SDK the rows above saved, renamed by them, works in a project opened after. */
+    private fun Driver.savedSdksWorkInAnEditor(homes: Homes, other: String, erlang: String) {
+        openPyCharmProject("settings_add_saved")
+        val saved = tableNames().single { it.startsWith(other) }
+        checkWorksInAnEditor(rows, SAVED, STAGED_SOURCE, "settings_add_saved", homes.elixir.b, saved, homes.erlang.b, erlang)
     }
 
     /**
@@ -402,15 +408,9 @@ class SettingsAddTest {
         const val RED = "a saved Elixir SDK with no Erlang is red when viewed and refused only once edited"
         const val DISCARDS = "Cancel discards a refused edit"
         const val INSTALL = "an install picked in the field is saved once"
+        const val SAVED = "the saved Elixir SDK works in an editor"
 
         /** The project PyCharm opens its welcome on. */
         const val WELCOME = "Welcome"
-
-        const val SOURCE = "lib/settings_add.ex"
-        const val SOURCE_TEXT = "defmodule SettingsAdd do\nend\n"
-
-        /** A one-module project PyCharm sets up, its module with an Elixir facet naming no SDK; its folder. */
-        fun stagePyCharmProject(name: String): Path =
-            stageProject(name, moduleIml("PYTHON_MODULE", "<configuration />"), mapOf("mix.exs" to mixExs(name), SOURCE to SOURCE_TEXT))
     }
 }

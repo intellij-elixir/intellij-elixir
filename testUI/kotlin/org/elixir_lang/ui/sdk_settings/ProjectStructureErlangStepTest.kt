@@ -10,6 +10,7 @@ import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
+import org.elixir_lang.ui.sdk_choice.open
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -22,14 +23,22 @@ class ProjectStructureErlangStepTest {
     @Test
     fun `the pairing follows a rename and the Erlang step asks after a delete`() {
         val rows = Rows()
+        val project = stageIdeaProject("erlang_step")
         launchIdea("ProjectStructureErlangStepTest") { homes ->
             ensureWelcomeScreenInForeground()
             closeInternalErrors("setup")
+            var saved: Pair<String, String>? = null
             welcomeScreen {
                 val erlangA = addErlangSdkFromDisk(homes.erlang.a)
                 val erlangB = addErlangSdkFromDisk(homes.erlang.b)
                 renameThePairedErlang(rows, homes, erlangB)
-                deleteWithASecondAtItsHome(rows, homes, erlangA)
+                saved = deleteWithASecondAtItsHome(rows, homes, erlangA)
+            }
+            saved?.let { (elixir, erlang) ->
+                pageRow(rows, DELETE) {
+                    open(project)
+                    checkWorksInAnEditor(rows, DELETE, STAGED_SOURCE, "erlang_step", homes.elixir.a, elixir, homes.erlang.a, erlang)
+                }
             }
         }
         rows.assertAllHeld()
@@ -69,11 +78,12 @@ class ProjectStructureErlangStepTest {
 
     /**
      * An Elixir SDK paired with [erlangA], and a second Erlang SDK at its home: deleting [erlangA] asks once the dialog
-     * closes, where the lookup by home would pair the second without a word, and the pick is stored.
+     * closes, where the lookup by home would pair the second without a word, and the pick is stored. The Elixir SDK and its
+     * pick, or null if the row threw.
      */
-    private fun WindowUiComponent.deleteWithASecondAtItsHome(rows: Rows, homes: Homes, erlangA: String) {
-        val row = "delete with a second Erlang SDK at its home"
-        runCatching {
+    private fun WindowUiComponent.deleteWithASecondAtItsHome(rows: Rows, homes: Homes, erlangA: String): Pair<String, String>? {
+        val row = DELETE
+        return runCatching {
             val elixir = addElixirSdkFromDisk(homes.elixir.a, erlangA)
             val second = addErlangSdkFromDisk(homes.erlang.a)
             val askTitle = "$ERLANG_STEP_TITLE '$elixir'"
@@ -83,9 +93,14 @@ class ProjectStructureErlangStepTest {
                 applyRemovalAskingNothing(rows, row, erlangA, homes.erlang.a, askTitle)
             }
             driver.checkDeletionAsk(rows, row, elixir, askTitle, pick = second)
-        }.onFailure { failure -> driver.failed(rows, row, failure) }
+            elixir to second
+        }.onFailure { failure -> driver.failed(rows, row, failure) }.getOrNull()
     }
 
     private fun Driver.failed(rows: Rows, row: String, failure: Throwable) =
         failedErlangStepRow(rows, row, failure) { closeProjectStructure() }
+
+    private companion object {
+        const val DELETE = "delete with a second Erlang SDK at its home"
+    }
 }

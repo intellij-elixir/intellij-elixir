@@ -23,6 +23,7 @@ import com.intellij.driver.sdk.ui.components.elements.tree
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.waitForIndicators
+import com.intellij.openapi.util.text.StringUtil
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import java.nio.file.Path
 import javax.swing.JTextField
@@ -241,7 +242,8 @@ fun UiComponent.popupRows(
 
 /** The row [matches] accepts clicked, in the popup [open] shows. */
 private fun UiComponent.clickPopupRow(what: String, matches: (String) -> Boolean, open: () -> Unit) {
-    driver.popupList().clickItem(popupRows(what, matches, open = open).first(matches), fullMatch = true)
+    val rows = popupRows(what, matches, open = open)
+    driver.popupList().clickItem(rows[rows.indexOfRow(matches)], fullMatch = true)
 }
 
 /** The platform's SDK field on an Elixir SDK's page: the only `SdkComboBox` on an SDKs page. */
@@ -273,8 +275,8 @@ fun UiComponent.fieldText(): String = x(SDK_FIELD).getAllTexts().asString(" ")
 
 /** The SDK field's row naming [erlang] picked, once the field shows it. */
 fun UiComponent.pickInField(erlang: String) {
-    clickSdkFieldRow { erlang in it }
-    waitFor("the field to show '$erlang'", 10.seconds) { erlang in fieldText() }
+    clickSdkFieldRow(isSdk(erlang))
+    waitFor("the field to show '$erlang'", 10.seconds) { isSdk(erlang)(fieldText()) }
 }
 
 /** The Project page's SDK field's Detected row [matches] accepts clicked. */
@@ -357,5 +359,18 @@ fun Driver.cancelErlangStep() {
 /** The index of the Erlang step's entry named [name]. */
 private fun entryIndex(entries: List<String>, name: String): Int = entries.indexOfFirst(isSdk(name))
 
-/** Whether a list item is the SDK named [name], which a list draws with its version or pairing after the name. */
-fun isSdk(name: String): (String) -> Boolean = { item -> item == name || item.startsWith("$name ") }
+/**
+ * Whether a list item is the SDK named [name], which a list draws with its version or pairing after the name. The
+ * platform's SDK lists cut a name over 50 characters (`SdkAppearanceServiceImpl`); the plugin's own draw it whole.
+ */
+fun isSdk(name: String): (String) -> Boolean {
+    val drawn = listOf(name, StringUtil.shortenTextWithEllipsis(name, 50, 0))
+    return { item -> drawn.any { item == it || item.startsWith("$it ") } }
+}
+
+/** The index of the first row [matches] accepts; fails when two it accepts read the same, as names cut alike do. */
+internal fun List<String>.indexOfRow(matches: (String) -> Boolean): Int {
+    val accepted = filter(matches)
+    check(accepted.size == accepted.toSet().size) { "rows that read the same: $accepted" }
+    return indexOfFirst(matches)
+}

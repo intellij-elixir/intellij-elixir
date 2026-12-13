@@ -20,10 +20,12 @@ import org.elixir_lang.ui.sdk_choice.chooserShows
 import org.elixir_lang.ui.sdk_choice.mixAppFiles
 import org.elixir_lang.ui.sdk_choice.stageSources
 import org.elixir_lang.ui.sdk_settings.Rows
+import org.elixir_lang.ui.sdk_settings.answerWhereToOpen
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.dialogShown
 import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.elixir_lang.ui.sdk_settings.launchPyCharm
+import org.elixir_lang.ui.sdk_settings.projectAt
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArraySet
@@ -81,7 +83,6 @@ class MixOpenerTest {
                 watcher.start()
                 fileOpen(if (onMixExs == null) folder else folder.resolve("mix.exs"))
                 if (onMixExs != null) rows.check(row, "the project-file question is asked", answerQuestion(onMixExs))
-                if (startProject != null && opensProject) answerThisWindow()
                 when (onMixExs?.opensProject) {
                     null, true -> projectRow(row, folder, app)
                     false -> nothingOpened(row, folder, onMixExs)
@@ -102,7 +103,10 @@ class MixOpenerTest {
          * and IDEA's build settings.
          */
         private fun Driver.projectRow(row: String, folder: Path, app: String) {
-            val project = waitNotNullOrNull { projectAt(folder) }
+            val project = waitNotNullOrNull {
+                answerWhereToOpen()
+                projectAt(folder)
+            }
             rows.check(row, "a project opens at $folder", project != null)
             if (project == null) return
             if (!waitForIndicatorsOrChooser(project, 5.minutes) || chooserShows(15.seconds)) cancelDialogs(CHOOSER_TITLE)
@@ -190,16 +194,6 @@ private fun Driver.answerQuestion(button: Button): Boolean {
 
 private fun Driver.questionButton(text: String) =
     ui.x("//div[@class='JButton' and (@visible_text='$text' or @accessiblename='$text')]")
-
-/** This Window clicked, when the where-to-open question shows within 15 s. */
-private fun Driver.answerThisWindow() {
-    val thisWindow = ui.x("//div[@visible_text='This Window' or @accessiblename='This Window']")
-    if (appears("the where-to-open question", 15.seconds) { thisWindow.present() }) thisWindow.click()
-}
-
-/** The open project whose base path is [folder], or null. */
-private fun Driver.projectAt(folder: Path): Project? =
-    getOpenProjects().firstOrNull { runCatching { Path.of(it.getBasePath()) == folder }.getOrDefault(false) }
 
 /** The paths of every open project's editor tabs. */
 private fun Driver.openTabs(): List<Path> = getOpenProjects().flatMap { project ->
