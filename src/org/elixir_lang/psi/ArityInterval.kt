@@ -79,7 +79,7 @@ data class ArityInterval(val minimum: Arity, val maximum: Arity?) {
                     (this.maximum == null || this.maximum >= other.minimum)
 
     fun overlaps(arityRange: ArityRange): Boolean =
-        this.minimum < arityRange.start && (this.maximum == null || this.maximum >= arityRange.endInclusive)
+        this.minimum < arityRange.first && (this.maximum == null || this.maximum >= arityRange.last)
 
     fun singleOrNull(): Arity? =
             if (minimum == maximum) {
