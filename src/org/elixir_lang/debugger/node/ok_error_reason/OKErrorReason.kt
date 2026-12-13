@@ -38,9 +38,9 @@ data class ErrorReason(val reason: OtpErlangObject): OKErrorReason() {
     companion object {
         private const val ARITY = 2
 
-        private val LOGGER by lazy { Logger.getInstance(org.elixir_lang.debugger.node.ok_error_reason.OKErrorReason::class.java) }
+        private val LOGGER by lazy { Logger.getInstance(OKErrorReason::class.java) }
 
-        fun from(tuple: OtpErlangTuple): org.elixir_lang.debugger.node.ok_error_reason.OKErrorReason? {
+        fun from(tuple: OtpErlangTuple): OKErrorReason? {
             val arity = tuple.arity()
 
             return if (arity == ARITY) {

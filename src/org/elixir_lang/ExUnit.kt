@@ -10,9 +10,9 @@ object ExUnit {
         environment: Map<String, String>,
         workingDirectory: String?,
         elixirSdk: Sdk,
-        erlArgumentList: kotlin.collections.List<String> = emptyList(),
-        elixirArgumentList: kotlin.collections.List<String> = emptyList(),
-        mixArgumentList: kotlin.collections.List<String> = emptyList(),
+        erlArgumentList: List<String> = emptyList(),
+        elixirArgumentList: List<String> = emptyList(),
+        mixArgumentList: List<String> = emptyList(),
         project: Project
     ): GeneralCommandLine {
         val commandLine = Mix.commandLine(

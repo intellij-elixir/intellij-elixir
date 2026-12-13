@@ -15,7 +15,7 @@ class Pattern : DefaultTableCellRenderer() {
 
             super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column).apply {
                 if (this is JLabel) {
-                    border = DefaultTableCellRenderer.noFocusBorder
+                    border = noFocusBorder
                 }
 
                 isEnabled = isSelected || table.getValueAt(row, Model.ENABLED_COLUMN_INDEX) as Boolean

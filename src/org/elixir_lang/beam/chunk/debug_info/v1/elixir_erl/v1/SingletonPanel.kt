@@ -57,7 +57,7 @@ class SingletonPanel(debugInfo: V1): JPanel(GridBagLayout()) {
                 lineTextField,
                 GridBagConstraints().apply {
                     anchor = LINE_START
-                    fill = GridBagConstraints.HORIZONTAL
+                    fill = HORIZONTAL
                     gridx = 1; gridy = 1;
                     weightx = expand
                 }
@@ -80,7 +80,7 @@ class SingletonPanel(debugInfo: V1): JPanel(GridBagLayout()) {
         add(
                 moduleTextField,
                 GridBagConstraints().apply {
-                    fill = GridBagConstraints.HORIZONTAL
+                    fill = HORIZONTAL
                     gridx = 1; gridy = 2;
                     weightx = expand
                 }

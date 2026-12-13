@@ -83,7 +83,7 @@ class Dialog(private val project: Project, val directory: PsiDirectory) : Create
 
     @VisibleForTesting
     public override fun doOKAction() {
-        val created = org.elixir_lang.create_module.ElementCreator(project, directory, templateName).tryCreate(getEnteredName())
+        val created = ElementCreator(project, directory, templateName).tryCreate(getEnteredName())
 
         if (created.isNotEmpty()) {
             this.created = created.single() as ElixirFile

@@ -11,7 +11,7 @@ fun virtualFile(root: VirtualFile): org.elixir_lang.package_manager.VirtualFile?
 
     for (packageManager in packageManagers()) {
         virtualFile = root.findChild(packageManager.fileName)?.let {
-            org.elixir_lang.package_manager.VirtualFile(packageManager, it)
+            VirtualFile(packageManager, it)
         }
 
         if (virtualFile != null) {

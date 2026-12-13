@@ -170,7 +170,7 @@ class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, privat
             }
 
             @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
-            (receivedMessages as java.lang.Object).notifyAll()
+            (receivedMessages as Object).notifyAll()
 
             matched
         }
@@ -201,7 +201,7 @@ class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, privat
     }
 
     private fun wait(timeout: Int? = null, matcher: (message: OtpErlangObject) -> Any?): Any {
-        val waitingMatcher = org.elixir_lang.mail_box.WaitingMatcher(matcher)
+        val waitingMatcher = WaitingMatcher(matcher)
 
         waitingMatchers.add(waitingMatcher)
 

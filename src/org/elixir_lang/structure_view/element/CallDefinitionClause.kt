@@ -89,7 +89,7 @@ class CallDefinitionClause(val callDefinition: CallDefinition, call: Call) :
                 if (quoteEnclosingMacroCall == null) {
                     quote = Quote(enclosingMacroCall)
                 } else if (org.elixir_lang.psi.CallDefinitionClause.`is`(quoteEnclosingMacroCall)) {
-                    val callDefinitionClause = CallDefinitionClause.fromCall(quoteEnclosingMacroCall)
+                    val callDefinitionClause = fromCall(quoteEnclosingMacroCall)
 
                     // A headless `defmacro` has no clause to hang the quote on yet
                     if (callDefinitionClause != null) {

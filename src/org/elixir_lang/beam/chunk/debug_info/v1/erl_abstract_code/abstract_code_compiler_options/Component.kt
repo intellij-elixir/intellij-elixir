@@ -15,7 +15,7 @@ class Component(
         private val project: Project,
         tabbedPane: TabbedPaneWrapper
 ):
-        JTabbedPane(JTabbedPane.TOP, JTabbedPane.WRAP_TAB_LAYOUT), ChangeListener {
+        JTabbedPane(TOP, WRAP_TAB_LAYOUT), ChangeListener {
 
     init {
         tabbedPane.addChangeListener(this)

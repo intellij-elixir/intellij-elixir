@@ -29,7 +29,7 @@ class Facet(
 
         fun sdk(module: Module): Sdk? = FacetManager.getInstance(module).getFacetByType(ID)?.sdk
 
-        fun sdks(): kotlin.collections.List<Sdk> =
+        fun sdks(): List<Sdk> =
             ProjectJdkTable
                 .getInstance()
                 .getSdksOfType(org.elixir_lang.sdk.elixir.Type.instance)

@@ -753,7 +753,7 @@ sealed class TypeSpecification {
         private fun unionToQuoted(arguments: OtpErlangObject): OtpErlangObject? =
                 if (arguments is OtpErlangList) {
                     arguments
-                            .map { TypeSpecification.toQuoted(it) ?: defaultQuoted() }
+                            .map { toQuoted(it) ?: defaultQuoted() }
                             .reduceRight { argumentQuoted, acc ->
                                 expr("|", argumentQuoted, acc)
                             }
@@ -993,7 +993,7 @@ object Function {
                             function,
                             arityInputQuoted(arity)
                     ),
-                    TypeSpecification.defaultQuoted()
+                    defaultQuoted()
             )
 
     private fun arityInputQuoted(arity: Long): OtpErlangList =

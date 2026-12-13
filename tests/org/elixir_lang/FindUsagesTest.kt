@@ -132,11 +132,11 @@ class FindUsagesTest : ExpanderSettingTestCase() {
         assertContainsElements(offsets, listOf(23, 53, 53))
     }
 
-    private fun functionSymbolUsageOffsetsAtCaret(vararg fileNames: String): kotlin.collections.List<Int> {
+    private fun functionSymbolUsageOffsetsAtCaret(vararg fileNames: String): List<Int> {
         return usageOffsetsAtCaret(*fileNames)
     }
 
-    private fun usageOffsetsAtCaret(vararg fileNames: String): kotlin.collections.List<Int> {
+    private fun usageOffsetsAtCaret(vararg fileNames: String): List<Int> {
         myFixture.configureByFiles(*fileNames)
         return myFixture.psiUsagesAtCaret(project).map { it.range.startOffset }
     }

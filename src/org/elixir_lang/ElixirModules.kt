@@ -8,7 +8,7 @@ import java.net.URL
 import java.nio.file.Paths
 
 object ElixirModules {
-    fun add(parametersList: MutableList<String>, fileList: kotlin.collections.List<File>): MutableList<String> {
+    fun add(parametersList: MutableList<String>, fileList: List<File>): MutableList<String> {
         for (file in fileList) {
             parametersList.add("-r")
             // Erlang expects file paths to be separated by '/', even on Windows.
@@ -21,9 +21,9 @@ object ElixirModules {
     @Throws(IOException::class)
     private fun copy(
         basePath: String,
-        relativePathList: kotlin.collections.List<String>,
+        relativePathList: List<String>,
         destinationDirectoryPath: String
-    ): kotlin.collections.List<File> {
+    ): List<File> {
         val destinationFileList = ArrayList<File>(relativePathList.size)
 
         for (relativePath in relativePathList) {
@@ -66,11 +66,11 @@ object ElixirModules {
     }
 
     @Throws(IOException::class)
-    fun copy(basePath: String, relativePathList: kotlin.collections.List<String>): kotlin.collections.List<File> {
+    fun copy(basePath: String, relativePathList: List<String>): List<File> {
         val temporaryDirectory = FileUtil.createTempDirectory("intellij_elixir", null)
         return copy(basePath, relativePathList, temporaryDirectory.path)
     }
 
-    fun parametersList(fileList: kotlin.collections.List<File>): kotlin.collections.List<String> =
+    fun parametersList(fileList: List<File>): List<String> =
         add(mutableListOf(), fileList)
 }

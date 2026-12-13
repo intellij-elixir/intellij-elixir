@@ -43,7 +43,7 @@ object Cons {
 
                 MacroStringDeclaredScope(macroStringBuilder.toString(), doBlock = false, declaredScopeUnion)
             }
-            Cons.`is`(tail) -> {
+            `is`(tail) -> {
                 val (macroStringBuilder, accDeclaredScope) = acc
                 macroStringBuilder.append(headMacroString.group().string).append(", ")
                 val declaredScopeUnion = accDeclaredScope.union(headDeclaredScope)
