@@ -107,5 +107,5 @@ public class CharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.Test {
         lexer.advance();
 
         assertTrue("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType() == null);
-    };
+    }
 }

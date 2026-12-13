@@ -24,7 +24,7 @@ class ElementCreator(project: Project, private val directory: PsiDirectory, priv
 
 // Qualified because an explicit import outranks a declaration in the same file: the bare name
 // resolves to the imported com.intellij.ide.actions.ElementCreator.
-private val LOGGER = Logger.getInstance(org.elixir_lang.create_module.ElementCreator::class.java);
+private val LOGGER = Logger.getInstance(org.elixir_lang.create_module.ElementCreator::class.java)
 
 /**
  * @link com.intellij.ide.actions.CreateTemplateInPackageAction#checkOrCreate

@@ -91,7 +91,7 @@ public class BracedCharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.T
         charSequences.add(bracedCharacterCode("0"));
 
         return charSequences.toArray(new CharSequence[charSequences.size()]);
-    };
+    }
 
     @NotNull
     protected void start(@NotNull CharSequence charSequence) {
@@ -135,5 +135,5 @@ public class BracedCharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.T
         lexer.advance();
 
         assertTrue("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType() == null);
-    };
+    }
 }

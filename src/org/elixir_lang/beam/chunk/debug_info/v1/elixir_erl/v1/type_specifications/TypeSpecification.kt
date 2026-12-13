@@ -75,7 +75,7 @@ sealed class TypeSpecification {
                 } else if (type.arity() == 3 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "remote_type") {
                     remoteTypeToQuoted(type.elementAt(2))
                 } else if (type.arity() == 3 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "type") {
-                    builtinTypeToQuoted(type.elementAt(2));
+                    builtinTypeToQuoted(type.elementAt(2))
                 } else if (type.arity() == 4 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "type") {
                     builtinTypeToQuoted(type.elementAt(2), type.elementAt(3))
                 } else if (type.arity() == 4 && type.elementAt(0).let { it as? OtpErlangAtom }?.atomValue() == "user_type") {
