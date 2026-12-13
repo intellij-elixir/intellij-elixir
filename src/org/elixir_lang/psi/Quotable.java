@@ -7,5 +7,5 @@ import com.intellij.psi.PsiElement;
  * Created by kadie.enheduanna.inanna on 1/1/15.
  */
 public interface Quotable extends PsiElement {
-    public OtpErlangObject quote();
+    OtpErlangObject quote();
 }

@@ -8,5 +8,5 @@ import java.util.List;
  * Created by kadie.enheduanna.inanna on 3/15/15.
  */
 public interface QuotableKeywordList extends Quotable {
-    public List<QuotableKeywordPair> quotableKeywordPairList();
+    List<QuotableKeywordPair> quotableKeywordPairList();
 }

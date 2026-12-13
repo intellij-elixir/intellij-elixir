@@ -6,5 +6,5 @@ import com.intellij.psi.tree.IElementType;
  * Created by kadie.enheduanna.inanna on 10/3/14.
  */
 public interface Group {
-    public IElementType fragmentType();
+    IElementType fragmentType();
 }
