@@ -3,7 +3,6 @@ package org.elixir_lang.facet
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
-import org.elixir_lang.Facet
 import org.elixir_lang.beam.BeamLibraryTestCase.Companion.ERLANG_STDLIB_EBIN
 import org.elixir_lang.code_insight.completionStringsAtCaret
 import java.io.File

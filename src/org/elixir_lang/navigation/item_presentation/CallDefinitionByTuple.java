@@ -1,8 +1,6 @@
 package org.elixir_lang.navigation.item_presentation;
 
 import org.elixir_lang.structure_view.element.CallDefinition;
-import org.elixir_lang.structure_view.element.Timed;
-import org.elixir_lang.structure_view.element.modular.Modular;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;

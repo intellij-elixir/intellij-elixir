@@ -5,7 +5,6 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.expander.DirectoryListing
 import org.elixir_lang.expander.FileEntry
 import org.elixir_lang.expander.cancelledAfter
-import org.junit.Assert.assertThrows
 
 /**
  * `filelib:wildcard/1` over a tree that the OS resolves a path in, where the rows `InterpreterTest` checks against Elixir

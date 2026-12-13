@@ -2,7 +2,6 @@ package org.elixir_lang.psi.call;
 
 import com.intellij.psi.PsiElement;
 import org.elixir_lang.psi.NamedElement;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public interface Named extends Call, NamedElement {

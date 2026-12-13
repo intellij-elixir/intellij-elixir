@@ -1,6 +1,5 @@
 package org.elixir_lang.injection.markdown
 
-import com.intellij.openapi.diagnostic.RuntimeExceptionWithAttachments
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.HeredocLiteral

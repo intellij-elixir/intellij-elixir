@@ -8,7 +8,6 @@ import org.junit.experimental.theories.Theories;
 import org.junit.experimental.theories.Theory;
 import org.junit.runner.RunWith;
 
-import java.io.IOException;
 import java.util.Vector;
 
 import static org.junit.Assert.assertEquals;

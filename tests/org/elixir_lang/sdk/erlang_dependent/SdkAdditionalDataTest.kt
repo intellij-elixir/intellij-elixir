@@ -1,7 +1,6 @@
 package org.elixir_lang.sdk.erlang_dependent
 
 import com.intellij.openapi.options.ConfigurationException
-import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel

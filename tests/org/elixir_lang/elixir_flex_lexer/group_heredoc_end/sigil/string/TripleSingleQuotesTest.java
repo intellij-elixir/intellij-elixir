@@ -1,7 +1,6 @@
 package org.elixir_lang.elixir_flex_lexer.group_heredoc_end.sigil.string;
 
 import com.intellij.psi.tree.IElementType;
-import org.elixir_lang.Elixir;
 import org.elixir_lang.ElixirFlexLexer;
 import org.elixir_lang.psi.ElixirTypes;
 import org.junit.runner.RunWith;
