@@ -117,7 +117,7 @@ jobs:
           #   check_run_annotations       ->  11 x "6580 tests found (test 1 to 767)" notices
           #
           # `none` for both leaves exactly the failures. Suite-level stderr is still in the leg's job
-          # log and its test-reports-* artifact, and the readable list of failures is the `Failed
+          # log and its test-reports artifact, and the readable list of failures is the `Failed
           # tests` summary that shared-test.yml writes on the leg's own job.
           #
           # check_run_annotations has to be set explicitly: it defaults to "all tests, skipped tests",

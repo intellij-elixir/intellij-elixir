@@ -500,7 +500,8 @@ jobs:
         # upload for precisely the leg whose reports are wanted.
         if: ${{ always() && (failure() || steps.test.outcome == 'failure' || steps.build-quoter.outcome == 'failure' || inputs.upload-test-reports) }}
         with:
-          name: test-reports-${{ matrix.part }}-${{ matrix.os }}-${{ matrix.idea-version }}-elixir-${{ matrix.beam.elixir }}-otp-${{ matrix.beam.otp }}
+          # Never `overwrite`: it deletes a same-named artifact from any job or attempt of the run.
+          name: ${{ format('test-reports ({0}) attempt {1}', matrix.label, github.run_attempt) }}
           path: |
             **/build/reports/tests/**
             **/build/test-results/**
@@ -508,7 +509,6 @@ jobs:
             **/sandbox/**/log*/splitTestLogs/**
           retention-days: 30
           include-hidden-files: true
-          overwrite: true
           if-no-files-found: 'warn'
 
       # Last step on purpose: the build only grows, so this is the job's low-water mark. It decides
