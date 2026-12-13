@@ -48,7 +48,7 @@ object Icons {
 
         @JvmStatic
         fun from(visibility: org.elixir_lang.call.Visibility?): Icon {
-            var icon: Icon? = null
+            var icon: Icon?
 
             if (visibility != null) {
                 when (visibility) {
