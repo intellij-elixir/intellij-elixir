@@ -135,13 +135,13 @@ object BulkDecompilationRunLogger {
 
     private class RunState(val project: Project) {
         val totalDecompiledCount = AtomicInteger(0)
-        val parseFirstByFilePath = ConcurrentHashMap.newKeySet<String>()
+        val parseFirstByFilePath: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val parseFirstCount = AtomicInteger(0)
         val parseSuppressedCount = AtomicInteger(0)
         val suppressedParseByFilePath = ConcurrentHashMap<String, AtomicInteger>()
         val parseErrorLineCountByText = ConcurrentHashMap<String, AtomicInteger>()
 
-        val missingFunctionFirstByMessage = ConcurrentHashMap.newKeySet<String>()
+        val missingFunctionFirstByMessage: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val missingFunctionFirstCount = AtomicInteger(0)
         val missingFunctionSuppressedCount = AtomicInteger(0)
         val suppressedMissingFunctionByMessage = ConcurrentHashMap<String, AtomicInteger>()

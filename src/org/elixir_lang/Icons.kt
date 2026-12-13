@@ -41,28 +41,17 @@ object Icons {
 
     object Visibility {
         @JvmField
-        val PRIVATE = PlatformIcons.PRIVATE_ICON
+        val PRIVATE: Icon = PlatformIcons.PRIVATE_ICON
 
         @JvmField
-        val PUBLIC = PlatformIcons.PUBLIC_ICON
+        val PUBLIC: Icon = PlatformIcons.PUBLIC_ICON
 
         @JvmStatic
-        fun from(visibility: org.elixir_lang.call.Visibility?): Icon {
-            var icon: Icon?
-
-            if (visibility != null) {
-                icon = when (visibility) {
-                    org.elixir_lang.call.Visibility.PRIVATE -> PRIVATE
-                    org.elixir_lang.call.Visibility.PUBLIC -> PUBLIC
-                    org.elixir_lang.call.Visibility.UNDECIDED -> PUBLIC
-                }
-
-                assert(icon != null)
-            } else {
-                icon = UNKNOWN
-            }
-
-            return icon!!
+        fun from(visibility: org.elixir_lang.call.Visibility?): Icon = when (visibility) {
+            org.elixir_lang.call.Visibility.PRIVATE -> PRIVATE
+            org.elixir_lang.call.Visibility.PUBLIC -> PUBLIC
+            org.elixir_lang.call.Visibility.UNDECIDED -> PUBLIC
+            null -> UNKNOWN
         }
     }
 
@@ -70,7 +59,7 @@ object Icons {
     val CALLBACK = AllIcons.Gutter.ImplementedMethod
 
     @JvmField
-    val CALL_DEFINITION = PlatformIcons.FUNCTION_ICON
+    val CALL_DEFINITION: Icon = PlatformIcons.FUNCTION_ICON
 
     @JvmField
     val CALL_DEFINITION_CLAUSE: Icon = RowIconFactory.create(CALL_DEFINITION, PlatformIcons.PACKAGE_LOCAL_ICON)
@@ -83,7 +72,7 @@ object Icons {
         RowIconFactory.create(AllIcons.RunConfigurations.TestState.Run, PlatformIcons.PACKAGE_LOCAL_ICON)
 
     @JvmField
-    val EXCEPTION = PlatformIcons.EXCEPTION_CLASS_ICON
+    val EXCEPTION: Icon = PlatformIcons.EXCEPTION_CLASS_ICON
 
     @JvmField
     val FIELD = AllIcons.Nodes.Field

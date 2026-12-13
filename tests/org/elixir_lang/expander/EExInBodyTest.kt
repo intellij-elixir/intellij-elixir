@@ -64,6 +64,6 @@ class EExInBodyTest : SdkProbeTestCase() {
     }
 
     private companion object {
-        val TEMPLATES = File("testData/org/elixir_lang/expander/eex_in_body").absoluteFile
+        val TEMPLATES: File = File("testData/org/elixir_lang/expander/eex_in_body").absoluteFile
     }
 }
