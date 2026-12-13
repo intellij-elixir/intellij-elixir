@@ -28,6 +28,8 @@ import java.io.StringWriter
 class UnexpectedLogsTest : UnitTestCase() {
     private companion object {
         const val FILE_WATCHER_CATEGORY = "#com.intellij.openapi.vfs.impl.local.FileWatcher"
+        const val ALARM_CATEGORY = "#com.intellij.util.Alarm"
+        const val ERROR_PANE_CONFIGURABLE = "com.intellij.openapi.roots.ui.configuration.ErrorPaneConfigurable"
     }
 
     fun testVintage() {
@@ -169,6 +171,17 @@ class UnexpectedLogsTest : UnitTestCase() {
         assertFalse(IgnoredLogs.matches(elsewhere.javaClass.name, elsewhere.message!!, elsewhere))
     }
 
+    fun testAnErrorPaneRefreshRacingProjectStructuresCloseIsIgnored() {
+        val refreshing = thrownThrough(ERROR_PANE_CONFIGURABLE, $$"lambda$refresh$0")
+        val sidePanel = "Cannot invoke \"com.intellij.openapi.roots.ui.configuration.SidePanel.getList()\" " +
+            "because \"this.mySidePanel\" is null"
+
+        assertTrue(IgnoredLogs.matches(ALARM_CATEGORY, "", refreshing))
+        assertTrue(IgnoredLogs.matches(ALARM_CATEGORY, sidePanel, refreshing))
+        assertFalse(IgnoredLogs.matches(ALARM_CATEGORY, "elixir check failed", refreshing))
+        assertFalse(IgnoredLogs.matches(ALARM_CATEGORY, "", thrownThrough("org.elixir_lang.Elsewhere")))
+    }
+
     fun testHeadlessAndSplitModePlatformWarningsAreIgnored() {
         assertTrue(
             IgnoredLogs.matches(
@@ -222,9 +235,9 @@ class UnexpectedLogsTest : UnitTestCase() {
         )
     }
 
-    private fun thrownThrough(className: String): NullPointerException =
+    private fun thrownThrough(className: String, method: String = "flush"): NullPointerException =
         NullPointerException("getService(...) must not be null").apply {
-            stackTrace = arrayOf(StackTraceElement(className, "flush", null, -1))
+            stackTrace = arrayOf(StackTraceElement(className, method, null, -1))
         }
 
     private fun run(sample: Class<*>, mode: String = "fail"): Map<String, TestExecutionResult> =

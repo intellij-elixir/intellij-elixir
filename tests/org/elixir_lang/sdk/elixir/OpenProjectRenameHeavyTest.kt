@@ -33,20 +33,18 @@ class OpenProjectRenameHeavyTest : SdkRenamesHeavyTestCase() {
 
         assertEquals("the module's SDK name", "Open project alone renamed", moduleSdkName())
     }
-
-    /** Runs [block], letting through only the two errors IJPL-263294 logs. */
-    private fun withThePlatformsRenameErrors(block: () -> Unit) {
-        val processor = object : GuardedLoggedErrorProcessor() {
-            override fun processError(category: String, message: String, details: Array<out String>, t: Throwable?): Set<Action> =
-                if (PLATFORM_RENAME_ERRORS.any { it in message }) Action.NONE else super.processError(category, message, details, t)
-        }
-        LoggedErrorProcessor.executeWith(processor).use { block() }
-    }
-
-    private companion object {
-        val PLATFORM_RENAME_ERRORS = listOf(
-            "Trying to update project model twice from the same version",
-            "Do not use API that changes roots from roots events",
-        )
-    }
 }
+
+/** Runs [block], letting through only the two errors the platform logs renaming an SDK a module and the project both name (IJPL-263294). */
+internal fun withThePlatformsRenameErrors(block: () -> Unit) {
+    val processor = object : GuardedLoggedErrorProcessor() {
+        override fun processError(category: String, message: String, details: Array<out String>, t: Throwable?): Set<Action> =
+            if (PLATFORM_RENAME_ERRORS.any { it in message }) Action.NONE else super.processError(category, message, details, t)
+    }
+    LoggedErrorProcessor.executeWith(processor).use { block() }
+}
+
+private val PLATFORM_RENAME_ERRORS = listOf(
+    "Trying to update project model twice from the same version",
+    "Do not use API that changes roots from roots events",
+)

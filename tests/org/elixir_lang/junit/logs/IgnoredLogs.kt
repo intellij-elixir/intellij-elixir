@@ -14,6 +14,8 @@ internal object IgnoredLogs {
     private const val TEST_DISTRIBUTION = "IntellijElixirWSLDistribution"
     private const val LOCAL_HISTORY_FLUSH = "com.intellij.history.core.ChangeListImpl.flush"
     private const val PROJECT_ENTITY_REMOVAL = "com.intellij.platform.project.ProjectEntityKt.asEntityOrNull"
+    private const val ERROR_PANE_REFRESH =
+        $$"com.intellij.openapi.roots.ui.configuration.ErrorPaneConfigurable.lambda$refresh$0"
     private const val PROJECT_ENTITY_BACKEND_REMOVAL =
         "com.intellij.platform.project.backend.BackendProjectEntitiesStorage.removeProjectEntity"
 
@@ -84,6 +86,9 @@ internal object IgnoredLogs {
             "#com.intellij.openapi.vfs.impl.local.FileWatcher",
             Regex("""^Missing extension point: com\.intellij\.vfs\.local\.pluggableFileWatcher in container \{}$"""),
         ),
+        // Closing Project Structure cancels its error pane's queued refreshes but not a running one, then drops the side
+        // panel that refresh repaints, so a refresh running as it closes throws.
+        Ignored("#com.intellij.util.Alarm", Regex("^$|mySidePanel"), frame = ERROR_PANE_REFRESH),
     )
 
     fun matches(category: String, message: String, t: Throwable?): Boolean = find(category, message, t) != null
