@@ -2122,19 +2122,255 @@ defmodule Matrix do
 
     {[raised, raised_target], raised_sites} = raised_module(backing, prefix)
 
+    {widened_modules, widened_sites} =
+      [&widened_captures/2, &widened_own_name/2, &widened_undefined_alias/2, &widened_both_branches/2, &widened_unchosen/2]
+      |> Enum.map(& &1.(backing, prefix))
+      |> Enum.unzip()
+      |> then(fn {modules, sites} -> {Enum.concat(modules), Enum.concat(sites)} end)
+
     namespace_line = 2 + length(shape)
     {start, _} = :binary.match(hd(partial), "NamespaceRo")
     namespace = %{"id" => "namespace", "file" => path, "line" => namespace_line, "column" => start + 1, "name" => "NamespaceRo", "arity" => 0, "binding" => nil, "literal" => true, "namespace" => "NamespaceRoot"}
 
     # Listed so that the file is in the project.
-    impl_result(backing, form, world, path, prefix, sites ++ [namespace] ++ captures ++ landings ++ struct_fields ++ raised_sites)
+    impl_result(backing, form, world, path, prefix, sites ++ [namespace] ++ captures ++ landings ++ struct_fields ++ raised_sites ++ widened_sites)
     |> Map.update!("modules", fn [module] ->
       [module, %{module | "module" => "NamespaceRoot.Profile", "source" => other, "spec" => other}, %{module | "module" => "#{prefix}.Raised", "source" => raised_target, "spec" => raised_target},
-        %{module | "module" => "#{prefix}.RaisedReader", "source" => raised, "spec" => raised}]
+        %{module | "module" => "#{prefix}.RaisedReader", "source" => raised, "spec" => raised}] ++
+        Enum.map(widened_modules, fn {name, file} -> %{module | "module" => name, "source" => file, "spec" => file} end)
     end)
   end
 
   @plain_line "The expander could not confirm that this is the definition used here."
+
+  # Which lines of one file the sites are, and what each asks there: every file must compile.
+  defp widened_file(backing, name, lines, specs, allow_warnings \\ false) do
+    path = Path.join(["lib", backing.id, name <> ".profile.ex"])
+    source = Enum.join(["# #{@header}" | lines], "\n") <> "\n"
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, source)
+
+    {_modules, diagnostics} = Code.with_diagnostics(fn -> Code.compile_string(source, path) end)
+    if diagnostics != [] and not allow_warnings, do: raise("#{path} compiled with diagnostics: #{inspect(diagnostics)}")
+
+    all = ["# #{@header}" | lines]
+    line_of = fn text -> Enum.find_index(all, &(&1 == text)) + 1 end
+
+    sites =
+      for {id, line_text, column_name, asks} <- specs do
+        {start, _} = :binary.match(line_text, column_name)
+        base = %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => column_name, "arity" => 0, "binding" => nil, "literal" => false}
+
+        case asks do
+          {:lands, texts} -> Map.put(base, "targets", Enum.map(texts, line_of))
+          {:offers, prefix, after_prefix, completions} ->
+            [before, _] = String.split(line_text, prefix, parts: 2)
+            Map.merge(base, %{"typed" => [before, prefix, after_prefix], "completions" => completions})
+          :marked -> Map.put(base, "documented", [@plain_line])
+          :refused -> Map.put(base, "refused", true)
+        end
+      end
+
+    {path, sites}
+  end
+
+  # Captures in the spellings the plain capture places do not write.
+  defp widened_captures(backing, prefix) do
+    mod = "#{prefix}.Captures"
+    definition = "  def captured(x), do: x"
+    parens = [{"local", "    _ = &(captured/1)", "/1)"}, {"remote", "    _ = &(#{mod}.captured/1)", "/1)"}]
+
+    based =
+      for {base, digits} <- [{"hex", "0x1"}, {"octal", "0o1"}, {"binary", "0b1"}],
+          {place, line} <- [{"local", "    _ = &captured/#{digits}"}, {"remote", "    _ = &#{mod}.captured/#{digits}"}],
+          do: {"#{base}_#{place}", line, "/#{digits}"}
+
+    open = [{"local", "    _ = &captured/1", "/"}, {"remote", "    _ = &#{mod}.captured/1", "/"}, {"parens", "    _ = &(captured/1)", "/)"}]
+
+    # A line's text is its own key, so each is written once and the open captures sit in a module body of their own.
+    lines =
+      ["defmodule #{mod} do", definition, "", "  def parenthesised do"] ++
+        Enum.map(parens, &elem(&1, 1)) ++ ["  end", "", "  def other_bases do"] ++ Enum.map(based, &elem(&1, 1)) ++ ["  end", "end"]
+
+    offered = %{"captured" => "captured"}
+
+    specs =
+      for {id, line, after_prefix} <- Enum.map(parens, fn {p, l, a} -> {"parens_#{p}", l, a} end) ++ Enum.map(based, fn {i, l, a} -> {"base_#{i}", l, a} end),
+          {kind, asks} <- [{"resolve", {:lands, [definition]}}, {"completion", {:offers, "captu", after_prefix, offered}}],
+          do: {"#{id}_#{kind}", line, "captured", asks}
+
+    {path, sites} = widened_file(backing, "captures", lines, specs)
+
+    open_lines =
+      ["defmodule #{prefix}.OpenCaptures do", definition, "", "  def open do"] ++ Enum.map(open, &elem(&1, 1)) ++ ["  end", "end"]
+      |> Enum.map(&String.replace(&1, mod, "#{prefix}.OpenCaptures"))
+
+    open_specs =
+      for {place, line, after_prefix} <- open do
+        {"open_capture_#{place}", String.replace(line, mod, "#{prefix}.OpenCaptures"), "captured", {:offers, "captu", after_prefix, offered}}
+      end
+
+    {open_path, open_sites} = widened_file(backing, "open_captures", open_lines, open_specs)
+
+    {[{mod, path}, {"#{prefix}.OpenCaptures", open_path}], sites ++ open_sites}
+  end
+
+  # `__MODULE__` is the enclosing module whatever an alias of its last segment says: `Elsewhere` is what the alias names.
+  defp widened_own_name(backing, prefix) do
+    forms =
+      for {id, own, directive} <- [
+            {"as", "AsOwn", "alias #{prefix}.Elsewhere, as: AsOwn"},
+            {"plain", "PlainOwn", "alias #{prefix}.Elsewhere.PlainOwn"}
+          ] do
+        elsewhere = if id == "as", do: "#{prefix}.Elsewhere", else: "#{prefix}.Elsewhere.PlainOwn"
+        mod = "#{prefix}.#{own}"
+        own_fn = "  def #{id}_own(x), do: x"
+        sub = "  defmodule Sub do"
+        sub_fn = "    def #{id}_sub(x), do: x"
+        own_call = "    _ = __MODULE__.#{id}_own(1)"
+        sub_call = "    _ = __MODULE__.Sub.#{id}_sub(2)"
+        short_call = "    _ = Short#{id}.#{id}_sub(3)"
+        aliased_call = "    _ = #{own}.#{id}_own(4)"
+        for_line = "  defimpl #{prefix}.#{own}Proto, for: __MODULE__.Sub do"
+
+        lines = [
+          "defprotocol #{mod}Proto do",
+          "  def #{id}_proto(x)",
+          "end",
+          "",
+          "defmodule #{elsewhere} do",
+          "  def #{id}_own(x), do: {:elsewhere, x}",
+          "",
+          "  defmodule(Sub) do",
+          "    def #{id}_sub(x), do: {:elsewhere, x}",
+          "  end",
+          "end",
+          "",
+          "defmodule #{mod} do",
+          "  #{directive}",
+          "",
+          own_fn,
+          "",
+          sub,
+          sub_fn,
+          "  end",
+          "",
+          "  alias __MODULE__.Sub, as: Short#{id}",
+          "",
+          for_line,
+          "    def #{id}_proto(x), do: x",
+          "  end",
+          "",
+          "  def run do",
+          own_call,
+          sub_call,
+          short_call,
+          aliased_call,
+          "  end",
+          "end"
+        ]
+
+        # Landings are found by line text, so the elsewhere module's `Sub` is spelled apart.
+        {id, mod, lines, [own_fn, sub, sub_fn, own_call, sub_call, short_call, for_line, aliased_call, "  def #{id}_own(x), do: {:elsewhere, x}"]}
+      end
+
+    Enum.map(forms, fn {id, mod, lines, [own_fn, sub, sub_fn, own_call, sub_call, short_call, for_line, aliased_call, elsewhere_fn]} ->
+      specs = [
+        {"#{id}_aliased_resolve", aliased_call, "#{id}_own", {:lands, [elsewhere_fn]}},
+        {"#{id}_own_resolve", own_call, "#{id}_own", {:lands, [own_fn]}},
+        {"#{id}_sub_resolve", sub_call, "#{id}_sub", {:lands, [sub_fn]}},
+        {"#{id}_short_resolve", short_call, "#{id}_sub", {:lands, [sub_fn]}},
+        {"#{id}_for_resolve", for_line, "Sub", {:lands, [sub]}},
+        {"#{id}_own_completion", own_call, "#{id}_own", {:offers, "#{id}_o", "", %{"#{id}_own" => "#{id}_own(x)"}}},
+        {"#{id}_short_completion", short_call, "#{id}_sub", {:offers, "#{id}_s", "", %{"#{id}_sub" => "#{id}_sub(x)"}}}
+      ]
+
+      {path, sites} = widened_file(backing, "own_name_#{id}", lines, specs)
+      {[{mod, path}], sites}
+    end)
+    |> Enum.unzip()
+    |> then(fn {modules, sites} -> {Enum.concat(modules), Enum.concat(sites)} end)
+  end
+
+  # An alias of a module nothing defines, beside a module spelled as the alias's short name.
+  defp widened_undefined_alias(backing, prefix) do
+    decoy_lines = ["defmodule MatrixShort do", "  defmodule Sub do", "  end", "", "  def decoy_fn(x), do: x", "end"]
+    reader = "#{prefix}.UndefinedAlias"
+    head = "    _ = MatrixShort"
+    nested = "    _ = MatrixShort.Sub"
+    dotted = "    _ = [MatrixShort.Sub]"
+
+    lines = ["defmodule #{reader} do", "  alias #{prefix}.Absent.Target, as: MatrixShort", "", "  def run do", head, nested, dotted, "  end", "end"]
+
+    {decoy, []} = widened_file(backing, "short_decoy", decoy_lines, [])
+
+    specs = [
+      {"undefined_alias_resolve", head, "MatrixShort", {:lands, []}},
+      {"undefined_alias_head_resolve", nested, "MatrixShort", {:lands, []}},
+      {"undefined_alias_nested_resolve", nested, "Sub", {:lands, []}},
+      {"undefined_alias_completion", dotted, "Sub", {:offers, "MatrixShort.", "]", %{}}}
+    ]
+
+    {path, sites} = widened_file(backing, "undefined_alias", lines, specs)
+    {[{"MatrixShort", decoy}, {reader, path}], sites}
+  end
+
+  # One definition written in each branch of a compile-time condition: completion offers its name once.
+  defp widened_both_branches(backing, prefix) do
+    mod = "#{prefix}.Branched"
+    condition = ~s[System.get_env("MATRIX_BRANCH")]
+    names = ["if", "unless", "case"]
+
+    wrapped = [
+      "  if #{condition} do", "    def forked_if(x), do: x", "  else", "    def forked_if(x), do: {x}", "  end", "",
+      "  unless #{condition} do", "    def forked_unless(x), do: x", "  else", "    def forked_unless(x), do: {x}", "  end", "",
+      "  case #{condition} do", "    nil ->", "      def forked_case(x), do: x", "", "    _ ->", "      def forked_case(x), do: {x}", "  end", ""
+    ]
+
+    calls = for name <- names, {place, qualifier} <- [{"local", ""}, {"remote", "#{mod}."}], do: {"#{name}_#{place}", "    _ = #{qualifier}forked_#{name}(1)", "forked_#{name}"}
+    lines = ["defmodule #{mod} do"] ++ wrapped ++ ["  def run do"] ++ Enum.map(calls, &elem(&1, 1)) ++ ["  end", "end"]
+
+    specs =
+      for {id, line, name} <- calls,
+          do: {"both_branches_#{id}", line, name, {:offers, String.slice(name, 0..-2//1), "", %{name => ""}}}
+
+    {path, sites} = widened_file(backing, "both_branches", lines, specs)
+    {[{mod, path}], sites}
+  end
+
+  # Definitions written only in a branch whose condition is not known without running it.
+  defp widened_unchosen(backing, prefix) do
+    mod = "#{prefix}.Undecided"
+    condition = ~s[  if System.get_env("MATRIX_BRANCH") == nil do]
+    target_clause = "  def only_delegated(x), do: x"
+    plain = "    def only_plain(x), do: x"
+    head = "  def only_headed(x)"
+    headed = "    def only_headed(x), do: x"
+    delegated = "    defdelegate only_delegated(x), to: #{mod}Target"
+    default = ~S[    def only_default(x, y \\ 1), do: {x, y}]
+
+    lines =
+      ["defmodule #{mod}Target do", target_clause, "end", "", "defmodule #{mod} do", condition, plain, "  end", "", head, "", condition <> " ", headed, "  end", ""] ++
+        [condition <> "  ", delegated, "  end", "", condition <> "   ", default, "  end", "end", "", "defmodule #{mod}Caller do", "  def run do"]
+
+    calls = [
+      {"plain", "    _ = #{mod}.only_plain(1)", "only_plain", [plain]},
+      {"headed", "    _ = #{mod}.only_headed(1)", "only_headed", [head, headed]},
+      {"delegated", "    _ = #{mod}.only_delegated(1)", "only_delegated", [target_clause]},
+      {"default", "    _ = #{mod}.only_default(1)", "only_default", [default]}
+    ]
+
+    lines = lines ++ Enum.map(calls, &elem(&1, 1)) ++ ["  end", "end"]
+
+    specs =
+      for {id, line, name, landing} <- calls,
+          {kind, asks} <- [{"resolve", {:lands, landing}}, {"marked", :marked}, {"refused", :refused}],
+          do: {"unchosen_#{id}_#{kind}", line, name, asks}
+
+    {path, sites} = widened_file(backing, "unchosen", lines, specs)
+    {[{mod, path}], sites}
+  end
+
 
   # A module whose body raises, so Elixir loads none of it, and code in another file reading what it held.
   defp raised_module(backing, prefix) do
