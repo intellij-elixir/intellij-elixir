@@ -36,7 +36,7 @@ class TypeSpecifications(private val typeSpecificationList: List<TypeSpecificati
                 .let { Opaques(it) }
     }
 
-    operator fun get(index: Int) = typeSpecificationList.get(index)
+    operator fun get(index: Int) = typeSpecificationList[index]
     fun indexOf(typeSpecification: TypeSpecification): Int = typeSpecificationList.indexOf(typeSpecification)
     fun size() = typeSpecificationList.size
 

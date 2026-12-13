@@ -31,7 +31,7 @@ class DoBlockMatchBraceMatcherTest : PlatformTestCase() {
         assertEquals("Iterator start should be 126", 126, iterator.start)
         assertEquals("Iterator end should be 128", 128, iterator.end)
         val textAttributes = iterator.textAttributesKeys
-        val textAttribute = textAttributes.get(0)
+        val textAttribute = textAttributes[0]
         assertEquals("ELIXIR_KEYWORD is textAttribute.externalName", "ELIXIR_KEYWORD", textAttribute.externalName)
         assertEquals(
             "DEFAULT_KEYWORD for the fallbackAttributeKey",
