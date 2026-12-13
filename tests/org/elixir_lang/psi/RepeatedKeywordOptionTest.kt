@@ -434,7 +434,7 @@ class RepeatedKeywordOptionTest : ExpanderSettingTestCase() {
         assertEquals("alias Target, as: First", ItemPresentation(first).presentableText)
     }
 
-    private fun usageShortName(alias: QualifiableAlias): String? =
+    private fun usageShortName(alias: QualifiableAlias): String =
         ElementDescriptionUtil.getElementDescription(alias, UsageViewShortNameLocation.INSTANCE)
 
     private fun alias(code: String): QualifiableAlias {

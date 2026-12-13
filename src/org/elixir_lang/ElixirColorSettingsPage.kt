@@ -16,7 +16,7 @@ import javax.swing.Icon
  * Created by kadie.enheduanna.inanna on 8/3/14.
  */
 class ElixirColorSettingsPage : ColorSettingsPage {
-    override fun getIcon(): Icon? = Icons.LANGUAGE
+    override fun getIcon(): Icon = Icons.LANGUAGE
 
     override fun getHighlighter(): SyntaxHighlighter = ElixirSyntaxHighlighter()
 
@@ -29,7 +29,7 @@ class ElixirColorSettingsPage : ColorSettingsPage {
         }
     }
 
-    override fun getAdditionalHighlightingTagToDescriptorMap(): Map<String, TextAttributesKey>? =
+    override fun getAdditionalHighlightingTagToDescriptorMap(): Map<String, TextAttributesKey> =
             TEXT_ATTRIBUTES_KEY_BY_HIGHLIGHTING_TAG
 
     override fun getAttributeDescriptors(): Array<AttributesDescriptor> = DESCRIPTORS

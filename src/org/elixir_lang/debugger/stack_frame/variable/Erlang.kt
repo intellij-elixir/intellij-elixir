@@ -14,7 +14,7 @@ class Erlang<out T : OtpErlangObject>(name: String, val term: T) : XNamedValue(n
     val hasChildren: Boolean
       get() = xValue.hasChildren
 
-    val icon: Icon?
+    val icon: Icon
       get() = xValue.icon
 
     val xValuePresentation: XValuePresentation

@@ -88,8 +88,8 @@ object PresentationImpl {
             private val _locationString by lazy { call.locationString() }
 
             override fun getIcon(b: Boolean): Icon? = call.getIcon(0)
-            override fun getLocationString(): String? = _locationString
-            override fun getPresentableText(): String? = text
+            override fun getLocationString(): String = _locationString
+            override fun getPresentableText(): String = text
         }
     }
 }
