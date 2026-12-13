@@ -259,7 +259,7 @@ fun Call.maybeModularNameToModulars(useCall: Call? = null): Set<PsiNamedElement>
     when {
         __MODULE__.`is`(this) ->
             __MODULE__
-                .reference(__MODULE__Call = this, useCall = useCall)
+                .reference(moduleCall = this, useCall = useCall)
                 .maybeModularNameToModulars(incompleteCode = false)
                 .filterTo(mutableSetOf(), Modular::`is`)
         // What a `quote` unquotes runs where the `quote` is, which `x`'s own lookup already climbs to.

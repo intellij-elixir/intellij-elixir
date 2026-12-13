@@ -15,6 +15,7 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 
+@Suppress("ClassName")
 object __MODULE__ {
     private val KEY: Key<CachedValue<ConcurrentHashMap<Call, PsiReference>>> = Key.create("__MODULE__REFERENCE")
 
@@ -30,9 +31,9 @@ object __MODULE__ {
     }
 
     /**
-     * The reference for `__MODULE__Call`, resolved through the scope `useCall` injects when one is given.
+     * The reference for `moduleCall`, resolved through the scope `useCall` injects when one is given.
      *
-     * The reference is cached per `useCall`, not per `__MODULE__Call` alone.  A `ParameterizedCachedValue`
+     * The reference is cached per `useCall`, not per `moduleCall` alone.  A `ParameterizedCachedValue`
      * holds one value per (data holder, key) and never consults the parameter when looking a value up, so
      * a single slot handed the reference built for one `use` call back to callers that asked for a
      * different one - and let the platform compare two computations whose dependency arrays named
@@ -43,15 +44,15 @@ object __MODULE__ {
      * would otherwise be reported as non-idempotent itself.
      */
     @RequiresReadLock
-    fun reference(__MODULE__Call: Call, useCall: Call? = null): PsiReference =
+    fun reference(moduleCall: Call, useCall: Call? = null): PsiReference =
         CachedValuesManager
-            .getCachedValue(__MODULE__Call, KEY) {
+            .getCachedValue(moduleCall, KEY) {
                 CachedValueProvider.Result.create(
                     ConcurrentHashMap<Call, PsiReference>(),
                     PsiModificationTracker.MODIFICATION_COUNT
                 )
             }
-            // `__MODULE__Call` stands in for a null `useCall`, which a `ConcurrentHashMap` cannot key on.
+            // `moduleCall` stands in for a null `useCall`, which a `ConcurrentHashMap` cannot key on.
             // It cannot collide with a real one: a `use` call is never a `__MODULE__` call.
-            .computeIfAbsent(useCall ?: __MODULE__Call) { Reference(call = __MODULE__Call, useCall = useCall) }
+            .computeIfAbsent(useCall ?: moduleCall) { Reference(call = moduleCall, useCall = useCall) }
 }

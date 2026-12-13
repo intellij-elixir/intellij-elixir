@@ -45,10 +45,10 @@ class __MODULE__Test : PlatformTestCase() {
     private fun assertResolvingTwiceIsIdempotent(secondUseCall: Call?, firstUseCall: Call) {
         Registry.get("platform.random.idempotence.check.rate").setValue(1, testRootDisposable)
 
-        val __MODULE__Call = callWithText("__MODULE__")
+        val moduleCall = callWithText("__MODULE__")
         val (_, loggedErrors) = captureLoggedErrors {
-            __MODULE__.reference(__MODULE__Call, firstUseCall)
-            __MODULE__.reference(__MODULE__Call, secondUseCall)
+            __MODULE__.reference(moduleCall, firstUseCall)
+            __MODULE__.reference(moduleCall, secondUseCall)
         }
 
         assertEmpty(
@@ -68,13 +68,13 @@ class __MODULE__Test : PlatformTestCase() {
     fun testReferenceIsNotSharedAcrossUseCalls() {
         configureModuleUsingWeb()
 
-        val __MODULE__Call = callWithText("__MODULE__")
+        val moduleCall = callWithText("__MODULE__")
         val useCall = callWithText("use MyApp.Web")
 
-        val forUseCall = __MODULE__.reference(__MODULE__Call, useCall) as Reference
+        val forUseCall = __MODULE__.reference(moduleCall, useCall) as Reference
         assertSame(useCall, forUseCall.useCall)
 
-        val forNoUseCall = __MODULE__.reference(__MODULE__Call) as Reference
+        val forNoUseCall = __MODULE__.reference(moduleCall) as Reference
         assertNull(
             "__MODULE__.reference() must not hand back the reference built for `use MyApp.Web` to a " +
                 "caller that passed no useCall",
@@ -90,16 +90,16 @@ class __MODULE__Test : PlatformTestCase() {
     fun testReferenceForNoUseCallIsNotReusedForAUseCall() {
         configureModuleUsingWeb()
 
-        val __MODULE__Call = callWithText("__MODULE__")
+        val moduleCall = callWithText("__MODULE__")
         val useCall = callWithText("use MyApp.Web")
 
-        assertNull((__MODULE__.reference(__MODULE__Call) as Reference).useCall)
+        assertNull((__MODULE__.reference(moduleCall) as Reference).useCall)
 
         assertSame(
             "__MODULE__.reference(useCall = <use MyApp.Web>) must not hand back the reference built " +
                 "with no useCall",
             useCall,
-            (__MODULE__.reference(__MODULE__Call, useCall) as Reference).useCall
+            (__MODULE__.reference(moduleCall, useCall) as Reference).useCall
         )
     }
 

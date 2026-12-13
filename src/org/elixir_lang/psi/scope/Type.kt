@@ -174,12 +174,12 @@ abstract class Type : PsiScopeProcessor {
                     expression.reference?.let { it as PsiPolyVariantReference }?.multiResolve(false)
                         ?.let { resolveResults ->
                             whileIn(resolveResults) { resolveResult ->
-                                resolveResult.element?.let { __protocol__ ->
+                                resolveResult.element?.let { protocol ->
                                     Using.treeWalkUp(
-                                        __protocol__,
+                                        protocol,
                                         use = null,
                                         resolveState = state,
-                                        keepProcessing = ::executeOn__protocol__DefinitionExpression
+                                        keepProcessing = ::executeOnProtocolDefinitionExpression
                                     )
                                 } ?: true
                             }
@@ -191,7 +191,7 @@ abstract class Type : PsiScopeProcessor {
             else -> true
         }
 
-    private fun executeOn__protocol__DefinitionExpression(expression: PsiElement, state: ResolveState): Boolean =
+    private fun executeOnProtocolDefinitionExpression(expression: PsiElement, state: ResolveState): Boolean =
         expression.let { it as? Call }?.let { call ->
             // treat the module the same as an inline quote block as the `defprotocol` will replace itself with
             // the `defmodule`

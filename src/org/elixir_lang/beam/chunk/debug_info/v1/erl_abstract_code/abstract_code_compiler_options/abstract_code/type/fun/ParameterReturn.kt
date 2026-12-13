@@ -63,7 +63,7 @@ object ParameterReturn {
                     ?.let { returnToString(it) }
                     ?: AbstractCode.missing("return", "fun return", parameterReturn)
 
-    private fun returnToString(return_: OtpErlangObject): String = AbstractCode.toString(return_)
+    private fun returnToString(returnType: OtpErlangObject): String = AbstractCode.toString(returnType)
 
     internal fun toParameter(parameterReturn: OtpErlangList): OtpErlangObject? = parameterReturn.elementAt(0)
     private fun toReturn(parameterReturn: OtpErlangList): OtpErlangObject? = parameterReturn.elementAt(1)
