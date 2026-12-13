@@ -134,7 +134,7 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
                                                 }
                                             }
 
-                                            if (macroByNameArity.size > 0) {
+                                            if (macroByNameArity.isNotEmpty()) {
                                                 val macro: CallDefinition?
                                                 var matchingClause: CallDefinitionClause? = null
 
