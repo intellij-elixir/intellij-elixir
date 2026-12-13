@@ -3,7 +3,6 @@ package org.elixir_lang.ui.sdk_settings
 import com.intellij.driver.client.Driver
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
-import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
 import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
 import com.intellij.driver.sdk.ui.components.elements.dialog
 import com.intellij.driver.sdk.ui.components.elements.WindowUiComponent
@@ -11,16 +10,16 @@ import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
 import com.intellij.driver.sdk.waitFor
-import com.intellij.driver.sdk.waitNotNull
 import com.intellij.ide.starter.models.VMOptions
 import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.framework.core.SDK_FIELD
 import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
 import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
+import org.elixir_lang.ui.framework.core.addInJdkField
 import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.clickDetectedRow
-import org.elixir_lang.ui.framework.core.clickProjectSdkFieldRow
+import org.elixir_lang.ui.framework.core.clickJdkFieldRow
 import org.elixir_lang.ui.framework.core.clickSdkFieldFirstRow
 import org.elixir_lang.ui.framework.core.clickSdkFieldRow
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
@@ -33,6 +32,8 @@ import org.elixir_lang.ui.framework.core.openSdkField
 import org.elixir_lang.ui.framework.core.pickInField
 import org.elixir_lang.ui.framework.core.popupList
 import org.elixir_lang.ui.framework.core.projectStructure
+import org.elixir_lang.ui.framework.core.projectStructurePage
+import org.elixir_lang.ui.framework.core.projectStructureShows
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemByAccessibleName
 import org.elixir_lang.ui.framework.core.waitUntilReady
@@ -183,7 +184,7 @@ class ProjectStructureDetectedTest {
     fun `a detected Elixir picked in the Project SDK field is refused until its page has an Erlang`() {
         val row = "the Project SDK field"
         journey(row, "project-field", detectedErlang = true) { frame, installs, homes ->
-            refusedUntilItsPageHasAnErlang(row, frame, installs, homes, installs.elixir) { clickProjectSdkFieldRow(::isElixirRow) }
+            refusedUntilItsPageHasAnErlang(row, frame, installs, homes, installs.elixir) { clickJdkFieldRow(::isElixirRow) }
         }
     }
 
@@ -474,6 +475,8 @@ class ProjectStructureDetectedTest {
                     elixir
                 }
                 rows.check(row, "OK closes the SDK dialog", facetSdkDialogClosed())
+                val page = driver.projectStructurePage()
+                rows.check(row, "Project Structure still shows Modules: $page", driver.projectStructureShows("Modules"))
                 clickButtonText("OK")
                 elixir
             }
@@ -603,14 +606,6 @@ class ProjectStructureDetectedTest {
         Thread.sleep(SETTLE_MS)
     }
 
-    /** The name of the one row [gesture] adds to the list that [matches] accepts. */
-    private fun ProjectStructureUI.rowAddedBy(matches: (String) -> Boolean = { true }, gesture: () -> Unit): String {
-        val before = sdkRows().toSet()
-        gesture()
-        waitFor("the new row", 30.seconds) { (sdkRows() - before).any(matches) }
-        return (sdkRows() - before).single(matches)
-    }
-
     /** The name the row [matches] accepts made in Add New SDK's popup, as the list first shows it. */
     private fun ProjectStructureUI.addDetected(matches: (String) -> Boolean): String = rowAddedBy { clickDetectedRow(matches) }
 
@@ -622,11 +617,7 @@ class ProjectStructureDetectedTest {
 
     /** The Project page's SDK field's Add SDK > Elixir SDK... at [home]. */
     private fun ProjectStructureUI.addFromDiskInTheProjectSdkField(row: String, home: String) {
-        clickProjectSdkFieldRow { it.startsWith("Add SDK") }
-        val group = waitNotNull("the Add SDK group", 10.seconds) {
-            driver.ui.xx("//div[@class='MyList']", JListUiComponent::class.java).list().firstOrNull { FROM_DISK_IN_GROUP in it.items }
-        }
-        group.clickItem(FROM_DISK_IN_GROUP)
+        addInJdkField(FROM_DISK_IN_GROUP)
         driver.choosePath(SdkPage.ELIXIR.chooserTitle, home)
         driver.checkNoErlangStep(rows, row)
     }
@@ -697,8 +688,6 @@ class ProjectStructureDetectedTest {
         checkPaired(rows, row, elixir, erlang)
     }
 
-    private fun Driver.dialogCount(): Int = ui.xx("//div[@class='MyDialog']").list().size
-
     /**
      * A `kerl` that answers late and lists nothing: the Erlang scan's one command, so detection reports Erlang homes only
      * after a pick. The `PATH` to give the IDE.
@@ -729,8 +718,21 @@ class ProjectStructureDetectedTest {
             """<component name="FacetManager"><facet type="$PYTHON" name="$PYTHON"><configuration sdkName="" /></facet></component>"""
         const val MODULE_ROOTS = """<component name="NewModuleRootManager">"""
         const val PYTHON_SDK_BROWSE = "//div[@class='PythonSdkComboBox']//div[@class='FixedSizeButton']"
-        const val FROM_DISK_IN_GROUP = "Elixir SDK\u2026"
         const val DETECTION_DELAY_SECONDS = 8
         val ELIXIR_VERSION_ROW = Regex("""^Elixir \d""")
     }
 }
+
+/** The number of dialogs showing. */
+internal fun Driver.dialogCount(): Int = ui.xx("//div[@class='MyDialog']").list().size
+
+/** The name of the one row [gesture] adds to the list that [matches] accepts. */
+internal fun ProjectStructureUI.rowAddedBy(matches: (String) -> Boolean = { true }, gesture: () -> Unit): String {
+    val before = sdkRows().toSet()
+    gesture()
+    waitFor("the new row", 30.seconds) { (sdkRows() - before).any(matches) }
+    return (sdkRows() - before).single(matches)
+}
+
+/** The Project and Module SDK fields' Add SDK group's Elixir row. */
+internal const val FROM_DISK_IN_GROUP = "Elixir SDK\u2026"

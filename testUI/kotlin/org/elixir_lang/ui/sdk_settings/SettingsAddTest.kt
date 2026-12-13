@@ -10,6 +10,7 @@ import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.clickSdkFieldRow
 import org.elixir_lang.ui.framework.core.fieldText
+import org.elixir_lang.ui.framework.core.isHome
 import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.openSdkField
 import org.elixir_lang.ui.framework.core.pickInField
@@ -51,7 +52,7 @@ class SettingsAddTest {
     fun `adds with a matching registered Erlang`() {
         launchPyCharm("SettingsAddTest-matching") { homes ->
             closeInternalErrors("setup")
-            val erlangB = addErlangOnPage(homes.erlang.b)
+            val erlangB = erlangOnItsOwn(homes.erlang.b)
             row(PRESELECTED) { preselectedFromTheWelcomeFrame(homes, erlangB) }
             val erlangA = addErlangOnPage(homes.erlang.a)
             row(NAME) { nameFollowsThePick(homes, erlangA, erlangB) }
@@ -177,6 +178,21 @@ class SettingsAddTest {
         val removed = appears("the removal", 10.seconds) { sdksAt(firstHome).isEmpty() }
         rows.check(REPLACED, "'-' on Internal Erlang SDKs removes '$replaced': ${sdksAt(firstHome)}", removed)
         checkWorksInAnEditor(rows, REPLACED, STAGED_SOURCE, "settings_add_replaced", homes.elixir.a, elixir, secondHome, erlang, OTP_MISMATCH)
+    }
+
+    /** The Erlang page's Add at [home]: its page has no SDK field and no dialog opens; OK registers it. Its name. */
+    private fun Driver.erlangOnItsOwn(home: String): String {
+        val erlang = inSettings(SdkPage.ERLANG) {
+            val erlang = addRow(SdkPage.ERLANG, home)
+            rows.check(ON_ITS_OWN, "its page shows its home: '${homeField().text}'", isHome(homeField().text, home))
+            rows.check(ON_ITS_OWN, "its page has no SDK field", !x(SDK_FIELD).present())
+            rows.check(ON_ITS_OWN, "no dialog is over Settings", driver.dialogCount() == 1)
+            clickButtonText("OK")
+            erlang
+        }
+        val registered = sdksAt(home)
+        rows.check(ON_ITS_OWN, "OK registers '$erlang': $registered", erlang in registered)
+        return erlang
     }
 
     /**
@@ -401,6 +417,7 @@ class SettingsAddTest {
 
     private companion object {
         const val ASKS = "from a project, an add asks no Erlang dialog and is refused until an Erlang is chosen"
+        const val ON_ITS_OWN = "an Erlang SDK added on the Erlang page needs no more"
         const val PRESELECTED = "a matching registered Erlang is preselected and names the SDK"
         const val NAME = "the Name follows a later pick, a second SDK on the install gets a number, a typed Name stays"
         const val CANCEL = "Cancel leaves neither SDK"
