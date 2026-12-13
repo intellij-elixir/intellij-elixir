@@ -197,7 +197,7 @@ class FileReferenceFilterTest : PlatformTestCase() {
         val indicator = EmptyProgressIndicator().apply { start(); cancel() }
         val filter = FileReferenceFilter(project, FileReferenceFilter.COMPILATION_ERROR_PATH)
 
-        val thrown = onPooledThread<Throwable?>(TimeUnit.SECONDS.toMillis(30)) {
+        val thrown = onPooledThread(TimeUnit.SECONDS.toMillis(30)) {
             try {
                 ProgressManager.getInstance().runProcess({ filter.applyFilter(line, line.length) }, indicator)
                 null

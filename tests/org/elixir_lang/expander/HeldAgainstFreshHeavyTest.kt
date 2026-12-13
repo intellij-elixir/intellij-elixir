@@ -604,7 +604,7 @@ class HeldAgainstFreshHeavyTest : HeavyTestCase() {
     }
 
     private fun beams() {
-        for ((where, to) in listOf<Pair<String, () -> File>>(
+        for ((where, to) in listOf(
             "dep" to { depBuild },
             "own" to { ownBuild },
             "sdk-stand-in" to { standIn },

@@ -37,7 +37,7 @@ inline fun <T> safelyResolve(reference: PsiPolyVariantReference, onStackOverflow
  * same hazard and guards it with the `ENTRANCE` of a `ResolveState`; the callers here hold no
  * `ResolveState`, so the guard is kept beside the function instead of widening their signatures.
  */
-private val RESOLVING_MACRO: ThreadLocal<MutableSet<Call>> = ThreadLocal.withInitial { mutableSetOf<Call>() }
+private val RESOLVING_MACRO: ThreadLocal<MutableSet<Call>> = ThreadLocal.withInitial { mutableSetOf() }
 
 /**
  * Whether [call] resolves to a `defmacro` rather than a `def`.

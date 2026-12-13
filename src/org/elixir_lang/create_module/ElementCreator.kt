@@ -16,7 +16,7 @@ class ElementCreator(project: Project, private val directory: PsiDirectory, priv
         ElementCreator(project, CommonBundle.getErrorTitle()) {
     override fun create(moduleName: String): Array<PsiElement> =
         createDirectoryAndModuleFromTemplate(moduleName, directory, templateName)
-                ?.let { arrayOf<PsiElement>(it) }
+                ?.let { arrayOf(it) }
                 ?: emptyArray()
 
     override fun getActionName(newName: String): String = NEW_ELIXIR_MODULE

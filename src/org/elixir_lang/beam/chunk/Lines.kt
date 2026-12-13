@@ -106,7 +106,7 @@ class Lines(val lineReferenceList: List<LineReference>, val fileNameList: List<S
                 }
             }
 
-            val fileNames = mutableListOf<String>("Invalid")
+            val fileNames = mutableListOf("Invalid")
             /* File names are always ISO-LATIN-1, which is ISO-8859-1 in Java
                https://github.com/erlang/otp/blob/OTP-20.2.2/erts/emulator/beam/beam_load.c?utf8=%E2%9C%93#L1795 */
             val charset = Charset.forName("ISO-8859-1")

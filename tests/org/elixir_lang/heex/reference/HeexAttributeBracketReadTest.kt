@@ -2,7 +2,6 @@ package org.elixir_lang.heex.reference
 
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.model.psi.PsiSymbolReferenceService
-import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
 
@@ -37,7 +36,7 @@ class HeexAttributeBracketReadTest : HeexHostTestCase() {
 
         assertEquals("form", name.text)
         assertEmpty(
-            generateSequence<PsiElement>(name) { it.parent }
+            generateSequence(name) { it.parent }
                 .takeWhile { it.textRange.startOffset >= read && it.textRange.endOffset <= read + READ.length }
                 .flatMap { PsiSymbolReferenceService.getService().getReferences(it).asSequence() }
                 .filterIsInstance<ModuleAttributeReference>()
