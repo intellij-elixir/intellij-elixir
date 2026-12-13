@@ -36,10 +36,8 @@ object Clause {
         // 1. `fn when guard -> ...` is invalid - `when` is reserved and can't follow `fn` directly
         // 2. In multi-clause fns, a bare `->` without a LHS is a syntax error
         // `fn () -> ...` is valid Elixir (equivalent to `fn -> ...`), so this is always safe.
-        val patternsString = if (patternSequenceMacroString.string.isEmpty()) {
+        val patternsString = patternSequenceMacroString.string.ifEmpty {
             "()"
-        } else {
-            patternSequenceMacroString.string
         }
 
         return "${patternsString}$guardSequenceString ->\n" +

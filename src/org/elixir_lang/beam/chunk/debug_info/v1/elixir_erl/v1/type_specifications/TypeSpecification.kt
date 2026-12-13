@@ -849,9 +849,7 @@ object Function {
             if (body is OtpErlangList) {
                 val bodyQuotedList = body.mapNotNull { bodyElement -> bodyElementToQuoted(function, bodyElement) }
 
-                if (bodyQuotedList.isNotEmpty()) {
-                    bodyQuotedList
-                } else {
+                bodyQuotedList.ifEmpty {
                     null
                 }
             } else {
