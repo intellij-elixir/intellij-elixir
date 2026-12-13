@@ -88,7 +88,7 @@ internal object OutputFixture {
 
         if ((map.elementAt(0) as? OtpErlangAtom)?.atomValue() != "%{}" || entries.any { it == null || it.arity() != 2 }) return null
 
-        val pairs = entries.map { (it!!.elementAt(0) as? OtpErlangAtom)?.atomValue() to it.elementAt(1) }.toMap()
+        val pairs = entries.associate { (it!!.elementAt(0) as? OtpErlangAtom)?.atomValue() to it.elementAt(1) }
 
         if (pairs["__struct__"] != OtpErlangAtom("Elixir.Regex")) return null
 

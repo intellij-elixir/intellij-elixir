@@ -15,7 +15,7 @@ class EnvironmentVariablesData(
 
     fun toConfiguration(): com.intellij.execution.configuration.EnvironmentVariablesData =
         com.intellij.execution.configuration.EnvironmentVariablesData.create(
-            envs.map { env -> env.name to env.value }.toMap(),
+            envs.associate { env -> env.name to env.value },
             passParentEnvs
         )
 

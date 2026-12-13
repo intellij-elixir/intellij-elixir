@@ -29,8 +29,7 @@ class Request private constructor(val title: String, val body: String) {
                 lines
                     .filter { it.startsWith("\tat ") }
                     .filter { !it.startsWith("\tat org.elixir_lang.errorreport.Logger") }
-                    .filter { !it.startsWith("\tat com.intellij.openapi.diagnostic.Logger") }
-                    .first()
+                    .first { !it.startsWith("\tat com.intellij.openapi.diagnostic.Logger") }
                     .removePrefix("\t")
 
             return "$message $location"
