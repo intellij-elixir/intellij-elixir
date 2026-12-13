@@ -8,7 +8,6 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.isElixirMixModule
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mixContentRoots
@@ -33,8 +32,6 @@ object MixEventClassifier {
 
     /**
      * Returns the deps projects of the Elixir Mix content roots that are touched by [events].
-     *
-     * Non-Elixir modules are excluded before any path comparison via [isElixirMixModule].
      *
      * Returns an empty set if [project] is disposed.
      */
@@ -69,7 +66,7 @@ object MixEventClassifier {
     }
 
     /**
-     * The deps projects of the Mix content roots of modules that pass [isElixirMixModule].
+     * The deps projects of the modules' Mix content roots.
      *
      * Returns an empty list if [project] is disposed.
      */
@@ -108,7 +105,6 @@ object MixEventClassifier {
         ThreadingAssertions.assertReadAccess()
         if (project.isDisposed) return emptyList()
         return ModuleManager.getInstance(project).modules
-            .filter { it.isElixirMixModule() }
             .flatMap { module -> module.mixContentRoots().map { it.root } }
     }
 
