@@ -4,7 +4,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.ui.OnePixelSplitter
 import com.intellij.ui.TabbedPaneWrapper
 import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.tabs.impl.JBEditorTabs
 import org.elixir_lang.beam.chunk.ElixirDocumentation
 import javax.swing.event.ChangeEvent
 import javax.swing.event.ChangeListener
@@ -13,14 +12,14 @@ class Splitter(
         private val elixirDocumentation: ElixirDocumentation,
         private val project: Project,
         private val moduleName: String?,
-        tabbedPane: TabbedPaneWrapper
+        private val tabbedPane: TabbedPaneWrapper
 ): OnePixelSplitter(false), ChangeListener {
     init {
         tabbedPane.addChangeListener(this)
     }
 
     override fun stateChanged(changeEvent: ChangeEvent) {
-        if (changeEvent.source.let { it as JBEditorTabs }.selectedInfo?.component == parent) {
+        if (tabbedPane.selectedComponent === this) {
             ensureChildrenAdded()
         }
     }
