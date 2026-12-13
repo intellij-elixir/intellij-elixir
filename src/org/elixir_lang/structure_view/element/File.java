@@ -54,7 +54,7 @@ public class File extends Element<ElixirFile> {
                 }
             }
 
-            children = treeElementList.toArray(new TreeElement[treeElementList.size()]);
+            children = treeElementList.toArray(new TreeElement[0]);
         } else {
             children = new TreeElement[0];
         }

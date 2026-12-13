@@ -90,7 +90,7 @@ public class BracedCharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.T
         charSequences.add(bracedCharacterCode("9"));
         charSequences.add(bracedCharacterCode("0"));
 
-        return charSequences.toArray(new CharSequence[charSequences.size()]);
+        return charSequences.toArray(new CharSequence[0]);
     }
 
     @NotNull

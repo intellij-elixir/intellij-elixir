@@ -72,7 +72,7 @@ public class CharacterCodeTest extends org.elixir_lang.elixir_flex_lexer.Test {
             charSequences.add("\\x" + digit);
         }
 
-        return charSequences.toArray(new CharSequence[charSequences.size()]);
+        return charSequences.toArray(new CharSequence[0]);
     }
 
     @Override

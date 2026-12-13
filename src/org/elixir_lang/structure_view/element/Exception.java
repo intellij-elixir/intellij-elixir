@@ -89,7 +89,7 @@ public class Exception extends Element<Call> {
             childList.addAll(callbacks);
         }
 
-        return childList.toArray(new TreeElement[childList.size()]);
+        return childList.toArray(new TreeElement[0]);
     }
 
     /**
