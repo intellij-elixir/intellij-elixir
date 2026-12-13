@@ -99,13 +99,11 @@ class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, privat
         }
     }
 
-    private val GEN_CALL = OtpErlangAtom($$"$gen_call")
-
     private fun genericServerUnmonitoredCall(remote: Server, request: OtpErlangObject, timeout: Int): OtpErlangObject =
-            genericUnmonitoredCall(remote, GEN_CALL, request, timeout)
+            genericUnmonitoredCall(remote, GenericServer.GEN_CALL, request, timeout)
 
     private fun genericServerUnmonitoredCall(serverPid: OtpErlangPid, request: OtpErlangObject, timeout: Int): OtpErlangObject =
-            genericUnmonitoredCall(serverPid, GEN_CALL, request, timeout)
+            genericUnmonitoredCall(serverPid, GenericServer.GEN_CALL, request, timeout)
 
     /**
      * Sends a generic message containing `request` with the given `label` to `remoteName` process on
