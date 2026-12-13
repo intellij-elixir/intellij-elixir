@@ -20,7 +20,7 @@ class ModuleFilter(private val editor: Editor): DefaultTableCellRenderer() {
                     border = noFocusBorder
                 }
 
-                isEnabled = isSelected || editor.isEnabled() && table.getValueAt(row, Model.ENABLED_COLUMN_INDEX) as Boolean
+                isEnabled = isSelected || editor.isEnabled && table.getValueAt(row, Model.ENABLED_COLUMN_INDEX) as Boolean
             }
         }
 

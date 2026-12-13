@@ -91,7 +91,7 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
                         val accessExpressionChild = firstFinalArgument.stripAccessExpression()
 
                         if (accessExpressionChild is QualifiableAlias) {
-                            val reference = accessExpressionChild.getReference()
+                            val reference = accessExpressionChild.reference
 
                             if (reference != null) {
                                 var ancestor = reference.resolve()
