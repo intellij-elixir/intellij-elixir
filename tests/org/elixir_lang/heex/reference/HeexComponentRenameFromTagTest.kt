@@ -70,14 +70,14 @@ class HeexComponentRenameFromTagTest : HeexHostTestCase() {
 
     /** An unresolved component tag (no matching `def`) yields no rename target either. */
     fun testUnresolvedComponentTagYieldsNoRenameTarget() {
-        myFixture.configureByText("unresolved.html.heex", unresolvedTagText)
+        myFixture.configureByText("unresolved.html.heex", UNRESOLVED_TAG_TEXT)
         assertNoRenameTarget()
     }
 
     /** Same negative case, with the unresolved tag inside a `~H` sigil in a synthetic entrance module. */
     fun testUnresolvedComponentTagInsideHSigilYieldsNoRenameTarget() {
         myFixture.configureHeexSigilHost(
-            heexSigilModuleText(entranceModuleText = "defmodule Test do\nend", heexBody = unresolvedTagText)
+            heexSigilModuleText(entranceModuleText = "defmodule Test do\nend", heexBody = UNRESOLVED_TAG_TEXT)
         )
         assertNoRenameTarget()
     }
@@ -128,6 +128,6 @@ class HeexComponentRenameFromTagTest : HeexHostTestCase() {
     }
 
     private companion object {
-        const val unresolvedTagText = "<.non<caret>existent>Click</.nonexistent>"
+        const val UNRESOLVED_TAG_TEXT = "<.non<caret>existent>Click</.nonexistent>"
     }
 }
