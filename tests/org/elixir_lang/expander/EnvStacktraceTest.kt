@@ -104,7 +104,7 @@ class EnvStacktraceTest {
     fun `a file with a drive is outside its root off Windows`() {
         assertEquals(
             stacktrace(atom(MODULE), atom("bar"), 2, "c:/x/lib/foo.ex"),
-            call(env(file = "c:/x/lib/foo.ex"), CompileDirectories { ROOT }, OS.Linux),
+            call(env(file = "c:/x/lib/foo.ex"), { ROOT }, OS.Linux),
         )
     }
 
@@ -112,7 +112,7 @@ class EnvStacktraceTest {
     fun `a Windows file is found below its root whatever the drive's case`() {
         assertEquals(
             stacktrace(atom(MODULE), atom("bar"), 2, "lib/foo.ex"),
-            call(env(file = "c:/project/lib/foo.ex"), CompileDirectories { "C:/project" }, OS.Windows, runFile = "c:/project/lib/foo.ex"),
+            call(env(file = "c:/project/lib/foo.ex"), { "C:/project" }, OS.Windows, runFile = "c:/project/lib/foo.ex"),
         )
     }
 
