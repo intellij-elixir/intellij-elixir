@@ -17,7 +17,6 @@ import org.elixir_lang.structure_view.element.structure.FieldWithDefaultValue
 import org.elixir_lang.structure_view.node_provider.Used
 import org.elixir_lang.structure_view.sorter.Time
 import org.elixir_lang.structure_view.sorter.Visibility
-import java.util.*
 
 class Model(elixirFile: ElixirFile, editor: Editor?) : TextEditorBasedStructureViewModel(editor, elixirFile), ElementInfoProvider {
     override fun getNodeProviders(): Collection<NodeProvider<*>> = NODE_PROVIDERS
@@ -66,7 +65,7 @@ class Model(elixirFile: ElixirFile, editor: Editor?) : TextEditorBasedStructureV
     override fun getRoot(): StructureViewTreeElement = File(psiFile)
 
     companion object {
-        private val NODE_PROVIDERS: Collection<NodeProvider<*>> = Arrays.asList<NodeProvider<*>>(Used())
+        private val NODE_PROVIDERS: Collection<NodeProvider<*>> = listOf<NodeProvider<*>>(Used())
 
         @RequiresReadLock
         fun isSuitableCall(call: Call): Boolean = ChildCall.isSuitable(call, ResolveState.initial())

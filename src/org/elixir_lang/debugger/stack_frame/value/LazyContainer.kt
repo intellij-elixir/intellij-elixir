@@ -11,7 +11,7 @@ interface LazyContainer {
 
 fun computeChildren(lazyContainer: LazyContainer, node: XCompositeNode) {
     val nextNextChildIndexToCompute =
-        Math.min(lazyContainer.nextChildIndexToCompute + XCompositeNode.MAX_CHILDREN_TO_SHOW, lazyContainer.childCount)
+        minOf(lazyContainer.nextChildIndexToCompute + XCompositeNode.MAX_CHILDREN_TO_SHOW, lazyContainer.childCount)
     val children = XValueChildrenList(nextNextChildIndexToCompute - lazyContainer.nextChildIndexToCompute)
 
     for (i in lazyContainer.nextChildIndexToCompute until nextNextChildIndexToCompute) {
