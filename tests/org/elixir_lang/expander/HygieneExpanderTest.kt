@@ -556,13 +556,13 @@ class HygieneExpanderTest : ExpanderTestCase() {
 
     /** As [ExpanderTestCase.render], with each variable's context, and the value when no variable is read. */
     override fun render(code: String, expansion: Expansion): String =
-        when {
-            expansion is Expansion.Expanded && expansion.state.read.isEmpty() ->
+        when (expansion) {
+            is Expansion.Expanded if expansion.state.read.isEmpty() ->
                 "value " + when (val value = lastValue) {
                     is Term.Atom -> ":${value.name}"
                     else -> value.toString()
                 }
-            expansion is Expansion.Expanded -> {
+            is Expansion.Expanded -> {
                 val state = expansion.state
 
                 "expanded {${render(state.read)}} next ${state.version}"

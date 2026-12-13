@@ -110,10 +110,10 @@ internal class ProbeOutcomes(private val probes: ExpansionProbes) {
 
     /** A call as its name and arity, anything else as its kind. */
     private fun describe(node: ElixirAst): String =
-        when {
-            node is ElixirAst.Call && node.callee is ElixirAst.Literal.Atom ->
+        when (node) {
+            is ElixirAst.Call if node.callee is ElixirAst.Literal.Atom ->
                 node.callee.name + (node.arguments?.let { "/${it.size}" } ?: " (variable)")
-            node is ElixirAst.Call -> "remote or anonymous call"
+            is ElixirAst.Call -> "remote or anonymous call"
             else -> node.javaClass.simpleName
         }
 

@@ -148,11 +148,11 @@ class ErlClausesFormsTest : TestCase() {
                 is OtpErlangList -> term.elements().firstNotNullOfOrNull { noRuleForm(it, tupleRecords) }
                 is OtpErlangTuple -> {
                     val tag = tag(term)
-                    val record = when {
-                        tag == "record" && term.arity() == 4 -> term.elementAt(2)
-                        tag == "record" && term.arity() == 5 -> term.elementAt(3)
-                        tag == "record_index" && term.arity() == 4 -> term.elementAt(2)
-                        tag == "record_field" && term.arity() == 5 -> term.elementAt(3)
+                    val record = when (tag) {
+                        "record" if term.arity() == 4 -> term.elementAt(2)
+                        "record" if term.arity() == 5 -> term.elementAt(3)
+                        "record_index" if term.arity() == 4 -> term.elementAt(2)
+                        "record_field" if term.arity() == 5 -> term.elementAt(3)
                         else -> null
                     }
                     when {

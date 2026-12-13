@@ -159,12 +159,12 @@ object Using {
         val resolvedModuleName = lastChildCall.resolvedModuleName()
         val functionName = lastChildCall.functionName()
 
-        return resolvedModuleName == null || functionName == null || when {
-            resolvedModuleName == KERNEL && functionName == QUOTE -> {
+        return resolvedModuleName == null || functionName == null || when (resolvedModuleName) {
+            KERNEL if functionName == QUOTE -> {
                 QuoteMacro.treeWalkUp(lastChildCall, resolveState, keepProcessing)
             }
 
-            resolvedModuleName == KERNEL && functionName == APPLY -> {
+            KERNEL if functionName == APPLY -> {
                 lastChildCall.finalArguments()?.let { arguments ->
                     // TODO pipelines to apply/3
                     if (arguments.size == 3) {
@@ -238,7 +238,7 @@ object Using {
                     }
                 } ?: true
             }
-            resolvedModuleName == KERNEL && functionName == CASE -> {
+            KERNEL if functionName == CASE -> {
                 val lastChildCallResolveState = resolveState.putVisitedElement(lastChildCall)
 
                 Case.treeWalkUp(lastChildCall, lastChildCallResolveState, keepProcessing)
