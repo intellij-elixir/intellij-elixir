@@ -22,7 +22,7 @@ class HeredocLineBlock extends AbstractBlock {
     /** Where the line's decoded text starts: after as much of the heredoc's indentation as the line has. */
     private final int textStart;
     @NotNull
-    private SpacingBuilder spacingBuilder;
+    private final SpacingBuilder spacingBuilder;
     @Nullable
     private TextRange textRange;
 
