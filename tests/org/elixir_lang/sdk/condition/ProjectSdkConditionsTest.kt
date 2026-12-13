@@ -10,6 +10,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -22,6 +23,8 @@ import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
@@ -395,12 +398,114 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
     fun testAFolderMadeInAnUmbrellaAppReScans() {
         val dir = createTempDir("hub")
         mixProject(File(dir, "apps/web").also(File::mkdirs), "web")
-        val root = mixProject(dir, "hub")
+        File(dir, "mix.exs").writeText(UMBRELLA_MIX_EXS)
+        val root = writtenFolder(dir)
         hubOn(root, emptyList())
 
         WriteAction.run<Throwable> { root.findFileByRelativePath("apps/web")!!.createChildDirectory(this, "test") }
 
         awaitFolderMarks("the app's folder made", listOf(FolderMarkIssue("hub", "apps/web/test", FolderMark.TEST_SOURCES, "unmarked")))
+    }
+
+    fun testAFolderMadeInAnAppOfAnUmbrellaThatIsAnAppReScans() {
+        val dir = createTempDir("hub")
+        mixProject(File(dir, "apps/inner/apps/web").also(File::mkdirs), "web")
+        File(dir, "apps/inner/mix.exs").writeText(mixExsReturning("""[app: :inner, apps_path: "apps"]"""))
+        File(dir, "mix.exs").writeText(UMBRELLA_MIX_EXS)
+        val root = writtenFolder(dir)
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { root.findFileByRelativePath("apps/inner/apps/web")!!.createChildDirectory(this, "test") }
+
+        awaitFolderMarks(
+            "the inner app's folder made",
+            listOf(FolderMarkIssue("hub", "apps/inner/apps/web/test", FolderMark.TEST_SOURCES, "unmarked")),
+        )
+    }
+
+    fun testAnAppMadeAnUmbrellaReScans() {
+        val dir = createTempDir("hub")
+        writeMixProject(File(dir, "apps/inner/apps/web"), "web", "test")
+        writeMixProject(File(dir, "apps/inner"), "inner")
+        File(dir, "mix.exs").writeText(UMBRELLA_MIX_EXS)
+        val root = writtenFolder(dir)
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { VfsUtil.saveText(root.findFileByRelativePath("apps/inner/mix.exs")!!, mixExsReturning("""[app: :inner, apps_path: "apps"]""")) }
+
+        awaitFolderMarks(
+            "the app made an umbrella",
+            listOf(FolderMarkIssue("hub", "apps/inner/apps/web/test", FolderMark.TEST_SOURCES, "unmarked")),
+        )
+    }
+
+    fun testAFolderMadeInAnAppUnderAnUmbrellasAppsPathReScans() {
+        val dir = createTempDir("hub")
+        mixProject(File(dir, "packages/web").also(File::mkdirs), "web")
+        File(dir, "mix.exs").writeText(mixExsReturning("[apps_path: \"packages\"]"))
+        val root = writtenFolder(dir)
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { root.findFileByRelativePath("packages/web")!!.createChildDirectory(this, "test") }
+
+        awaitFolderMarks("the app's folder made", listOf(FolderMarkIssue("hub", "packages/web/test", FolderMark.TEST_SOURCES, "unmarked")))
+    }
+
+    // A folder moved or copied in raises one event, naming it, and none for the `mix.exs` and folders inside.
+    fun testAnAppMovedIntoAnUmbrellasAppsPathReScans() = anAppBroughtIntoAnUmbrellasAppsPath { app, apps -> app.move(this, apps) }
+
+    fun testAnAppCopiedIntoAnUmbrellasAppsPathReScans() = anAppBroughtIntoAnUmbrellasAppsPath { app, apps -> app.copy(this, apps, app.name) }
+
+    fun testAnUmbrellasAppsPathMovedInReScans() {
+        val dir = createTempDir("hub")
+        File(dir, "mix.exs").writeText(mixExsReturning("[apps_path: \"packages\"]"))
+        val root = writtenFolder(dir)
+        val elsewhere = createTempDir("elsewhere")
+        mixProject(File(elsewhere, "packages/web"), "web", "test")
+        val packages = writtenFolder(elsewhere).findChild("packages")!!
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { packages.move(this, root) }
+
+        awaitFolderMarks("the apps moved in", listOf(FolderMarkIssue("hub", "packages/web/test", FolderMark.TEST_SOURCES, "unmarked")))
+    }
+
+    fun testAnUmbrellasAppsPathEditedReScans() {
+        val dir = createTempDir("hub")
+        mixProject(File(dir, "packages/web").also(File::mkdirs), "web", "test")
+        File(dir, "mix.exs").writeText(mixExsReturning("[apps_path: \"apps\"]"))
+        val root = writtenFolder(dir)
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { VfsUtil.saveText(root.findChild("mix.exs")!!, mixExsReturning("[apps_path: \"packages\"]")) }
+
+        awaitFolderMarks("the apps path edited", listOf(FolderMarkIssue("hub", "packages/web/test", FolderMark.TEST_SOURCES, "unmarked")))
+    }
+
+    private fun anAppBroughtIntoAnUmbrellasAppsPath(bring: (app: VirtualFile, apps: VirtualFile) -> Unit) {
+        val dir = createTempDir("hub")
+        File(dir, "packages").mkdirs()
+        File(dir, "mix.exs").writeText(mixExsReturning("[apps_path: \"packages\"]"))
+        val root = writtenFolder(dir)
+        val app = mixProject(File(createTempDir("elsewhere"), "web"), "web", "test")
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { bring(app, root.findChild("packages")!!) }
+
+        awaitFolderMarks("the app brought in", listOf(FolderMarkIssue("hub", "packages/web/test", FolderMark.TEST_SOURCES, "unmarked")))
+    }
+
+    fun testAnUmbrellaAppRemovedReScans() {
+        // `alpha` names no marked folder, so only its being an app wakes the scan.
+        val dir = createTempDir("hub")
+        mixProject(File(dir, "packages/alpha").also(File::mkdirs), "alpha", "test")
+        File(dir, "mix.exs").writeText(mixExsReturning("[apps_path: \"packages\"]"))
+        val root = writtenFolder(dir)
+        hubOn(root, listOf(FolderMarkIssue("hub", "packages/alpha/test", FolderMark.TEST_SOURCES, "unmarked")))
+
+        WriteAction.run<Throwable> { root.findFileByRelativePath("packages/alpha")!!.delete(this) }
+
+        awaitFolderMarks("the app removed", emptyList())
     }
 
     fun testAFolderMadeWhereNoFolderIsMarkedAsksForNoScan() {
@@ -411,9 +516,11 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         SdkNotices(project).dontAskAgain()
 
         WriteAction.run<Throwable> {
-            root.findChild("_build")!!.createChildDirectory(this, "dev")
-            root.findChild("deps")!!.createChildDirectory(this, "jason")
-            root.findFileByRelativePath("assets/node_modules")!!.createChildDirectory(this, "esbuild")
+            // A marked folder's name, deeper in a folder no mark reaches, as `mix compile`, `mix deps.get` and `npm install`
+            // write them.
+            root.findChild("_build")!!.createChildDirectory(this, "dev").createChildDirectory(this, "lib")
+            root.findChild("deps")!!.createChildDirectory(this, "jason").createChildDirectory(this, "lib")
+            root.findFileByRelativePath("assets/node_modules")!!.createChildDirectory(this, "esbuild").createChildDirectory(this, "test")
             root.findChild("lib")!!.createChildDirectory(this, "hub")
         }
         dispatchForAWhile(millis = 2_000)

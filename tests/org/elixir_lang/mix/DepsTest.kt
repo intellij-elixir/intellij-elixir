@@ -95,7 +95,7 @@ class DepsTest : PlatformTestCase() {
         )
 
         assertEquals(setOf("foo"), gatherer.apps)
-        assertEquals("../../deps", gatherer.depsPath)
+        assertEquals("../../deps", depsPathOfTheFile())
     }
 
     /** Mix keeps a key `project/0` gives twice, and reads the first. */
@@ -115,7 +115,7 @@ class DepsTest : PlatformTestCase() {
     }
 
     fun testADepsPathGivenTwiceIsTheFirst() {
-        assertEquals("../first", gathered(inModule("def project, do: [deps_path: \"../first\", deps_path: \"../second\"]")).depsPath)
+        assertEquals("../first", depsPath(inModule("def project, do: [deps_path: \"../first\", deps_path: \"../second\"]")))
     }
 
     /** Elixir reads `(deps())` as `deps()`. */
@@ -145,7 +145,7 @@ class DepsTest : PlatformTestCase() {
         )
 
         assertEquals(setOf("foo"), gatherer.apps)
-        assertEquals("../deps", gatherer.depsPath)
+        assertEquals("../deps", depsPathOfTheFile())
     }
 
     /** A nested project's `deps/0` is its own module's, not the enclosing module's of the same name. */
@@ -183,7 +183,7 @@ class DepsTest : PlatformTestCase() {
         )
 
         assertEquals(setOf("foo"), gatherer.apps)
-        assertEquals("../deps", gatherer.depsPath)
+        assertEquals("../deps", depsPathOfTheFile())
     }
 
     fun testAMixProjectUsedThroughAnAliasBesideAHelpersProjectIsGathered() {
@@ -205,26 +205,26 @@ class DepsTest : PlatformTestCase() {
         )
 
         assertEquals(setOf("foo"), gatherer.apps)
-        assertEquals("../deps", gatherer.depsPath)
+        assertEquals("../deps", depsPathOfTheFile())
     }
 
     /** A `deps_path:` string is read as Mix reads it, its escapes decoded. */
     fun testAnEscapedDepsPathIsDecoded() {
-        assertEquals("../deps", gathered(inModule("def project, do: [deps_path: \"..\\x2fdeps\"]")).depsPath)
+        assertEquals("../deps", depsPath(inModule("def project, do: [deps_path: \"..\\x2fdeps\"]")))
     }
 
     /** An interpolated `deps_path:` is known only when the code runs. */
     fun testAnInterpolatedDepsPathIsUnread() {
-        assertNull(gathered(inModule("def project, do: [deps_path: \"#{root}/deps\"]")).depsPath)
+        assertNull(depsPath(inModule("def project, do: [deps_path: \"#{root}/deps\"]")))
     }
 
     /** `Mix.Project.deps_path/1` expands a charlist as it does a string. */
     fun testACharlistDepsPathIsRead() {
-        assertEquals("../deps", gathered(inModule("def project, do: [deps_path: '../deps']")).depsPath)
+        assertEquals("../deps", depsPath(inModule("def project, do: [deps_path: '../deps']")))
     }
 
     fun testAParenthesizedDepsPathIsRead() {
-        assertEquals("../deps", gathered(inModule("def project, do: [deps_path: (\"../deps\")]")).depsPath)
+        assertEquals("../deps", depsPath(inModule("def project, do: [deps_path: (\"../deps\")]")))
     }
 
     /** `project/0` takes no argument, so its first clause is the one Mix calls. */
@@ -242,7 +242,7 @@ class DepsTest : PlatformTestCase() {
         )
 
         assertEmpty(gatherer.depSet)
-        assertNull(gatherer.depsPath)
+        assertNull(depsPathOfTheFile())
     }
 
     fun testAProjectFunctionReturningAnEmptyListHasNoDeps() {
@@ -250,7 +250,7 @@ class DepsTest : PlatformTestCase() {
             val gatherer = gathered(inModule(project))
 
             assertEmpty(project, gatherer.depSet)
-            assertNull(project, gatherer.depsPath)
+            assertNull(project, depsPathOfTheFile())
         }
     }
 
@@ -837,6 +837,17 @@ class DepsTest : PlatformTestCase() {
 
     /** The apps of the deps [this] gathered. */
     private val DepGatherer.apps: Set<String> get() = depSet.map { it.application }.toSet()
+
+    /** The `deps_path:` a `mix.exs` of [text] writes. */
+    private fun depsPath(text: String): String? {
+        myFixture.configureByText("mix.exs", text)
+        return depsPathOfTheFile()
+    }
+
+    /** The `deps_path:` the fixture's `mix.exs` writes. */
+    private fun depsPathOfTheFile(): String? = ReadAction.computeBlocking<String?, Throwable> {
+        (ProjectKeywords.depsPath(myFixture.file as ElixirFile) as? ProjectKeywords.Reading.Written)?.value
+    }
 
     /** A [DepGatherer] that visited a `mix.exs` of [text]. */
     private fun gathered(text: String): DepGatherer {

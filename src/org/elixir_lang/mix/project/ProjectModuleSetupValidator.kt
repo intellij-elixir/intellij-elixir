@@ -12,11 +12,12 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mixContentRoots
 
 /**
  * Validates each Elixir Mix module's folder marks against the canonical specification defined in
- * [CANONICAL_FOLDER_MARKS] (which mirrors [org.elixir_lang.mix.Project.addFolders]).
+ * [CANONICAL_FOLDER_MARKS].
  *
  * Threading: accesses [ModuleRootManager] which requires read access.  Callers must either hold a read lock
  * or call this inside a `readAction { }` block.
@@ -28,7 +29,6 @@ object ProjectModuleSetupValidator {
      *
      * @param moduleName          The IntelliJ module name (e.g. `"my_app"`).
      * @param folderRelativePath  The path relative to the content root (e.g. `"test"`).
-     * @param folderMark        The mark that `addFolders()` would apply.
      * @param currentState        Human-readable description of the actual state
      *                            (`"unmarked"`, `"sources"`, `"test sources"`, or `"excluded"`).
      */
@@ -59,7 +59,7 @@ object ProjectModuleSetupValidator {
                 ProgressManager.checkCanceled()
                 val actualMarks = actualMarks(contentEntry)
 
-                for ((url, relativePath, folderMark) in foldersToMark(root, contentRootUrls)) {
+                for ((url, relativePath, folderMark) in foldersToMark(project, root, contentRootUrls)) {
                     ProgressManager.checkCanceled()
                     val actualMark = actualMarks[url]
                     // A folder not on disk isn't told: Reconfigure marks by URL, so the mark is there when it appears.
@@ -80,37 +80,34 @@ object ProjectModuleSetupValidator {
     }
 
     /**
-     * Whether [detectFolderMarkIssues] reads the file at [relativePath] under a content root, or a folder above one it
-     * reads: a marked path, a `mix.exs`, an umbrella's `apps` and its apps, and inside an app what it reads in a root.
+     * Whether [detectFolderMarkIssues] may read the file at [relativePath] under a content root or an umbrella's app
+     * folder, or a folder above one it reads: any `mix.exs`, which says where an umbrella's apps are, or a marked path.
      * [caseSensitive] is the content root's.
      */
-    fun readsAt(relativePath: String, caseSensitive: Boolean): Boolean {
-        val inRoot =
-            if (FileUtil.startsWith(relativePath, "apps", caseSensitive)) {
-                relativePath.split('/', limit = 3).getOrNull(2) ?: return true
-            } else {
-                relativePath
-            }
-
-        return inRoot.equals(MIX_EXS, ignoreCase = !caseSensitive) ||
-            CANONICAL_FOLDER_MARKS.any { FileUtil.startsWith(it.relativePath, inRoot, caseSensitive) }
-    }
+    fun readsAt(relativePath: String, caseSensitive: Boolean): Boolean =
+        relativePath.substringAfterLast('/').equals(MIX_EXS, ignoreCase = !caseSensitive) ||
+            CANONICAL_FOLDER_MARKS.any { FileUtil.startsWith(it.relativePath, relativePath, caseSensitive) }
 
     /** A folder a Mix root's content entry should mark: its [url], its [relativePath] under that root, and [folderMark]. */
     data class MixFolder(val url: String, val relativePath: String, val folderMark: FolderMark)
 
     /**
      * The folders the content entry of the Mix project at [root] should mark: [CANONICAL_FOLDER_MARKS] in [root], and, with
-     * [umbrellaApps], in each umbrella app under its `apps` that has a `mix.exs`. A folder at or inside another of
-     * [contentRootUrls] under [root] is left out: that root's own entry marks it.
+     * [umbrellaApps], in each of its umbrella apps under it. A folder at or inside another of [contentRootUrls] under
+     * [root] is left out: that root's own entry marks it.
      */
     @RequiresReadLock
-    fun foldersToMark(root: VirtualFile, contentRootUrls: List<String>, umbrellaApps: Boolean = true): List<MixFolder> {
+    fun foldersToMark(
+        project: Project,
+        root: VirtualFile,
+        contentRootUrls: List<String>,
+        umbrellaApps: Boolean = true,
+    ): List<MixFolder> {
         val rootUrl = root.url
         val nested = contentRootUrls.filter { it != rootUrl && VfsUtilCore.isEqualOrAncestor(rootUrl, it) }
-        val apps = if (!umbrellaApps) emptyList() else root.findChild("apps")?.children.orEmpty()
-            .filter { it.isDirectory && it.findChild(MIX_EXS) != null }
-            .map { "apps/${it.name}/" }
+        fun covered(url: String) = nested.any { VfsUtilCore.isEqualOrAncestor(it, url) }
+        val apps = if (!umbrellaApps) emptyList() else Umbrellas.appFoldersInEntry(project, root)
+            .mapNotNull { app -> VfsUtilCore.getRelativePath(app, root)?.let { "$it/" } }
 
         return (listOf("") + apps)
             .flatMap { prefix ->
@@ -119,7 +116,7 @@ object ProjectModuleSetupValidator {
                     MixFolder("$rootUrl/$relativePath", relativePath, canonical.folderMark)
                 }
             }
-            .filterNot { folder -> nested.any { VfsUtilCore.isEqualOrAncestor(it, folder.url) } }
+            .filterNot { covered(it.url) }
     }
 
     // Build a unified map: folder URL -> its actual mark (using the same

@@ -33,16 +33,7 @@ data class CanonicalFolder(
     val folderMark: FolderMark,
 )
 
-/**
- * The single authoritative list of folder marks for an Elixir Mix project.
- *
- * Shared by:
- * - [org.elixir_lang.mix.Project.addFolders] - to apply canonical marks when configuring modules.
- * - [ProjectModuleSetupValidator] - to detect missing/incorrect marks.
- * - `ReconfigureModuleSetupAction` - to additively apply missing marks.
- *
- * If `addFolders()` changes, update this list and both consumers pick up the change automatically.
- */
+/** The single authoritative list of folder marks for an Elixir Mix project. */
 val CANONICAL_FOLDER_MARKS: List<CanonicalFolder> = listOf(
     // --- Source roots ---
     CanonicalFolder("lib", FolderMark.SOURCES),

@@ -44,7 +44,8 @@ internal data class LibraryRoots(val classUrls: List<String>, val sourceUrls: Li
  *
  * [removeStaleLibraryDeps] is project-level entries naming a Mix library this plan removes, or scoped to a token that
  * is no longer a content root and naming a library that will not exist once the plan is applied.  Of the removed
- * libraries' entries, only a dep's scoped to a current root stays, as the placeholder a re-fetch fills.
+ * libraries' entries, only a dep's scoped to a current root that is its own deps project stays, as the placeholder a
+ * re-fetch fills.
  */
 internal data class ModuleWriteOp(
     val moduleName: String,
@@ -163,8 +164,7 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
 
     for (deleteAll in syncPlan.deleteAlls) {
         ProgressManager.checkCanceled()
-        // depsUrl is always "<contentRootUrl>/deps"; strip the suffix to derive scoped-name suffix.
-        val contentRootUrl = deleteAll.depsUrl.removeSuffix("/deps")
+        val contentRootUrl = deleteAll.contentRootUrl
         // Both scope schemes: a project last synced by an older version names its libraries after
         // the absolute URL, and matching only today's token would leave every one of them behind.
         val scopedSuffixes = setOf(
@@ -429,12 +429,18 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
 
     val moduleManager = ModuleManager.getInstance(project)
     // Removing a library leaves every order entry naming it dangling, whichever module holds it. Only this plugin
-    // creates a Mix library, so its entries go with it, except a dep's scoped to a current root: that stays as the
-    // placeholder a re-fetch fills.
-    val removedMixLibraries = (librariesToRemove + legacyLibrariesToRemove)
-        .filterTo(HashSet()) { name ->
-            isConsolidatedLibraryName(name) || scopedLibraryNameToken(name) !in projectContentRootTokens
+    // creates a Mix library, so its entries go with it, except a dep's scoped to a current root that is its own deps
+    // project: that stays as the placeholder a re-fetch fills.
+    val removedMixLibraries = (librariesToRemove + legacyLibrariesToRemove).let { removed ->
+        val takingAnothersDeps by lazy {
+            contentRootsTakingAnothersDeps(project).mapTo(HashSet()) { contentRootToken(basePath, it.url) }
         }
+        removed.filterTo(HashSet()) { name ->
+            isConsolidatedLibraryName(name) || scopedLibraryNameToken(name).let { token ->
+                token !in projectContentRootTokens || token in takingAnothersDeps
+            }
+        }
+    }
     val moduleNames = buildSet {
         syncPlan.modulePlans.mapTo(this) { it.moduleName }
         syncPlan.libraryPlans.flatMap { it.excludeFolders }.mapTo(this) { it.moduleName }

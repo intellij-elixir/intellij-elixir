@@ -35,12 +35,14 @@ import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.util.ElixirCoroutineService
 import java.io.EOFException
 import java.io.File
+import java.util.concurrent.Callable
 
 object Project {
     const val MIX_EXS = "mix.exs"
@@ -269,8 +271,8 @@ object Project {
         val content = modifiableRootModel.addContentEntry(root)
         val contentRootUrls = ProjectRootManager.getInstance(modifiableRootModel.project).contentRootUrls
 
-        // The apps under an umbrella's `apps` get their own modules, which aren't in the project yet to be left out.
-        for ((url, _, folderMark) in ProjectModuleSetupValidator.foldersToMark(root, contentRootUrls, umbrellaApps = false)) {
+        // An umbrella's apps get their own modules, which aren't in the project yet to be left out.
+        for ((url, _, folderMark) in ProjectModuleSetupValidator.foldersToMark(modifiableRootModel.project, root, contentRootUrls, umbrellaApps = false)) {
             ProgressManager.checkCanceled()
             when (folderMark) {
                 FolderMark.SOURCES -> content.addSourceFolder(url, false)
@@ -281,7 +283,25 @@ object Project {
     }
 
     /**
-     * Refreshes the umbrella sub-app directories under [root] so their `mix.exs` is visible to
+     * Refreshes the apps of each umbrella among the folders Mix reads for the projects at [roots]
+     * ([Umbrellas.umbrellasOf]) as [refreshUmbrellaSubApps] does, until no more are found: an umbrella that is an app is
+     * only found once the apps folder holding it is refreshed. Blocks, so it must not be called under a read or write lock.
+     */
+    fun refreshUmbrellaApps(project: Project, roots: Collection<VirtualFile>) {
+        val refreshed = mutableSetOf<VirtualFile>()
+        while (true) {
+            val umbrellas = ReadAction.nonBlocking(Callable {
+                roots.flatMap { Umbrellas.umbrellasOf(project, it).entries }.associate { it.toPair() }
+            }).executeSynchronously()
+                .filterKeys { it !in refreshed }
+            if (umbrellas.isEmpty()) return
+            refreshed += umbrellas.keys
+            umbrellas.forEach { (umbrella, appsPath) -> refreshUmbrellaSubApps(umbrella, appsPath) }
+        }
+    }
+
+    /**
+     * Refreshes the umbrella sub-app directories so their `mix.exs` is visible to
      * [VirtualFile.findChild].
      *
      * `mix new` writes a sub-app from an external process, so VFS can hold a child list for it
@@ -289,16 +309,16 @@ object Project {
      * from that list without going to disk. [findOtpApps] avoids this by refreshing its own root
      * before scanning; the folder-mark scans need the same.
      *
-     * Looks `apps/` up on disk when the VFS doesn't hold it, so an `apps/` written the same way is found, then refreshes
-     * `apps/` and its immediate sub-directories, rather than recursing, so the cost stays bounded on umbrellas whose
-     * children carry `deps/` and `_build/`. A sub-app that appears after `apps/` was last refreshed is therefore picked
-     * up on the following scan.
+     * Looks the folder the umbrella's `apps_path:` names up on disk when the VFS doesn't hold it, so one written the same
+     * way is found, then refreshes it and its immediate sub-directories, rather than recursing, so the cost stays bounded
+     * on umbrellas whose children carry `deps/` and `_build/`. A sub-app that appears after that folder was last
+     * refreshed is therefore picked up on the following scan.
      *
      * Blocks until the refresh completes, so it must not be called under a read or write lock - a
-     * synchronous refresh is not permitted inside one.
+     * synchronous refresh is not permitted inside one. [appsPath] is the path of the umbrella at [root]'s apps folder.
      */
-    fun refreshUmbrellaSubApps(root: VirtualFile) {
-        val appsDir = VfsUtil.refreshAndFindChild(root, "apps") ?: return
+    private fun refreshUmbrellaSubApps(root: VirtualFile, appsPath: String) {
+        val appsDir = root.fileSystem.refreshAndFindFileByPath(appsPath) ?: return
         val targets = (listOf(appsDir) + appsDir.children.filter(VirtualFile::isDirectory)).toTypedArray()
 
         VfsUtil.markDirtyAndRefresh(false, false, true, *targets)

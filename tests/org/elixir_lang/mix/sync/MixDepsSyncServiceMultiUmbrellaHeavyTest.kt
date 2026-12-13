@@ -22,9 +22,6 @@ import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
  * ```
  * Each umbrella has `deps/phoenix/lib/` and `_build/dev/lib/phoenix/ebin/`.
  * Each child has `mix.exs` declaring `{:phoenix, ">= 0.0.0"}`.
- * Child modules hold ONLY the child app dir as content root, so
- * `findFileByRelativePath("deps/phoenix")` returns null from the child module,
- * forcing [buildModuleDepsPlan] through the ancestor-walk fallback path.
  */
 class MixDepsSyncServiceMultiUmbrellaHeavyTest : MixDepsSyncServiceHeavyTestBase() {
 
@@ -144,7 +141,7 @@ class MixDepsSyncServiceMultiUmbrellaHeavyTest : MixDepsSyncServiceHeavyTestBase
     }
 
     // -----------------------------------------------------------------------
-    // H3 - SyncModule-only drain triggers ancestor walk
+    // H3 - SyncModule-only drain takes the umbrella's deps
     // -----------------------------------------------------------------------
 
     /**
@@ -153,14 +150,14 @@ class MixDepsSyncServiceMultiUmbrellaHeavyTest : MixDepsSyncServiceHeavyTestBase
      * `phoenix [umbrella_a/apps/child_a]`.
      *
      * This exercises the `syncModuleNames.isNotEmpty()` branch in `buildSyncPlan` together with the
-     * `findAncestorDeps` walk. Because `module_child_a`'s content root is `umbrella_a/apps/child_a/`
-     * (no `deps/` directory), the walk ascends to `umbrella_a/` which carries both `mix.exs` and
-     * `deps/phoenix/` - the library plan is scoped to the umbrella root URL, not the child dir URL.
+     * umbrella's `deps`. Because `module_child_a`'s content root is `umbrella_a/apps/child_a/`
+     * (no `deps/` directory) and `umbrella_a/`'s `apps_path:` holds it, the sync takes
+     * `umbrella_a/deps/phoenix/` - the library plan is scoped to the umbrella root URL, not the child dir URL.
      *
-     * Without the ancestor walk, the drain would produce a mismatched placeholder library named
+     * Without that, the drain would produce a mismatched placeholder library named
      * `phoenix [umbrella_a/apps/child_a]` instead of the correct `phoenix \[umbrella_a\]`.
      */
-    fun testSyncModuleOnly_ancestorWalkProducesCorrectlyScopedLibrary() {
+    fun testSyncModuleOnly_takesTheUmbrellasDepsForACorrectlyScopedLibrary() {
         val correctLibName = scopedDepLibraryName(contentRootToken(project, umbrellaAVf.url), "phoenix")
         val wrongLibName = scopedDepLibraryName(contentRootToken(project, childAVf.url), "phoenix")
         assertFalse("Sanity: correct and wrong library names must differ", correctLibName == wrongLibName)
@@ -178,12 +175,12 @@ class MixDepsSyncServiceMultiUmbrellaHeavyTest : MixDepsSyncServiceHeavyTestBase
 
         assertTrue(
             "module_child_a must be wired to the umbrella-scoped library '$correctLibName' " +
-                "(proves findAncestorDeps walked up to umbrella_a). Order entries: $entries",
+                "(proves the sync took umbrella_a's deps). Order entries: $entries",
             entries.contains(correctLibName)
         )
         assertFalse(
             "module_child_a must NOT be wired to a child-scoped library '$wrongLibName' " +
-                "(that would mean the ancestor walk failed and the child dir was used as the scope). " +
+                "(that would mean the umbrella's deps were missed and the child dir was used as the scope). " +
                 "Order entries: $entries",
             entries.contains(wrongLibName)
         )

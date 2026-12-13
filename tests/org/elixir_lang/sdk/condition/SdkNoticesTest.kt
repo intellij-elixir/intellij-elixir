@@ -48,6 +48,8 @@ import org.elixir_lang.mix.DepsCheckerService
 import org.elixir_lang.mix.depsStatus
 import org.elixir_lang.mix.maskMixPackageManager
 import org.elixir_lang.mix.project.FolderMark
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
@@ -802,7 +804,7 @@ class SdkNoticesTest : HeavyTestCase() {
     fun testAnUmbrellaWhoseAppsWereWrittenOutsideTheVfsIsTold() {
         val hub = elixirModule("hub").also { on(it, paired("Working").first) }
         // `mix new --umbrella` writes apps/; `mix new` in it then writes an app the VFS learns of only from a refresh.
-        val apps = mixRoot(hub, "apps").findChild("apps")!!
+        val apps = mixRoot(hub, "apps", umbrella = true).findChild("apps")!!
         apps.children
         writeMixProject(File(apps.path, "alpha"), "alpha", "test")
         assertNull("precondition: the VFS doesn't hold the app", apps.findChild("alpha"))
@@ -812,7 +814,7 @@ class SdkNoticesTest : HeavyTestCase() {
 
     fun testAnUmbrellaWhoseAppsFolderWasWrittenOutsideTheVfsIsTold() {
         val hub = elixirModule("hub").also { on(it, paired("Working").first) }
-        val root = mixRoot(hub)
+        val root = mixRoot(hub, umbrella = true)
         root.children
         // `mix new` in a new `apps/` writes the folder the VFS learns of only from a refresh of the root.
         writeMixProject(File(root.path, "apps/alpha"), "alpha", "test")
@@ -821,14 +823,24 @@ class SdkNoticesTest : HeavyTestCase() {
         assertAlphasTestIsTold()
     }
 
+    fun testAnUmbrellaWhoseAppsPathAppsWereWrittenOutsideTheVfsIsTold() {
+        val hub = elixirModule("hub").also { on(it, paired("Working").first) }
+        val packages = mixRoot(hub, "packages", umbrella = true, appsPath = "packages").findChild("packages")!!
+        packages.children
+        writeMixProject(File(packages.path, "alpha"), "alpha", "test")
+        assertNull("precondition: the VFS doesn't hold the app", packages.findChild("alpha"))
+
+        assertAlphasTestIsTold("packages")
+    }
+
     /** Scans again, and finds the one notice telling of the umbrella app `alpha`'s unmarked `test` folder in `hub`. */
-    private fun assertAlphasTestIsTold() {
+    private fun assertAlphasTestIsTold(appsPath: String = "apps") {
         rescan()
 
         assertEquals(
             listOf(
                 listOf(
-                    "apps/alpha/test/ is not marked as ${FolderMark.TEST_SOURCES.displayName} in module 'hub'. " +
+                    "$appsPath/alpha/test/ is not marked as ${FolderMark.TEST_SOURCES.displayName} in module 'hub'. " +
                         "Some code insight features may not work correctly.",
                 ),
             ),
@@ -1474,10 +1486,22 @@ class SdkNoticesTest : HeavyTestCase() {
      * A content root of [module] holding a `mix.exs` and the folders [folders], none marked, as a Mix project the IDE
      * didn't import; the deps check off unless [depsCheck], since a fake install's `erl` can't start on Windows.
      */
-    private fun mixRoot(module: Module, vararg folders: String, depsCheck: Boolean = false): VirtualFile {
+    private fun mixRoot(
+        module: Module,
+        vararg folders: String,
+        depsCheck: Boolean = false,
+        umbrella: Boolean = false,
+        appsPath: String = "apps",
+    ): VirtualFile {
         if (!depsCheck) disableMixDepsCheck(testRootDisposable)
         val root = createTempDir(module.name)
-        File(root, "mix.exs").writeText("defmodule ${module.name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n")
+        File(root, "mix.exs").writeText(
+            when {
+                !umbrella -> "defmodule ${module.name.replaceFirstChar(Char::uppercase)}.MixProject do\nend\n"
+                appsPath == "apps" -> UMBRELLA_MIX_EXS
+                else -> mixExsReturning("[apps_path: \"$appsPath\"]")
+            },
+        )
         for (folder in folders) File(root, folder).mkdirs()
         return LocalFileSystem.getInstance().refreshAndFindFileByIoFile(root)!!.also { PsiTestUtil.addContentRoot(module, it) }
     }

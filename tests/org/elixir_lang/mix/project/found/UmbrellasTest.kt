@@ -1,18 +1,23 @@
 package org.elixir_lang.mix.project.found
 
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.VfsTestUtil
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.project._import.mixExs as mixExsOf
+import org.elixir_lang.mix.project.mixExsReturning
 
 /** Writes in [folder] a `mix.exs` whose `project/0` returns [body]. */
 private fun writeMixExs(folder: VirtualFile, body: String): VirtualFile =
-    VfsTestUtil.createFile(folder, MIX_EXS, "defmodule Project.MixProject do\n  use Mix.Project\n\n  def project, do: $body\nend\n")
+    VfsTestUtil.createFile(folder, MIX_EXS, mixExsReturning(body))
 
 /** The `project/0` of an umbrella whose apps are under `apps`, as `mix new --umbrella` writes it. */
 private const val UMBRELLA = "[apps_path: \"apps\"]"
@@ -108,6 +113,15 @@ class UmbrellasTest : HeavyTestCase() {
         assertEquals(mapOf(alpha to hub), roots())
     }
 
+    /** An umbrella that is not its module's first content root still has its apps. */
+    fun testAnUmbrellaThatIsAModulesSecondContentRootHasItsApps() {
+        PsiTestUtil.addContentRoot(hub, VfsTestUtil.createDir(workspace, "umbrella").also { writeMixExs(it, "[apps_path: \"../apps\"]") })
+        val alpha = app("alpha", parent = workspace)
+
+        assertEquals(listOf(alpha), appsOfHub())
+        assertEquals(mapOf(alpha to hub), roots())
+    }
+
     /** Mix lists every folder under `apps_path:` for `apps: nil`, as for no `apps:`. */
     fun testAppsNilListsEveryApp() {
         umbrella("[apps_path: \"apps\", apps: nil]")
@@ -177,4 +191,57 @@ class UmbrellasTest : HeavyTestCase() {
     fun testAppsPathFalseGroupsNothing() = assertGroupsNothing("[apps_path: false]")
 
     fun testNotUmbrella() = assertGroupsNothing("[app: :hub]")
+
+    /** Each lookup asks every module's folder for its apps, so the hub's `mix.exs` is read once until it or a folder changes. */
+    fun testAnUmbrellasAppsAreReadOnceAcrossLookups() {
+        umbrella()
+        val alpha = folderOf(app("alpha"))
+        val first = appFoldersOfHub()
+
+        repeat(2) { ReadAction.computeBlocking<VirtualFile, Throwable> { Umbrellas.depsProjectOf(project, alpha) } }
+
+        assertSame(first, appFoldersOfHub())
+    }
+
+    fun testAnAppsPathEditIsSeenOnTheNextLookup() {
+        umbrella()
+        val alpha = folderOf(app("alpha"))
+        val beta = folderOf(app("beta", path = "packages/beta"))
+        assertEquals(setOf(alpha), appFoldersOfHub())
+
+        WriteAction.runAndWait<Throwable> { VfsUtil.saveText(hubFolder.findChild(MIX_EXS)!!, mixExsReturning("[apps_path: \"packages\"]")) }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertEquals(setOf(beta), appFoldersOfHub())
+    }
+
+    fun testANewAppFolderIsSeenOnTheNextLookup() {
+        umbrella()
+        val alpha = folderOf(app("alpha"))
+        assertEquals(setOf(alpha), appFoldersOfHub())
+
+        val gamma = stageApp(hubFolder, "gamma")
+
+        assertEquals(setOf(alpha, gamma), appFoldersOfHub())
+    }
+
+    fun testADepsPathEditIsSeenOnTheNextLookup() {
+        umbrella()
+        assertEquals("${hubFolder.path}/deps", depsPathOfHub())
+
+        WriteAction.runAndWait<Throwable> {
+            VfsUtil.saveText(hubFolder.findChild(MIX_EXS)!!, mixExsReturning("[apps_path: \"apps\", deps_path: \"vendor\"]"))
+        }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertEquals("${hubFolder.path}/vendor", depsPathOfHub())
+    }
+
+    private fun depsPathOfHub(): String? =
+        ReadAction.computeBlocking<String?, Throwable> { Umbrellas.depsPathOf(project, hubFolder) }
+
+    private fun folderOf(module: Module): VirtualFile = ModuleRootManager.getInstance(module).contentRoots.single()
+
+    private fun appFoldersOfHub(): Set<VirtualFile> =
+        ReadAction.computeBlocking<Set<VirtualFile>, Throwable> { Umbrellas.appFolders(project, hubFolder) }
 }

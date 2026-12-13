@@ -57,11 +57,7 @@ class ReconfigureModuleSetupAction : AnAction() {
         // hold a stale child list that omits their mix.exs - which would make the scan below skip
         // them silently. Refresh first: this is deliberately outside the write action, where a
         // synchronous refresh is not permitted.
-        for (module in ModuleManager.getInstance(project).modules) {
-            for (mixContentRoot in module.mixContentRoots()) {
-                MixProject.refreshUmbrellaSubApps(mixContentRoot.root)
-            }
-        }
+        MixProject.refreshUmbrellaApps(project, ModuleManager.getInstance(project).modules.flatMap { it.mixContentRoots() }.map { it.root })
 
         var modulesReconfigured = 0
         var foldersAdded = 0
@@ -78,7 +74,7 @@ class ReconfigureModuleSetupAction : AnAction() {
 
                 for (contentEntry in model.contentEntries) {
                     val root = mixRoots[contentEntry.url] ?: continue
-                    added += applyMarks(contentEntry, ProjectModuleSetupValidator.foldersToMark(root, contentRootUrls))
+                    added += applyMarks(contentEntry, ProjectModuleSetupValidator.foldersToMark(project, root, contentRootUrls))
                 }
 
                 if (added > 0) {

@@ -48,15 +48,6 @@ import org.elixir_lang.structure_view.element.CallDefinitionHead
  * @param isDependency whether the `mix.exs` being visited belongs to a dependency; see [Dep.from].
  */
 class DepGatherer(private val isDependency: Boolean = false) : DepGatherer() {
-    /**
-     * `Mix.Project.deps_path/1` reads `:deps_path` and expands it, and `Mix.Dep.in_dependency`
-     * pushes the result down to every dependency already absolute, so there is one `deps` directory
-     * per project tree and the top-level project owns it. `mix new --umbrella` therefore writes
-     * `deps_path: "../../deps"` into each app. Taken verbatim here; the caller resolves it.
-     */
-    override var depsPath: String? = null
-        private set
-
     override fun visitFile(file: PsiFile) {
         // Caller (Resolution.packagePsiFileToDepSet) already holds a read lock via runReadAction { ... }.
         // A nested runReadAction here is redundant. Protect from inadvertent calls with
@@ -69,14 +60,6 @@ class DepGatherer(private val isDependency: Boolean = false) : DepGatherer() {
 
     @RequiresReadLock
     private fun gather(mixExs: ElixirFile) {
-        val written = ProjectKeywords.keyword(mixExs, "deps_path", ProjectKeywords.Reading.Absent) { value ->
-            ProjectKeywords.literalText(value)?.let { ProjectKeywords.Reading.Written(it) }
-        }
-        when (written) {
-            is ProjectKeywords.Reading.Written -> depsPath = written.value
-            ProjectKeywords.Reading.Absent, ProjectKeywords.Reading.Unknown, is ProjectKeywords.Reading.Ambiguous -> Unit
-        }
-
         // Each list `project/0` may return names its own `deps:`, and the watcher fetches what any of them declares.
         ProjectKeywords.keyword(mixExs, "deps", ProjectKeywords.Reading.Absent) { value -> depsTuples(value)?.let { ProjectKeywords.Reading.Written(it) } }
             .candidates

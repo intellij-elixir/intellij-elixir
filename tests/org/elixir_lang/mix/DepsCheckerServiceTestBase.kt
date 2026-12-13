@@ -1,5 +1,8 @@
 package org.elixir_lang.mix
 
+import com.intellij.facet.FacetManager
+import com.intellij.facet.FacetType
+import com.intellij.facet.impl.FacetUtil
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.service
 import com.intellij.openapi.extensions.ExtensionPointName
@@ -8,6 +11,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.ExtensionTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
+import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.notification.setup_sdk.Notifier
@@ -17,6 +21,7 @@ import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.settings.ElixirExperimentalSettings
 import java.util.concurrent.ConcurrentHashMap
 import org.elixir_lang.PackageManager as RootPackageManager
+import org.elixir_lang.facet.Type as ElixirFacetType
 
 /** A `mix deps` answer of one dependency, `phoenix`, in [depState]. */
 internal fun depsStatus(depState: DepState): DepsStatusResult.Available =
@@ -44,10 +49,10 @@ internal fun maskMixPackageManager(disposable: Disposable, depsStatus: (rootUrl:
  *
  * Provides:
  * - a fake `packageManager` EP that delegates to [statusByRootUrl] and records call counts,
- * - [setUp] that turns `enableMixDepsCheck` off for the test, masks the EP, waits for a check
- *   already running, clears state, and resets the service,
- * - [tearDown] that clears the outdated notification and resets the service before delegating
- *   to the platform teardown, then restores the setting,
+ * - [setUp] that turns `enableMixDepsCheck` off for the test, gives the shared module the Elixir
+ *   facet, masks the EP, waits for a check already running, clears state, and resets the service,
+ * - [tearDown] that clears the outdated notification, resets the service and takes off the facet
+ *   [setUp] added before delegating to the platform teardown, then restores the setting,
  * - [depsStatus], [depsStatusCallCount], [resetDepsStatusCallCounts],
  * - [withMixDepsCheckEnabled] with an `enabled` parameter (defaults `true`),
  * - [runSuspendOnPooledThread] and [waitUntil] wait helpers.
@@ -68,11 +73,17 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
 
     private var originalMixDepsCheckEnabled: Boolean? = null
 
+    /** The facet [setUp] added, as the deps check reads only an Elixir module's roots. */
+    private var addedElixirFacet: com.intellij.facet.Facet<*>? = null
+
     override fun setUp() {
         super.setUp()
         val state = ElixirExperimentalSettings.instance.state
         originalMixDepsCheckEnabled = state.enableMixDepsCheck
         state.enableMixDepsCheck = false
+        if (FacetManager.getInstance(module).getFacetByType(Facet.ID) == null) {
+            addedElixirFacet = FacetUtil.addFacet(module, FacetType.findInstance(ElixirFacetType::class.java))
+        }
         maskMixPackageManager(testRootDisposable) { rootUrl ->
             beforeDepsStatus(rootUrl)
             depsStatusCallCountByRootUrl.merge(rootUrl, 1, Int::plus)
@@ -98,6 +109,7 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
         runAll(
             { Notifier.clearMixDepsOutdated(project) },
             { project.service<DepsCheckerService>().resetState() },
+            { addedElixirFacet?.let(FacetUtil::deleteFacet) },
             { super.tearDown() },
             // Last, so the shared module's restore and the SDK removals run with the listeners off.
             { original?.let { ElixirExperimentalSettings.instance.state.enableMixDepsCheck = it } },

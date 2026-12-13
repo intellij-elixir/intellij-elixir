@@ -1,16 +1,12 @@
 package org.elixir_lang.mix
 
-import com.intellij.facet.FacetManager
-import com.intellij.facet.FacetType
-import com.intellij.facet.impl.FacetUtil
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
 import com.intellij.testFramework.PlatformTestUtil
-import org.elixir_lang.Facet
+import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.mix.sync.MixTestFixtures
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.*
-import org.elixir_lang.facet.Type as ElixirFacetType
 
 /**
  * End-to-end integration tests for [DepsCheckerService] that exercise the real VFS event path:
@@ -21,10 +17,6 @@ import org.elixir_lang.facet.Type as ElixirFacetType
  * Assertions are outcome-based: `pendingRootUrls`, cached status, notification state.
  * No assertion couples to internal coroutine scheduling order or exact timing.
  *
- * The Elixir facet is required so that `Module.isElixirMixModule()` returns `true` and
- * `MixEventClassifier.elixirMixContentRoots` includes the test module's roots.
- * Without the facet the classifier filters every root out and nothing is enqueued.
- *
  * The real 1500 ms debounce fires in wall time; [waitUntil] (from [DepsCheckerServiceTestBase])
  * absorbs any CI jitter with a 10 s deadline while continuously pumping the IDE event queue.
  *
@@ -32,11 +24,6 @@ import org.elixir_lang.facet.Type as ElixirFacetType
  * [withMixDepsCheckEnabled], etc.) lives in [DepsCheckerServiceTestBase].
  */
 class DepsCheckerServiceVfsIntegrationTest : DepsCheckerServiceTestBase() {
-
-    override fun setUp() {
-        super.setUp()
-        ensureElixirFacet()
-    }
 
     // ── Tests ─────────────────────────────────────────────────────────────────
 
@@ -137,6 +124,138 @@ class DepsCheckerServiceVfsIntegrationTest : DepsCheckerServiceTestBase() {
         }
     }
 
+    fun testAProjectNestedInAnotherIsCheckedOnItsOwnMixLockChange() {
+        val outer = MixTestFixtures.createMixRoot(myFixture, "outer")
+        val nested = MixTestFixtures.createMixRoot(myFixture, "outer/tools")
+        statusByRootUrl[outer.url] = depsStatus(DepState.OK)
+        statusByRootUrl[nested.url] = depsStatus(DepState.OK)
+        val service = project.service<DepsCheckerService>()
+        runSuspendOnPooledThread { service.checkDepsStatus("prime") }
+        statusByRootUrl[nested.url] = depsStatus(DepState.OUTDATED)
+
+        withMixDepsCheckEnabled {
+            fireVfsDepsEvent("outer/tools", "mix.lock")
+
+            waitUntil("the nested project's own mix.lock change is checked") {
+                Notifier.hasActiveMixDepsOutdatedNotification(project)
+            }
+            assertEquals(CachedRootStatus.NonOk, service.cachedStatusForUrl(nested.url))
+        }
+    }
+
+    fun testAnUmbrellaThatStopsHoldingItsAppIsCheckedAsTheAppOnceItsMixExsChanges() {
+        // The umbrella is no module's content root: only its app is, so the app's deps are the umbrella's.
+        val umbrellaMixExs = myFixture.tempDirFixture.createFile("hub/mix.exs", MixTestFixtures.umbrellaMixExs("Hub"))
+        val web = MixTestFixtures.createMixRoot(myFixture, "hub/apps/web")
+        statusByRootUrl[umbrellaMixExs.parent.url] = depsStatus(DepState.OUTDATED)
+        statusByRootUrl[web.url] = depsStatus(DepState.OK)
+
+        withMixDepsCheckEnabled {
+            runSuspendOnPooledThread { project.service<DepsCheckerService>().runCheck("prime") }
+            assertTrue("the umbrella's deps are outdated", Notifier.hasActiveMixDepsOutdatedNotification(project))
+
+            ApplicationManager.getApplication().runWriteAction {
+                umbrellaMixExs.setBinaryContent(NO_APPS_MIX_EXS.toByteArray())
+            }
+
+            waitUntil("the app, now a project of its own, is checked in place of the umbrella") {
+                !Notifier.hasActiveMixDepsOutdatedNotification(project)
+            }
+        }
+    }
+
+    fun testAnUmbrellaInsideAnotherThatStopsHoldingItsAppIsCheckedAsTheAppOnceItsMixExsChanges() {
+        // Only the inner umbrella's app is a module's content root, so the app's deps are the outer umbrella's.
+        val hub = myFixture.tempDirFixture.createFile("hub/mix.exs", MixTestFixtures.umbrellaMixExs("Hub")).parent
+        val innerMixExs = myFixture.tempDirFixture.createFile("hub/apps/inner/mix.exs", INNER_MIX_EXS)
+        val web = MixTestFixtures.createMixRoot(myFixture, "hub/apps/inner/apps/web")
+        statusByRootUrl[hub.url] = depsStatus(DepState.OUTDATED)
+        statusByRootUrl[web.url] = depsStatus(DepState.OK)
+
+        withMixDepsCheckEnabled {
+            runSuspendOnPooledThread { project.service<DepsCheckerService>().runCheck("prime") }
+            assertTrue("the outer umbrella's deps are outdated", Notifier.hasActiveMixDepsOutdatedNotification(project))
+
+            ApplicationManager.getApplication().runWriteAction {
+                innerMixExs.setBinaryContent(INNER_NO_APPS_MIX_EXS.toByteArray())
+            }
+
+            waitUntil("the app, now a project of its own, is checked in place of the outer umbrella") {
+                !Notifier.hasActiveMixDepsOutdatedNotification(project)
+            }
+        }
+    }
+
+    fun testAnOuterUmbrellaWhoseInnerUmbrellaStopsHoldingOneOfItsAppsIsCheckedAgainOnceItsMixExsChanges() {
+        // Both of the inner umbrella's apps are modules' content roots, so both take the outer umbrella's deps.
+        val hub = myFixture.tempDirFixture.createFile("hub/mix.exs", MixTestFixtures.umbrellaMixExs("Hub")).parent
+        val innerMixExs = myFixture.tempDirFixture.createFile("hub/apps/inner/mix.exs", INNER_MIX_EXS)
+        MixTestFixtures.createMixRoot(myFixture, "hub/apps/inner/apps/web")
+        val api = MixTestFixtures.createMixRoot(myFixture, "hub/apps/inner/apps/api")
+        statusByRootUrl[hub.url] = depsStatus(DepState.OUTDATED)
+
+        withMixDepsCheckEnabled {
+            runSuspendOnPooledThread { project.service<DepsCheckerService>().runCheck("prime") }
+            assertTrue("the outer umbrella's deps are outdated", Notifier.hasActiveMixDepsOutdatedNotification(project))
+
+            // The outdated dep was the app's that leaves.
+            statusByRootUrl[hub.url] = depsStatus(DepState.OK)
+            statusByRootUrl[api.url] = depsStatus(DepState.OK)
+            ApplicationManager.getApplication().runWriteAction {
+                innerMixExs.setBinaryContent(
+                    "defmodule Inner.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :inner, apps_path: \"apps\", apps: [:web]]\nend\n"
+                        .toByteArray()
+                )
+            }
+
+            waitUntil("the outer umbrella, which still holds the other app, is checked again") {
+                !Notifier.hasActiveMixDepsOutdatedNotification(project)
+            }
+        }
+    }
+
+    fun testAnUmbrellaImportedAsOneModuleIsCheckedAgainOnceAnAppsMixExsChanges() {
+        // Only the umbrella is a module's content root; Mix reads its apps' `mix.exs` for its deps.
+        val hub = myFixture.tempDirFixture.createFile("hub/mix.exs", MixTestFixtures.umbrellaMixExs("Hub")).parent
+        PsiTestUtil.addContentRoot(myFixture.module, hub)
+        val webMixExs = myFixture.tempDirFixture.createFile("hub/apps/web/mix.exs", "defmodule Web.MixProject do\n  use Mix.Project\nend\n")
+        statusByRootUrl[hub.url] = depsStatus(DepState.OUTDATED)
+
+        withMixDepsCheckEnabled {
+            runSuspendOnPooledThread { project.service<DepsCheckerService>().runCheck("prime") }
+            assertTrue("the umbrella's deps are outdated", Notifier.hasActiveMixDepsOutdatedNotification(project))
+
+            // The outdated dep was the one the app drops.
+            statusByRootUrl[hub.url] = depsStatus(DepState.OK)
+            ApplicationManager.getApplication().runWriteAction {
+                webMixExs.setBinaryContent("defmodule Web.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :web]\nend\n".toByteArray())
+            }
+
+            waitUntil("the umbrella is checked again") { !Notifier.hasActiveMixDepsOutdatedNotification(project) }
+        }
+    }
+
+    fun testAnUmbrellaInsideAnotherThatStartsHoldingAnAppIsCheckedAsTheOuterUmbrellaOnceItsMixExsChanges() {
+        val hub = myFixture.tempDirFixture.createFile("hub/mix.exs", MixTestFixtures.umbrellaMixExs("Hub")).parent
+        val innerMixExs = myFixture.tempDirFixture.createFile("hub/apps/inner/mix.exs", INNER_NO_APPS_MIX_EXS)
+        val web = MixTestFixtures.createMixRoot(myFixture, "hub/apps/inner/apps/web")
+        statusByRootUrl[hub.url] = depsStatus(DepState.OUTDATED)
+        statusByRootUrl[web.url] = depsStatus(DepState.OK)
+
+        withMixDepsCheckEnabled {
+            runSuspendOnPooledThread { project.service<DepsCheckerService>().runCheck("prime") }
+            assertFalse("precondition: the app is a project of its own", Notifier.hasActiveMixDepsOutdatedNotification(project))
+
+            ApplicationManager.getApplication().runWriteAction {
+                innerMixExs.setBinaryContent(INNER_MIX_EXS.toByteArray())
+            }
+
+            waitUntil("the outer umbrella, the app's deps project now, is checked") {
+                Notifier.hasActiveMixDepsOutdatedNotification(project)
+            }
+        }
+    }
+
     // ── Helpers unique to this subclass ───────────────────────────────────────
 
     /**
@@ -170,17 +289,16 @@ class DepsCheckerServiceVfsIntegrationTest : DepsCheckerServiceTestBase() {
         }
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
     }
-
-    /**
-     * Adds an Elixir facet to the test module so that `Module.isElixirMixModule()` returns `true`.
-     *
-     * Without this, `MixEventClassifier.elixirMixContentRoots` filters the module out and
-     * `BulkFileListener.after` never enqueues any pending roots regardless of file changes.
-     */
-    private fun ensureElixirFacet() {
-        val facetManager = FacetManager.getInstance(module)
-        if (facetManager.getFacetByType(Facet.ID) == null) {
-            FacetUtil.addFacet(module, FacetType.findInstance(ElixirFacetType::class.java))
-        }
-    }
 }
+
+/** An umbrella's `mix.exs` that lists none of the folders under its `apps`. */
+private const val NO_APPS_MIX_EXS =
+    "defmodule NoApps.MixProject do\n  use Mix.Project\n\n  def project, do: [apps_path: \"apps\", apps: []]\nend\n"
+
+/** The `mix.exs` of `inner`, an umbrella that is an app of another, whose `app:` Mix requires to match its folder. */
+private const val INNER_MIX_EXS =
+    "defmodule Inner.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :inner, apps_path: \"apps\"]\nend\n"
+
+/** [INNER_MIX_EXS] listing none of the folders under its `apps`. */
+private const val INNER_NO_APPS_MIX_EXS =
+    "defmodule Inner.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :inner, apps_path: \"apps\", apps: []]\nend\n"

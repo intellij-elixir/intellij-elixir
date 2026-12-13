@@ -12,6 +12,7 @@ import org.elixir_lang.facet.Type
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
 import java.io.File
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 
 /**
  * Reproduces what the New Project wizard leaves behind when it creates an umbrella sub-app.
@@ -30,7 +31,7 @@ class ReconfigureModuleSetupActionStaleVfsHeavyTest : HeavyTestCase() {
     @RequiresReadLock
     fun testAddsMarksForAnUmbrellaSubAppWrittenOutsideVfs() {
         val umbrellaDir = createTempDir("umbrella")
-        FileUtil.writeToFile(File(umbrellaDir, "mix.exs"), "")
+        FileUtil.writeToFile(File(umbrellaDir, "mix.exs"), UMBRELLA_MIX_EXS)
         // apps/c1/lib exists before VFS first sees the umbrella, standing in for the source path
         // JavaModuleBuilder resolves (and creates) while the wizard is setting the sub-app up.
         File(umbrellaDir, "apps/c1/lib").mkdirs()

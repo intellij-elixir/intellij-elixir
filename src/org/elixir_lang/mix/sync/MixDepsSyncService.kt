@@ -12,8 +12,10 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.impl.libraries.LibraryEx
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.platform.ide.progress.withBackgroundProgress
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import org.jetbrains.annotations.TestOnly
 import java.util.concurrent.atomic.AtomicLong
@@ -280,7 +283,7 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
 
     @VisibleForTesting
     internal suspend fun syncLibrariesForModule(module: Module) {
-        val modulePlan = buildModuleDepsPlan(project, module.name, emptyList()) ?: return
+        val modulePlan = buildModuleDepsPlan(project, module.name) ?: return
         val syncPlan = SyncPlan(
             libraryPlans = deduplicateLibraryPlans(modulePlan.externalLibraryPlans),
             modulePlans = listOf(modulePlan),
@@ -312,6 +315,11 @@ internal fun contentRootTokens(project: Project, systemIndependentBasePath: Stri
             .map { it.url }
     urls.mapTo(this) { contentRootToken(systemIndependentBasePath, it) }
 }
+
+/** The content roots whose Mix project takes another's `deps`, as an umbrella's app takes its umbrella's. */
+@RequiresReadLock
+internal fun contentRootsTakingAnothersDeps(project: Project): List<VirtualFile> =
+    ProjectRootManager.getInstance(project).contentRoots.filter { Umbrellas.depsProjectOf(project, it) != it }
 
 /**
  * Reduces a content-root URL to the scope token [scopedDepLibraryName] embeds in a library name.
@@ -389,7 +397,8 @@ internal fun scopedLibraryNameToken(libraryName: String): String? {
 // them as inputs to their respective phases without crossing visibility boundaries.
 // ---------------------------------------------------------------------------
 
-internal data class DeleteAllPlan(val depsUrl: String)
+/** Removes the Mix libraries of the deps of the project at [contentRootUrl]. */
+internal data class DeleteAllPlan(val contentRootUrl: String)
 
 internal data class DeleteOnePlan(
     val depName: String,
@@ -415,11 +424,6 @@ internal data class ExcludeFolderPlan(
 )
 
 internal data class LibraryRootsPlan(
-    /**
-     * The URL of the content root under which this dep lives (e.g. `file:///project/my_app`).
-     * Stays absolute because the umbrella-sharing fallback in `buildModuleDepsPlan` matches it
-     * against a module's own content-root URLs; naming uses [contentRootToken] instead.
-     */
     val contentRootUrl: String,
     /** [contentRootUrl] reduced by [contentRootToken] - the form that appears in [libraryName]. */
     val contentRootToken: String,

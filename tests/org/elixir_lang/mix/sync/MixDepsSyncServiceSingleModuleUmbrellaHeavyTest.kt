@@ -25,6 +25,10 @@ import java.util.concurrent.Callable
  *     deps/phoenix/lib/
  *     _build/dev/lib/phoenix/ebin/
  *     apps/child_app/mix.exs     (declares {:phoenix, ">= 0.0.0"})
+ *     deps/jason/lib/
+ *     _build/dev/lib/jason/ebin/
+ *     apps/inner/mix.exs         (an umbrella that is an app, with `app: :inner, apps_path: "apps"`)
+ *     apps/inner/apps/nested_app/mix.exs  (declares {:jason, ">= 0.0.0"})
  * ```
  *
  * This is the canonical layout produced by the plugin's project setup (one IntelliJ module whose
@@ -47,6 +51,7 @@ class MixDepsSyncServiceSingleModuleUmbrellaHeavyTest : HeavyTestCase() {
     private lateinit var umbrellaVf: VirtualFile
     private lateinit var rootMixExs: VirtualFile
     private lateinit var appMixExs: VirtualFile
+    private lateinit var nestedAppMixExs: VirtualFile
 
     override fun setUp() {
         super.setUp()
@@ -84,12 +89,44 @@ class MixDepsSyncServiceSingleModuleUmbrellaHeavyTest : HeavyTestCase() {
                 "  end\nend\n"
         )
 
+        File(umbrellaDir, "deps/jason/lib").mkdirs()
+        File(umbrellaDir, "_build/dev/lib/jason/ebin").mkdirs()
+        FileUtil.writeToFile(
+            File(umbrellaDir, "apps/inner/mix.exs"),
+            "defmodule Inner.MixProject do\n" +
+                "  use Mix.Project\n\n" +
+                "  def project do\n" +
+                "    [app: :inner, apps_path: \"apps\"]\n" +
+                "  end\nend\n"
+        )
+        FileUtil.writeToFile(
+            File(umbrellaDir, "apps/inner/apps/nested_app/mix.exs"),
+            "defmodule NestedApp.MixProject do\n" +
+                "  use Mix.Project\n\n" +
+                "  def project do\n" +
+                "    [app: :nested_app, version: \"0.1.0\", deps: deps()]\n" +
+                "  end\n\n" +
+                "  def deps do\n" +
+                "    [{:jason, \">= 0.0.0\"}, {:nested_sibling, in_umbrella: true}]\n" +
+                "  end\nend\n"
+        )
+        FileUtil.writeToFile(
+            File(umbrellaDir, "apps/inner/apps/nested_sibling/mix.exs"),
+            "defmodule NestedSibling.MixProject do\n" +
+                "  use Mix.Project\n\n" +
+                "  def project do\n" +
+                "    [app: :nested_sibling, version: \"0.1.0\"]\n" +
+                "  end\nend\n"
+        )
+
         umbrellaVf = writtenFolder(umbrellaDir)
 
         rootMixExs = umbrellaVf.findFileByRelativePath("mix.exs")
             ?: error("single_umbrella/mix.exs not found in VFS after refresh")
         appMixExs = umbrellaVf.findFileByRelativePath("apps/child_app/mix.exs")
             ?: error("single_umbrella/apps/child_app/mix.exs not found in VFS after refresh")
+        nestedAppMixExs = umbrellaVf.findFileByRelativePath("apps/inner/apps/nested_app/mix.exs")
+            ?: error("single_umbrella/apps/inner/apps/nested_app/mix.exs not found in VFS after refresh")
 
         val module = createModule("module_single_umbrella")
         PsiTestUtil.addContentRoot(module, umbrellaVf)
@@ -207,6 +244,61 @@ class MixDepsSyncServiceSingleModuleUmbrellaHeavyTest : HeavyTestCase() {
                 "dep between two apps of the same module must not create a (necessarily invalid) " +
                 "module order entry. Module dep entries: $moduleDepNames",
             moduleDepNames.contains("sibling_app")
+        )
+    }
+
+    fun testAWholeSyncWiresADepThatAnAppOfAnUmbrellaInsideTheUmbrellaDeclares() {
+        val libName = scopedDepLibraryName(contentRootToken(project, umbrellaVf.url), "jason")
+
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+
+        service.enqueue(SyncRequest.All)
+        MixSyncTestHelpers.drainDirectly(service)
+
+        val entries = umbrellaModuleLibraryEntryNames()
+        assertTrue(
+            "apps/inner/apps/nested_app/mix.exs declares {:jason, ...}, which Mix installs for the umbrella, so " +
+                "module_single_umbrella is wired to '$libName'. Order entries: $entries",
+            entries.contains(libName)
+        )
+    }
+
+    fun testAnInUmbrellaDepBetweenAppsOfAnUmbrellaInsideTheUmbrellaLinksNoModule() {
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+
+        service.enqueue(SyncRequest.All)
+        MixSyncTestHelpers.drainDirectly(service)
+
+        val moduleDepNames = ReadAction.nonBlocking(Callable {
+            ModuleRootManager.getInstance(umbrellaModule()).orderEntries
+                .filterIsInstance<com.intellij.openapi.roots.ModuleOrderEntry>()
+                .map { it.moduleName }
+        }).executeSynchronously()
+        assertTrue("Precondition: nested_app's deps are read. Order entries: ${umbrellaModuleLibraryEntryNames()}",
+            scopedDepLibraryName(contentRootToken(project, umbrellaVf.url), "jason") in umbrellaModuleLibraryEntryNames())
+        assertFalse(
+            "nested_sibling is ../nested_sibling from nested_app, under module_single_umbrella's own content root. " +
+                "Module dep entries: $moduleDepNames",
+            "nested_sibling" in moduleDepNames
+        )
+    }
+
+    fun testAnEditOfTheMixExsOfAnAppOfAnUmbrellaInsideTheUmbrellaWiresItsDeps() {
+        val libName = scopedDepLibraryName(contentRootToken(project, umbrellaVf.url), "jason")
+
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+
+        service.enqueue(SyncRequest.MixFile(nestedAppMixExs))
+        MixSyncTestHelpers.drainDirectly(service)
+
+        val entries = umbrellaModuleLibraryEntryNames()
+        assertTrue(
+            "A MixFile event for apps/inner/apps/nested_app/mix.exs syncs module_single_umbrella and wires " +
+                "'$libName'. Order entries: $entries",
+            entries.contains(libName)
         )
     }
 }

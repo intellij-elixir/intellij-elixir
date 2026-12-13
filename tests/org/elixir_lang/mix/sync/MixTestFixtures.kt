@@ -31,6 +31,10 @@ object MixTestFixtures {
     private fun mixExsContent(moduleName: String) =
         "defmodule ${moduleName}.MixProject do\n  use Mix.Project\nend\n"
 
+    /** An umbrella's `mix.exs`, whose apps are the folders under its `apps`. */
+    fun umbrellaMixExs(moduleName: String) =
+        "defmodule ${moduleName}.MixProject do\n  use Mix.Project\n\n  def project, do: [apps_path: \"apps\"]\nend\n"
+
     /**
      * Creates a single Mix project root at [rootPath] inside the fixture temp dir and registers
      * it as a module content root so that `isModuleContentRoot` in the path classifier
@@ -67,7 +71,9 @@ object MixTestFixtures {
         umbrellaPath: String,
         vararg appNames: String,
     ): Pair<VirtualFile, List<VirtualFile>> {
-        val umbrellaRoot = createMixRoot(fixture, umbrellaPath)
+        val umbrellaRoot = fixture.tempDirFixture.findOrCreateDir(umbrellaPath)
+        fixture.tempDirFixture.createFile("$umbrellaPath/mix.exs", umbrellaMixExs("Umbrella"))
+        PsiTestUtil.addContentRoot(fixture.module, umbrellaRoot)
         val appRoots = appNames.map { appName ->
             createMixRoot(fixture, "$umbrellaPath/apps/$appName")
         }

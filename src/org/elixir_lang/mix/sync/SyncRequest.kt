@@ -74,7 +74,12 @@ sealed class SyncRequest(
      */
     data class Consolidated(val contentRootCandidate: VirtualFile) : SyncRequest()
 
-    /** Delete all dep libraries whose source roots originate under the given `deps/` URL. */
+    /**
+     * Delete all dep libraries whose source roots originate under the given `deps/` URL.
+     *
+     * [contentRootUrl] is the project whose deps the folder holds, which names those libraries. The listener can't
+     * read it, so it is set once the request is resolved.
+     */
     data class DeleteAll(val depsUrl: String, val contentRootUrl: String? = null) : SyncRequest()
 
     /** Delete the single project library named [depName]. */
@@ -117,7 +122,7 @@ private val SOURCE_NAMES get() = MIX_DEP_SOURCE_DIR_NAMES
  * lookups. [MixDepsSyncService] validates module/content-root ownership later under read access.
  *
  * Delete events:
- * - `deps/` -> [SyncRequest.DeleteAll] with the deleted dir's URL and parent URL candidate
+ * - `deps/` -> [SyncRequest.DeleteAll] with the deleted dir's URL
  * - `deps/<dep>` -> [SyncRequest.DeleteOne] with the dep name and parent URL candidates
  * - anything else that matches the path rules below -> sync request
  *
@@ -148,7 +153,7 @@ private fun classifyDeleteEvent(event: VFileDeleteEvent): SyncRequest? {
     val file = event.file
     return when {
         file.name == "deps" ->
-            SyncRequest.DeleteAll(file.url, file.parent?.url)
+            SyncRequest.DeleteAll(file.url)
         file.parent?.name == "deps" ->
             SyncRequest.DeleteOne(file.name, file.parent?.url, file.parent?.parent?.url)
         else ->
