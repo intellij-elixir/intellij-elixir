@@ -196,7 +196,7 @@ class Request private constructor(val title: String, val body: String) {
             name: String,
             text: String?
         ) {
-            if (text != null && text.isNotEmpty()) {
+            if (!text.isNullOrEmpty()) {
                 header(stringBuilder, level, name)
                 stringBuilder.append(text)
                 stringBuilder.append("\n\n")
