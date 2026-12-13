@@ -11,9 +11,7 @@ object RecordField {
             ifTag(term, TAG) { toMacroStringDeclaredScope(it, scope) }
 
     fun toMacroStringDeclaredScope(term: OtpErlangTuple, scope: Scope): MacroStringDeclaredScope {
-        val arity = term.arity()
-
-        return when (arity) {
+        return when (val arity = term.arity()) {
             4 -> setToMacroStringDeclaredScope(term, scope)
             5 -> getToMacroStringDeclaredScope(term)
             else -> MacroStringDeclaredScope("unknown_record_field_arity($arity)", doBlock = false, Scope.EMPTY)

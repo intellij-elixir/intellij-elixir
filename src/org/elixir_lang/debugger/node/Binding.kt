@@ -76,9 +76,7 @@ data class Binding(val erlangName: String, val value: OtpErlangObject) : Compara
         }
 
         private fun name(tuple: OtpErlangTuple): String? {
-            val name = tuple.elementAt(0)
-
-            return when (name) {
+            return when (val name = tuple.elementAt(0)) {
                 is OtpErlangAtom -> name.atomValue()
                 else -> {
                     LOGGER.error("name (${inspect(name)}) is not an OtpErlangAtom")

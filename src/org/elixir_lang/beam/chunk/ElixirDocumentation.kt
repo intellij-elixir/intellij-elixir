@@ -117,9 +117,7 @@ class ElixirDocumentation(keyword: OtpErlangList) {
                 val (version, versioned_data) = tuple
 
                 if (version is OtpErlangAtom) {
-                    val versionAtomValue = version.atomValue()
-
-                    when (versionAtomValue) {
+                    when (val versionAtomValue = version.atomValue()) {
                         "elixir_docs_v1" -> elixir_docs_v1(versioned_data)
                         else -> throw TODO("Unrecognized ExDc version tag $versionAtomValue")
                     }

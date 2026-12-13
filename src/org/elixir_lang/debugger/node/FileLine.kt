@@ -25,9 +25,7 @@ class FileLine(val file: String, val line: Int) {
                 }
 
         private fun file(tuple: OtpErlangTuple): String? {
-            val file = tuple.elementAt(0)
-
-            return when (file) {
+            return when (val file = tuple.elementAt(0)) {
                 is OtpErlangBinary -> toUtf8String(file)
                 is OtpErlangString -> file.stringValue()
                 else -> {
@@ -55,9 +53,7 @@ class FileLine(val file: String, val line: Int) {
         }
 
         private fun line(tuple: OtpErlangTuple): Int? {
-            val line = tuple.elementAt(1)
-
-            return when (line) {
+            return when (val line = tuple.elementAt(1)) {
                 is OtpErlangLong -> line.intValue()
                 else -> {
                     LOGGER.error("Line (${inspect(line)}) cannot be converted to an Int")

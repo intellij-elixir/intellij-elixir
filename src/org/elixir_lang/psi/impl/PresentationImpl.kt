@@ -102,9 +102,7 @@ fun Call.locationString(): String =
     }
 
 fun PsiFile.locationString(project: Project): String {
-    val originalFile = originalFile
-
-    return when (originalFile) {
+    return when (val originalFile = originalFile) {
         is BeamFileImpl -> originalFile.virtualFile.locationString(project).let { "$it.decompiled.ex" }
         else -> virtualFile?.locationString(project)
     } ?: name
