@@ -117,7 +117,7 @@ async function main() {
     return resolutions.get(key);
   }
 
-  // The label is the only name used downstream - the job, both artifacts, and the check named after the
+  // The label is the only name used downstream - the job, every artifact, and the check named after the
   // Test Results artifact - so a leg group names the axis it varies and omits what is invariant within
   // it. Two constraints on the format: the discriminator goes first, because the checks graph truncates
   // names at roughly 24 characters, and `/` is illegal in an artifact name (hence `+` between Elixir and
@@ -212,7 +212,7 @@ async function main() {
   requireUniqueNames(
     legs.map((entry) => entry.label),
     'Duplicate test legs',
-    'two test legs would share a job name, a check name and both artifact names',
+    'two test legs would share a job name, a check name and every artifact name',
   );
   requireUniqueNames(
     verifyLegs.map((entry) => entry.job),

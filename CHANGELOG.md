@@ -1286,6 +1286,8 @@
 
 ### Build / CI
 
+- [#5067](https://github.com/intellij-elixir/intellij-elixir/pull/5067) [@sh41](https://github.com/sh41)
+  - **A rerun, or another test job in the same run, no longer deletes a failed CI test job's reports.** Fixes [#5063](https://github.com/intellij-elixir/intellij-elixir/issues/5063).
 - [#5068](https://github.com/intellij-elixir/intellij-elixir/pull/5068) [@sh41](https://github.com/sh41)
   - **The in-place rename tests wait for the rename to be written before they check the file, instead of failing intermittently on a slow CI runner.** Fixes [#5064](https://github.com/intellij-elixir/intellij-elixir/issues/5064).
 - [#5060](https://github.com/intellij-elixir/intellij-elixir/pull/5060) [@sh41](https://github.com/sh41)
