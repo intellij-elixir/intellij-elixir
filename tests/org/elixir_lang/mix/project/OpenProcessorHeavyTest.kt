@@ -3,12 +3,20 @@ package org.elixir_lang.mix.project
 import com.intellij.compiler.CompilerWorkspaceConfiguration
 import com.intellij.configurationStore.saveSettings
 import com.intellij.ide.impl.ProjectUtil
+import com.intellij.openapi.components.PersistentStateComponent
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.State
+import com.intellij.openapi.components.Storage
+import com.intellij.openapi.components.StoragePathMacros
+import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
+import com.intellij.openapi.project.ex.ProjectManagerEx
+import com.intellij.openapi.project.getProjectDataPath
 import com.intellij.openapi.projectRoots.JavaSdk
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
@@ -25,6 +33,7 @@ import com.intellij.openapi.vcs.checkout.CheckoutListener
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.closeProjectAsync
 import com.intellij.testFramework.createTestOpenProjectOptions
 import com.intellij.testFramework.runInEdtAndGet
@@ -34,6 +43,7 @@ import org.elixir_lang.configuration.ElixirCompilerSettings
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.read
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.mix.Project.saveModules
 import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -42,6 +52,7 @@ import org.elixir_lang.sdk.choice.SdkChoiceEntry
 import org.elixir_lang.sdk.choice.SdkChoiceState
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
+import org.jdom.Element
 import java.nio.file.Path
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.exists
@@ -147,6 +158,29 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
             }
         } finally {
             newProjectsUseMixCompiler(used)
+        }
+    }
+
+    /**
+     * The opener's save of a new project before indexing makes its data folder, under the sandbox's system folder, with
+     * the sandbox outside the user home as on Windows CI. The save writes the project's cache file there, holding the
+     * state of [CacheFileState].
+     */
+    fun testANewProjectsFirstSaveLogsNothingWithTheSandboxOutsideTheUserHome() {
+        // VFS lets tests read the sandbox's system folder below the user home.
+        PlatformTestUtil.withSystemProperty<Throwable>("user.home", createTempDir("home").path) {
+            val newProject =
+                ProjectManagerEx.getInstanceEx().newProject(createTempDir("new_project").toPath(), createTestOpenProjectOptions())!!
+            try {
+                assertFalse("the data folder exists", newProject.getProjectDataPath("").exists())
+                newProject.service<CacheFileState>()
+
+                runBlocking { saveModules(newProject) }
+
+                assertTrue("the cache file is on disk", newProject.getProjectDataPath("cache-state.xml").exists())
+            } finally {
+                runBlocking { newProject.closeProjectAsync() }
+            }
         }
     }
 
@@ -284,6 +318,18 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
 
     private fun assertNoProjectSdk(project: Project) =
         assertEquals("the project SDK", null, ProjectRootManager.getInstance(project).projectSdk?.name)
+}
+
+/**
+ * State kept in a project's cache file, as the platform keeps the VCS update tree's state there for every opened project.
+ * A project that is made but never opened has no such state of its own.
+ */
+@Service(Service.Level.PROJECT)
+@State(name = "OpenProcessorHeavyTestCacheFileState", storages = [Storage(StoragePathMacros.CACHE_FILE)])
+internal class CacheFileState : PersistentStateComponent<Element> {
+    override fun getState(): Element = Element("state").setAttribute("saved", "true")
+
+    override fun loadState(state: Element) = Unit
 }
 
 /** An `.idea` whose one module is `test_app.iml`, beside the project's `mix.exs`. */
