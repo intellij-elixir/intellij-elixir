@@ -172,7 +172,7 @@ class AtomNamedModuleRenameTest : PlatformTestCase() {
     private companion object {
         const val CALLER_OF_AB = "defmodule Caller do\n  alias A.B\n  def run, do: {B.f(), A.B.f()}\nend\n"
 
-        val NESTED_ELIXIR_HEADED =
+        const val NESTED_ELIXIR_HEADED =
             "defmodule Outer do\n  defmodule A.C do\n    def f, do: :ok\n  end\n\n" +
                 "  defmodule Elixir.A.<caret>D do\n    def f, do: :ok\n  end\n\n" +
                 "  def run, do: Elixir.A.D.f()\nend\n"
