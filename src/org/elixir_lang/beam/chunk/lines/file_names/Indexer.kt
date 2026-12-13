@@ -12,7 +12,7 @@ class Indexer: DataIndexer<String, Void, FileContent> {
                 lines
                         .fileNameList
                         .drop(1)
-                        .associate { Pair(it, null) }
+                        .associateWith { null }
             }
         } ?: emptyMap()
 }
