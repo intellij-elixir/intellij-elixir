@@ -131,6 +131,7 @@ class SdkHomeBrowseTest {
                 val ok = driver.errorsDuring("$row-ok") { clickButtonText("OK") }
                 rows.check(row, "the IDE reported no error through the plugin on OK: $ok", ok.isEmpty())
                 driver.checkAllB(rows, row, "after OK", moved, home)
+                driver.checkPaired(rows, row, moved, erlang)
                 moved
             }
         }
