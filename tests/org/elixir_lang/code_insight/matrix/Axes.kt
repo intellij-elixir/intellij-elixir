@@ -293,6 +293,7 @@ object Crossing {
                     site.targets != null -> listOf(Feature.GO_TO_DECLARATION)
                     site.documented != null -> listOf(Feature.QUICK_DOCUMENTATION)
                     site.silent -> listOf(Feature.DIAGNOSTIC)
+                site.refused -> listOf(Feature.FIND_USAGES, Feature.RENAME)
                     site.completions != null && site.completions.values.all { it.isEmpty() } -> listOf(Feature.COMPLETION_OFFERED)
                     site.completions != null -> listOf(Feature.COMPLETION_OFFERED, Feature.COMPLETION_INSERTED)
                     else -> listOf(Feature.COMPLETION_OFFERED)

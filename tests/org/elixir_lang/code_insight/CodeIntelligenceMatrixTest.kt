@@ -359,6 +359,7 @@ private class Group(val scenario: Scenario) {
             val site = siteOrNull()!!
             if (site.documented != null) return checkShownDocumentation(site)
             if (site.silent) return checkSilence()
+            if (site.refused) return checkRefused(site, feature)
             return if (site.completions == null) checkLiteralCompletion() else checkTypedCompletion(site, feature)
         }
 
@@ -805,6 +806,18 @@ private class Group(val scenario: Scenario) {
                     text.split('\n')[site.line - 1],
                 )
             }
+        }
+    }
+
+    private fun checkRefused(site: Site, feature: Feature) {
+        openAt(place)
+
+        if (feature == Feature.RENAME) {
+            assertRenameRefused("no branch certainly defines it", site.name)
+        } else {
+            val usages = myFixture.everyTargetPsiUsagesAtCaret(project).filterNot { it.declaration }
+
+            assertTrue("usages listed: $usages", usages.isEmpty())
         }
     }
 

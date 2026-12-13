@@ -531980,6 +531980,110 @@
           "module": "Src.Literal.XLiteral.RaisedReader",
           "source": "lib/src/raised.profile.ex",
           "spec": "lib/src/raised.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Literal.XLiteral.Captures",
+          "source": "lib/src/captures.profile.ex",
+          "spec": "lib/src/captures.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Literal.XLiteral.OpenCaptures",
+          "source": "lib/src/open_captures.profile.ex",
+          "spec": "lib/src/open_captures.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Literal.XLiteral.AsOwn",
+          "source": "lib/src/own_name_as.profile.ex",
+          "spec": "lib/src/own_name_as.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Literal.XLiteral.PlainOwn",
+          "source": "lib/src/own_name_plain.profile.ex",
+          "spec": "lib/src/own_name_plain.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "MatrixShort",
+          "source": "lib/src/short_decoy.profile.ex",
+          "spec": "lib/src/short_decoy.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Literal.XLiteral.UndefinedAlias",
+          "source": "lib/src/undefined_alias.profile.ex",
+          "spec": "lib/src/undefined_alias.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Literal.XLiteral.Branched",
+          "source": "lib/src/both_branches.profile.ex",
+          "spec": "lib/src/both_branches.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
+          "module": "Src.Literal.XLiteral.Undecided",
+          "source": "lib/src/unchosen.profile.ex",
+          "spec": "lib/src/unchosen.profile.ex"
         }
       ],
       "sites": [
@@ -532764,6 +532868,729 @@
             "raised_m",
             ""
           ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 11,
+          "file": "lib/src/captures.profile.ex",
+          "id": "parens_local_resolve",
+          "line": 6,
+          "literal": false,
+          "name": "captured",
+          "targets": [3]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 11,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/captures.profile.ex",
+          "id": "parens_local_completion",
+          "line": 6,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &(",
+            "captu",
+            "/1)"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 41,
+          "file": "lib/src/captures.profile.ex",
+          "id": "parens_remote_resolve",
+          "line": 7,
+          "literal": false,
+          "name": "captured",
+          "targets": [3]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 41,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/captures.profile.ex",
+          "id": "parens_remote_completion",
+          "line": 7,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &(Src.Literal.XLiteral.Captures.",
+            "captu",
+            "/1)"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_hex_local_resolve",
+          "line": 11,
+          "literal": false,
+          "name": "captured",
+          "targets": [3]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_hex_local_completion",
+          "line": 11,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &",
+            "captu",
+            "/0x1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_hex_remote_resolve",
+          "line": 12,
+          "literal": false,
+          "name": "captured",
+          "targets": [3]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_hex_remote_completion",
+          "line": 12,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.Captures.",
+            "captu",
+            "/0x1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_octal_local_resolve",
+          "line": 13,
+          "literal": false,
+          "name": "captured",
+          "targets": [3]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_octal_local_completion",
+          "line": 13,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &",
+            "captu",
+            "/0o1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_octal_remote_resolve",
+          "line": 14,
+          "literal": false,
+          "name": "captured",
+          "targets": [3]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_octal_remote_completion",
+          "line": 14,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.Captures.",
+            "captu",
+            "/0o1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_binary_local_resolve",
+          "line": 15,
+          "literal": false,
+          "name": "captured",
+          "targets": [3]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_binary_local_completion",
+          "line": 15,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &",
+            "captu",
+            "/0b1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_binary_remote_resolve",
+          "line": 16,
+          "literal": false,
+          "name": "captured",
+          "targets": [3]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/captures.profile.ex",
+          "id": "base_binary_remote_completion",
+          "line": 16,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.Captures.",
+            "captu",
+            "/0b1"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 10,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/open_captures.profile.ex",
+          "id": "open_capture_local",
+          "line": 6,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &",
+            "captu",
+            "/"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 44,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/open_captures.profile.ex",
+          "id": "open_capture_remote",
+          "line": 7,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &Src.Literal.XLiteral.OpenCaptures.",
+            "captu",
+            "/"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 11,
+          "completions": { "captured": "captured" },
+          "file": "lib/src/open_captures.profile.ex",
+          "id": "open_capture_parens",
+          "line": 8,
+          "literal": false,
+          "name": "captured",
+          "typed": [
+            "    _ = &(",
+            "captu",
+            "/)"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 15,
+          "file": "lib/src/own_name_as.profile.ex",
+          "id": "as_aliased_resolve",
+          "line": 33,
+          "literal": false,
+          "name": "as_own",
+          "targets": [7]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 20,
+          "file": "lib/src/own_name_as.profile.ex",
+          "id": "as_own_resolve",
+          "line": 30,
+          "literal": false,
+          "name": "as_own",
+          "targets": [17]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 24,
+          "file": "lib/src/own_name_as.profile.ex",
+          "id": "as_sub_resolve",
+          "line": 31,
+          "literal": false,
+          "name": "as_sub",
+          "targets": [20]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 17,
+          "file": "lib/src/own_name_as.profile.ex",
+          "id": "as_short_resolve",
+          "line": 32,
+          "literal": false,
+          "name": "as_sub",
+          "targets": [20]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 60,
+          "file": "lib/src/own_name_as.profile.ex",
+          "id": "as_for_resolve",
+          "line": 25,
+          "literal": false,
+          "name": "Sub",
+          "targets": [19]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 20,
+          "completions": { "as_own": "as_own(x)" },
+          "file": "lib/src/own_name_as.profile.ex",
+          "id": "as_own_completion",
+          "line": 30,
+          "literal": false,
+          "name": "as_own",
+          "typed": [
+            "    _ = __MODULE__.",
+            "as_o",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 17,
+          "completions": { "as_sub": "as_sub(x)" },
+          "file": "lib/src/own_name_as.profile.ex",
+          "id": "as_short_completion",
+          "line": 32,
+          "literal": false,
+          "name": "as_sub",
+          "typed": [
+            "    _ = Shortas.",
+            "as_s",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 18,
+          "file": "lib/src/own_name_plain.profile.ex",
+          "id": "plain_aliased_resolve",
+          "line": 33,
+          "literal": false,
+          "name": "plain_own",
+          "targets": [7]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 20,
+          "file": "lib/src/own_name_plain.profile.ex",
+          "id": "plain_own_resolve",
+          "line": 30,
+          "literal": false,
+          "name": "plain_own",
+          "targets": [17]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 24,
+          "file": "lib/src/own_name_plain.profile.ex",
+          "id": "plain_sub_resolve",
+          "line": 31,
+          "literal": false,
+          "name": "plain_sub",
+          "targets": [20]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 20,
+          "file": "lib/src/own_name_plain.profile.ex",
+          "id": "plain_short_resolve",
+          "line": 32,
+          "literal": false,
+          "name": "plain_sub",
+          "targets": [20]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 63,
+          "file": "lib/src/own_name_plain.profile.ex",
+          "id": "plain_for_resolve",
+          "line": 25,
+          "literal": false,
+          "name": "Sub",
+          "targets": [19]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 20,
+          "completions": { "plain_own": "plain_own(x)" },
+          "file": "lib/src/own_name_plain.profile.ex",
+          "id": "plain_own_completion",
+          "line": 30,
+          "literal": false,
+          "name": "plain_own",
+          "typed": [
+            "    _ = __MODULE__.",
+            "plain_o",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 20,
+          "completions": { "plain_sub": "plain_sub(x)" },
+          "file": "lib/src/own_name_plain.profile.ex",
+          "id": "plain_short_completion",
+          "line": 32,
+          "literal": false,
+          "name": "plain_sub",
+          "typed": [
+            "    _ = Shortplain.",
+            "plain_s",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 9,
+          "file": "lib/src/undefined_alias.profile.ex",
+          "id": "undefined_alias_resolve",
+          "line": 6,
+          "literal": false,
+          "name": "MatrixShort",
+          "targets": []
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 9,
+          "file": "lib/src/undefined_alias.profile.ex",
+          "id": "undefined_alias_head_resolve",
+          "line": 7,
+          "literal": false,
+          "name": "MatrixShort",
+          "targets": []
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 21,
+          "file": "lib/src/undefined_alias.profile.ex",
+          "id": "undefined_alias_nested_resolve",
+          "line": 7,
+          "literal": false,
+          "name": "Sub",
+          "targets": []
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 22,
+          "completions": {},
+          "file": "lib/src/undefined_alias.profile.ex",
+          "id": "undefined_alias_completion",
+          "line": 8,
+          "literal": false,
+          "name": "Sub",
+          "typed": [
+            "    _ = [",
+            "MatrixShort.",
+            "]"
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 9,
+          "completions": { "forked_if": "" },
+          "file": "lib/src/both_branches.profile.ex",
+          "id": "both_branches_if_local",
+          "line": 24,
+          "literal": false,
+          "name": "forked_if",
+          "typed": [
+            "    _ = ",
+            "forked_i",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 39,
+          "completions": { "forked_if": "" },
+          "file": "lib/src/both_branches.profile.ex",
+          "id": "both_branches_if_remote",
+          "line": 25,
+          "literal": false,
+          "name": "forked_if",
+          "typed": [
+            "    _ = Src.Literal.XLiteral.Branched.",
+            "forked_i",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 9,
+          "completions": { "forked_unless": "" },
+          "file": "lib/src/both_branches.profile.ex",
+          "id": "both_branches_unless_local",
+          "line": 26,
+          "literal": false,
+          "name": "forked_unless",
+          "typed": [
+            "    _ = ",
+            "forked_unles",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 39,
+          "completions": { "forked_unless": "" },
+          "file": "lib/src/both_branches.profile.ex",
+          "id": "both_branches_unless_remote",
+          "line": 27,
+          "literal": false,
+          "name": "forked_unless",
+          "typed": [
+            "    _ = Src.Literal.XLiteral.Branched.",
+            "forked_unles",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 9,
+          "completions": { "forked_case": "" },
+          "file": "lib/src/both_branches.profile.ex",
+          "id": "both_branches_case_local",
+          "line": 28,
+          "literal": false,
+          "name": "forked_case",
+          "typed": [
+            "    _ = ",
+            "forked_cas",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 39,
+          "completions": { "forked_case": "" },
+          "file": "lib/src/both_branches.profile.ex",
+          "id": "both_branches_case_remote",
+          "line": 29,
+          "literal": false,
+          "name": "forked_case",
+          "typed": [
+            "    _ = Src.Literal.XLiteral.Branched.",
+            "forked_cas",
+            ""
+          ]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_plain_resolve",
+          "line": 28,
+          "literal": false,
+          "name": "only_plain",
+          "targets": [8]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "documented": [
+            "The expander could not confirm that this is the definition used here."
+          ],
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_plain_marked",
+          "line": 28,
+          "literal": false,
+          "name": "only_plain"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_plain_refused",
+          "line": 28,
+          "literal": false,
+          "name": "only_plain",
+          "refused": true
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_headed_resolve",
+          "line": 29,
+          "literal": false,
+          "name": "only_headed",
+          "targets": [11,14]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "documented": [
+            "The expander could not confirm that this is the definition used here."
+          ],
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_headed_marked",
+          "line": 29,
+          "literal": false,
+          "name": "only_headed"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_headed_refused",
+          "line": 29,
+          "literal": false,
+          "name": "only_headed",
+          "refused": true
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_delegated_resolve",
+          "line": 30,
+          "literal": false,
+          "name": "only_delegated",
+          "targets": [3]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "documented": [
+            "The expander could not confirm that this is the definition used here."
+          ],
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_delegated_marked",
+          "line": 30,
+          "literal": false,
+          "name": "only_delegated"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_delegated_refused",
+          "line": 30,
+          "literal": false,
+          "name": "only_delegated",
+          "refused": true
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_default_resolve",
+          "line": 31,
+          "literal": false,
+          "name": "only_default",
+          "targets": [22]
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "documented": [
+            "The expander could not confirm that this is the definition used here."
+          ],
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_default_marked",
+          "line": 31,
+          "literal": false,
+          "name": "only_default"
+        },
+        {
+          "arity": 0,
+          "binding": null,
+          "column": 40,
+          "file": "lib/src/unchosen.profile.ex",
+          "id": "unchosen_default_refused",
+          "line": 31,
+          "literal": false,
+          "name": "only_default",
+          "refused": true
         }
       ],
       "world": "x_literal"
