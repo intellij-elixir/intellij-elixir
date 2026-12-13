@@ -8,6 +8,14 @@
 baseProfile: qodana.recommended
 
 inspections:
+  # qodana.recommended ignores every test source root for every inspection. A "!" pattern is a scope
+  # the inspection runs in, and a later entry's scopes take precedence over earlier ones and the
+  # base profile's, so this takes tests back; an entry below it can still ignore them.
+  - group: ALL
+    ignore:
+      - "!scope#test:*..*"
+      - "!tests/**"
+
   - inspection: ThreadingConcurrency
     enabled: true
     options:
@@ -16,3 +24,30 @@ inspections:
       # The one that matters: off by default, and the only thing that reports a public method
       # missing an annotation its callees require.
       checkMissingAnnotations: true
+    # Test methods carry no threading annotations, so every test that calls an annotated method is
+    # reported, whatever thread it runs on.
+    ignore:
+      - "scope#test:*..*"
+
+  # Test code doesn't ship, so internal API there is allowed when there is no alternative.
+  - inspection: JetBrainsInternalApiUsage
+    enabled: true
+    ignore:
+      - "scope#test:*..*"
+
+  # Tests exercise the experimental platform APIs the plugin implements, such as Symbol and Find Usages.
+  - inspection: UnstableApiUsage
+    ignore:
+      - "scope#test:*..*"
+
+  - inspection: UnusedSymbol
+    ignore:
+      - "scope#test:*..*"
+
+  # Its fix nests each step of a `.let { }` pipeline inside the next, so the code reads inside-out.
+  - inspection: ComplexRedundantLet
+    enabled: false
+
+  # Its fix turns `a + b + c` into a longer `buildList { }` block to save copies of small lists.
+  - inspection: CollectionConcatenationToBuildCollection
+    enabled: false
