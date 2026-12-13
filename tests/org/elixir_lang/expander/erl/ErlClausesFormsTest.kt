@@ -116,8 +116,8 @@ class ErlClausesFormsTest : TestCase() {
             val translated = all.mapNotNull { (key, clauses) -> clauses?.let { key to it } }.toMap()
 
             val wrong = ArrayList<String>()
-            for (key in functions.keys - all.keys) wrong += "${key.name}/${key.arity} is left out"
-            for (key in expected.keys - translated.keys) wrong += "${key.name}/${key.arity} has no clauses"
+            for ((name, arity) in functions.keys - all.keys) wrong += "$name/$arity is left out"
+            for ((name, arity) in expected.keys - translated.keys) wrong += "$name/$arity has no clauses"
             for (key in translated.keys - expected.keys) {
                 wrong += "${key.name}/${key.arity} has clauses, but ${if (key in stubs) "is a stub" else "holds ${noRuleForm(functions.getValue(key), tupleRecords)}"}"
             }

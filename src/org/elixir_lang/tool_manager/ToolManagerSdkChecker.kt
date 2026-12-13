@@ -195,13 +195,13 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                 canonicalPathByPath[entry.installPath] ?: entry.installPath,
             )
 
-        for (data in moduleCheckData) {
-            val contentRoot = data.contentRoot ?: run {
-                LOG.trace("detectMismatchIssues: '${data.moduleName}' skipped - no content root")
+        for ((moduleName, elixirHome, elixirSdkVersion, elixirSdkVersionString, erlangHome, erlangSdkVersion, erlangSdkVersionString, moduleContentRoot) in moduleCheckData) {
+            val contentRoot = moduleContentRoot ?: run {
+                LOG.trace("detectMismatchIssues: '$moduleName' skipped - no content root")
                 continue
             }
             val tmVersions = (toolManagerResultsByRoot[contentRoot] as? ToolManagerResult.Success)?.versions ?: run {
-                LOG.trace("detectMismatchIssues: '${data.moduleName}' skipped - no successful tool manager result")
+                LOG.trace("detectMismatchIssues: '$moduleName' skipped - no successful tool manager result")
                 continue
             }
 
@@ -211,34 +211,33 @@ internal class ToolManagerSdkChecker(private val project: Project) {
 
             // --- Elixir ---
             val tmElixir = tmVersions.elixir
-            val elixirHome = data.elixirSdkHomePath
             if (tmElixir != null) {
                 // A pinned version that is not installed is reported even when the module has no SDK.
                 val isMismatch = elixirHome != null && !isInstalledAt(elixirHome, tmElixir)
                 LOG.trace(
-                    "detectMismatchIssues: '${data.moduleName}' Elixir home=$elixirHome installPath=${tmElixir.installPath}"
+                    "detectMismatchIssues: '$moduleName' Elixir home=$elixirHome installPath=${tmElixir.installPath}"
                 )
                 if (!tmElixir.installed) {
-                    LOG.info("'${data.moduleName}': $toolName's Elixir ${tmElixir.version} is not installed")
+                    LOG.info("'$moduleName': $toolName's Elixir ${tmElixir.version} is not installed")
                     issues.add(
                         ModuleSdkIssue(
-                            moduleName = data.moduleName,
-                            issue = (data.elixirSdkVersion ?: elixirHome)?.let { configured ->
+                            moduleName = moduleName,
+                            issue = (elixirSdkVersion ?: elixirHome)?.let { configured ->
                                 "Elixir SDK is $configured but $toolName's ${tmElixir.version} is not installed - " +
                                     runInstall
                             } ?: "$toolName resolves Elixir ${tmElixir.version}, which is not installed - $runInstall",
                         )
                     )
                 } else if (isMismatch) {
-                    LOG.info("'${data.moduleName}': Elixir SDK at $elixirHome is not $toolName's ${tmElixir.version}")
+                    LOG.info("'$moduleName': Elixir SDK at $elixirHome is not $toolName's ${tmElixir.version}")
                     issues.add(
                         ModuleSdkIssue(
-                            moduleName = data.moduleName,
+                            moduleName = moduleName,
                             issue =
-                                if (data.elixirSdkVersion == null || data.elixirSdkVersion == tmElixir.version) {
+                                if (elixirSdkVersion == null || elixirSdkVersion == tmElixir.version) {
                                     "Elixir SDK at $elixirHome is not $toolName's ${tmElixir.version} at ${tmElixir.installPath}"
                                 } else {
-                                    "Elixir SDK is ${data.elixirSdkVersion} but $toolName resolves ${tmElixir.version}"
+                                    "Elixir SDK is $elixirSdkVersion but $toolName resolves ${tmElixir.version}"
                                 },
                         )
                     )
@@ -247,7 +246,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                     rows.add(
                         SdkVersionRow(
                             "Elixir",
-                            data.elixirSdkVersionString ?: data.elixirSdkVersion,
+                            elixirSdkVersionString ?: elixirSdkVersion,
                             tmElixir.version,
                             isMismatch,
                             tmElixir.installed,
@@ -258,30 +257,29 @@ internal class ToolManagerSdkChecker(private val project: Project) {
 
             // --- Erlang ---
             val tmErlang = tmVersions.erlang
-            val erlangHome = data.erlangSdkHomePath
             if (tmErlang != null) {
                 val isMismatch = erlangHome != null && !isInstalledAt(erlangHome, tmErlang)
                 if (!tmErlang.installed) {
-                    LOG.info("'${data.moduleName}': $toolName's Erlang ${tmErlang.version} is not installed")
+                    LOG.info("'$moduleName': $toolName's Erlang ${tmErlang.version} is not installed")
                     issues.add(
                         ModuleSdkIssue(
-                            moduleName = data.moduleName,
-                            issue = (data.erlangSdkVersion ?: erlangHome)?.let { configured ->
+                            moduleName = moduleName,
+                            issue = (erlangSdkVersion ?: erlangHome)?.let { configured ->
                                 "Internal Erlang SDK is $configured but $toolName's ${tmErlang.version} is not " +
                                     "installed - $runInstall"
                             } ?: "$toolName resolves Erlang ${tmErlang.version}, which is not installed - $runInstall",
                         )
                     )
                 } else if (isMismatch) {
-                    LOG.info("'${data.moduleName}': Erlang SDK at $erlangHome is not $toolName's ${tmErlang.version}")
+                    LOG.info("'$moduleName': Erlang SDK at $erlangHome is not $toolName's ${tmErlang.version}")
                     issues.add(
                         ModuleSdkIssue(
-                            moduleName = data.moduleName,
+                            moduleName = moduleName,
                             issue =
-                                if (data.erlangSdkVersion == null || data.erlangSdkVersion == tmErlang.version) {
+                                if (erlangSdkVersion == null || erlangSdkVersion == tmErlang.version) {
                                     "Internal Erlang SDK at $erlangHome is not $toolName's ${tmErlang.version} at ${tmErlang.installPath}"
                                 } else {
-                                    "Internal Erlang SDK ${data.erlangSdkVersion} does not match $toolName (${tmErlang.version})"
+                                    "Internal Erlang SDK $erlangSdkVersion does not match $toolName (${tmErlang.version})"
                                 },
                         )
                     )
@@ -290,7 +288,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                     rows.add(
                         SdkVersionRow(
                             "Erlang",
-                            data.erlangSdkVersionString ?: data.erlangSdkVersion,
+                            erlangSdkVersionString ?: erlangSdkVersion,
                             tmErlang.version,
                             isMismatch,
                             tmErlang.installed,
@@ -300,7 +298,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
             }
 
             if (rows.any { it.isMismatch }) {
-                tables[data.moduleName] = SdkVersionTable(data.moduleName, toolName, rows)
+                tables[moduleName] = SdkVersionTable(moduleName, toolName, rows)
             }
         }
 

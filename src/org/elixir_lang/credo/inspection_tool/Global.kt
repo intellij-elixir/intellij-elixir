@@ -585,8 +585,8 @@ internal class Global : GlobalInspectionTool() {
         lines.add("IntelliJ can still show 'did not find anything' because external execution failed.")
         lines.add("")
 
-        for (issue in issues.take(3)) {
-            lines.add("- ${issue.workingDirectory}: ${issue.summary}")
+        for ((_, workingDirectory, summary) in issues.take(3)) {
+            lines.add("- $workingDirectory: $summary")
         }
 
         val remaining = issues.size - 3
