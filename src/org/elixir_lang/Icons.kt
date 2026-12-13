@@ -51,10 +51,10 @@ object Icons {
             var icon: Icon?
 
             if (visibility != null) {
-                when (visibility) {
-                    org.elixir_lang.call.Visibility.PRIVATE -> icon = PRIVATE
-                    org.elixir_lang.call.Visibility.PUBLIC -> icon = PUBLIC
-                    org.elixir_lang.call.Visibility.UNDECIDED -> icon = PUBLIC
+                icon = when (visibility) {
+                    org.elixir_lang.call.Visibility.PRIVATE -> PRIVATE
+                    org.elixir_lang.call.Visibility.PUBLIC -> PUBLIC
+                    org.elixir_lang.call.Visibility.UNDECIDED -> PUBLIC
                 }
 
                 assert(icon != null)
@@ -159,4 +159,3 @@ object Icons {
     @JvmField
     val MODULE = IconLoader.getIcon("/icons/module/elixir.svg", Icons.javaClass)
 }
-
