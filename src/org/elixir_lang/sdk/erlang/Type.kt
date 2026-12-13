@@ -213,8 +213,7 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
         selectedSdk: Sdk?,
         sdkCreatedCallback: Consumer<in Sdk>,
     ) {
-        val basePath = SdkHomeChooser.defaultBasePath(SdkHomeChooser.projectOf(parentComponent))
-        SdkHomeChooser.createSdk(sdkModel, this, basePath, onCreated = sdkCreatedCallback::accept)
+        SdkHomeChooser.createSdk(sdkModel, this, parentComponent, onCreated = sdkCreatedCallback::accept)
     }
 
     override fun suggestHomePaths(project: Project?): Collection<String> {

@@ -259,7 +259,7 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
         // Anchor the chooser at the SDK's current home so a WSL-hosted SDK opens in its distro;
         // SdkHomeChooser also avoids the platform selectSdkHome's user.home-anchored environment
         // check, which rejected every WSL pick with "Environment Mismatch".
-        val basePath = sdk.homePath
+        val currentHome = sdk.homePath
             ?.takeUnless(String::isBlank)
             ?.let { home ->
                 try {
@@ -268,8 +268,7 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
                     null
                 }
             }
-            ?: SdkHomeChooser.defaultBasePath(SdkHomeChooser.projectOf(homeComponent))
-        SdkHomeChooser.selectSdkHome(sdkType, basePath) { path -> doSetHomePath(path, sdkType) }
+        SdkHomeChooser.selectSdkHome(sdkType, homeComponent, currentHome) { path -> doSetHomePath(path, sdkType) }
     }
 
     @VisibleForTesting

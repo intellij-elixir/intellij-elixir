@@ -40,24 +40,24 @@ import com.intellij.openapi.util.io.FileUtil
  * chooser's own descriptor validation instead.
  */
 object SdkHomeChooser {
-    /**
-     * The base path to anchor the chooser to when the caller has nothing better: [project]'s directory, else the
-     * wizard's published target directory, else the user home directory.
-     */
-    fun defaultBasePath(project: Project? = null): Path =
+    /** [project]'s directory, else the wizard's published target directory, else the user home directory. */
+    private fun defaultBasePath(project: Project?): Path =
         SdkDetectionContext.resolve(project) ?: Path.of(System.getProperty("user.home"))
 
-    fun projectOf(component: Component?): Project? =
+    private fun projectOf(component: Component?): Project? =
         component?.let { CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(it)) }
 
-    /** Picks a home, opening at the newest install [sdkModel] has no SDK for yet, and creates an SDK from it. */
+    /**
+     * Picks a home, opening at the newest install [sdkModel] has no SDK for yet, and creates an SDK from it. [parent] is
+     * where the add was made from.
+     */
     fun createSdk(
         sdkModel: SdkModel,
         sdkType: SdkType,
-        basePath: Path,
+        parent: Component?,
         onCreated: (Sdk) -> Unit,
     ) {
-        selectSdkHome(sdkType, basePath, registeredHomes(sdkModel, sdkType)) { home ->
+        selectSdkHome(sdkType, parent, registeredHomes = registeredHomes(sdkModel, sdkType)) { home ->
             onCreated(SdkConfigurationUtil.createSdk(sdkModel.sdks.toList(), home, sdkType, null, null))
         }
     }
@@ -66,9 +66,14 @@ object SdkHomeChooser {
     fun registeredHomes(sdkModel: SdkModel, sdkType: SdkType): List<String> =
         sdkModel.sdks.filter { it.sdkType == sdkType }.mapNotNull(Sdk::getHomePath)
 
+    /**
+     * Picks a home in [sdkType]'s chooser, at the newest install found that none of [registeredHomes] is, else at [from],
+     * else at [parent]'s project.
+     */
     fun selectSdkHome(
         sdkType: SdkType,
-        basePath: Path = defaultBasePath(),
+        parent: Component?,
+        from: Path? = null,
         registeredHomes: Collection<String> = emptyList(),
         preferredOtpMajor: Int? = null,
         onHomeChosen: (String) -> Unit,
@@ -76,7 +81,8 @@ object SdkHomeChooser {
         val homes = homesNewestFirst(sdkType)
         val suggestedRoot = startFolder(
             sdkType.presentableName,
-            basePath,
+            parent,
+            from,
             { path -> preferringOtp(homes(path), preferredOtpMajor) },
             registeredHomes,
         )
@@ -102,10 +108,12 @@ object SdkHomeChooser {
     @VisibleForTesting
     internal fun startFolder(
         presentableName: String,
-        basePath: Path,
+        parent: Component?,
+        from: Path?,
         homesNewestFirst: (Path) -> List<String>,
         registeredHomes: Collection<String>,
     ): VirtualFile? {
+        val basePath = from ?: defaultBasePath(projectOf(parent))
         var home: String? = null
         scanUnderProgress(
             "Looking for installed ${presentableName}s",
