@@ -70,6 +70,8 @@ class ElixirColorSettingsPage : ColorSettingsPage {
                 "type" to ElixirSyntaxHighlighter.TYPE,
                 "type-parameter" to ElixirSyntaxHighlighter.TYPE_PARAMETER,
         )
+        // Group and attribute names are Title Case, as on the platform's own Color Scheme pages.
+        @Suppress("DialogTitleCapitalization")
         private val DESCRIPTORS = arrayOf(
                 AttributesDescriptor("Alias", ElixirSyntaxHighlighter.ALIAS),
                 AttributesDescriptor("Atom", ElixirSyntaxHighlighter.ATOM),
