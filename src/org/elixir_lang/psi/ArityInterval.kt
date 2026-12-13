@@ -31,13 +31,9 @@ data class ArityInterval(val minimum: Arity, val maximum: Arity?) {
     constructor(range: ArityRange): this(range.first, range.last)
 
     fun addArguments(arguments: Array<PsiElement>?): ArityInterval =
-        if (arguments != null) {
-            arguments.fold(this) { acc, argument ->
-                acc.addArgument(argument)
-            }
-        } else {
-            this
-        }
+        arguments?.fold(this) { acc, argument ->
+            acc.addArgument(argument)
+        } ?: this
 
     fun addArgument(argument: PsiElement): ArityInterval =
             when {
