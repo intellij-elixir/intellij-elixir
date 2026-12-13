@@ -405,6 +405,8 @@
 
 ### Bug Fixes
 
+- [#5069](https://github.com/intellij-elixir/intellij-elixir/pull/5069) [@sh41](https://github.com/sh41)
+  - **The BEAM Chunks assembly toolbar's options and the File Structure popup's "Show used" option are in sentence case.**
 - [#5057](https://github.com/intellij-elixir/intellij-elixir/pull/5057) [@sh41](https://github.com/sh41)
   - **Find Usages and Highlight Usages in File list only usages in the scope searched, so a call into another file no longer marks that file's declaration range in the current editor or fails with `Invalid offsets`, and in a decompiled `.beam` they no longer mark stray text or list a use twice.** Fixes [#4784](https://github.com/intellij-elixir/intellij-elixir/issues/4784).
 - [#5049](https://github.com/intellij-elixir/intellij-elixir/pull/5049) [@sh41](https://github.com/sh41)
