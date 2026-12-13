@@ -17,7 +17,6 @@ import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.projectRoots.Sdk
-import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiManager
 import org.elixir_lang.Mix
@@ -26,6 +25,7 @@ import org.elixir_lang.isElixirMixModule
 import org.elixir_lang.jps.shared.ParametersList
 import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.mixContentRoots
 import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.trust.ProjectProcesses
@@ -213,14 +213,10 @@ internal class Global : GlobalInspectionTool() {
 
     internal fun workingDirectorySet(module: Module): Set<String> =
         ApplicationManager.getApplication().runReadAction<Set<String>> {
-            ModuleRootManager
-                .getInstance(module)
-                .contentRoots
-                .filter { virtualFile ->
-                    virtualFile.findChild(Project.MIX_EXS) != null
-                }
+            module
+                .mixContentRoots()
                 // In umbrella projects, run Credo from the umbrella root so task/config are available.
-                .map { Umbrellas.depsProjectOf(module.project, it).path }
+                .map { Umbrellas.depsProjectOf(module.project, it.root).path }
                 .toHashSet()
         }
 
