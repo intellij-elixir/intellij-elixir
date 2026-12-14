@@ -28,14 +28,78 @@ class DefinerTest(private val row: Row) {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
         fun rows(): List<Row> = listOf(
-            Row("def", Definer.DEF, Presentation.FUNCTION, false, false, false, Visibility.PUBLIC, true, true, true),
-            Row("defp", Definer.DEFP, Presentation.FUNCTION, false, false, false, Visibility.PRIVATE, true, false, false),
-            Row("defmemo", Definer.DEFMEMO, Presentation.FUNCTION, false, false, false, Visibility.PUBLIC, true, true, true),
-            Row("defmemop", Definer.DEFMEMOP, Presentation.FUNCTION, false, false, false, Visibility.PRIVATE, true, false, false),
-            Row("defmacro", Definer.DEFMACRO, Presentation.MACRO, true, true, false, Visibility.PUBLIC, false, true, false),
-            Row("defmacrop", Definer.DEFMACROP, Presentation.MACRO, true, true, false, Visibility.PRIVATE, false, false, false),
-            Row("defguard", Definer.DEFGUARD, Presentation.GUARD, false, true, true, Visibility.PUBLIC, false, true, false),
-            Row("defguardp", Definer.DEFGUARDP, Presentation.GUARD, false, true, true, Visibility.PRIVATE, false, false, false)
+            Row("def", Definer.DEF, Presentation.FUNCTION,
+                quotesArguments = false,
+                compileTime = false,
+                usableInGuards = false,
+                visibility = Visibility.PUBLIC,
+                runtimeFunction = true,
+                public = true,
+                remoteCallable = true
+            ),
+            Row("defp", Definer.DEFP, Presentation.FUNCTION,
+                quotesArguments = false,
+                compileTime = false,
+                usableInGuards = false,
+                visibility = Visibility.PRIVATE,
+                runtimeFunction = true,
+                public = false,
+                remoteCallable = false
+            ),
+            Row("defmemo", Definer.DEFMEMO, Presentation.FUNCTION,
+                quotesArguments = false,
+                compileTime = false,
+                usableInGuards = false,
+                visibility = Visibility.PUBLIC,
+                runtimeFunction = true,
+                public = true,
+                remoteCallable = true
+            ),
+            Row("defmemop", Definer.DEFMEMOP, Presentation.FUNCTION,
+                quotesArguments = false,
+                compileTime = false,
+                usableInGuards = false,
+                visibility = Visibility.PRIVATE,
+                runtimeFunction = true,
+                public = false,
+                remoteCallable = false
+            ),
+            Row("defmacro", Definer.DEFMACRO, Presentation.MACRO,
+                quotesArguments = true,
+                compileTime = true,
+                usableInGuards = false,
+                visibility = Visibility.PUBLIC,
+                runtimeFunction = false,
+                public = true,
+                remoteCallable = false
+            ),
+            Row("defmacrop", Definer.DEFMACROP, Presentation.MACRO,
+                quotesArguments = true,
+                compileTime = true,
+                usableInGuards = false,
+                visibility = Visibility.PRIVATE,
+                runtimeFunction = false,
+                public = false,
+                remoteCallable = false
+            ),
+            Row("defguard", Definer.DEFGUARD, Presentation.GUARD,
+                quotesArguments = false,
+                compileTime = true,
+                usableInGuards = true,
+                visibility = Visibility.PUBLIC,
+                runtimeFunction = false,
+                public = true,
+                remoteCallable = false
+            ),
+            Row("defguardp", Definer.DEFGUARDP, Presentation.GUARD,
+                quotesArguments = false,
+                compileTime = true,
+                usableInGuards = true,
+                visibility = Visibility.PRIVATE,
+                runtimeFunction = false,
+                public = false,
+                remoteCallable = false
+            )
         )
     }
 
