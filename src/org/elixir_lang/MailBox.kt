@@ -206,7 +206,7 @@ class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, scope:
         return if (timeout != null) {
             try {
                 waitingMatcher.get(timeout.toLong(), TimeUnit.MILLISECONDS)!!
-            } catch (timeoutException: TimeoutException) {
+            } catch (_: TimeoutException) {
                 throw OtpErlangExit(TIMEOUT)
             }
         } else {

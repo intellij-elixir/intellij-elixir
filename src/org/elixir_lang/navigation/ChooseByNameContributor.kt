@@ -276,8 +276,3 @@ open class ChooseByNameContributor(private val stubIndexKey: StubIndexKey<String
     private fun error(userMessage: String, element: PsiElement) =
         Logger.error(this.javaClass, userMessage, element)
 }
-
-private fun CallDefinition.also(block: (CallDefinition) -> Unit): CallDefinition {
-    block(this)
-    return this
-}
