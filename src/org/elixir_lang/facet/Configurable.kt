@@ -79,7 +79,7 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
         // because as a child of the project's scope it would otherwise outlive the dialog.
         scope.cancel()
         scope = newScope()
-        sdkComboBox = ComboBox()
+        sdkComboBox = ComboBox(project)
         statusLabel = JBLabel()
         val toolManagerButton = createToolManagerButton()
 

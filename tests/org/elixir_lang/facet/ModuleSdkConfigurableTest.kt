@@ -233,6 +233,31 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
             descendants(component).filterIsInstance<JLabel>().any { it.text == expected }
         }
 
+    private fun listed(component: Component): List<String> {
+        val combo = descendants(component).filterIsInstance<JComboBox<*>>().single()
+        return (0 until combo.itemCount).mapNotNull { (combo.getItemAt(it) as? Sdk)?.name }
+    }
+
+    private fun homedElixirSdk(name: String): Sdk = SdkFixtures.elixirSdk(name, SdkFixtures.elixirHome("1.18.4"))
+
+    fun testListsAnSdkOnTheProjectsMachine() {
+        val sdk = SdkFixtures.register(homedElixirSdk("Elixir Module Test Homed"), testRootDisposable)
+        SdksService.getInstance()!!.resetForTests()
+
+        val names = listed(moduleConfigurable().createComponent())
+
+        assertContainsElements(names, sdk.name)
+    }
+
+    fun testListsAnSdkOnTheProjectsMachineThatTheModelGains() {
+        val component = moduleConfigurable().createComponent()
+        val sdk = homedElixirSdk("Elixir Module Test Gained")
+
+        SdksService.getInstance()!!.getModel().addSdk(sdk)
+
+        assertContainsElements(listed(component), sdk.name)
+    }
+
     fun testApplyWritesFacetSdk() {
         registerElixirSdk("Elixir Module Test C")
 

@@ -1,24 +1,34 @@
 package org.elixir_lang.facet.sdk
 
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
+import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.ui.CollectionListModel
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.facet.SdksService
+import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.condition.addInOrder
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.elixir.Type
 import javax.swing.ComboBoxModel
 
-class Model :
-    CollectionListModel<Sdk?>(
-        SdksService.getInstance()?.projectJdkImplList(Type::class.java).orEmpty()
-            .sortedWith(byName { it.name })
-            .toMutableList(),
-        false
-    ),
+class Model private constructor(
+    private val subscribedSdksModel: ProjectSdksModel?,
+    private val listed: (Sdk) -> Boolean,
+) : CollectionListModel<Sdk?>(
+    rows(subscribedSdksModel, listed),
+    false
+),
     ComboBoxModel<Sdk?> {
-    private val subscribedSdksModel: ProjectSdksModel? = SdksService.getInstance()?.getModel()
+    @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
+    constructor(project: Project) : this(
+        SdksService.getInstance()?.getModel(),
+        SdkEnvironment.visibleFor(project.getEelDescriptor()).let { visible ->
+            { sdk: Sdk -> sdk.sdkType is Type && visible(sdk) }
+        },
+    )
 
     private val listener = object : SdkModel.Listener {
         override fun beforeSdkRemove(sdk: Sdk) {
@@ -34,26 +44,31 @@ class Model :
         }
 
         override fun sdkAdded(sdk: Sdk) {
-            if (sdk.sdkType is Type) {
+            if (listed(sdk)) {
                 // The null row stays first.
                 addInOrder(sdk, nullsFirst(byName { it.name }))
             }
         }
     }
 
+    /** An SDK's home, and so its machine, can be edited on another page, and [listener] gets no event for it. */
+    private val reread: () -> Unit = { replaceAll(rows(subscribedSdksModel, listed)) }
+
     init {
-        internalList.add(0, null)
         subscribedSdksModel?.addListener(listener)
+        SdksService.getInstance()?.addModelListener(reread)
     }
 
     /**
-     * Unsubscribes [listener] from the shared [ProjectSdksModel]. Must be called when the owning
-     * UI is disposed (e.g. from a Configurable's `disposeUIResources`) - the shared model is an
+     * Unsubscribes [listener] from the shared [ProjectSdksModel], and [reread] from [SdksService]. Must be called when
+     * the owning UI is disposed (e.g. from a Configurable's `disposeUIResources`) - the shared model is an
      * application-lifetime singleton, so an un-removed listener accumulates on every Settings
      * open and pins this model (and its Swing combo box) forever.
      */
+    @RequiresEdt
     fun detach() {
         subscribedSdksModel?.removeListener(listener)
+        SdksService.getInstance()?.removeModelListener(reread)
     }
 
     private var _selectedItem: Sdk? = items[0]
@@ -73,3 +88,6 @@ class Model :
         fireContentsChanged(this, -1, -1)
     }
 }
+
+private fun rows(model: ProjectSdksModel?, listed: (Sdk) -> Boolean): MutableList<Sdk?> =
+    mutableListOf<Sdk?>(null).apply { addAll(model?.sdks.orEmpty().filter(listed).sortedWith(byName { it.name })) }

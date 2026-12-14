@@ -56,6 +56,9 @@ class SdksService : Disposable {
 
     private val pages = mutableSetOf<Page>()
 
+    /** Readers of the model, such as a module's SDK list, that follow it with no [Page] of their own. */
+    private val modelListeners = mutableSetOf<() -> Unit>()
+
     /**
      * The machines [modelHolding] has taken in. The model holds the table SDKs on these and on the machine of the project
      * it was reset over.
@@ -161,7 +164,17 @@ class SdksService : Disposable {
         }
         replaced.forEach { (copy, sdk) -> replace(copies, copy, sdk) }
         if (rewritten.isNotEmpty()) WriteAction.run<Throwable> { rewritten.forEach { (copy, sdk) -> refresh(copy, sdk) } }
+        modelChanged()
+    }
+
+    /**
+     * Tells the open pages and the model's listeners the model is in line with the table again. A copy's home, and so its
+     * machine, can change under them with no [SdkModel.Listener] event: a page's Apply writes it, and [pass] refreshes it
+     * from the table or replaces the copy.
+     */
+    private fun modelChanged() {
         pages.forEach(Page::modelChanged)
+        modelListeners.forEach { it() }
     }
 
     /**
@@ -210,7 +223,7 @@ class SdksService : Disposable {
         if (copies.isEmpty()) return
         val model = model ?: return
         copies.forEach { leave(model, it) }
-        pages.forEach(Page::modelChanged)
+        modelChanged()
     }
 
     /** Runs inside the one write action [pass] takes for all the copies it refreshes. */
@@ -230,6 +243,17 @@ class SdksService : Disposable {
     @RequiresEdt
     internal fun addPage(page: Page) {
         pages += page
+    }
+
+    /** [listener] runs each time the open pages are told the model changed, until it is removed. */
+    @RequiresEdt
+    internal fun addModelListener(listener: () -> Unit) {
+        modelListeners += listener
+    }
+
+    @RequiresEdt
+    internal fun removeModelListener(listener: () -> Unit) {
+        modelListeners -= listener
     }
 
     /**
@@ -321,7 +345,7 @@ class SdksService : Disposable {
             applyModel(model, held)
         }
         PairingRepairs.getInstance().flush()
-        pages.forEach(Page::modelChanged)
+        modelChanged()
     }
 
     /** [sdkModel] is this service's model; asking builds none. */
