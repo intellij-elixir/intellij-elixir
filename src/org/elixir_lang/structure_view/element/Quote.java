@@ -94,9 +94,9 @@ public class Quote extends Element<Call> {
     }
 
     /**
-     * Returns the list of children of the tree element.
+     * Returns the children of the tree element.
      *
-     * @return the list of children.
+     * @return the children.
      */
     @Override
     public TreeElement @NotNull [] getChildren() {
