@@ -24,7 +24,7 @@ class Model private constructor(
     ComboBoxModel<Sdk?> {
     @Suppress("UnstableApiUsage") // Project.getEelDescriptor is experimental.
     constructor(project: Project) : this(
-        SdksService.getInstance()?.getModel(),
+        SdksService.getInstance()?.modelFor(project),
         SdkEnvironment.visibleFor(project.getEelDescriptor()).let { visible ->
             { sdk: Sdk -> sdk.sdkType is Type && visible(sdk) }
         },

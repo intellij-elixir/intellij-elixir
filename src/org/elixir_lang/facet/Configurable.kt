@@ -60,7 +60,7 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
     private fun newScope() =
         module.project.service<ElixirCoroutineService>().supervisedChildScope("ElixirFacetSdk")
     private val sdksService by lazy { SdksService.getInstance()!! }
-    private val projectSdksModel by lazy { sdksService.getModel() }
+    private val projectSdksModel by lazy { sdksService.modelFor(project) }
     var sdk: Sdk? = null
     private var rootPanel: DialogPanel? = null
     private lateinit var sdkComboBox: ComboBox
@@ -131,16 +131,12 @@ abstract class Configurable(val module: Module) : UnnamedConfigurable {
     /**
      * After the tool-manager button configures this module, [org.elixir_lang.tool_manager.ToolManagerSdkChecker.configureSdks] has
      * registered the SDK in the JDK table and set this module's Facet SDK directly (bypassing the
-     * dialog's model). Surface it in the dropdown by adding it to the model (which fires `sdkAdded`
-     * so the combo picks it up) and selecting it. Deliberately avoids `ProjectSdksModel.reset`, which
-     * re-clones the shared model and would invalidate SDK references held by other open SDK views.
+     * dialog's model). The table's listener takes the SDK into the model only on a later EDT pass, so
+     * [SdksService.modelFor] takes it in now.
      */
     private fun onModuleConfiguredExternally() {
         val newSdk = initSdk() ?: return
-        if (projectSdksModel.findSdk(newSdk.name) == null) {
-            projectSdksModel.addSdk(newSdk)
-        }
-        sdkComboBox.selectedItem = projectSdksModel.findSdk(newSdk.name)
+        sdkComboBox.selectedItem = sdksService.modelFor(project).findSdk(newSdk.name)
         updateStatusLabel()
     }
 

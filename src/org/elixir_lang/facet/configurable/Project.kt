@@ -29,8 +29,6 @@ class Project(project: Project) :
         ElixirSdkAssignment.target(module) == ElixirSdkAssignment.Target.FACET
 
     override fun createComponent(): JComponent {
-        // The per-module SDK dropdowns read the shared ProjectSdksModel, which SdksService populates
-        // once (from the JDK table, with an open project) - no reset needed here.
         val base = super.createComponent()
         return JPanel(BorderLayout()).apply {
             add(createHeaderPanel(), BorderLayout.NORTH)

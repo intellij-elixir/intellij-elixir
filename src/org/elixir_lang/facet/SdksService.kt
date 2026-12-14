@@ -19,6 +19,8 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelMachine
+import com.intellij.platform.eel.provider.getEelDescriptor
+import com.intellij.platform.eel.provider.getResolvedEelMachine
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkTableChanges.Kind
@@ -59,10 +61,7 @@ class SdksService : Disposable {
     /** Readers of the model, such as a module's SDK list, that follow it with no [Page] of their own. */
     private val modelListeners = mutableSetOf<() -> Unit>()
 
-    /**
-     * The machines [modelHolding] has taken in. The model holds the table SDKs on these and on the machine of the project
-     * it was reset over.
-     */
+    /** The model holds the table SDKs on these and on the machine of the project it was reset over. */
     @Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
     private val takenIn = mutableSetOf<EelMachine>()
 
@@ -427,10 +426,18 @@ class SdksService : Disposable {
      * what the table gains on that machine later.
      */
     @RequiresEdt
-    fun modelHolding(sdk: Sdk): ProjectSdksModel = getModel().also { model ->
-        machineOf(sdk)?.let { machine ->
-            takenIn += machine
-            model.addTableSdksOn(machine)
+    fun modelHolding(sdk: Sdk): ProjectSdksModel = modelTakingIn(machineOf(sdk))
+
+    /** The shared model, also holding the table SDKs on [project]'s machine, as [modelHolding] does for an SDK's. */
+    @RequiresEdt
+    @Suppress("UnstableApiUsage") // EelDescriptor's machine is experimental.
+    fun modelFor(project: Project): ProjectSdksModel = modelTakingIn(project.getEelDescriptor().getResolvedEelMachine())
+
+    @Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
+    private fun modelTakingIn(machine: EelMachine?): ProjectSdksModel = getModel().also { model ->
+        machine?.let {
+            takenIn += it
+            model.addTableSdksOn(it)
         }
     }
 
