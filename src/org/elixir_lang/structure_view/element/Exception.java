@@ -65,7 +65,7 @@ public class Exception extends Element<Call> {
         assert callbackName.equals("exception") || callbackName.equals("message");
 
         if (callbacks == null) {
-            callbacks = new ArrayList<CallDefinition>();
+            callbacks = new ArrayList<>();
         }
 
         callbacks.add(callback);
@@ -78,7 +78,7 @@ public class Exception extends Element<Call> {
      */
     @Override
     public TreeElement @NotNull [] getChildren() {
-        List<TreeElement> childList = new ArrayList<TreeElement>();
+        List<TreeElement> childList = new ArrayList<>();
 
         childList.add(
                 new Structure(navigationItem)
