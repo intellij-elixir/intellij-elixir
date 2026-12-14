@@ -98,8 +98,6 @@ public class Structure extends Element<Call> {
                     }
                 }
             }
-        } else {
-            // TODO handle metaprogramming like {@code defstruct keys}
         }
 
         return childList.toArray(new TreeElement[0]);
