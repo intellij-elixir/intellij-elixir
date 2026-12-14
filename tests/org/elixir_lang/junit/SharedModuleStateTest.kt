@@ -64,6 +64,32 @@ class SharedModuleStateTest : PlatformTestCase() {
         assertEquals(emptyList<String>(), before.differences(SharedModuleState.of(module)))
     }
 
+    /** A tear-down waits for queued highlighting only before a restore that removes a library or an SDK. */
+    fun testRestoreRemovesALibraryOrSdkOnlyWhenOneWasAdded() {
+        val before = SharedModuleState.of(module)
+        fun restoreRemovesOne() = SharedModuleState.of(module).removesLibraryOrSdk(before)
+        val addedRoot = myFixture.tempDirFixture.findOrCreateDir("gate_app")
+        val home = myFixture.tempDirFixture.findOrCreateDir("gate_sdk_home").path
+        val sdk = SdkFixtures.register(SdkFixtures.elixirSdk("Gate SDK", home), testRootDisposable)
+
+        ModuleRootModificationUtil.updateModel(module) { it.addContentEntry(addedRoot) }
+        assertFalse("a content entry", restoreRemovesOne())
+
+        WriteAction.runAndWait<Throwable> {
+            LibraryTablesRegistrar.getInstance().getLibraryTable(project).createLibrary("gate_library")
+        }
+        assertTrue("a project library", restoreRemovesOne())
+        SharedModuleState.restore(module, before)
+
+        ModuleRootModificationUtil.updateModel(module) { it.moduleLibraryTable.createLibrary("gate_module_library") }
+        assertTrue("a module library", restoreRemovesOne())
+        SharedModuleState.restore(module, before)
+
+        ModuleRootModificationUtil.setModuleSdk(module, sdk)
+        assertTrue("a module SDK", restoreRemovesOne())
+        SharedModuleState.restore(module, before)
+    }
+
     /** A name a test leaves stored on a kept facet is reported. */
     fun testDifferencesReportAFacetsStoredName() {
         FacetModelFixtures.facet(module)

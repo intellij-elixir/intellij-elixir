@@ -30,10 +30,14 @@ import org.jetbrains.jps.model.module.JpsModuleSourceRootType
 internal data class SharedModuleState(
     val facets: Set<String>,
     val contentEntries: Map<String, ContentEntryState>,
-    val orderEntries: List<String>,
+    val orderEntries: List<OrderEntryState>,
     val projectLibraries: Set<String>,
 ) {
     data class ContentEntryState(val sourceFolders: Set<SourceFolderState>, val excludeFolders: Set<String>)
+
+    data class OrderEntryState(val description: String, val isLibraryOrSdk: Boolean) {
+        override fun toString(): String = description
+    }
 
     /** The properties of a Java source or resource root; a root of any other type records none. */
     data class SourceFolderState(
@@ -61,6 +65,15 @@ internal data class SharedModuleState(
                 "relativeOutputPath=$relativeOutputPath, forGeneratedSources=$forGeneratedSources)"
         }
     }
+
+    /** Whether [restore] to [before] from this state removes a library or an SDK. */
+    fun removesLibraryOrSdk(before: SharedModuleState): Boolean =
+        projectLibraries.any(before::removesProjectLibrary) ||
+            orderEntries.any { it.isLibraryOrSdk && before.removesOrderEntry(it) }
+
+    private fun removesOrderEntry(entry: OrderEntryState): Boolean = entry !in orderEntries
+
+    private fun removesProjectLibrary(name: String?): Boolean = name !in projectLibraries
 
     /** One line for each way [after] differs from this. */
     fun differences(after: SharedModuleState): List<String> = buildList {
@@ -90,7 +103,7 @@ internal data class SharedModuleState(
                         entry.excludeFolders.mapTo(HashSet()) { it.url },
                     )
                 },
-                orderEntries = rootManager.orderEntries.map(::orderEntryKey),
+                orderEntries = rootManager.orderEntries.map(::orderEntryState),
                 projectLibraries = LibraryTablesRegistrar.getInstance().getLibraryTable(module.project).libraries
                     .mapNotNullTo(HashSet()) { it.name },
             )
@@ -145,7 +158,7 @@ internal data class SharedModuleState(
                             .forEach(entry::removeExcludeFolder)
                     }
                     // Removing a module library's entry removes the library.
-                    model.orderEntries.filterNot { orderEntryKey(it) in before.orderEntries }
+                    model.orderEntries.filter { before.removesOrderEntry(orderEntryState(it)) }
                         .forEach(model::removeOrderEntry)
                 }
             }
@@ -153,7 +166,7 @@ internal data class SharedModuleState(
             if (now.projectLibraries != before.projectLibraries) {
                 val libraryTable = LibraryTablesRegistrar.getInstance().getLibraryTable(module.project)
                 WriteAction.runAndWait<Throwable> {
-                    libraryTable.libraries.filterNot { it.name in before.projectLibraries }
+                    libraryTable.libraries.filter { before.removesProjectLibrary(it.name) }
                         .forEach(libraryTable::removeLibrary)
                 }
             }
@@ -173,11 +186,12 @@ internal data class SharedModuleState(
             return "${facet.type.stringId}: ${facet.name} $configuration"
         }
 
-        private fun orderEntryKey(entry: OrderEntry): String = when (entry) {
-            is LibraryOrderEntry -> "library (${entry.libraryLevel}): ${entry.libraryName}"
-            is ModuleOrderEntry -> "module: ${entry.moduleName}"
-            is JdkOrderEntry -> "sdk: ${entry.jdkName}"
-            else -> entry.presentableName
+        private fun orderEntryState(entry: OrderEntry): OrderEntryState = when (entry) {
+            is LibraryOrderEntry ->
+                OrderEntryState("library (${entry.libraryLevel}): ${entry.libraryName}", isLibraryOrSdk = true)
+            is ModuleOrderEntry -> OrderEntryState("module: ${entry.moduleName}", isLibraryOrSdk = false)
+            is JdkOrderEntry -> OrderEntryState("sdk: ${entry.jdkName}", isLibraryOrSdk = true)
+            else -> OrderEntryState(entry.presentableName, isLibraryOrSdk = false)
         }
     }
 }
