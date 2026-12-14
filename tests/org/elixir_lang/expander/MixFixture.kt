@@ -71,7 +71,7 @@ internal fun etf(file: File): OtpErlangObject = binaryToTerm(file.readBytes(), 0
  * order, space-separated.
  */
 internal fun declaredAt(declared: OtpErlangObject, name: String): String =
-    (declared as OtpErlangList).elements().map { it as OtpErlangTuple }
+    (declared as OtpErlangList).elements().asSequence().map { it as OtpErlangTuple }
         .filter { (it.elementAt(0) as OtpErlangAtom).atomValue() == name }
         .map { "${(it.elementAt(2) as OtpErlangBinary).binaryValue().decodeToString()}:${(it.elementAt(3) as OtpErlangLong).intValue()}" }
         .distinct()
