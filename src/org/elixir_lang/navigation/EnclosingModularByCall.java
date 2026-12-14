@@ -19,7 +19,6 @@ public class EnclosingModularByCall extends HashMap<Call, Modular> {
     /**
      * Generates a {@link Modular} for the given {@code call} if it does not exist.
      *
-     * @param call
      * @return {@code null} if {@code call} is top-level and has no enclosing modular.
      */
     @RequiresReadLock

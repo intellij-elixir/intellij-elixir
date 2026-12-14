@@ -13,7 +13,7 @@ import org.elixir_lang.psi.CallDefinitionClause
 /**
  * Offers the containing view module's arity-1 call definitions as `<.name>` completions. The
  * platform's own prefix matching (over the dummy identifier under the caret) filters these down to
- * what the user has typed - [prefix] here is [XmlTag.getNamespacePrefix], not the typed text, so
+ * what the user has typed - `prefix` here is [XmlTag.getNamespacePrefix], not the typed text, so
  * every candidate is added unconditionally, the same way `DefaultXmlTagNameProvider` does.
  */
 class HeexComponentTagNameProvider : XmlTagNameProvider {

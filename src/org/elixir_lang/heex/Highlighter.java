@@ -15,9 +15,8 @@ public class Highlighter extends SyntaxHighlighterBase {
         return new LookAhead();
     }
 
-    @NotNull
     @Override
-    public TextAttributesKey[] getTokenHighlights(IElementType tokenType) {
+    public TextAttributesKey @NotNull [] getTokenHighlights(IElementType tokenType) {
         return new TextAttributesKey[0];
     }
 }

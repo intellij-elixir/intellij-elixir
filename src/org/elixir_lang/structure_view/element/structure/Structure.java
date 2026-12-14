@@ -31,7 +31,7 @@ public class Structure extends Element<Call> {
      * Static Methods
      */
 
-    public static String elementDescription(Call call, ElementDescriptionLocation location) {
+    public static String elementDescription(ElementDescriptionLocation location) {
         String elementDescription = null;
 
         if (location == UsageViewTypeLocation.INSTANCE) {
@@ -61,15 +61,14 @@ public class Structure extends Element<Call> {
      */
 
     /**
-     * Returns the list of children of the tree element.
+     * Returns the children of the tree element.
      *
-     * @return the list of children.
+     * @return the children.
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         PsiElement[] finalArguments = finalArguments(navigationItem);
-        List<TreeElement> childList = new ArrayList<TreeElement>();
+        List<TreeElement> childList = new ArrayList<>();
 
         assert finalArguments != null;
         assert finalArguments.length == 1;
@@ -81,8 +80,7 @@ public class Structure extends Element<Call> {
         } else if (finalArgument instanceof ElixirAccessExpression) {
             PsiElement accessExpressionChild = stripAccessExpression(finalArgument);
 
-            if (accessExpressionChild instanceof ElixirList) {
-                ElixirList list = (ElixirList) accessExpressionChild;
+            if (accessExpressionChild instanceof ElixirList list) {
                 PsiElement[] listChildren = list.getChildren();
 
                 for (PsiElement listChild : listChildren) {
@@ -99,8 +97,6 @@ public class Structure extends Element<Call> {
                     }
                 }
             }
-        } else {
-            // TODO handle metaprogramming like {@code defstruct keys}
         }
 
         return childList.toArray(new TreeElement[0]);

@@ -8,8 +8,8 @@ import com.intellij.psi.stubs.*;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * @param <S> The stub element that {@link #serialize(StubElement, StubOutputStream)} and
- *            {@link #indexStub(StubElement, IndexSink)} should accept.  These stubs should be created by
+ * @param <S> The stub element that {@link #serialize(Stub, StubOutputStream)} and
+ *            {@link #indexStub(Stub, IndexSink)} should accept.  These stubs should be created by
  *            {@link org.elixir_lang.beam.psi.BeamFileImpl#buildFileStub(byte[], String)}.
  * @param <P> The PSI element that should be returned by {@link #createPsi(StubElement)} in subclasses
  */
@@ -21,7 +21,8 @@ public abstract class ModuleElementType<S extends StubElement<?>, P extends PsiE
      *                                  {@link org.elixir_lang.beam.psi.BeamFileImpl#buildFileStub(byte[], String)}.
      */
     @Override
-    public S createStub(LighterAST tree, LighterASTNode node, StubElement parentStub) {
+    @NotNull
+    public S createStub(@NotNull LighterAST tree, @NotNull LighterASTNode node, @NotNull StubElement parentStub) {
         throw new IllegalArgumentException(
                 "ModuleElementType should never create stubs from LighterAST tree as they are only create from " +
                         "BeamFileImpl#buildFileStub and ModuleElementType#deserialize"

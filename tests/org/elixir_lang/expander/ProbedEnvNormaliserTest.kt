@@ -80,8 +80,8 @@ class ProbedEnvNormaliserTest : ProbeTestCase() {
                 module = null,
                 function = null,
             ),
-            false,
-            false,
-            legLevel(),
+            stacktrace = false,
+            caller = false,
+            level = legLevel(),
         ).getValue("macro_aliases")
 }

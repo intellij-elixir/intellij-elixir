@@ -27,26 +27,7 @@ public class Normalized {
     @Nullable
     public static Quotable operand(@NotNull Prefix prefix) {
         PsiElement[] children = prefix.getChildren();
-        int operatorIndex = operatorIndex(children);
 
-        return operand(children, operatorIndex);
-    }
-
-    @Contract(pure = true)
-    @Nullable
-    private static Quotable operand(@NotNull PsiElement[] children, int operatorIndex) {
-        int operandCount = children.length - 1 - operatorIndex;
-        Quotable operand = null;
-
-        // ensure operand is there and there isn't more than one
-        if (operandCount == 1) {
-            PsiElement child = children[operatorIndex + 1];
-
-            if (child instanceof Quotable) {
-                operand = (Quotable) child;
-            }
-        }
-
-        return operand;
+        return org.elixir_lang.psi.operation.infix.Normalized.rightOperand(children, operatorIndex(children));
     }
 }

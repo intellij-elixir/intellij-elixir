@@ -209,7 +209,7 @@ class ConsoleFiltersTest : PlatformTestCase() {
     }
 
     private fun printToConsole(text: String): ConsoleViewImpl {
-        val console = ConsoleViewImpl(project, GlobalSearchScope.allScope(project), false, false)
+        val console = ConsoleViewImpl(project, GlobalSearchScope.allScope(project), viewer = false, usePredefinedMessageFilter = false)
         Disposer.register(testRootDisposable, console)
         console.component // forces initConsoleEditor()
         console.attachToProcess(NopProcessHandler().also { it.startNotify() })

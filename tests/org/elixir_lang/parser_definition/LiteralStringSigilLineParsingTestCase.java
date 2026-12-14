@@ -20,10 +20,9 @@ public class LiteralStringSigilLineParsingTestCase extends ParsingTestCase {
         assertParsedAndQuotedCorrectly();
     }
 
-// Test stalls sometimes
-//    public void testEmptyHexadecimalEscapeSequence() {
-//        assertParsedAndQuotedCorrectly();
-//    }
+    public void testEmptyHexadecimalEscapeSequence() {
+        assertParsedAndQuotedCorrectly();
+    }
 
     public void testEmptyUnicodeEscapeSequence() {
         assertParsedAndQuotedCorrectly();

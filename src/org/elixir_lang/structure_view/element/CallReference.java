@@ -29,7 +29,6 @@ public class CallReference extends Element<QuotableKeywordPair> implements Timed
     private final Modular modular;
     @NotNull
     private final String name;
-    @NotNull
     private final boolean overridable;
     @NotNull
     private final Timed.Time time;
@@ -72,8 +71,7 @@ public class CallReference extends Element<QuotableKeywordPair> implements Timed
         ItemPresentation itemPresentation = modular.getPresentation();
         String location = null;
 
-        if (itemPresentation instanceof Parent) {
-            Parent parentPresentation = (Parent) itemPresentation;
+        if (itemPresentation instanceof Parent parentPresentation) {
             location = parentPresentation.getLocatedPresentableText();
         }
 
@@ -98,9 +96,8 @@ public class CallReference extends Element<QuotableKeywordPair> implements Timed
      *
      * @return an empty list of children.
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         return new TreeElement[0];
     }
 
@@ -124,7 +121,7 @@ public class CallReference extends Element<QuotableKeywordPair> implements Timed
     /**
      * The visibility of the element.
      *
-     * @return {@link Visibility.PUBLIC}.
+     * @return {@link Visibility#PUBLIC}.
      */
     @Nullable
     @Override

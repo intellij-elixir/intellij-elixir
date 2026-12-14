@@ -6,6 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import javax.swing.*;
+import java.util.Objects;
 
 public class Delegation implements ItemPresentation {
     /*
@@ -40,10 +41,10 @@ public class Delegation implements ItemPresentation {
      */
 
     /**
-     * Whether to rearrange the {@link FunctionDelegation#argumentNames}.
+     * Whether to rearrange the {@code FunctionDelegation} argument names.
      *
-     * @return {@code true} if the first {@link FunctionDelegation#argumentNames} should be moved to the end in
-     *   {@link FunctionDelegation#getPresentableText()}; {@code false} if the {@link FunctionDelegation#argumentNames}
+     * @return {@code true} if the first {@code FunctionDelegation} argument name should be moved to the end in
+     *   {@link FunctionDelegation#getPresentableText()}; {@code false} if the {@code FunctionDelegation} argument names
      *   should remain in given order.
      */
     public boolean appendFirst() {
@@ -102,14 +103,6 @@ public class Delegation implements ItemPresentation {
      */
     @NotNull
     public String to() {
-        String presentable;
-
-        if (to != null) {
-            presentable = to;
-        } else {
-            presentable = "?";
-        }
-
-        return presentable;
+        return Objects.requireNonNullElse(to, "?");
     }
 }

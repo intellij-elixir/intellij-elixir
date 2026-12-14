@@ -22,9 +22,9 @@ fun otpErlangTuple(vararg elements: OtpErlangObject) = OtpErlangTuple(elements)
 /**
  * [OtpMbox] that supports selective receive.
  *
- * Messages are [OtpMbox.receive]d in a coroutine and stored until [selectiveReceive]
+ * Messages are [OtpMbox.receive]d in a coroutine and stored until [receive]
  */
-class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, private val scope: CoroutineScope) {
+class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, scope: CoroutineScope) {
     init {
         scope.launch(Dispatchers.IO) {
             try {
@@ -206,7 +206,7 @@ class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, privat
         return if (timeout != null) {
             try {
                 waitingMatcher.get(timeout.toLong(), TimeUnit.MILLISECONDS)!!
-            } catch (timeoutException: TimeoutException) {
+            } catch (_: TimeoutException) {
                 throw OtpErlangExit(TIMEOUT)
             }
         } else {

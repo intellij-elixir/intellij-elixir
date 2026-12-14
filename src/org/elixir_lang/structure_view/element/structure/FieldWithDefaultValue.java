@@ -37,8 +37,7 @@ public class FieldWithDefaultValue extends Element<QuotableKeywordPair> {
             if (grandParent instanceof ElixirNoParenthesesOneArgument) {
                 PsiElement greatGrandParent = grandParent.getParent();
 
-                if (greatGrandParent instanceof Call) {
-                    Call greatGrandParentCall = (Call) greatGrandParent;
+                if (greatGrandParent instanceof Call greatGrandParentCall) {
                     fieldWithDefaultValue = Structure.is(greatGrandParentCall);
                 }
             }
@@ -65,9 +64,8 @@ public class FieldWithDefaultValue extends Element<QuotableKeywordPair> {
      *
      * @return empty array
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         return new TreeElement[0];
     }
 

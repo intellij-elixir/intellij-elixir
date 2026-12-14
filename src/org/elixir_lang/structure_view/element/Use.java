@@ -37,13 +37,12 @@ public class Use extends Element<Call> {
     }
 
     /**
-     * Returns the list of children of the tree element.
+     * Returns the children of the tree element.
      *
-     * @return the list of children.
+     * @return the children.
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         return new TreeElement[0];
     }
 
@@ -58,8 +57,7 @@ public class Use extends Element<Call> {
         ItemPresentation itemPresentation = modular.getPresentation();
         String location = null;
 
-        if (itemPresentation instanceof Parent) {
-            Parent parentPresenation = (Parent) itemPresentation;
+        if (itemPresentation instanceof Parent parentPresenation) {
             location = parentPresenation.getLocatedPresentableText();
         }
 

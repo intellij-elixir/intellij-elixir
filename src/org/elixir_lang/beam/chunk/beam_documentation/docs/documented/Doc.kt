@@ -96,7 +96,7 @@ sealed class Doc {
                                 val secondFormattedByLanguage = second.formattedByLanguage
                                 val languageSet = firstFormattedByLanguage.keys + secondFormattedByLanguage.keys
 
-                                val mergedFormattedByLanguage = languageSet.associate { language ->
+                                val mergedFormattedByLanguage = languageSet.associateWith { language ->
                                     val firstFormatted = firstFormattedByLanguage[language]
                                     val secondFormatted = secondFormattedByLanguage[language]
 
@@ -116,7 +116,7 @@ sealed class Doc {
                                         secondFormatted!!
                                     }
 
-                                    language to mergedFormatted
+                                    mergedFormatted
                                 }
 
                                 MarkdownByLanguage(mergedFormattedByLanguage)

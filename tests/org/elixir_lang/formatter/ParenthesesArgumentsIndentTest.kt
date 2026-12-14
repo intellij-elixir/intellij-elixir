@@ -6,7 +6,7 @@ import org.elixir_lang.PlatformTestCase
  * Pressing Enter inside a call's parentheses puts the caret where an argument goes, whether or not the parentheses
  * already hold one.
  *
- * These go through the platform's Enter handler rather than a reformat, so [FormattingTest]'s reformat-based fixtures
+ * These go through the platform's Enter handler rather than a reformat, so [org.elixir_lang.FormattingTest]'s reformat-based fixtures
  * cannot cover them.
  */
 class ParenthesesArgumentsIndentTest : PlatformTestCase() {

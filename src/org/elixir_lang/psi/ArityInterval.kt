@@ -12,7 +12,7 @@ import org.elixir_lang.psi.operation.Operation
 
 /**
  * While an arity range for a normal function or macro is represented as an
- * [org.apache.commons.lang.math.IntRange], some special forms have no fixed arity when used because although
+ * [ArityRange], some special forms have no fixed arity when used because although
  * defined in `Kernel.SpecialForms` as 1-arity, that one argument is effectively a splat of all the arguments, so
  * there needs to be a way to represent that half-open interval.
  *
@@ -20,8 +20,7 @@ import org.elixir_lang.psi.operation.Operation
  */
 data class ArityInterval(val minimum: Arity, val maximum: Arity?) {
     /**
-     * Unlike [org.apache.commons.lang.math.IntRange.IntRange]}, where the argument becomes the minimum AND
-     * the maximum, here the argument is ONLY the minimum and the interval has an infinite maximum.
+     * The argument is ONLY the minimum and the interval has an infinite maximum.
      *
      * @param minimum minimum arity
      */
@@ -74,9 +73,6 @@ data class ArityInterval(val minimum: Arity, val maximum: Arity?) {
             (other.maximum == null || this.minimum <= other.maximum) &&
                     (this.maximum == null || this.maximum >= other.minimum)
 
-    fun overlaps(arityRange: ArityRange): Boolean =
-        this.minimum < arityRange.first && (this.maximum == null || this.maximum >= arityRange.last)
-
     fun singleOrNull(): Arity? =
             if (minimum == maximum) {
                 minimum
@@ -127,7 +123,7 @@ fun ArityKnowledge.arityInterval(): ArityInterval? =
 /**
  * Whether the given element presents a default argument (with `\\` in it.
  *
- * @param this@isDefaultArgument an argument to a [Call]
+ * @receiver an argument to a [Call]
  * @return `true` if in match operation with `\\` operator; otherwise, `false`.
  */
 internal fun PsiElement.isDefaultArgument(): Boolean {

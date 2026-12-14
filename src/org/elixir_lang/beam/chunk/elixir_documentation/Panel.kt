@@ -16,7 +16,7 @@ import javax.swing.event.TreeSelectionListener
 
 const val DEFAULT_TEXT = "# Select a module, definition, or clause to view its AST as code"
 
-class Panel(private val elixirDocumentationTree: Tree, project: Project, private val moduleName: String?): JPanel(GridLayout(1, 1)), TreeSelectionListener {
+class Panel(elixirDocumentationTree: Tree, project: Project, private val moduleName: String?): JPanel(GridLayout(1, 1)), TreeSelectionListener {
     private val document = scratchDocument(project, ElixirLanguage, DEFAULT_TEXT)
     private val editor = viewerEditor(document, project, ElixirFileType.INSTANCE)
 

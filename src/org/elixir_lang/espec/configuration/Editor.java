@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
 import javax.swing.*;
 
 /**
- * @link https://github.com/ignatov/intellij-erlang/blob/master/src/org/intellij/erlang/rebar/runner/RebarRunConfigurationEditorForm.java
+ * @see <a href="https://github.com/ignatov/intellij-erlang/blob/master/src/org/intellij/erlang/rebar/runner/RebarRunConfigurationEditorForm.java">RebarRunConfigurationEditorForm</a>
  */
 public final class Editor extends com.intellij.openapi.options.SettingsEditor<Configuration> {
     private JPanel component;

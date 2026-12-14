@@ -29,8 +29,7 @@ class CallDefinition(val modular: Modular, private val time: Timed.Time, private
     var isOverridable: Boolean = false
 
     /**
-     * @param override `true` to mark as an override of another function; `false` to mark as an independent
-     * function
+     * `true` to mark as an override of another function; `false` to mark as an independent function
      */
     var override: Boolean = false
 
@@ -123,8 +122,6 @@ class CallDefinition(val modular: Modular, private val time: Timed.Time, private
     /**
      * Unlike a clause, a head is just the name and arguments, without the outer macro calls.  Heads occur in
      * `Kernel.defdelegate/2`.
-     *
-     * @param call
      */
     fun head(head: Call) {
         val nameArityInterval = CallDefinitionHead.nameArityInterval(head, ResolveState.initial())!!

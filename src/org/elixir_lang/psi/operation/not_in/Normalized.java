@@ -22,29 +22,10 @@ public class Normalized {
     @Contract(pure = true)
     @Nullable
     public static Quotable leftOperand(@NotNull PsiElement[] children) {
-        int leftOperatorIndex = leftOperatorIndex(children);
-
-        return leftOperand(children, leftOperatorIndex);
+        return org.elixir_lang.psi.operation.infix.Normalized.leftOperand(children, leftOperatorIndex(children));
     }
 
     @Contract(pure = true)
-    @Nullable
-    public static Quotable leftOperand(@NotNull PsiElement[] children, int leftOperatorIndex) {
-        Quotable leftOperand = null;
-
-        if (leftOperatorIndex == 1) {
-            PsiElement child = children[leftOperatorIndex - 1];
-
-            if (child instanceof Quotable) {
-                leftOperand = (Quotable) child;
-            }
-        }
-
-        return leftOperand;
-    }
-
-    @Contract(pure = true)
-    @NotNull
     public static int leftOperatorIndex(@NotNull PsiElement[] children) {
         int operatorIndex = -1;
         for (int i = 0; i < children.length; i++) {
@@ -70,30 +51,10 @@ public class Normalized {
     @Contract(pure = true)
     @Nullable
     public static Quotable rightOperand(@NotNull PsiElement[] children) {
-        int rightOperatorIndex = rightOperatorIndex(children);
-
-        return rightOperand(children, rightOperatorIndex);
+        return org.elixir_lang.psi.operation.infix.Normalized.rightOperand(children, rightOperatorIndex(children));
     }
 
     @Contract(pure = true)
-    @Nullable
-    public static Quotable rightOperand(@NotNull PsiElement[] children, int rightOperandIndex) {
-        int rightOperandCount = children.length - 1 - rightOperandIndex;
-        Quotable rightOperand = null;
-
-        if (rightOperandCount == 1) {
-            PsiElement child = children[rightOperandIndex + 1];
-
-            if (child instanceof Quotable) {
-                rightOperand = (Quotable) child;
-            }
-        }
-
-        return rightOperand;
-    }
-
-    @Contract(pure = true)
-    @NotNull
     public static int rightOperatorIndex(@NotNull PsiElement[] children) {
         int operatorIndex = -1;
 

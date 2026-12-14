@@ -13,10 +13,7 @@ val logger = Logger.getInstance(Term::class.java)
 
 fun from(chunk: Chunk): DebugInfo {
     val data = chunk.data
-    var offset = 0
-
-    val (term, termByteCount) = binaryToTerm(data, offset)
-    offset += termByteCount
+    val (term, termByteCount) = binaryToTerm(data, 0)
 
     val dataSize = data.size
     assert(termByteCount == dataSize) {

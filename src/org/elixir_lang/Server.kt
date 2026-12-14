@@ -12,7 +12,7 @@ import kotlinx.coroutines.CoroutineScope
  */
 data class Server(val registeredNamed: String, val nodeName: String) {
     /**
-     * @param ensureAllStarted ensures that `epmd -d` and the [remoteNodeName] and [remoteRegisteredName] is started.
+     * @param ensureAllStarted ensures that `epmd -d` and [remote] are started.
      */
     fun mailBox(remote: Server, cookie: String, ensureAllStarted: () -> Unit, scope: CoroutineScope): MailBox  {
         val localNode = localNode(remote, cookie, ensureAllStarted)
@@ -26,7 +26,7 @@ data class Server(val registeredNamed: String, val nodeName: String) {
     override fun toString(): String = "{:$registeredNamed, :\"$nodeName\"}"
 
     /**
-     * @param ensureAllStarted ensures that `epmd -d` and the [remoteNodeName] and [remoteRegisteredName] is started.
+     * @param ensureAllStarted ensures that `epmd -d` and [remote] are started.
      */
     private fun localNode(remote: Server, cookie: String, ensureAllStarted: () -> Unit): OtpNode {
         /* ensure `epmd` is started or `OtpNode()` will fail
@@ -67,7 +67,9 @@ private fun waitForNameServer(nodeName: String, cookie: String): OtpNode {
 private fun OtpNode.waitFor(remote: Server) = waitForNode(remote.nodeName)
 
 private fun OtpNode.waitForNode(remoteNodeName: String) {
-    while (!ping(remoteNodeName, 100)) {}
+    while (!ping(remoteNodeName, 100)) {
+        // each failed ping has already waited up to 100 ms for a reply
+    }
 }
 
 private const val NAME_SERVER_TIMEOUT = 10000

@@ -15,7 +15,7 @@ internal fun macroName(dispatch: Dispatch): String =
 
 /**
  * The macros Elixir's compiler dispatched while compiling a Mix project and its dependencies, each told apart as
- * modelled or [Opaque][isOpaque] by the expander's own summary registry.
+ * modelled or [Opaque][Event.isOpaque] by the expander's own summary registry.
  */
 internal class MacroCensus(val elixirVersion: String, val project: String, val events: List<Event>) {
     enum class Side { APP, DEP }

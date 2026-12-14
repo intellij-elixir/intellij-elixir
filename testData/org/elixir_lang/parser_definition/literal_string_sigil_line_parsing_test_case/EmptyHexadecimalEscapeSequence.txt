@@ -1,0 +1,11 @@
+Elixir File(0,6)
+  ElixirAccessExpressionImpl(ACCESS_EXPRESSION)(0,6)
+    ElixirLiteralSigilLineImpl(LITERAL_SIGIL_LINE)(0,6)
+      PsiElement(~)('~')(0,1)
+      PsiElement(A-Z)('S')(1,2)
+      PsiElement({, [, <, ", /, (, |, ')(''')(2,3)
+      ElixirLiteralSigilLineBodyImpl(LITERAL_SIGIL_LINE_BODY)(3,5)
+        PsiElement(Fragment)('\x')(3,5)
+      PsiElement(}, ], >, ", /, ), |, ')(''')(5,6)
+      ElixirSigilModifiersImpl(SIGIL_MODIFIERS)(6,6)
+        <empty list>

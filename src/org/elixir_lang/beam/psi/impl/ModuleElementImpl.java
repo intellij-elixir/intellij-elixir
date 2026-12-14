@@ -8,7 +8,6 @@ import com.intellij.psi.*;
 import com.intellij.psi.impl.PsiElementBase;
 import com.intellij.psi.impl.source.SourceTreeToPsiMap;
 import com.intellij.psi.impl.source.tree.TreeElement;
-import com.intellij.psi.tree.IElementType;
 import com.intellij.util.ArrayUtil;
 import org.elixir_lang.ElixirLanguage;
 import org.elixir_lang.beam.psi.BeamFileImpl;
@@ -25,10 +24,6 @@ public abstract class ModuleElementImpl extends PsiElementBase implements PsiCom
     private static final Logger LOGGER = Logger.getInstance(ModuleElementImpl.class);
 
     private volatile TreeElement mirror = null;
-
-    protected static void appendText(@NotNull PsiElement stub, @NotNull StringBuilder buffer, int indentLevel) {
-        ((ModuleElementImpl) stub).appendMirrorText(buffer, indentLevel);
-    }
 
     protected static <T extends PsiElement> void setMirrors(@NotNull T[] stubs,
                                                             @NotNull T[] mirrors) throws InvalidMirrorException {
@@ -86,9 +81,8 @@ public abstract class ModuleElementImpl extends PsiElementBase implements PsiCom
      *
      * @return the element text as a character array.
      */
-    @NotNull
     @Override
-    public char[] textToCharArray() {
+    public char @NotNull [] textToCharArray() {
         PsiElement mirror = getMirror();
         char[] charArray = ArrayUtil.EMPTY_CHAR_ARRAY;
 
@@ -237,18 +231,13 @@ public abstract class ModuleElementImpl extends PsiElementBase implements PsiCom
     }
 
     @SuppressWarnings("PMD.DefaultPackage")
-    void setMirrorCheckingType(@NotNull TreeElement element,
-                               @Nullable IElementType type) throws InvalidMirrorException {
-        if (type != null && element.getElementType() != type) {
-            throw new InvalidMirrorException(element.getElementType() + " != " + type);
-        }
-
+    void storeMirror(@NotNull TreeElement element) {
         element.getPsi().putUserData(COMPILED_ELEMENT, this);
         mirror = element;
     }
 
 
-    protected static class InvalidMirrorException extends RuntimeException {
+    public static class InvalidMirrorException extends RuntimeException {
         public InvalidMirrorException(@NotNull @NonNls String message) {
             super(message);
         }

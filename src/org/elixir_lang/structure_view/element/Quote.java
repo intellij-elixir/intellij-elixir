@@ -26,7 +26,7 @@ public class Quote extends Element<Call> {
      * Static Methods
      */
 
-    public static String elementDescription(Call call, ElementDescriptionLocation location) {
+    public static String elementDescription(ElementDescriptionLocation location) {
         String elementDescription = null;
 
         if (location == UsageViewTypeLocation.INSTANCE) {
@@ -84,8 +84,7 @@ public class Quote extends Element<Call> {
         if (parent != null) {
             ItemPresentation parentItemPresentation = parent.getPresentation();
 
-            if (parentItemPresentation instanceof Parent) {
-                Parent parentParentPresentation = (Parent) parentItemPresentation;
+            if (parentItemPresentation instanceof Parent parentParentPresentation) {
                 location = parentParentPresentation.getLocatedPresentableText();
             }
         }
@@ -94,13 +93,12 @@ public class Quote extends Element<Call> {
     }
 
     /**
-     * Returns the list of children of the tree element.
+     * Returns the children of the tree element.
      *
-     * @return the list of children.
+     * @return the children.
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         Modular modular = modular();
         TreeElement[] children;
 
@@ -117,8 +115,7 @@ public class Quote extends Element<Call> {
     public Modular modular() {
         Modular modular = null;
 
-        if (parent instanceof CallDefinitionClause) {
-            CallDefinitionClause callDefinitionClause = (CallDefinitionClause) parent;
+        if (parent instanceof CallDefinitionClause callDefinitionClause) {
             modular = new org.elixir_lang.structure_view.element.modular.Quote(callDefinitionClause);
         } else if (parent instanceof Modular) {
             modular = (Modular) parent;
@@ -130,9 +127,6 @@ public class Quote extends Element<Call> {
     /**
      * Returns a new {@link Quote} with the {@link #parent} sent to {@code module}, so that the location is resolved
      * correctly for {@code use <ALIAS>}.
-     *
-     * @param module
-     * @return
      */
     public Quote used(Use use) {
         return new Quote(new org.elixir_lang.structure_view.element.modular.Use(use), navigationItem);

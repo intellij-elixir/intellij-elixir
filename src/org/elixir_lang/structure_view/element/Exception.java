@@ -28,7 +28,7 @@ public class Exception extends Element<Call> {
      * Static Methods
      */
 
-    public static String elementDescription(Call call, ElementDescriptionLocation location) {
+    public static String elementDescription(ElementDescriptionLocation location) {
         String elementDescription = null;
 
         if (location == UsageViewTypeLocation.INSTANCE) {
@@ -65,21 +65,20 @@ public class Exception extends Element<Call> {
         assert callbackName.equals("exception") || callbackName.equals("message");
 
         if (callbacks == null) {
-            callbacks = new ArrayList<CallDefinition>();
+            callbacks = new ArrayList<>();
         }
 
         callbacks.add(callback);
     }
 
     /**
-     * Returns the list of children of the tree element.
+     * Returns the children of the tree element.
      *
-     * @return the list of children.
+     * @return the children.
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
-        List<TreeElement> childList = new ArrayList<TreeElement>();
+    public TreeElement @NotNull [] getChildren() {
+        List<TreeElement> childList = new ArrayList<>();
 
         childList.add(
                 new Structure(navigationItem)

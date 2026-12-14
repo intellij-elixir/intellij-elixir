@@ -58,9 +58,9 @@ public class Quote implements ItemPresentation, Parent {
      *
      * @return the object name.
      */
-    @Nullable
+    @NotNull
     @Override
     public String getPresentableText() {
-        return null;
+        return "?";
     }
 }

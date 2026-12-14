@@ -56,7 +56,7 @@ class ModuleImpl<T : ModuleStub<*>?>(private val stub: T) : ModuleElementImpl(),
     }
 
     override fun setMirror(element: TreeElement) {
-        setMirrorCheckingType(element, null)
+        storeMirror(element)
 
         val typeByArityByName = typeDefinitionByArityByName(element)
 

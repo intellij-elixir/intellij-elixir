@@ -46,12 +46,11 @@ public class KeywordsNotAtEnd extends LocalInspectionTool {
         file.accept(
                 new PsiRecursiveElementWalkingVisitor() {
                     @Override
-                    public void visitElement(PsiElement element) {
+                    public void visitElement(@NotNull PsiElement element) {
                         PsiElement keywordsElementNotAtEnd = null;
                         PsiElement listElement = null;
 
-                        if (element instanceof ElixirNoParenthesesKeywords) {
-                            ElixirNoParenthesesKeywords keywordsElement = (ElixirNoParenthesesKeywords) element;
+                        if (element instanceof ElixirNoParenthesesKeywords keywordsElement) {
 
                             PsiElement parent = element.getParent();
 
@@ -123,13 +122,9 @@ public class KeywordsNotAtEnd extends LocalInspectionTool {
                         }
 
                         if (keywordsElementNotAtEnd != null) {
-                            TextRange listElementTextRange = listElement.getTextRange();
-                            TextRange keywordsTextRange = keywordsElementNotAtEnd.getTextRange();
-                            int listElementStartOffset = listElementTextRange.getStartOffset();
-                            TextRange relativeTextRange = new TextRange(
-                                    keywordsTextRange.getStartOffset() - listElementStartOffset,
-                                    keywordsTextRange.getEndOffset() - listElementStartOffset
-                            );
+                            TextRange relativeTextRange = keywordsElementNotAtEnd
+                                    .getTextRange()
+                                    .shiftLeft(listElement.getTextRange().getStartOffset());
 
                             problemsHolder.registerProblem(
                                     listElement,

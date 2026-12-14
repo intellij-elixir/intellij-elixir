@@ -14,7 +14,7 @@ public class Exception implements ItemPresentation {
 
     @Nullable
     private final String location;
-    @Nullable
+    @NotNull
     private final String name;
 
     /*

@@ -19,16 +19,12 @@ public interface Parent {
     String getLocatedPresentableText();
 
     /**
-     *
-     * @return
      * @see ItemPresentation#getLocationString()
      */
     @Nullable
     String getLocationString();
 
     /**
-     *
-     * @return
      * @see ItemPresentation#getPresentableText()
      */
     @NotNull

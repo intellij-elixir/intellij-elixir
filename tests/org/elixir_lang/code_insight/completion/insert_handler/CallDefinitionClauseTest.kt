@@ -13,7 +13,7 @@ import org.elixir_lang.code_insight.completeSoleCandidateAtCaret
  * it. Zero-parameter targets are unaffected: they still get a bare `()`.
  *
  * Covers every site that attaches [CallDefinitionClause] (this insert handler): remote/BEAM qualified completion and
- * `defdelegate` from [org.elixir_lang.code_insight.completion.ModuleFunctionLookupElements], and each form unqualified
+ * `defdelegate` from [org.elixir_lang.code_insight.completion.qualifiedLookupElements], and each form unqualified
  * completion offers through [org.elixir_lang.code_insight.completion.unqualifiedLookupElements].
  */
 class CallDefinitionClauseTest : PlatformTestCase() {
