@@ -38,6 +38,26 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         assertTrue(text, "def run, do: helper(value)" in text)
     }
 
+    fun testCompletionInAQuoteOffersEveryNameAfterADotOnItsOwnAlias() =
+        assertAmong(inProvider("alias Lib, as: L\n      def run(x), do: L.<caret>(x)"), "trim_it", "trim_too")
+
+    fun testCompletionInAQuoteOffersAnInlinedFunctionThroughItsOwnAlias() =
+        assertAmong(inProvider("alias List, as: L\n      def run(xs), do: L.to_<caret>tuple(xs)"), "to_tuple")
+
+    fun testCompletionInAQuoteOffersEachFunctionOfAnImportedException() = assertAmong(
+        "defmodule Failure do\n  defexception [:message]\nend\n\n" +
+            inProvider("import Failure, only: [exception: 1, message: 1]\n      def run(x), do: e<caret>(x)"),
+        "exception", "message",
+    )
+
+    fun testCompletionInAQuoteOffersEachFunctionOfItsOwnException() =
+        assertAmong(inProvider("defexception [:message]\n      def run(x), do: e<caret>(x)"), "exception", "message")
+
+    fun testCompletionInAQuoteOffersAfterADotRightBeforeEnd() = assertAmong(
+        inProvider("alias Lib, as: L\n      def run(x) do\n        L.<caret>\n      end"),
+        "trim_it", "trim_too",
+    )
+
     fun testCompletionOffersANameWrittenWithAnotherSpellingAfterADot() =
         assertOffered("defmodule Q do\n  def μb, do: :ok\nend\ndefmodule A do\n  def run, do: Q.µb<caret>\nend\n", "μb")
 
@@ -87,6 +107,12 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
     private fun assertOffered(text: String, vararg names: String) {
         configure(text)
         assertContainsElements(myFixture.shownLookupStringsOnce(), *names)
+    }
+
+    /** As [assertOffered], where a `Kernel` name of two arities is offered twice. */
+    private fun assertAmong(text: String, vararg names: String) {
+        configure(text)
+        assertContainsElements(myFixture.shownLookupStrings(), *names)
     }
 
     private fun names() {
