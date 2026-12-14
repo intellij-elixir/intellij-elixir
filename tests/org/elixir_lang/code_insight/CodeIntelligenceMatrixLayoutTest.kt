@@ -9,6 +9,7 @@ import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiPolyVariantReference
@@ -49,16 +50,21 @@ import org.junit.jupiter.api.TestFactory
 @TestApplication
 class CodeIntelligenceMatrixLayoutTest {
     @TestFactory
-    fun cells(): List<DynamicContainer> = Layout.entries.map { layout ->
-        val project = LayoutProject(layout)
-        val cells = layout.targets.flatMap { target ->
+    fun cells(): List<DynamicContainer> = Layout.entries.flatMap { layout ->
+        Event.entries.map { event -> cells(layout, event) }
+    }
+
+    private fun cells(layout: Layout, event: Event): DynamicContainer {
+        val project = LayoutProject(layout, event)
+        val cells = layout.targets.filter(event::moves).flatMap { target ->
             LayoutFeature.entries.map { feature -> feature to target }
         }
         var unchecked = cells.size
-        dynamicContainer(
-            "layout,${layout.id}",
+
+        return dynamicContainer(
+            "layout,${layout.id},${event.id}",
             cells.map { (feature, target) ->
-                dynamicTest("${feature.id}[layout,${layout.id},${target.id},at_open]") {
+                dynamicTest("${feature.id}[layout,${layout.id},${target.id},${event.id}]") {
                     try {
                         // The open dispatches to the EDT, so it is waited for off it.
                         project.ensureOpen()
@@ -72,6 +78,14 @@ class CodeIntelligenceMatrixLayoutTest {
     }
 }
 
+/** When the dependency's files arrive, relative to the open. */
+private enum class Event(val id: String) {
+    AT_OPEN("at_open"),
+    DEPS_FETCHED("deps_fetched");
+
+    /** The targets whose files the event touches, or all of them. */
+    fun moves(target: Target): Boolean = this == AT_OPEN || target == Target.DEPENDENCY
+}
 private enum class Target(val id: String, val module: String, val function: String) {
     DEPENDENCY("dependency", "Matrix.SliceDep", "dep_value"),
     SIBLING("sibling", "Matrix.SliceSibling", "sibling_value"),
@@ -87,33 +101,65 @@ private enum class LayoutFeature(val id: String) {
     FIND_USAGES("findUsages"),
 }
 
-private enum class Layout(val id: String, val umbrella: Boolean) {
-    PLAIN("plain", false),
-    UMBRELLA("umbrella", true);
+/**
+ * Folders are relative to the written directory, which is the one the IDE opens: [umbrellaFolder] holds the umbrella's
+ * `mix.exs` and `deps`, [apps] its apps. [appsPath] and [appDepsPath] are what the `mix.exs` files say.
+ */
+private enum class Layout(
+    val id: String,
+    private val umbrellaFolder: String = "",
+    private val apps: String? = null,
+    private val appsPath: String = "",
+    private val appDepsPath: String = "../../deps",
+    private val callerDeclaresDependency: Boolean = true,
+) {
+    PLAIN("plain"),
+    UMBRELLA("umbrella", apps = "apps/", appsPath = "apps"),
+    PACKAGES("umbrella_apps_path_packages", apps = "packages/", appsPath = "packages"),
+    THROUGH_SIBLING("umbrella_dependency_of_sibling", apps = "apps/", appsPath = "apps", callerDeclaresDependency = false),
+    BESIDE(
+        "umbrella_apps_beside",
+        umbrellaFolder = "umbrella/",
+        apps = "apps/",
+        appsPath = "../apps",
+        appDepsPath = "../../umbrella/deps",
+    );
 
+    private val umbrella: Boolean get() = apps != null
     val targets: List<Target> get() = Target.entries.filter { umbrella || it != Target.SIBLING }
-    val caller: String get() = if (umbrella) "apps/caller_app/" else ""
+    val caller: String get() = apps?.let { "${it}caller_app/" } ?: ""
+    val deps: String get() = "${umbrellaFolder}deps/"
 
     fun definition(target: Target): String = when (target) {
-        Target.DEPENDENCY -> "deps/slicedep/lib/slicedep.ex"
-        Target.SIBLING -> "apps/sibling_app/lib/sibling.ex"
+        Target.DEPENDENCY -> "${deps}slicedep/lib/slicedep.ex"
+        Target.SIBLING -> "${apps}sibling_app/lib/sibling.ex"
         Target.OWN -> "${caller}lib/own.ex"
     }
 
     fun files(): Map<String, String> {
         val files = linkedMapOf<String, String>()
+        val dependency = """{:slicedep, "~> 1.0"}"""
         val dependencies = listOfNotNull(
-            """{:slicedep, "~> 1.0"}""",
+            dependency.takeIf { callerDeclaresDependency },
             "{:sibling_app, in_umbrella: true}".takeIf { umbrella },
         ).joinToString()
+        val depsPath = if (umbrella) """, deps_path: "$appDepsPath"""" else ""
 
         if (umbrella) {
-            files["mix.exs"] = mixExs("Root", """[apps_path: "apps"]""", "")
-            files["apps/sibling_app/mix.exs"] = mixExs("Sibling", """[app: :sibling_app, version: "0.1.0"]""", "")
+            files["${umbrellaFolder}mix.exs"] = mixExs("Root", """[apps_path: "$appsPath"]""", "")
+            val siblingDependencies = if (callerDeclaresDependency) "" else dependency
+            files["${apps}sibling_app/mix.exs"] = mixExs(
+                "Sibling",
+                """[app: :sibling_app, version: "0.1.0", deps: deps()$depsPath]""",
+                "  defp deps, do: [$siblingDependencies]\n",
+            )
         }
-        files["${caller}mix.exs"] =
-            mixExs("Caller", """[app: :caller_app, version: "0.1.0", deps: deps()]""", "  defp deps, do: [$dependencies]\n")
-        files["deps/slicedep/mix.exs"] = mixExs("Dep", """[app: :slicedep, version: "1.0.0"]""", "")
+        files["${caller}mix.exs"] = mixExs(
+            "Caller",
+            """[app: :caller_app, version: "0.1.0", deps: deps()$depsPath]""",
+            "  defp deps, do: [$dependencies]\n",
+        )
+        files["${deps}slicedep/mix.exs"] = mixExs("Dep", """[app: :slicedep, version: "1.0.0"]""", "")
 
         for (target in targets) {
             files[definition(target)] =
@@ -140,11 +186,11 @@ private enum class Layout(val id: String, val umbrella: Boolean) {
 }
 
 /** One heavy project per layout, opened for its first cell and closed after its last. */
-private class LayoutProject(private val layout: Layout) {
+private class LayoutProject(private val layout: Layout, private val event: Event) {
     private var fixture: CodeInsightTestFixture? = null
     private lateinit var root: VirtualFile
     private lateinit var directory: File
-    private val disposable = Disposer.newDisposable("matrix layout ${layout.id}")
+    private val disposable = Disposer.newDisposable("matrix layout ${layout.id} ${event.id}")
     private var broken: Throwable? = null
 
     private val myFixture get() = fixture!!
@@ -248,9 +294,10 @@ private class LayoutProject(private val layout: Layout) {
     /** Writes the layout and opens its folder as File > Open does, picking the leg's SDK when the chooser asks. */
     private fun open() {
         directory = Files.createTempDirectory("matrix_layout_${layout.id}").toFile()
-        for ((relative, text) in layout.files()) {
-            FileUtil.writeToFile(File(directory, relative), text)
+        val (later, first) = layout.files().entries.partition { (relative, _) ->
+            event == Event.DEPS_FETCHED && relative.startsWith(layout.deps)
         }
+        write(first)
         VfsRootAccess.allowRootAccess(disposable, directory.canonicalPath, PathManager.getSystemPath())
         root = writtenFolder(directory)
         HeadlessDataManager.fallbackToProductionDataManager(disposable)
@@ -269,12 +316,25 @@ private class LayoutProject(private val layout: Layout) {
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
+        if (later.isNotEmpty()) {
+            write(later)
+            runInEdtAndWait { VfsUtil.markDirtyAndRefresh(false, true, true, root) }
+            MixSyncTestHelpers.awaitMixDepsSyncs(project)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
+        }
+
         val modules = ModuleManager.getInstance(project).modules
         val caller = modules.singleOrNull() ?: modules.single { it.name == "caller_app" }
         val projectFixture = OpenedProject(project, caller)
         fixture = IdeaTestFixtureFactory.getFixtureFactory()
             .createCodeInsightFixture(projectFixture, TempDirTestFixtureImpl())
             .also { it.setUp() }
+    }
+
+    private fun write(files: List<Map.Entry<String, String>>) {
+        for ((relative, text) in files) {
+            FileUtil.writeToFile(File(directory, relative), text)
+        }
     }
 
     fun close() {
