@@ -12,6 +12,7 @@ import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
  * Builds the open file's injected fragments again on this thread, so a highlighting pass reuses fragments that have every
  * root. The platform publishes an injected template before it attaches the template's other roots, so a pass that builds
  * one on several threads can inspect it without the Elixir root.
+ * JetBrains tracks the race as [IJPL-263808](https://youtrack.jetbrains.com/issue/IJPL-263808).
  */
 internal fun CodeInsightTestFixture.buildInjectedFragments() {
     InjectedLanguageManager.getInstance(project).dropFileCaches(file)
