@@ -9,6 +9,7 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.module.Module
@@ -19,9 +20,9 @@ import com.intellij.openapi.progress.Task
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiManager
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Mix
 import org.elixir_lang.credo.Action
-import org.elixir_lang.isElixirMixModule
 import org.elixir_lang.jps.shared.ParametersList
 import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.project.found.Umbrellas
@@ -32,6 +33,7 @@ import org.elixir_lang.trust.ProjectProcesses
 import java.nio.charset.StandardCharsets
 import java.nio.file.InvalidPathException
 import java.nio.file.Paths
+import java.util.concurrent.Callable
 
 // Phase 2 location parsing: try the most specific location shape first to avoid path/line ambiguity.
 // lib/level_web/ui/empty_state.ex:1:11: R: Modules should have a @moduledoc tag.
@@ -128,29 +130,11 @@ internal class Global : GlobalInspectionTool() {
         )
 
         val project = scope.project
-        val scopedModules = ApplicationManager.getApplication().runReadAction<List<Module>> {
-            ModuleManager.getInstance(project).modules.filter { scope.containsModule(it) && it.isElixirMixModule() }
-        }
-        val moduleByWorkingDirectory = linkedMapOf<String, Module>()
         val executionFailures = mutableListOf<CredoExecutionIssue>()
         val executionWarnings = mutableListOf<CredoExecutionIssue>()
-
-        for (module in scopedModules) {
-            ProgressManager.checkCanceled()
-
-            for (workingDirectory in workingDirectorySet(module)) {
-                moduleByWorkingDirectory.putIfAbsent(workingDirectory, module)
-            }
-        }
-
-        val selectedWorkingDirectories = mutableListOf<Pair<Module, String>>()
-
-        // Multiple modules can collapse to the same umbrella root; run Credo once per root.
-        for ((workingDirectory, module) in moduleByWorkingDirectory.entries.sortedBy { it.key.length }) {
-            if (selectedWorkingDirectories.none { isSameOrAncestorPath(it.second, workingDirectory) }) {
-                selectedWorkingDirectories.add(module to workingDirectory)
-            }
-        }
+        val selectedWorkingDirectories = ReadAction.nonBlocking(Callable {
+            runsOf(project, ModuleManager.getInstance(project).modules.filter(scope::containsModule))
+        }).executeSynchronously()
 
         val elixirSdks = SdkRefusals.elixirSdksOrReport(project, "mix credo") { selectedWorkingDirectories.map { it.first } }
 
@@ -211,14 +195,18 @@ internal class Global : GlobalInspectionTool() {
         }
     }
 
-    internal fun workingDirectorySet(module: Module): Set<String> =
-        ApplicationManager.getApplication().runReadAction<Set<String>> {
-            module
-                .mixContentRoots()
-                // In umbrella projects, run Credo from the umbrella root so task/config are available.
-                .map { Umbrellas.depsProjectOf(module.project, it.root).path }
-                .toHashSet()
-        }
+    /**
+     * The folders Credo runs from for [modules], each with the first of [modules] that runs it: the deps project of each
+     * of their Mix roots, as Mix finds Credo, its config and the deps it reads only there.
+     */
+    @RequiresReadLock
+    internal fun runsOf(project: com.intellij.openapi.project.Project, modules: List<Module>): List<Pair<Module, String>> =
+        modules
+            .flatMap { module ->
+                ProgressManager.checkCanceled()
+                module.mixContentRoots().map { module to Umbrellas.depsProjectOf(project, it.root).path }
+            }
+            .distinctBy { it.second }
 
     private fun runWorkingDirectoryInspection(
         manager: InspectionManager,
@@ -516,13 +504,6 @@ internal class Global : GlobalInspectionTool() {
 
             problemDescriptionsProcessor.addProblemElement(refElement, problemDescriptor)
         }
-    }
-
-    private fun isSameOrAncestorPath(ancestor: String, candidate: String): Boolean {
-        val ancestorPath = Paths.get(ancestor).normalize()
-        val candidatePath = Paths.get(candidate).normalize()
-
-        return candidatePath.startsWith(ancestorPath)
     }
 
     private fun String.stripColor(): String = this.replace(Regex("\u001B\\[[;\\d]*m"), "")
