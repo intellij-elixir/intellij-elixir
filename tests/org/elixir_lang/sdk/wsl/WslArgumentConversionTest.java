@@ -500,9 +500,7 @@ public class WslArgumentConversionTest extends PlatformTestCase {
         // Set exePath to match the working directory distribution for consistency
         // Extract distribution from workDir and create a matching exePath
         String exePath;
-        if (workDir.contains("IntellijElixirWSLDistribution")) {
-            exePath = workDir.substring(0, workDir.lastIndexOf('\\')) + "\\usr\\bin\\elixir";
-        } else if (workDir.contains("IntellijElixirOtherWSLDistribution")) {
+        if (workDir.contains("IntellijElixirWSLDistribution") || workDir.contains("IntellijElixirOtherWSLDistribution")) {
             exePath = workDir.substring(0, workDir.lastIndexOf('\\')) + "\\usr\\bin\\elixir";
         } else {
             exePath = "\\\\wsl$\\IntellijElixirWSLDistribution\\usr\\bin\\elixir";
