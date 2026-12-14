@@ -15,7 +15,7 @@ import org.elixir_lang.trust.UntrustedKt;
 
 /**
  * Debug in an untrusted project asks first, and on Stay in Safe Mode starts no session. In this package because
- * {@link Runner#doExecute} is protected.
+ * {@code Runner.doExecute} is protected.
  */
 public class RunnerTrustTest extends HeavyTestCase {
     public void testStayingInSafeModeStartsNoSession() throws ExecutionException {

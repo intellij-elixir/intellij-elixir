@@ -122,7 +122,7 @@ public class CallReference extends Element<QuotableKeywordPair> implements Timed
     /**
      * The visibility of the element.
      *
-     * @return {@link Visibility.PUBLIC}.
+     * @return {@link Visibility#PUBLIC}.
      */
     @Nullable
     @Override

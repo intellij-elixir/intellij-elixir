@@ -40,10 +40,10 @@ public class Delegation implements ItemPresentation {
      */
 
     /**
-     * Whether to rearrange the {@link FunctionDelegation#argumentNames}.
+     * Whether to rearrange the {@code FunctionDelegation} argument names.
      *
-     * @return {@code true} if the first {@link FunctionDelegation#argumentNames} should be moved to the end in
-     *   {@link FunctionDelegation#getPresentableText()}; {@code false} if the {@link FunctionDelegation#argumentNames}
+     * @return {@code true} if the first {@code FunctionDelegation} argument name should be moved to the end in
+     *   {@link FunctionDelegation#getPresentableText()}; {@code false} if the {@code FunctionDelegation} argument names
      *   should remain in given order.
      */
     public boolean appendFirst() {

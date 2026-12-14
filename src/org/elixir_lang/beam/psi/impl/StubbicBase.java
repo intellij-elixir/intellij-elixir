@@ -53,7 +53,7 @@ public abstract class StubbicBase<T extends PsiElement> extends StubBase<T> impl
      * These names do not depend on aliases or nested modules.
      *
      * @return the canonical texts of the reference
-     * @see PsiReference#getCanonicalText()
+     * @see com.intellij.psi.PsiReference#getCanonicalText()
      */
     @Override
     @NotNull
