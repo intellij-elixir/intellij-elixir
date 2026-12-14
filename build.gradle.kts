@@ -1364,7 +1364,8 @@ tasks.named<Test>("test") {
     // JUnit 3 and 4 tests run through the Vintage engine.
     useJUnitPlatform()
     // The matrix is a Jupiter suite that takes minutes; only `testFullMatrix` runs it.
-    exclude("**/code_insight/CodeIntelligenceMatrixTest*", "**/code_insight/CodeIntelligenceMatrixLayoutTest*")
+    exclude("**/code_insight/CodeIntelligenceMatrixTest*", "**/code_insight/CodeIntelligenceMatrixLayoutTest*",
+        "**/code_insight/CodeIntelligenceMatrixShapeTest*")
     // A Kotlin `companion object` holding `@JvmStatic fun suite()` keeps an instance `suite()`, which Vintage
     // rejects as a test class of its own.
     exclude($$"**/*$Companion.class")
@@ -1432,6 +1433,7 @@ intellijPlatformTesting.testIde.register("testFullMatrix") {
         filter {
             repeat(shards) { includeTestsMatching("org.elixir_lang.code_insight.CodeIntelligenceMatrixTestShard$it") }
             includeTestsMatching("org.elixir_lang.code_insight.CodeIntelligenceMatrixLayoutTest")
+            includeTestsMatching("org.elixir_lang.code_insight.CodeIntelligenceMatrixShapeTest")
         }
         maxParallelForks = shards
         classpath += files(matrixLauncherServices)
