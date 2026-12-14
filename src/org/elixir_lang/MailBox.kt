@@ -24,7 +24,7 @@ fun otpErlangTuple(vararg elements: OtpErlangObject) = OtpErlangTuple(elements)
  *
  * Messages are [OtpMbox.receive]d in a coroutine and stored until [selectiveReceive]
  */
-class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, private val scope: CoroutineScope) {
+class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, scope: CoroutineScope) {
     init {
         scope.launch(Dispatchers.IO) {
             try {
