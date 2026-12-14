@@ -31,6 +31,8 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
 class SdkVersionWatchServiceTest : PlatformTestCase() {
@@ -783,11 +785,19 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
      */
     @RequiresEdt
     private fun assertAHeldSpellingThatReadBlankIsReadOnceItsWatchStarts(meanwhile: () -> Unit = {}) {
+        SdkFixtures.uninstallWatch(testRootDisposable)
         val home = blankHome()
         val alias = throughAnotherPath(home)
+        // A watch live before this test's own would rebuild only after the write and settle before the preconditions,
+        // so one fails them on every run, not only on a slow runner.
+        val written = CountDownLatch(1)
+        SdkVersionWatchService.beforeWatchRebuiltForTests = { written.await(10, TimeUnit.SECONDS) }
         hold(alias)
         runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(alias) }
         otpVersionOnDisk(home.path).writeText("27.3.5\n")
+        written.countDown()
+        SdkFixtures.watchSettles("a watch live before this test's own settles")
+        SdkVersionWatchService.beforeWatchRebuiltForTests = null
         runSuspendOnPooledThread { SdkVersionsFiller.fillIfUnread(home.path) }
         assertEquals(
             "precondition: the install's own path answers",
