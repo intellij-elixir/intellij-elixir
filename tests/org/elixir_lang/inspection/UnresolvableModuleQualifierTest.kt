@@ -3,6 +3,7 @@ package org.elixir_lang.inspection
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.declaration.QualifiedModule
+import org.elixir_lang.injection.checkHighlightingAfterInjecting
 import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
@@ -183,21 +184,21 @@ class UnresolvableModuleQualifierTest : ExpanderSettingTestCase() {
     fun testTemplateUnresolvedQualifierFlagged() {
         myFixture.withSigilInjection {
             myFixture.configureByFiles("template_unresolved_qualifier.ex")
-            myFixture.checkHighlighting()
+            myFixture.checkHighlightingAfterInjecting()
         }
     }
 
     fun testTemplateHostAliasedQualifierNotFlagged() {
         myFixture.withSigilInjection {
             myFixture.configureByFiles("template_host_aliased_qualifier.ex", "referenced.ex")
-            myFixture.checkHighlighting()
+            myFixture.checkHighlightingAfterInjecting()
         }
     }
 
     fun testTemplateUseInjectedAliasSuppressedWhenUseIsOpaque() {
         myFixture.withSigilInjection {
             myFixture.configureByFiles("template_use_injected_alias.ex", "conn_case.ex")
-            myFixture.checkHighlighting()
+            myFixture.checkHighlightingAfterInjecting()
         }
     }
 

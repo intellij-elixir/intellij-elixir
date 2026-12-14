@@ -145,7 +145,7 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         disableExpander(myFixture.testRootDisposable)
         myFixture.withSigilInjection {
             myFixture.configureByFiles("template_missing_type_on_resolved_module_flagged.ex", "other.ex")
-            myFixture.checkHighlighting()
+            myFixture.checkHighlightingAfterInjecting()
         }
     }
 
