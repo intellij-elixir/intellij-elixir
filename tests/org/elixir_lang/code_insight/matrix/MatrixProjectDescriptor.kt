@@ -7,7 +7,6 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.LightProjectDescriptor
-import org.elixir_lang.declaration.expanderPathOn
 import java.io.File
 
 /**
@@ -26,8 +25,7 @@ object MatrixProjectDescriptor : LightProjectDescriptor() {
             .sortedBy { it.parentFile.name }
 
     /** With the leg SDK attached the real `Kernel` is found there; the `elixir_sdk` copies would be a second one. */
-    private fun attached(): List<File> =
-        if (expanderPathOn()) ebinDirectories.filterNot { it.parentFile.name == "elixir_sdk" } else ebinDirectories
+    private fun attached(): List<File> = ebinDirectories.filterNot { it.parentFile.name == "elixir_sdk" }
 
     override fun configureModule(module: Module, model: ModifiableRootModel, contentEntry: ContentEntry) {
         VfsRootAccess.allowRootAccess(module.project, *attached().map(File::getPath).toTypedArray())

@@ -8,7 +8,6 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.codeInspection.LocalInspectionEP
 import org.elixir_lang.documentation.ElixirDocumentationProvider
-import org.elixir_lang.declaration.expanderPathOn
 import org.elixir_lang.expander.LegSdk
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -272,10 +271,8 @@ private class Group(val scenario: Scenario) {
         // anyway would replace the real failure with an uninitialized-property one.
         if (this::myFixture.isInitialized) timed("tearDown") {
             try {
-                if (expanderPathOn()) {
-                    WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(myFixture.project).projectSdk = null }
-                    LegSdk.tearDown(myFixture.module)
-                }
+                WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(myFixture.project).projectSdk = null }
+                LegSdk.tearDown(myFixture.module)
             } finally {
                 myFixture.tearDown()
             }
@@ -309,11 +306,9 @@ private class Group(val scenario: Scenario) {
         myFixture = factory.createCodeInsightFixture(fixture, LightTempDirTestFixtureImpl(true))
         myFixture.testDataPath = Fixtures.DIRECTORY
         myFixture.setUp()
-        // The expander reads the leg's SDK; the walk needs none, so the walk-backed cells stay as they were.
-        if (expanderPathOn()) {
-            val sdk = LegSdk.setUp(myFixture.module, myFixture.testRootDisposable)
-            WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(myFixture.project).projectSdk = sdk }
-        }
+        // A user has an SDK whether or not the expander runs.
+        val sdk = LegSdk.setUp(myFixture.module, myFixture.testRootDisposable)
+        WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(myFixture.project).projectSdk = sdk }
         HeadlessDataManager.fallbackToProductionDataManager(myFixture.testRootDisposable)
         // What the editor says is a question only an enabled inspection answers, and `References` ships off by
         // default. Both are enabled for every group rather than only the diagnostic cells, so that a complaint one
