@@ -174,10 +174,23 @@ internal object SdkFixtures {
      * Installs [SdkVersionWatchService] for a test until [parentDisposable] goes, then puts the app's own installation
      * back: a later test in this JVM still has a registered SDK read, and its home loaded into the VFS.
      */
-    fun installWatch(parentDisposable: Disposable) {
-        // Made first: a hold makes it, and its install would replace this one.
+    fun installWatch(parentDisposable: Disposable) =
+        inPlaceOfTheAppsWatch(parentDisposable) { SdkVersionWatchService.install(parentDisposable) }
+
+    /**
+     * Leaves no [SdkVersionWatchService] installation live until a test's [installWatch], so no watch reads a home
+     * before the test's own starts, then puts the app's own installation back when [parentDisposable] goes.
+     */
+    fun uninstallWatch(parentDisposable: Disposable) = inPlaceOfTheAppsWatch(parentDisposable) {
+        val installation = Disposer.newDisposable(parentDisposable, "a watch installation disposed at once")
+        SdkVersionWatchService.install(installation)
+        Disposer.dispose(installation)
+    }
+
+    private inline fun inPlaceOfTheAppsWatch(parentDisposable: Disposable, install: () -> Unit) {
+        // Made first: a hold makes it, and its install would replace the test's.
         service<SdkVersionWatchLifetime>()
-        SdkVersionWatchService.install(parentDisposable)
+        install()
         Disposer.register(parentDisposable) { SdkVersionWatchService.install(service<SdkVersionWatchLifetime>()) }
     }
 
