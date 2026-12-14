@@ -30,19 +30,10 @@ internal class SuspendContext(val process: Process,
     private val activeExecutionStack: ExecutionStack?
 
     init {
-        var activeExecutionStack: ExecutionStack? = null
+        val stacks = snapshots.map { snapshot -> ExecutionStack(process, snapshot) }
 
-        executionStacks = snapshots.map { snapshot ->
-            val executionStack = ExecutionStack(process, snapshot)
-
-            if (snapshot.pid == activePid) {
-                activeExecutionStack = executionStack
-            }
-
-            executionStack
-        }.toTypedArray()
-
-        this.activeExecutionStack = activeExecutionStack
+        executionStacks = stacks.toTypedArray()
+        activeExecutionStack = stacks.getOrNull(snapshots.indexOfFirst { it.pid == activePid })
     }
 
     override fun getActiveExecutionStack(): XExecutionStack? = activeExecutionStack

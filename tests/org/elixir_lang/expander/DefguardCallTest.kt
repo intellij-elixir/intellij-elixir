@@ -201,19 +201,10 @@ class DefguardCallTest : SdkProbeTestCase(accounting = true) {
         val plainBody: String = body.replace("«", "").replace("»", "")
 
         /** Where each marked call starts in [plainBody]. */
-        val marks: List<Int> = buildList {
-            var removed = 0
-
-            body.forEachIndexed { index, char ->
-                when (char) {
-                    '«' -> {
-                        add(index - removed)
-                        removed++
-                    }
-                    '»' -> removed++
-                }
-            }
-        }
+        val marks: List<Int> =
+            body.indices
+                .filter { body[it] == '«' }
+                .map { index -> index - body.substring(0, index).count { it == '«' || it == '»' } }
 
         /** [body] with each marked call as the argument of [out]'s `out/2`, numbered by mark. */
         fun wrappedBody(out: String): String {
