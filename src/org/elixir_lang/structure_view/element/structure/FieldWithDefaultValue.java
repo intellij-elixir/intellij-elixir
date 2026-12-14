@@ -65,9 +65,8 @@ public class FieldWithDefaultValue extends Element<QuotableKeywordPair> {
      *
      * @return empty array
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         return new TreeElement[0];
     }
 

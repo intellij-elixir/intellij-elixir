@@ -25,6 +25,7 @@ public class ElementType extends IStubFileElementType<Stub> {
     public StubBuilder getBuilder() {
         return new DefaultStubBuilder() {
             @Override
+            @NotNull
             protected StubElement createStubForFile(@NotNull PsiFile psiFile) {
                 StubElement stubElement;
 

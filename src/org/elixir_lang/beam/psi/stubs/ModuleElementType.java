@@ -21,7 +21,8 @@ public abstract class ModuleElementType<S extends StubElement<?>, P extends PsiE
      *                                  {@link org.elixir_lang.beam.psi.BeamFileImpl#buildFileStub(byte[], String)}.
      */
     @Override
-    public S createStub(LighterAST tree, LighterASTNode node, StubElement parentStub) {
+    @NotNull
+    public S createStub(@NotNull LighterAST tree, @NotNull LighterASTNode node, @NotNull StubElement parentStub) {
         throw new IllegalArgumentException(
                 "ModuleElementType should never create stubs from LighterAST tree as they are only create from " +
                         "BeamFileImpl#buildFileStub and ModuleElementType#deserialize"

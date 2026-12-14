@@ -28,9 +28,8 @@ public class File extends Element<ElixirFile> {
      * Public Instance Methods
      */
 
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         Call[] calls = PsiTreeUtil.getChildrenOfType(
                 navigationItem,
                 Call.class

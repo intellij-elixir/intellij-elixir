@@ -98,9 +98,8 @@ public class Quote extends Element<Call> {
      *
      * @return the list of children.
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         Modular modular = modular();
         TreeElement[] children;
 

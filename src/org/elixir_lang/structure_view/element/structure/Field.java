@@ -74,9 +74,8 @@ public class Field extends Element<ElixirAtom> {
      *
      * @return empty array
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         return new TreeElement[0];
     }
 

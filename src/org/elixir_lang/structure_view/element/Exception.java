@@ -76,9 +76,8 @@ public class Exception extends Element<Call> {
      *
      * @return the list of children.
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         List<TreeElement> childList = new ArrayList<TreeElement>();
 
         childList.add(

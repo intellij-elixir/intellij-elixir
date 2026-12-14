@@ -41,9 +41,8 @@ public class Use extends Element<Call> {
      *
      * @return the list of children.
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         return new TreeElement[0];
     }
 

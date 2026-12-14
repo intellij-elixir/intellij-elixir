@@ -18,7 +18,7 @@ public class ElixirSigilPatterns extends PlatformPatterns {
         return and(sigil(), psiElement().with(new ElixirSigilPatterns.SigilWithName(name)));
     }
 
-    public static class SigilWithName extends @NotNull PatternCondition<PsiElement> {
+    public static class SigilWithName extends PatternCondition<PsiElement> {
         String expectedSigil;
 
         public SigilWithName(String name) {

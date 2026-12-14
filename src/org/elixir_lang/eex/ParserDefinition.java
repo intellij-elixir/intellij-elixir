@@ -27,11 +27,13 @@ public class ParserDefinition implements com.intellij.lang.ParserDefinition {
     }
 
     @Override
+    @NotNull
     public PsiParser createParser(Project project) {
         return new Parser();
     }
 
     @Override
+    @NotNull
     public IFileElementType getFileNodeType() {
         return ElementType.INSTANCE;
     }
@@ -61,11 +63,13 @@ public class ParserDefinition implements com.intellij.lang.ParserDefinition {
     }
 
     @Override
-    public PsiFile createFile(FileViewProvider fileViewProvider) {
+    @NotNull
+    public PsiFile createFile(@NotNull FileViewProvider fileViewProvider) {
         return new File(fileViewProvider);
     }
 
     @Override
+    @NotNull
     public SpaceRequirements spaceExistenceTypeBetweenTokens(ASTNode astNode, ASTNode astNode1) {
         return SpaceRequirements.MUST_NOT;
     }

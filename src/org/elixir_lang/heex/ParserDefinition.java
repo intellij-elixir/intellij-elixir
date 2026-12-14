@@ -10,8 +10,6 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.TokenType;
 import com.intellij.psi.tree.IFileElementType;
 import com.intellij.psi.tree.TokenSet;
-import org.elixir_lang.heex.File;
-import org.elixir_lang.heex.Parser;
 import org.elixir_lang.heex.file.ElementType;
 import org.elixir_lang.heex.lexer.LookAhead;
 import org.elixir_lang.heex.psi.Types;
@@ -29,11 +27,13 @@ public class ParserDefinition implements com.intellij.lang.ParserDefinition {
     }
 
     @Override
+    @NotNull
     public PsiParser createParser(Project project) {
         return new Parser();
     }
 
     @Override
+    @NotNull
     public IFileElementType getFileNodeType() {
         return ElementType.INSTANCE;
     }
@@ -63,11 +63,13 @@ public class ParserDefinition implements com.intellij.lang.ParserDefinition {
     }
 
     @Override
-    public PsiFile createFile(FileViewProvider fileViewProvider) {
+    @NotNull
+    public PsiFile createFile(@NotNull FileViewProvider fileViewProvider) {
         return new File(fileViewProvider);
     }
 
     @Override
+    @NotNull
     public SpaceRequirements spaceExistenceTypeBetweenTokens(ASTNode astNode, ASTNode astNode1) {
         return SpaceRequirements.MUST_NOT;
     }

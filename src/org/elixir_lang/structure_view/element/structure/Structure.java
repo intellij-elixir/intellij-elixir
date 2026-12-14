@@ -65,9 +65,8 @@ public class Structure extends Element<Call> {
      *
      * @return the list of children.
      */
-    @NotNull
     @Override
-    public TreeElement[] getChildren() {
+    public TreeElement @NotNull [] getChildren() {
         PsiElement[] finalArguments = finalArguments(navigationItem);
         List<TreeElement> childList = new ArrayList<TreeElement>();
 

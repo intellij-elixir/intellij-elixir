@@ -44,7 +44,6 @@ public class Normalized {
     }
 
     @Contract(pure = true)
-    @NotNull
     public static int leftOperatorIndex(@NotNull PsiElement[] children) {
         int operatorIndex = -1;
         for (int i = 0; i < children.length; i++) {
@@ -93,7 +92,6 @@ public class Normalized {
     }
 
     @Contract(pure = true)
-    @NotNull
     public static int rightOperatorIndex(@NotNull PsiElement[] children) {
         int operatorIndex = -1;
 

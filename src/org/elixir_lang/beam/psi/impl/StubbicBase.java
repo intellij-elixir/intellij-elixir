@@ -56,6 +56,7 @@ public abstract class StubbicBase<T extends PsiElement> extends StubBase<T> impl
      * @see PsiReference#getCanonicalText()
      */
     @Override
+    @NotNull
     public Set<String> canonicalNameSet() {
         return canonicalNameSet;
     }

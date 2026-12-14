@@ -20,7 +20,7 @@ public class HeredocLineWhiteSpaceTokenBlock extends AbstractBlock {
     private TextRange textRange;
 
     /** @param textStart where the line's decoded text starts in {@code child}, which must be shorter than it */
-    HeredocLineWhiteSpaceTokenBlock(ASTNode child, int textStart, SpacingBuilder spacingBuilder) {
+    HeredocLineWhiteSpaceTokenBlock(ASTNode child, int textStart, @NotNull SpacingBuilder spacingBuilder) {
         super(child, null, null);
 
         assert textStart < child.getTextLength() : "HeredocLineWhiteSpaceTokenBlocks that end before the line's text starts should not be created";

@@ -86,9 +86,8 @@ public abstract class ModuleElementImpl extends PsiElementBase implements PsiCom
      *
      * @return the element text as a character array.
      */
-    @NotNull
     @Override
-    public char[] textToCharArray() {
+    public char @NotNull [] textToCharArray() {
         PsiElement mirror = getMirror();
         char[] charArray = ArrayUtil.EMPTY_CHAR_ARRAY;
 
