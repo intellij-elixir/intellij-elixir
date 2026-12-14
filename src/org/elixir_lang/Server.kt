@@ -67,7 +67,9 @@ private fun waitForNameServer(nodeName: String, cookie: String): OtpNode {
 private fun OtpNode.waitFor(remote: Server) = waitForNode(remote.nodeName)
 
 private fun OtpNode.waitForNode(remoteNodeName: String) {
-    while (!ping(remoteNodeName, 100)) {}
+    while (!ping(remoteNodeName, 100)) {
+        // each failed ping has already waited up to 100 ms for a reply
+    }
 }
 
 private const val NAME_SERVER_TIMEOUT = 10000
