@@ -253,7 +253,7 @@ private fun insideAlias(elements: List<OtpErlangObject>, term: OtpErlangObject, 
     val aliasInside = when (tag) {
         "local_or_var" if inside.size == 1 -> LocalOrVar(hint(inside[0], term))
         "module_attribute" if inside.size == 1 -> ModuleAttribute(hint(inside[0], term))
-        "dot" if inside.size == 2 && inStruct -> Dot(receiver(inside[0], inStruct), hint(inside[1], term))
+        "dot" if inside.size == 2 && inStruct -> Dot(receiver(inside[0], true), hint(inside[1], term))
         else -> refuse("inside_alias", term)
     }
 
