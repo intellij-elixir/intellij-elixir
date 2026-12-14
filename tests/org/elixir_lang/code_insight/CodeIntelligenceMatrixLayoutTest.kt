@@ -51,7 +51,7 @@ import org.junit.jupiter.api.TestFactory
 class CodeIntelligenceMatrixLayoutTest {
     @TestFactory
     fun cells(): List<DynamicContainer> = Layout.entries.flatMap { layout ->
-        Event.entries.map { event -> cells(layout, event) }
+        Event.entries.filter { it.happensTo(layout) }.map { event -> cells(layout, event) }
     }
 
     private fun cells(layout: Layout, event: Event): DynamicContainer {
@@ -81,7 +81,10 @@ class CodeIntelligenceMatrixLayoutTest {
 /** When the dependency's files arrive, relative to the open. */
 private enum class Event(val id: String) {
     AT_OPEN("at_open"),
-    DEPS_FETCHED("deps_fetched");
+    DEPS_FETCHED("deps_fetched"),
+    LEFTOVER_DELETED("leftover_deleted");
+
+    fun happensTo(layout: Layout): Boolean = this != LEFTOVER_DELETED || layout.leftover
 
     /** The targets whose files the event touches, or all of them. */
     fun moves(target: Target): Boolean = this == AT_OPEN || target == Target.DEPENDENCY
@@ -112,11 +115,19 @@ private enum class Layout(
     private val appsPath: String = "",
     private val appDepsPath: String = "../../deps",
     private val callerDeclaresDependency: Boolean = true,
+    /** The caller app keeps a `deps` copy of the dependency from before it joined the umbrella. */
+    val leftover: Boolean = false,
 ) {
     PLAIN("plain"),
     UMBRELLA("umbrella", apps = "apps/", appsPath = "apps"),
     PACKAGES("umbrella_apps_path_packages", apps = "packages/", appsPath = "packages"),
-    THROUGH_SIBLING("umbrella_dependency_of_sibling", apps = "apps/", appsPath = "apps", callerDeclaresDependency = false),
+    THROUGH_SIBLING(
+        "umbrella_dependency_of_sibling",
+        apps = "packages/",
+        appsPath = "packages",
+        callerDeclaresDependency = false,
+    ),
+    LEFTOVER("umbrella_leftover_app_deps", apps = "apps/", appsPath = "apps", leftover = true),
     BESIDE(
         "umbrella_apps_beside",
         umbrellaFolder = "umbrella/",
@@ -129,6 +140,7 @@ private enum class Layout(
     val targets: List<Target> get() = Target.entries.filter { umbrella || it != Target.SIBLING }
     val caller: String get() = apps?.let { "${it}caller_app/" } ?: ""
     val deps: String get() = "${umbrellaFolder}deps/"
+    val leftoverDeps: String get() = "${caller}deps/"
 
     fun definition(target: Target): String = when (target) {
         Target.DEPENDENCY -> "${deps}slicedep/lib/slicedep.ex"
@@ -169,6 +181,12 @@ private enum class Layout(
                     "end\n"
             files["${caller}lib/call_${target.id}.ex"] = caller(target, "${target.function}(1)")
             files["${caller}lib/complete_${target.id}.ex"] = caller(target, target.function.dropLast(2))
+        }
+
+        if (leftover) {
+            files["${leftoverDeps}slicedep/mix.exs"] = files.getValue("${deps}slicedep/mix.exs")
+            files["${leftoverDeps}slicedep/lib/slicedep.ex"] =
+                "defmodule ${Target.DEPENDENCY.module} do\n  def $LEFTOVER_FUNCTION(), do: :old\nend\n"
         }
 
         return files
@@ -236,6 +254,7 @@ private class LayoutProject(private val layout: Layout, private val event: Event
                     // A single match is inserted without a lookup.
                     val answered = offered?.contains(target.function) ?: myFixture.editor.document.text.contains(target.function)
                     assertTrue("Completion $where offered $offered", answered)
+                    assertTrue("Completion $where offered $offered", LEFTOVER_FUNCTION !in offered.orEmpty())
                 } finally {
                     LookupManager.hideActiveLookup(project)
                     WriteCommandAction.runWriteCommandAction(project) {
@@ -316,8 +335,9 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
-        if (later.isNotEmpty()) {
+        if (later.isNotEmpty() || event == Event.LEFTOVER_DELETED) {
             write(later)
+            if (event == Event.LEFTOVER_DELETED) FileUtil.delete(File(directory, layout.leftoverDeps))
             runInEdtAndWait { VfsUtil.markDirtyAndRefresh(false, true, true, root) }
             MixSyncTestHelpers.awaitMixDepsSyncs(project)
             IndexingTestUtil.waitUntilIndexesAreReady(project)
@@ -352,6 +372,9 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         }
     }
 }
+
+/** Shares the prefix completion is asked with. */
+private const val LEFTOVER_FUNCTION = "dep_valid"
 
 /** A project the plugin's own open has already made, closed with the fixture. */
 private class OpenedProject(private val opened: Project, private val callerModule: Module) : IdeaProjectTestFixture {
