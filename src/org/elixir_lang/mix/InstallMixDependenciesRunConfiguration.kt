@@ -66,8 +66,8 @@ internal fun createMixDepsStatusRunConfiguration(
     val configuration = settings.configuration as Configuration
 
     configuration.configurationModule.module = module
-    configuration.setWorkingDirectory(projectRoot.path)
-    configuration.setProgramParameters(MIX_DEPS_STATUS_ARGS)
+    configuration.workingDirectory = projectRoot.path
+    configuration.programParameters = MIX_DEPS_STATUS_ARGS
 
     return settings
 }
