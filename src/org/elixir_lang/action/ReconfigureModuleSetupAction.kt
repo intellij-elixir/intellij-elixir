@@ -22,11 +22,8 @@ import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 private val LOG = logger<ReconfigureModuleSetupAction>()
 
 /**
- * Additively applies canonical folder marks from [CANONICAL_FOLDER_MARKS] for all Elixir Mix modules in the
+ * Applies canonical folder marks from [CANONICAL_FOLDER_MARKS] for all Elixir Mix modules in the
  * project.
- *
- * **Additive behavior**: Existing user-customized source roots and exclusions are preserved.
- * The action only *adds* missing canonical marks.
  *
  * Registered as `Elixir.ReconfigureModuleSetup` in `plugin.xml`.
  *
@@ -94,41 +91,27 @@ class ReconfigureModuleSetupAction : AnAction() {
     }
 
     /**
-     * Applies [folders]' marks to [contentEntry] by URL, even where a folder is not yet on disk. Existing correct marks are
-     * left untouched; incorrect source marks are replaced; missing exclusions are added. Returns the number of marks added
-     * or replaced.
+     * Applies [folders]' marks to [contentEntry] by URL, even where a folder is not yet on disk. A folder whose mark, as
+     * [ProjectModuleSetupValidator.actualMarks] reads it, is already correct is left untouched; a source folder loses
+     * any other source mark or exclusion; a missing exclusion is added. Returns the number of marks added or replaced.
      */
     private fun applyMarks(contentEntry: ContentEntry, folders: List<ProjectModuleSetupValidator.MixFolder>): Int {
-        val existingSourceUrls = contentEntry.sourceFolders.associate {
-            it.url to if (it.isTestSource) FolderMark.TEST_SOURCES else FolderMark.SOURCES
-        }
-        val existingExcludeUrls = contentEntry.excludeFolderUrls.toSet()
-
+        val actualMarks = ProjectModuleSetupValidator.actualMarks(contentEntry)
         var added = 0
 
         for ((url, _, folderMark) in folders) {
+            if (actualMarks[url] == folderMark) continue
+
             when (folderMark) {
                 FolderMark.SOURCES, FolderMark.TEST_SOURCES -> {
-                    val existingMark = existingSourceUrls[url]
-                    if (existingMark != folderMark) {
-                        // Remove incorrect mark if present (e.g. Sources instead of Test Sources)
-                        if (existingMark != null) {
-                            contentEntry.sourceFolders
-                                .find { it.url == url }
-                                ?.let { contentEntry.removeSourceFolder(it) }
-                        }
-                        contentEntry.addSourceFolder(url, folderMark == FolderMark.TEST_SOURCES)
-                        added++
-                    }
+                    contentEntry.sourceFolders.find { it.url == url }?.let(contentEntry::removeSourceFolder)
+                    contentEntry.removeExcludeFolder(url)
+                    contentEntry.addSourceFolder(url, folderMark == FolderMark.TEST_SOURCES)
                 }
 
-                FolderMark.EXCLUDED -> {
-                    if (url !in existingExcludeUrls) {
-                        contentEntry.addExcludeFolder(url)
-                        added++
-                    }
-                }
+                FolderMark.EXCLUDED -> contentEntry.addExcludeFolder(url)
             }
+            added++
         }
 
         return added

@@ -119,9 +119,8 @@ object ProjectModuleSetupValidator {
             .filterNot { covered(it.url) }
     }
 
-    // Build a unified map: folder URL -> its actual mark (using the same
-    // FolderMark enum so comparison is a simple equality check).
-    private fun actualMarks(contentEntry: ContentEntry): Map<String, FolderMark> = buildMap {
+    /** Each folder [contentEntry] marks, by URL, to its mark: excluded where it is both a source and excluded. */
+    fun actualMarks(contentEntry: ContentEntry): Map<String, FolderMark> = buildMap {
         for (sourceFolder in contentEntry.sourceFolders) {
             put(sourceFolder.url, if (sourceFolder.isTestSource) FolderMark.TEST_SOURCES else FolderMark.SOURCES)
         }

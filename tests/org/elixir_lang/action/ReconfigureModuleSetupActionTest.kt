@@ -253,6 +253,20 @@ class ReconfigureModuleSetupActionTest : PlatformTestCase() {
         assertFalse("lib/ should be Sources (not Test Sources)", libFolder!!.isTestSource)
     }
 
+    fun testClearsTheExclusionOfASourceFolderTheNoticeTells() {
+        addMixContentEntry("excluded_source_app", subdirs = listOf("lib", "test")) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addExcludeFolder("$rootUrl/lib")
+        }
+        assertTrue("lib/ is told", detectIssuesOnBgThread().any { it.folderRelativePath == "lib" })
+
+        runReconfigure(project)
+
+        val entry = ModuleRootManager.getInstance(module).contentEntries.find { it.file?.name == "excluded_source_app" }!!
+        assertFalse("lib/ is still excluded", entry.excludeFolderUrls.any { it.endsWith("/excluded_source_app/lib") })
+        assertEmpty(detectIssuesOnBgThread().filter { it.folderRelativePath == "lib" })
+    }
+
     /**
      * Canonical marks are added by URL even when directories are not present on disk yet.
      */
