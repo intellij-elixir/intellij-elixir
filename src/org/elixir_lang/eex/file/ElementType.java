@@ -15,7 +15,7 @@ import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 
 public class ElementType extends IStubFileElementType<Stub> {
-    public static final IStubFileElementType INSTANCE = new ElementType();
+    public static final IStubFileElementType<Stub> INSTANCE = new ElementType();
 
     public ElementType() {
         super("EEX_FILE", Language.INSTANCE);
@@ -26,8 +26,8 @@ public class ElementType extends IStubFileElementType<Stub> {
         return new DefaultStubBuilder() {
             @Override
             @NotNull
-            protected StubElement createStubForFile(@NotNull PsiFile psiFile) {
-                StubElement stubElement;
+            protected StubElement<?> createStubForFile(@NotNull PsiFile psiFile) {
+                StubElement<?> stubElement;
 
                 if (psiFile instanceof File) {
                     stubElement = new Stub((File) psiFile);
