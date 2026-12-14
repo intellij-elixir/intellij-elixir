@@ -40,6 +40,16 @@ mix archive.install hex phx_new 1.8.13 --force
 mix phx.new own --no-install
 cd own
 cp "$here/own.mix.lock" mix.lock
+# Before the fetch, so it fetches them and checks the lock's pins for them.
+awk '{ print } /^  defp deps do$/ { deps = 1; next } deps && /^    \[$/ {
+    print "      {:credo, \"~> 1.7\", only: [:dev, :test], runtime: false},\n      {:dialyxir, \"~> 1.4\", only: [:dev, :test], runtime: false},"
+    found++ } { deps = 0 }
+  END { exit found != 1 }' \
+  mix.exs >mix.exs.new || {
+  echo "generate-own.sh: no \`defp deps do\` followed by \`[\` in mix.exs to add credo and dialyxir to" >&2
+  exit 1
+}
+mv mix.exs.new mix.exs
 mix deps.get --check-locked
 mix phx.gen.live Catalog Item items name:string count:integer
 
@@ -81,6 +91,31 @@ defmodule Own.Text.Summary do
   end
 
   defp local_prefix, do: "words: "
+end
+EOF
+# The `@spec` contradicts the body, which returns a tuple, for Dialyzer; the `TODO` and `IO.inspect` are for Credo.
+cat >lib/own/text/measure.ex <<'EOF'
+defprotocol Own.Text.Measure do
+  @doc "How long `text` is."
+  def size(text)
+end
+
+defimpl Own.Text.Measure, for: BitString do
+  alias String, as: S
+  alias Enum, as: E
+
+  @unit :words
+
+  @spec size(String.t()) :: integer()
+  def size(text), do: {@unit, scaled(E.count(S.split(text)), 1), @protocol}
+
+  defp scaled(count, factor), do: count * factor
+end
+
+defmodule Own.Text.Report do
+  # TODO: name the unit.
+
+  def report(text), do: IO.inspect({__MODULE__, Own.Text.Measure.size(text)})
 end
 EOF
 cat >lib/own_web/live/probe_live.ex <<'EOF'
