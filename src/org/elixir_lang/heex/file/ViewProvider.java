@@ -31,12 +31,15 @@ public class ViewProvider extends TemplateViewProvider {
                         @NotNull VirtualFile virtualFile,
                         boolean physical,
                         @NotNull com.intellij.lang.Language baseLanguage) {
-        this(psiManager, virtualFile, physical, baseLanguage, templateDataLanguage(psiManager, virtualFile));
+        this(psiManager, virtualFile, physical, baseLanguage, templateDataLanguage(psiManager.getProject(), virtualFile));
     }
 
-    private static com.intellij.lang.Language templateDataLanguage(@NotNull PsiManager psiManager,
-                                                                   @NotNull VirtualFile virtualFile) {
-        Project project = psiManager.getProject();
+    /**
+     * The language of {@code virtualFile}'s template data, which both its PSI and its highlighting use.
+     */
+    @NotNull
+    public static com.intellij.lang.Language templateDataLanguage(@NotNull Project project,
+                                                                  @NotNull VirtualFile virtualFile) {
         com.intellij.lang.Language templateDataLanguage =
                 TemplateDataLanguageMappings.getInstance(project).getMapping(virtualFile);
 
