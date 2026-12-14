@@ -31,7 +31,7 @@ public class Structure extends Element<Call> {
      * Static Methods
      */
 
-    public static String elementDescription(Call call, ElementDescriptionLocation location) {
+    public static String elementDescription(ElementDescriptionLocation location) {
         String elementDescription = null;
 
         if (location == UsageViewTypeLocation.INSTANCE) {
