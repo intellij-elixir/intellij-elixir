@@ -1,5 +1,7 @@
 package org.elixir_lang.ui.code_intelligence
 
+import org.elixir_lang.ui.sdk_settings.Rows
+
 /** What a gesture gave back: the answer as shown, or nothing, as the gesture never started. */
 sealed interface Reading {
     data class Read(val text: String) : Reading {
@@ -28,6 +30,9 @@ sealed interface Answer {
     }
 }
 
+/** A smoke route: the answer a user should get, its known failure, and the gesture that reads it. */
+class SmokeRow(val name: String, val answer: Answer, val known: Known? = null, val gesture: FeatureProbes.() -> Reading)
+
 /** A row known to fail on one side: the issue that owns the fix, and what the row read when that was recorded. */
 data class Known(val owner: String, val reading: Reading)
 
@@ -49,4 +54,11 @@ fun verdict(answer: Answer, known: Known?, reading: Reading): Verdict = when {
     reading is Reading.NotStarted && known.reading !is Reading.NotStarted ->
         Verdict.Fail("$reading, where ${known.owner}'s known failure reads ${known.reading}")
     else -> Verdict.Known(known.owner, "$reading")
+}
+
+/** Records [verdict] as [row]'s check: a pass or a known failure holds, a failure fails with its reason. */
+fun Rows.check(row: String, verdict: Verdict) = when (verdict) {
+    Verdict.Pass -> check(row, "the answer", true)
+    is Verdict.Known -> check(row, "${verdict.owner}'s known failure: ${verdict.reading}", true)
+    is Verdict.Fail -> check(row, verdict.reason, false)
 }

@@ -1,5 +1,6 @@
 package org.elixir_lang.ui.code_intelligence
 
+import org.elixir_lang.ui.sdk_settings.Rows
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -58,5 +59,20 @@ class RowVerdictTest {
         assertEquals(
             Verdict.Fail("expected items including assign, assign_new, read assigns\nassign"),
             verdict(Answer.Includes("assign", "assign_new"), null, Reading.Read("assigns\nassign")),
+        )
+
+    @Test
+    fun `a passing row holds`() =
+        assertEquals(emptyList<String>(), Rows().apply { check("row", Verdict.Pass) }.failuresOf("row"))
+
+    @Test
+    fun `a known failure holds`() =
+        assertEquals(emptyList<String>(), Rows().apply { check("row", Verdict.Known("#4602", "Elixir.String.beam:2085")) }.failuresOf("row"))
+
+    @Test
+    fun `a failed row fails with its reason`() =
+        assertEquals(
+            listOf("expected string.ex: def split, read Elixir.String.beam:2085"),
+            Rows().apply { check("row", Verdict.Fail("expected string.ex: def split, read Elixir.String.beam:2085")) }.failuresOf("row"),
         )
 }

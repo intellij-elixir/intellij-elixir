@@ -46,7 +46,7 @@ class Token(val marker: String, val inset: Int)
  * Each probe goes the user's way, by the key the default keymap gives the gesture, and returns what the user would see,
  * as shown. A probe that throws is a reading, so one feature doesn't hide the others.
  */
-class FeatureProbes(private val driver: Driver) {
+class FeatureProbes(internal val driver: Driver) {
     internal fun editor(file: String, marker: String, inset: Int): JEditorUiComponent {
         val expected = driver.openProjectFile(file).getPath()
         lateinit var editor: JEditorUiComponent
@@ -65,7 +65,7 @@ class FeatureProbes(private val driver: Driver) {
     private fun frame(block: IdeaFrameUI.() -> Unit) = driver.ideFrame(block)
 
     /** What's read after it is the answer, so running out of time isn't itself a failure. */
-    private fun until(condition: () -> Boolean) {
+    internal fun until(condition: () -> Boolean) {
         runCatching { waitFor("the gesture's effect", WAIT, POLL) { condition() } }
     }
 
@@ -82,14 +82,14 @@ class FeatureProbes(private val driver: Driver) {
         }
     }
 
-    private fun type(editor: JEditorUiComponent, typed: String) {
+    internal fun type(editor: JEditorUiComponent, typed: String) {
         editor.keyboard { typeText(typed) }
         runCatching { waitFor("the typed text", START, POLL) { typed.trim() in editor.text } }.onFailure {
             throw GestureNotStarted("'${typed.trim()}' didn't reach the document")
         }
     }
 
-    private fun probe(gesture: () -> String): Reading {
+    internal fun probe(gesture: () -> String): Reading {
         val reading = runCatching(gesture).fold(
             { Reading.Read(it) },
             { if (it is GestureNotStarted) Reading.NotStarted(it.message.orEmpty()) else Reading.Read("${it::class.simpleName}: ${it.message}") },
@@ -99,7 +99,7 @@ class FeatureProbes(private val driver: Driver) {
     }
 
     /** The open popup's text, or none: `present` first, as `getAllTexts` waits its own 15 s for a popup that isn't there. */
-    private fun popupText(): String {
+    internal fun popupText(): String {
         var text = ""
         frame {
             val popup = x("//div[@class='HeavyWeightWindow']")
@@ -142,8 +142,8 @@ class FeatureProbes(private val driver: Driver) {
         return text.substring(start, caret)
     }
 
-    /** The open editor's file, shown relative to the subject or the Elixir SDK, and the trimmed text of the caret's line. */
-    private fun location(): String {
+    /** The open editor's file, shown relative to the project or the Elixir SDK, and the trimmed text of the caret's line. */
+    internal fun location(): String {
         lateinit var at: String
         frame {
             codeEditor().let { editor ->
@@ -158,12 +158,12 @@ class FeatureProbes(private val driver: Driver) {
 
     private fun shown(path: String): String {
         // A virtual file's path separates with `/` on every platform.
-        val roots = listOf(Subject.root, java.nio.file.Path.of(IdeTestContext.elixirSdkPath).normalize()).map { it.invariantSeparatorsPathString }
+        val roots = listOf(java.nio.file.Path.of(driver.singleProject().getBasePath()), java.nio.file.Path.of(IdeTestContext.elixirSdkPath).normalize()).map { it.invariantSeparatorsPathString }
         return roots.firstNotNullOfOrNull { root -> path.removePrefix("$root/").takeIf { it != path } } ?: path
     }
 
     /** Path and line are two calls, and a new editor can answer the second before the first. */
-    private fun settledLocation(): String {
+    internal fun settledLocation(): String {
         Thread.sleep(SETTLE.inWholeMilliseconds)
         return location()
     }

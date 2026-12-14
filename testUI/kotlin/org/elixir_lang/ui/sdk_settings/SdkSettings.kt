@@ -235,7 +235,7 @@ class Rows {
     private val failures = mutableMapOf<String, MutableList<String>>()
 
     fun check(row: String, what: String, holds: Boolean) {
-        println("SDK settings row $row: $what: ${if (holds) "holds" else "FAILS"}")
+        println("row $row: $what: ${if (holds) "holds" else "FAILS"}")
         if (!holds) failures.getOrPut(row) { mutableListOf() } += what
     }
 
