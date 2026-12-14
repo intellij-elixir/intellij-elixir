@@ -11,7 +11,7 @@ interface Debuggable<out T : org.elixir_lang.run.Configuration> {
     /**
      * Cookie set in original [Debuggable] configuration.
      *
-     * @return if non-`null`, will be used for `cookie` passed to [debuggerConfiguration] and [debuggedConfiguration].
+     * @return if non-`null`, will be used for `cookie` passed to [debuggedConfiguration].
      */
     val cookie: String?
 
@@ -19,12 +19,12 @@ interface Debuggable<out T : org.elixir_lang.run.Configuration> {
      * Name set in original [Debuggable] configuration.
      *
      * @return if non-`null`, will be used for `name` passed to [debuggedConfiguration] and the name for the debugged
-     *   node used in `sys.config` at `configPath` passed to both [debuggerConfiguration] and [debuggedConfiguration].
+     *   node used in `sys.config` at `configPath` passed to [debuggedConfiguration].
      */
     val nodeName: String?
 
     /**
-     * The original [Debuggable] configuration with the additions to allow [debuggerConfiguration] to attach to the
+     * The original [Debuggable] configuration with the additions to allow the debugger to attach to the
      * process for remote debugging.
      *
      * @param name the `erl` argument `-name` value

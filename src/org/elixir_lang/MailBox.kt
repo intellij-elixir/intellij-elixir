@@ -22,7 +22,7 @@ fun otpErlangTuple(vararg elements: OtpErlangObject) = OtpErlangTuple(elements)
 /**
  * [OtpMbox] that supports selective receive.
  *
- * Messages are [OtpMbox.receive]d in a coroutine and stored until [selectiveReceive]
+ * Messages are [OtpMbox.receive]d in a coroutine and stored until [receive]
  */
 class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, scope: CoroutineScope) {
     init {

@@ -23,7 +23,7 @@ import org.elixir_lang.structure_view.element.modular.Protocol
 import java.util.*
 
 /**
- * @see [org.intellij.erlang.go.ErlangSymbolContributor](https://github.com/ignatov/intellij-erlang/blob/2f59e59a31ecbb2fbdf9b7a3547fb4f206b0807e/src/org/intellij/erlang/go/ErlangSymbolContributor.java)
+ * Modelled on [intellij-erlang's `ErlangSymbolContributor`](https://github.com/ignatov/intellij-erlang/blob/2f59e59a31ecbb2fbdf9b7a3547fb4f206b0807e/src/org/intellij/erlang/go/ErlangSymbolContributor.java)
  */
 open class ChooseByNameContributor(private val stubIndexKey: StubIndexKey<String, NamedElement>) :
     ChooseByNameContributor {

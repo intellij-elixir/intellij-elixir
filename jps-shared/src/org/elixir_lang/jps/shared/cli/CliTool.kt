@@ -8,7 +8,7 @@ const val EXT_BAT = ".bat"
 const val EXT_EXE = ".exe"
 
 /**
- * For use with [CliArguments] and [org.elixir_lang.cli.CliArguments]
+ * For use with [CliArguments] and the main plugin's `org.elixir_lang.cli.CliArguments`
  */
 enum class CliTool(
     val executableBaseName: String,

@@ -38,7 +38,7 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
      * Returns the presentation for the action.
      *
      * @return the action presentation.
-     * @see ActionPresentationData.ActionPresentationData
+     * @see ActionPresentationData
      */
     override fun getPresentation(): ActionPresentation =
         ActionPresentationData("Show Used", null, AllIcons.Hierarchy.Supertypes)

@@ -103,7 +103,7 @@ class BeamTypeGotoDeclarationTest : BeamLibraryTestCase() {
      * decides whether to schedule semantic passes for a `PsiCompiledFile` by calling
      * [com.intellij.codeInsight.daemon.impl.TextEditorBackgroundHighlighter.getCachedFileToHighlight], which swaps
      * the compiled file for `PsiCompiledElement.getCachedMirror()`. If that returns `null`, the daemon bails out on
-     * every attempt and no annotator (semantic) highlighting ever runs over the decompiled text. [BeamFileImpl]
+     * every attempt and no annotator (semantic) highlighting ever runs over the decompiled text. [org.elixir_lang.beam.psi.BeamFileImpl]
      * overrides `getCachedMirror()` to expose the mirror AST built by `getMirror()`; this asserts that gate is open
      * once the mirror has been materialised.
      */
