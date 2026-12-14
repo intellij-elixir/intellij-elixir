@@ -122,13 +122,9 @@ public class KeywordsNotAtEnd extends LocalInspectionTool {
                         }
 
                         if (keywordsElementNotAtEnd != null) {
-                            TextRange listElementTextRange = listElement.getTextRange();
-                            TextRange keywordsTextRange = keywordsElementNotAtEnd.getTextRange();
-                            int listElementStartOffset = listElementTextRange.getStartOffset();
-                            TextRange relativeTextRange = new TextRange(
-                                    keywordsTextRange.getStartOffset() - listElementStartOffset,
-                                    keywordsTextRange.getEndOffset() - listElementStartOffset
-                            );
+                            TextRange relativeTextRange = keywordsElementNotAtEnd
+                                    .getTextRange()
+                                    .shiftLeft(listElement.getTextRange().getStartOffset());
 
                             problemsHolder.registerProblem(
                                     listElement,
