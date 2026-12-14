@@ -1456,6 +1456,8 @@ intellijPlatformTesting.testIde.register("testFullMatrix") {
             includeTestsMatching("org.elixir_lang.code_insight.CodeIntelligenceMatrixShapeTest")
         }
         maxParallelForks = shards
+        // Jupiter disposes the test application when its classes finish, and the shape class is a vintage test.
+        forkEvery = 1
         classpath += files(matrixLauncherServices)
         // Tens of thousands of cells are red by design: the XML holds each one, so neither the console nor an HTML
         // report repeats them. A `-Dtestlogger.showFailed` system property, as in GRADLE_OPTS, still outranks this.
