@@ -243,7 +243,7 @@ public abstract class ModuleElementImpl extends PsiElementBase implements PsiCom
     }
 
 
-    protected static class InvalidMirrorException extends RuntimeException {
+    public static class InvalidMirrorException extends RuntimeException {
         public InvalidMirrorException(@NotNull @NonNls String message) {
             super(message);
         }
