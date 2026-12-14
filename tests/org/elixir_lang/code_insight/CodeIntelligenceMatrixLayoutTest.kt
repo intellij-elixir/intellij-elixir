@@ -2,45 +2,38 @@ package org.elixir_lang.code_insight
 
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.ide.impl.HeadlessDataManager
-import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.command.WriteCommandAction
-import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
-import com.intellij.openapi.module.ModuleTypeManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.project.getProjectDataPath
-import com.intellij.openapi.projectRoots.Sdk
-import com.intellij.openapi.roots.ModuleRootModificationUtil
-import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.intellij.testFramework.fixtures.impl.TempDirTestFixtureImpl
 import com.intellij.testFramework.junit5.TestApplication
+import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.testFramework.utils.parameterInfo.MockCreateParameterInfoContext
 import com.intellij.testFramework.utils.parameterInfo.MockParameterInfoUIContext
+import com.intellij.ide.impl.ProjectUtil
+import com.intellij.openapi.application.PathManager
+import com.intellij.testFramework.createTestOpenProjectOptions
+import com.intellij.testFramework.fixtures.IdeaProjectTestFixture
+import kotlinx.coroutines.runBlocking
+import org.elixir_lang.sdk.choice.RecordedChooser
 import java.io.File
+import java.nio.file.Files
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.LegSdk
-import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.writtenFolder
-import org.elixir_lang.mix.Project.createModulesForOtpApps
-import org.elixir_lang.mix.Project.findOtpApps
-import org.elixir_lang.mix.Project.addFolders
-import org.elixir_lang.mix.Project.addSourceDirToContent
-import org.elixir_lang.mix.Project.excludeDirFromContent
-import org.elixir_lang.mix.project.CANONICAL_FOLDER_MARKS
-import org.elixir_lang.mix.project.FolderMark
-import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
-import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.psi.Arguments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -67,9 +60,11 @@ class CodeIntelligenceMatrixLayoutTest {
             cells.map { (feature, target) ->
                 dynamicTest("${feature.id}[layout,${layout.id},${target.id},at_open]") {
                     try {
+                        // The open dispatches to the EDT, so it is waited for off it.
+                        project.ensureOpen()
                         runInEdtAndWait { project.check(feature, target) }
                     } finally {
-                        if (--unchecked == 0) runInEdtAndWait { project.close() }
+                        if (--unchecked == 0) project.close()
                     }
                 }
             }
@@ -94,8 +89,7 @@ private enum class LayoutFeature(val id: String) {
 
 private enum class Layout(val id: String, val umbrella: Boolean) {
     PLAIN("plain", false),
-    UMBRELLA_ONE_MODULE("umbrella_one_module", true),
-    UMBRELLA_MODULE_PER_APP("umbrella_module_per_app", true);
+    UMBRELLA("umbrella", true);
 
     val targets: List<Target> get() = Target.entries.filter { umbrella || it != Target.SIBLING }
     val caller: String get() = if (umbrella) "apps/caller_app/" else ""
@@ -156,7 +150,7 @@ private class LayoutProject(private val layout: Layout) {
     private val myFixture get() = fixture!!
     private val project: Project get() = myFixture.project
 
-    fun check(feature: LayoutFeature, target: Target) {
+    fun ensureOpen() {
         broken?.let { throw it }
         if (fixture == null) {
             try {
@@ -166,6 +160,9 @@ private class LayoutProject(private val layout: Layout) {
                 throw e
             }
         }
+    }
+
+    fun check(feature: LayoutFeature, target: Target) {
         val where = "from ${layout.id} into ${target.id}"
         val definition = layout.definition(target)
 
@@ -248,65 +245,36 @@ private class LayoutProject(private val layout: Layout) {
         }
     }
 
+    /** Writes the layout and opens its folder as File > Open does, picking the leg's SDK when the chooser asks. */
     private fun open() {
-        val factory = IdeaTestFixtureFactory.getFixtureFactory()
-        val projectFixture = factory.createFixtureBuilder("matrix_layout_${layout.id}").fixture
-        val opened = factory.createCodeInsightFixture(projectFixture, TempDirTestFixtureImpl())
-        opened.setUp()
-        fixture = opened
-        VfsRootAccess.allowRootAccess(disposable, project.getProjectDataPath("").parent.toString())
-
-        directory = FileUtil.createTempDirectory("matrix_layout_${layout.id}", null)
+        directory = Files.createTempDirectory("matrix_layout_${layout.id}").toFile()
         for ((relative, text) in layout.files()) {
             FileUtil.writeToFile(File(directory, relative), text)
         }
-        VfsRootAccess.allowRootAccess(disposable, directory.canonicalPath)
+        VfsRootAccess.allowRootAccess(disposable, directory.canonicalPath, PathManager.getSystemPath())
         root = writtenFolder(directory)
         HeadlessDataManager.fallbackToProductionDataManager(disposable)
 
-        val modules = createModules()
-        val sdk: Sdk = LegSdk.setUp(modules.first(), disposable)
-        modules.drop(1).forEach { ModuleRootModificationUtil.setModuleSdk(it, sdk) }
-        WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(project).projectSdk = sdk }
-
-        val sync = project.service<MixDepsSyncService>()
-        sync.enqueue(SyncRequest.All)
-        MixSyncTestHelpers.drainDirectly(sync)
+        val sdk = runInEdtAndGet { LegSdk.register(disposable) }
+        val chooser = RecordedChooser(disposable) { state -> state.entries.single { it.sdk.name == sdk.name } }
+        val path = directory.toPath()
+        val project = runBlocking {
+            ProjectUtil.openOrImportAsync(
+                path,
+                createTestOpenProjectOptions().copy(projectRootDir = path, runConfigurators = true),
+            )
+        } ?: error("$directory did not open")
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        chooser.awaitAsk()
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
-    }
 
-    /** As the plugin's import makes modules, except where the layout is the one-module umbrella. */
-    private fun createModules(): List<Module> {
-        if (layout == Layout.UMBRELLA_ONE_MODULE) {
-            val module = WriteAction.computeAndWait<Module, Throwable> {
-                ModuleManager.getInstance(project).newModule(
-                    File(directory, "umbrella.iml").toPath(),
-                    ModuleTypeManager.getInstance().findByID(ELIXIR_MODULE_TYPE_ID).id,
-                )
-            }
-            // The folder marks the module setup check asks for: the root's and each app's.
-            ModuleRootModificationUtil.updateModel(module) { model ->
-                addFolders(model, root)
-                val content = model.contentEntries.single()
-                for (app in root.findChild("apps")!!.children) {
-                    for ((relativePath, folderMark) in CANONICAL_FOLDER_MARKS) {
-                        val folder = "apps/${app.name}/$relativePath"
-                        when (folderMark) {
-                            FolderMark.SOURCES -> addSourceDirToContent(content, root, folder, false)
-                            FolderMark.TEST_SOURCES -> addSourceDirToContent(content, root, folder, true)
-                            FolderMark.EXCLUDED -> excludeDirFromContent(content, root, folder)
-                        }
-                    }
-                }
-            }
-
-            return listOf(module)
-        }
-
-        val apps = MixSyncTestHelpers.runSuspendOnPooledThread(timeoutMillis = 30_000L) { findOtpApps(root) }
-
-        return createModulesForOtpApps(project, apps, null, root)
+        val modules = ModuleManager.getInstance(project).modules
+        val caller = modules.singleOrNull() ?: modules.single { it.name == "caller_app" }
+        val projectFixture = OpenedProject(project, caller)
+        fixture = IdeaTestFixtureFactory.getFixtureFactory()
+            .createCodeInsightFixture(projectFixture, TempDirTestFixtureImpl())
+            .also { it.setUp() }
     }
 
     fun close() {
@@ -314,16 +282,32 @@ private class LayoutProject(private val layout: Layout) {
         fixture = null
         try {
             ModuleManager.getInstance(opened.project).modules.forEach(LegSdk::tearDown)
-            WriteAction.runAndWait<Throwable> { ProjectRootManager.getInstance(opened.project).projectSdk = null }
-            MixSyncTestHelpers.removeAllLibraries(opened.project)
+            opened.tearDown()
         } finally {
             try {
-                // Removes the SDKs, which the fixture's tear-down refuses to find still registered.
                 Disposer.dispose(disposable)
-                opened.tearDown()
             } finally {
                 FileUtil.delete(directory)
             }
         }
+    }
+}
+
+/** A project the plugin's own open has already made, closed with the fixture. */
+private class OpenedProject(private val opened: Project, private val callerModule: Module) : IdeaProjectTestFixture {
+    private val disposable = Disposer.newDisposable("opened ${opened.name}")
+
+    override fun getProject(): Project = opened
+
+    override fun getModule(): Module = callerModule
+
+    override fun getTestRootDisposable(): Disposable = disposable
+
+    override fun setUp() = Unit
+
+    override fun tearDown() {
+        Disposer.dispose(disposable)
+        // The fixture tears down on the EDT, which closeProjectAsync would wait for from the EDT itself.
+        PlatformTestUtil.forceCloseProjectWithoutSaving(opened)
     }
 }
