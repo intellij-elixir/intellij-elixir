@@ -44,6 +44,17 @@ class GlobalWorkingDirectoryTest : HeavyTestCase() {
         assertSameElements(runsOf(outerModule, innerModule), outerModule to outer.path, innerModule to inner.path)
     }
 
+    fun testAnUmbrellaRunsCredoUnderItsOwnModuleWhenAnAppsModuleComesFirst() {
+        val hub = VfsTestUtil.createDir(getOrCreateProjectBaseDir(), "hub")
+        VfsTestUtil.createFile(hub, MIX_EXS, mixExsReturning("""[apps_path: "apps"]"""))
+        val app = VfsTestUtil.createDir(hub, "apps/alpha")
+        VfsTestUtil.createFile(app, MIX_EXS, mixExs("alpha"))
+        val alpha = elixirModule("alpha").also { PsiTestUtil.addContentRoot(it, app) }
+        val hubModule = elixirModule("hub").also { PsiTestUtil.addContentRoot(it, hub) }
+
+        assertEquals(listOf(hubModule to hub.path), runsOf(alpha, hubModule))
+    }
+
     private fun runsOf(vararg modules: Module): List<Pair<Module, String>> =
         ReadAction.nonBlocking(Callable { Global().runsOf(project, modules.toList()) }).executeSynchronously()
 }

@@ -14,6 +14,7 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
@@ -26,6 +27,7 @@ import org.elixir_lang.credo.Action
 import org.elixir_lang.jps.shared.ParametersList
 import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.mix.sync.MixEventClassifier
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.condition.SdkRefused
@@ -196,17 +198,25 @@ internal class Global : GlobalInspectionTool() {
     }
 
     /**
-     * The folders Credo runs from for [modules], each with the first of [modules] that runs it: the deps project of each
-     * of their Mix roots, as Mix finds Credo, its config and the deps it reads only there.
+     * The folders Credo runs from for [modules], each with the module whose Elixir SDK runs it: the deps project of each
+     * of their Mix roots, as Mix finds Credo, its config and the deps it reads only there, under the module the deps
+     * check takes its SDK from.
      */
     @RequiresReadLock
-    internal fun runsOf(project: com.intellij.openapi.project.Project, modules: List<Module>): List<Pair<Module, String>> =
-        modules
-            .flatMap { module ->
+    internal fun runsOf(project: com.intellij.openapi.project.Project, modules: List<Module>): List<Pair<Module, String>> {
+        val sdkRootByDepsProject = MixEventClassifier.sdkRootByDepsProject(project)
+
+        return modules
+            .flatMap { it.mixContentRoots() }
+            .map { Umbrellas.depsProjectOf(project, it.root) }
+            .distinct()
+            .mapNotNull { depsProject ->
                 ProgressManager.checkCanceled()
-                module.mixContentRoots().map { module to Umbrellas.depsProjectOf(project, it.root).path }
+                sdkRootByDepsProject[depsProject]
+                    ?.let { ModuleUtilCore.findModuleForFile(it, project) }
+                    ?.let { it to depsProject.path }
             }
-            .distinctBy { it.second }
+    }
 
     private fun runWorkingDirectoryInspection(
         manager: InspectionManager,
