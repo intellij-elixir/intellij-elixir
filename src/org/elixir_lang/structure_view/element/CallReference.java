@@ -71,8 +71,7 @@ public class CallReference extends Element<QuotableKeywordPair> implements Timed
         ItemPresentation itemPresentation = modular.getPresentation();
         String location = null;
 
-        if (itemPresentation instanceof Parent) {
-            Parent parentPresentation = (Parent) itemPresentation;
+        if (itemPresentation instanceof Parent parentPresentation) {
             location = parentPresentation.getLocatedPresentableText();
         }
 

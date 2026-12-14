@@ -80,8 +80,7 @@ public class Structure extends Element<Call> {
         } else if (finalArgument instanceof ElixirAccessExpression) {
             PsiElement accessExpressionChild = stripAccessExpression(finalArgument);
 
-            if (accessExpressionChild instanceof ElixirList) {
-                ElixirList list = (ElixirList) accessExpressionChild;
+            if (accessExpressionChild instanceof ElixirList list) {
                 PsiElement[] listChildren = list.getChildren();
 
                 for (PsiElement listChild : listChildren) {

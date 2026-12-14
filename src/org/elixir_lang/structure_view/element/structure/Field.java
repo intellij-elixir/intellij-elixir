@@ -43,8 +43,7 @@ public class Field extends Element<ElixirAtom> {
                     if (greatGreatGrandParent instanceof ElixirNoParenthesesOneArgument) {
                         PsiElement greatGreatGreatGrandParent = greatGreatGrandParent.getParent();
 
-                        if (greatGreatGreatGrandParent instanceof Call) {
-                            Call greatGreatGreatGrandParentCall = (Call) greatGreatGreatGrandParent;
+                        if (greatGreatGreatGrandParent instanceof Call greatGreatGreatGrandParentCall) {
 
                             field = Structure.is(greatGreatGreatGrandParentCall);
                         }

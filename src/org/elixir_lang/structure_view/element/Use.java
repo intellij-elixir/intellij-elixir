@@ -57,8 +57,7 @@ public class Use extends Element<Call> {
         ItemPresentation itemPresentation = modular.getPresentation();
         String location = null;
 
-        if (itemPresentation instanceof Parent) {
-            Parent parentPresenation = (Parent) itemPresentation;
+        if (itemPresentation instanceof Parent parentPresenation) {
             location = parentPresenation.getLocatedPresentableText();
         }
 

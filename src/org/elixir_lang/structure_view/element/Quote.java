@@ -84,8 +84,7 @@ public class Quote extends Element<Call> {
         if (parent != null) {
             ItemPresentation parentItemPresentation = parent.getPresentation();
 
-            if (parentItemPresentation instanceof Parent) {
-                Parent parentParentPresentation = (Parent) parentItemPresentation;
+            if (parentItemPresentation instanceof Parent parentParentPresentation) {
                 location = parentParentPresentation.getLocatedPresentableText();
             }
         }
@@ -116,8 +115,7 @@ public class Quote extends Element<Call> {
     public Modular modular() {
         Modular modular = null;
 
-        if (parent instanceof CallDefinitionClause) {
-            CallDefinitionClause callDefinitionClause = (CallDefinitionClause) parent;
+        if (parent instanceof CallDefinitionClause callDefinitionClause) {
             modular = new org.elixir_lang.structure_view.element.modular.Quote(callDefinitionClause);
         } else if (parent instanceof Modular) {
             modular = (Modular) parent;

@@ -50,8 +50,7 @@ public class KeywordsNotAtEnd extends LocalInspectionTool {
                         PsiElement keywordsElementNotAtEnd = null;
                         PsiElement listElement = null;
 
-                        if (element instanceof ElixirNoParenthesesKeywords) {
-                            ElixirNoParenthesesKeywords keywordsElement = (ElixirNoParenthesesKeywords) element;
+                        if (element instanceof ElixirNoParenthesesKeywords keywordsElement) {
 
                             PsiElement parent = element.getParent();
 
