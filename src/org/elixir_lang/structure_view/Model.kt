@@ -46,6 +46,7 @@ class Model(elixirFile: ElixirFile, editor: Editor?) : TextEditorBasedStructureV
     override fun isAlwaysLeaf(element: StructureViewTreeElement): Boolean = false
 
     // calls can be nested in calls, so need to check for sure
+    @RequiresReadLock
     override fun isSuitable(element: PsiElement): Boolean = super.isSuitable(element) && when (element) {
         is Call -> isSuitableCall(element)
         is ElixirAtom -> Field.`is`(element)

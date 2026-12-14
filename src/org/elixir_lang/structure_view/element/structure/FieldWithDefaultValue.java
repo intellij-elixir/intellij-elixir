@@ -3,6 +3,7 @@ package org.elixir_lang.structure_view.element.structure;
 import com.intellij.ide.util.treeView.smartTree.TreeElement;
 import com.intellij.navigation.ItemPresentation;
 import com.intellij.psi.PsiElement;
+import com.intellij.util.concurrency.annotations.RequiresReadLock;
 import org.elixir_lang.navigation.item_presentation.Parent;
 import org.elixir_lang.psi.ElixirNoParenthesesOneArgument;
 import org.elixir_lang.psi.QuotableKeywordList;
@@ -25,7 +26,7 @@ public class FieldWithDefaultValue extends Element<QuotableKeywordPair> {
     /*
      * Static Methods
      */
-
+    @RequiresReadLock
     public static boolean is(QuotableKeywordPair quotableKeywordPair) {
         boolean fieldWithDefaultValue = false;
 
