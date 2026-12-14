@@ -1171,6 +1171,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#5076](https://github.com/intellij-elixir/intellij-elixir/pull/5076) [@sh41](https://github.com/sh41)
+  - **The Elixir, EEx and HEEx parser definitions create the token sets that name plugin element types on first use instead of at IDE startup.**
 - [#5046](https://github.com/intellij-elixir/intellij-elixir/pull/5046) [@sh41](https://github.com/sh41)
   - **A module attribute written in a `quote` block no longer adds an entry to a stub index nothing reads, so the IDE has one less index to build and store.** Fixes [#5036](https://github.com/intellij-elixir/intellij-elixir/issues/5036).
 - [#4991](https://github.com/intellij-elixir/intellij-elixir/pull/4991) [@sh41](https://github.com/sh41)
