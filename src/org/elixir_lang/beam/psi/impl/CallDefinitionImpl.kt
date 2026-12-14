@@ -43,7 +43,7 @@ class CallDefinitionImpl<T : CallDefinitionStub<*>>(private val stub: T) : Modul
 
     override fun appendMirrorText(buffer: StringBuilder, indentLevel: Int) {}
 
-    override fun setMirror(element: TreeElement) = setMirrorCheckingType(element, null)
+    override fun setMirror(element: TreeElement) = storeMirror(element)
 
     /**
      * @return `null` if it does not have a canonical name OR if it has more than one canonical name

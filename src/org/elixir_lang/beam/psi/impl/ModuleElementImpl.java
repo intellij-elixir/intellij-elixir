@@ -8,7 +8,6 @@ import com.intellij.psi.*;
 import com.intellij.psi.impl.PsiElementBase;
 import com.intellij.psi.impl.source.SourceTreeToPsiMap;
 import com.intellij.psi.impl.source.tree.TreeElement;
-import com.intellij.psi.tree.IElementType;
 import com.intellij.util.ArrayUtil;
 import org.elixir_lang.ElixirLanguage;
 import org.elixir_lang.beam.psi.BeamFileImpl;
@@ -232,12 +231,7 @@ public abstract class ModuleElementImpl extends PsiElementBase implements PsiCom
     }
 
     @SuppressWarnings("PMD.DefaultPackage")
-    void setMirrorCheckingType(@NotNull TreeElement element,
-                               @Nullable IElementType type) throws InvalidMirrorException {
-        if (type != null && element.getElementType() != type) {
-            throw new InvalidMirrorException(element.getElementType() + " != " + type);
-        }
-
+    void storeMirror(@NotNull TreeElement element) {
         element.getPsi().putUserData(COMPILED_ELEMENT, this);
         mirror = element;
     }
