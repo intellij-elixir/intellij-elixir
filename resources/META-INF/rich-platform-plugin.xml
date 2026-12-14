@@ -35,6 +35,7 @@
         <applicationService serviceInterface="org.elixir_lang.sdk.elixir.SdkSettingsOpener"
                             serviceImplementation="org.elixir_lang.sdk.elixir.ProjectStructureSdkSettingsOpener"
                             overrides="true"/>
+        <applicationService serviceImplementation="org.elixir_lang.sdk.elixir.InnermostModalDialog"/>
         <applicationService serviceInterface="org.elixir_lang.sdk.elixir.SdkPageInDialog"
                             serviceImplementation="org.elixir_lang.sdk.elixir.ProjectStructureSdkPage"
                             overrides="true"/>

@@ -1,6 +1,10 @@
 package org.elixir_lang.sdk
 
 import com.intellij.execution.wsl.WSLDistribution
+import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.DataSink
+import com.intellij.openapi.actionSystem.UiDataProvider
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.runBlockingCancellable
 import com.intellij.openapi.project.guessProjectDir
@@ -14,6 +18,8 @@ import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 import org.elixir_lang.sdk.wsl.WslCompatServiceImpl
 import org.mockito.Mockito
 import java.util.concurrent.TimeUnit
+import javax.swing.JLabel
+import javax.swing.JPanel
 
 class SdkHomeChooserTest : HeavyTestCase() {
     fun testTheErlangSdkTypeCreatesThroughItsOwnDialog() {
@@ -26,7 +32,7 @@ class SdkHomeChooserTest : HeavyTestCase() {
     fun testTheStartFolderWaitsForASlowScan() {
         val home = createTempDirectory().toPath()
 
-        val folder = SdkHomeChooser.startFolder("Erlang SDK", createTempDirectory().toPath(), { Thread.sleep(500); listOf(home.toString()) }, emptyList())
+        val folder = SdkHomeChooser.startFolder("Erlang SDK", null, createTempDirectory().toPath(), { Thread.sleep(500); listOf(home.toString()) }, emptyList())
 
         assertEquals("a scan through a WSL distro takes longer than the old 200 ms", path(home.toString()), folder?.path)
     }
@@ -66,7 +72,7 @@ class SdkHomeChooserTest : HeavyTestCase() {
     fun testTheStartFolderFallsBackToTheBasePath() {
         val base = createTempDirectory().toPath()
 
-        val folder = SdkHomeChooser.startFolder("Erlang SDK", base, { emptyList() }, emptyList())
+        val folder = SdkHomeChooser.startFolder("Erlang SDK", null, base, { emptyList() }, emptyList())
 
         assertEquals(path(base.toString()), folder?.path)
     }
@@ -145,11 +151,21 @@ class SdkHomeChooserTest : HeavyTestCase() {
         assertEmpty(chosen)
     }
 
+    /** With nothing found and no folder of its own, the chooser opens at the project of the window it is opened from. */
     fun testTheBasePathIsTheOpenProject() {
+        HeadlessDataManager.fallbackToProductionDataManager(testRootDisposable)
         val root = tempDir.createVirtualDir()
         PsiTestUtil.addContentRoot(module, root)
+        val window = object : JPanel(), UiDataProvider {
+            override fun uiDataSnapshot(sink: DataSink) {
+                sink[CommonDataKeys.PROJECT] = project
+            }
+        }
+        val parent = JLabel().also(window::add)
 
-        assertEquals(project.guessProjectDir()!!.toNioPath(), SdkHomeChooser.defaultBasePath(project))
+        val folder = SdkHomeChooser.startFolder("Erlang SDK", parent, null, { emptyList() }, emptyList())
+
+        assertEquals(path(project.guessProjectDir()!!.path), folder?.path)
     }
 
     private fun path(path: String): String = FileUtil.toSystemIndependentName(path)

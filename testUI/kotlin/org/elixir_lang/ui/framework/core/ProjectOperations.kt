@@ -23,6 +23,7 @@ import com.intellij.driver.sdk.ui.components.elements.tree
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.waitForIndicators
+import com.intellij.driver.sdk.waitNotNull
 import com.intellij.openapi.util.text.StringUtil
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import java.nio.file.Path
@@ -170,7 +171,7 @@ fun WindowUiComponent.addElixirSdkFromDisk(sdkPath: String, erlang: String): Str
 }
 
 /** Project Structure > SDKs with [add] run, then its OK: the name of the SDK it added at [sdkPath]. */
-private fun WindowUiComponent.addedAt(sdkPath: String, add: ProjectStructureUI.() -> Unit): String {
+internal fun WindowUiComponent.addedAt(sdkPath: String, add: ProjectStructureUI.() -> Unit): String {
     val before = driver.sdksAt(sdkPath).toSet()
     inProjectStructureSdks {
         add()
@@ -249,8 +250,8 @@ private fun UiComponent.clickPopupRow(what: String, matches: (String) -> Boolean
 /** The platform's SDK field on an Elixir SDK's page: the only `SdkComboBox` on an SDKs page. */
 const val SDK_FIELD = "//div[@class='SdkComboBox']"
 
-/** Project Structure's Project page's SDK field. */
-private const val PROJECT_SDK_FIELD = "//div[@class='JdkComboBox']"
+/** The platform's SDK field on Project Structure's Project page and on a module's Dependencies tab. */
+private const val JDK_FIELD = "//div[@class='JdkComboBox']"
 
 /**
  * The SDK field opened, once a row [matches] accepts is listed; every row it listed, in order. Its popup is not Swing's,
@@ -279,13 +280,38 @@ fun UiComponent.pickInField(erlang: String) {
     waitFor("the field to show '$erlang'", 10.seconds) { isSdk(erlang)(fieldText()) }
 }
 
-/** The Project page's SDK field's Detected row [matches] accepts clicked. */
-fun ProjectStructureUI.clickProjectSdkFieldRow(matches: (String) -> Boolean) = step("the Project SDK field: click a row") {
-    clickPopupRow("the Project SDK field's row", matches) { x(PROJECT_SDK_FIELD).click() }
+/** The Project page's or Dependencies tab's SDK field's row [matches] accepts clicked. */
+fun UiComponent.clickJdkFieldRow(matches: (String) -> Boolean) = step("the Project or Module SDK field: click a row") {
+    clickPopupRow("the Project or Module SDK field's row", matches) { x(JDK_FIELD).click() }
 }
 
+/** The Project page's or Dependencies tab's SDK field's Add SDK > [item], which opens that type's own add. */
+fun UiComponent.addInJdkField(item: String) = step("the Project or Module SDK field: Add SDK > $item") {
+    clickJdkFieldRow { it.startsWith("Add SDK") }
+    val group = waitNotNull("the Add SDK group", 10.seconds) {
+        driver.ui.xx("//div[@class='MyList']", JListUiComponent::class.java).list().firstOrNull { item in it.items }
+    }
+    group.clickItem(item)
+}
+
+/** What the Project page's or Dependencies tab's SDK field shows. */
+fun UiComponent.jdkFieldText(): String = x(JDK_FIELD).getAllTexts().asString(" ")
+
+/** Modules > the module it has picked > Dependencies, once its Module SDK field shows. */
+fun ProjectStructureUI.openDependencies() = step("Modules > Dependencies") {
+    driver.selectItemByAccessibleName("Project structure categories", "Modules")
+    x { byVisibleText("Dependencies") }.click()
+    waitFor("the Module SDK field", 10.seconds) { x(JDK_FIELD).present() }
+}
+
+/** The page Project Structure's categories list shows, as the list reads: a group's first page after the group's name. */
+fun Driver.projectStructurePage(): String? = ui.jBlist(xQuery { byAccessibleName("Project structure categories") }).selectedItems.singleOrNull()
+
+/** Whether Project Structure's categories list shows [page]. */
+fun Driver.projectStructureShows(page: String): Boolean = projectStructurePage()?.let { it == page || it.endsWith(" $page") } == true
+
 /** Add New SDK > Erlang, at [sdkPath]. */
-private fun ProjectStructureUI.newErlangSdk(sdkPath: String) =
+fun ProjectStructureUI.newErlangSdk(sdkPath: String) =
     newSdk("Add Erlang SDK for Elixir SDK from disk", sdkPath, "Select Home Directory for Erlang SDK for Elixir SDK")
 
 /** Add New SDK > Elixir, at [sdkPath]. */

@@ -44,6 +44,9 @@ interface SdkPageInDialog {
      */
     fun editInSdkDialog(project: Project, sdk: Sdk, parent: Component, made: Boolean): Boolean
 
+    /** Once [sdk], whose paths are being set up over [sdkModel], is added there, opens its page where the add left the user. */
+    fun openOnItsPageWhenAdded(sdk: Sdk, sdkModel: SdkModel) {}
+
     /**
      * The SDK list of the dialog showing [page], [sdk]'s page: Project Structure's, that of an SDK dialog over it, or Settings'
      * SDKs page. Null when no list holds the page.
@@ -204,6 +207,12 @@ internal class ProjectStructureSdkPage : SdkPageInDialog {
         return (manager.openProjects.asSequence() + manager.defaultProject)
             .mapNotNull { it.serviceIfCreated<ProjectStructureConfigurable>() }
             .firstOrNull { it.isUiInitialized && it.projectJdksModel === sdkModel }
+    }
+
+    /** Project Structure moves to its page when it was added in the Project page's or a module's SDK field. */
+    override fun openOnItsPageWhenAdded(sdk: Sdk, sdkModel: SdkModel) {
+        val structure = projectStructureOver(sdkModel) ?: return
+        ProjectStructureJump.getInstance(structure.project).arm(structure, sdk)
     }
 
     /** The dialog's model resets from the table, so a [made] SDK goes into it first, unpaired. */

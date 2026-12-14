@@ -55,10 +55,7 @@ abstract class Type protected constructor(name: String) : DependentSdkType(name)
         sdkModel: SdkModel, parentComponent: JComponent, selectedSdk: Sdk?,
         sdkCreatedCallback: Consumer<in Sdk?>
     ) {
-        SdkHomeChooser.createSdk(
-            sdkModel, this, SdkHomeChooser.defaultBasePath(SdkHomeChooser.projectOf(parentComponent)),
-            sdkCreatedCallback::accept,
-        )
+        SdkHomeChooser.createSdk(sdkModel, this, parentComponent, sdkCreatedCallback::accept)
     }
 
     companion object {

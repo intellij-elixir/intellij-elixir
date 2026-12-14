@@ -112,6 +112,7 @@ ELIXIR_SDK_HOME
 
     override fun setupSdkPaths(sdk: Sdk, sdkModel: SdkModel): Boolean {
         ElixirSdkPathConfigurator.configure(sdk, sdkModel)
+        SdkPageInDialog.getInstance().openOnItsPageWhenAdded(sdk, sdkModel)
         return true
     }
 

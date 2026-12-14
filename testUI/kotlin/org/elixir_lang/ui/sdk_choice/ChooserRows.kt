@@ -11,6 +11,9 @@ import com.intellij.driver.sdk.ui.components.elements.DialogUiComponent
 import com.intellij.driver.sdk.ui.components.elements.JCheckBoxUi
 import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
 import com.intellij.driver.sdk.ui.components.elements.checkBoxWithName
+import com.intellij.driver.sdk.ui.components.elements.dialog
+import com.intellij.driver.sdk.ui.ui
+import com.intellij.driver.sdk.ui.xQuery
 import com.intellij.driver.sdk.waitFor
 import org.elixir_lang.ui.framework.core.ELIXIR_FROM_DISK
 import org.elixir_lang.ui.framework.core.SDK_FIELD
@@ -23,6 +26,7 @@ import org.elixir_lang.ui.framework.core.popupList
 import org.elixir_lang.ui.framework.core.popupRows
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.waitUntilReady
+import org.elixir_lang.ui.sdk_settings.CONFIGURE_SDK
 import org.elixir_lang.ui.sdk_settings.ERROR_OUTLINE
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.SdkPage
@@ -159,10 +163,11 @@ internal fun Driver.mendAtPage(rows: Rows, label: String, dialog: DialogUiCompon
 }
 
 /**
- * A from-disk pick in [row], clicked, choosing [install]: with no Erlang step, [dialog] opens at the new SDK, preselecting
- * [erlang], and its OK saves one SDK there paired with [erlang], which [row] then holds; checked under [label]. Its name.
+ * The rest of an add from disk once its chooser shows, choosing [install]: with no Erlang step, [dialog] opens at the new
+ * SDK, preselecting [erlang], and its OK closes it having saved one SDK there paired with [erlang]; checked under
+ * [label]. Its name.
  */
-internal fun Driver.saveFromDisk(rows: Rows, label: String, dialog: DialogUiComponent, row: String, install: String, erlang: String): String {
+internal fun Driver.addFromDiskOnItsPage(rows: Rows, label: String, dialog: DialogUiComponent, install: String, erlang: String): String {
     choosePath(SdkPage.ELIXIR.chooserTitle, install)
     checkNoErlangStep(rows, label)
     rows.check(label, "the new SDK's dialog opens", opens(dialog))
@@ -171,12 +176,20 @@ internal fun Driver.saveFromDisk(rows: Rows, label: String, dialog: DialogUiComp
         clickButtonText("OK")
     }
     rows.check(label, "the dialog closes", closes(dialog))
-    val name = checkOneSdkMade(rows, label, install, erlang)
+    return checkOneSdkMade(rows, label, install, erlang)
+}
+
+/** [addFromDiskOnItsPage] from a from-disk pick in [row], clicked, which [row] then holds. Its name. */
+internal fun Driver.saveFromDisk(rows: Rows, label: String, dialog: DialogUiComponent, row: String, install: String, erlang: String): String {
+    val name = addFromDiskOnItsPage(rows, label, dialog, install, erlang)
     chooser().apply {
         rows.check(label, "$row's row holds '$name': '${rowText(row)}'", appears("the row", 10.seconds) { isSdk(name)(rowText(row)) })
     }
     return name
 }
+
+/** The SDK dialog an SDK's page opens in. */
+internal fun Driver.sdkDialog(): DialogUiComponent = ui.dialog(xQuery { byTitle(CONFIGURE_SDK) })
 
 /** Once Edit SDK... saved [row]'s [sdk] paired: its outline and link go, OK is allowed, and it still holds [sdk]; then the chooser's Cancel. */
 internal fun Driver.checkEditedAndCancel(rows: Rows, label: String, row: String, sdk: String) {

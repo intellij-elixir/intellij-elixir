@@ -2,10 +2,6 @@ package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
-import com.intellij.driver.sdk.ui.components.elements.DialogUiComponent
-import com.intellij.driver.sdk.ui.components.elements.dialog
-import com.intellij.driver.sdk.ui.ui
-import com.intellij.driver.sdk.ui.xQuery
 import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
 import org.elixir_lang.ui.framework.core.SDK_FIELD
 import org.elixir_lang.ui.framework.core.chooser
@@ -263,9 +259,6 @@ class RowsSdkPageTest {
         }
         rows.assertAllHeld()
     }
-
-    /** The SDK dialog, `ProjectJdksEditor`, by its title. */
-    private fun Driver.sdkDialog(): DialogUiComponent = ui.dialog(xQuery { byTitle(CONFIGURE_SDK) })
 
     /** [row]'s Detected item for the install in the folder [folder] picked; whether the SDK dialog then shows. */
     private fun Driver.detectedInRow(row: String, folder: String): Boolean {

@@ -11,6 +11,7 @@ import com.intellij.openapi.projectRoots.SdkModificator
 import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.vfs.VirtualFile
+import org.elixir_lang.Icons
 import org.elixir_lang.cli.getExecutableFilepathWslSafe
 import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -28,6 +29,7 @@ import org.jdom.Element
 import java.io.File
 import java.nio.file.Path
 import java.util.function.Consumer
+import javax.swing.Icon
 import javax.swing.JComponent
 import org.elixir_lang.sdk.wsl.wslCompat
 
@@ -211,8 +213,7 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
         selectedSdk: Sdk?,
         sdkCreatedCallback: Consumer<in Sdk>,
     ) {
-        val basePath = SdkHomeChooser.defaultBasePath(SdkHomeChooser.projectOf(parentComponent))
-        SdkHomeChooser.createSdk(sdkModel, this, basePath, onCreated = sdkCreatedCallback::accept)
+        SdkHomeChooser.createSdk(sdkModel, this, parentComponent, onCreated = sdkCreatedCallback::accept)
     }
 
     override fun suggestHomePaths(project: Project?): Collection<String> {
@@ -254,6 +255,8 @@ internal class Type : SdkType(ErlangSdkTypeId.ERLANG_SDK_TYPE_ID) {
     ): AdditionalDataConfigurable = ErlangPageLine(sdkModel, sdkModificator)
 
     override fun getPresentableName(): String = name
+
+    override fun getIcon(): Icon = Icons.BEAM_LANGUAGE
 
     /**
      * Saves nothing: the OTP version is held by [org.elixir_lang.sdk.SdkVersionsStore] under the home.

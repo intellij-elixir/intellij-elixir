@@ -3,6 +3,7 @@ package org.elixir_lang.sdk
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.application.impl.LaterInvocator
 import com.intellij.openapi.components.service
@@ -20,6 +21,7 @@ import com.intellij.openapi.projectRoots.ui.SdkEditor
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.roots.ui.configuration.SdkDetector
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
@@ -547,5 +549,20 @@ internal object SdkFixtures {
             model.apply()
             settle()
         }
+    }
+
+    /** Each SDK field's popup finds the Elixir install at [home] on disk, or none when null, until [disposable] is disposed. */
+    fun detectsElixir(home: String?, disposable: Disposable) {
+        ApplicationManager.getApplication().replaceService(SdkDetector::class.java, DetectingElixir(home), disposable)
+    }
+}
+
+/** Finds the Elixir install at [home], or none when null, as each field's popup opens. */
+private class DetectingElixir(private val home: String?) : SdkDetector() {
+    override fun getDetectedSdksWithUpdate(project: Project?, lifetime: Disposable, callbackModality: ModalityState, listener: DetectedSdkListener) {
+        listener.onSearchStarted()
+        // Gotcha: the three-argument `onSdkDetected` reaches the field's list with its home and version swapped.
+        home?.let { listener.onSdkDetected(ElixirSdkType.instance as SdkType, SdkType.SdkEntry(it, "1.18.4")) }
+        listener.onSearchCompleted()
     }
 }

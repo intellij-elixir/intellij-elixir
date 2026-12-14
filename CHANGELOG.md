@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5074](https://github.com/intellij-elixir/intellij-elixir/pull/5074) [@sh41](https://github.com/sh41)
+  - **An Elixir SDK added in Project Structure's Project SDK or Module SDK field opens on its own page, with a matching registered Erlang SDK preselected, and the Erlang SDK type shows the BEAM icon.** Refs [#5034](https://github.com/intellij-elixir/intellij-elixir/issues/5034).
+
 - [#5056](https://github.com/intellij-elixir/intellij-elixir/pull/5056) [@sh41](https://github.com/sh41)
   - **The Elixir SDK chooser's Add... in the New Project, New Module and import wizards opens the new Elixir SDK's page, where its Erlang SDK is preselected and chosen, in place of a separate Erlang SDK step.** Refs [#5034](https://github.com/intellij-elixir/intellij-elixir/issues/5034).
 

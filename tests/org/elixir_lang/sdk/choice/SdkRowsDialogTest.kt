@@ -5,20 +5,17 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
-import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.projectRoots.ui.ProjectJdksEditor
 import com.intellij.openapi.roots.ModuleJdkOrderEntry
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.ui.configuration.SdkComboBox
-import com.intellij.openapi.roots.ui.configuration.SdkDetector
 import com.intellij.openapi.roots.ui.configuration.SdkListItem
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.WriteAction
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
@@ -110,13 +107,8 @@ private fun SdkComboBox.openPopup(): List<SdkListItem> {
 }
 
 /** Whether [this] is the field's "Add Elixir SDK from disk...". */
-private fun SdkListItem.isAdd(): Boolean =
+internal fun SdkListItem.isAdd(): Boolean =
     this is SdkListItem.ActionItem && role == SdkListItem.ActionRole.ADD && action.sdkType === Type.instance
-
-/** Each field's popup finds the Elixir install at [home] on disk, or none when null, until [disposable] is disposed. */
-private fun detects(home: String?, disposable: Disposable) {
-    ApplicationManager.getApplication().replaceService(SdkDetector::class.java, DetectingSdkDetector(home), disposable)
-}
 
 /** Picks the row's one popup item [matches] accepts, then lets the SDK dialog open. */
 private fun SdkRowsDialog.Row.pickInPopup(matches: (SdkListItem) -> Boolean) {
@@ -158,7 +150,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         // Its installs' `erl` is an empty file, which Windows can't start, so a deps check on a `mix.exs` here fails.
         disableMixDepsCheck(testRootDisposable)
         // The platform's own detection skips, warning, when run synchronously as in tests.
-        detects(null, testRootDisposable)
+        SdkFixtures.detectsElixir(null, testRootDisposable)
     }
 
     override fun tearDown() = runAll({ table.restore() }, { super.tearDown() })
@@ -1261,7 +1253,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val alpha = inheriting("alpha")
         SdkFixtures.inheritingFacetModule(module)
         val home = elixirInstall("1.18.4", "27")
-        detects(home, testRootDisposable)
+        SdkFixtures.detectsElixir(home, testRootDisposable)
         val rows = rows()
 
         for (row in listOf(rows.row(alpha), rows.projectRow!!)) {
@@ -1350,7 +1342,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
         val alpha = inheriting("alpha")
         val beta = inheriting("beta")
         val home = elixirInstall("1.18.4", "27")
-        detects(home, testRootDisposable)
+        SdkFixtures.detectsElixir(home, testRootDisposable)
         val erlangHome = scriptTheAdd(asked, testRootDisposable).homePath!!
         val dialog = sdkDialog()
         val rows = rows()
@@ -1377,7 +1369,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     fun testAPickChangedBeforeTheSdkDialogOpensLeavesNoNewSdk() {
         val other = working("Rows B")
         val alpha = inheriting("alpha")
-        detects(elixirInstall("1.18.4", "27"), testRootDisposable)
+        SdkFixtures.detectsElixir(elixirInstall("1.18.4", "27"), testRootDisposable)
         val dialog = sdkDialog(saves = false)
         val rows = rows()
         val row = rows.row(alpha)
@@ -1397,7 +1389,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     /** A pick the SDK dialog's Cancel gave back is no change of the user's: a late mise answer still picks in the row. */
     fun testALateMiseAnswerPicksInARowWhoseDetectedPickWasCancelled() {
         val alpha = inheriting("alpha").also(::folder)
-        detects(elixirInstall("1.17.3", "27"), testRootDisposable)
+        SdkFixtures.detectsElixir(elixirInstall("1.17.3", "27"), testRootDisposable)
         val dialog = sdkDialog(saves = false)
         val release = toolManager.holdsTheOffer()
         val rows = rows()
@@ -1415,7 +1407,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     fun testADetectedPickCancelledInTheProjectSdkRowLeavesTheModuleRowsAsTheyWere() {
         projectSdk(working("Rows Elixir"))
         val alpha = inheriting("alpha")
-        detects(elixirInstall("1.18.4", "27"), testRootDisposable)
+        SdkFixtures.detectsElixir(elixirInstall("1.18.4", "27"), testRootDisposable)
         val dialog = sdkDialog(saves = false)
         val rows = rows()
         val projectRow = rows.projectRow!!
@@ -1430,7 +1422,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
 
     fun testADetectedPickCancelledInAProjectSdkRowWithNoSdkLeavesItAsItOpened() {
         val alpha = inheriting("alpha")
-        detects(elixirInstall("1.18.4", "27"), testRootDisposable)
+        SdkFixtures.detectsElixir(elixirInstall("1.18.4", "27"), testRootDisposable)
         val dialog = sdkDialog(saves = false)
         val rows = rows()
         val projectRow = rows.projectRow!!
@@ -1448,7 +1440,7 @@ class SdkRowsDialogTest : HeavyTestCase() {
     /** The Project SDK row, back from a cancelled pick, shows what it held, even once the table has an SDK it would open on now. */
     fun testADetectedPickCancelledInAProjectSdkRowWithNoSdkLeavesItOnNoneAfterAnotherRowsAddWasSaved() {
         val alpha = inheriting("alpha")
-        detects(elixirInstall("1.17.3", "27"), testRootDisposable)
+        SdkFixtures.detectsElixir(elixirInstall("1.17.3", "27"), testRootDisposable)
         scriptTheAdd(asked, testRootDisposable)
         sdkDialog()
         val rows = rows()
@@ -1903,7 +1895,7 @@ class SdkRowsDialogSmallIdeTest : SmallIdeFacetHeavyTestCase() {
     override fun setUp() {
         super.setUp()
         // The platform's own detection skips, warning, when run synchronously as in tests.
-        detects(null, testRootDisposable)
+        SdkFixtures.detectsElixir(null, testRootDisposable)
     }
 
     fun testSmallIdeRowsSetFacets() {
@@ -2011,16 +2003,6 @@ private fun askRows(
         }
     }.ask(project, modules, focus = focus)
     return answered
-}
-
-/** Finds the Elixir install at [home], or none when null, as each field's popup opens. */
-private class DetectingSdkDetector(private val home: String?) : SdkDetector() {
-    override fun getDetectedSdksWithUpdate(project: Project?, lifetime: Disposable, callbackModality: ModalityState, listener: DetectedSdkListener) {
-        listener.onSearchStarted()
-        // Gotcha: the three-argument `onSdkDetected` reaches the field's list with its home and version swapped.
-        home?.let { listener.onSdkDetected(Type.instance as SdkType, SdkType.SdkEntry(it, "1.18.4")) }
-        listener.onSearchCompleted()
-    }
 }
 
 private const val PROJECT_SDK = "Project SDK"
