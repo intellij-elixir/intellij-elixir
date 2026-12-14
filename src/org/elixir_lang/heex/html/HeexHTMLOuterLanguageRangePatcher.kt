@@ -5,7 +5,7 @@ import com.intellij.psi.templateLanguages.TemplateDataElementType
 import org.elixir_lang.heex.file.psi.TemplateData
 
 /**
- * Registered for `language="HTML"` - [TemplateDataElementType.OuterLanguageRangePatcher.EXTENSION]
+ * Registered for `language="HTML"` - `TemplateDataElementType.OuterLanguageRangePatcher.EXTENSION`
  * has one patcher per language, so this runs for every HTML-data template language in the IDE, not
  * just HEEx. [getTextForOuterLanguageInsertionRange] is passed the [TemplateDataElementType]
  * instance responsible for the range, so it must check that instance and return `null` - meaning
