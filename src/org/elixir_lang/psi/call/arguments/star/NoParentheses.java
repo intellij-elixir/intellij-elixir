@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A call with no parentheses around the arguments
  *
- * {@code <...> noParenthesesOneArgument}
+ * <p>{@code <...> noParenthesesOneArgument}
  */
 public interface NoParentheses extends Star {
     /**

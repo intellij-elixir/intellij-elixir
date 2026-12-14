@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * A call with one or two sets of parentheses containing arguments inside a {@code matchedParenthesesArguments}
  *
- * {@code <...> matchedParenthesesArguments}
+ * <p>{@code <...> matchedParenthesesArguments}
  */
 public interface Parentheses extends Star {
     @Contract(pure = true)
