@@ -6,6 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import javax.swing.*;
+import java.util.Objects;
 
 public class Delegation implements ItemPresentation {
     /*
@@ -102,14 +103,6 @@ public class Delegation implements ItemPresentation {
      */
     @NotNull
     public String to() {
-        String presentable;
-
-        if (to != null) {
-            presentable = to;
-        } else {
-            presentable = "?";
-        }
-
-        return presentable;
+        return Objects.requireNonNullElse(to, "?");
     }
 }
