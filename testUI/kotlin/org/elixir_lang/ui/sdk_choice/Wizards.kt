@@ -1,7 +1,6 @@
 package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
-import com.intellij.driver.sdk.getOpenProjects
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
@@ -16,6 +15,7 @@ import com.intellij.driver.sdk.waitNotNull
 import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.sdk_settings.Rows
 import org.elixir_lang.ui.sdk_settings.appears
+import org.elixir_lang.ui.sdk_settings.projectAt
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -112,7 +112,7 @@ internal fun closes(dialog: UiComponent, timeout: Duration = 1.minutes): Boolean
 
 /** The project open at [path], once it is open and indexed. */
 internal fun Driver.waitForProject(path: Path) {
-    val opened = waitNotNull("$path to open", 2.minutes) { getOpenProjects().firstOrNull { Path.of(it.getBasePath()) == path } }
+    val opened = waitNotNull("$path to open", 2.minutes) { projectAt(path) }
     waitForIndicators(opened, 5.minutes)
 }
 

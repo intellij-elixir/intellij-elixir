@@ -105,7 +105,7 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
             element: PsiElement,
             state: ResolveState
         ): List<VisitedElementSetResolveResult> {
-            val expression = previousExpression(match, state) ?: return emptyList()
+            val expression = previousExpression(match, state)
             val searchState = ResolveState.initial()
                 .put(ENTRANCE, match)
                 .putInitialVisitedElement(match)
@@ -201,11 +201,11 @@ class MultiResolve(private val name: String, private val incompleteCode: Boolean
         }
 
         @Contract(pure = true)
-        private fun previousExpression(element: PsiElement, state: ResolveState): PsiElement? =
+        private fun previousExpression(element: PsiElement, state: ResolveState): PsiElement =
             previousSiblingExpression(element) ?: previousParentExpression(element, state)
 
         @Contract(pure = true)
-        private fun previousParentExpression(element: PsiElement, state: ResolveState): PsiElement? {
+        private fun previousParentExpression(element: PsiElement, state: ResolveState): PsiElement {
             var expression = element
             do {
                 expression = expression.parent

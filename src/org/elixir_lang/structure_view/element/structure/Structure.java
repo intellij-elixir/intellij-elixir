@@ -103,7 +103,7 @@ public class Structure extends Element<Call> {
             // TODO handle metaprogramming like {@code defstruct keys}
         }
 
-        return childList.toArray(new TreeElement[childList.size()]);
+        return childList.toArray(new TreeElement[0]);
     }
 
     /**

@@ -259,7 +259,7 @@ class ExUnitFormsHeavyTest : HeavyTestCase() {
         val CORPUS = File("testData/org/elixir_lang/expander/ex_unit_forms")
 
         /** Elixir that writes the dependency's and the app's `lib`, under `dir`, to their `_build` `ebin`s, and loads them. */
-        val COMPILE_APPS =
+        const val COMPILE_APPS =
             """
             for {app, sources} <- [ex_unit_forms_template: "deps/ex_unit_forms_template/lib", ex_unit_forms: "lib"] do
               ebin = Path.join([dir, "_build/dev/lib", Atom.to_string(app), "ebin"])

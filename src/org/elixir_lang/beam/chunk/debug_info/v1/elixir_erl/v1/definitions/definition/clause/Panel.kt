@@ -95,9 +95,7 @@ class Panel(private val definitionsTree: Tree, project: Project): JPanel(GridLay
     }
 
     override fun valueChanged(event: TreeSelectionEvent) {
-        val lastPathComponent = event.path.lastPathComponent
-
-        val text: String = when (lastPathComponent) {
+        val text: String = when (val lastPathComponent = event.path.lastPathComponent) {
             is Clause -> clauseHeadModule(lastPathComponent)
             is Definition -> definitionModule(lastPathComponent)
             is V1 -> module(lastPathComponent)

@@ -14,7 +14,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 
 /**
- * See https://github.com/intellij-elixir/intellij-elixir/issues/196
+ * @see <a href="https://github.com/intellij-elixir/intellij-elixir/issues/196">#196</a>
  */
 @RunWith(Parameterized.class)
 public class SigilPromoterTest extends Test {
@@ -22,8 +22,8 @@ public class SigilPromoterTest extends Test {
      * Fields
      */
 
-    private CharSequence identifierCharSequence;
-    private List<TokenTypeState> tokenTypeStates;
+    private final CharSequence identifierCharSequence;
+    private final List<TokenTypeState> tokenTypeStates;
 
     /*
      * Constructors

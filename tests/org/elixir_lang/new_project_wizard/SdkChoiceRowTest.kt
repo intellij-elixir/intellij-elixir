@@ -20,10 +20,10 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.SdkChoicePanel
+import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.ToolManagerCheck
 import org.elixir_lang.sdk.choice.checked
 import org.elixir_lang.sdk.erlang_dependent.Asked
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.erlang_dependent.ScriptedFileChooserFactory
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
@@ -107,17 +107,13 @@ class SdkChoiceRowTest : PlatformTestCase() {
     fun testTheSdkAddMakesIsThePickCreateTakes() {
         val made = madeByAdd("Row Erlang")
 
+        assertEquals("the new SDK's page opened on it as new", listOf(ScriptedSdkDialog.Opened(made.name, made = true)), opened)
         assertSame(made, sdkProperty.get())
         assertEquals("Row Erlang", storedErlangName(made))
         assertEmpty(validate())
     }
 
-    fun testTheSdkAddMakesIsNamedAfterItsErlang() {
-        val made = madeByAdd("Row named Erlang")
-
-        assertTrue(made.name, made.name.endsWith("(Erlang 27.3.4)"))
-    }
-
+    @Suppress("KotlinMisorderedAssertEqualsArguments")
     fun testALocationIsPublishedForDetectionUntilTheWizardCloses() {
         val location = propertyGraph.property("")
         row(location)
@@ -181,12 +177,14 @@ class SdkChoiceRowTest : PlatformTestCase() {
             .apply { registerValidators(wizardDisposable) }
     }
 
-    /** The SDK the row's Add makes, with an Erlang SDK named [erlangName] registered and picked in the Erlang step. */
+    /** The new SDK's page opens, as [madeByAdd]'s Add opened it. */
+    private var opened: List<ScriptedSdkDialog.Opened> = emptyList()
+
+    /** The SDK the row's Add makes, whose page pairs it at OK with an Erlang SDK named [erlangName], registered. */
     private fun madeByAdd(erlangName: String): Sdk {
-        erlang(erlangName)
-        val asked = Asked()
-        ScriptedFileChooserFactory(asked, elixirInstall("1.18.4", "27")).install(testRootDisposable)
-        ScriptedErlangStep(asked, ScriptedErlangStep.pick(erlangName)).install(testRootDisposable)
+        val erlang = erlang(erlangName)
+        ScriptedFileChooserFactory(Asked(), elixirInstall("1.18.4", "27")).install(testRootDisposable)
+        opened = ScriptedSdkDialog(save = { sdk -> SdkFixtures.commitPairing(sdk, erlang) }).install(testRootDisposable).opened
         val before = ProjectJdkTable.getInstance().allJdks.toSet()
         row()
 

@@ -20,7 +20,7 @@ object Try {
     private fun bodyString(term: OtpErlangTuple, scope: Scope): String =
             toBody(term)
                     ?.let { Body.toString(it, scope) }
-                    ?: AbstractCode.missing("body", "${TAG} body", term)
+                    ?: AbstractCode.missing("body", "$TAG body", term)
 
     private fun caseClausesString(term: OtpErlangTuple, scope: Scope): String? {
         val caseClauses = toCaseClauses(term)
@@ -28,7 +28,7 @@ object Try {
         return if (caseClauses != null) {
             caseClausesToMacroString(caseClauses, scope)
         } else {
-            AbstractCode.missing("case_clauses", "${TAG} case clauses", term)
+            AbstractCode.missing("case_clauses", "$TAG case clauses", term)
         }
     }
 
@@ -36,7 +36,7 @@ object Try {
             if (caseClauses.arity() > 0) {
                 caseClauses
                         .joinToString("\n") {
-                            Clause.ifToString(it, scope) ?: AbstractCode.unknown("case_clause", "${TAG} case clauses", caseClauses)
+                            Clause.ifToString(it, scope) ?: AbstractCode.unknown("case_clause", "$TAG case clauses", caseClauses)
                         }
                         .let { adjustNewLines(it, "\n  ") }
             } else {
@@ -46,7 +46,7 @@ object Try {
     private fun caseClausesToMacroString(caseClauses: OtpErlangObject, scope: Scope) =
             when (caseClauses) {
                 is OtpErlangList -> caseClausesToMacroString(caseClauses, scope)
-                else -> AbstractCode.unknown("case_clauses", "${TAG} case clauses", caseClauses)
+                else -> AbstractCode.unknown("case_clauses", "$TAG case clauses", caseClauses)
             }
 
     private fun catchClausesString(term: OtpErlangTuple, scope: Scope): String? {
@@ -55,7 +55,7 @@ object Try {
         return if (catchClauses != null) {
             catchClausesToString(catchClauses, scope)
         } else {
-            AbstractCode.missing("catch_clauses", "${TAG} catch clauses", term)
+            AbstractCode.missing("catch_clauses", "$TAG catch clauses", term)
         }
     }
 
@@ -64,7 +64,7 @@ object Try {
             catchClauses
                     .joinToString("\n") {
                         Clause.ifToString(it, scope) ?:
-                        AbstractCode.unknown("catch_clause", "${TAG} catch clause", it)
+                        AbstractCode.unknown("catch_clause", "$TAG catch clause", it)
                     }
                     .let { adjustNewLines(it, "\n  ") }
         } else {
@@ -74,7 +74,7 @@ object Try {
     private fun catchClausesToString(catchClauses: OtpErlangObject, scope: Scope): String? =
             when (catchClauses) {
                 is OtpErlangList -> catchClausesToString(catchClauses, scope)
-                else -> AbstractCode.unknown("catch_clauses", "${TAG} catch clauses", catchClauses)
+                else -> AbstractCode.unknown("catch_clauses", "$TAG catch clauses", catchClauses)
             }
 
     private fun toBody(term: OtpErlangTuple): OtpErlangObject? = term.elementAt(2)

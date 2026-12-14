@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5056](https://github.com/intellij-elixir/intellij-elixir/pull/5056) [@sh41](https://github.com/sh41)
+  - **The Elixir SDK chooser's Add... in the New Project, New Module and import wizards opens the new Elixir SDK's page, where its Erlang SDK is preselected and chosen, in place of a separate Erlang SDK step.** Refs [#5034](https://github.com/intellij-elixir/intellij-elixir/issues/5034).
+
 - [#5041](https://github.com/intellij-elixir/intellij-elixir/pull/5041) [@sh41](https://github.com/sh41)
   - **An Elixir SDK's broken classpath and Mix folders a module doesn't mark are each told in one notice, and in the editor banner when no other SDK problem of its module comes first, whether or not the SDK status widget is on, and the widget itself posts nothing.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
 
@@ -402,6 +405,8 @@
 
 ### Bug Fixes
 
+- [#5069](https://github.com/intellij-elixir/intellij-elixir/pull/5069) [@sh41](https://github.com/sh41)
+  - **The BEAM Chunks assembly toolbar's options and the File Structure popup's "Show used" option are in sentence case.**
 - [#5061](https://github.com/intellij-elixir/intellij-elixir/pull/5061) [@mvanhorn](https://github.com/mvanhorn)
   - **A quoted atom or keyword key over 255 UTF-8 bytes after unescaping no longer names an atom, even if it has 255 characters or fewer, and the same limit applies to quoted remote call names from Elixir 1.18 onward.** Fixes [#4938](https://github.com/intellij-elixir/intellij-elixir/issues/4938).
 - [#5057](https://github.com/intellij-elixir/intellij-elixir/pull/5057) [@sh41](https://github.com/sh41)
@@ -1285,6 +1290,12 @@
 
 ### Build / CI
 
+- [#5067](https://github.com/intellij-elixir/intellij-elixir/pull/5067) [@sh41](https://github.com/sh41)
+  - **A rerun, or another test job in the same run, no longer deletes a failed CI test job's reports.** Fixes [#5063](https://github.com/intellij-elixir/intellij-elixir/issues/5063).
+- [#5068](https://github.com/intellij-elixir/intellij-elixir/pull/5068) [@sh41](https://github.com/sh41)
+  - **The in-place rename tests wait for the rename to be written before they check the file, instead of failing intermittently on a slow CI runner.** Fixes [#5064](https://github.com/intellij-elixir/intellij-elixir/issues/5064).
+- [#5060](https://github.com/intellij-elixir/intellij-elixir/pull/5060) [@sh41](https://github.com/sh41)
+  - **The UI tests that only saved an SDK now end by checking that the saved SDK works in an editor.** Refs [#4928](https://github.com/intellij-elixir/intellij-elixir/issues/4928).
 - [#5054](https://github.com/intellij-elixir/intellij-elixir/pull/5054) [@sh41](https://github.com/sh41)
   - **Heavy tests that open a new project no longer fail intermittently on Windows CI for reading the project's cache file in the test sandbox.** Refs [#4925](https://github.com/intellij-elixir/intellij-elixir/issues/4925).
 - [#5055](https://github.com/intellij-elixir/intellij-elixir/pull/5055) [@sh41](https://github.com/sh41)

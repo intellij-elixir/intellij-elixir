@@ -9,7 +9,7 @@ Read the [Architecture Decision Records](docs/adr/README.md). They record how th
 ## Layout
 
 - `src/` holds the hand-written plugin code, `tests/` the JUnit suite (not `test/`), and `testUI/kotlin` the IDE UI tests. `jps-shared/` and `jps-builder/` are the build-process modules.
-- `gen/` holds only generated files: the parser and PSI from GrammarKit (`src/org/elixir_lang/Elixir.bnf`), the lexers from JFlex, and `IdentifierTables.kt` from `src/org/elixir_lang/annotator/unicode_security/generate.exs`. Never edit them by hand. Regenerate them as [CONTRIBUTING.md](CONTRIBUTING.md#grammarkit-parser--psi-generation) describes, and resolve a conflict in `gen/` by regenerating, not by merging.
+- `gen/` holds only generated files: the parsers and PSI from GrammarKit (every `.bnf` under `src/`), the lexers from JFlex, and `IdentifierTables.kt` from `src/org/elixir_lang/annotator/unicode_security/generate.exs`. Never edit them by hand. Regenerate them as [CONTRIBUTING.md](CONTRIBUTING.md#grammarkit-parser--psi-generation) describes, and resolve a conflict in `gen/` by regenerating, not by merging.
 - `resources/org/elixir_lang/unicode_util/graphemes-*.tsv` and its `NOTICE.md` are generated too, by `src/org/elixir_lang/unicode_util/generate.exs`. Don't edit them by hand.
 - The repository uses LF line endings.
 

@@ -31,13 +31,13 @@ class HeexSlotDescriptorTest : HeexHostTestCase() {    fun testSlotTagGetsSlotDe
     fun testSlotDescriptorDeclarationIsTheTag() {
         val tag = tagNamed(":action", "<.table><:action>x</:action></.table>")
 
-        assertSame(tag, tag.descriptor!!.getDeclaration())
+        assertSame(tag, tag.descriptor!!.declaration)
     }
 
     fun testSlotDescriptorDeclarationIsTheTagInsideHSigil() {
         val tag = tagNamedInSigil(":action", "<.table><:action>x</:action></.table>")
 
-        assertSame(tag, tag.descriptor!!.getDeclaration())
+        assertSame(tag, tag.descriptor!!.declaration)
     }
 
     fun testSlotDescriptorContentTypeIsAny() {

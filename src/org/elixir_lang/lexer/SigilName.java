@@ -3,9 +3,6 @@ package org.elixir_lang.lexer;
 import com.intellij.psi.tree.IElementType;
 import org.elixir_lang.psi.ElixirTypes;
 
-import java.util.HashMap;
-import java.util.Map;
-
 /**
  * Created by kadie.enheduanna.inanna on 8/20/14.
  */

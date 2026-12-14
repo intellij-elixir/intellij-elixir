@@ -24,7 +24,7 @@ class BuildTrustTest : HeavyTestCase() {
 
         val goesOn = untrusted(project) { onPooledThread(60_000) { AskBeforeBuild().execute(context) } }
 
-        assertEquals(listOf<Any>(1, false, listOf(ProjectProcesses.REFUSAL)), listOf(question.asked, goesOn, context.errors))
+        assertEquals(listOf(1, false, listOf(ProjectProcesses.REFUSAL)), listOf(question.asked, goesOn, context.errors))
     }
 
     fun testABuildOfNoElixirModuleAsksNothing() {

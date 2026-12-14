@@ -419,14 +419,14 @@ class DepsWatcherTest : PlatformTestCase() {
             depRoot.name,
         )
 
-    private fun classRootUrls(libraryName: String): kotlin.collections.List<String> {
+    private fun classRootUrls(libraryName: String): List<String> {
         val library = LibraryTablesRegistrar.getInstance().getLibraryTable(project).getLibraryByName(libraryName)
         assertNotNull("Expected library '$libraryName' to exist", library)
 
         return library!!.getUrls(OrderRootType.CLASSES).toList()
     }
 
-    private fun sourceRootUrls(libraryName: String): kotlin.collections.List<String> {
+    private fun sourceRootUrls(libraryName: String): List<String> {
         val library = LibraryTablesRegistrar.getInstance().getLibraryTable(project).getLibraryByName(libraryName)
         assertNotNull("Expected library '$libraryName' to exist", library)
 

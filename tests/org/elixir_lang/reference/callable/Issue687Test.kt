@@ -30,8 +30,8 @@ class Issue687Test : PlatformTestCase() {
         val resolved = reference!!.resolve()
         assertNotNull(resolved)
         assertInstanceOf(resolved, UnqualifiedNoArgumentsCall::class.java)
-        assertEquals(resolved!!.text, "nine_id")
-        assertEquals(resolved.parent.parent.text, "nine_id: nine_id")
+        assertEquals("nine_id", resolved!!.text)
+        assertEquals("nine_id: nine_id", resolved.parent.parent.text)
     }
 
     override fun getTestDataPath(): String = "testData/org/elixir_lang/reference/callable/issue_687"

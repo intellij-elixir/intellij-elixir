@@ -2,7 +2,6 @@ package org.elixir_lang.elixir.configuration
 
 import com.intellij.execution.configurations.ConfigurationFactory
 import com.intellij.execution.configurations.ConfigurationType.CONFIGURATION_TYPE_EP
-import com.intellij.openapi.extensions.Extensions
 import javax.swing.Icon
 
 class Type : com.intellij.execution.configurations.ConfigurationType {

@@ -28,7 +28,7 @@ public class NameArity implements ItemPresentation {
     // is allowed to be overridden by an override function
     private final boolean overridable;
     // overrides an overridable function
-    private boolean override;
+    private final boolean override;
     @NotNull
     private final Timed.Time time;
     @Nullable

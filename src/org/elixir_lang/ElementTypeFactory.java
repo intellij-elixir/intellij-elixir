@@ -4,9 +4,6 @@ import com.google.common.base.CaseFormat;
 import com.intellij.psi.tree.IElementType;
 import org.jetbrains.annotations.NotNull;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
-
 public class ElementTypeFactory {
     /*
      * Static Methods
@@ -19,41 +16,13 @@ public class ElementTypeFactory {
 
     @NotNull
     public static IElementType factory(@NotNull String packageName, @NotNull String name) {
-        String relativeClassName = CaseFormat.UPPER_UNDERSCORE.to(CaseFormat.UPPER_CAMEL, name);
-        Class<?> clazz = null;
+        String className = packageName + "." + CaseFormat.UPPER_UNDERSCORE.to(CaseFormat.UPPER_CAMEL, name);
 
         try {
-            clazz = Class.forName(packageName + "." + relativeClassName);
-        } catch (ClassNotFoundException e) {
-            e.printStackTrace();
+            return (IElementType) Class.forName(className).getConstructor(String.class).newInstance(name);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot construct element type " + className + "(\"" + name + "\")", e);
         }
-
-        IElementType type = null;
-
-        if (clazz != null) {
-            Constructor<?> constructor = null;
-
-            try {
-                constructor = clazz.getConstructor(String.class);
-            } catch (NoSuchMethodException e) {
-                e.printStackTrace();
-            }
-
-            if (constructor != null) {
-                try {
-                    type = (IElementType) constructor.newInstance(name);
-                } catch (InstantiationException e) {
-                    e.printStackTrace();
-                } catch (IllegalAccessException e) {
-                    e.printStackTrace();
-                } catch (InvocationTargetException e) {
-                    e.printStackTrace();
-                }
-            }
-        }
-
-        //noinspection ConstantConditions
-        return type;
     }
 
     /*

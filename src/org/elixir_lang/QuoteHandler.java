@@ -1,6 +1,5 @@
 package org.elixir_lang;
 
-import com.google.common.collect.ImmutableMap;
 import com.intellij.codeInsight.editorActions.MultiCharQuoteHandler;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
@@ -12,8 +11,6 @@ import com.intellij.util.DocumentUtil;
 import org.elixir_lang.lexer.StackFrame;
 import org.elixir_lang.psi.ElixirTypes;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Map;
 
 public class QuoteHandler implements MultiCharQuoteHandler {
     /*

@@ -50,7 +50,7 @@ sealed interface Unpickable {
 sealed interface ErlangStepAnswer {
     data class Picked(val entry: ErlangStepEntry) : ErlangStepAnswer
 
-    /** Nothing picked: cancelled, or gone back to choose another Elixir install. */
+    /** Nothing picked: cancelled. */
     data object Cancelled : ErlangStepAnswer
 }
 

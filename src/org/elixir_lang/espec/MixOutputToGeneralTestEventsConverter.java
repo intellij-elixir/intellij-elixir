@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 public class MixOutputToGeneralTestEventsConverter extends OutputToGeneralTestEventsConverter {
     @NotNull
-    private OutputEventSplitter splitter;
+    private final OutputEventSplitter splitter;
     @Nullable
     private Status stderrStatus = null;
     @Nullable

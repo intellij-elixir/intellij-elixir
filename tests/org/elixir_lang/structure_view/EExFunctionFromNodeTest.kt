@@ -9,9 +9,9 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.structure_view.element.EExFunctionFrom
 
 /**
- * `EEx.function_from_*` builds a node but was absent from [Model.isSuitable].
+ * `EEx.function_from_*` builds a node but was absent from [Model.isSuitableCall].
  *
- * The call is qualified and [Model.isSuitable] answers from a bare `ResolveState`, a combination
+ * The call is qualified and [Model.isSuitableCall] answers from a bare `ResolveState`, a combination
  * `build` never produces - it threads an entrance of its own.
  */
 class EExFunctionFromNodeTest : PlatformTestCase() {
@@ -26,7 +26,7 @@ class EExFunctionFromNodeTest : PlatformTestCase() {
     }
 
     /**
-     * Calls [Model.isSuitable] per call because it is also the crash guard: a null `ENTRANCE` reaching
+     * Calls [Model.isSuitableCall] per call because it is also the crash guard: a null `ENTRANCE` reaching
      * `isAncestor` used to throw here.
      */
     fun testAFunctionFromCallIsACaretSyncTarget() {
@@ -34,10 +34,10 @@ class EExFunctionFromNodeTest : PlatformTestCase() {
 
         assertFalse("the fixture must contain function_from_* calls", calls.isEmpty())
 
-        val unclaimed = calls.filterNot { call -> Model.isSuitable(call) }.map { it.text.lineSequence().first() }
+        val unclaimed = calls.filterNot { call -> Model.isSuitableCall(call) }.map { it.text.lineSequence().first() }
 
         assertEquals(
-            "Model.isSuitable must claim an EEx.function_from_* call, or its node cannot follow the caret",
+            "Model.isSuitableCall must claim an EEx.function_from_* call, or its node cannot follow the caret",
             emptyList<String>(),
             unclaimed
         )

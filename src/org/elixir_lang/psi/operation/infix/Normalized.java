@@ -36,10 +36,9 @@ public class Normalized {
     @Nullable
     public static Quotable leftOperand(@NotNull PsiElement[] children, int operatorIndex) {
         Quotable leftOperand = null;
-        int leftOperandCount = operatorIndex;
 
         // ensures that {@code partialLeft PsiErrorElement} returns {@code null}
-        if (leftOperandCount == 1) {
+        if (operatorIndex == 1) {
             PsiElement child = children[operatorIndex - 1];
 
             // prevents PsiErrorElement from being leftOperand

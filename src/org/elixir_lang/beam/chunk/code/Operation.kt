@@ -37,9 +37,9 @@ data class Operation(val code: Code, val termList: List<Term>) {
             Code.BS_MATCH_STRING ->
                 if (options.inline.strings) {
                     cache.strings?.pool?.let { pool ->
-                        (termList[2] as? Literal)?.index?.let { bit_length ->
+                        (termList[2] as? Literal)?.index?.let { bitLength ->
                             (termList[3] as? Literal)?.index?.let { start ->
-                                val length = (bit_length + BITS_PER_BYTE - 1) / BITS_PER_BYTE
+                                val length = (bitLength + BITS_PER_BYTE - 1) / BITS_PER_BYTE
                                 val poolLength = pool.length
 
                                 if (start in 0..poolLength && length in 0..poolLength - start) {

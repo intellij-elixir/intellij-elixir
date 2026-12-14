@@ -169,9 +169,7 @@ class Panel(private val formsTree: Tree, project: Project): JPanel(GridLayout(1,
 
     override fun valueChanged(event: TreeSelectionEvent) {
         val path = event.path
-        val lastPathComponent = path.lastPathComponent
-
-        val text: String = when (lastPathComponent) {
+        val text: String = when (val lastPathComponent = path.lastPathComponent) {
             is AbstractCodeCompileOptions -> module(lastPathComponent)
 
             is Attributes -> attributesModule(

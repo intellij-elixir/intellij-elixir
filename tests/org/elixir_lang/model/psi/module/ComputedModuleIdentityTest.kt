@@ -352,7 +352,7 @@ class ComputedModuleIdentityTest : ExpanderSettingTestCase() {
                 "  def b, do: A2.Inner.g(1)\n  def c, do: C1.Inner.g(1)\n  def t, do: Inner.g(1)\nend\n",
         )
 
-        val B = "  defmodule B do\n    @type t :: integer\n    @callback c() :: integer\n  end\n"
+        const val B = "  defmodule B do\n    @type t :: integer\n    @callback c() :: integer\n  end\n"
 
         val TWO_BS = mapOf(
             "a.ex" to "defmodule A do\n${B}end\n",

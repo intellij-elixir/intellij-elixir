@@ -89,7 +89,7 @@ object Logger {
              """.trimIndent()
     }
 
-    private val CONTEXT_LINES = 5
+    private const val CONTEXT_LINES = 5
 
     private fun excerpt(containingFile: PsiFile, element: PsiElement): String {
         val excerptBuilder = StringBuilder()

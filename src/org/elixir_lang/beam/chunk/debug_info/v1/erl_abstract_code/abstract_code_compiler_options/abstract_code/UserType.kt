@@ -22,14 +22,14 @@ object UserType {
     private fun nameString(userType: OtpErlangTuple) =
             toName(userType)
                     ?.let { nameToString(it) }
-                    ?: AbstractCode.missing("name", "${TAG} name", userType)
+                    ?: AbstractCode.missing("name", "$TAG name", userType)
 
     private fun nameToString(name: OtpErlangAtom) = inspectAsFunction(name, true)
 
     private fun nameToString(name: OtpErlangObject) =
             when (name) {
                 is OtpErlangAtom -> nameToString(name)
-                else -> AbstractCode.unknown("name", "${TAG} name", name)
+                else -> AbstractCode.unknown("name", "$TAG name", name)
             }
 
     private fun toArguments(userType: OtpErlangTuple): OtpErlangObject? = userType.elementAt(3)

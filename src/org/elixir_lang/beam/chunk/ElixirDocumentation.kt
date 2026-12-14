@@ -57,7 +57,7 @@ class ElixirDocumentation(keyword: OtpErlangList) {
 
         // Private Functions
 
-        private fun elixir_docs_v1(versionedData: OtpErlangList): ElixirDocumentation? =
+        private fun elixirDocsV1(versionedData: OtpErlangList): ElixirDocumentation? =
             if (Keyword.isKeyword(versionedData)) {
                 ElixirDocumentation(versionedData)
             } else {
@@ -74,9 +74,9 @@ class ElixirDocumentation(keyword: OtpErlangList) {
                 null
             }
 
-        private fun elixir_docs_v1(versionedData: OtpErlangObject): ElixirDocumentation? =
+        private fun elixirDocsV1(versionedData: OtpErlangObject): ElixirDocumentation? =
                 when (versionedData) {
-                    is OtpErlangList -> elixir_docs_v1(versionedData)
+                    is OtpErlangList -> elixirDocsV1(versionedData)
                     else -> {
                         logger.error("""
                                      `elixir_docs_v1` data is not a list
@@ -114,14 +114,12 @@ class ElixirDocumentation(keyword: OtpErlangList) {
             val arity = tuple.arity()
 
             return if (arity == 2) {
-                val (version, versioned_data) = tuple
+                val (version, versionedData) = tuple
 
                 if (version is OtpErlangAtom) {
-                    val versionAtomValue = version.atomValue()
-
-                    when (versionAtomValue) {
-                        "elixir_docs_v1" -> elixir_docs_v1(versioned_data)
-                        else -> throw TODO("Unrecognized ExDc version tag $versionAtomValue")
+                    when (val versionAtomValue = version.atomValue()) {
+                        "elixir_docs_v1" -> elixirDocsV1(versionedData)
+                        else -> TODO("Unrecognized ExDc version tag $versionAtomValue")
                     }
                 } else {
                     logger.error("""

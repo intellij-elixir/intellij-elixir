@@ -205,9 +205,7 @@ class Process(session: XDebugSession, private val executionEnvironment: Executio
         module: OtpErlangAtom
     ) {
         try {
-            val response = node.setBreakpoint(module, sourcePositionLineToModuleLine(sourcePosition.line))
-
-            when (response) {
+            when (val response = node.setBreakpoint(module, sourcePositionLineToModuleLine(sourcePosition.line))) {
                 OK -> session.reportMessage(
                     "Breakpoint at ${sourcePosition.file}:${sourcePosition.line} set",
                     MessageType.INFO

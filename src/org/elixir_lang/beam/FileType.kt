@@ -9,6 +9,8 @@ import javax.swing.Icon
  */
 class FileType : com.intellij.openapi.fileTypes.FileType {
     override fun getDefaultExtension(): String = "beam"
+    // Bogdan/Björn's Erlang Abstract Machine is a proper noun.
+    @Suppress("DialogTitleCapitalization")
     override fun getDescription(): String = "Bogdan/Björn's Erlang Abstract Machine file"
     override fun getIcon(): Icon = Icons.FILE
 

@@ -14,6 +14,8 @@ import javax.swing.Icon
 internal open class Type protected constructor(lang: Language? = HeexLanguage.INSTANCE) :
     LanguageFileType(lang!!), TemplateLanguageFileType {
     override fun getName(): String = "HTML Embedded Elixir"
+    // HTML Embedded Elixir is the language's name.
+    @Suppress("DialogTitleCapitalization")
     override fun getDescription(): String = "HTML Embedded Elixir file"
     override fun getDefaultExtension(): String = DEFAULT_EXTENSION
     override fun getIcon(): Icon? = Icons.FILE

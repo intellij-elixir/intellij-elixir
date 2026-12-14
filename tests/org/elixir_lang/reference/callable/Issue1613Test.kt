@@ -62,7 +62,7 @@ class Issue1613Test : ExpanderSettingTestCase() {
 
     private fun multiResolveTextsAtCaret(): List<String> {
         val leaf = myFixture.file.findElementAt(myFixture.caretOffset)!!
-        val reference = generateSequence(leaf) { it.parent }.mapNotNull { it.reference }.first()
+        val reference = generateSequence(leaf) { it.parent }.firstNotNullOf { it.reference }
 
         return (reference as PsiPolyVariantReference)
             .multiResolve(false)

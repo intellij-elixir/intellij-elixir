@@ -553,8 +553,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
                 }
             } else if (argument is When) {
                 val rightOperand: PsiElement? = argument.rightOperand()
-                val typeParameterNameSet: Set<String?>
-                typeParameterNameSet = rightOperand?.let { specificationTypeParameterNameSet(it) } ?: emptySet<String>()
+                val typeParameterNameSet: Set<String?> = rightOperand?.let { specificationTypeParameterNameSet(it) } ?: emptySet<String>()
 
                 when (val leftOperand: PsiElement? = argument.leftOperand()) {
                     is Type -> {
@@ -806,7 +805,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
         var message: String? = null
 
         if (parent is ElixirAccessExpression) {
-            val grandParent = parent.getParent()
+            val grandParent = parent.parent
             if (grandParent is Two) {
                 grandParent.operator()?.let { operator ->
                     val rangeOperators = operator.node.getChildren(TokenSet.create(ElixirTypes.RANGE_OPERATOR))
@@ -1451,7 +1450,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
     private fun typeTypeParameterNameSet(psiElement: PsiElement): Set<String> =
         when (psiElement) {
             is ElixirAccessExpression -> {
-                typeTypeParameterNameSet(psiElement.getChildren())
+                typeTypeParameterNameSet(psiElement.children)
             }
 
             is ElixirAlias -> {

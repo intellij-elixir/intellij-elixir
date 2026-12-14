@@ -525,7 +525,7 @@ class ReferencesTest : ExpanderSettingBeamLibraryTestCase() {
     private fun walkReports(text: String): List<String> = ExpanderSourceRows.withoutExpanderSwitch { reports(text) }
 
     private companion object {
-        val EBIN = File("testData/org/elixir_lang/beam/parser/elixir-1.19.5-otp-28").absoluteFile
+        val EBIN: File = File("testData/org/elixir_lang/beam/parser/elixir-1.19.5-otp-28").absoluteFile
 
         const val UNRESOLVED = "Does not resolve to anything"
         const val INVALID = "Only resolves to invalid results"

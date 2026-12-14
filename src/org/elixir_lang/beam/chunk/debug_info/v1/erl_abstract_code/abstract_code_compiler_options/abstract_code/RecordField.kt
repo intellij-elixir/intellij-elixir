@@ -11,9 +11,7 @@ object RecordField {
             ifTag(term, TAG) { toMacroStringDeclaredScope(it, scope) }
 
     fun toMacroStringDeclaredScope(term: OtpErlangTuple, scope: Scope): MacroStringDeclaredScope {
-        val arity = term.arity()
-
-        return when (arity) {
+        return when (val arity = term.arity()) {
             4 -> setToMacroStringDeclaredScope(term, scope)
             5 -> getToMacroStringDeclaredScope(term)
             else -> MacroStringDeclaredScope("unknown_record_field_arity($arity)", doBlock = false, Scope.EMPTY)
@@ -26,7 +24,7 @@ object RecordField {
             Atom.toElixirAtom(term)
                     ?.let { inspectAsKey(it) }
                     ?: Var.ifToKey(term)
-                    ?: AbstractCode.error("unknown_field:", "${TAG} field is unknown", term)
+                    ?: AbstractCode.error("unknown_field:", "$TAG field is unknown", term)
 
     private fun getExpressionMacroString(term: OtpErlangTuple): MacroString =
             getToExpression(term).let { AbstractCode.toMacroStringDeclaredScope(it, Scope.EMPTY).macroString }

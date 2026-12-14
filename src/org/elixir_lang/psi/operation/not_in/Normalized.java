@@ -31,9 +31,8 @@ public class Normalized {
     @Nullable
     public static Quotable leftOperand(@NotNull PsiElement[] children, int leftOperatorIndex) {
         Quotable leftOperand = null;
-        int leftOperandCount = leftOperatorIndex;
 
-        if (leftOperandCount == 1) {
+        if (leftOperatorIndex == 1) {
             PsiElement child = children[leftOperatorIndex - 1];
 
             if (child instanceof Quotable) {

@@ -177,7 +177,7 @@ class ReferencesWrongArityMessageTest : ExpanderSettingTestCase() {
 
     fun testANameThatNeedsQuotingIsPrintedQuoted() {
         assertEquals(
-            INVALID + "\"my fun\"/2",
+            "$INVALID\"my fun\"/2",
             reportOn(
                 "Mr.\"my fun\"(1)",
                 "defmodule Mr do\n  def unquote(:\"my fun\")(a, b), do: {a, b}\nend\n\ndefmodule U do\n  def run, do: Mr.\"my fun\"(1)\nend\n"

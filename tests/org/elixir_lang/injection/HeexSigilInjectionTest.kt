@@ -146,7 +146,7 @@ class HeexSigilInjectionTest : PlatformTestCase() {
 
         val injected = InjectedLanguageManager.getInstance(project).getInjectedPsiFiles(sigilHeredoc).orEmpty()
         assertTrue(
-            "Expected an EEx injection for ~E, got: ${injected.map { it.first.let { p -> p.containingFile.language } }}",
+            "Expected an EEx injection for ~E, got: ${injected.map { it.first.containingFile.language }}",
             injected.any { it.first.containingFile.language.isKindOf(EexLanguage.INSTANCE) }
         )
         assertFalse(
@@ -200,7 +200,7 @@ class HeexSigilInjectionTest : PlatformTestCase() {
 
         val injected = InjectedLanguageManager.getInstance(project).getInjectedPsiFiles(sigilHeredoc).orEmpty()
         assertTrue(
-            "Expected an EEx injection for ~L, got: ${injected.map { it.first.let { p -> p.containingFile.language } }}",
+            "Expected an EEx injection for ~L, got: ${injected.map { it.first.containingFile.language }}",
             injected.any { it.first.containingFile.language.isKindOf(EexLanguage.INSTANCE) }
         )
         assertFalse(

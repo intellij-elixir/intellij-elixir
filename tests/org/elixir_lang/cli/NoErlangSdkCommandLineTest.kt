@@ -219,7 +219,7 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
         val executor = DefaultRunExecutor.getRunExecutorInstance()
         val environment = ExecutionEnvironmentBuilder.create(project, executor, configuration).build()
 
-        assertThrows(SdkRefused::class.java) { configuration.getState(executor, environment)!!.execute(executor, environment.runner) }
+        assertThrows(SdkRefused::class.java) { configuration.getState(executor, environment).execute(executor, environment.runner) }
 
         return refusals()
     }

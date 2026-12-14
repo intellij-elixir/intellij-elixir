@@ -1,11 +1,8 @@
 package sdk
 
 import elixir.createElixirPlatform
-import org.gradle.api.Action
 import org.gradle.api.GradleException
 import org.gradle.api.file.ArchiveOperations
-import org.gradle.api.file.CopySpec
-import org.gradle.api.file.FileCopyDetails
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.RelativePath
 import org.gradle.api.logging.Logger
@@ -77,22 +74,18 @@ class ElixirSourceInstaller(
     private fun unzipElixir() {
         // Strip the top-level directory from the zip to match the cache layout.
         logger.lifecycle("Unzipping Elixir sources to ${elixirHome.absolutePath}")
-        fileOps.copy(object : Action<CopySpec> {
-            override fun execute(spec: CopySpec) {
-                spec.from(archiveOps.zipTree(zipFile))
-                spec.into(elixirHome)
-                spec.eachFile(object : Action<FileCopyDetails> {
-                    override fun execute(details: FileCopyDetails) {
-                        details.relativePath = RelativePath(
-                            true,
-                            *details.relativePath.segments.drop(1).toTypedArray()
-                        )
-                    }
-                })
-                spec.include("elixir-$elixirVersion/**")
-                spec.includeEmptyDirs = false
+        fileOps.copy {
+            from(archiveOps.zipTree(zipFile))
+            into(elixirHome)
+            eachFile {
+                relativePath = RelativePath(
+                    true,
+                    *relativePath.segments.drop(1).toTypedArray()
+                )
             }
-        })
+            include("elixir-$elixirVersion/**")
+            includeEmptyDirs = false
+        }
     }
 
     private fun buildElixir() {

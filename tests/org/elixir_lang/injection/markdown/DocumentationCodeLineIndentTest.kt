@@ -252,7 +252,7 @@ private fun region(text: String): String {
     val lines = text.split("\n")
     val open = lines.indexOfFirst { it.trimEnd().endsWith("\"\"\"") && it.replace(MARKERS, "").trim() != "\"\"\"" }
     val close = lines.indexOfLast { it.replace(MARKERS, "").trim() == "\"\"\"" }
-    val shown = if (open < 0 || close < open) text else lines.subList(open + 1, close + 1).joinToString("\n")
+    val shown = if (open !in 0..close) text else lines.subList(open + 1, close + 1).joinToString("\n")
 
     return shown.replace(' ', '·').replace("\n", "⏎").replace("\t", "->")
 }

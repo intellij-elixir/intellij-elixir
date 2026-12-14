@@ -17,7 +17,7 @@ object RemoteType {
     private fun toString(remoteType: OtpErlangTuple): String =
             toList(remoteType)
                     ?.let { List.toString(it) }
-                    ?: AbstractCode.missing("remote_type_list", "${TAG} list", remoteType)
+                    ?: AbstractCode.missing("remote_type_list", "$TAG list", remoteType)
 
     private fun toMacroStringDeclaredScope(remoteType: OtpErlangTuple) =
             MacroStringDeclaredScope(toString(remoteType), doBlock = false, Scope.EMPTY)

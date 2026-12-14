@@ -80,11 +80,11 @@ class Issue463Test : ExpanderSettingTestCase() {
 
         val resolved = reference!!.resolve()
         assertNotNull(resolved)
-        assertEquals(resolved!!.text, """def changeset(params) do
+        assertEquals("""def changeset(params) do
     %__MODULE__{}
     |> cast(params, ~w(name))
     |> validate_required(:name)
-  end""")
+  end""", resolved!!.text)
     }
 
     fun testMapAccessQualifier() {

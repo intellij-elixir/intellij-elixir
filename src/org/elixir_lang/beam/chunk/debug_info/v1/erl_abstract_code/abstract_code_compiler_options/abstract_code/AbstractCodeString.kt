@@ -21,8 +21,8 @@ object AbstractCodeString {
             }
 
     fun toErlangString(term: OtpErlangObject): OtpErlangString? =
-            ifTo(term) {
-                toString(it)
+            ifTo(term) { tuple ->
+                toString(tuple)
                         ?.let { it as? OtpErlangString }
             }
 

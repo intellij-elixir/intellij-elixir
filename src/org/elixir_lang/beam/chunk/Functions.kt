@@ -11,7 +11,7 @@ class Functions(private val functionList: List<Function>) {
     fun size(): Int = functionList.size
 
     companion object {
-        fun from(chunk: Chunk, atoms: Atoms?): Functions? {
+        fun from(chunk: Chunk, atoms: Atoms?): Functions {
             val data = chunk.data
             var offset = 0
 

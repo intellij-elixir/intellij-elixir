@@ -1,6 +1,5 @@
 package org.elixir_lang.psi;
 
-import com.intellij.psi.stubs.StubBase;
 import org.elixir_lang.psi.call.StubBased;
 import org.elixir_lang.psi.call.arguments.star.Parentheses;
 import org.elixir_lang.psi.call.qualification.Qualified;

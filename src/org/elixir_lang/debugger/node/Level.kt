@@ -16,7 +16,7 @@ object Level {
                 }
             }
 
-    private fun from(term: OtpErlangLong): Int? = term.intValue()
+    private fun from(term: OtpErlangLong): Int = term.intValue()
 
     private val LOGGER = Logger.getInstance(Level::class.java)
 }

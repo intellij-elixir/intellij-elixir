@@ -18,9 +18,12 @@ import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
+import com.intellij.platform.eel.EelMachine
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkTableChanges.Kind
+import org.elixir_lang.sdk.choice.addTableSdksOn
+import org.elixir_lang.sdk.choice.machineOf
 import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.jetbrains.annotations.TestOnly
@@ -52,6 +55,13 @@ class SdksService : Disposable {
     private val passScheduled = AtomicBoolean()
 
     private val pages = mutableSetOf<Page>()
+
+    /**
+     * The machines [modelHolding] has taken in. The model holds the table SDKs on these and on the machine of the project
+     * it was reset over.
+     */
+    @Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
+    private val takenIn = mutableSetOf<EelMachine>()
 
     /** An open SDKs page, which [pass] asks what it has edited and tells what changed. */
     internal interface Page {
@@ -137,6 +147,7 @@ class SdksService : Disposable {
             }
         }
         heldByAFreshModel(gained, table = table).forEach(model::addSdk)
+        if (gained.isNotEmpty()) takenIn.forEach(model::addTableSdksOn)
         val edited = pages.flatMap(Page::editedCopies)
         val (kept, stale) = (if (all) copies.keys.toList() else sdks).filter { it in table }
             .mapNotNull { sdk -> copies[sdk]?.to(sdk) }
@@ -166,8 +177,8 @@ class SdksService : Disposable {
     }
 
     /**
-     * Those of [sdks] a model of [project] reset now would hold: [freshModel] alone decides which table SDKs the model
-     * holds, such as only those on the project's machine, of those in [table].
+     * Those of [sdks] a model of [project] reset now would hold, such as only those on the project's machine, of those in
+     * [table].
      */
     internal fun heldByAFreshModel(
         sdks: Collection<Sdk>,
@@ -250,6 +261,7 @@ class SdksService : Disposable {
         model?.disposeUIResources()
         model = null
         touched.clear()
+        takenIn.clear()
     }
 
     /**
@@ -384,6 +396,19 @@ class SdksService : Disposable {
 
     fun <T> projectJdkImplList(clazz: Class<T>) =
         getModel().sdks.filter { clazz.isInstance(it.sdkType) }.map { it as ProjectJdkImpl }
+
+    /**
+     * The shared model, also holding the table SDKs on [sdk]'s machine, which its `reset` over the first open project, or
+     * over none, leaves out. It adds them and never resets, so the copies open pages hold stay valid, and [pass] takes in
+     * what the table gains on that machine later.
+     */
+    @RequiresEdt
+    fun modelHolding(sdk: Sdk): ProjectSdksModel = getModel().also { model ->
+        machineOf(sdk)?.let { machine ->
+            takenIn += machine
+            model.addTableSdksOn(machine)
+        }
+    }
 
     fun getModel(): ProjectSdksModel {
         return model ?: freshModel(firstOpenProject()).also {

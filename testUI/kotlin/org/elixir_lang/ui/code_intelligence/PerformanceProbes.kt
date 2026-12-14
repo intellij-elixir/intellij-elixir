@@ -2,7 +2,6 @@ package org.elixir_lang.ui.code_intelligence
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
-import com.intellij.driver.client.utility
 import com.intellij.driver.sdk.VirtualFile
 import com.intellij.driver.sdk.WaitForException
 import com.intellij.driver.sdk.findFile

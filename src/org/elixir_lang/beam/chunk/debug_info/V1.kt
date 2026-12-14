@@ -53,9 +53,7 @@ private fun v1(term: Term, backend: OtpErlangObject, metadata: OtpErlangObject):
 }
 
 private fun v1FromBackend(backend: OtpErlangAtom, v1: V1): DebugInfo {
-    val backendAtom = backend.atomValue()
-
-    return when (backendAtom) {
+    return when (val backendAtom = backend.atomValue()) {
         "elixir_erl" ->
             elixirErl(v1)
         "erl_abstract_code" ->

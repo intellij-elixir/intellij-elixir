@@ -10,6 +10,6 @@ object ExportType {
     fun `is`(attribute: Attribute) = attribute.name == ATTRIBUTE_NAME
 
     fun nameAritySet(attribute: Attribute): Set<NameArity> =
-            (attribute.value as? OtpErlangList)?.mapNotNull { NameArity.Companion.from(it) }?.toSet() ?:
+            (attribute.value as? OtpErlangList)?.mapNotNull { NameArity.from(it) }?.toSet() ?:
             emptySet()
 }

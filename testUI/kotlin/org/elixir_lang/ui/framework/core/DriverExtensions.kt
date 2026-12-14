@@ -67,14 +67,12 @@ fun JComboBoxUiComponent.enterTextWithFocus(text: String, editorInitDelayMs: Lon
  * @throws Exception if the button cannot be found or clicked
  */
 fun UiComponent.clickButtonText(buttonNameOrVisibleText: String) {
-    actionButton(
-        {
-            or(
-                byVisibleText(buttonNameOrVisibleText),
-                byAccessibleName(buttonNameOrVisibleText)
-            )
-        }
-    ).click()
+    actionButton {
+        or(
+            byVisibleText(buttonNameOrVisibleText),
+            byAccessibleName(buttonNameOrVisibleText)
+        )
+    }.click()
 }
 
 /**

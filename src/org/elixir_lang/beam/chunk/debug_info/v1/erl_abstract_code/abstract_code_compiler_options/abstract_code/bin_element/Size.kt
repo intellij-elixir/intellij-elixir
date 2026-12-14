@@ -7,10 +7,10 @@ import com.ericsson.otp.erlang.OtpErlangTuple
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.AbstractCode
 
 object Size {
-    fun isDefault(term: OtpErlangObject): Boolean = (term as? OtpErlangAtom?)?.atomValue() == default
+    fun isDefault(term: OtpErlangObject): Boolean = (term as? OtpErlangAtom?)?.atomValue() == DEFAULT
 
     fun toString(term: OtpErlangAtom): String? =
-            if (term.atomValue() == default) {
+            if (term.atomValue() == DEFAULT) {
                 null
             } else {
                 AbstractCode.unknown("size_atom", "bin element size atom", term)
@@ -24,7 +24,7 @@ object Size {
 
                     // In Elixir bitstring syntax, integer literal sizes can be used directly
                     // (e.g. `x :: 8`), but variable or expression sizes must be wrapped with
-                    // `size()` — e.g. `0 :: size(padding)` not `0 :: padding`, which would
+                    // `size()` - e.g. `0 :: size(padding)` not `0 :: padding`, which would
                     // be interpreted as a type specifier rather than a size.
                     if (isIntegerLiteral(term)) {
                         sizeString
@@ -34,7 +34,7 @@ object Size {
                 }
             }
 
-    private const val default = "default"
+    private const val DEFAULT = "default"
 
     private fun isIntegerLiteral(term: OtpErlangObject): Boolean =
             when (term) {

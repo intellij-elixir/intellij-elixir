@@ -101,7 +101,7 @@ class SigilOutputTest : ExpanderTestCase() {
                         }
                     }
                     is Expansion.Unported -> "UNPORTED `${expansion.at.meta.origin.substring(case.source)}`"
-                    is Expansion.Opaque -> "OPAQUE ${ExpanderTestCase.render(expansion.dispatch)}"
+                    is Expansion.Opaque -> "OPAQUE ${render(expansion.dispatch)}"
                     is Expansion.Expanded -> "EXPANDED"
                 }
         }
@@ -132,7 +132,7 @@ class SigilOutputTest : ExpanderTestCase() {
 
         fun cases(leg: String): List<OutputFixture.Case> = OutputFixture.cases(File(ROOT, "$leg/A.txt"))
 
-        private val KEYS = Regex("""keys: \[([^\]]*)]""")
+        private val KEYS = Regex("""keys: \[(.*?)]""", RegexOption.DOT_MATCHES_ALL)
 
         /** A `Regex`'s keys are in the atoms' index order there, which the expander can't know, so they are compared sorted. */
         fun keysAreTheVMs(level: ElixirLanguageLevel): Boolean = ESCAPED_MAP_IN_VM_ORDER.isSufficient(level)

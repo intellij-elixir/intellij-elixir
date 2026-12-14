@@ -1,6 +1,5 @@
 package org.elixir_lang.model.psi.type
 
-import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.psi.PsiElement
 import org.elixir_lang.code_insight.enclosingCall
 import org.elixir_lang.declaration.eachExpanderSetting

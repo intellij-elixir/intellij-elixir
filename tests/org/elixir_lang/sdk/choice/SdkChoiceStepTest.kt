@@ -156,6 +156,7 @@ class SdkChoiceStepTest : PlatformTestCase() {
         assertTrue(step.panel.checked() is ToolManagerCheck.Offer)
     }
 
+    @Suppress("KotlinMisorderedAssertEqualsArguments")
     fun testTheDirectoryIsPublishedForDetectionThenCleared() {
         val context = newProject()
         val step = sdkStep(context)

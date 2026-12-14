@@ -559,7 +559,7 @@ class RecordedReachTest : PlatformTestCase() {
         }
 
     private companion object {
-        val EBIN = File("testData/org/elixir_lang/beam/parser/elixir-1.19.5-otp-28").absoluteFile
+        val EBIN: File = File("testData/org/elixir_lang/beam/parser/elixir-1.19.5-otp-28").absoluteFile
 
         val IMPORTED =
             """

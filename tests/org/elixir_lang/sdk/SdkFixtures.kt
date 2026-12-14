@@ -494,6 +494,8 @@ internal object SdkFixtures {
 
         override fun getEditableObject(): Sdk = copy
 
+        // The slogan repeats the SDK's name.
+        @Suppress("DialogTitleCapitalization")
         override fun getBannerSlogan(): String = displayName
 
         override fun createOptionsPanel(): JComponent = editor.createComponent()!!

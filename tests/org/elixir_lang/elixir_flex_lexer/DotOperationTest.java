@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
 
 /**
  * Created by kadie.enheduanna.inanna on 9/16/14.
@@ -54,7 +54,7 @@ public class DotOperationTest extends Test {
 
         lexer.advance();
 
-        assertTrue("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType() == null);
+        assertNull("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType());
     }
 
     @org.junit.Test
@@ -80,7 +80,7 @@ public class DotOperationTest extends Test {
 
         lexer.advance();
 
-        assertTrue("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType() == null);
+        assertNull("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType());
     }
 
     @org.junit.Test
@@ -106,6 +106,6 @@ public class DotOperationTest extends Test {
 
         lexer.advance();
 
-        assertTrue("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType() == null);
+        assertNull("Failure: expected all of \"" + charSequence + "\" to be consumed", lexer.getTokenType());
     }
 }

@@ -37,7 +37,7 @@ inline fun <T> safelyResolve(reference: PsiPolyVariantReference, onStackOverflow
  * same hazard and guards it with the `ENTRANCE` of a `ResolveState`; the callers here hold no
  * `ResolveState`, so the guard is kept beside the function instead of widening their signatures.
  */
-private val RESOLVING_MACRO: ThreadLocal<MutableSet<Call>> = ThreadLocal.withInitial { mutableSetOf<Call>() }
+private val RESOLVING_MACRO: ThreadLocal<MutableSet<Call>> = ThreadLocal.withInitial { mutableSetOf() }
 
 /**
  * Whether [call] resolves to a `defmacro` rather than a `def`.
@@ -79,16 +79,13 @@ fun resolvesToModularName(call: Call, state: ResolveState, modularName: String):
         if (!isBeingResolved(call, state)) {
             call.reference?.let { it as PsiPolyVariantReference }?.let { reference ->
                 safeMultiResolve(reference, false).any { resolveResult ->
-                    if (resolveResult.isValidResult) {
-                        resolveResult.element?.let { it as? Call }?.let { resolved ->
-                            CallDefinitionClause.capabilities(resolved)?.quotesArguments == true &&
-                                    // don't treat the signature as a call of the function
-                                    !resolved.isAncestor(call) &&
-                                    enclosingModularMacroCall(resolved)?.name == modularName
-                        } ?: false
-                    } else {
-                        false
-                    }
+                    resolveResult.isValidResult &&
+                            resolveResult.element?.let { it as? Call }?.let { resolved ->
+                                CallDefinitionClause.capabilities(resolved)?.quotesArguments == true &&
+                                        // don't treat the signature as a call of the function
+                                        !resolved.isAncestor(call) &&
+                                        enclosingModularMacroCall(resolved)?.name == modularName
+                            } ?: false
                 }
             } ?: false
         } else {
@@ -99,12 +96,9 @@ private fun isBeingResolved(call: Call, state: ResolveState): Boolean =
         call.isEquivalentTo(state.get(ElixirPsiImplUtil.ENTRANCE)) || qualifierIsBeingResolved(call, state)
 
 private fun qualifierIsBeingResolved(call: Call, state: ResolveState): Boolean =
-        if (call is Qualified) {
-            // `isAncestor` rejects a null second argument, and a caller with no entrance has nothing
-            // for the guard to compare against.
-            state.get(ElixirPsiImplUtil.ENTRANCE)?.let { entrance ->
-                call.qualifier().isAncestor(entrance, strict = false)
-            } ?: false
-        } else {
-            false
-        }
+        call is Qualified &&
+                // `isAncestor` rejects a null second argument, and a caller with no entrance has nothing
+                // for the guard to compare against.
+                state.get(ElixirPsiImplUtil.ENTRANCE)?.let { entrance ->
+                    call.qualifier().isAncestor(entrance, strict = false)
+                } ?: false

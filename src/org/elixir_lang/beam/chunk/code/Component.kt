@@ -3,7 +3,6 @@ package org.elixir_lang.beam.chunk.code
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.project.Project
 import com.intellij.ui.TabbedPaneWrapper
-import com.intellij.ui.tabs.impl.JBEditorTabs
 import com.intellij.util.ui.components.BorderLayoutPanel
 import org.elixir_lang.beam.CachedBeamReader
 import org.elixir_lang.beam.assembly.Controls
@@ -13,14 +12,14 @@ import javax.swing.JComponent
 import javax.swing.event.ChangeEvent
 import javax.swing.event.ChangeListener
 
-class Component(private val cache: CachedBeamReader, private val project: Project, tabbedPane: TabbedPaneWrapper) :
+class Component(private val cache: CachedBeamReader, private val project: Project, private val tabbedPane: TabbedPaneWrapper) :
         BorderLayoutPanel(), ChangeListener {
     init {
         tabbedPane.addChangeListener(this)
     }
 
     override fun stateChanged(changeEvent: ChangeEvent) {
-        if (changeEvent.source.let { it as JBEditorTabs }.selectedInfo?.component == parent) {
+        if (tabbedPane.selectedComponent === this) {
             ensureChildrenAdded()
         }
     }

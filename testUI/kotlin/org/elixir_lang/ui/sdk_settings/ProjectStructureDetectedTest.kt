@@ -26,6 +26,7 @@ import org.elixir_lang.ui.framework.core.clickSdkFieldRow
 import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.fieldText
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
+import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.newElixirSdk
 import org.elixir_lang.ui.framework.core.openElixirSdkFromDisk
 import org.elixir_lang.ui.framework.core.openSdkField
@@ -117,7 +118,7 @@ class ProjectStructureDetectedTest {
             val elixir = frame.inProjectStructureSdks {
                 addDetected(::isElixirRow)
                 checkAnswered(row, namedAfter(row, homes.erlang.bVersion), preselected)
-                clickSdkFieldRow { registered in it }
+                pickInField(registered)
                 val elixir = namedAfter(row, homes.erlang.aVersion)
                 checkAnswered(row, elixir, registered)
                 clickButtonText("OK")
@@ -216,6 +217,7 @@ class ProjectStructureDetectedTest {
             checkPaired(rows, row, renamed, erlang)
             val unedited = stored(NOT_FOUND).pairedErlang
             rows.check(row, "'$NOT_FOUND' is saved as it was: '$unedited'", unedited == GONE)
+            checkWorksInAnEditor(rows, row, SOURCE, PROJECT, homes.elixir.a, renamed, homes.erlang.b, erlang)
         }
     }
 
@@ -288,13 +290,13 @@ class ProjectStructureDetectedTest {
                 addDetected(::isElixirRow)
                 val atThePick = clickSdkFieldFirstRow()
                 rows.check(row, "detection has not reported the Erlang at the pick: $atThePick", atThePick.none(::isErlangRow))
-                waitFor("the field to show the pick", 10.seconds) { registered in fieldText() }
+                waitFor("the field to show the pick", 10.seconds) { isSdk(registered)(fieldText()) }
                 val elixir = namedAfter(row, homes.erlang.bVersion)
                 // Closing the popup ends the field's listening for good, so this open only swaps the model.
                 openSdkField { true }
                 closeFieldPopup()
                 val shown = fieldText()
-                rows.check(row, "reopening the field keeps the pick: $shown", registered in shown)
+                rows.check(row, "reopening the field keeps the pick: $shown", isSdk(registered)(shown))
                 rows.check(row, "reopening the field brings no message back", !messageShown())
                 clickButtonText("OK")
                 elixir
@@ -305,7 +307,7 @@ class ProjectStructureDetectedTest {
                 openSdkField(::isErlangRow)
                 closeFieldPopup()
                 val shown = fieldText()
-                rows.check(row, "detection arriving keeps the stored pairing: $shown", registered in shown)
+                rows.check(row, "detection arriving keeps the stored pairing: $shown", isSdk(registered)(shown))
                 rows.check(row, "detection arriving brings no message", !messageShown())
                 clickButtonText("Cancel")
             }
@@ -667,7 +669,7 @@ class ProjectStructureDetectedTest {
         val selected = selectedRow()
         rows.check(row, "the Elixir page is still selected: $selected", selected == elixir)
         val shown = fieldText()
-        rows.check(row, "the field shows the pick '$erlang': $shown", erlang in shown)
+        rows.check(row, "the field shows the pick '$erlang': $shown", isSdk(erlang)(shown))
         checkNeverAsked(rows, row)
         checkNoPopup(rows, row)
     }

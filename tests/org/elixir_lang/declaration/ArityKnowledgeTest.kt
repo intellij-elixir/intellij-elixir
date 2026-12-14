@@ -42,6 +42,7 @@ class ArityKnowledgeTest {
     }
 
     @Test
+    @Suppress("KotlinMisorderedAssertEqualsArguments")
     fun anUnknownArityListsNothing() {
         assertEquals(ArityKnowledge.Listing(emptyList()), ArityKnowledge.Unknown.listing())
     }

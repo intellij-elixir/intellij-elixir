@@ -20,7 +20,7 @@ class FunctionTest : UnitTestCase() {
     private fun string(term: OtpErlangTuple): String = Function.toMacroString(term, Scope.EMPTY).string
 
     private fun function(vararg elements: OtpErlangObject) =
-        OtpErlangTuple(arrayOf<OtpErlangObject>(OtpErlangAtom("function"), *elements))
+        OtpErlangTuple(arrayOf(OtpErlangAtom("function"), *elements))
 
     private fun atom(name: String) = OtpErlangTuple(arrayOf(OtpErlangAtom("atom"), OtpErlangLong(0), OtpErlangAtom(name)))
 

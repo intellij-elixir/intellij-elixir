@@ -1,8 +1,11 @@
 package org.elixir_lang.sdk.choice
 
+import com.intellij.ide.actions.ShowSettingsUtilImpl
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.projectRoots.ProjectJdkTable
@@ -11,6 +14,7 @@ import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.eel.EelOsFamily
@@ -18,15 +22,21 @@ import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.registerOrReplaceServiceInstance
+import com.intellij.testFramework.replaceService
+import com.intellij.ui.UiInterceptors
 import com.intellij.ui.components.JBList
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.Facet
+import org.elixir_lang.facet.SdksService
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.elixir.NoProjectStructureSdkPage
+import org.elixir_lang.sdk.elixir.ProjectStructureSdkPage
+import org.elixir_lang.sdk.elixir.SdkDialogModel
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.elixir.Type as ElixirType
 import org.elixir_lang.sdk.erlang_dependent.Asked
@@ -48,6 +58,7 @@ import org.elixir_lang.tool_manager.mise.MiseToolManager
 import org.elixir_lang.tool_manager.pairedElixir
 import org.elixir_lang.tool_manager.registeredErlang
 import org.elixir_lang.tool_manager.twoSdksOnTheInstall
+import java.awt.Component
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
@@ -87,14 +98,15 @@ class SdkChoiceTest : HeavyTestCase() {
         return SdkFixtures.register(SdkFixtures.erlangSdk("Choice Erlang", home), testRootDisposable)
     }
 
-    /** Add...'s create flow scripted: the home chooser picks a new Elixir install, and the Erlang step answers [answer]. */
-    private fun scriptAdd(answer: StepAnswer): ScriptedErlangStep {
-        SdkFixtures.register(SdkFixtures.erlangSdk("Choice installed Erlang", install("27", "27.3.4")), testRootDisposable)
-        ScriptedFileChooserFactory(asked, elixirInstall("1.18.4", "27")).install(testRootDisposable)
-        return ScriptedErlangStep(asked, answer).install(testRootDisposable)
+    /**
+     * Add...'s create flow scripted, [adds] times: the home chooser picks a new Elixir install, and the new SDK's page pairs
+     * it with "Choice installed Erlang" at OK, or is cancelled unless [saves].
+     */
+    private fun scriptAdd(saves: Boolean = true, adds: Int = 1): ScriptedSdkDialog {
+        val installed = SdkFixtures.register(SdkFixtures.erlangSdk("Choice installed Erlang", install("27", "27.3.4")), testRootDisposable)
+        ScriptedFileChooserFactory(asked, *Array(adds) { elixirInstall("1.18.4", "27") }).install(testRootDisposable)
+        return ScriptedSdkDialog(save = if (saves) { sdk -> SdkFixtures.commitPairing(sdk, installed) } else null).install(testRootDisposable)
     }
-
-    private val pickInstalledErlang: StepAnswer = ScriptedErlangStep.pick("Choice installed Erlang")
 
     private fun SdkChoiceState.names(): List<String> = entries.map { it.sdk.name }
 
@@ -225,19 +237,20 @@ class SdkChoiceTest : HeavyTestCase() {
     }
 
     fun testAddSelectsTheSdkItCreates() {
-        scriptAdd(pickInstalledErlang)
+        val dialog = scriptAdd()
         val panel = panel()
 
         panel.addButton.doClick()
 
         val created = Facet.sdks().single()
+        assertEquals("the new SDK's page opened on it as new", listOf(ScriptedSdkDialog.Opened(created.name, made = true)), dialog.opened)
         assertEquals(listOf(created.name), panel.state.names())
         assertEquals(created.name, panel.state.selected?.sdk?.name)
         assertTrue(panel.picked)
     }
 
     fun testAnSdkAddedIsKeptOnCancel() {
-        scriptAdd(pickInstalledErlang)
+        scriptAdd()
 
         panel().addButton.doClick()
 
@@ -245,17 +258,8 @@ class SdkChoiceTest : HeavyTestCase() {
         assertNull(ProjectRootManager.getInstance(project).projectSdk)
     }
 
-    fun testAnSdkAddedIsNamedAfterItsErlang() {
-        scriptAdd(pickInstalledErlang)
-
-        panel().addButton.doClick()
-
-        val created = Facet.sdks().single()
-        assertTrue(created.name, created.name.endsWith("(Erlang 27.3.4)"))
-    }
-
     fun testOkAfterAddWritesTheSdkCreated() {
-        scriptAdd(pickInstalledErlang)
+        scriptAdd()
 
         val panel = panel()
         panel.addButton.doClick()
@@ -268,15 +272,21 @@ class SdkChoiceTest : HeavyTestCase() {
 
     fun testAnAddCancelledKeepsThePick() {
         elixir("Choice A")
-        scriptAdd(ScriptedErlangStep.cancel)
+        val dialog = scriptAdd(saves = false, adds = 2)
         val panel = panel()
         panel.pick(panel.state.entries.single())
+        val tableBefore = ProjectJdkTable.getInstance().allJdks.toSet()
 
+        assertNull(panel.state.add(panel))
         panel.addButton.doClick()
 
-        assertEquals(listOf("Choice A"), Facet.sdks().map { it.name })
+        assertEquals(tableBefore, ProjectJdkTable.getInstance().allJdks.toSet())
+        assertEquals(listOf("Choice A"), panel.state.names())
         assertEquals("Choice A", panel.state.selected?.sdk?.name)
+        assertEquals("the list shows the pick", panel.state.selected, UIUtil.uiTraverser(panel).filter(JBList::class.java).first()!!.selectedValue)
         assertTrue(panel.picked)
+        val (first, second) = dialog.opened
+        assertEquals("the first cancelled add left no copy whose name the second's counts", first, second)
     }
 
     fun testManageSdksOpensTheSdksPage() {
@@ -326,7 +336,7 @@ class SdkChoiceTest : HeavyTestCase() {
     }
 
     fun testAddKeepsAPairingCommittedWhileTheChooserIsOpen() {
-        scriptAdd(pickInstalledErlang)
+        scriptAdd()
         val unpaired = elixir("Choice unpaired")
         val erlang = erlang()
         val panel = panel()
@@ -380,16 +390,106 @@ class SdkChoiceTest : HeavyTestCase() {
         assertEquals(listOf("Choice later"), state.names())
     }
 
-    fun testAddsErlangStepIsGivenTheTargetsErlangSdks() {
-        SdkFixtures.register(
-            SdkFixtures.erlangSdk("Choice WSL Erlang", "${LEGACY_WSL_PREFIX}IntellijElixirWSLDistribution\\home\\user\\erlang"),
+    /** The page an add opens over a wizard's project, the default project, holds the new SDK and the Erlang SDKs. */
+    fun testAddsPageHoldsTheNewSdkAndTheErlangSdks() {
+        val elixirHome = elixirInstall("1.18.4", "27")
+        val erlangHome = install("27", "27.3.4")
+        val erlang = SdkFixtures.register(SdkFixtures.erlangSdk("Choice add page Erlang", erlangHome), testRootDisposable)
+        ScriptedFileChooserFactory(asked, elixirHome).install(testRootDisposable)
+        var made: Sdk? = null
+        var held: Set<Sdk>? = null
+        ScriptedSdkDialog(
+            atOpen = { project, sdk ->
+                made = sdk
+                // As `SdkDialog` builds its model, whose `ProjectJdksConfigurable` resets it for the dialog's project.
+                val model = SdkDialogModel(project, sdk).apply { reset(project) }
+                held = model.projectSdks.keys.toSet()
+                model.disposeUIResources()
+            },
+            save = null,
+        ).install(testRootDisposable)
+
+        state(ProjectManager.getInstance().defaultProject).add(JPanel())
+
+        assertContainsElements(checkNotNull(held), checkNotNull(made), erlang)
+    }
+
+    /**
+     * The SDK dialog opened over the default project on a saved SDK, as a notice's Edit SDK... does with no project open,
+     * lists that SDK and the Erlang SDKs.
+     */
+    fun testAPageOpenedOnASavedSdkHoldsItAndTheErlangSdks() {
+        val elixirHome = elixirInstall("1.18.4", "27")
+        val erlangHome = install("27", "27.3.4")
+        val (elixir, erlang) = SdkFixtures.registerPaired("Saved", erlangHome, elixirHome, testRootDisposable)
+        var listed: List<String>? = null
+        UiInterceptors.registerPossible(
             testRootDisposable,
+            object : UiInterceptors.UiInterceptor<ProjectStructureSdkPage.SdkDialog>(ProjectStructureSdkPage.SdkDialog::class.java) {
+                override fun doIntercept(component: ProjectStructureSdkPage.SdkDialog) {
+                    SdkFixtures.settle()
+                    listed = component.listed
+                    component.close(DialogWrapper.CANCEL_EXIT_CODE)
+                }
+            },
         )
-        val step = scriptAdd(ScriptedErlangStep.cancel)
 
-        wslTargetState().add(JPanel())
+        ProjectStructureSdkPage().editInSdkDialog(ProjectManager.getInstance().defaultProject, elixir, JPanel(), made = false)
 
-        assertContainsElements(step.offered.single().mapNotNull { it.sdk?.name }, "Choice WSL Erlang", "Choice installed Erlang")
+        assertContainsElements(checkNotNull(listed), elixir.name, erlang.name)
+    }
+
+    /**
+     * On a small IDE, the Elixir SDKs page opened on a saved SDK, as a notice's Edit SDK... does with no project open,
+     * holds that SDK and the Erlang SDKs in the model the SDK pages share.
+     */
+    fun testASmallIdePageOpenedOnASavedSdkHoldsItAndTheErlangSdks() {
+        SdkFixtures.asSmallIde(testRootDisposable)
+        val elixirHome = elixirInstall("1.18.4", "27")
+        val erlangHome = install("27", "27.3.4")
+        val (elixir, erlang) = SdkFixtures.registerPaired("Shared", erlangHome, elixirHome, testRootDisposable)
+        val service = checkNotNull(SdksService.getInstance())
+        service.resetForTests()
+        Disposer.register(testRootDisposable, service::resetForTests)
+        var held: List<String>? = null
+        val settings = object : ShowSettingsUtilImpl() {
+            override fun editConfigurable(parent: Component?, configurable: Configurable, advancedInitialization: Runnable?): Boolean {
+                held = service.getModel().projectSdks.keys.map(Sdk::getName)
+                return false
+            }
+        }
+        ApplicationManager.getApplication().replaceService(ShowSettingsUtil::class.java, settings, testRootDisposable)
+
+        NoProjectStructureSdkPage().editInSdkDialog(ProjectManager.getInstance().defaultProject, elixir, JPanel(), made = false)
+
+        assertContainsElements(checkNotNull(held) { "no page opened" }, elixir.name, erlang.name)
+    }
+
+    /**
+     * On a small IDE, once the Elixir SDKs page has opened on a saved SDK, an SDK the table later gains enters the model the
+     * SDK pages share.
+     */
+    fun testASmallIdeSharedModelTakesInWhatTheTableGainsAfterAPageOpened() {
+        SdkFixtures.asSmallIde(testRootDisposable)
+        val elixirHome = elixirInstall("1.18.4", "27")
+        val erlangHome = install("27", "27.3.4")
+        val laterHome = install("26", "26.2.5")
+        val (elixir, _) = SdkFixtures.registerPaired("Gaining", erlangHome, elixirHome, testRootDisposable)
+        val service = checkNotNull(SdksService.getInstance())
+        service.resetForTests()
+        Disposer.register(testRootDisposable, service::resetForTests)
+        val settings = object : ShowSettingsUtilImpl() {
+            override fun editConfigurable(parent: Component?, configurable: Configurable, advancedInitialization: Runnable?) = false
+        }
+        ApplicationManager.getApplication().replaceService(ShowSettingsUtil::class.java, settings, testRootDisposable)
+        NoProjectStructureSdkPage().editInSdkDialog(ProjectManager.getInstance().defaultProject, elixir, JPanel(), made = false)
+        val later = SdkFixtures.erlangSdk("Gaining later Erlang", laterHome)
+
+        WriteAction.run<Throwable> { ProjectJdkTable.getInstance().addJdk(later, testRootDisposable) }
+        SdkFixtures.settle()
+        SdkFixtures.waitForRegistrationFills()
+
+        assertContainsElements(service.getModel().projectSdks.keys.map(Sdk::getName), later.name)
     }
 
     fun testMisesPinsAreOfferedAndNothingIsSelected() {
@@ -473,7 +573,7 @@ class SdkChoiceTest : HeavyTestCase() {
     }
 
     fun testAddChoosesTheSecondRadio() {
-        scriptAdd(pickInstalledErlang)
+        scriptAdd()
         toolManager.pins(elixirInstall("1.17.3", "27"), install("27", "27.3.4"))
         val panel = offerPanel()
         panel.waitFor(OFFER)

@@ -59,7 +59,7 @@ private fun fromTupleTag(tag: OtpErlangObject, term: Term): DebugInfo =
                 val atom = tag.atomValue()
 
                 when (atom) {
-                    "debug_info_v1" -> org.elixir_lang.beam.chunk.debug_info.v1(term)
+                    "debug_info_v1" -> v1(term)
                     else -> {
                         logger.error("""
                                     Dbgi tuple tag (${inspect(tag)}) is unrecognized

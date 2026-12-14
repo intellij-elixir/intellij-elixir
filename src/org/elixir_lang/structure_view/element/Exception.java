@@ -56,7 +56,7 @@ public class Exception extends Element<Call> {
      *
      * @param callback the callback function: either exception/1 or message/1.
      */
-    @Contract(pure = false)
+    @Contract
     public void callback(@NotNull final CallDefinition callback) {
         assert callback.getArity() == 1;
         assert callback.time() == Timed.Time.RUN;
@@ -89,7 +89,7 @@ public class Exception extends Element<Call> {
             childList.addAll(callbacks);
         }
 
-        return childList.toArray(new TreeElement[childList.size()]);
+        return childList.toArray(new TreeElement[0]);
     }
 
     /**

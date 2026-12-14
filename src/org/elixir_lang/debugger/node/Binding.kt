@@ -43,7 +43,7 @@ data class Binding(val erlangName: String, val value: OtpErlangObject) : Compara
     companion object {
         // 1.6: V<name>@<binding>
         // 1.7: _<name>@<binding>
-        private val elixirNameRegex = Regex("(?:V|_)(.+)@(\\d+)")
+        private val elixirNameRegex = Regex("[V_](.+)@(\\d+)")
 
         private const val ARITY = 2
 
@@ -76,9 +76,7 @@ data class Binding(val erlangName: String, val value: OtpErlangObject) : Compara
         }
 
         private fun name(tuple: OtpErlangTuple): String? {
-            val name = tuple.elementAt(0)
-
-            return when (name) {
+            return when (val name = tuple.elementAt(0)) {
                 is OtpErlangAtom -> name.atomValue()
                 else -> {
                     LOGGER.error("name (${inspect(name)}) is not an OtpErlangAtom")

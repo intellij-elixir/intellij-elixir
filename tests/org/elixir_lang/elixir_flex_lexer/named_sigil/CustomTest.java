@@ -1,7 +1,6 @@
 package org.elixir_lang.elixir_flex_lexer.named_sigil;
 
 import com.intellij.psi.tree.IElementType;
-import org.elixir_lang.psi.ElixirTypes;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 

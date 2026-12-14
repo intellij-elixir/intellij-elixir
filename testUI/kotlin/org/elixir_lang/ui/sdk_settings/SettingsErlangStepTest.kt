@@ -16,7 +16,15 @@ class SettingsErlangStepTest {
             closeInternalErrors("setup")
             val erlangA = addErlangOnPage(homes.erlang.a)
             addErlangOnPage(homes.erlang.b)
-            deleteWithASecondAtItsHome(rows, homes, erlangA)
+            val saved = deleteWithASecondAtItsHome(rows, homes, erlangA)
+            if (saved != null) {
+                val (elixir, erlang) = saved
+                val row = DELETE
+                pageRow(rows, row) {
+                    openInThisWindow(stagePyCharmProject("settings_erlang_step"))
+                    checkWorksInAnEditor(rows, row, STAGED_SOURCE, "settings_erlang_step", homes.elixir.b, elixir, homes.erlang.a, erlang)
+                }
+            }
         }
         rows.assertAllHeld()
     }
@@ -24,11 +32,11 @@ class SettingsErlangStepTest {
     /**
      * An Elixir SDK paired with an Erlang SDK that shares [erlangA]'s home: deleting it and applying asks nothing while
      * Settings is open; once it closes, the ask lists [erlangA], where the lookup by home would pair it without a word,
-     * and the pick is stored.
+     * and the pick is stored. The Elixir SDK and its pick, or null if the row threw.
      */
-    private fun Driver.deleteWithASecondAtItsHome(rows: Rows, homes: Homes, erlangA: String) {
-        val row = "delete with a second Erlang SDK at its home"
-        runCatching {
+    private fun Driver.deleteWithASecondAtItsHome(rows: Rows, homes: Homes, erlangA: String): Pair<String, String>? {
+        val row = DELETE
+        return runCatching {
             val doomed = addErlangOnPage(homes.erlang.a)
             val elixir = addElixirOnPage(homes.elixir.b, doomed)
             val askTitle = "$ERLANG_STEP_TITLE '$elixir'"
@@ -37,6 +45,11 @@ class SettingsErlangStepTest {
                 applyRemovalAskingNothing(rows, row, doomed, homes.erlang.a, askTitle)
             }
             checkDeletionAsk(rows, row, elixir, askTitle, pick = erlangA)
-        }.onFailure { failure -> failedErlangStepRow(rows, row, failure, Driver::cancelSettings) }
+            elixir to erlangA
+        }.onFailure { failure -> failedErlangStepRow(rows, row, failure, Driver::cancelSettings) }.getOrNull()
+    }
+
+    private companion object {
+        const val DELETE = "delete with a second Erlang SDK at its home"
     }
 }

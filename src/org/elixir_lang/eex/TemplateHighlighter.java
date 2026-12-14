@@ -1,28 +1,16 @@
 package org.elixir_lang.eex;
 
-import com.google.common.collect.Iterables;
 import com.intellij.openapi.editor.colors.EditorColorsScheme;
 import com.intellij.openapi.editor.ex.util.LayerDescriptor;
 import com.intellij.openapi.editor.ex.util.LayeredLexerEditorHighlighter;
 import com.intellij.openapi.fileTypes.*;
-import com.intellij.openapi.fileTypes.ex.FileTypeManagerEx;
-import com.intellij.openapi.fileTypes.impl.FileTypeAssocTable;
-import com.intellij.openapi.fileTypes.impl.FileTypeConfigurable;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.openapi.vfs.newvfs.impl.FakeVirtualFile;
 import com.intellij.psi.templateLanguages.TemplateDataLanguageMappings;
 import org.elixir_lang.ElixirFileType;
-import org.elixir_lang.ElixirLanguage;
-import org.elixir_lang.eex.file.Type;
 import org.elixir_lang.eex.psi.Types;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import static org.elixir_lang.eex.file.Type.onlyTemplateDataFileType;
 

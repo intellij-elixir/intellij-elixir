@@ -83,7 +83,7 @@ class Dialog(private val project: Project, val directory: PsiDirectory) : Create
 
     @VisibleForTesting
     public override fun doOKAction() {
-        val created = org.elixir_lang.create_module.ElementCreator(project, directory, templateName).tryCreate(getEnteredName())
+        val created = ElementCreator(project, directory, templateName).tryCreate(getEnteredName())
 
         if (created.isNotEmpty()) {
             this.created = created.single() as ElixirFile
@@ -112,13 +112,13 @@ class Dialog(private val project: Project, val directory: PsiDirectory) : Create
     }
 
     override fun canClose(inputString: String): Boolean =
-        !inputString.isBlank() && getErrorText(inputString) == null
+        inputString.isNotBlank() && getErrorText(inputString) == null
 
     override fun checkInput(inputString: String): Boolean =
         checkFormat(inputString) && checkDoesNotExist(inputString, extension)
 
     override fun getErrorText(inputString: String): String? =
-        if (!inputString.isEmpty()) {
+        if (inputString.isNotEmpty()) {
             if (!checkFormat(inputString)) {
                 val invalidMessageFormat = invalidMessageFormat(templateName)
                 String.format(invalidMessageFormat, inputString)

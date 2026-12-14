@@ -26,7 +26,7 @@ object Var {
     private fun nameMacroStringDeclaredScope(term: OtpErlangTuple, scope: Scope) =
             toName(term)
                     ?.let{ nameToMacroStringDeclaredScope(it, scope) }
-                    ?: MacroStringDeclaredScope.missing("name", "${TAG} name", term)
+                    ?: MacroStringDeclaredScope.missing("name", "$TAG name", term)
 
     private fun nameToKey(name: OtpErlangAtom) = name.let { nameToString(it) }.let { inspectAsKey(it) }
 
@@ -61,13 +61,13 @@ object Var {
     private fun nameToMacroStringDeclaredScope(name: OtpErlangObject, scope: Scope): MacroStringDeclaredScope =
             when (name) {
                 is OtpErlangAtom -> nameToMacroStringDeclaredScope(name, scope)
-                else -> MacroStringDeclaredScope.unknown("name", "${TAG} name", name)
+                else -> MacroStringDeclaredScope.unknown("name", "$TAG name", name)
             }
 
     private fun toKey(term: OtpErlangTuple) =
             toName(term)
                     ?.let { nameToKey(it) }
-                    ?: AbstractCode.error("missing_name:", "${TAG} name", term)
+                    ?: AbstractCode.error("missing_name:", "$TAG name", term)
 
     internal fun toName(term: OtpErlangTuple): OtpErlangObject? = term.elementAt(2)
 }

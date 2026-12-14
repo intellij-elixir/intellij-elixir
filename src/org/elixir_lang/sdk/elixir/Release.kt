@@ -18,7 +18,7 @@ class Release private constructor(
         val LATEST = Release("1", "6", "0", "dev", null)
 
         private val VERSION_PATTERN = Pattern.compile(
-            "(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:\\-([\\d\\w\\.\\-]+))?(?:\\+([\\d\\w\\-]+))?"
+            "(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:-([\\w.\\-]+))?(?:\\+([\\w\\-]+))?"
         )
 
         @JvmStatic

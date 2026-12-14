@@ -38,7 +38,7 @@ class SdkHomeChooserTest : HeavyTestCase() {
 
         // Cancelled once running: runProcess starts the indicator, which clears an earlier cancel.
         assertThrows(com.intellij.openapi.progress.ProcessCanceledException::class.java) {
-            com.intellij.openapi.progress.ProgressManager.getInstance().runProcess(
+            ProgressManager.getInstance().runProcess(
                 {
                     indicator.cancel()
                     SdkHomeChooser.awaitCancellably(neverDone)

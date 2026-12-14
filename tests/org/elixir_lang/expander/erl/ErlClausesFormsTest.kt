@@ -116,8 +116,8 @@ class ErlClausesFormsTest : TestCase() {
             val translated = all.mapNotNull { (key, clauses) -> clauses?.let { key to it } }.toMap()
 
             val wrong = ArrayList<String>()
-            for (key in functions.keys - all.keys) wrong += "${key.name}/${key.arity} is left out"
-            for (key in expected.keys - translated.keys) wrong += "${key.name}/${key.arity} has no clauses"
+            for ((name, arity) in functions.keys - all.keys) wrong += "$name/$arity is left out"
+            for ((name, arity) in expected.keys - translated.keys) wrong += "$name/$arity has no clauses"
             for (key in translated.keys - expected.keys) {
                 wrong += "${key.name}/${key.arity} has clauses, but ${if (key in stubs) "is a stub" else "holds ${noRuleForm(functions.getValue(key), tupleRecords)}"}"
             }
@@ -148,11 +148,11 @@ class ErlClausesFormsTest : TestCase() {
                 is OtpErlangList -> term.elements().firstNotNullOfOrNull { noRuleForm(it, tupleRecords) }
                 is OtpErlangTuple -> {
                     val tag = tag(term)
-                    val record = when {
-                        tag == "record" && term.arity() == 4 -> term.elementAt(2)
-                        tag == "record" && term.arity() == 5 -> term.elementAt(3)
-                        tag == "record_index" && term.arity() == 4 -> term.elementAt(2)
-                        tag == "record_field" && term.arity() == 5 -> term.elementAt(3)
+                    val record = when (tag) {
+                        "record" if term.arity() == 4 -> term.elementAt(2)
+                        "record" if term.arity() == 5 -> term.elementAt(3)
+                        "record_index" if term.arity() == 4 -> term.elementAt(2)
+                        "record_field" if term.arity() == 5 -> term.elementAt(3)
                         else -> null
                     }
                     when {

@@ -68,7 +68,7 @@ class SdkChoicePanel(
         addListSelectionListener { event -> if (!event.valueIsAdjusting && selectedValue != state.selected) pick(selectedValue) }
     }
 
-    internal val addButton = JButton("Add...").apply { addActionListener { state.add(list)?.let(::pick) } }
+    internal val addButton = JButton("Add...").apply { addActionListener { state.add(list)?.let(::pick) ?: showSelection() } }
 
     internal val manageSdksLink = manageSdksLink()
 
