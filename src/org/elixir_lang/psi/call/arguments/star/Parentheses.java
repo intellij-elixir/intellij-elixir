@@ -18,7 +18,7 @@ public interface Parentheses extends Star {
     ElixirMatchedParenthesesArguments getMatchedParenthesesArguments();
 
     /**
-     * Unlike with a base {@link Call}, {@link Parentheses#primaryArguments} are {@code @NotNull} because the first set
+     * Unlike with a base {@link Call}, {@code primaryArguments} are {@code @NotNull} because the first set
      * of parentheses has to be there or it wouldn't be a {@link Parentheses}
      */
     @Contract(pure = true)

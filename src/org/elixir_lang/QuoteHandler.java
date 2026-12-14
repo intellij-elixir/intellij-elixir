@@ -68,9 +68,6 @@ public class QuoteHandler implements MultiCharQuoteHandler {
     }
 
     /**
-     *
-     * @param editor
-     * @param highlighterIterator
      * @param offset the offset of the element with {@link HighlighterIterator#getTokenType()}
      * @return {@code true} to automatically insert a closing quote
      *   (from {@link #getClosingQuote(HighlighterIterator, int)}
@@ -85,8 +82,6 @@ public class QuoteHandler implements MultiCharQuoteHandler {
     }
 
     /**
-     *
-     * @param highlighterIterator
      * @param offset the current offset in the file of the {@code highlighterIterator}
      * @return {@code true} if {@link HighlighterIterator#getTokenType()} is {@link ElixirTypes#HEREDOC_TERMINATOR} or
      *    {@link ElixirTypes#LINE_TERMINATOR} and {@code offset} is {@link HighlighterIterator#getStart()}

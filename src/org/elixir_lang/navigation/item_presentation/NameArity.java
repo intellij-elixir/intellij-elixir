@@ -35,11 +35,7 @@ public class NameArity implements ItemPresentation {
     private final Visibility visibility;
 
     /**
-     * @param location
-     * @param time
      * @param visibility {@code null} if clauses are a mix of private and public
-     * @param name
-     * @param arity
      */
     public NameArity(@Nullable String location,
                      boolean callback,

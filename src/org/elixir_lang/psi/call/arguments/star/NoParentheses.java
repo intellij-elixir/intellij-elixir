@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public interface NoParentheses extends Star {
     /**
-     * Unlike with a base {@link Call}, {@link NoParentheses#primaryArguments} are {@code @NotNull} because the first
+     * Unlike with a base {@link Call}, {@code primaryArguments} are {@code @NotNull} because the first
      * set of arguments has to be there or it would be a {@link None}
      */
     @Contract(pure = true)
