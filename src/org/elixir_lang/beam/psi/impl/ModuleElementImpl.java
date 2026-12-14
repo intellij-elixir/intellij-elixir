@@ -26,10 +26,6 @@ public abstract class ModuleElementImpl extends PsiElementBase implements PsiCom
 
     private volatile TreeElement mirror = null;
 
-    protected static void appendText(@NotNull PsiElement stub, @NotNull StringBuilder buffer, int indentLevel) {
-        ((ModuleElementImpl) stub).appendMirrorText(buffer, indentLevel);
-    }
-
     protected static <T extends PsiElement> void setMirrors(@NotNull T[] stubs,
                                                             @NotNull T[] mirrors) throws InvalidMirrorException {
         setMirrors(Arrays.asList(stubs), Arrays.asList(mirrors));
