@@ -1,12 +1,19 @@
 package org.elixir_lang.junit
 
+import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
+import com.intellij.openapi.fileEditor.FileEditor
+import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.StartupActivityTestUtil
 import com.intellij.testFramework.common.runAll
+import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.util.ThrowableRunnable
+import com.intellij.util.messages.MessageBusConnection
 import org.elixir_lang.junit.logs.UnexpectedLogs
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import java.util.concurrent.ForkJoinPool
 
 /**
  * What a light test runs around its fixture, whichever platform base it extends: it fails for any warning, error or
@@ -17,10 +24,12 @@ import org.elixir_lang.mix.sync.MixSyncTestHelpers
  * `testRootDisposable` are disposed, and the test fails for anything that still differs.
  *
  * Mix deps syncs queued by the time the state is recorded or restored, by the test or the previous test's fixture
- * tear-down, are let finish first.
+ * tear-down, are let finish first. So is highlighting the daemon queued, before the restore removes a library or SDK.
  */
 internal class LightFixtureGuard {
     private var sharedStateBefore: SharedModuleState? = null
+    private var daemonConnection: MessageBusConnection? = null
+    private var daemonStarted = false
 
     fun runBare(runBare: ThrowableRunnable<Throwable>) = UnexpectedLogs.failOnUnexpectedLogs(runBare)
 
@@ -34,15 +43,40 @@ internal class LightFixtureGuard {
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         resetSharedState()
         sharedStateBefore = SharedModuleState.of(module)
+        daemonConnection = project.messageBus.connect().apply {
+            subscribe(
+                DaemonCodeAnalyzer.DAEMON_EVENT_TOPIC,
+                object : DaemonCodeAnalyzer.DaemonListener {
+                    override fun daemonStarting(fileEditors: Collection<FileEditor>) {
+                        daemonStarted = true
+                    }
+                },
+            )
+        }
     }
 
     /** Runs in place of the fixture's tear-down, [fixtureTearDown]. */
     fun tearDown(project: Project, module: Module, testName: String, fixtureTearDown: () -> Unit) {
         runAll(
             { MixSyncTestHelpers.awaitMixDepsSyncs(project) },
+            { finishQueuedHighlighting(project, module) },
             { restoreSharedState(module, testName) },
             { fixtureTearDown() },
         )
+    }
+
+    // The daemon keeps no handle on a queued highlighting job, and closing the job's editor does not unqueue it.
+    private fun finishQueuedHighlighting(project: Project, module: Module) {
+        daemonConnection?.disconnect()
+        daemonConnection = null
+        val before = sharedStateBefore ?: return
+        if (!daemonStarted || !SharedModuleState.of(module).removesLibraryOrSdk(before)) return
+
+        runInEdtAndWait {
+            // With no editor open, the daemon queues no more jobs.
+            FileEditorManagerEx.getInstanceEx(project).closeAllFiles()
+            awaitQuietCommonPool()
+        }
     }
 
     private fun restoreSharedState(module: Module, testName: String) {
@@ -54,3 +88,14 @@ internal class LightFixtureGuard {
         }
     }
 }
+
+/** Waits, dispatching EDT events, for the common pool, where the daemon queues highlighting jobs, to go quiet. */
+internal fun awaitQuietCommonPool() {
+    PlatformTestUtil.waitWithEventsDispatching(
+        { "The common pool did not go quiet.\n${hangDump()}" },
+        { ForkJoinPool.commonPool().isQuiescent },
+        COMMON_POOL_TIMEOUT_SECONDS,
+    )
+}
+
+private const val COMMON_POOL_TIMEOUT_SECONDS = 30

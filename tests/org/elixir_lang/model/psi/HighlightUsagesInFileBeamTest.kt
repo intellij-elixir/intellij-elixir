@@ -1,10 +1,28 @@
 package org.elixir_lang.model.psi
 
+import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
+import com.intellij.codeInsight.daemon.impl.EditorTracker
 import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.diagnostic.thisLogger
+import com.intellij.openapi.fileEditor.FileEditor
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.FileEditorManagerListener
+import com.intellij.openapi.roots.libraries.Library
+import com.intellij.openapi.roots.libraries.LibraryTable
+import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiManager
+import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaretInScope
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.junit.awaitQuietCommonPool
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ForkJoinPool
+import java.util.concurrent.TimeUnit
 
 /** Highlight Usages in File at a type declared in a `.beam` marks only the uses in the editor it runs in. */
 class HighlightUsagesInFileBeamTest : BeamLibraryTestCase() {
@@ -28,6 +46,74 @@ class HighlightUsagesInFileBeamTest : BeamLibraryTestCase() {
         openBeamAndMoveCaretTo("queue.beam", "@type queue")
 
         assertEquals(listOf("queue", "queue", "queue", "queue"), myFixture.highlightUsagesInFileByAction())
+    }
+
+    fun testAHighlightingJobQueuedBeforeTearDownFinishesWhileTheLibraryIsThere() {
+        myFixture.configureByFiles("beam_qualified_type_find_usages.ex")
+        openBeamAndMoveCaretTo("queue.beam", "@type queue")
+        val beam = myFixture.file.virtualFile
+        val release = holdCommonPool()
+        var queued = false
+        var libraryRemoved = false
+        project.messageBus.connect(myFixture.testRootDisposable).subscribe(
+            DaemonCodeAnalyzer.DAEMON_EVENT_TOPIC,
+            object : DaemonCodeAnalyzer.DaemonListener {
+                override fun daemonStarting(fileEditors: Collection<FileEditor>) {
+                    queued = true
+                }
+            },
+        )
+        LibraryTablesRegistrar.getInstance().getLibraryTable(project).addListener(
+            object : LibraryTable.Listener {
+                override fun afterLibraryRemoved(library: Library) {
+                    libraryRemoved = true
+                    if (release.count > 0) thisLogger().warn("The library went while the highlighting job was held")
+                }
+            },
+            myFixture.testRootDisposable,
+        )
+        project.messageBus.connect(myFixture.testRootDisposable).subscribe(
+            FileEditorManagerListener.FILE_EDITOR_MANAGER,
+            object : FileEditorManagerListener {
+                override fun fileClosed(source: FileEditorManager, file: VirtualFile) {
+                    if (file != beam) return
+                    if (libraryRemoved) {
+                        // Unless read first, reanimating the view provider checks cancellation and ends the job before it asks.
+                        PsiManager.getInstance(source.project).findFile(file)
+                        release.countDown()
+                        // So that what the job logs is charged to this test.
+                        awaitQuietCommonPool()
+                    } else {
+                        // Only a tear-down that waits, pumping the EDT, releases the job before removing the library.
+                        ApplicationManager.getApplication().invokeLater { release.countDown() }
+                    }
+                }
+            },
+        )
+
+        // Before 2026.2 a test's daemon highlights only the editors listed here, and a headless IDE lists none.
+        val editorTracker = EditorTracker.getInstance(project)
+        editorTracker.setActiveEditorsInTests(listOf(myFixture.editor))
+        Disposer.register(myFixture.testRootDisposable) { editorTracker.setActiveEditorsInTests(emptyList()) }
+        myFixture.highlightUsagesInFileByAction()
+        PlatformTestUtil.waitWithEventsDispatching("no highlighting job was queued", { queued }, 30)
+    }
+
+    /** Occupies every common-pool worker until the returned latch is counted down. */
+    private fun holdCommonPool(): CountDownLatch {
+        val release = CountDownLatch(1)
+        Disposer.register(myFixture.testRootDisposable) { release.countDown() }
+        val workers = ForkJoinPool.commonPool().parallelism
+        val held = CountDownLatch(workers)
+        repeat(workers) {
+            ForkJoinPool.commonPool().execute {
+                held.countDown()
+                release.await(60, TimeUnit.SECONDS)
+            }
+        }
+        assertTrue("The common pool's workers are busy", held.await(30, TimeUnit.SECONDS))
+
+        return release
     }
 
     fun testFindUsagesOnATypeVariableInTheDecompiledBeamFindsItsUses() {
