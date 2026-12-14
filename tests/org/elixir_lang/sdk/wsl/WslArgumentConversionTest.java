@@ -491,14 +491,9 @@ public class WslArgumentConversionTest extends PlatformTestCase {
     }
 
     /**
-     * Helper to test single argument conversion with custom working directory.
+     * A command line in {@code workDir} whose exePath is in the same distribution as {@code workDir}.
      */
-    private void assertSingleArgumentConverted(String workDir, String input, String expected) {
-        WslCompatService service = getWslCompat();
-
-
-        // Set exePath to match the working directory distribution for consistency
-        // Extract distribution from workDir and create a matching exePath
+    private static GeneralCommandLine commandLine(String workDir) {
         String exePath;
         if (workDir.contains("IntellijElixirWSLDistribution") || workDir.contains("IntellijElixirOtherWSLDistribution")) {
             exePath = workDir.substring(0, workDir.lastIndexOf('\\')) + "\\usr\\bin\\elixir";
@@ -508,6 +503,15 @@ public class WslArgumentConversionTest extends PlatformTestCase {
         GeneralCommandLine commandLine = new GeneralCommandLine();
         commandLine.setExePath(exePath);
         commandLine.setWorkDirectory(workDir);
+        return commandLine;
+    }
+
+    /**
+     * Helper to test single argument conversion with custom working directory.
+     */
+    private void assertSingleArgumentConverted(String workDir, String input, String expected) {
+        WslCompatService service = getWslCompat();
+        GeneralCommandLine commandLine = commandLine(workDir);
         commandLine.addParameter(input);
         ProcessBuilder processBuilder = toProcessBuilder(commandLine);
 
