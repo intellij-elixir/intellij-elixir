@@ -15,9 +15,6 @@ enum class DepState {
 data class DepsStatus(val dependencies: List<DepStatus>) {
     val hasNonOk: Boolean
         get() = dependencies.any { it.state != DepState.OK }
-
-    val nonOkDependencies: List<DepStatus>
-        get() = dependencies.filter { it.state != DepState.OK }
 }
 
 sealed class DepsStatusResult {

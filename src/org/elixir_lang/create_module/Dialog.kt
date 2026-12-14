@@ -13,8 +13,6 @@ import org.elixir_lang.psi.ElixirFile
 const val NEW_ELIXIR_MODULE = "New Elixir Module"
 const val DESCRIPTION = "Nested Aliases, like Foo.Bar.Baz, are created in subdirectory for the " + "parent Aliases, foo/bar/baz.ex"
 
-private const val EXTENSION = ".ex"
-
 fun ancestorDirectoryNamesBaseNamePair(moduleName: String, extension: String): Pair<List<String>, String> {
     val directoryList: MutableList<String>
     val lastAlias: String

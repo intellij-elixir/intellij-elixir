@@ -52,7 +52,6 @@ object SdkHomePaths {
         SdkPaths.HOMEBREW_APPLE_SILICON_CELLAR_PATH,
         SdkPaths.LINUXBREW_CELLAR_PATH
     )
-    private val NIX_STORE = File(SdkPaths.NIX_STORE_PATH)
     private val LOGGER = Logger.getInstance(SdkHomePaths::class.java)
 
     @JvmStatic
@@ -102,11 +101,6 @@ object SdkHomePaths {
     }
 
     @JvmStatic
-    fun mergeASDF(homePathByVersion: MutableMap<SdkHomeKey, String>, name: String) {
-        mergeASDF(homePathByVersion, name, System.getProperty("user.home"))
-    }
-
-    @JvmStatic
     fun mergeASDF(homePathByVersion: MutableMap<SdkHomeKey, String>, name: String, userHome: String) {
         mergeNameSubdirectories(
             homePathByVersion,
@@ -124,11 +118,6 @@ object SdkHomePaths {
                 name, SdkPaths.SOURCE_NAME_MISE
             )
         }
-    }
-
-    @JvmStatic
-    fun mergeElixirInstallScript(homePathByVersion: MutableMap<SdkHomeKey, String>, name: String) {
-        mergeElixirInstallScript(homePathByVersion, name, System.getProperty("user.home"))
     }
 
     @JvmStatic
@@ -252,20 +241,6 @@ object SdkHomePaths {
         HOMEBREW_CELLAR_PATHS.mapNotNull(toLocalPath) +
             listOfNotNull(userHome?.let { File(it, SdkPaths.LINUXBREW_CELLAR_PATH_FROM_HOME).path })
 
-    @JvmStatic
-    fun mergeHomebrew(
-        homePathByVersion: MutableMap<SdkHomeKey, String>,
-        name: String,
-        versionPathToHomePath: (File) -> File,
-    ) {
-        mergeHomebrew(
-            homePathByVersion, name, versionPathToHomePath,
-            HOMEBREW_CELLAR_PATHS + File(
-                System.getProperty("user.home"), SdkPaths.LINUXBREW_CELLAR_PATH_FROM_HOME
-            ).path
-        )
-    }
-
     /**
      * Scans explicit Cellar roots. Homebrew does not run natively on Windows, so the only Windows
      * users with one are reaching into a WSL distribution, whose roots are UNC paths.
@@ -315,15 +290,6 @@ object SdkHomePaths {
         homePathByVersion: MutableMap<SdkHomeKey, String>,
         nixPattern: Pattern,
         versionPathToHomePath: (File) -> File,
-    ) {
-        mergeNixStore(homePathByVersion, nixPattern, versionPathToHomePath, NIX_STORE.absolutePath)
-    }
-
-    @JvmStatic
-    fun mergeNixStore(
-        homePathByVersion: MutableMap<SdkHomeKey, String>,
-        nixPattern: Pattern,
-        versionPathToHomePath: (File) -> File,
         nixStorePath: String,
     ) {
         val nixStore = File(nixStorePath)
@@ -343,17 +309,6 @@ object SdkHomePaths {
                 }
                 accept
             }
-        }
-    }
-
-    @JvmStatic
-    fun mergeTravisCIKerl(
-        homePathByVersion: MutableMap<SdkHomeKey, String>,
-        versionPathToHomePath: (File) -> File,
-    ) {
-        val userHome = System.getProperty("user.home")
-        if (userHome != null) {
-            mergeTravisCIKerl(homePathByVersion, versionPathToHomePath, userHome)
         }
     }
 

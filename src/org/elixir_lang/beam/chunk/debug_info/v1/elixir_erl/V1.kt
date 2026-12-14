@@ -35,7 +35,7 @@ private fun v1(metadata: OtpErlangTuple, elixirErl: ElixirErl): DebugInfo {
     val arity = metadata.arity()
 
     return if (arity == 3) {
-        V1(elixirErl, metadata)
+        V1(metadata)
     } else {
         logger.error("""
                      Dbgi :debug_info_v1 version :elixir_erl backend :elixir_v1 version metadata arity (${arity}) does not match expected (3)
@@ -52,7 +52,7 @@ private fun v1(metadata: OtpErlangTuple, elixirErl: ElixirErl): DebugInfo {
 }
 
 
-class V1(val elixirErl: ElixirErl, val metadata: OtpErlangTuple): DebugInfo {
+class V1(val metadata: OtpErlangTuple): DebugInfo {
     val map by lazy { metadata.elementAt(1) as? OtpErlangMap }
     val attributes by lazy { keyword("attributes") }
     val compileOpts by lazy { keyword("compile_opts") }

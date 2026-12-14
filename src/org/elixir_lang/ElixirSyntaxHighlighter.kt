@@ -261,18 +261,6 @@ class ElixirSyntaxHighlighter : SyntaxHighlighterBase() {
             }
 
         @JvmField
-        val SIGIL_NAMES: List<Char> = ('A'..'Z').flatMap { letter ->
-            arrayOf("LOWER", "UPPER").map { capitalization ->
-                val name: Char = when (capitalization) {
-                    "LOWER" -> letter.lowercaseChar()
-                    "UPPER" -> letter.uppercaseChar()
-                    else -> '?'
-                }
-                name
-            }
-        }
-
-        @JvmField
         val SIGIL_BY_NAME: Map<Char, TextAttributesKey> = ('A'..'Z').flatMap { letter ->
             arrayOf("LOWER", "UPPER").map { capitalization ->
                 val name: Char = when (capitalization) {

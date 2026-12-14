@@ -30,9 +30,9 @@ private fun erlAbstractCodeFromMetadata(metadata: OtpErlangTuple, erlAbstractCod
     val arity = metadata.arity()
 
     return if (arity == 2) {
-        val (abstractCode, compilerOptions) = metadata
+        val (abstractCode, _) = metadata
 
-        AbstractCodeCompileOptions(erlAbstractCode, abstractCode, compilerOptions)
+        AbstractCodeCompileOptions(erlAbstractCode, abstractCode)
     } else {
         logger.error("""
                      Dbgi :debug_info_v1 version :erl_abstract_code metadata arity ($arity) does not match (2)

@@ -15,14 +15,6 @@ object MultiResolve {
      * Public Static Methods
      */
 
-    fun addToResolveResultList(resolveResultList: MutableList<ResolveResult>?,
-                               resolveResult: ResolveResult): List<ResolveResult> {
-        val nonNullResolveResultList = resolveResultList ?: mutableListOf()
-        nonNullResolveResultList.add(resolveResult)
-
-        return nonNullResolveResultList
-    }
-
     /**
      * Whether the `resolveResults` has any [ResolveResult] where [ResolveResult.isValidResult]
      * is `true`.
