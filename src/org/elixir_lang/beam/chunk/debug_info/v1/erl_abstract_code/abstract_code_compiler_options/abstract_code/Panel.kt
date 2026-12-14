@@ -30,7 +30,6 @@ class Panel(private val formsTree: Tree, project: Project): JPanel(GridLayout(1,
 
     private val attributeModuleByAttribute = createWeakValueMap<ToMacroString, String>()
 
-    private var attributes: WeakReference<String> = WeakReference<String>(null)
     private var attributesModule: WeakReference<String> = WeakReference<String>(null)
 
     private var clauseByClause = createWeakValueMap<Clause, String>()
@@ -40,7 +39,6 @@ class Panel(private val formsTree: Tree, project: Project): JPanel(GridLayout(1,
 
     private val functionModuleByFunction = createWeakValueMap<Function, String>()
 
-    private var functions: WeakReference<String> = WeakReference<String>(null)
     private var functionsModule: WeakReference<String> = WeakReference<String>(null)
 
     private var module: WeakReference<String> = WeakReference<String>(null)

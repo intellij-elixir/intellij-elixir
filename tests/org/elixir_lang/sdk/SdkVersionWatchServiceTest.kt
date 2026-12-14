@@ -848,7 +848,7 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
     private fun pointModuleAtPair(
         name: String,
         erlangHome: String,
-        elixirHome: String = SdkFixtures.elixirHome("1.20.5"),
+        elixirHome: String = elixirHome("1.20.5"),
     ): Sdk {
         val (elixirSdk, erlangSdk) = SdkFixtures.registerPaired(name, erlangHome, elixirHome, testRootDisposable)
         ModuleRootModificationUtil.setModuleSdk(module, elixirSdk)

@@ -39,8 +39,8 @@ class Recording(run: String) {
         .createDirectories()
     val flight: Path = directory.resolve("flight.jfr")
     private val figures = directory.resolve("figures.tsv").apply { writeText("figure\tvalue\tunit\toutcome\n") }
-    private val hung = mutableListOf<String>()
-    val hangs: List<String> get() = hung
+    val hangs: List<String>
+        field = mutableListOf<String>()
 
     fun figure(name: String, value: Long, unit: String) = figures.appendText("$name\t$value\t$unit\tmeasured\n")
 
@@ -53,7 +53,7 @@ class Recording(run: String) {
             true
         } catch (hang: WaitForException) {
             figures.appendText("$name\t${start.elapsedNow().inWholeMilliseconds}\tms\thang\n")
-            hung += "$name: ${hang.message}"
+            hangs += "$name: ${hang.message}"
             false
         }
     }

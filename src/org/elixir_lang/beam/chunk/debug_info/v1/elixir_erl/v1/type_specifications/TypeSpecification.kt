@@ -132,7 +132,7 @@ sealed class TypeSpecification {
                     val variable = annotation.elementAt(2)
 
                     if (variable is OtpErlangAtom) {
-                        Macro.variable(variable)
+                        variable(variable)
                     } else {
                         logger.error("""
                         Annotation did not match `{:var, _, variable :: atom()}`.
@@ -245,7 +245,7 @@ sealed class TypeSpecification {
 
         private fun varToQuoted(variable: OtpErlangObject): OtpErlangObject? =
                 if (variable is OtpErlangAtom) {
-                    Macro.variable(variable)
+                    variable(variable)
                 } else {
                     logger.error("""
                     Variable name does not match `atom()`.

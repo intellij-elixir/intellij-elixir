@@ -18,8 +18,6 @@ data class NameArityInterval(val name: Name, val arityInterval: ArityInterval) {
                     ?: this
 
     companion object {
-        fun nameIsAdjusted(name: String): Boolean = name in NAMES
-
         private val ZERO = ArityInterval(0)
         private val ONE = ArityInterval(1)
         private val ONE_TWO = ArityInterval(1, 2)
@@ -44,7 +42,5 @@ data class NameArityInterval(val name: Name, val arityInterval: ArityInterval) {
                                         "with" to ONE
                                 )
                 )
-        private val NAMES: Set<String> =
-                ARITY_INTERVAL_BY_NAME_BY_MODULAR_CANONICAL_NAME.values.flatMap { it.keys }.toSet()
     }
 }

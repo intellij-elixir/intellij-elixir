@@ -42,10 +42,13 @@ internal interface ErlangSdkField {
 
 /** The platform's SDK field, with its Detected and Add rows, over the Project Structure model [sdksModel]. */
 internal class PlatformErlangSdkField(project: Project, private val sdksModel: ProjectSdksModel) : ErlangSdkField {
-    private val comboBox =
-        SdkComboBox(SdkComboBoxModel.createSdkComboBoxModel(project, sdksModel, sdkTypeFilter = { Type.staticIsValidDependency(it) }))
-
-    override val component: JComponent get() = comboBox
+    override val component: JComponent
+        field = SdkComboBox(
+            SdkComboBoxModel.createSdkComboBoxModel(
+                project,
+                sdksModel,
+                sdkTypeFilter = { Type.staticIsValidDependency(it) })
+        )
 
     /**
      * What the project row stands for since it was chosen. A pairing names an SDK, while the row follows the project's, which
@@ -54,7 +57,7 @@ internal class PlatformErlangSdkField(project: Project, private val sdksModel: P
     private var projectRowSdk: Sdk? = null
 
     /** The row's own SDK, the copy: `SdkComboBox.getSelectedSdk` answers the model's key for it. */
-    override val selectedSdk: Sdk? get() = sdkOf(comboBox.selectedItem)
+    override val selectedSdk: Sdk? get() = sdkOf(component.selectedItem)
 
     private fun sdkOf(item: Any?): Sdk? =
         when (item) {
@@ -64,32 +67,32 @@ internal class PlatformErlangSdkField(project: Project, private val sdksModel: P
         }
 
     override fun addSelectionListener(listener: (stateChange: Int, erlangSdk: Sdk) -> Unit) =
-        comboBox.addItemListener { event ->
+        component.addItemListener { event ->
             // The old row's event comes first, with the selection already moved.
-            if (event.stateChange == ItemEvent.DESELECTED && comboBox.selectedItem is SdkListItem.ProjectSdkItem) {
+            if (event.stateChange == ItemEvent.DESELECTED && component.selectedItem is SdkListItem.ProjectSdkItem) {
                 projectRowSdk = sdksModel.projectSdk ?: sdkOf(event.item)
             }
             sdkOf(event.item)?.let { listener(event.stateChange, it) }
         }
 
-    override fun reload() = comboBox.reloadModel()
+    override fun reload() = component.reloadModel()
 
     override fun added(erlangSdk: Sdk) = reload()
 
     override fun dropGone(): Sdk? {
         reload()
         val dropped = selectedSdk?.takeIf { selected -> sdksModel.sdks.none { it === selected } } ?: return null
-        comboBox.selectedItem = null
+        component.selectedItem = null
         return dropped
     }
 
     override fun show(erlangSdk: Sdk?) {
-        comboBox.selectedItem = comboBox.model.listModel.findSdkItem(erlangSdk)
+        component.selectedItem = component.model.listModel.findSdkItem(erlangSdk)
     }
 
     override fun sdkRows(): List<Sdk> {
         val held = sdksModel.sdks
-        return comboBox.model.listModel.items.filterIsInstance<SdkListItem.SdkItem>().map { it.sdk }.filter { row -> held.any { it === row } }
+        return component.model.listModel.items.filterIsInstance<SdkListItem.SdkItem>().map { it.sdk }.filter { row -> held.any { it === row } }
     }
 }
 
@@ -98,21 +101,26 @@ internal class ComboErlangSdkField(private val sdkModel: SdkModel) : ErlangSdkFi
     /** Selects only what is picked or shown: no row added or removed moves the selection, which would show a pairing nobody picked. */
     private val comboBoxModel = CollectionComboBoxModel<Sdk>()
     private val order = byName<Sdk> { it.name }
-    private val comboBox = ComboBox(comboBoxModel).apply {
-        setRenderer(
-            object : SimpleListCellRenderer<Sdk>() {
-                override fun customize(list: JList<out Sdk>, value: Sdk?, index: Int, selected: Boolean, hasFocus: Boolean) {
-                    text = value?.name
-                }
-            },
-        )
-    }
-
-    override val component: JComponent get() = comboBox
-    override val selectedSdk: Sdk? get() = comboBox.selectedItem as? Sdk
+    override val component: JComponent
+        field = ComboBox(comboBoxModel).apply {
+            setRenderer(
+                object : SimpleListCellRenderer<Sdk>() {
+                    override fun customize(
+                        list: JList<out Sdk>,
+                        value: Sdk?,
+                        index: Int,
+                        selected: Boolean,
+                        hasFocus: Boolean
+                    ) {
+                        text = value?.name
+                    }
+                },
+            )
+        }
+    override val selectedSdk: Sdk? get() = component.selectedItem as? Sdk
 
     override fun addSelectionListener(listener: (stateChange: Int, erlangSdk: Sdk) -> Unit) =
-        comboBox.addItemListener { listener(it.stateChange, it.item as Sdk) }
+        component.addItemListener { listener(it.stateChange, it.item as Sdk) }
 
     override fun reload() {
         comboBoxModel.selectedItem = null
@@ -135,7 +143,7 @@ internal class ComboErlangSdkField(private val sdkModel: SdkModel) : ErlangSdkFi
     }
 
     override fun show(erlangSdk: Sdk?) {
-        sdkRows().firstOrNull { it.name == erlangSdk?.name }?.let { comboBox.selectedItem = it }
+        sdkRows().firstOrNull { it.name == erlangSdk?.name }?.let { component.selectedItem = it }
     }
 
     override fun sdkRows(): List<Sdk> = comboBoxModel.items.toList()

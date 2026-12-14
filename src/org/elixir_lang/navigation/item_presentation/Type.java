@@ -42,7 +42,7 @@ public class Type implements ItemPresentation {
         return head;
     }
 
-    @NotNull
+    @Nullable
     private static PsiElement head(@NotNull org.elixir_lang.psi.operation.Type typeOperation) {
         return typeOperation.leftOperand();
     }

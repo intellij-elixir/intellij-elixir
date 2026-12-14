@@ -1174,6 +1174,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#5081](https://github.com/intellij-elixir/intellij-elixir/pull/5081) [@sh41](https://github.com/sh41)
+  - **Unused classes, functions and settings fields that Qodana reported are deleted.**
 - [#5076](https://github.com/intellij-elixir/intellij-elixir/pull/5076) [@sh41](https://github.com/sh41)
   - **The Elixir, EEx and HEEx parser definitions create the token sets that name plugin element types on first use instead of at IDE startup.**
 - [#5046](https://github.com/intellij-elixir/intellij-elixir/pull/5046) [@sh41](https://github.com/sh41)

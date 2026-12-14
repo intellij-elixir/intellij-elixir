@@ -32,8 +32,6 @@ class Configuration(name: String, project: Project, configurationFactory: Config
         get() = erlArgumentList.toArguments()
         set(arguments) = erlArgumentList.fromArguments(arguments)
 
-    private var elixirArgumentList: MutableList<String> = mutableListOf()
-
     override fun getConfigurationEditor(): SettingsEditor<out RunConfiguration> = Editor()
 
     override fun getState(executor: Executor, environment: ExecutionEnvironment): RunProfileState =

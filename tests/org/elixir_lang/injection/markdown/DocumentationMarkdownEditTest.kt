@@ -136,7 +136,8 @@ class DocumentationMarkdownEditTest : PlatformTestCase() {
     private fun fragments(injected: List<PsiFile>): List<PsiFile> = injected.filterNot { it.language.isKindOf(ElixirLanguage) }
 
     private fun trees(files: List<PsiFile>): String =
-        files.flatMap { it.viewProvider.allFiles }.map { "${it.language.id}\n" + DebugUtil.psiToString(it, true) }
+        files.asSequence().flatMap { it.viewProvider.allFiles }
+            .map { "${it.language.id}\n" + DebugUtil.psiToString(it, true) }
             // The two hosts differ only by name, which an HTML or EEx root prints
             .map { it.replace(Regex("(edit|fresh)\\d+\\.ex"), "host.ex") }
             .sorted()

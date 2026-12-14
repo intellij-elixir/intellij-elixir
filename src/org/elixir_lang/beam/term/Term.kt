@@ -54,16 +54,16 @@ sealed class Term {
                     if (literalFloat) {
                         when (extendedTag) {
                             0b0010 ->
-                                List.from(data, internalOffset, literalFloat)
+                                List.from(data, internalOffset, true)
                             0b0100 ->
-                                FloatingPointRegister.from(data, internalOffset, literalFloat)
+                                FloatingPointRegister.from(data, internalOffset, true)
                             0b0110 ->
-                                AllocationList.from(data, internalOffset, literalFloat)
+                                AllocationList.from(data, internalOffset, true)
                             0b1000 ->
-                                ExtendedLiteral.from(data, internalOffset, literalFloat)
+                                ExtendedLiteral.from(data, internalOffset, true)
                             // OTP 25+: typed register {tr, Reg, Type} used by JIT-annotated operands
                             0b1010 ->
-                                TypedRegister.from(data, internalOffset, literalFloat)
+                                TypedRegister.from(data, internalOffset, true)
                             else ->
                                 throw IllegalArgumentException(
                                         "Extended tag ($extendedTag) is not properly shifted and masked"
@@ -74,13 +74,13 @@ sealed class Term {
                             0b0010 ->
                                 Float.from(data, internalOffset)
                             0b0100 ->
-                                List.from(data, internalOffset, literalFloat)
+                                List.from(data, internalOffset, false)
                             0b0110 ->
-                                FloatingPointRegister.from(data, internalOffset, literalFloat)
+                                FloatingPointRegister.from(data, internalOffset, false)
                             0b1000 ->
-                                AllocationList.from(data, internalOffset, literalFloat)
+                                AllocationList.from(data, internalOffset, false)
                             0b1010 ->
-                                ExtendedLiteral.from(data, internalOffset, literalFloat)
+                                ExtendedLiteral.from(data, internalOffset, false)
                             else ->
                                 throw IllegalArgumentException(
                                         "Extended tag ($extendedTag) is not properly shifted and masked"
