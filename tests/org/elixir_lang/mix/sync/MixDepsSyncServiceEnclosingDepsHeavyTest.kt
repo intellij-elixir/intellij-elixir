@@ -11,6 +11,7 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
@@ -39,7 +40,9 @@ class MixDepsSyncServiceEnclosingDepsHeavyTest : HeavyTestCase() {
         nestedInAProjectThatIsNotAnUmbrella { _, _ -> SyncRequest.All }
 
     fun testAProjectNestedInAProjectThatIsNotAnUmbrellaTakesNoneOfItsDepsWhenTheyChange() =
-        nestedInAProjectThatIsNotAnUmbrella { _, depsOwner ->
+        nestedInAProjectThatIsNotAnUmbrella { module, depsOwner ->
+            // A change in the enclosing project's deps leaves the nested project as its own sync wired it.
+            libraryEntriesAfter(module, SyncRequest.All)
             SyncRequest.DepsRoot(ReadAction.nonBlocking(Callable { depsOwner.findChild("deps")!! }).executeSynchronously())
         }
 
@@ -147,6 +150,54 @@ class MixDepsSyncServiceEnclosingDepsHeavyTest : HeavyTestCase() {
     fun testAPathDepIntoTheDepsOfAProjectBesideTakesALibraryOfItsOwnWhenItsMixExsChanges() =
         aPathDepIntoAnotherProjectsDeps("tools", "../outer/deps/foo") { tools -> SyncRequest.MixFile(child(tools, "mix.exs")) }
 
+    fun testAChangeInTheCheckoutAPathDepNamesUpdatesItsLibrary() {
+        val (outer, toolsFolder, tools) = aPathDepIntoAnotherProjectsDeps("tools", "../outer/deps/foo")
+        libraryEntriesAfter(tools, SyncRequest.All)
+        val checkout = child(outer, "deps/foo")
+        WriteAction.runAndWait<Throwable> { checkout.createChildDirectory(this, "src") }
+
+        libraryEntriesAfter(tools, SyncRequest.DepRoot(checkout))
+
+        assertEquals(
+            listOf("${outer.url}/deps/foo/lib", "${outer.url}/deps/foo/src") to listOf("${toolsFolder.url}/_build/dev/lib/foo/ebin"),
+            rootsOf(scopedDepLibraryName(contentRootToken(project, toolsFolder.url), "foo")).let { (sources, classes) -> sources?.sorted() to classes },
+        )
+    }
+
+    fun testAFetchOfTheCheckoutAPathDepNamesGivesItsLibraryItsRoots() {
+        val (outer, toolsFolder, tools) = aPathDepIntoAnotherProjectsDeps("tools", "../outer/deps/foo", outerFetched = false)
+        // `outer` has fetched another dep, so a whole sync plans its modules.
+        WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(outer, "deps/bar/lib") }
+        val foo = scopedDepLibraryName(contentRootToken(project, toolsFolder.url), "foo")
+        assertEquals(listOf(foo), libraryEntriesAfter(tools, SyncRequest.All))
+        WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(outer, "deps/foo/lib") }
+
+        libraryEntriesAfter(tools, SyncRequest.DepsRoot(child(outer, "deps")))
+
+        assertEquals(listOf("${outer.url}/deps/foo/lib") to listOf("${toolsFolder.url}/_build/dev/lib/foo/ebin"), rootsOf(foo))
+    }
+
+    fun testAFirstBuildOfAProjectWithAPathDepGivesItsLibraryItsClasses() =
+        aBuildOfAPathDep("_build/dev/lib/foo/ebin") { toolsFolder -> SyncRequest.BuildPath(toolsFolder) }
+
+    fun testABuildOfAPathDepGivesItsLibraryItsClasses() =
+        aBuildOfAPathDep("lib/foo/ebin", built = "_build/dev") { toolsFolder -> SyncRequest.BuildDep(toolsFolder, "foo") }
+
+    /** After a whole sync of `tools` before it built `foo`, [request] once [relativePath] is made in [built]. */
+    private fun aBuildOfAPathDep(relativePath: String, built: String? = null, request: (VirtualFile) -> SyncRequest) {
+        val (_, toolsFolder, tools) = aPathDepIntoAnotherProjectsDeps("tools", "../outer/deps/foo", toolsBuilt = false)
+        if (built != null) WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(toolsFolder, built) }
+        val foo = scopedDepLibraryName(contentRootToken(project, toolsFolder.url), "foo")
+        libraryEntriesAfter(tools, SyncRequest.All)
+        assertEquals(emptyList<String>(), rootsOf(foo).second)
+        val folder = if (built != null) child(toolsFolder, built) else toolsFolder
+        WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(folder, relativePath) }
+
+        libraryEntriesAfter(tools, request(toolsFolder))
+
+        assertEquals(listOf("${toolsFolder.url}/_build/dev/lib/foo/ebin"), rootsOf(foo).second)
+    }
+
     private fun aPathDepIntoAnotherProjectsDeps(toolsPath: String, fooPath: String, request: (VirtualFile) -> SyncRequest) {
         val (outer, toolsFolder, tools) = aPathDepIntoAnotherProjectsDeps(toolsPath, fooPath)
         val foo = scopedDepLibraryName(contentRootToken(project, toolsFolder.url), "foo")
@@ -157,23 +208,28 @@ class MixDepsSyncServiceEnclosingDepsHeavyTest : HeavyTestCase() {
 
     /**
      * `outer`, and the folder and module of a project at [toolsPath] whose `foo` is the `path:` [fooPath] to the checkout in
-     * `outer`'s deps, both projects having built `foo`.
+     * `outer`'s deps, fetched unless not [outerFetched], `outer` having built `foo`, and `tools` too unless not [toolsBuilt].
      */
-    private fun aPathDepIntoAnotherProjectsDeps(toolsPath: String, fooPath: String): Triple<VirtualFile, VirtualFile, Module> {
+    private fun aPathDepIntoAnotherProjectsDeps(
+        toolsPath: String,
+        fooPath: String,
+        toolsBuilt: Boolean = true,
+        outerFetched: Boolean = true,
+    ): Triple<VirtualFile, VirtualFile, Module> {
         val workspaceDir = createTempDir("workspace")
         writeMixExs(
             File(workspaceDir, "outer"),
             "[app: :outer, version: \"0.1.0\", deps: deps()]",
             "\n  def deps do\n    [{:foo, \">= 0.0.0\"}]\n  end\n",
         )
-        File(workspaceDir, "outer/deps/foo/lib").mkdirs()
+        if (outerFetched) File(workspaceDir, "outer/deps/foo/lib").mkdirs()
         File(workspaceDir, "outer/_build/dev/lib/foo/ebin").mkdirs()
         writeMixExs(
             File(workspaceDir, toolsPath),
             "[app: :tools, version: \"0.1.0\", deps: deps()]",
             "\n  def deps do\n    [{:foo, path: \"$fooPath\"}]\n  end\n",
         )
-        File(workspaceDir, "$toolsPath/_build/dev/lib/foo/ebin").mkdirs()
+        if (toolsBuilt) File(workspaceDir, "$toolsPath/_build/dev/lib/foo/ebin").mkdirs()
         val workspace = writtenFolder(workspaceDir)
         val outer = workspace.findChild("outer")!!
         val toolsFolder = child(workspace, toolsPath)

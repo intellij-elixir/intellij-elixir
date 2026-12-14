@@ -26,19 +26,12 @@ import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 class MixDepsSyncServiceMultiUmbrellaHeavyTest : MixDepsSyncServiceHeavyTestBase() {
 
     // -----------------------------------------------------------------------
-    // H1 - affectedModuleNamesForLibraryPlans ancestor fan-out
+    // H1 - affectedModuleNamesForLibraryPlans fan-out
     // -----------------------------------------------------------------------
 
     /**
      * H1: A scoped [SyncRequest.DepRoot] for `umbrella_a/deps/phoenix` must fan out to
-     * `module_child_a` (whose content root is a descendant of `umbrella_a/`) but must NOT
-     * fan out to `module_child_b` (whose content root is under a completely different tree).
-     *
-     * This exercises the ancestor-match branch inside `affectedModuleNamesForLibraryPlans`:
-     * `module_child_a`'s content root `umbrella_a/apps/child_a/` is a descendant of the
-     * library plan's `contentRootUrl` (`umbrella_a/`), so it is included.
-     * `module_child_b`'s content root `umbrella_b/apps/child_b/` is NOT a descendant of
-     * `umbrella_a/`, so it is excluded and receives no phoenix library entry.
+     * `module_child_a` but must NOT fan out to `module_child_b`.
      */
     fun testAffectedModuleNames_depRootFanOutIncludesOnlyAncestorChild() {
         val libNameA = scopedDepLibraryName(contentRootToken(project, umbrellaAVf.url), "phoenix")
