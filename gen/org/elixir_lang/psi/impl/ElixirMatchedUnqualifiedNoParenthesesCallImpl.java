@@ -77,7 +77,7 @@ public class ElixirMatchedUnqualifiedNoParenthesesCallImpl extends NamedStubbedP
 
   @Override
   @RequiresReadLock
-  public @Nullable String functionName() {
+  public @NotNull String functionName() {
     return ElixirPsiImplUtil.functionName(this);
   }
 
