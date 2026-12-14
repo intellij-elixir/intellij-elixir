@@ -126,6 +126,9 @@ fun namedArities(description: String): List<String> =
  */
 private val NOT_FUNCTION_ATOMS = setOf("apply_interpolated", "mfa_interpolated", "apply_nested", "apply_nested_quoted")
 
+/** The Erlang modules Elixir completes a written `:error` to, as `IEx.Autocomplete` lists them. */
+private val MODULES_COMPLETING_ERROR = listOf("error_handler", "error_logger", "error_logger_file_h", "error_logger_tty_h")
+
 /** The sites that name the function with an atom: `apply`'s argument and an MFA tuple's middle element. */
 private val ATOM_NAMED =
     setOf("apply", "apply_quoted", "apply_module_quoted", "mfa_quoted", "mfa_module_quoted", "apply_1", "mfa_1") + NOT_FUNCTION_ATOMS
@@ -549,6 +552,7 @@ object Crossing {
         site.impl?.offeredNames?.let { offered -> return offered.filter { it.startsWith(prefix) }.sorted() }
         site.attribute?.let { attribute -> return attribute.visible.orEmpty().filter { it.startsWith(prefix) }.distinct().sorted() }
         if (namesNoFunction(site)) return emptyList()
+        if (site.id == "lookalike_qualified_atom") return MODULES_COMPLETING_ERROR
         val position = written(site).position
 
         return scenario.module(site.binding?.module ?: scenario.main.module).definitions
