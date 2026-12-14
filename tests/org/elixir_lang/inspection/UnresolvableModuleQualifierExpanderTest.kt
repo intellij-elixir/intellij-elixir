@@ -3,6 +3,7 @@ package org.elixir_lang.inspection
 import com.intellij.openapi.projectRoots.Sdk
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.LegSdkFixtureTestCase
+import org.elixir_lang.injection.buildInjectedFragments
 import org.elixir_lang.model.psi.config.withSigilInjection
 
 /**
@@ -107,6 +108,7 @@ class UnresolvableModuleQualifierExpanderTest : LegSdkFixtureTestCase() {
     /** The inspection's reports in [text], written at `lib/caller.ex`, each as `<reported text>: <message>`. */
     private fun reports(text: String): List<String> {
         myFixture.configureFromExistingVirtualFile(caller(text).virtualFile)
+        myFixture.buildInjectedFragments()
 
         return myFixture.doHighlighting()
             .filter { it.inspectionToolId == "UnresolvableModuleQualifier" }

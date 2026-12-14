@@ -1,8 +1,13 @@
 package org.elixir_lang.inspection
 
+import com.intellij.psi.MultiplePsiFilesPerDocumentFileViewProvider
+import com.intellij.testFramework.fixtures.InjectionTestFixture
+import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.injection.checkHighlightingAfterInjecting
+import org.elixir_lang.injection.expectedHighlighting
 import org.elixir_lang.model.psi.config.withSigilInjection
 
 class UnresolvableTypeTest : BeamLibraryTestCase() {
@@ -140,7 +145,30 @@ class UnresolvableTypeTest : BeamLibraryTestCase() {
         disableExpander(myFixture.testRootDisposable)
         myFixture.withSigilInjection {
             myFixture.configureByFiles("template_missing_type_on_resolved_module_flagged.ex", "other.ex")
-            myFixture.checkHighlighting()
+            myFixture.checkHighlightingAfterInjecting()
+        }
+    }
+
+    fun testTemplateMissingTypeFlaggedWhenItsFragmentLostItsElixirRoot() {
+        disableExpander(myFixture.testRootDisposable)
+        myFixture.withSigilInjection {
+            myFixture.configureByFiles("template_missing_type_on_resolved_module_flagged.ex", "other.ex")
+            val expected = myFixture.expectedHighlighting()
+            removeElixirRoots()
+            myFixture.checkHighlightingAfterInjecting(expected)
+        }
+    }
+
+    private fun removeElixirRoots() {
+        val injected = InjectionTestFixture(myFixture).getAllInjections().map { (_, file) -> file }
+        assertNotEmpty(injected)
+        val roots = MultiplePsiFilesPerDocumentFileViewProvider::class.java.getDeclaredField("myRoots")
+        roots.isAccessible = true
+
+        for (file in injected) {
+            val viewProvider = file.viewProvider as MultiplePsiFilesPerDocumentFileViewProvider
+            (roots.get(viewProvider) as MutableMap<*, *>).remove(ElixirLanguage)
+            assertFalse(viewProvider.allFiles.any { it.language == ElixirLanguage })
         }
     }
 
