@@ -411,6 +411,8 @@
 
 ### Bug Fixes
 
+- [#5085](https://github.com/intellij-elixir/intellij-elixir/pull/5085) [@sh41](https://github.com/sh41)
+  - **On IDEs without Project Structure, a module's Elixir SDK list offers only the SDKs on its project's machine, so a local project is not offered a WSL distribution's SDKs and a WSL project is offered its own.** Fixes [#5080](https://github.com/intellij-elixir/intellij-elixir/issues/5080).
 - [#5083](https://github.com/intellij-elixir/intellij-elixir/pull/5083) [@sh41](https://github.com/sh41)
   - **EEx and HEEx templates highlight their template data in the language the file is parsed with.**
 - [#5073](https://github.com/intellij-elixir/intellij-elixir/pull/5073) [@sh41](https://github.com/sh41)
