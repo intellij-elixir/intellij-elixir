@@ -16,7 +16,6 @@ import org.elixir_lang.heex.psi.Types;
 import org.jetbrains.annotations.NotNull;
 
 public class ParserDefinition implements com.intellij.lang.ParserDefinition {
-    private static final TokenSet COMMENT_TOKENS = TokenSet.create(Types.COMMENT);
     private static final TokenSet STRING_LITERAL_ELEMENTS = TokenSet.EMPTY;
     private static final TokenSet WHITESPACE_TOKENS = TokenSet.create(TokenType.WHITE_SPACE);
 
@@ -47,7 +46,7 @@ public class ParserDefinition implements com.intellij.lang.ParserDefinition {
     @NotNull
     @Override
     public TokenSet getCommentTokens() {
-        return COMMENT_TOKENS;
+        return TokenSets.COMMENT_TOKENS;
     }
 
     @NotNull
@@ -72,5 +71,13 @@ public class ParserDefinition implements com.intellij.lang.ParserDefinition {
     @NotNull
     public SpaceRequirements spaceExistenceTypeBetweenTokens(ASTNode astNode, ASTNode astNode1) {
         return SpaceRequirements.MUST_NOT;
+    }
+
+    /**
+     * Kept out of {@link ParserDefinition}, which the platform creates at startup, so {@link Types} loads only when
+     * the set is first read.
+     */
+    private static final class TokenSets {
+        private static final TokenSet COMMENT_TOKENS = TokenSet.create(Types.COMMENT);
     }
 }

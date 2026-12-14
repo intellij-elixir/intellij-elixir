@@ -20,10 +20,10 @@ class ElixirParserDefinition : ParserDefinition {
     override fun createFile(viewProvider: FileViewProvider): PsiFile = ElixirFile(viewProvider)
     override fun createLexer(project: Project): Lexer = ElixirLexer(project)
     override fun createParser(project: Project): PsiParser = TwoPassParser()
-    override fun getCommentTokens(): TokenSet = COMMENTS
+    override fun getCommentTokens(): TokenSet = TokenSets.COMMENTS
     override fun getFileNodeType(): IFileElementType = org.elixir_lang.psi.stub.type.File.INSTANCE
-    override fun getStringLiteralElements(): TokenSet = STRING_LITERALS
-    override fun getWhitespaceTokens(): TokenSet = WHITE_SPACES
+    override fun getStringLiteralElements(): TokenSet = TokenSets.STRING_LITERALS
+    override fun getWhitespaceTokens(): TokenSet = TokenSets.WHITE_SPACES
 
     override fun spaceExistenceTypeBetweenTokens(left: ASTNode, right: ASTNode): ParserDefinition.SpaceRequirements =
             if (left.elementType === ElixirTypes.KEYWORD_PAIR_COLON) {
@@ -32,9 +32,13 @@ class ElixirParserDefinition : ParserDefinition {
                 ParserDefinition.SpaceRequirements.MAY
             }
 
-    companion object {
-        val COMMENTS = TokenSet.create(ElixirTypes.COMMENT)
-        val STRING_LITERALS = TokenSet.create(ElixirTypes.FRAGMENT)
-        val WHITE_SPACES = TokenSet.create(TokenType.WHITE_SPACE)
+    /**
+     * A nested object, not a companion, so the sets are created when first read, not when the platform creates this
+     * parser definition at startup.
+     */
+    private object TokenSets {
+        val COMMENTS: TokenSet = TokenSet.create(ElixirTypes.COMMENT)
+        val STRING_LITERALS: TokenSet = TokenSet.create(ElixirTypes.FRAGMENT)
+        val WHITE_SPACES: TokenSet = TokenSet.create(TokenType.WHITE_SPACE)
     }
 }

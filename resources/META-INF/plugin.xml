@@ -556,6 +556,8 @@
                                   implementationClass="org.elixir_lang.run.script.ScriptLineMarkerContributor"/>
 
         <lang.parserDefinition language="Elixir" implementationClass="org.elixir_lang.ElixirParserDefinition"/>
+        <!-- The stub element types in `ElixirTypes` must exist before index initialization registers serializers. -->
+        <stubElementTypeHolder class="org.elixir_lang.psi.ElixirTypes"/>
         <!-- EEx Data leaves are OuterLanguageElements; see EexDataAstFactory. -->
         <lang.ast.factory language="Elixir" implementationClass="org.elixir_lang.psi.EexDataAstFactory"/>
         <lang.psiStructureViewFactory language="Elixir" implementationClass="org.elixir_lang.structure_view.Factory"/>
