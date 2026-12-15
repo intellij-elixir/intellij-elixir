@@ -85,7 +85,10 @@ class OwnSmokeTest {
             SmokeRow("Go to Super", Answer.Is("lib/own/text/measure.ex: def size(text)")) {
                 navigation(MEASURE, "def size(text), do:", "def ".length, "GotoSuperMethod")
             },
-            SmokeRow("Go to Implementation", Answer.Is("lib/own/text/measure.ex: def size(text), do: {@unit, scaled(E.count(S.split(text)), 1), @protocol}")) {
+            SmokeRow(
+                "Go to Implementation",
+                Answer.Is("chooser:  Choose Implementation of size (2 found)own)List (def size(list)own)BitString (def size(text)"),
+            ) {
                 navigation(MEASURE, "def size(text)\n", "def ".length, "GotoImplementation")
             },
             SmokeRow("Go to Related", Answer.Is("_build/dev/lib/phoenix_live_view/ebin/Elixir.Phoenix.LiveView.beam: def connected?(%Phoenix.LiveView.Socket{transport_pid: transport_pid}) do")) {
@@ -94,8 +97,23 @@ class OwnSmokeTest {
             SmokeRow("Go to Test", Answer.Is("test/own/catalog_test.exs: defmodule Own.CatalogTest do")) {
                 navigation(CATALOG, "defmodule Own.Catalog do", "defmodule ".length, "GotoTest")
             },
-            SmokeRow("protocol marker", Answer.Is("lib/own/text/measure.ex: defimpl Own.Text.Measure, for: BitString do")) {
+            SmokeRow(
+                "protocol marker",
+                Answer.Is(
+                    "chooser:  Choose Implementation of defprotocol (2 found)" +
+                        "ownOwn.Text.Measure.BitString (lib/own/text/measure.ex)ownOwn.Text.Measure.List (lib/own/text/measure.ex)",
+                ),
+            ) {
                 gutterClicked(MEASURE, "defprotocol Own.Text.Measure do")
+            },
+            SmokeRow("protocol marker, first taken", Answer.Is("lib/own/text/measure.ex: defimpl Own.Text.Measure, for: BitString do")) {
+                gutterClicked(MEASURE, "defprotocol Own.Text.Measure do", firstTaken = true)
+            },
+            SmokeRow(
+                "protocol function marker",
+                Answer.Is("chooser:  Choose Implementation of size(text).def (2 found)owndef size(list) (List)owndef size(text) (BitString)"),
+            ) {
+                gutterClicked(MEASURE, "def size(text)\n")
             },
             SmokeRow("implementation marker", Answer.Is("lib/own/text/measure.ex: defprotocol Own.Text.Measure do")) {
                 gutterClicked(MEASURE, "defimpl Own.Text.Measure, for: BitString do")

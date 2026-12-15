@@ -11,8 +11,8 @@ import org.elixir_lang.ui.code_intelligence.GestureNotStarted
 import org.elixir_lang.ui.code_intelligence.Reading
 import java.awt.event.KeyEvent
 
-/** The gutter icon on [marker]'s line in [file], clicked; where the caret lands. */
-internal fun FeatureProbes.gutterClicked(file: String, marker: String): Reading = probe {
+/** The gutter icon on [marker]'s line in [file], clicked; where the caret lands, or the chooser it opens unless [firstTaken]. */
+internal fun FeatureProbes.gutterClicked(file: String, marker: String, firstTaken: Boolean = false): Reading = probe {
     val editor = editor(file, marker, 0)
     val line = editor.getCaretLine()
     val before = location()
@@ -20,7 +20,7 @@ internal fun FeatureProbes.gutterClicked(file: String, marker: String): Reading 
         val icon = gutter().icons.firstOrNull { it.line == line - 1 } ?: throw GestureNotStarted("no gutter icon on line $line of $file")
         icon.click()
     }
-    landed(before)
+    landed(before, firstTaken)
 }
 
 /** The trimmed lines of [file] that carry a method separator while the box [box] on Settings > [page] is ticked. */

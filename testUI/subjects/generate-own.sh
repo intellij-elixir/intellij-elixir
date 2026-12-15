@@ -112,6 +112,10 @@ defimpl Own.Text.Measure, for: BitString do
   defp scaled(count, factor), do: count * factor
 end
 
+defimpl Own.Text.Measure, for: List do
+  def size(list), do: length(list)
+end
+
 defmodule Own.Text.Report do
   # TODO: name the unit.
 
