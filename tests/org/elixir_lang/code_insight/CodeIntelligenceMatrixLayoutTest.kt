@@ -57,7 +57,9 @@ class CodeIntelligenceMatrixLayoutTest {
     private fun cells(layout: Layout, event: Event): DynamicContainer {
         val project = LayoutProject(layout, event)
         val cells = layout.targets.filter(event::moves).flatMap { target ->
-            LayoutFeature.entries.map { feature -> feature to target }
+            LayoutFeature.entries
+                .filter { event != Event.DEP_REMOVED || it != LayoutFeature.FIND_USAGES }
+                .map { feature -> feature to target }
         }
         var unchecked = cells.size
 
@@ -82,9 +84,17 @@ class CodeIntelligenceMatrixLayoutTest {
 private enum class Event(val id: String) {
     AT_OPEN("at_open"),
     DEPS_FETCHED("deps_fetched"),
-    LEFTOVER_DELETED("leftover_deleted");
+    LEFTOVER_DELETED("leftover_deleted"),
 
-    fun happensTo(layout: Layout): Boolean = this != LEFTOVER_DELETED || layout.leftover
+    /** The caller's `mix.exs` stops declaring the dependency; its files stay where they are. */
+    DEP_REMOVED("dep_removed");
+
+    fun happensTo(layout: Layout): Boolean = when (this) {
+        AT_OPEN -> true
+        DEPS_FETCHED -> layout.fetched
+        LEFTOVER_DELETED -> layout.leftover
+        DEP_REMOVED -> layout == Layout.PLAIN || layout == Layout.UMBRELLA
+    }
 
     /** The targets whose files the event touches, or all of them. */
     fun moves(target: Target): Boolean = this == AT_OPEN || target == Target.DEPENDENCY
@@ -117,6 +127,12 @@ private enum class Layout(
     private val callerDeclaresDependency: Boolean = true,
     /** The caller app keeps a `deps` copy of the dependency from before it joined the umbrella. */
     val leftover: Boolean = false,
+    /** The caller's folder outside an umbrella. */
+    private val project: String = "",
+    private val dependencyFolder: String? = null,
+    private val declaration: String = """{:slicedep, "~> 1.0"}""",
+    /** Whether the dependency is one `mix deps.get` writes after the open. */
+    val fetched: Boolean = true,
 ) {
     PLAIN("plain"),
     UMBRELLA("umbrella", apps = "apps/", appsPath = "apps"),
@@ -134,44 +150,75 @@ private enum class Layout(
         apps = "apps/",
         appsPath = "../apps",
         appDepsPath = "../../umbrella/deps",
+    ),
+
+    /** Two projects side by side, one a `path:` dependency of the other. */
+    PONCHO(
+        "poncho",
+        project = "caller_app/",
+        dependencyFolder = "slicedep/",
+        declaration = """{:slicedep, path: "../slicedep"}""",
+        fetched = false,
+    ),
+
+    /** A `path:` dependency on a checkout inside the folder another project fetches into. */
+    OTHERS_DEPS(
+        "path_into_other_projects_deps",
+        project = "caller_app/",
+        dependencyFolder = "shared/slicedep/sd/",
+        declaration = """{:slicedep, path: "../shared/slicedep/sd"}""",
+        fetched = false,
     );
 
     private val umbrella: Boolean get() = apps != null
     val targets: List<Target> get() = Target.entries.filter { umbrella || it != Target.SIBLING }
-    val caller: String get() = apps?.let { "${it}caller_app/" } ?: ""
+    val caller: String get() = apps?.let { "${it}caller_app/" } ?: project
+    private val dependencyRoot: String get() = dependencyFolder ?: "${deps}slicedep/"
     val deps: String get() = "${umbrellaFolder}deps/"
     val leftoverDeps: String get() = "${caller}deps/"
 
     fun definition(target: Target): String = when (target) {
-        Target.DEPENDENCY -> "${deps}slicedep/lib/slicedep.ex"
+        Target.DEPENDENCY -> "${dependencyRoot}lib/slicedep.ex"
         Target.SIBLING -> "${apps}sibling_app/lib/sibling.ex"
         Target.OWN -> "${caller}lib/own.ex"
     }
 
-    fun files(): Map<String, String> {
-        val files = linkedMapOf<String, String>()
-        val dependency = """{:slicedep, "~> 1.0"}"""
+    fun callerMixExs(declaresDependency: Boolean = callerDeclaresDependency): String {
         val dependencies = listOfNotNull(
-            dependency.takeIf { callerDeclaresDependency },
+            declaration.takeIf { declaresDependency },
             "{:sibling_app, in_umbrella: true}".takeIf { umbrella },
         ).joinToString()
-        val depsPath = if (umbrella) """, deps_path: "$appDepsPath"""" else ""
 
+        return mixExs(
+            "Caller",
+            """[app: :caller_app, version: "0.1.0", deps: deps()$depsPath]""",
+            "  defp deps, do: [$dependencies]\n",
+        )
+    }
+
+    private val depsPath: String get() = if (umbrella) """, deps_path: "$appDepsPath"""" else ""
+
+    fun files(): Map<String, String> {
+        val files = linkedMapOf<String, String>()
         if (umbrella) {
             files["${umbrellaFolder}mix.exs"] = mixExs("Root", """[apps_path: "$appsPath"]""", "")
-            val siblingDependencies = if (callerDeclaresDependency) "" else dependency
+            val siblingDependencies = if (callerDeclaresDependency) "" else declaration
             files["${apps}sibling_app/mix.exs"] = mixExs(
                 "Sibling",
                 """[app: :sibling_app, version: "0.1.0", deps: deps()$depsPath]""",
                 "  defp deps, do: [$siblingDependencies]\n",
             )
         }
-        files["${caller}mix.exs"] = mixExs(
-            "Caller",
-            """[app: :caller_app, version: "0.1.0", deps: deps()$depsPath]""",
-            "  defp deps, do: [$dependencies]\n",
-        )
-        files["${deps}slicedep/mix.exs"] = mixExs("Dep", """[app: :slicedep, version: "1.0.0"]""", "")
+        files["${caller}mix.exs"] = callerMixExs()
+        if (this == OTHERS_DEPS) {
+            val fetched = """{:slicedep, git: "https://example.invalid/slicedep.git", subdir: "sd"}"""
+            files["other/mix.exs"] = mixExs(
+                "Other",
+                """[app: :other, version: "0.1.0", deps: deps(), deps_path: "../shared"]""",
+                "  defp deps, do: [$fetched]\n",
+            )
+        }
+        files["${dependencyRoot}mix.exs"] = mixExs("Dep", """[app: :slicedep, version: "1.0.0"]""", "")
 
         for (target in targets) {
             files[definition(target)] =
@@ -184,7 +231,7 @@ private enum class Layout(
         }
 
         if (leftover) {
-            files["${leftoverDeps}slicedep/mix.exs"] = files.getValue("${deps}slicedep/mix.exs")
+            files["${leftoverDeps}slicedep/mix.exs"] = files.getValue("${dependencyRoot}mix.exs")
             files["${leftoverDeps}slicedep/lib/slicedep.ex"] =
                 "defmodule ${Target.DEPENDENCY.module} do\n  def $LEFTOVER_FUNCTION(), do: :old\nend\n"
         }
@@ -229,6 +276,8 @@ private class LayoutProject(private val layout: Layout, private val event: Event
     fun check(feature: LayoutFeature, target: Target) {
         val where = "from ${layout.id} into ${target.id}"
         val definition = layout.definition(target)
+        val declared = event != Event.DEP_REMOVED
+        val definitions = if (declared) listOf(definition) else emptyList()
 
         when (feature) {
             LayoutFeature.RESOLVE -> {
@@ -237,13 +286,13 @@ private class LayoutProject(private val layout: Layout, private val event: Event
                 val resolved = (reference as? PsiPolyVariantReference)?.multiResolve(false)
                     ?.filter { it.isValidResult }?.mapNotNull { it.element }
                     ?: listOfNotNull(reference?.resolve())
-                assertEquals("Resolve $where", listOf(definition), resolved.map { path(it.containingFile.virtualFile) }.distinct())
+                assertEquals("Resolve $where", definitions, resolved.map { path(it.containingFile.virtualFile) }.distinct())
             }
             LayoutFeature.GO_TO -> {
                 openCall(target)
                 val landed = myFixture.gotoDeclarationTargetsAtCaret().orEmpty()
                     .mapNotNull { it.destination?.containingFile?.virtualFile }.map(::path).distinct()
-                assertEquals("Go To Declaration $where", listOf(definition), landed)
+                assertEquals("Go To Declaration $where", definitions, landed)
             }
             LayoutFeature.COMPLETION -> {
                 open("${layout.caller}lib/complete_${target.id}.ex", target.function.dropLast(2))
@@ -253,7 +302,7 @@ private class LayoutProject(private val layout: Layout, private val event: Event
                     val offered = myFixture.lookupElementStrings
                     // A single match is inserted without a lookup.
                     val answered = offered?.contains(target.function) ?: myFixture.editor.document.text.contains(target.function)
-                    assertTrue("Completion $where offered $offered", answered)
+                    assertEquals("Completion $where offered $offered", declared, answered)
                     assertTrue("Completion $where offered $offered", LEFTOVER_FUNCTION !in offered.orEmpty())
                 } finally {
                     LookupManager.hideActiveLookup(project)
@@ -265,12 +314,16 @@ private class LayoutProject(private val layout: Layout, private val event: Event
             LayoutFeature.QUICK_DOCUMENTATION -> {
                 openCall(target)
                 val html = myFixture.quickDocumentationAtCaret(project)
-                assertTrue("Quick Documentation $where: $html", html?.contains("Slice documentation of ${target.id}.") == true)
+                assertEquals(
+                    "Quick Documentation $where: $html",
+                    declared,
+                    html?.contains("Slice documentation of ${target.id}.") == true,
+                )
             }
             LayoutFeature.PARAMETER_INFO -> {
                 open("${layout.caller}lib/call_${target.id}.ex", "${target.function}(")
                 val signatures = parameterInfo()
-                assertTrue("Parameter Info $where: $signatures", signatures.any { it.contains("slice_argument") })
+                assertEquals("Parameter Info $where: $signatures", declared, signatures.any { it.contains("slice_argument") })
             }
             LayoutFeature.FIND_USAGES -> {
                 open(definition, "def ${target.function.dropLast(2)}")
@@ -335,8 +388,12 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
-        if (later.isNotEmpty() || event == Event.LEFTOVER_DELETED) {
+        if (later.isNotEmpty() || event == Event.LEFTOVER_DELETED || event == Event.DEP_REMOVED) {
             write(later)
+            if (event == Event.DEP_REMOVED) {
+                val mixExs = File(directory, "${layout.caller}mix.exs")
+                FileUtil.writeToFile(mixExs, layout.callerMixExs(declaresDependency = false))
+            }
             if (event == Event.LEFTOVER_DELETED) FileUtil.delete(File(directory, layout.leftoverDeps))
             runInEdtAndWait { VfsUtil.markDirtyAndRefresh(false, true, true, root) }
             MixSyncTestHelpers.awaitMixDepsSyncs(project)

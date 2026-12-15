@@ -549,7 +549,7 @@ private fun CodeInsightTestFixture.acceptCompletionCandidate(
 ) {
     val candidate = candidates.firstOrNull { it.lookupString == lookupString }
         ?: throw AssertionError(
-            "Expected a '$lookupString' completion candidate, got ${candidates.map { it.lookupString }}"
+            "Expected a '$lookupString' completion candidate, got ${candidates.map { it.lookupString }.sorted()}"
         )
 
     (lookup as LookupImpl).currentItem = candidate
