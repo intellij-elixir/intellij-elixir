@@ -6,6 +6,7 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
@@ -133,6 +134,10 @@ private enum class Layout(
     private val declaration: String = """{:slicedep, "~> 1.0"}""",
     /** Whether the dependency is one `mix deps.get` writes after the open. */
     val fetched: Boolean = true,
+    /** The caller's `deps_path` outside an umbrella. */
+    private val ownDepsPath: String? = null,
+    /** Another project in the folder, which fetches the same dependency from Hex. */
+    private val peer: String? = null,
 ) {
     PLAIN("plain"),
     UMBRELLA("umbrella", apps = "apps/", appsPath = "apps"),
@@ -168,6 +173,37 @@ private enum class Layout(
         dependencyFolder = "shared/slicedep/sd/",
         declaration = """{:slicedep, path: "../shared/slicedep/sd"}""",
         fetched = false,
+    ),
+
+    /** A `path:` dependency whose folder is not named for its app. */
+    SUBDIR(
+        "path_dependency_in_subdirectory",
+        project = "caller_app/",
+        dependencyFolder = "shared/checkout/sd/",
+        declaration = """{:slicedep, path: "../shared/checkout/sd"}""",
+        fetched = false,
+    ),
+
+    /** Two projects fetching into one folder, asked from each. */
+    SHARED_DEPS("shared_deps_path_first", project = "caller_app/", ownDepsPath = "../deps", peer = "other/"),
+    SHARED_DEPS_SECOND("shared_deps_path_second", project = "other/", ownDepsPath = "../deps", peer = "caller_app/"),
+
+    /** A project nested in another takes a `path:` dependency on a checkout the outer one fetched. */
+    NESTED_INTO_OUTER_DEPS(
+        "nested_path_into_outer_deps",
+        umbrellaFolder = "outer/",
+        project = "outer/tools/",
+        declaration = """{:slicedep, path: "../deps/slicedep"}""",
+        peer = "outer/",
+    ),
+
+    /** The same from a project beside the one that fetched. */
+    BESIDE_INTO_DEPS(
+        "beside_path_into_other_deps",
+        umbrellaFolder = "outer/",
+        project = "tools/",
+        declaration = """{:slicedep, path: "../outer/deps/slicedep"}""",
+        peer = "outer/",
     );
 
     private val umbrella: Boolean get() = apps != null
@@ -196,7 +232,8 @@ private enum class Layout(
         )
     }
 
-    private val depsPath: String get() = if (umbrella) """, deps_path: "$appDepsPath"""" else ""
+    private val depsPath: String
+        get() = (if (umbrella) appDepsPath else ownDepsPath)?.let { """, deps_path: "$it"""" }.orEmpty()
 
     fun files(): Map<String, String> {
         val files = linkedMapOf<String, String>()
@@ -210,6 +247,13 @@ private enum class Layout(
             )
         }
         files["${caller}mix.exs"] = callerMixExs()
+        if (peer != null) {
+            files["${peer}mix.exs"] = mixExs(
+                "Peer",
+                """[app: :peer, version: "0.1.0", deps: deps()$depsPath]""",
+                "  defp deps, do: [{:slicedep, \"~> 1.0\"}]\n",
+            )
+        }
         if (this == OTHERS_DEPS) {
             val fetched = """{:slicedep, git: "https://example.invalid/slicedep.git", subdir: "sd"}"""
             files["other/mix.exs"] = mixExs(
@@ -268,6 +312,8 @@ private class LayoutProject(private val layout: Layout, private val event: Event
                 open()
             } catch (e: Throwable) {
                 broken = e
+                // Left alive, the disposable fails every later layout.
+                Disposer.dispose(disposable)
                 throw e
             }
         }
@@ -400,8 +446,9 @@ private class LayoutProject(private val layout: Layout, private val event: Event
             IndexingTestUtil.waitUntilIndexesAreReady(project)
         }
 
-        val modules = ModuleManager.getInstance(project).modules
-        val caller = modules.singleOrNull() ?: modules.single { it.name == "caller_app" }
+        val callerFile = root.findFileByRelativePath("${layout.caller}mix.exs") ?: error("no caller mix.exs")
+        val caller = ModuleUtilCore.findModuleForFile(callerFile, project)
+            ?: error("${layout.caller} is in none of ${ModuleManager.getInstance(project).modules.map { it.name }}")
         val projectFixture = OpenedProject(project, caller)
         fixture = IdeaTestFixtureFactory.getFixtureFactory()
             .createCodeInsightFixture(projectFixture, TempDirTestFixtureImpl())
