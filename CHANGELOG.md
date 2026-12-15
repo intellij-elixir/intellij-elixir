@@ -1312,6 +1312,8 @@
 
 ### Build / CI
 
+- [#5092](https://github.com/intellij-elixir/intellij-elixir/pull/5092) [@sh41](https://github.com/sh41)
+  - **A test no longer fails on the platform closing a dumb-mode task twice while a project closes.** Fixes [#5091](https://github.com/intellij-elixir/intellij-elixir/issues/5091).
 - [#5082](https://github.com/intellij-elixir/intellij-elixir/pull/5082) [@sh41](https://github.com/sh41)
   - **The SDK version watch tests of a held install read while it was still being written no longer fail at random on a slow CI runner.** Refs [#5065](https://github.com/intellij-elixir/intellij-elixir/issues/5065).
 - [#5071](https://github.com/intellij-elixir/intellij-elixir/pull/5071) [@sh41](https://github.com/sh41)
