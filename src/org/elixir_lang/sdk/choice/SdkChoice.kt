@@ -19,7 +19,6 @@ import com.intellij.openapi.util.Condition
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.eel.EelMachine
-import com.intellij.platform.eel.provider.getResolvedEelMachine
 import com.intellij.platform.ide.progress.ModalTaskOwner
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.ui.CollectionListModel
@@ -127,13 +126,9 @@ internal fun ProjectSdksModel.addTableSdksOn(machine: EelMachine) {
     val projectSdks = projectSdks
     for (sdk in ProjectJdkTable.getInstance().allJdks) {
         if (projectSdks.containsKey(sdk) || projectSdks.containsValue(sdk)) continue
-        if (machineOf(sdk) == machine) addSdk(sdk)
+        if (SdkEnvironment.machineOf(sdk) == machine) addSdk(sdk)
     }
 }
-
-/** The machine [sdk] is on, when that resolves. */
-@Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
-internal fun machineOf(sdk: Sdk): EelMachine? = SdkEnvironment.sdkDescriptor(sdk)?.getResolvedEelMachine()
 
 /** Makes [pins] into an Elixir SDK as the tool manager named [manager] does, under modal progress over [parent]. */
 @RequiresEdt
@@ -394,7 +389,7 @@ class SdkChoiceState @RequiresEdt constructor(
         model.disposeUIResources()
         // A wizard's project is the default project, whose `reset` keeps only local SDKs.
         model.reset(project)
-        target?.getResolvedEelMachine()?.let(model::addTableSdksOn)
+        SdkEnvironment.machineOf(target)?.let(model::addTableSdksOn)
         val rows = load()
         // Before the rows go, so the list's emptying agrees with the pick and isn't taken for the user's.
         selected = null

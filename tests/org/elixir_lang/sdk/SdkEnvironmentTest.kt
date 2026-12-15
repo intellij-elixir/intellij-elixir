@@ -81,6 +81,25 @@ class SdkEnvironmentTest : PlatformTestCase() {
         assertEquals(SdkEnvironment.eelDescriptor(localDirectory()), SdkEnvironment.sdkDescriptor(sdk))
     }
 
+    fun testAnSdkWithNoHomeIsOnNoMachine() {
+        assertNull(SdkEnvironment.machineOf(registerElixirSdk("Homeless Elixir")))
+    }
+
+    fun testAnSdkWithAnUnparseableHomeIsOnNoMachine() {
+        val sdk = Mockito.mock(Sdk::class.java)
+        Mockito.`when`(sdk.homePath).thenReturn("\u0000invalid")
+
+        assertNull(SdkEnvironment.machineOf(sdk))
+    }
+
+    fun testAnSdkWithALocalHomeIsOnTheMachineOfALocalDirectory() {
+        val sdk = registerElixirSdk("Local Elixir", homePath = localDirectory())
+        val machine = SdkEnvironment.machineOf(SdkEnvironment.eelDescriptor(localDirectory()))
+
+        assertNotNull(machine)
+        assertEquals(machine, SdkEnvironment.machineOf(sdk))
+    }
+
     fun testAnSdkWhoseEnvironmentIsUnknownIsVisible() {
         val sdk = registerElixirSdk("Homeless Elixir")
 

@@ -3,6 +3,7 @@ package org.elixir_lang.sdk
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.EelMachine
 import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.platform.eel.provider.getResolvedEelMachine
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -61,6 +62,12 @@ object SdkEnvironment {
     fun sdkDescriptor(sdk: Sdk): EelDescriptor? =
         sdk.homePath?.takeUnless(String::isBlank)?.let { eelDescriptor(it) }
 
+    /** The machine [descriptor] is on, or null when there is none or it can't be resolved. */
+    fun machineOf(descriptor: EelDescriptor?): EelMachine? = descriptor?.getResolvedEelMachine()
+
+    /** The machine [sdk]'s home is on, when that resolves. */
+    fun machineOf(sdk: Sdk): EelMachine? = machineOf(sdkDescriptor(sdk))
+
     /**
      * Whether the SDK should be visible for [targetDescriptor]: hides SDKs from other
      * environments (e.g. local SDKs when the wizard targets WSL), mirroring the environment
@@ -80,8 +87,8 @@ object SdkEnvironment {
     fun sameEnvironmentAs(home: String): (candidateHome: String) -> Boolean = homesInEnvironmentOf(eelDescriptor(home))
 
     private fun homesInEnvironmentOf(targetDescriptor: EelDescriptor?): (String) -> Boolean {
-        val targetMachine = targetDescriptor?.getResolvedEelMachine() ?: return { true }
+        val targetMachine = machineOf(targetDescriptor) ?: return { true }
 
-        return { candidateHome -> eelDescriptor(candidateHome)?.getResolvedEelMachine()?.equals(targetMachine) ?: true }
+        return { candidateHome -> machineOf(eelDescriptor(candidateHome))?.equals(targetMachine) ?: true }
     }
 }

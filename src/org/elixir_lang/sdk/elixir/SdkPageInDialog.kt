@@ -22,8 +22,8 @@ import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.tree.TreeUtil
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.sdk.ProcessOutput.isSmallIde
+import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.choice.addTableSdksOn
-import org.elixir_lang.sdk.choice.machineOf
 import org.elixir_lang.sdk.choice.takenInFor
 import org.jetbrains.annotations.VisibleForTesting
 import java.awt.Component
@@ -181,7 +181,7 @@ internal class SdkDialogModel(val project: Project, val made: Sdk?, private val 
     /** Also takes in [opened]'s machine's SDKs, which a `reset` over the default project leaves out. */
     override fun reset(project: Project?) {
         super.reset(project)
-        opened?.let(::machineOf)?.let(::addTableSdksOn)
+        opened?.let(SdkEnvironment::machineOf)?.let(::addTableSdksOn)
     }
 }
 

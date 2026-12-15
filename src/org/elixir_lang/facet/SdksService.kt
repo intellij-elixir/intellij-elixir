@@ -20,12 +20,11 @@ import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelMachine
 import com.intellij.platform.eel.provider.getEelDescriptor
-import com.intellij.platform.eel.provider.getResolvedEelMachine
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkTableChanges.Kind
 import org.elixir_lang.sdk.choice.addTableSdksOn
-import org.elixir_lang.sdk.choice.machineOf
 import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.jetbrains.annotations.TestOnly
@@ -426,12 +425,12 @@ class SdksService : Disposable {
      * what the table gains on that machine later.
      */
     @RequiresEdt
-    fun modelHolding(sdk: Sdk): ProjectSdksModel = modelTakingIn(machineOf(sdk))
+    fun modelHolding(sdk: Sdk): ProjectSdksModel = modelTakingIn(SdkEnvironment.machineOf(sdk))
 
     /** The shared model, also holding the table SDKs on [project]'s machine, as [modelHolding] does for an SDK's. */
     @RequiresEdt
-    @Suppress("UnstableApiUsage") // EelDescriptor's machine is experimental.
-    fun modelFor(project: Project): ProjectSdksModel = modelTakingIn(project.getEelDescriptor().getResolvedEelMachine())
+    @Suppress("UnstableApiUsage")
+    fun modelFor(project: Project): ProjectSdksModel = modelTakingIn(SdkEnvironment.machineOf(project.getEelDescriptor()))
 
     @Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
     private fun modelTakingIn(machine: EelMachine?): ProjectSdksModel = getModel().also { model ->
