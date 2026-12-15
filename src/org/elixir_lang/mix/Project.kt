@@ -21,6 +21,7 @@ import com.intellij.openapi.roots.ModifiableRootModel
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
@@ -59,6 +60,8 @@ object Project {
 
     fun findOtpApps(root: VirtualFile, indicator: ProgressIndicator): List<OtpApp> {
         val importedOtpApps = mutableSetOf<OtpApp>()
+        // The folders holding each found project's deps, which hold no app of the root.
+        val depsPaths = mutableSetOf<String>()
 
         // synchronous and recursive
         root.refresh(false, true)
@@ -72,18 +75,24 @@ object Project {
                     indicator.text2 = file.path
 
                     // The scanned root is never skipped, whatever its name.
-                    if (file != root && (isHidden(file) || isAssetsOrBuildOrConfigOrDepsOrTestsDirectory(root, file))) {
+                    if (file != root && (isHidden(file) || isAssetsOrBuildOrConfigOrDepsOrTestsDirectory(root, file) || file.path in depsPaths)) {
                         return false
                     }
                 }
 
-                createImportedOtpApp(file)?.let { importedOtpApps.add(it) }
+                createImportedOtpApp(file)?.let {
+                    importedOtpApps.add(it)
+                    depsPaths += Umbrellas.ownDepsPathsOf(file)
+                }
 
                 return true
             }
         })
 
-        return importedOtpApps.sortedWith(byName<OtpApp> { it.name }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.root.path })
+        // A deps path can leave the project, into a folder the walk reached first.
+        return importedOtpApps
+            .filterNot { app -> depsPaths.any { FileUtil.isAncestor(it, app.root.path, true) } }
+            .sortedWith(byName<OtpApp> { it.name }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.root.path })
     }
 
     /**
@@ -135,8 +144,9 @@ object Project {
         if (otpApps.isNotEmpty()) {
             val moduleModel = handedModuleModel ?: ModuleManager.getInstance(project).getModifiableModel()
             val moduleNames = moduleNameForOtpApps(otpApps, projectRoot)
+            val importedRoots = otpApps.map(OtpApp::root)
             val (modules, rootModels) = otpApps
-                .map { createModuleForOtpApp(it, moduleModel, moduleNames.getValue(it), projectRoot) }
+                .map { createModuleForOtpApp(it, moduleModel, moduleNames.getValue(it), projectRoot, importedRoots) }
                 .unzip()
 
             WriteAction.run<Throwable> {
@@ -150,7 +160,7 @@ object Project {
 
                 // A new module's root model already marked its folders; a reused one is marked as it converts.
                 for ((index, module) in modules.withIndex()) {
-                    if (rootModels[index] == null) makeElixirModule(module, otpApps[index].root) else addElixirFacet(module)
+                    if (rootModels[index] == null) makeElixirModule(module, otpApps[index].root, importedRoots) else addElixirFacet(module)
                 }
             }
             syncDepsOnceAdded(project, modules)
@@ -195,12 +205,12 @@ object Project {
 
     /**
      * Gives [module] the Elixir facet when its module type takes one and it has none, and then marks [root]'s Mix folders
-     * in it; whether it did.
+     * in it, beside the [importedRoots] the same import makes modules for; whether it did.
      */
     @RequiresWriteLock
-    internal fun makeElixirModule(module: Module, root: VirtualFile): Boolean {
+    internal fun makeElixirModule(module: Module, root: VirtualFile, importedRoots: Collection<VirtualFile>): Boolean {
         if (!addElixirFacet(module)) return false
-        ModuleRootModificationUtil.updateModel(module) { addFolders(it, root) }
+        ModuleRootModificationUtil.updateModel(module) { addFolders(it, root, importedRoots) }
         return true
     }
 
@@ -224,7 +234,8 @@ object Project {
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
         moduleName: String,
-        projectRoot: VirtualFile?
+        projectRoot: VirtualFile?,
+        importedRoots: Collection<VirtualFile>,
     ): Pair<Module, ModifiableRootModel?> {
         val pathName = pathName(otpApp, projectRoot)
         val names = sequenceOf(moduleName, pathName) + generateSequence(2) { it + 1 }.map { "$pathName-$it" }
@@ -232,21 +243,22 @@ object Project {
         return names.firstNotNullOf { name ->
             val named = moduleModel.findModuleByName(name)
             when {
-                named == null -> newModuleForOtpApp(otpApp, moduleModel, name, name == moduleName, projectRoot)
+                named == null -> newModuleForOtpApp(otpApp, moduleModel, name, name == moduleName, projectRoot, importedRoots)
                 otpApp.root in ModuleRootManager.getInstance(named).contentRoots -> named to null
                 else -> null
             }
         }.also { (module, _) -> otpApp.module = module }
     }
 
-    /** [otpApp]'s new module [name], of the project at [projectRoot]. */
+    /** [otpApp]'s new module [name], of the project at [projectRoot], imported beside the apps at [importedRoots]. */
     @RequiresEdt
     private fun newModuleForOtpApp(
         otpApp: OtpApp,
         moduleModel: ModifiableModuleModel,
         name: String,
         isOwnName: Boolean,
-        projectRoot: VirtualFile?
+        projectRoot: VirtualFile?,
+        importedRoots: Collection<VirtualFile>,
     ): Pair<Module, ModifiableRootModel?> {
         val shape = ModuleShape.getInstance()
         val module = moduleModel.newModule("${otpApp.root.canonicalPath}${File.separator}/$name.iml", shape.moduleTypeId())
@@ -254,7 +266,7 @@ object Project {
         // The app's own module file is under its own name, so a path name's module has none.
         return module to if (otpApp.ideaModuleFile == null || !isOwnName) {
             val rootModel = ReadAction.computeBlocking<ModifiableRootModel, Throwable> {
-                ModuleRootManager.getInstance(module).modifiableModel.also { addFolders(it, otpApp.root) }
+                ModuleRootManager.getInstance(module).modifiableModel.also { addFolders(it, otpApp.root, importedRoots) }
             }
             shape.buildOutput(rootModel, otpApp.root, projectRoot, otpApp.name, ownsBeams = true)
 
@@ -264,12 +276,17 @@ object Project {
         }
     }
 
+    /**
+     * Marks [root]'s Mix folders in its new content entry, as [ProjectModuleSetupValidator.foldersToMark] reads them over
+     * the project's content roots and the [importedRoots] an import is making modules for, which aren't in it yet.
+     */
     @RequiresReadLock
-    fun addFolders(modifiableRootModel: ModifiableRootModel, root: VirtualFile) {
+    fun addFolders(modifiableRootModel: ModifiableRootModel, root: VirtualFile, importedRoots: Collection<VirtualFile> = emptyList()) {
         ModuleShape.getInstance().includeOutput(modifiableRootModel)
 
         val content = modifiableRootModel.addContentEntry(root)
-        val contentRootUrls = ProjectRootManager.getInstance(modifiableRootModel.project).contentRootUrls
+        val contentRootUrls = ProjectRootManager.getInstance(modifiableRootModel.project).contentRootUrls +
+            importedRoots.map(VirtualFile::getUrl)
 
         // An umbrella's apps get their own modules, which aren't in the project yet to be left out.
         for ((url, _, folderMark) in ProjectModuleSetupValidator.foldersToMark(modifiableRootModel.project, root, contentRootUrls, umbrellaApps = false)) {
@@ -335,10 +352,6 @@ object Project {
 
     internal fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
 
-    /** Whether [directory] is a Mix project's `deps`, which holds its fetched dependencies. */
-    internal fun isDepsOfAMixProject(directory: VirtualFile): Boolean =
-        directory.name == "deps" && isMixProject(directory.parent)
-
     /** A hidden directory holds tooling state, such as `.claude/worktrees/` checkouts, never an app of the scanned root. */
     private fun isHidden(directory: VirtualFile): Boolean = directory.name.startsWith(".")
 
@@ -348,8 +361,9 @@ object Project {
         return when (directory.name) {
             "assets" -> true
             "config", "tests" -> parent == root
-            // The deps and _build of root or of a Mix project below it hold fetched dependencies and their builds.
-            "deps" -> parent == root || isDepsOfAMixProject(directory)
+            // The deps of a root that is no Mix project, and the _build of root or of a Mix project below it, hold fetched
+            // dependencies and their builds.
+            Umbrellas.DEPS -> parent == root
             "_build" -> parent == root || isMixProject(parent)
             else -> false
         }

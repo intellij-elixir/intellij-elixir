@@ -386,6 +386,17 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         awaitFolderMarks("the folder copied in", listOf(UNMARKED_TEST))
     }
 
+    fun testADepsPathMadeInAMixProjectReScans() {
+        val dir = createTempDir("hub")
+        File(dir, "mix.exs").writeText(mixExsReturning("""[app: :hub, deps_path: "vendor"]"""))
+        val root = writtenFolder(dir)
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> { root.createChildDirectory(this, "vendor") }
+
+        awaitFolderMarks("the deps path made", listOf(FolderMarkIssue("hub", "vendor", FolderMark.EXCLUDED, "unmarked")))
+    }
+
     fun testAMixFileMadeInAContentRootReScans() {
         val root = writtenFolder(createTempDir("hub").also { File(it, "test").mkdirs() })
         hubOn(root, emptyList())

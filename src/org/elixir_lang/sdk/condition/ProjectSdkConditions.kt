@@ -166,7 +166,8 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 if ((homes.isNotEmpty() || mixFolders.mixExsFolders.isNotEmpty()) &&
                     (
                         events.changeAPath {
-                            touchesAHome(homes, it) || readsFolderMarks(contentRoots, appFolders, it) || changesApps(mixFolders.appsPaths, it)
+                            touchesAHome(homes, it) || readsFolderMarks(contentRoots, appFolders, mixFolders, it) ||
+                                changesApps(mixFolders.appsPaths, it)
                         } ||
                             // An edit of `apps_path:`, `apps:` or `deps_path:` changes which folders are apps or hold deps.
                             events.any { it is VFileContentChangeEvent && Umbrellas.isMixExsOf(mixFolders.mixExsFolders, it.path) }
@@ -192,11 +193,13 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
 
     /**
      * Whether [path] is one that [ProjectModuleSetupValidator.detectFolderMarkIssues] reads under one of [contentRoots]
-     * or [appFolders], or a folder above one, which can change the folders a Mix project marks without changing the
-     * module's roots.
+     * or [appFolders], or one of the folders holding deps in [mixFolders], which it excludes, or a folder above one, which
+     * can change the folders a Mix project marks without changing the module's roots.
      */
-    private fun readsFolderMarks(contentRoots: Set<String>, appFolders: Set<String>, path: String): Boolean =
-        contentRoots.any { readsUnder(it, path) } || appFolders.any { app -> readsUnder(app, path) }
+    private fun readsFolderMarks(contentRoots: Set<String>, appFolders: Set<String>, mixFolders: Umbrellas.MixFolders, path: String): Boolean =
+        contentRoots.any { readsUnder(it, path) } || appFolders.any { app -> readsUnder(app, path) } ||
+            contentRoots.isNotEmpty() &&
+            (mixFolders.depsPaths.keys.asSequence() + mixFolders.leftovers.keys).any { FileUtil.startsWith(it, path, !foldsCase(it), false) }
 
     /**
      * Whether [path] is a folder in or above one of [appsPaths], or the `mix.exs` of a folder in one, which changes an

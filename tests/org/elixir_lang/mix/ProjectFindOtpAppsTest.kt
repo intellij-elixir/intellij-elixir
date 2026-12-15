@@ -5,6 +5,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.project.mixExsReturning
 
 /** Which folders below a scanned folder hold its apps. */
 class ProjectFindOtpAppsTest : PlatformTestCase() {
@@ -56,6 +57,37 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
         assertEquals(listOf("/backend"), appPaths("folder"))
     }
 
+    fun testAProjectsDepsPathBelowTheFolderHoldsNoApps() {
+        addMixExsReturning("folder/backend", """[app: :backend, deps_path: "vendor"]""")
+        addMixExs("folder/backend/vendor/jason", "jason")
+
+        assertEquals(listOf("/backend"), appPaths("folder"))
+    }
+
+    fun testALeftoverDepsBesideAProjectsDepsPathHoldsNoApps() {
+        addMixExsReturning("folder/backend", """[app: :backend, deps_path: "vendor"]""")
+        addMixExs("folder/backend/deps/old", "old")
+
+        assertEquals(listOf("/backend"), appPaths("folder"))
+    }
+
+    fun testAnUmbrellaAppsDepsPathBesideItHoldsNoApps() {
+        addMixExsReturning("umbrella", """[apps_path: "apps"]""")
+        addMixExsReturning("umbrella/apps/a", """[app: :a, deps_path: "../vendor"]""")
+        addMixExs("umbrella/apps/vendor/jason", "jason")
+
+        assertEquals(listOf("/", "/apps/a"), appPaths("umbrella"))
+    }
+
+    /** A deps path the walk reaches before the app naming it, as `apps/b` before `apps/z`, holds no apps. */
+    fun testAnUmbrellaAppsDepsPathTheWalkReachesFirstHoldsNoApps() {
+        addMixExsReturning("umbrella", """[apps_path: "apps"]""")
+        addMixExsReturning("umbrella/apps/z", """[app: :z, deps_path: "../b"]""")
+        addMixExs("umbrella/apps/b/jason", "jason")
+
+        assertEquals(listOf("/", "/apps/z"), appPaths("umbrella"))
+    }
+
     fun testAFolderOpenedInsideAProjectsDependenciesFindsTheirApps() {
         addMixExs("folder/backend", "backend")
         addMixExs("folder/backend/deps/dep", "dep")
@@ -93,6 +125,10 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
 
     private fun addMixExs(directory: String, app: String) {
         myFixture.addFileToProject("$directory/mix.exs", mixExs(app))
+    }
+
+    private fun addMixExsReturning(directory: String, keywords: String) {
+        myFixture.addFileToProject("$directory/mix.exs", mixExsReturning(keywords))
     }
 
     private fun rootOf(rootDirectory: String): VirtualFile = myFixture.tempDirFixture.getFile(rootDirectory)!!

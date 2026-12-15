@@ -14,7 +14,6 @@ import com.intellij.openapi.roots.ui.configuration.ModulesProvider
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.openapi.vfs.newvfs.NewVirtualFile
 import com.intellij.packaging.artifacts.ModifiableArtifactModel
 import com.intellij.projectImport.ProjectImportBuilder
 import com.intellij.util.concurrency.annotations.RequiresEdt
@@ -22,6 +21,7 @@ import org.elixir_lang.mix.Icons
 import org.elixir_lang.mix.Project.createModulesForOtpApps
 import org.elixir_lang.mix.project.ModuleShape
 import org.elixir_lang.mix.project.OtpApp
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.sdk.choice.TakesSdkPick
 import org.elixir_lang.sdk.elixir.Type
 import org.elixir_lang.tool_manager.ToolManagerOptIns
@@ -139,8 +139,8 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkPick {
         // Run the scanning in a modal task to avoid EDT slow operations
         val task = object : com.intellij.openapi.progress.Task.Modal(null, "Scanning for Mix Projects", true) {
             override fun run(indicator: com.intellij.openapi.progress.ProgressIndicator) {
-                if (!unitTestMode && projectRoot is NewVirtualFile) {
-                    projectRoot.refreshAndFindChild("deps")
+                if (!unitTestMode) {
+                    Umbrellas.ownDepsPathsOf(projectRoot).forEach { projectRoot.fileSystem.refreshAndFindFileByPath(it) }
                 }
                 myFoundOtpApps = org.elixir_lang.mix.Project.findOtpApps(projectRoot, indicator)
                 mySelectedOtpApps = myFoundOtpApps

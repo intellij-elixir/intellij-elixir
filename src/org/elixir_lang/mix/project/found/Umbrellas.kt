@@ -16,6 +16,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.Reading
+import org.elixir_lang.mix.project.readWithNoProject
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.sdk.foldsCase
 
@@ -25,6 +26,9 @@ import org.elixir_lang.sdk.foldsCase
  * an umbrella's by any of its content roots.
  */
 object Umbrellas {
+    /** The folder a project keeps its deps in where its `mix.exs` writes no `deps_path:`. */
+    const val DEPS = "deps"
+
     /**
      * Each umbrella app among [modules], to its root: the outermost umbrella it is under, as an umbrella app may be an
      * umbrella itself, taking the first module in [modules] whose apps it is among at each step. Umbrellas listing each
@@ -204,12 +208,22 @@ object Umbrellas {
      * `deps_path:`, else its `deps`. Null where that `deps_path:` is absolute.
      */
     @RequiresReadLock
-    internal fun depsPathOf(project: Project, folder: VirtualFile): String? {
-        val depsPath = mixExsIn(project, folder)?.let(::depsPath) ?: DEPS
-        // A path on the machine Mix runs on, which for a project on WSL isn't the IDE's.
-        if (OSAgnosticPathUtil.isAbsolute(depsPath)) return null
-        return FileUtil.toCanonicalPath("${folder.path}/$depsPath", '/')
+    internal fun depsPathOf(project: Project, folder: VirtualFile): String? =
+        depsPathAt(folder, mixExsIn(project, folder)?.let(::depsPath) ?: DEPS)
+
+    /**
+     * The paths of the folders that hold the deps of the Mix project at [folder], read with no project and no umbrella
+     * above it, as the import reads a project before there is one: its deps path, unless absolute, then its leftover.
+     */
+    fun ownDepsPathsOf(folder: VirtualFile): List<String> {
+        val written = folder.findChild(MIX_EXS)?.let { readWithNoProject(it, ProjectKeywords::depsPath) as? Reading.Written }?.value
+        val depsPath = depsPathAt(folder, written ?: DEPS)
+        return listOfNotNull(depsPath, leftoverOf(folder, depsPath))
     }
+
+    // A path on the machine Mix runs on, which for a project on WSL isn't the IDE's.
+    private fun depsPathAt(folder: VirtualFile, depsPath: String): String? =
+        depsPath.takeUnless(OSAgnosticPathUtil::isAbsolute)?.let { FileUtil.toCanonicalPath("${folder.path}/$it", '/') }
 
     /** The folder [depsPathOf] names, where it exists. */
     @RequiresReadLock
@@ -390,5 +404,4 @@ object Umbrellas {
         near.fileSystem.findFileByPath(path)?.takeIf { it.isDirectory }
 }
 
-private const val DEPS = "deps"
 private const val BUILD = "_build"

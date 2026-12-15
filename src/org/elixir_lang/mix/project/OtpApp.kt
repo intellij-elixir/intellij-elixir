@@ -15,16 +15,17 @@ import java.io.IOException
 import java.nio.file.Paths
 
 private fun app(appMixFile: VirtualFile): String =
-    try {
-        app(appMixFile, text(appMixFile))
-    } catch (_: IOException) {
-        appFromPath(appMixFile)
+    when (val app = readWithNoProject(appMixFile, ProjectKeywords::app)) {
+        is ProjectKeywords.Reading.Written -> app.value
+        null, ProjectKeywords.Reading.Absent, ProjectKeywords.Reading.Unknown, is ProjectKeywords.Reading.Ambiguous -> appFromPath(appMixFile)
     }
 
-private fun app(appMixFile: VirtualFile, appMixFileText: String): String =
-    when (val app = computeReadAction { ProjectKeywords.app(elixirFile(appMixFileText)) }) {
-        is ProjectKeywords.Reading.Written -> app.value
-        ProjectKeywords.Reading.Absent, ProjectKeywords.Reading.Unknown, is ProjectKeywords.Reading.Ambiguous -> appFromPath(appMixFile)
+/** What [read] gives of [mixExs] read into the default project, as before its project exists; null where it can't be read. */
+internal fun <T> readWithNoProject(mixExs: VirtualFile, read: (ElixirFile) -> T): T? =
+    try {
+        text(mixExs).let { text -> computeReadAction { read(elixirFile(text)) } }
+    } catch (_: IOException) {
+        null
     }
 
 private fun appFromPath(appMixFile: VirtualFile): String = Paths.get(appMixFile.path).parent.fileName.toString()

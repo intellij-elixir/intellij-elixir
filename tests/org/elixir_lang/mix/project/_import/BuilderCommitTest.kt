@@ -18,6 +18,7 @@ import com.intellij.testFramework.common.runAll
 import org.elixir_lang.configuration.ElixirCompilerSettings
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
@@ -162,6 +163,20 @@ class BuilderCommitTest : HeavyTestCase() {
         builder.setProjectRoot(other)
 
         assertEquals(listOf("beta"), builder.list.map { it.name })
+    }
+
+    fun testAnAppsDepsPathHoldsNoAppAndIsExcluded() {
+        val alpha = VfsTestUtil.createDir(umbrella, "apps/alpha")
+        VfsTestUtil.createFile(alpha, "mix.exs", mixExsReturning("""[app: :alpha, deps_path: "vendor"]"""))
+        mixExs(VfsTestUtil.createDir(alpha, "vendor/jason"), "jason")
+        importing("alpha", "jason")
+        assertEquals(listOf("alpha"), builder.list.map { it.name })
+
+        commit()
+
+        val module = ModuleManager.getInstance(project).findModuleByName(moduleName("alpha"))!!
+        val excluded = ModuleRootManager.getInstance(module).contentEntries.single().excludeFolderUrls
+        assertTrue("alpha's entry excludes vendor/: $excluded", "${alpha.url}/vendor" in excluded)
     }
 
     fun testAModuleOfAnAppsNameElsewhereGivesTheAppItsPathName() {
