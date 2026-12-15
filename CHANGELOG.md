@@ -1312,6 +1312,8 @@
 
 ### Build / CI
 
+- [#5093](https://github.com/intellij-elixir/intellij-elixir/pull/5093) [@sh41](https://github.com/sh41)
+  - **The nightly UI tests drive each editor feature the user's way, by its shortcut, a click or a settings page, and check its outcome.** Refs [#4929](https://github.com/intellij-elixir/intellij-elixir/issues/4929).
 - [#5092](https://github.com/intellij-elixir/intellij-elixir/pull/5092) [@sh41](https://github.com/sh41)
   - **A test no longer fails on the platform closing a dumb-mode task twice while a project closes.** Fixes [#5091](https://github.com/intellij-elixir/intellij-elixir/issues/5091).
 - [#5082](https://github.com/intellij-elixir/intellij-elixir/pull/5082) [@sh41](https://github.com/sh41)
