@@ -1,6 +1,8 @@
 package org.elixir_lang.code_insight
 
+import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementPresentation
+import com.intellij.codeInsight.lookup.LookupElementRenderer
 import com.intellij.openapi.vfs.LocalFileSystem
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.completion.shownLookup
@@ -119,7 +121,7 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         BeamLibraryFixture.addLibrary(project, myFixture.module, "later_default-$name", listOf(root))
         configure("defmodule Usage do\n  def run, do: Walker.wa<caret>\nend\n")
         val walks = myFixture.completeBasic().filter { it.lookupString == "walk" }
-        val tails = walks.map { item -> LookupElementPresentation().also(item::renderElement).tailText }
+        val tails = walks.map { item -> shownTail(item) }
 
         assertSameElements(tails, "(list)", "(list, acc)")
 
@@ -216,11 +218,19 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         BeamLibraryFixture.addLibrary(project, myFixture.module, "later_default-$name", listOf(root))
     }
 
+    /** The tail a shown row carries: the cheap renderer's, then the expensive one a shown row also runs. */
+    private fun shownTail(item: LookupElement): String? {
+        val presentation = LookupElementPresentation().also(item::renderElement)
+        @Suppress("UNCHECKED_CAST")
+        (item.expensiveRenderer as LookupElementRenderer<LookupElement>?)?.renderElement(item, presentation)
+        return presentation.tailText
+    }
+
     /** The one item named [name] completion shows at `<caret>` in [text] has the parameter tail [tail]. */
     private fun assertTail(text: String, name: String, tail: String) {
         configure(text)
         val tails = myFixture.shownLookup().items.filter { it.lookupString == name }
-            .map { item -> LookupElementPresentation().also(item::renderElement).tailText }
+            .map { item -> shownTail(item) }
 
         assertEquals(listOf(tail), tails)
     }
