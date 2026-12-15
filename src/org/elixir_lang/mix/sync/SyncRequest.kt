@@ -192,13 +192,10 @@ private fun classifyDeleted(url: String, folders: Umbrellas.MixFolders): SyncReq
 private fun Umbrellas.MixFolders.depsPathsBelow(path: String): List<String> =
     depsPaths.filter { (depsPath, depsProjects) -> depsProjects.any { Umbrellas.makesDepsPath(path, depsPath, it) } }.keys.toList()
 
-/** A leftover too, as its libraries go when it does. */
-private fun Umbrellas.MixFolders.holdsDeps(path: String): Boolean = path in depsPaths || path in leftovers
-
 private fun classifyCreated(file: VirtualFile, folders: Umbrellas.MixFolders): SyncRequest? =
     when {
-        file.path in folders.depsPaths -> SyncRequest.DepsRoot(file)
-        file.parent?.path in folders.depsPaths -> SyncRequest.DepRoot(file)
+        folders.isDepsPath(file.path) -> SyncRequest.DepsRoot(file)
+        folders.isDepsPath(file.parent?.path) -> SyncRequest.DepRoot(file)
         else -> folders.depsPathsBelow(file.path).let { depsPaths ->
             when (depsPaths.size) {
                 0 -> null
@@ -217,7 +214,7 @@ private fun classifySourceFolder(name: String, parent: VirtualFile, folders: Umb
     if (name !in SOURCE_NAMES) {
         null
     } else {
-        Umbrellas.dependencyHolding(parent) { if (it.path in folders.depsPaths) emptyList() else null }
+        Umbrellas.dependencyHolding(parent) { if (folders.isDepsPath(it.path)) emptyList() else null }
             ?.folder
             ?.takeIf { it == parent || parent.findChild(MixProject.MIX_EXS) != null }
             ?.let(SyncRequest::DepRoot)

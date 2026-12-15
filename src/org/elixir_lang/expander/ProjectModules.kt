@@ -1030,7 +1030,8 @@ internal class ProjectModules(private val project: Project) {
         val declarations = HashMap<String, AppDeclaration>()
         // Read once for every app this expansion asks about.
         val depsFolders by lazy {
-            Umbrellas.depsFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.toList()).all
+            val contentRoots = ProjectRootManager.getInstance(project).contentRoots.toList()
+            contentRoots.firstOrNull()?.let { Umbrellas.holdersOf(project, it, contentRoots).keys }.orEmpty()
         }
 
         // Whether this file is expanded within a config file's expansion.
@@ -1568,13 +1569,11 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * Whether the project may have [app] though no `.app` of it is on the code path: an [app] folder in one of
-     * [depsFolders], the folders holding the deps of the content roots ([Umbrellas.depsFoldersOf]), a library Mix sync
+     * [depsFolders], the folders holding the deps of the content roots ([Umbrellas.holdersOf]), a library Mix sync
      * made for it, or a content `mix.exs` that may name it ([ConfigFiles.mayHave]).
      */
-    private fun mayHave(app: String, depsFolders: Map<String, List<VirtualFile>>): Boolean =
-        depsFolders.any { (depsPath, projects) ->
-            projects.first().fileSystem.findFileByPath("$depsPath/$app")?.isDirectory == true
-        } ||
+    private fun mayHave(app: String, depsFolders: Collection<VirtualFile>): Boolean =
+        depsFolders.any { it.findChild(app)?.isDirectory == true } ||
             hasMixLibrary(app) ||
             ConfigFiles.mayHave(project, app)
 

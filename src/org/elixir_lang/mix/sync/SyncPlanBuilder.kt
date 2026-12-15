@@ -71,12 +71,14 @@ internal suspend fun resolvePathShapedRequests(project: Project, requests: List<
         val contentRoots = ProjectRootManager.getInstance(project).contentRoots
         val contentRootUrls = contentRoots.mapTo(HashSet()) { it.url }
         val depsFolders by lazy { Umbrellas.depsFoldersOf(project, contentRoots.asList()) }
-        val depsProjectUrlsByDepsFolderUrl by lazy {
+        val depsProjectUrlsByDepsFolderKey by lazy {
             depsFolders.depsPaths.entries.associate { (depsPath, depsProjects) ->
-                urlOf(depsProjects.first(), depsPath) to depsProjects.map(VirtualFile::getUrl)
+                Umbrellas.folderUrlKey(urlOf(depsProjects.first(), depsPath)) to depsProjects.map(VirtualFile::getUrl)
             }
         }
-        val leftoverUrls by lazy { depsFolders.leftovers.entries.mapTo(HashSet()) { (path, folder) -> urlOf(folder, path) } }
+        val leftoverKeys by lazy {
+            depsFolders.leftovers.entries.mapTo(HashSet()) { (path, folder) -> Umbrellas.folderUrlKey(urlOf(folder, path)) }
+        }
         // One compile raises a request for each dep under its `_build`, all asking of one candidate.
         val buildingInByCandidate = HashMap<VirtualFile, List<VirtualFile>>()
         val buildingIn = { candidate: VirtualFile ->
@@ -86,7 +88,7 @@ internal suspend fun resolvePathShapedRequests(project: Project, requests: List<
         }
 
         requests.flatMap { request ->
-            resolvePathShapedRequest(project, request, buildingIn, { depsProjectUrlsByDepsFolderUrl }, { leftoverUrls })
+            resolvePathShapedRequest(project, request, buildingIn, { depsProjectUrlsByDepsFolderKey }, { leftoverKeys })
         }
     }
 
@@ -95,18 +97,18 @@ private fun urlOf(near: VirtualFile, path: String): String = VirtualFileManager.
 /**
  * @param buildingIn the content roots of the projects built in the `_build` beside a folder ([Umbrellas.projectsBuildingIn]),
  *   as an umbrella imported one module per app is no content root.
- * @param ownerUrlsByDepsFolderUrl the deps folder of each content root's deps project, whether or not it exists, to the
- *   deps projects that keep their deps there, whose libraries its deletion removes.
- * @param leftoverUrls the leftover `deps` of each content root ([Umbrellas.DepsFolders.leftovers]). The libraries made
- *   from one are scoped as the project's live ones may be, so a deletion in it syncs all, which removes only what no
- *   deps folder gives.
+ * @param ownerUrlsByDepsFolderKey the deps folder of each content root's deps project ([Umbrellas.folderUrlKey]), whether
+ *   or not it exists, to the deps projects that keep their deps there, whose libraries its deletion removes.
+ * @param leftoverKeys the leftover `deps` of each content root ([Umbrellas.DepsFolders.leftovers], [Umbrellas.folderUrlKey]).
+ *   The libraries made from one are scoped as the project's live ones may be, so a deletion in it syncs all, which
+ *   removes only what no deps folder gives.
  */
 private fun resolvePathShapedRequest(
     project: Project,
     request: SyncRequest,
     buildingIn: (VirtualFile) -> List<VirtualFile>,
-    ownerUrlsByDepsFolderUrl: () -> Map<String, List<String>>,
-    leftoverUrls: () -> Set<String>,
+    ownerUrlsByDepsFolderKey: () -> Map<String, List<String>>,
+    leftoverKeys: () -> Set<String>,
 ): List<SyncRequest> =
     when (request) {
         is SyncRequest.BuildPath ->
@@ -118,7 +120,7 @@ private fun resolvePathShapedRequest(
                 emptyList()
             } else {
                 Umbrellas.depsFolderOf(project, request.contentRootCandidate)?.findChild(request.depName)?.takeIf { it.isDirectory }
-                    ?.let { resolveDepRoot(SyncRequest.DepRoot(it), ownerUrlsByDepsFolderUrl) }
+                    ?.let { resolveDepRoot(SyncRequest.DepRoot(it), ownerUrlsByDepsFolderKey) }
                     // No such dep: the project's own app, whose build holds a regular project's consolidated protocols,
                     // an umbrella child, or a `path:` dep, whose library the project's modules plan from this build.
                     ?: contentRoots.flatMap { listOf(SyncRequest.SyncRoot(it.url), SyncRequest.Consolidated(it)) }
@@ -126,15 +128,15 @@ private fun resolvePathShapedRequest(
         }
 
         is SyncRequest.DepsRoot ->
-            listOfNotNull(request.takeIf { request.depsRoot.isValid && request.depsRoot.url in ownerUrlsByDepsFolderUrl() })
+            listOfNotNull(request.takeIf { request.depsRoot.isValid && Umbrellas.folderUrlKey(request.depsRoot.url) in ownerUrlsByDepsFolderKey() })
 
-        is SyncRequest.DepRoot -> resolveDepRoot(request, ownerUrlsByDepsFolderUrl)
+        is SyncRequest.DepRoot -> resolveDepRoot(request, ownerUrlsByDepsFolderKey)
 
         is SyncRequest.DeleteAll ->
-            resolveDeletion(request.depsUrl, ownerUrlsByDepsFolderUrl, leftoverUrls) { request.copy(contentRootUrl = it) }
+            resolveDeletion(request.depsUrl, ownerUrlsByDepsFolderKey, leftoverKeys) { request.copy(contentRootUrl = it) }
 
         is SyncRequest.DeleteOne ->
-            resolveDeletion(request.depsUrl, ownerUrlsByDepsFolderUrl, leftoverUrls) { request.copy(contentRootUrl = it) }
+            resolveDeletion(request.depsUrl, ownerUrlsByDepsFolderKey, leftoverKeys) { request.copy(contentRootUrl = it) }
 
         is SyncRequest.MixFile ->
             listOfNotNull(resolveMixFileRequest(project, request.mixFile))
@@ -149,20 +151,22 @@ private fun resolvePathShapedRequest(
     }
 
 /** [request] for each deps project keeping its deps in the folder holding its dep. */
-private fun resolveDepRoot(request: SyncRequest.DepRoot, ownerUrlsByDepsFolderUrl: () -> Map<String, List<String>>): List<SyncRequest> =
+private fun resolveDepRoot(request: SyncRequest.DepRoot, ownerUrlsByDepsFolderKey: () -> Map<String, List<String>>): List<SyncRequest> =
     request.depRoot.takeIf(VirtualFile::isValid)?.parent
-        ?.let { ownerUrlsByDepsFolderUrl()[it.url] }
+        ?.let { ownerUrlsByDepsFolderKey()[Umbrellas.folderUrlKey(it.url)] }
         ?.map { request.copy(contentRootUrl = it) }
         .orEmpty()
 
 /** A deletion in the folder at [depsUrl]: [forOwner] of each project keeping its deps there, or a whole sync in a leftover. */
 private fun resolveDeletion(
     depsUrl: String,
-    ownerUrlsByDepsFolderUrl: () -> Map<String, List<String>>,
-    leftoverUrls: () -> Set<String>,
+    ownerUrlsByDepsFolderKey: () -> Map<String, List<String>>,
+    leftoverKeys: () -> Set<String>,
     forOwner: (String) -> SyncRequest,
 ): List<SyncRequest> =
-    ownerUrlsByDepsFolderUrl()[depsUrl]?.map(forOwner) ?: listOfNotNull(SyncRequest.All.takeIf { depsUrl in leftoverUrls() })
+    Umbrellas.folderUrlKey(depsUrl).let { key ->
+        ownerUrlsByDepsFolderKey()[key]?.map(forOwner) ?: listOfNotNull(SyncRequest.All.takeIf { key in leftoverKeys() })
+    }
 
 private fun resolveMixFileRequest(project: Project, mixFile: VirtualFile): SyncRequest.SyncModule? {
     if (!mixFile.isValid || mixFile.name != MixProject.MIX_EXS) return null
@@ -187,7 +191,8 @@ internal fun coalesceRequests(requests: List<SyncRequest>): CoalescedRequests {
     val deleteAlls = requests.filterIsInstance<SyncRequest.DeleteAll>()
     val deleteOnes = requests.filterIsInstance<SyncRequest.DeleteOne>()
     val hasAll = requests.any { it is SyncRequest.All }
-    val deleteAllUrls = deleteAlls.map { it.depsUrl }.toSet()
+    // By key, so a deletion spelt as the scan had the folder supersedes a request spelt as the VFS has it.
+    val deleteAllKeys = deleteAlls.mapTo(HashSet()) { Umbrellas.folderUrlKey(it.depsUrl) }
     val deleteAllContentRootUrls = deleteAlls.mapNotNullTo(HashSet()) { it.contentRootUrl }
 
     // SyncRoot requests are filtered the same way as DepsRoot: suppressed by All and by
@@ -200,7 +205,7 @@ internal fun coalesceRequests(requests: List<SyncRequest>): CoalescedRequests {
 
     val depsRoots = if (hasAll) emptyList() else {
         requests.filterIsInstance<SyncRequest.DepsRoot>()
-            .filter { depsRoot -> deleteAllUrls.none { url -> depsRoot.depsRoot.url == url } }
+            .filter { depsRoot -> Umbrellas.folderUrlKey(depsRoot.depsRoot.url) !in deleteAllKeys }
     }
 
     val depRoots = if (hasAll) emptyList() else {
@@ -209,7 +214,7 @@ internal fun coalesceRequests(requests: List<SyncRequest>): CoalescedRequests {
         requests.asSequence()
             .filterIsInstance<SyncRequest.DepRoot>()
             .filter { depRoot -> depsRootUrls.none { url -> depRoot.depRoot.parent?.url == url } }
-            .filter { depRoot -> deleteAllUrls.none { url -> depRoot.depRoot.parent?.url == url } }
+            .filter { depRoot -> depRoot.depRoot.parent?.let { Umbrellas.folderUrlKey(it.url) in deleteAllKeys } != true }
             // Also suppress DepRoot when a SyncRoot covers the same content root (the SyncRoot
             // will enumerate all deps under that root anyway).
             .filter { depRoot -> depRoot.contentRootUrl !in syncRootContentUrls }
@@ -461,12 +466,12 @@ private suspend fun buildConsolidatedLibraryPlans(
 private fun deleteOnePlansOf(project: Project, basePath: String?, request: SyncRequest.DeleteOne): List<DeleteOnePlan> {
     val contentRootUrl = request.contentRootUrl ?: return emptyList()
     val token = contentRootToken(basePath, contentRootUrl)
-    val checkoutUrl = "${request.depsUrl}/${request.depName}"
+    val checkout = VfsUtilCore.urlToPath("${request.depsUrl}/${request.depName}")
     val apps = LibraryTablesRegistrar.getInstance().getLibraryTable(project).libraries
         .filter { library ->
             (library as? LibraryEx)?.kind == Kind &&
                 (library.getUrls(OrderRootType.CLASSES) + library.getUrls(OrderRootType.SOURCES)).any { url ->
-                    VfsUtilCore.isEqualOrAncestor(checkoutUrl, url)
+                    Umbrellas.isAtOrUnder(VfsUtilCore.urlToPath(url), checkout)
                 }
         }
         .mapNotNull { library -> library.name?.let { name -> scopedLibraryNameDep(name, token) } }

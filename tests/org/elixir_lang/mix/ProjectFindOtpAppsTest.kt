@@ -88,6 +88,15 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
         assertEquals(listOf("/", "/apps/z"), appPaths("umbrella"))
     }
 
+    /** A deps path in `İ` holds none of the apps in `i`, which NTFS keeps apart. */
+    fun testADepsPathInDottedCapitalIHoldsNoAppsInI() {
+        addMixExsReturning("umbrella", """[apps_path: "apps"]""")
+        addMixExsReturning("umbrella/apps/a", """[app: :a, deps_path: "../\u0130"]""")
+        addMixExs("umbrella/apps/i/jason", "jason")
+
+        assertEquals(listOf("/", "/apps/a", "/apps/i/jason"), appPaths("umbrella"))
+    }
+
     fun testAFolderOpenedInsideAProjectsDependenciesFindsTheirApps() {
         addMixExs("folder/backend", "backend")
         addMixExs("folder/backend/deps/dep", "dep")

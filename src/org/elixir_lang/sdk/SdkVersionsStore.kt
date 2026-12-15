@@ -151,8 +151,11 @@ class SdkVersionsStore : ModificationTracker {
  */
 internal fun installationKey(homePath: String?): String? =
     homePath?.takeIf { it.isNotBlank() }
-        ?.let { wslCompat.normalizeForComparison(it).trimEnd('/') }
-        ?.let { if (foldsCase(it)) it.lowercase(Locale.ROOT) else it }
+        ?.let { foldedCase(wslCompat.normalizeForComparison(it).trimEnd('/')) }
+
+/** [normalizedPath], lower-cased where the file system holding it folds case ([foldsCase]). */
+internal fun foldedCase(normalizedPath: String): String =
+    if (foldsCase(normalizedPath)) normalizedPath.lowercase(Locale.ROOT) else normalizedPath
 
 /**
  * [SystemInfoRt.isFileSystemCaseSensitive] answers for the host, which is wrong inside a WSL distro: folding there

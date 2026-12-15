@@ -6,6 +6,7 @@ import com.intellij.facet.FacetType
 import com.intellij.facet.impl.FacetUtil
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.testFramework.PsiTestUtil
@@ -569,6 +570,16 @@ class ProjectModuleSetupValidatorHeavyTest : HeavyTestCase() {
         assertEquals(listOf("deps", "vendor"), reported())
     }
 
+    /** A deps path excluded in another case than the disk's is excluded where the file system folds case. */
+    fun testADepsPathExcludedInAnotherCaseIsMarkedWhereCaseFolds() {
+        val root = mixRoot("Vendor", project = """[app: :hub, deps_path: "Vendor"]""")
+        ModuleRootModificationUtil.updateModel(ModuleManager.getInstance(project).findModuleByName("hub")!!) { model ->
+            model.contentEntries.single().addExcludeFolder("${root.url}/vendor")
+        }
+
+        assertEquals(if (SystemInfoRt.isFileSystemCaseSensitive) listOf("Vendor") else emptyList(), reported())
+    }
+
     /** A deps path naming a canonical source folder, which the project's own sources or tests moved off, is excluded. */
     fun testADepsPathNamingACanonicalSourceFolderIsExcluded() {
         val root = mixRoot("test", project = """[app: :hub, deps_path: "test", test_paths: ["checks"]]""")
@@ -576,6 +587,32 @@ class ProjectModuleSetupValidatorHeavyTest : HeavyTestCase() {
         val marked = readOnPooledThread { ProjectModuleSetupValidator.foldersToMark(project, root, listOf(root.url)) }
 
         assertEquals(listOf(FolderMark.EXCLUDED), marked.filter { it.relativePath == "test" }.map { it.folderMark })
+    }
+
+    /** A deps path naming a canonical folder in another case is one folder to mark where the file system folds case. */
+    fun testADepsPathNamingACanonicalFolderInAnotherCaseIsOneFolderToMarkWhereCaseFolds() {
+        val root = mixRoot("Logs", project = """[app: :hub, deps_path: "Logs"]""")
+
+        val marked = readOnPooledThread { ProjectModuleSetupValidator.foldersToMark(project, root, listOf(root.url)) }
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) listOf("logs", "Logs") else listOf("logs"),
+            marked.map { it.relativePath }.filter { it.equals("logs", ignoreCase = true) },
+        )
+    }
+
+    /**
+     * A deps path in `i`, beside the project in `İ`, which NTFS keeps apart, is no folder of the project's to mark. It is not
+     * made: where case folds, the VFS holds `i` and `İ` as one name, which NTFS does not.
+     */
+    fun testADepsPathBesideTheProjectInDottedCapitalIIsNoFolderToMark() {
+        val base = getOrCreateProjectBaseDir()
+        VfsTestUtil.createFile(base, "\u0130/mix.exs", mixExsReturning("""[app: :hub, deps_path: "../i/vendor"]"""))
+        val root = base.findChild("\u0130")!!.also { PsiTestUtil.addContentRoot(elixirModule("hub"), it) }
+
+        val marked = readOnPooledThread { ProjectModuleSetupValidator.foldersToMark(project, root, listOf(root.url)) }
+
+        assertEmpty(marked.map { it.relativePath }.filter { it.endsWith("vendor") })
     }
 
     fun testAnUmbrellaAppImportedAsItsOwnModuleMarksNothingOutsideItsEntry() {

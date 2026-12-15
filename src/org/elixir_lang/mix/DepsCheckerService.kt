@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.sync.HeldUntilPublished
 import org.elixir_lang.mix.sync.MixEventClassifier
 import org.elixir_lang.notification.setup_sdk.Notifier
@@ -241,12 +242,16 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
         if (!mixDepsCheckOn()) return
         heldPaths?.let { heard(now, it) }
         if (previous == null) return
-        val moved = (now - previous.toSet()).map { it.depsProject }
+        val previousFolders = previous.mapTo(HashSet(), ::foldersOf)
+        val moved = now.filterNot { foldersOf(it) in previousFolders }.map { it.depsProject }
         if (moved.isNotEmpty()) {
             pendingRoots.getAndUpdate { it + moved }
             requestDebouncedCheck("deps change")
         }
     }
+
+    /** [checked] with its deps path's [Umbrellas.folderKey], equal for every spelling of the folders it reads. */
+    private fun foldersOf(checked: MixEventClassifier.DepsChecked) = checked.copy(depsPath = checked.depsPath?.let(Umbrellas::folderKey))
 
     private fun requestDebouncedCheck(reason: String, cachedOnlyWhenNoPending: Boolean = false) {
         if (cachedOnlyWhenNoPending) {

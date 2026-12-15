@@ -2,6 +2,7 @@ package org.elixir_lang.mix.sync
 
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
@@ -394,6 +395,28 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         assertEquals(SyncRequest.DepRoot(vendor.findChild("jason")!!), classifyVfsEvent(event, published()))
     }
 
+    /**
+     * A deps path published as written, `Vendor/deps`, is the `vendor/deps` the VFS reports where the file system folds
+     * case, as the temp file system keeps case and so can't spell it as the disk would.
+     */
+    fun testClassifyVfsEvent_createDepsPathInAnotherCase_returnsDepsRootWhereCaseFolds() {
+        vendorRoot("Vendor/deps")
+        val vendor = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor")
+
+        val result = classifyVfsEvent(heardCreate(vendor, "deps"), published())
+
+        assertEquals(if (SystemInfoRt.isFileSystemCaseSensitive) null else SyncRequest.DepsRoot(vendor.findChild("deps")!!), result)
+    }
+
+    fun testClassifyVfsEvent_deleteDepsPathInAnotherCase_returnsDeleteAllWhereCaseFolds() {
+        val deps = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor/deps").also { vendorRoot("Vendor/deps") }
+        val url = deps.url
+
+        val result = classifyVfsEvent(heardDelete(deps), published())
+
+        assertEquals(if (SystemInfoRt.isFileSystemCaseSensitive) null else SyncRequest.DeleteAll(url), result)
+    }
+
     fun testClassifyVfsEvent_createDepInLeftoverDeps_returnsNull() {
         vendorRoot()
         val deps = myFixture.tempDirFixture.findOrCreateDir("my_app/deps")
@@ -459,12 +482,12 @@ class ClassifyVfsEventTest : PlatformTestCase() {
             .filterIsInstance<T>()
             .single()
 
-    /** `my_app`, a content root keeping its deps in `vendor`. */
-    private fun vendorRoot(): VirtualFile {
+    /** `my_app`, a content root. */
+    private fun vendorRoot(depsPath: String = "vendor"): VirtualFile {
         val root = myFixture.tempDirFixture.findOrCreateDir("my_app")
         myFixture.tempDirFixture.createFile(
             "my_app/mix.exs",
-            "defmodule MyApp.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :my_app, deps_path: \"vendor\"]\nend\n",
+            "defmodule MyApp.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :my_app, deps_path: \"$depsPath\"]\nend\n",
         )
         PsiDocumentManager.getInstance(project).commitAllDocuments()
         PsiTestUtil.addContentRoot(myFixture.module, root)

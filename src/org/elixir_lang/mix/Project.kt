@@ -21,7 +21,6 @@ import com.intellij.openapi.roots.ModifiableRootModel
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
-import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
@@ -91,7 +90,7 @@ object Project {
 
         // A deps path can leave the project, into a folder the walk reached first.
         return importedOtpApps
-            .filterNot { app -> depsPaths.any { FileUtil.isAncestor(it, app.root.path, true) } }
+            .filterNot { app -> depsPaths.any { Umbrellas.isAtOrUnder(app.root.path, it, strict = true) } }
             .sortedWith(byName<OtpApp> { it.name }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.root.path })
     }
 

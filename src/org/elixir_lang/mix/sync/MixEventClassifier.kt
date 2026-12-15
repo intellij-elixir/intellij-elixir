@@ -2,7 +2,6 @@ package org.elixir_lang.mix.sync
 
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.concurrency.ThreadingAssertions
@@ -10,7 +9,6 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.package_manager.virtualFile
-import org.elixir_lang.sdk.foldsCase
 
 /**
  * Shared root-detection layer for Mix VFS event classification.
@@ -121,7 +119,7 @@ object MixEventClassifier {
      * fine-grained `SyncRequest` type classification performed by dep watcher adapters.
      */
     fun isDepsPathForRoot(eventPath: String, rootPath: String, depsPath: String?, buildPath: String): Boolean {
-        fun under(path: String) = FileUtil.startsWith(eventPath, path, !foldsCase(path), false)
+        fun under(path: String) = Umbrellas.isAtOrUnder(eventPath, path)
         return depsPath != null && (under(depsPath) || Umbrellas.makesDepsPath(eventPath, depsPath, rootPath)) ||
             under(buildPath) ||
             under("$rootPath/mix.lock")

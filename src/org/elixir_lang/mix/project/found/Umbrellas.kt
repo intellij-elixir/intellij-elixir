@@ -12,13 +12,14 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
+import com.intellij.util.PathUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.Reading
 import org.elixir_lang.mix.project.readWithNoProject
 import org.elixir_lang.psi.ElixirFile
-import org.elixir_lang.sdk.foldsCase
+import org.elixir_lang.sdk.foldedCase
 
 /**
  * Umbrellas among a project's modules, found as Mix's `apps_paths/1` finds an umbrella's apps: the folders under its
@@ -223,7 +224,17 @@ object Umbrellas {
 
     // A path on the machine Mix runs on, which for a project on WSL isn't the IDE's.
     private fun depsPathAt(folder: VirtualFile, depsPath: String): String? =
-        depsPath.takeUnless(OSAgnosticPathUtil::isAbsolute)?.let { FileUtil.toCanonicalPath("${folder.path}/$it", '/') }
+        depsPath.takeUnless(OSAgnosticPathUtil::isAbsolute)?.let { asOnDisk(folder, FileUtil.toCanonicalPath("${folder.path}/$it", '/')) }
+
+    /**
+     * [path] as the disk spells the deepest folder on it that is there, so it equals the paths the VFS gives that
+     * folder's files: `vendor/deps` for a written `Vendor/deps` where the file system folds case and `vendor` is there,
+     * whether or not `deps` is yet. The rest of [path] is kept as written, as Mix makes it so.
+     */
+    private fun asOnDisk(near: VirtualFile, path: String): String =
+        generateSequence(path) { PathUtil.getParentPath(it).takeIf(String::isNotEmpty) }
+            .firstNotNullOfOrNull { folder -> folderAt(near, folder)?.let { it.path.removeSuffix("/") + path.substring(folder.length) } }
+            ?: path
 
     /** The folder [depsPathOf] names, where it exists. */
     @RequiresReadLock
@@ -265,7 +276,8 @@ object Umbrellas {
         depsProjects
             .distinct()
             .mapNotNull { depsProject -> depsPathOf(project, depsProject)?.let { it to depsProject } }
-            .groupBy({ it.first }, { it.second })
+            .groupBy { (depsPath, _) -> folderKey(depsPath) }
+            .values.associate { depsPaths -> depsPaths.first().first to depsPaths.map { it.second } }
 
     /** The deps folder ([depsFolderOf]) of each deps project of [folders], where it exists, to those deps projects. */
     @RequiresReadLock
@@ -293,17 +305,15 @@ object Umbrellas {
     /**
      * Whether a folder made or removed at [path] makes or removes [depsPath] for the deps project at [depsProject], which
      * keeps its deps there: [path] is above [depsPath], and not at or above [depsProject], whose own coming and going is
-     * heard as the project's. Case is compared as the file system holding [depsPath] compares it ([foldsCase]).
+     * heard as the project's ([isAtOrUnder]).
      */
-    fun makesDepsPath(path: String, depsPath: String, depsProject: String): Boolean {
-        val caseSensitive = !foldsCase(depsPath)
-        return FileUtil.startsWith(depsPath, path, caseSensitive, true) && !FileUtil.startsWith(depsProject, path, caseSensitive, false)
-    }
+    fun makesDepsPath(path: String, depsPath: String, depsProject: String): Boolean =
+        isAtOrUnder(depsPath, path, strict = true) && !isAtOrUnder(depsProject, path)
 
-    /** Whether [path] is the `mix.exs` of one of [folders], case compared as the file system holding it does ([foldsCase]). */
+    /** Whether [path] is the `mix.exs` of one of [folders] ([folderKey]). */
     fun isMixExsOf(folders: Collection<String>, path: String): Boolean =
         // The name first: every save and every file a checkout rewrites comes here, under the write lock.
-        path.endsWith("/$MIX_EXS", ignoreCase = true) && folders.any { folder -> path.equals("$folder/$MIX_EXS", foldsCase(folder)) }
+        path.endsWith("/$MIX_EXS", ignoreCase = true) && folderKey(path).let { key -> folders.any { folder -> folderKey("$folder/$MIX_EXS") == key } }
 
     /**
      * What a scan publishes of the folders Mix reads for the Mix projects at some folders, as paths, for listeners that
@@ -318,6 +328,15 @@ object Umbrellas {
         val mixExsFolders: Set<String>,
         val appsPaths: Set<String>,
     ) {
+        private val depsPathKeys: Set<String> by lazy { depsPaths.keys.mapTo(HashSet(), ::folderKey) }
+        private val leftoverKeys: Set<String> by lazy { leftovers.keys.mapTo(HashSet(), ::folderKey) }
+
+        /** Whether [path] is one of [depsPaths] ([folderKey]). */
+        fun isDepsPath(path: String?): Boolean = path != null && folderKey(path) in depsPathKeys
+
+        /** Whether [path] is one of [depsPaths] or [leftovers], whose libraries go when it does. */
+        fun holdsDeps(path: String): Boolean = isDepsPath(path) || folderKey(path) in leftoverKeys
+
         /**
          * Whether a folder both this and [previous] read keeps its deps, or has its leftover, somewhere else now, which a
          * whole sync takes the libraries from. A folder only one of them reads, as a content root added or removed is,
@@ -330,10 +349,11 @@ object Umbrellas {
 
         private val folders: Set<String> get() = depsPaths.values.flatten().toSet() + leftovers.values
 
-        // As sets, so the order the content roots come in moves nothing.
+        // As sets, so the order the content roots come in moves nothing, and by key, so the case a scan spells one in does not.
         private fun depsFoldersOf(folders: Set<String>): Pair<Map<String, Set<String>>, Map<String, String>> =
-            depsPaths.mapValues { (_, depsProjects) -> depsProjects.filterTo(HashSet(), folders::contains) }.filterValues { it.isNotEmpty() } to
-                leftovers.filterValues(folders::contains)
+            depsPaths.entries.associate { (depsPath, depsProjects) -> folderKey(depsPath) to depsProjects.filterTo(HashSet(), folders::contains) }
+                .filterValues { it.isNotEmpty() } to
+                leftovers.entries.associate { (leftover, folder) -> folderKey(leftover) to folder }.filterValues(folders::contains)
     }
 
     /** The [MixFolders] of the Mix projects at [folders]. */
@@ -354,11 +374,12 @@ object Umbrellas {
     @RequiresReadLock
     private fun depsFoldersOf(project: Project, depsProjects: Map<VirtualFile, VirtualFile>): DepsFolders {
         val depsPaths = byDepsPath(project, depsProjects.values)
+        val depsPathKeys = depsPaths.keys.mapTo(HashSet(), ::folderKey)
         // A deps project too, as an umbrella imported one module per app is no folder asked about.
         val pairs = (depsProjects.entries.map { it.toPair() } + depsProjects.values.map { it to it }).distinct()
         val leftovers = pairs.mapNotNull { (folder, depsProject) ->
             ProgressManager.checkCanceled()
-            leftoverOf(folder, depsPathOf(project, depsProject))?.takeUnless(depsPaths::containsKey)?.let { it to folder }
+            leftoverOf(folder, depsPathOf(project, depsProject))?.takeUnless { folderKey(it) in depsPathKeys }?.let { it to folder }
         }
         return DepsFolders(depsPaths, leftovers.toMap())
     }
@@ -398,10 +419,28 @@ object Umbrellas {
 
     /** The `deps` beside the project at [folder], unless it is [depsPath], where the project's deps are kept. */
     private fun leftoverOf(folder: VirtualFile, depsPath: String?): String? =
-        FileUtil.toCanonicalPath("${folder.path}/$DEPS", '/').takeUnless { it == depsPath }
+        asOnDisk(folder, FileUtil.toCanonicalPath("${folder.path}/$DEPS", '/')).takeUnless { depsPath != null && isFolderAt(depsPath, it) }
 
+    /** Whether [path] is the folder at [published] ([folderKey]). */
+    private fun isFolderAt(published: String, path: String): Boolean = folderKey(published) == folderKey(path)
+
+    /** The key of the folder at [path], equal for every spelling of it ([foldedCase]). */
+    fun folderKey(path: String): String = foldedCase(path)
+
+    /** Whether [path] is the folder at [folder] or in it, only in it if [strict], by their [folderKey]s. */
+    fun isAtOrUnder(path: String, folder: String, strict: Boolean = false): Boolean =
+        FileUtil.startsWith(folderKey(path), folderKey(folder), true, strict)
+
+    /** The key of the folder at [url], its path's [folderKey], equal for every spelling of it. */
+    fun folderUrlKey(url: String): String =
+        VirtualFileManager.extractProtocol(url)?.let { VirtualFileManager.constructUrl(it, folderKey(VirtualFileManager.extractPath(url))) } ?: url
+
+    /**
+     * The folder at [path], where one is: only under its [folderKey], as the VFS, where case folds, finds `İ` for `i`,
+     * which NTFS keeps apart.
+     */
     private fun folderAt(near: VirtualFile, path: String): VirtualFile? =
-        near.fileSystem.findFileByPath(path)?.takeIf { it.isDirectory }
+        near.fileSystem.findFileByPath(path)?.takeIf { it.isDirectory && isFolderAt(it.path.removeSuffix("/"), path.removeSuffix("/")) }
 }
 
 private const val BUILD = "_build"

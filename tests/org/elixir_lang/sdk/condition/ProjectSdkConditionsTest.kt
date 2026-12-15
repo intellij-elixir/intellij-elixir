@@ -542,6 +542,32 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         awaitFolderMarks("the folder made", emptyList())
     }
 
+    fun testAFolderIAboveNoDepsPathInDottedCapitalIAsksForNoScan() = madeInIAsksForNoScan("""[app: :hub, deps_path: "\u0130/deps"]""", "i")
+
+    fun testAFolderIAboveNoAppsPathInDottedCapitalIAsksForNoScan() = madeInIAsksForNoScan("""[apps_path: "\u0130"]""", "i")
+
+    fun testAFolderInIBesideAnAppsPathInDottedCapitalIAsksForNoScan() = madeInIAsksForNoScan("""[apps_path: "\u0130"]""", "i/alpha", "i")
+
+    /**
+     * Making the folder [made] in `hub`, whose `mix.exs` returns [keywords], with the folders [existing] in it, asks for no
+     * scan: it is in or above `i`, and the folders Mix reads for `hub` are in `İ`, which NTFS keeps apart.
+     */
+    private fun madeInIAsksForNoScan(keywords: String, made: String, vararg existing: String) {
+        val dir = createTempDir("hub")
+        File(dir, "test").mkdirs()
+        File(dir, "mix.exs").writeText(mixExsReturning(keywords))
+        for (folder in existing) File(dir, folder).mkdirs()
+        val hub = writtenFolder(dir)
+        hubOn(hub, listOf(UNMARKED_TEST))
+        // Only a scan reads this: its answer then holds no folder marks.
+        SdkNotices(project).dontAskAgain()
+
+        WriteAction.run<Throwable> { VfsUtil.createDirectoryIfMissing(hub, made) }
+        dispatchForAWhile(millis = 2_000)
+
+        assertEquals("no scan", listOf(UNMARKED_TEST), conditions.latest.value?.folderMarks)
+    }
+
     fun testAFolderMadeWhileTheFirstScanOfItsRootRunsReScans() {
         disableMixDepsCheck(testRootDisposable)
         val (elixir, _) = paired("Held")

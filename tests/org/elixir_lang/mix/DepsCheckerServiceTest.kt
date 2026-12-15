@@ -8,8 +8,10 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SimpleJavaSdkType
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
+import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.junit.capturedNotifications
+import org.elixir_lang.mix.sync.MixEventClassifier
 import org.elixir_lang.mix.sync.MixTestFixtures
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.DepState
@@ -348,6 +350,17 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         runSuspendOnPooledThread { service.checkDepsStatus("erlang-targeted-check") }
         assertEquals("unchanged root must not be re-queried", 0, depsStatusCallCount(rootA))
         assertEquals("changed root must be re-queried exactly once", 1, depsStatusCallCount(rootB))
+    }
+
+    /** A deps path one scan spells as the disk has it and the next as written queues no check where case folds. */
+    fun testPublished_aDepsPathSpeltInAnotherCaseQueuesNoCheckWhereCaseFolds() {
+        val root = MixTestFixtures.createMixRoot(myFixture, "my_app_respelt_${System.nanoTime()}")
+        fun checked(depsPath: String) = MixEventClassifier.DepsChecked(root, "${root.path}/$depsPath", "${root.path}/_build", listOf(root.path))
+        val service = project.service<DepsCheckerService>()
+
+        withMixDepsCheckEnabled { service.published(listOf(checked("Vendor/deps")), listOf(checked("vendor/deps"))) }
+
+        assertEquals(if (SystemInfoRt.isFileSystemCaseSensitive) setOf(root.url) else emptySet(), service.pendingRootUrls)
     }
 
     // ── Module-root topology changes ──────────────────────────────────────────

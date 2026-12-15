@@ -7,6 +7,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
@@ -175,6 +176,30 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
     fun testDeletingAFolderAboveTheDepsPathRemovesItsLibraries() = deletingFromTheDepsPath("vendor/deps", "vendor")
 
     /**
+     * A `deps_path:` written in a case the disk doesn't use is the folder the disk has where the file system folds case, so
+     * a dep fetched into it gets its library; where case is kept, that folder is another one, whose deps are no project's.
+     */
+    fun testADepsPathWrittenInAnotherCaseIsTheFolderTheDiskHasWhereCaseFolds() = writtenInAnotherCase("Vendor")
+
+    /** Below a folder written in another case, before Mix makes the rest of the deps path. */
+    fun testADepsPathBelowAFolderWrittenInAnotherCaseIsInTheFolderTheDiskHasWhereCaseFolds() =
+        writtenInAnotherCase("Vendor/deps")
+
+    /** A dep fetched into [depsPath], which starts with a `Vendor` the disk has as `vendor`. */
+    private fun writtenInAnotherCase(depsPath: String) {
+        val solo = solo(depsPath, made = false)
+        File(solo.path, "vendor").mkdirs()
+        VfsUtil.markDirtyAndRefresh(false, true, true, solo)
+        synced()
+        val onDisk = depsPath.replaceFirst("Vendor", "vendor")
+
+        WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(solo, "$onDisk/jason/lib") }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertEquals(if (SystemInfoRt.isFileSystemCaseSensitive) emptyList() else listOf("${solo.url}/$onDisk/jason/lib"), jasonSources())
+    }
+
+    /**
      * A folder removed above a deps path two projects share, and above only one of them, removes the libraries the other
      * took from it, as its `deps_path:` still names it.
      */
@@ -240,6 +265,17 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
 
         assertFalse(local in libraryNames())
+    }
+
+    /** A deletion spelt in another case than its library's roots takes that library where case folds. */
+    fun testADeletionSpeltInAnotherCaseTakesTheLibraryNamedForItsAppWhereCaseFolds() {
+        val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
+        synced()
+        val deletion = SyncRequest.DeleteOne("Local_src", "${solo.url}/deps", solo.url)
+
+        val plan = MixSyncTestHelpers.runSuspendOnPooledThread { buildSyncPlan(project, coalesceRequests(listOf(deletion))) }
+
+        assertEquals(listOf(if (SystemInfoRt.isFileSystemCaseSensitive) "Local_src" else "local"), plan.deleteOnes.map { it.depName })
     }
 
     /** `solo`, whose `{:local, path: "deps/local_src"}` names a folder in `deps` whose `mix.exs` writes `app: :local`. */

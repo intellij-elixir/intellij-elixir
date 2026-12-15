@@ -25,7 +25,6 @@ import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.startup.ProjectActivity
-import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
@@ -59,7 +58,6 @@ import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsListener
-import org.elixir_lang.sdk.foldsCase
 import org.elixir_lang.sdk.installationKey
 import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
@@ -199,7 +197,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     private fun readsFolderMarks(contentRoots: Set<String>, appFolders: Set<String>, mixFolders: Umbrellas.MixFolders, path: String): Boolean =
         contentRoots.any { readsUnder(it, path) } || appFolders.any { app -> readsUnder(app, path) } ||
             contentRoots.isNotEmpty() &&
-            (mixFolders.depsPaths.keys.asSequence() + mixFolders.leftovers.keys).any { FileUtil.startsWith(it, path, !foldsCase(it), false) }
+            (mixFolders.depsPaths.keys.asSequence() + mixFolders.leftovers.keys).any { Umbrellas.isAtOrUnder(it, path) }
 
     /**
      * Whether [path] is a folder in or above one of [appsPaths], or the `mix.exs` of a folder in one, which changes an
@@ -211,19 +209,15 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         // there becomes an app once its `mix.exs` is made.
         appsPaths.any { apps ->
             val folder = path.substringBeforeLast('/')
-            FileUtil.startsWith(apps, path, !foldsCase(apps), false) || isDirectlyIn(apps, path) ||
-                path.substringAfterLast('/') == MixProject.MIX_EXS && isDirectlyIn(apps, folder)
+            Umbrellas.isAtOrUnder(apps, path) || Umbrellas.folderKey(folder) == Umbrellas.folderKey(apps) ||
+                Umbrellas.isMixExsOf(listOf(folder), path) && Umbrellas.folderKey(folder.substringBeforeLast('/')) == Umbrellas.folderKey(apps)
         }
 
-    private fun isDirectlyIn(folder: String, path: String): Boolean =
-        path.lastIndexOf('/') == folder.length && path.startsWith(folder, foldsCase(folder))
-
-    private fun readsUnder(folder: String, path: String): Boolean {
-        val caseSensitive = !foldsCase(folder)
-        // VFS paths are canonical already, so no `FileUtil.isAncestor`, which canonicalises both sides for every root.
-        return FileUtil.startsWith(path, folder, caseSensitive, true) &&
-            ProjectModuleSetupValidator.readsAt(path.substring(folder.length).trimStart('/'), caseSensitive)
-    }
+    // VFS paths are canonical already, so no `FileUtil.isAncestor`, which canonicalises both sides for every root.
+    private fun readsUnder(folder: String, path: String): Boolean =
+        Umbrellas.isAtOrUnder(path, folder, strict = true) &&
+            // By the keys: lower-casing can change a path's length, as it does `İ`'s.
+            ProjectModuleSetupValidator.readsAt(Umbrellas.folderKey(path).substring(Umbrellas.folderKey(folder).length).trimStart('/'))
 
     /**
      * Scans again, and returns once that scan's answer is in [latest], the editors' banners are updated if it moved, and

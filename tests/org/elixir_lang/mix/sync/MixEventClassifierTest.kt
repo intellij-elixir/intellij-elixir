@@ -40,6 +40,15 @@ class MixEventClassifierTest : PlatformTestCase() {
         assertFalse(MixEventClassifier.isDepsPathForRoot("/other/deps/phoenix/lib/phoenix.ex", "/project", "/project/deps", "/project/_build"))
     }
 
+    /** An event in a deps folder spelt in another case is in it where case folds, and one in `i` is never in `İ`, which NTFS keeps apart. */
+    fun testIsDepsPathForRoot_aDepsFolderSpeltInAnotherCaseWhereCaseFolds() {
+        assertEquals(
+            SystemInfoRt.isFileSystemCaseSensitive,
+            !MixEventClassifier.isDepsPathForRoot("/w/I/deps/x", "/w/app", "/w/i/deps", "/w/app/_build"),
+        )
+        assertFalse(MixEventClassifier.isDepsPathForRoot("/w/i/deps/x", "/w/app", "/w/\u0130/deps", "/w/app/_build"))
+    }
+
     fun testIsDepsPathForRoot_buildSubdirectory() {
         assertTrue(MixEventClassifier.isDepsPathForRoot("/project/_build/dev/lib/my_app.beam", "/project", "/project/deps", "/project/_build"))
     }

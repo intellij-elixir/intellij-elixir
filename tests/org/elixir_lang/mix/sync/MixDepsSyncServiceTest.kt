@@ -11,6 +11,7 @@ import com.intellij.openapi.roots.OrderEntry
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.libraries.Library
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
+import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
@@ -1027,6 +1028,26 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
     fun testCoalesceRequests_theRootsSyncRootSuppressesADepRootInDeps() =
         assertEmpty(coalescedFor(null) { root -> depRootAndSyncRoot(root, "deps") }.depRoots)
 
+    /** A deletion of a deps folder spelt in another case supersedes the folder's [SyncRequest.DepsRoot] where case folds. */
+    fun testCoalesceRequests_aDeleteAllInAnotherCaseSuppressesTheDepsRootWhereCaseFolds() {
+        val depsRoot = SyncRequest.DepsRoot(myFixture.tempDirFixture.findOrCreateDir("my_app/Vendor/deps"))
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) listOf(depsRoot) else emptyList(),
+            coalesceRequests(listOf(SyncRequest.DeleteAll(depsRoot.depsRoot.url.replace("/Vendor/", "/vendor/")), depsRoot)).depsRoots,
+        )
+    }
+
+    /** A deletion of a deps folder spelt in another case supersedes a [SyncRequest.DepRoot] in it where case folds. */
+    fun testCoalesceRequests_aDeleteAllInAnotherCaseSuppressesADepRootInItWhereCaseFolds() {
+        val depRoot = SyncRequest.DepRoot(myFixture.tempDirFixture.findOrCreateDir("my_app/Vendor/deps/jason"))
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) listOf(depRoot) else emptyList(),
+            coalesceRequests(listOf(SyncRequest.DeleteAll(depRoot.depRoot.parent.url.replace("/Vendor/", "/vendor/")), depRoot)).depRoots,
+        )
+    }
+
     // Mix builds an umbrella's apps in the umbrella's `_build`, so a `_build` an app has of its own is none of their builds.
     fun testResolve_aStrayBuildOfAnUmbrellaAppCreatedSyncsNothing() {
         val resolved = resolvedInAnUmbrella {
@@ -1048,6 +1069,21 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         assertEquals(listOf(SyncRequest.SyncRoot(app!!.url)), resolved)
     }
 
+    /**
+     * A deletion in a deps path a scan spelt as the disk had it is the deletion of the deps path the project writes in
+     * another case, once the folder giving that spelling is gone, where the file system folds case.
+     */
+    fun testResolve_aDeletionInADepsPathSpeltInAnotherCaseIsItsProjectsWhereCaseFolds() {
+        val deletion = { root: VirtualFile -> SyncRequest.DeleteAll("${root.url}/vendor/deps") }
+        var root: VirtualFile? = null
+        val resolved = resolvedFor("Vendor/deps") { root = it; listOf(deletion(it)) }
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) emptyList() else listOf(deletion(root!!).copy(contentRootUrl = root.url)),
+            resolved,
+        )
+    }
+
     /** [requests] resolved as a drain does, in an umbrella whose app `a` is a content root and the umbrella none. */
     private fun resolvedInAnUmbrella(requests: (VirtualFile) -> List<SyncRequest>): List<SyncRequest> {
         val umbrella = myFixture.tempDirFixture.findOrCreateDir("umbrella")
@@ -1066,7 +1102,11 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
     }
 
     /** [requests] of a project keeping its deps in [depsPath] (`deps` if null), resolved and coalesced as a drain does. */
-    private fun coalescedFor(depsPath: String?, requests: (VirtualFile) -> List<SyncRequest>): CoalescedRequests {
+    private fun coalescedFor(depsPath: String?, requests: (VirtualFile) -> List<SyncRequest>): CoalescedRequests =
+        coalesceRequests(resolvedFor(depsPath, requests))
+
+    /** [requests] of a project keeping its deps in [depsPath] (`deps` if null), resolved as a drain does. */
+    private fun resolvedFor(depsPath: String?, requests: (VirtualFile) -> List<SyncRequest>): List<SyncRequest> {
         val root = myFixture.tempDirFixture.findOrCreateDir("my_app")
         myFixture.tempDirFixture.createFile(
             "my_app/mix.exs",
@@ -1076,7 +1116,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         PsiDocumentManager.getInstance(project).commitAllDocuments()
         PsiTestUtil.addContentRoot(myFixture.module, root)
 
-        return coalesceRequests(runSuspendOnPooledThread { resolvePathShapedRequests(project, requests(root)) })
+        return runSuspendOnPooledThread { resolvePathShapedRequests(project, requests(root)) }
     }
 
     private fun depRootAndSyncRoot(root: VirtualFile, depsPath: String): List<SyncRequest> =

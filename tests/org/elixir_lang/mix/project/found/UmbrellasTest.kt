@@ -5,6 +5,7 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
@@ -332,12 +333,77 @@ class UmbrellasTest : HeavyTestCase() {
         assertFalse(Umbrellas.makesDepsPath("/w/inner/deps", "/w/inner/deps", "/w/p2"))
     }
 
+    /**
+     * A `deps_path:` below a folder written in another case than the disk's is in the folder the disk has where the file
+     * system folds case, before Mix makes the rest of it.
+     */
+    fun testADepsPathBelowAFolderWrittenInAnotherCaseIsInTheFolderTheDiskHasWhereCaseFolds() {
+        umbrella("[app: :hub, deps_path: \"Vendor/deps\"]")
+        VfsTestUtil.createDir(hubFolder, "vendor")
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) "${hubFolder.path}/Vendor/deps" else "${hubFolder.path}/vendor/deps",
+            depsPathOfHub(),
+        )
+    }
+
+    /** The `deps` beside a `deps_path: "Deps"` is that folder where the file system folds case, so no leftover. */
+    fun testADepsBesideADepsPathDifferingOnlyInCaseIsNoLeftoverWhereCaseFolds() {
+        umbrella("[app: :hub, deps_path: \"Deps\"]")
+
+        assertEquals(
+            Umbrellas.DepsFolders(
+                mapOf("${hubFolder.path}/Deps" to listOf(hubFolder)),
+                if (SystemInfoRt.isFileSystemCaseSensitive) mapOf("${hubFolder.path}/deps" to hubFolder) else emptyMap(),
+            ),
+            depsFoldersOf(hubFolder),
+        )
+    }
+
+    /** Two `deps_path:`s naming one folder in two cases, before it is there, are one deps path where case folds. */
+    fun testDepsPathsNamingOneFolderInTwoCasesAreOneWhereCaseFolds() {
+        umbrella("[app: :hub, deps_path: \"../Shared\"]")
+        val other = folderOf(otherUmbrella("[app: :other, deps_path: \"../shared\"]"))
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) {
+                mapOf("${workspace.path}/Shared" to listOf(hubFolder), "${workspace.path}/shared" to listOf(other))
+            } else {
+                mapOf("${workspace.path}/Shared" to listOf(hubFolder, other))
+            },
+            depsFoldersOf(hubFolder, other).depsPaths,
+        )
+    }
+
+    /** A deps path one scan spells as the disk has it and the next as written is not moved where case folds. */
+    fun testADepsPathSpeltInAnotherCaseIsNoMoveWhereCaseFolds() {
+        fun scan(depsPath: String) = Umbrellas.MixFolders(mapOf(depsPath to listOf("/w/solo")), emptyMap(), setOf("/w/solo"), emptySet())
+
+        assertEquals(SystemInfoRt.isFileSystemCaseSensitive, scan("/w/solo/Vendor/deps").depsMovedSince(scan("/w/solo/vendor/deps")))
+    }
+
+    /**
+     * A `mix.exs` in a folder spelt in another case is that folder's where case folds, and in `i` is never one in `İ`,
+     * which NTFS keeps apart.
+     */
+    fun testAMixExsInAFolderSpeltInAnotherCaseIsItsWhereCaseFolds() {
+        assertEquals(SystemInfoRt.isFileSystemCaseSensitive, !Umbrellas.isMixExsOf(listOf("/w/Solo"), "/w/solo/$MIX_EXS"))
+        assertFalse(Umbrellas.isMixExsOf(listOf("/w/\u0130"), "/w/i/$MIX_EXS"))
+    }
+
     /** In a WSL distribution, whose file system tells case apart even on a Windows host, `Vendor` is not `vendor`. */
     fun testAFolderDifferingOnlyInCaseMakesNoDepsPathInAWslDistribution() {
         val solo = "//wsl.localhost/Ubuntu/home/u/solo"
 
         assertTrue(Umbrellas.makesDepsPath("$solo/vendor", "$solo/vendor/deps", solo))
         assertFalse(Umbrellas.makesDepsPath("$solo/Vendor", "$solo/vendor/deps", solo))
+    }
+
+    /** A folder in another case makes a deps path where case folds, and `i` never makes one in `İ`, which NTFS keeps apart. */
+    fun testAFolderInAnotherCaseMakesADepsPathWhereCaseFolds() {
+        assertEquals(SystemInfoRt.isFileSystemCaseSensitive, !Umbrellas.makesDepsPath("/w/I", "/w/i/deps", "/w/app"))
+        assertFalse(Umbrellas.makesDepsPath("/w/i", "/w/\u0130/deps", "/w/app"))
     }
 
     private fun buildPathOf(folder: VirtualFile): String =
