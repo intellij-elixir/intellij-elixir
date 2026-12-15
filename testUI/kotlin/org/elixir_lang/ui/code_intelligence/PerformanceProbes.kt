@@ -4,16 +4,15 @@ import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
 import com.intellij.driver.sdk.VirtualFile
 import com.intellij.driver.sdk.WaitForException
-import com.intellij.driver.sdk.findFile
 import com.intellij.driver.sdk.invokeActionByShortcut
 import com.intellij.driver.sdk.isCodeAnalysisFinished
 import com.intellij.driver.sdk.openEditor
 import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.components.common.JEditorUiComponent
-import com.intellij.driver.sdk.ui.components.common.codeEditor
-import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.waitFor
 import org.elixir_lang.ui.framework.core.LocalFileSystemRef
+import org.elixir_lang.ui.framework.core.openProjectFile
+import org.elixir_lang.ui.framework.core.projectFile
 import java.awt.event.KeyEvent
 import java.nio.file.Path
 import java.time.Instant
@@ -83,15 +82,11 @@ class PerformanceProbes(private val driver: Driver, private val recording: Recor
         waitFor("analysis of ${file.getName()}", ANALYSIS, POLL) { driver.isCodeAnalysisFinished(file = file) }
 
     private fun firstHighlight(file: String) = recording.timed("first highlight") {
-        val virtualFile = checkNotNull(driver.findFile(file)) { "no $file in ${Subject.name}" }
-        driver.openEditor(virtualFile)
-        analysed(virtualFile)
+        analysed(driver.openProjectFile(file, analyse = false))
     }
 
     private fun editorAt(file: String, marker: String): JEditorUiComponent {
-        lateinit var editor: JEditorUiComponent
-        driver.ideFrame { editor = codeEditor() }
-        check(editor.editor.getVirtualFile().getPath().endsWith(file)) { "$file isn't the editor showing" }
+        val editor = driver.showing(driver.projectFile(file))
         check(marker in editor.text) { "no '$marker' in $file" }
         return editor
     }

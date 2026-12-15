@@ -28,7 +28,6 @@ object Subject {
             ?: error("no subject: generate one with testUI/subjects/generate-own.sh <root> and pass -PtestUiSubject=<root>/own")
         Path(path).also { check(it.isDirectory()) { "no subject at $it: generate it with testUI/subjects/generate-own.sh" } }
     }
-    val name: String get() = root.fileName.toString()
 }
 
 fun IDETestContext.withDeclarationSource(source: DeclarationSource): IDETestContext = when (source) {
