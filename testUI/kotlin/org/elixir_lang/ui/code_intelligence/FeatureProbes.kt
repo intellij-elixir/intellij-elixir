@@ -98,15 +98,18 @@ class FeatureProbes(internal val driver: Driver) {
         return reading
     }
 
-    /** The open popup's text, or none: `present` first, as `getAllTexts` waits its own 15 s for a popup that isn't there. */
-    internal fun popupText(): String {
+    /**
+     * The open popup's text, or none: `present` first, as `getAllTexts` waits its own 15 s for a popup that isn't there. A
+     * popup that closes while it is read is none too, so a wait polling it goes on.
+     */
+    internal fun popupText(): String = runCatching {
         var text = ""
         frame {
             val popup = x("//div[@class='HeavyWeightWindow']")
             if (popup.present()) text = popup.getAllTexts().joinToString("") { it.text }
         }
-        return text
-    }
+        text
+    }.getOrDefault("")
 
     /** The lookup's strings, one per line, or, when its one item was inserted, the word then at the caret. */
     fun completion(file: String, marker: String, typed: String): Reading = probe {
@@ -175,7 +178,7 @@ class FeatureProbes(internal val driver: Driver) {
         started("GotoDeclaration", editor)
         var chooser = ""
         until {
-            chooser = runCatching { popupText() }.getOrDefault("")
+            chooser = popupText()
             chooser.isNotEmpty() || location() != before
         }
         when {
@@ -251,7 +254,7 @@ class FeatureProbes(internal val driver: Driver) {
         started("ShowUsages", editor)
         var table = ""
         until {
-            table = runCatching { popupText() }.getOrDefault("")
+            table = popupText()
             table.isNotEmpty() || location() != before
         }
         Thread.sleep(SETTLE.inWholeMilliseconds)
@@ -266,7 +269,7 @@ class FeatureProbes(internal val driver: Driver) {
     private fun searched(): String {
         var table = ""
         until {
-            table = runCatching { popupText() }.getOrDefault("")
+            table = popupText()
             "Searching" !in table
         }
         return table
