@@ -208,8 +208,11 @@ object Umbrellas {
      */
     @RequiresReadLock
     internal fun depsProjectsByDepsPath(project: Project, folders: Collection<VirtualFile>): Map<String, List<VirtualFile>> =
-        folders
-            .map { depsProjectOf(project, it) }
+        byDepsPath(project, folders.map { depsProjectOf(project, it) })
+
+    @RequiresReadLock
+    private fun byDepsPath(project: Project, depsProjects: Collection<VirtualFile>): Map<String, List<VirtualFile>> =
+        depsProjects
             .distinct()
             .mapNotNull { depsProject -> depsPathOf(project, depsProject)?.let { it to depsProject } }
             .groupBy({ it.first }, { it.second })
@@ -220,6 +223,32 @@ object Umbrellas {
         depsProjectsByDepsPath(project, folders).entries
             .mapNotNull { (depsPath, depsProjects) -> folderAt(depsProjects.first(), depsPath)?.let { it to depsProjects } }
             .toMap()
+
+    /**
+     * The folders that hold the deps of the Mix projects at some folders: [depsPaths], each deps project's deps path
+     * ([depsPathOf]), there or not, to the deps projects that keep their deps there; and [leftovers], the `deps` beside
+     * each of those folders and deps projects whose deps are kept elsewhere, there or not, to that folder. A leftover
+     * holds what Mix fetched there before the project became an umbrella's app or its `deps_path:` changed.
+     */
+    data class DepsFolders(val depsPaths: Map<String, List<VirtualFile>>, val leftovers: Map<String, VirtualFile>)
+
+    /** The [DepsFolders] of the Mix projects at [folders]. */
+    @RequiresReadLock
+    internal fun depsFoldersOf(project: Project, folders: Collection<VirtualFile>): DepsFolders {
+        val depsProjects = folders.associateWith { depsProjectOf(project, it) }
+        val depsPaths = byDepsPath(project, depsProjects.values)
+        // A deps project too, as an umbrella imported one module per app is no folder asked about.
+        val pairs = (depsProjects.entries.map { it.toPair() } + depsProjects.values.map { it to it }).distinct()
+        val leftovers = pairs.mapNotNull { (folder, depsProject) ->
+            ProgressManager.checkCanceled()
+            leftoverOf(folder, depsPathOf(project, depsProject))?.takeUnless(depsPaths::containsKey)?.let { it to folder }
+        }
+        return DepsFolders(depsPaths, leftovers.toMap())
+    }
+
+    /** The `deps` beside the project at [folder], unless it is [depsPath], where the project's deps are kept. */
+    private fun leftoverOf(folder: VirtualFile, depsPath: String?): String? =
+        FileUtil.toCanonicalPath("${folder.path}/$DEPS", '/').takeUnless { it == depsPath }
 
     private fun folderAt(near: VirtualFile, path: String): VirtualFile? =
         near.fileSystem.findFileByPath(path)?.takeIf { it.isDirectory }

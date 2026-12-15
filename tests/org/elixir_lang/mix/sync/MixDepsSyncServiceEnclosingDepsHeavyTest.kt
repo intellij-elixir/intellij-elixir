@@ -432,6 +432,47 @@ class MixDepsSyncServiceEnclosingDepsHeavyTest : HeavyTestCase() {
             SyncRequest.DeleteOne("phoenix", "${solo.url}/vendor/deps", "${solo.url}/vendor")
         }
 
+    fun testDeletingADepsLeftBesideADeclaredDepsPathRemovesTheLibrariesItGaveAndKeepsTheDepsPaths() =
+        deletingADepsLeftBesideADeclaredDepsPath("deps") { solo -> SyncRequest.DeleteAll("${solo.url}/deps") }
+
+    fun testDeletingADepOfADepsLeftBesideADeclaredDepsPathRemovesTheLibrariesItGaveAndKeepsTheDepsPaths() =
+        deletingADepsLeftBesideADeclaredDepsPath("deps/old") { solo -> SyncRequest.DeleteOne("old", "${solo.url}/deps", solo.url) }
+
+    fun testAWholeSyncRemovesTheLibrariesADepsLeftBesideADeclaredDepsPathGave() =
+        deletingADepsLeftBesideADeclaredDepsPath(null) { SyncRequest.All }
+
+    /**
+     * A project whose `deps_path:` moved from `deps` to `vendor`: the libraries the old `deps` gave go on [request], once
+     * [deleted] under the project is gone, and those `vendor` gives stay, though both are scoped to the project.
+     */
+    private fun deletingADepsLeftBesideADeclaredDepsPath(deleted: String?, request: (VirtualFile) -> SyncRequest) {
+        val soloDir = createTempDir("solo")
+        writeApp(soloDir, "solo", "deps_path: \"vendor\", ")
+        File(soloDir, "vendor/phoenix/lib").mkdirs()
+        File(soloDir, "deps/old/lib").mkdirs()
+        val solo = writtenFolder(soloDir)
+        val module = moduleAt(solo, ".")
+        assertContainsElements(libraryEntriesAfter(module, SyncRequest.All), phoenixOf(solo))
+        val old = scopedDepLibraryName(contentRootToken(project, solo.url), "old")
+        WriteAction.runAndWait<Throwable> {
+            val model = libraryTable().modifiableModel
+            model.createLibrary(old, MixLibraryKind).modifiableModel.let {
+                it.addRoot("${solo.url}/deps/old/lib", OrderRootType.SOURCES)
+                it.commit()
+            }
+            model.commit()
+        }
+        if (deleted != null) {
+            FileUtil.delete(File(soloDir, deleted))
+            writtenFolder(soloDir)
+        }
+
+        libraryEntriesAfter(module, request(solo))
+
+        assertDoesntContain(libraryNames(), old)
+        assertContainsElements(libraryNames(), phoenixOf(solo))
+    }
+
     /** [request] is what the file listener raises for the deletion. */
     private fun deletingADeclaredDepsPath(relativePath: String, request: (VirtualFile) -> SyncRequest) {
         val soloDir = createTempDir("solo")

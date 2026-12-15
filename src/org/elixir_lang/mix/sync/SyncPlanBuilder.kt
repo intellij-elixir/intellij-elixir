@@ -65,31 +65,34 @@ internal suspend fun resolvePathShapedRequests(project: Project, requests: List<
         val contentRoots = ProjectRootManager.getInstance(project).contentRoots
         val contentRootUrls = contentRoots.mapTo(HashSet()) { it.url }
         // Only deps events read it, not the build and `mix.exs` events of every compile and edit.
+        val depsFolders by lazy { Umbrellas.depsFoldersOf(project, contentRoots.asList()) }
         val depsProjectUrlsByDepsFolderUrl by lazy {
-            Umbrellas.depsProjectsByDepsPath(project, contentRoots.asList()).entries.associate { (depsPath, depsProjects) ->
-                VirtualFileManager.constructUrl(depsProjects.first().fileSystem.protocol, depsPath) to depsProjects.map(VirtualFile::getUrl)
+            depsFolders.depsPaths.entries.associate { (depsPath, depsProjects) ->
+                urlOf(depsProjects.first(), depsPath) to depsProjects.map(VirtualFile::getUrl)
             }
         }
-        // An app's `deps` left from before it was an umbrella's: deleting it removes the libraries made from it.
-        val leftoverOwnerUrlByDepsUrl by lazy { contentRootsTakingAnothersDeps(project).associate { "${it.url}/deps" to it.url } }
-        fun ownersOf(depsUrl: String): List<String> =
-            depsProjectUrlsByDepsFolderUrl[depsUrl] ?: listOfNotNull(leftoverOwnerUrlByDepsUrl[depsUrl])
+        val leftoverUrls by lazy { depsFolders.leftovers.entries.mapTo(HashSet()) { (path, folder) -> urlOf(folder, path) } }
 
         requests.flatMap { request ->
-            resolvePathShapedRequest(project, request, contentRootUrls, { depsProjectUrlsByDepsFolderUrl.keys }, ::ownersOf)
+            resolvePathShapedRequest(project, request, contentRootUrls, { depsProjectUrlsByDepsFolderUrl }, { leftoverUrls })
         }
     }
 
+private fun urlOf(near: VirtualFile, path: String): String = VirtualFileManager.constructUrl(near.fileSystem.protocol, path)
+
 /**
- * @param depsFolderUrls the deps folder of each content root's deps project, whether or not it exists.
- * @param ownersOf the projects whose libraries a deletion of a deps folder removes: those keeping their deps there.
+ * @param ownerUrlsByDepsFolderUrl the deps folder of each content root's deps project, whether or not it exists, to the
+ *   deps projects that keep their deps there, whose libraries its deletion removes.
+ * @param leftoverUrls the leftover `deps` of each content root ([Umbrellas.DepsFolders.leftovers]). The libraries made
+ *   from one are scoped as the project's live ones may be, so a deletion in it syncs all, which removes only what no
+ *   deps folder gives.
  */
 private fun resolvePathShapedRequest(
     project: Project,
     request: SyncRequest,
     contentRootUrls: Set<String>,
-    depsFolderUrls: () -> Set<String>,
-    ownersOf: (String) -> List<String>,
+    ownerUrlsByDepsFolderUrl: () -> Map<String, List<String>>,
+    leftoverUrls: () -> Set<String>,
 ): List<SyncRequest> =
     when (request) {
         is SyncRequest.BuildPath ->
@@ -113,15 +116,18 @@ private fun resolvePathShapedRequest(
         }
 
         is SyncRequest.DepsRoot ->
-            listOfNotNull(request.takeIf { request.depsRoot.isValid && request.depsRoot.url in depsFolderUrls() })
+            listOfNotNull(request.takeIf { request.depsRoot.isValid && request.depsRoot.url in ownerUrlsByDepsFolderUrl() })
 
         is SyncRequest.DepRoot ->
-            listOfNotNull(request.takeIf { request.depRoot.isValid && request.depRoot.parent?.url in depsFolderUrls() })
+            listOfNotNull(request.takeIf { request.depRoot.isValid && request.depRoot.parent?.url in ownerUrlsByDepsFolderUrl() })
 
-        is SyncRequest.DeleteAll -> ownersOf(request.depsUrl).map { request.copy(contentRootUrl = it) }
+        is SyncRequest.DeleteAll ->
+            resolveDeletion(request.depsUrl, ownerUrlsByDepsFolderUrl, leftoverUrls) { request.copy(contentRootUrl = it) }
 
         is SyncRequest.DeleteOne ->
-            request.depsUrl?.let { depsUrl -> ownersOf(depsUrl).map { request.copy(contentRootUrl = it) } } ?: listOf(request)
+            request.depsUrl?.let { depsUrl ->
+                resolveDeletion(depsUrl, ownerUrlsByDepsFolderUrl, leftoverUrls) { request.copy(contentRootUrl = it) }
+            } ?: listOf(request)
 
         is SyncRequest.MixFile ->
             listOfNotNull(resolveMixFileRequest(project, request.mixFile))
@@ -137,6 +143,15 @@ private fun resolvePathShapedRequest(
 
 private fun isContentRootCandidate(file: VirtualFile, contentRootUrls: Set<String>): Boolean =
     file.isValid && file.url in contentRootUrls
+
+/** A deletion in the folder at [depsUrl]: [forOwner] of each project keeping its deps there, or a whole sync in a leftover. */
+private fun resolveDeletion(
+    depsUrl: String,
+    ownerUrlsByDepsFolderUrl: () -> Map<String, List<String>>,
+    leftoverUrls: () -> Set<String>,
+    forOwner: (String) -> SyncRequest,
+): List<SyncRequest> =
+    ownerUrlsByDepsFolderUrl()[depsUrl]?.map(forOwner) ?: listOfNotNull(SyncRequest.All.takeIf { depsUrl in leftoverUrls() })
 
 private fun resolveMixFileRequest(project: Project, mixFile: VirtualFile): SyncRequest.SyncModule? {
     if (!mixFile.isValid || mixFile.name != MixProject.MIX_EXS) return null
@@ -310,12 +325,10 @@ private suspend fun allDepRoots(project: Project): List<VirtualFile> =
 private fun depRootsOf(project: Project, contentRoots: List<VirtualFile>): List<VirtualFile> =
     Umbrellas.depsProjectsByDepsFolder(project, contentRoots).keys.flatMap { it.children.toList() }
 
-/**
- * Each content root whose Mix project takes another's deps: a library scoped to it was made from a `deps` left from before
- * it was an umbrella's app, whether or not that `deps` is still there.
- */
 private suspend fun leftoverDepsOwnerUrls(project: Project): List<String> =
-    readAction { contentRootsTakingAnothersDeps(project).map { it.url } }
+    readAction {
+        Umbrellas.depsFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.asList()).leftovers.values.map { it.url }
+    }
 
 /**
  * Builds [ConsolidatedLibraryPlan]s for the affected content roots.

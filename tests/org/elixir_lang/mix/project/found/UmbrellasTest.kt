@@ -46,7 +46,8 @@ class UmbrellasTest : HeavyTestCase() {
         hub = moduleAt("hub", hubFolder)
     }
 
-    private fun umbrella(body: String = UMBRELLA) = writeMixExs(hubFolder, body)
+    private fun umbrella(body: String = UMBRELLA) =
+        writeMixExs(hubFolder, body).also { PsiDocumentManager.getInstance(project).commitAllDocuments() }
 
     /** A module [name] whose folder is [folder]. */
     private fun moduleAt(name: String, folder: VirtualFile): Module = elixirModule(name).also { PsiTestUtil.addContentRoot(it, folder) }
@@ -236,6 +237,71 @@ class UmbrellasTest : HeavyTestCase() {
 
         assertEquals("${hubFolder.path}/vendor", depsPathOfHub())
     }
+
+    /** A `deps` beside a project whose `deps_path:` names another folder is no longer Mix's, but may hold old checkouts. */
+    fun testADepsBesideADeclaredDepsPathIsALeftover() {
+        umbrella("[app: :hub, deps_path: \"vendor\"]")
+
+        assertEquals(
+            Umbrellas.DepsFolders(mapOf("${hubFolder.path}/vendor" to listOf(hubFolder)), mapOf("${hubFolder.path}/deps" to hubFolder)),
+            depsFoldersOf(hubFolder),
+        )
+    }
+
+    fun testAnUmbrellaAppsOwnDepsIsALeftover() {
+        umbrella()
+        val alpha = folderOf(app("alpha"))
+
+        assertEquals(
+            Umbrellas.DepsFolders(mapOf("${hubFolder.path}/deps" to listOf(hubFolder)), mapOf("${alpha.path}/deps" to alpha)),
+            depsFoldersOf(hubFolder, alpha),
+        )
+    }
+
+    /** An umbrella imported one module per app is no folder asked about, but it made libraries from its old `deps`. */
+    fun testADepsBesideAnUmbrellasDeclaredDepsPathIsALeftoverWhenOnlyItsAppIsAskedAbout() {
+        umbrella("[apps_path: \"apps\", deps_path: \"vendor\"]")
+        val alpha = folderOf(app("alpha"))
+
+        assertEquals(
+            Umbrellas.DepsFolders(
+                mapOf("${hubFolder.path}/vendor" to listOf(hubFolder)),
+                mapOf("${alpha.path}/deps" to alpha, "${hubFolder.path}/deps" to hubFolder),
+            ),
+            depsFoldersOf(alpha),
+        )
+    }
+
+    fun testAProjectKeepingItsDepsInDepsHasNoLeftover() {
+        umbrella("[app: :hub]")
+
+        assertEquals(Umbrellas.DepsFolders(mapOf("${hubFolder.path}/deps" to listOf(hubFolder)), emptyMap()), depsFoldersOf(hubFolder))
+    }
+
+    /** A `deps` another project keeps its deps in is Mix's, whatever the project beside it declares. */
+    fun testADepsAnotherProjectKeepsItsDepsInIsNoLeftover() {
+        umbrella("[app: :hub, deps_path: \"vendor\"]")
+        val other = folderOf(otherUmbrella("[app: :other, deps_path: \"../hub/deps\"]"))
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertEquals(
+            Umbrellas.DepsFolders(
+                mapOf("${hubFolder.path}/vendor" to listOf(hubFolder), "${hubFolder.path}/deps" to listOf(other)),
+                mapOf("${other.path}/deps" to other),
+            ),
+            depsFoldersOf(hubFolder, other),
+        )
+    }
+
+    /** An absolute `deps_path:` names a folder on the machine Mix runs on, so only the `deps` beside the project is known. */
+    fun testADepsBesideAnAbsoluteDepsPathIsALeftover() {
+        umbrella("[app: :hub, deps_path: \"/vendor\"]")
+
+        assertEquals(Umbrellas.DepsFolders(emptyMap(), mapOf("${hubFolder.path}/deps" to hubFolder)), depsFoldersOf(hubFolder))
+    }
+
+    private fun depsFoldersOf(vararg folders: VirtualFile): Umbrellas.DepsFolders =
+        ReadAction.computeBlocking<Umbrellas.DepsFolders, Throwable> { Umbrellas.depsFoldersOf(project, folders.asList()) }
 
     private fun depsPathOfHub(): String? =
         ReadAction.computeBlocking<String?, Throwable> { Umbrellas.depsPathOf(project, hubFolder) }
