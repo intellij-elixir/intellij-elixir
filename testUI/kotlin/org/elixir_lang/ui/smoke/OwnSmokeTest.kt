@@ -1,0 +1,102 @@
+package org.elixir_lang.ui.smoke
+
+import org.elixir_lang.ui.code_intelligence.Answer
+import org.elixir_lang.ui.code_intelligence.FeatureProbes
+import org.elixir_lang.ui.code_intelligence.SmokeRow
+import org.elixir_lang.ui.code_intelligence.Subject
+import org.elixir_lang.ui.code_intelligence.addSdks
+import org.elixir_lang.ui.code_intelligence.check
+import org.elixir_lang.ui.code_intelligence.openSubject
+import org.elixir_lang.ui.code_intelligence.verdict
+import org.elixir_lang.ui.framework.core.NoScreen
+import org.elixir_lang.ui.sdk_choice.stubMise
+import org.elixir_lang.ui.sdk_choice.stubbedPath
+import org.elixir_lang.ui.sdk_settings.Homes
+import org.elixir_lang.ui.sdk_settings.Rows
+import org.elixir_lang.ui.sdk_settings.launchIdea
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
+import kotlin.io.path.createDirectories
+
+/**
+ * The editor's features on a copy of the generated subject, each reached the user's way and judged by [verdict]. Every
+ * row runs; the test then fails naming each that failed.
+ *
+ * The copy keeps the subject's `_build` and `deps`, which the `.beam` and Go to Related rows read, and the rows' writes
+ * stay out of the subject [org.elixir_lang.ui.code_intelligence.CodeIntelligenceTest] opens. A `mise` stub answering no
+ * pins is first on the IDE's PATH; it is a shell script, so the test runs on Linux.
+ */
+class OwnSmokeTest {
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `each editor feature answers as the user should see it`() {
+        val rows = Rows()
+        launchIdea("OwnSmokeTest", { withEnv("PATH", stubbedPath()) }) {
+            val own = Homes.copy(Subject.root, NoScreen.privateHome.resolve("projects").createDirectories().resolve("own"))
+            stubMise(own, "echo '{}'", emptyList())
+            addSdks()
+            openSubject(own)
+            val probes = FeatureProbes(this)
+            ROWS.forEach { row -> rows.check(row.name, verdict(row.answer, row.known, probes.(row.gesture)())) }
+        }
+        rows.assertAllHeld()
+    }
+
+    private companion object {
+        const val WORDS = "lib/own/text/words.ex"
+        const val MEASURE = "lib/own/text/measure.ex"
+        const val CATALOG = "lib/own/catalog.ex"
+        const val WORDS_BEAM = "_build/dev/lib/own/ebin/Elixir.Own.Text.Words.beam"
+        const val LIVE_VIEW = "deps/phoenix_live_view/lib/phoenix_live_view.ex"
+        const val ITEM_INDEX = "lib/own_web/live/item_live/index.ex"
+
+        val ROWS = listOf(
+            SmokeRow("structure popup", Answer.Includes("defmodule Own.Text.Words", "words/1", "count/1", "count/2")) { structurePopup(WORDS) },
+            SmokeRow(
+                "structure tool window",
+                Answer.Includes(
+                    "defmodule Own.Text.Words lib/own/text/words.ex",
+                    "words/1 lib/own/text/words.ex defmodule Own.Text.Words",
+                    "count/2 lib/own/text/words.ex defmodule Own.Text.Words",
+                ),
+            ) { structureToolWindow(WORDS) },
+            SmokeRow("open a .beam", Answer.Includes("defmodule Own.Text.Words do", "def words(text) do")) { openedFromProjectView(WORDS_BEAM) },
+            SmokeRow(
+                ".beam structure",
+                Answer.Includes(
+                    "defmodule Own.Text.Words $WORDS_BEAM.decompiled.ex",
+                    "words/1 $WORDS_BEAM.decompiled.ex defmodule Own.Text.Words",
+                    "count/2 $WORDS_BEAM.decompiled.ex defmodule Own.Text.Words",
+                ),
+            ) { structureOfShowing(WORDS_BEAM) },
+            SmokeRow("Go to Class", Answer.Is("lib/own/text/words.ex: defmodule Own.Text.Words do")) {
+                goToByName(MEASURE, "GotoClass", "Words")
+            },
+            SmokeRow("Go to Symbol", Answer.Is("lib/own/text/summary.ex: def summary(text) do")) {
+                goToByName(MEASURE, "GotoSymbol", "summary")
+            },
+            SmokeRow("Go to Super", Answer.Is("lib/own/text/measure.ex: def size(text)")) {
+                navigation(MEASURE, "def size(text), do:", "def ".length, "GotoSuperMethod")
+            },
+            SmokeRow("Go to Implementation", Answer.Is("lib/own/text/measure.ex: def size(text), do: {@unit, scaled(E.count(S.split(text)), 1), @protocol}")) {
+                navigation(MEASURE, "def size(text)\n", "def ".length, "GotoImplementation")
+            },
+            SmokeRow("Go to Related", Answer.Is("_build/dev/lib/phoenix_live_view/ebin/Elixir.Phoenix.LiveView.beam: def connected?(%Phoenix.LiveView.Socket{transport_pid: transport_pid}) do")) {
+                chosen(LIVE_VIEW, "def connected?(", "def ".length, "GotoRelated")
+            },
+            SmokeRow("Go to Test", Answer.Is("test/own/catalog_test.exs: defmodule Own.CatalogTest do")) {
+                navigation(CATALOG, "defmodule Own.Catalog do", "defmodule ".length, "GotoTest")
+            },
+            SmokeRow("HEEx component", Answer.Is("lib/own_web/components/core_components.ex: def header(assigns) do")) {
+                tickedNavigation(
+                    listOf("Languages & Frameworks", "Elixir", "Experimental Settings"),
+                    "Enable ~H Sigil HEEx language injection",
+                    ITEM_INDEX,
+                    "<.header>",
+                    "<.".length,
+                )
+            },
+        )
+    }
+}

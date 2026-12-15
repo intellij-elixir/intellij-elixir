@@ -5,9 +5,11 @@ import com.intellij.driver.client.Remote
 import com.intellij.driver.sdk.Editor
 import com.intellij.driver.sdk.Project
 import com.intellij.driver.sdk.TextAttributesKey
+import com.intellij.driver.sdk.VirtualFile
 import com.intellij.driver.sdk.getHighlights
 import com.intellij.driver.sdk.invokeActionByShortcut
 import com.intellij.driver.sdk.singleProject
+import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
 import com.intellij.driver.sdk.ui.components.common.JEditorUiComponent
 import com.intellij.driver.sdk.ui.components.common.codeEditor
@@ -39,6 +41,16 @@ internal fun Lookups.completed(editor: JEditorUiComponent, typed: String): Compl
 /** The gesture never happened, so its row says nothing about the feature. */
 internal class GestureNotStarted(message: String) : Exception(message)
 
+/** The editor showing, which is [expected]'s, or the gesture that was to show it didn't start. */
+internal fun Driver.showing(expected: VirtualFile?): JEditorUiComponent {
+    lateinit var editor: JEditorUiComponent
+    ideFrame { editor = codeEditor() }
+    val opened = editor.editor.getVirtualFile().getPath()
+    val wanted = expected?.getPath()
+    if (opened != wanted) throw GestureNotStarted("$opened is showing, not $wanted")
+    return editor
+}
+
 /** A token, read at `marker`'s offset plus `inset`. */
 class Token(val marker: String, val inset: Int)
 
@@ -48,11 +60,7 @@ class Token(val marker: String, val inset: Int)
  */
 class FeatureProbes(internal val driver: Driver) {
     internal fun editor(file: String, marker: String, inset: Int): JEditorUiComponent {
-        val expected = driver.openProjectFile(file).getPath()
-        lateinit var editor: JEditorUiComponent
-        driver.ideFrame { editor = codeEditor() }
-        val opened = editor.editor.getVirtualFile().getPath()
-        if (opened != expected) throw GestureNotStarted("$opened is showing, not $expected")
+        val editor = driver.showing(driver.openProjectFile(file))
         val at = editor.text.indexOf(marker)
         check(at >= 0) { "no '$marker' in $file" }
         editor.click()
@@ -73,10 +81,10 @@ class FeatureProbes(internal val driver: Driver) {
      * Presses `actionId`'s shortcut in the IDE's keymap, which differs by platform, and sees the platform run it, as a key
      * lost to focus or a disabled action runs nothing.
      */
-    internal fun started(actionId: String, editor: JEditorUiComponent) {
+    internal fun started(actionId: String, component: UiComponent) {
         val actions = driver.utility(PerformedActions::class).getInstanceEx()
         actions.setLastPreformedActionId(null)
-        editor.invokeActionByShortcut(actionId)
+        component.invokeActionByShortcut(actionId)
         runCatching { waitFor("$actionId to run", START, POLL) { actions.getLastPreformedActionId() == actionId } }.onFailure {
             throw GestureNotStarted("$actionId didn't run; the last action was ${actions.getLastPreformedActionId()}")
         }
@@ -99,14 +107,14 @@ class FeatureProbes(internal val driver: Driver) {
     }
 
     /**
-     * The open popup's text, or none: `present` first, as `getAllTexts` waits its own 15 s for a popup that isn't there. A
-     * popup that closes while it is read is none too, so a wait polling it goes on.
+     * The open popup's texts joined by [separator], or none: `present` first, as `getAllTexts` waits its own 15 s for a
+     * popup that isn't there. A popup that closes while it is read is none too, so a wait polling it goes on.
      */
-    internal fun popupText(): String = runCatching {
+    internal fun popupText(separator: String = ""): String = runCatching {
         var text = ""
         frame {
             val popup = x("//div[@class='HeavyWeightWindow']")
-            if (popup.present()) text = popup.getAllTexts().joinToString("") { it.text }
+            if (popup.present()) text = popup.getAllTexts().joinToString(separator) { it.text }
         }
         text
     }.getOrDefault("")
@@ -171,22 +179,38 @@ class FeatureProbes(internal val driver: Driver) {
         return location()
     }
 
-    /** More than one target opens a chooser and leaves the caret where it was: the chooser is then the reading. */
-    fun navigation(file: String, marker: String, inset: Int): Reading = probe {
+    fun navigation(file: String, marker: String, inset: Int, actionId: String = "GotoDeclaration"): Reading = probe {
+        navigated(file, marker, inset, actionId)
+    }
+
+    internal fun navigated(file: String, marker: String, inset: Int, actionId: String = "GotoDeclaration"): String {
         val editor = editor(file, marker, inset)
         val before = location()
-        started("GotoDeclaration", editor)
+        started(actionId, editor)
+        return landed(before)
+    }
+
+    /**
+     * Where the caret lands from [before] once a navigation gesture has run. More than one target opens a chooser and
+     * leaves the caret where it was: the chooser is then the reading, unless [firstTaken], where the user takes its first
+     * entry with Enter.
+     */
+    internal fun landed(before: String, firstTaken: Boolean = false): String {
         var chooser = ""
         until {
             chooser = popupText()
             chooser.isNotEmpty() || location() != before
         }
-        when {
-            chooser.isNotEmpty() -> "chooser: $chooser"
-            location() == before -> "unmoved"
-            else -> settledLocation()
+        if (chooser.isNotEmpty()) {
+            if (!firstTaken) return "chooser: $chooser"
+            frame { keyboard { key(KeyEvent.VK_ENTER) } }
+            until { location() != before }
         }
+        return movedFrom(before)
     }
+
+    /** Where the caret is, or `unmoved` while it is still at [before]. */
+    internal fun movedFrom(before: String): String = if (location() == before) UNMOVED else settledLocation()
 
     /**
      * The popup's text as shown, from its document: the pane's `getText` is the HTML. The zero-width spaces its `<wbr>`s
@@ -313,6 +337,7 @@ class FeatureProbes(internal val driver: Driver) {
     }
 
     internal companion object {
+        const val UNMOVED = "unmoved"
         val WAIT = 15.seconds
         val START = 5.seconds
         val POLL = 100.milliseconds
