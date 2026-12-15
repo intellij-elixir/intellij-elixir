@@ -3,6 +3,7 @@ package org.elixir_lang.code_insight
 import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.openapi.vfs.LocalFileSystem
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.code_insight.completion.shownLookup
 import org.elixir_lang.code_insight.completion.shownLookupStrings
 import org.elixir_lang.code_insight.completion.shownLookupStringsOnce
 import org.elixir_lang.expander.LegSdkFixtureTestCase
@@ -127,6 +128,77 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
 
         val text = myFixture.editor.document.text
         assertTrue(text, "Walker.walk(list)\n" in text)
+    }
+
+    fun testCompletionInsertsTheParametersOfACompiledFunctionImportedAtOneArity() {
+        addWalker()
+        configure("defmodule Usage do\n  import Walker, only: [walk: 1]\n\n  def run, do: wal<caret>\nend\n")
+        val offered = myFixture.completeBasic()
+        if (offered != null) {
+            myFixture.lookup.currentItem = offered.first { it.lookupString == "walk" }
+            myFixture.finishLookup('\n')
+        }
+
+        val text = myFixture.editor.document.text
+        assertTrue(text, "def run, do: walk(list)\n" in text)
+    }
+
+    fun testCompletionInsertsTheParametersOfASourceFunctionImportedAtOneArity() {
+        configure(
+            "defmodule Walks do\n  def walk([x | xs], acc), do: walk(xs, [x | acc])\n  def walk([], acc \\\\ []), do: acc\nend\n\n" +
+                "defmodule Usage do\n  import Walks, only: [walk: 1]\n\n  def run, do: wal<caret>\nend\n",
+        )
+        val offered = myFixture.completeBasic()
+        if (offered != null) {
+            myFixture.lookup.currentItem = offered.first { it.lookupString == "walk" }
+            myFixture.finishLookup('\n')
+        }
+
+        val text = myFixture.editor.document.text
+        assertTrue(text, "def run, do: walk(list)\n" in text)
+    }
+
+    fun testCompletionShowsTheMessageAnExceptionsExceptionTakes() = assertTail(
+        "defmodule E do\n  defexception [:message]\nend\n\ndefmodule Caller do\n  def run, do: E.excep<caret>\nend\n",
+        "exception", "(msg)",
+    )
+
+    fun testCompletionShowsTheExceptionAnExceptionsMessageTakes() = assertTail(
+        "defmodule E do\n  defexception [:message]\nend\n\ndefmodule Caller do\n  def run, do: E.messa<caret>\nend\n",
+        "message", "(exception)",
+    )
+
+    fun testCompletionShowsTheArgumentsAnEExFunctionIsGiven() = assertTail(
+        "defmodule Templates do\n  require EEx\n  EEx.function_from_string(:def, :sample, \"<%= a %><%= b %>\", [:a, :b])\n\n" +
+            "  def run, do: sampl<caret>\nend\n",
+        "sample", "(a, b)",
+    )
+
+    fun testCompletionShowsAssignsForAnEmbeddedTemplate() = assertTail(
+        "defmodule Embedded do\n  require Mix.Generator\n\n  Mix.Generator.embed_template(:log, \"Log\")\n\n" +
+            "  def run, do: log_templ<caret>\nend\n",
+        "log_template", "(assigns)",
+    )
+
+    fun testCompletionShowsNoParametersForAnEmbeddedText() = assertTail(
+        "defmodule Embedded do\n  require Mix.Generator\n\n  Mix.Generator.embed_text(:error, \"Error\")\n\n" +
+            "  def run, do: error_te<caret>\nend\n",
+        "error_text", "()",
+    )
+
+    private fun addWalker() {
+        val ebin = File("testData/org/elixir_lang/code_insight/completion/contributor/call_definition_clause/beam_function/later_default/ebin")
+        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(ebin.absoluteFile)!!
+        BeamLibraryFixture.addLibrary(project, myFixture.module, "later_default-$name", listOf(root))
+    }
+
+    /** The one item named [name] completion shows at `<caret>` in [text] has the parameter tail [tail]. */
+    private fun assertTail(text: String, name: String, tail: String) {
+        configure(text)
+        val tails = myFixture.shownLookup().items.filter { it.lookupString == name }
+            .map { item -> LookupElementPresentation().also(item::renderElement).tailText }
+
+        assertEquals(listOf(tail), tails)
     }
 
     private fun inProvider(quoted: String, provider: String = "", user: String = ""): String =
