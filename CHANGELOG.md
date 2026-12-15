@@ -411,6 +411,8 @@
 
 ### Bug Fixes
 
+- [#5095](https://github.com/intellij-elixir/intellij-elixir/pull/5095) [@sh41](https://github.com/sh41)
+  - **Where the IDE keeps a workspace model per machine, moving an SDK's home onto another machine on the Elixir SDKs and Internal Erlang SDKs pages, such as from a local path to a WSL distribution's, is refused at Apply with a message to add a new SDK on that machine, instead of an IDE error.** Fixes [#5090](https://github.com/intellij-elixir/intellij-elixir/issues/5090).
 - [#5094](https://github.com/intellij-elixir/intellij-elixir/pull/5094) [@sh41](https://github.com/sh41)
   - **Clicking a protocol's gutter icon, or a `defimpl`'s, no longer logs "Do not use PsiElement for popup model" when it has two or more targets.** Fixes [#5087](https://github.com/intellij-elixir/intellij-elixir/issues/5087).
 - [#5085](https://github.com/intellij-elixir/intellij-elixir/pull/5085) [@sh41](https://github.com/sh41)
