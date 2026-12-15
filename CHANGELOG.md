@@ -425,6 +425,8 @@
   - **Reconfigure Now clears the exclusion of a folder that should be a source folder and is marked both, so the folder-marks notice no longer stays after it.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
 - [#5069](https://github.com/intellij-elixir/intellij-elixir/pull/5069) [@sh41](https://github.com/sh41)
   - **The BEAM Chunks assembly toolbar's options and the File Structure popup's "Show used" option are in sentence case.**
+- [#5061](https://github.com/intellij-elixir/intellij-elixir/pull/5061) [@mvanhorn](https://github.com/mvanhorn)
+  - **A quoted atom or keyword key over 255 UTF-8 bytes after unescaping no longer names an atom, even if it has 255 characters or fewer, and the same limit applies to quoted remote call names from Elixir 1.18 onward.** Fixes [#4938](https://github.com/intellij-elixir/intellij-elixir/issues/4938).
 - [#5057](https://github.com/intellij-elixir/intellij-elixir/pull/5057) [@sh41](https://github.com/sh41)
   - **Find Usages and Highlight Usages in File list only usages in the scope searched, so a call into another file no longer marks that file's declaration range in the current editor or fails with `Invalid offsets`, and in a decompiled `.beam` they no longer mark stray text or list a use twice.** Fixes [#4784](https://github.com/intellij-elixir/intellij-elixir/issues/4784).
 - [#5049](https://github.com/intellij-elixir/intellij-elixir/pull/5049) [@sh41](https://github.com/sh41)

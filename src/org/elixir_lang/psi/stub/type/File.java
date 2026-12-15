@@ -8,6 +8,7 @@ import com.intellij.psi.stubs.StubInputStream;
 import com.intellij.psi.stubs.StubOutputStream;
 import com.intellij.psi.tree.IStubFileElementType;
 import org.elixir_lang.ElixirLanguage;
+import org.elixir_lang.lowering.AtomName;
 import org.elixir_lang.psi.ElixirFile;
 import org.jetbrains.annotations.NotNull;
 
@@ -17,7 +18,9 @@ public class File extends IStubFileElementType<org.elixir_lang.psi.stub.File> {
     /**
      * Bump whenever the parse tree can change shape or a stub can store a different value, so stubs built by an
      * earlier version are rebuilt. Parsing is version-aware, so that includes changes to how the language level is
-     * resolved and not only changes to the grammar.
+     * resolved and not only changes to the grammar. {@link #getStubVersion()} also incorporates
+     * {@link AtomName#VERSION}, because stored stub values such as {@code canonicalNameSet} and
+     * {@code injectorTargets} depend on {@link AtomName}.
      */
     public static final int VERSION = 32;
     public static final IStubFileElementType<org.elixir_lang.psi.stub.File> INSTANCE = new File();
@@ -42,7 +45,7 @@ public class File extends IStubFileElementType<org.elixir_lang.psi.stub.File> {
 
     @Override
     public int getStubVersion() {
-        return VERSION;
+        return VERSION * 1000 + AtomName.VERSION;
     }
 
     @Override

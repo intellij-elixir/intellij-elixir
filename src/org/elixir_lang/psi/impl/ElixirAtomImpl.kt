@@ -48,7 +48,7 @@ fun PsiElement.isInterpolatedWithin(quote: PsiElement): Boolean =
 
 /**
  * The name the module this atom names is indexed and looked up by; `null` when the atom has no value, because it is
- * interpolated or longer than the 255 characters an atom can hold.
+ * interpolated or longer than Elixir accepts an atom to be.
  */
 @RequiresReadLock
 fun ElixirAtom.indexName(): String? = quotedAtomValue(this)?.let(org.elixir_lang.Module::indexName)
