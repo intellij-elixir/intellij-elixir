@@ -224,7 +224,7 @@ fun ProjectStructureUI.clickDetectedRow(matches: (String) -> Boolean) =
         clickPopupRow("the Detected row", matches) { clickButtonText("Add New SDK") }
     }
 
-/** The list of the row popup showing: Add New SDK's or an SDK field's. */
+/** The list of the row popup showing. */
 fun Driver.popupList() = ui.jBlist(xQuery { byClass("MyList") })
 
 /** The popup [open] shows, once a row [matches] accepts is listed; every row [read] reads in it, in order. */
@@ -242,7 +242,7 @@ fun UiComponent.popupRows(
 }
 
 /** The row [matches] accepts clicked, in the popup [open] shows. */
-private fun UiComponent.clickPopupRow(what: String, matches: (String) -> Boolean, open: () -> Unit) {
+internal fun UiComponent.clickPopupRow(what: String, matches: (String) -> Boolean, open: () -> Unit) {
     val rows = popupRows(what, matches, open = open)
     driver.popupList().clickItem(rows[rows.indexOfRow(matches)], fullMatch = true)
 }

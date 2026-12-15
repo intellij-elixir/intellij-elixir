@@ -72,10 +72,9 @@ class FeatureProbes(internal val driver: Driver) {
 
     private fun frame(block: IdeaFrameUI.() -> Unit) = driver.ideFrame(block)
 
-    /** What's read after it is the answer, so running out of time isn't itself a failure. */
-    internal fun until(condition: () -> Boolean) {
-        runCatching { waitFor("the gesture's effect", WAIT, POLL) { condition() } }
-    }
+    /** What's read after it is the answer, so running out of time isn't itself a failure; whether [condition] held. */
+    internal fun until(condition: () -> Boolean): Boolean =
+        runCatching { waitFor("the gesture's effect", WAIT, POLL) { condition() } }.isSuccess
 
     /**
      * Presses `actionId`'s shortcut in the IDE's keymap, which differs by platform, and sees the platform run it, as a key

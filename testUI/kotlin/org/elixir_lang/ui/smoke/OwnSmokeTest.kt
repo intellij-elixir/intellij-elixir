@@ -54,6 +54,9 @@ class OwnSmokeTest {
         /** The `defimpl`'s `size`, whose line carries the module attribute and parameter name hints. */
         const val SIZE = "def size(text), do: {"
 
+        /** The line before the empty line in `Own.Text.Report` the typing rows write on. */
+        const val EMPTY_LINE = "# TODO: name the unit.\n"
+
         val ROWS = listOf(
             SmokeRow("structure popup", Answer.Includes("defmodule Own.Text.Words", "words/1", "count/1", "count/2")) { structurePopup(WORDS) },
             SmokeRow(
@@ -103,6 +106,17 @@ class OwnSmokeTest {
             SmokeRow("hint click", Answer.Is("lib/own/text/measure.ex: defprotocol Own.Text.Measure do")) {
                 hintClicked(MEASURE, SIZE, "Own.Text.Measure")
             },
+            SmokeRow("commenter", Answer.Is("#    Logger.debug(\"splitting\")")) {
+                lineAfter(WORDS, "Logger.debug(\"splitting\")", 0, "CommentByLineComment")
+            },
+            SmokeRow("brace matcher", Answer.Is("lib/own/text/words.ex:9: end")) {
+                caretMovedBy(WORDS, "def words(text) do", "def words(text) ".length, "EditorMatchBrace")
+            },
+            SmokeRow("quote handler", Answer.Is("\"<caret>\"")) { typedLine(MEASURE, EMPTY_LINE, "\"") },
+            SmokeRow("quick fix", Answer.Is("foo<caret>(1, 2)")) {
+                quickFixed(MEASURE, EMPTY_LINE, "foo (1, 2)", "Remove space between function name and parentheses")
+            },
+            SmokeRow("live template", Answer.Is("def smoke do\n\nend")) { liveTemplate(MEASURE, EMPTY_LINE, "def", "smoke") },
             SmokeRow("method separators", Answer.Is("@doc \"The words of `text`.\"\n@doc \"How many words `text` has.\"")) {
                 methodSeparators(listOf("Editor", "General", "Appearance"), "Show method separators", WORDS)
             },
