@@ -60,6 +60,7 @@ class Implementation : LineMarkerProvider {
     private fun protocolsGutterIconBuilder(): OffTheEdtGutterIconBuilder =
         OffTheEdtGutterIconBuilder(
             Icons.Implementation.GoToProtocols,
+            SymbolRenderingInfo(),
             chooserTitle = { name, count -> "<html><body>Choose Protocols of <b>${name}</b> (${count} found)</body></html>" },
             findUsagesTitle = { name, _ -> "Protocols of $name" }
         )
