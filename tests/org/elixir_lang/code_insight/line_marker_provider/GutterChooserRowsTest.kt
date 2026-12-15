@@ -1,16 +1,13 @@
 package org.elixir_lang.code_insight.line_marker_provider
 
-import com.intellij.ide.util.DefaultPsiElementCellRenderer
 import com.intellij.ide.util.PsiElementRenderingInfo
 import com.intellij.ide.impl.HeadlessDataManager
-import com.intellij.lang.LangBundle
 import com.intellij.platform.backend.presentation.TargetPresentation
-import com.intellij.psi.NavigatablePsiElement
 import com.intellij.psi.PsiElement
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.model.psi.protocol.gutterTargets
-import org.elixir_lang.navigation.ElixirImplementationCellRenderer
+import org.elixir_lang.navigation.ElixirImplementationRenderingInfo
 import java.io.File
 
 /**
@@ -91,26 +88,13 @@ class GutterChooserRowsTest : ExpanderSettingBeamLibraryTestCase() {
     }
 
     private fun protocolRows(leaf: (PsiElement) -> Boolean): List<Row> =
-        rows(gutterTargets(myFixture.file, Protocol(), leaf), ElixirImplementationCellRenderer())
+        rows(gutterTargets(myFixture.file, Protocol(), leaf), ElixirImplementationRenderingInfo())
 
     private fun implementationRows(leaf: (PsiElement) -> Boolean): List<Row> =
-        rows(gutterTargets(myFixture.file, Implementation(), leaf), DefaultPsiElementCellRenderer())
+        rows(gutterTargets(myFixture.file, Implementation(), leaf), SymbolRenderingInfo())
 
-    private fun rows(targets: List<PsiElement>, renderer: DefaultPsiElementCellRenderer): List<Row> =
-        readOnPooledThread {
-            val info = object : PsiElementRenderingInfo<PsiElement> {
-                override fun getPresentableText(element: PsiElement): String =
-                    renderer.getElementText(element) ?: LangBundle.message("label.unknown")
-
-                override fun getContainerText(element: PsiElement): String? =
-                    renderer.getContainerText(element, getPresentableText(element))
-            }
-
-            targets
-                .filterIsInstance<NavigatablePsiElement>()
-                .sortedWith(Comparator.comparing(renderer::getComparingObject))
-                .map { Row(PsiElementRenderingInfo.targetPresentation(it, info), File(testDataPath).absolutePath) }
-        }
+    private fun rows(targets: List<PsiElement>, info: PsiElementRenderingInfo<PsiElement>): List<Row> =
+        readOnPooledThread { gutterChooserRows(targets, info).map { Row(it.presentation, File(testDataPath).absolutePath) } }
 
     private data class Row(val text: String, val container: String?, val location: String?) {
         constructor(presentation: TargetPresentation, testData: String) :

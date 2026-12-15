@@ -14,8 +14,8 @@ import org.elixir_lang.psi.scope.call_definition_clause.Declarations
  * Concise presentation of an Elixir `def`/`defmacro` clause, or another declaring call, for navigation popups.
  *
  * Shared by [ElixirGotoTargetPresentationProvider] (Go To Implementation / Go To Target, via
- * `TargetPresentation`) and [ElixirImplementationCellRenderer] (the protocol gutter icon popup, via
- * `PsiElementListCellRenderer`) so both render each clause the same way:
+ * `TargetPresentation`) and [ElixirImplementationRenderingInfo] (the protocol gutter icon chooser, via
+ * `PsiElementRenderingInfo`) so both render each clause the same way:
  * ```
  * | icon  def to_string(%MyStruct{} = value)   MyApp.MyStruct   <module> |
  * ```

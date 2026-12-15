@@ -21,7 +21,7 @@ import org.elixir_lang.psi.call.Call
  * Collapsing every clause to `name/arity` is no better: sibling clauses become indistinguishable.
  *
  * Rows are rendered via [ElixirClausePresentation]; the gutter icon popup uses the same presentation
- * through [ElixirImplementationCellRenderer].
+ * through [ElixirImplementationRenderingInfo].
  *
  * Only declaring calls with head text are handled; anything else returns `null` so the platform falls back
  * to its default, leaving Structure View and other renderers untouched.

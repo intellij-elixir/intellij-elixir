@@ -18,7 +18,7 @@ import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.navigation.ElixirGotoTargetPresentationProvider
-import org.elixir_lang.navigation.ElixirImplementationCellRenderer
+import org.elixir_lang.navigation.ElixirImplementationRenderingInfo
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.Implementation
@@ -211,8 +211,11 @@ class ProtocolImplementationReadersTest : PlatformTestCase() {
         myFixture.configureByFile(fixture.file)
         val member = memberRange(fixture)
 
-        return gutterTargets(myFixture.file, ProtocolMarker()) { it.textOffset in member.startOffset..member.endOffset }
-            .associate { implementingModule(it)!! to ElixirImplementationCellRenderer().getElementText(it) }
+        val targets = gutterTargets(myFixture.file, ProtocolMarker()) { it.textOffset in member.startOffset..member.endOffset }
+
+        return readOnPooledThread {
+            targets.associate { implementingModule(it)!! to ElixirImplementationRenderingInfo().getPresentableText(it) }
+        }
     }
 
     private fun leaves(): List<PsiElement> = PsiTreeUtil.collectElements(myFixture.file) { it.firstChild == null }.toList()

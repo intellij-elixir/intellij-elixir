@@ -3,7 +3,6 @@ package org.elixir_lang.code_insight.line_marker_provider
 import com.intellij.codeInsight.CodeInsightBundle
 import com.intellij.codeInsight.daemon.LineMarkerInfo
 import com.intellij.codeInsight.daemon.LineMarkerProvider
-import com.intellij.codeInsight.navigation.NavigationGutterIconBuilder
 import com.intellij.openapi.util.NotNullLazyValue
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
@@ -11,7 +10,7 @@ import org.elixir_lang.Icons
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
-import org.elixir_lang.navigation.ElixirImplementationCellRenderer
+import org.elixir_lang.navigation.ElixirImplementationRenderingInfo
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.DefinitionDeclaration
@@ -89,10 +88,11 @@ internal class Protocol : LineMarkerProvider {
 
     // Render each implementing clause the same way as the Go To Implementation (Ctrl+Alt+B) popup
     // instead of the default location-string rows, which are too wide to be usable.
-    private fun implsGutterIconBuilder(): NavigationGutterIconBuilder<PsiElement> =
+    private fun implsGutterIconBuilder(): OffTheEdtGutterIconBuilder =
         OffTheEdtGutterIconBuilder(
             Icons.Protocol.GoToImplementations,
+            ElixirImplementationRenderingInfo(),
             chooserTitle = { name, count -> CodeInsightBundle.message("goto.implementation.chooserTitle", name, count, "") },
             findUsagesTitle = { name, count -> CodeInsightBundle.message("goto.implementation.findUsages.title", name, count) }
-        ).setCellRenderer { ElixirImplementationCellRenderer() }
+        )
 }
