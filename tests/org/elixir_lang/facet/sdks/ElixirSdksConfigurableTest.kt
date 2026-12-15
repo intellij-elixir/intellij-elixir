@@ -1524,7 +1524,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
     fun testTheChooserListsItsSdksByNameIgnoringCase() {
         addElixirSdkToTable("Elixir Order C")
         registerElixirSdk("elixir order b")
-        val model = Model()
+        val model = Model(project)
         try {
             service().getModel().addSdk(ProjectJdkImpl("elixir order a", ElixirSdkType.instance))
 
@@ -1540,7 +1540,7 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
     fun testTheChooserPutsAnSdkAddedAfterARenameInNameOrderWithTheRenamedOne() {
         registerElixirSdk("Elixir Rename Order A")
         registerElixirSdk("Elixir Rename Order B")
-        val model = Model()
+        val model = Model(project)
         try {
             val copy = service().getModel().findSdk("Elixir Rename Order A")!!
             model.selectedItem = copy
@@ -1562,48 +1562,60 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
     fun testRemovedSdkDoesNotGhostInChooser() {
         val sdk = registerElixirSdk("Elixir Test C")
 
-        val model = Model()
-        assertTrue("chooser should list it initially; got ${comboNames(model)}", "Elixir Test C" in comboNames(model))
+        val model = Model(project)
+        try {
+            assertTrue("chooser should list it initially; got ${comboNames(model)}", "Elixir Test C" in comboNames(model))
 
-        service().getModel().removeSdk(SdksPage.copy(sdk))
+            service().getModel().removeSdk(SdksPage.copy(sdk))
 
-        assertFalse("removed SDK must not ghost in the chooser; got ${comboNames(model)}", "Elixir Test C" in comboNames(model))
+            assertFalse("removed SDK must not ghost in the chooser; got ${comboNames(model)}", "Elixir Test C" in comboNames(model))
+        } finally {
+            model.detach()
+        }
     }
 
     fun testAnSdkRemovedAfterARefusedRenameDoesNotGhostInChooser() {
         val a = registerElixirSdk("Elixir Ghost A", "/fake/elixir/a")
         val b = registerElixirSdk("Elixir Ghost B", "/fake/elixir/b")
-        val chooser = Model()
-        val page = openPage()
-        page.rename(a, b.name)
-        assertApplyRefused { page.apply() }
+        val chooser = Model(project)
+        try {
+            val page = openPage()
+            page.rename(a, b.name)
+            assertApplyRefused { page.apply() }
 
-        page.remove(a)
-        page.apply()
+            page.remove(a)
+            page.apply()
 
-        assertEquals(
-            "the chooser lists B once, and not the removed A under the name its refused rename left",
-            listOf(b.name),
-            comboNames(chooser).filter { it.startsWith("Elixir Ghost") },
-        )
+            assertEquals(
+                "the chooser lists B once, and not the removed A under the name its refused rename left",
+                listOf(b.name),
+                comboNames(chooser).filter { it.startsWith("Elixir Ghost") },
+            )
+        } finally {
+            chooser.detach()
+        }
     }
 
     fun testARemoveAppliedOnOnePageKeepsAnSdkAnotherPageEditsInTheChooser() {
         val edited = registerElixirSdk("Elixir Held Edited", "/fake/elixir/edited")
         val removed = registerElixirSdk("Elixir Held Removed", "/fake/elixir/removed")
-        val chooser = Model()
-        val editing = openPage()
-        val removing = openPage()
-        editing.rename(edited, "Elixir Held Edited renamed")
+        val chooser = Model(project)
+        try {
+            val editing = openPage()
+            val removing = openPage()
+            editing.rename(edited, "Elixir Held Edited renamed")
 
-        removing.remove(removed)
-        removing.apply()
+            removing.remove(removed)
+            removing.apply()
 
-        assertEquals(
-            "the chooser keeps the SDK the other page edits, and drops only the removed one",
-            listOf(edited.name),
-            comboNames(chooser).filter { it.startsWith("Elixir Held") },
-        )
+            assertEquals(
+                "the chooser keeps the SDK the other page edits, and drops only the removed one",
+                listOf(edited.name),
+                comboNames(chooser).filter { it.startsWith("Elixir Held") },
+            )
+        } finally {
+            chooser.detach()
+        }
     }
 
     fun testSwappingTwoNamesIsRefused() {

@@ -4,6 +4,7 @@ import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetType
 import com.intellij.facet.impl.FacetUtil
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.util.Disposer
@@ -232,6 +233,44 @@ class ModuleSdkConfigurableTest : PlatformTestCase() {
         SdkFixtures.waitUntil("$message; expected: $expected") {
             descendants(component).filterIsInstance<JLabel>().any { it.text == expected }
         }
+
+    private fun listed(component: Component): List<String> {
+        val combo = descendants(component).filterIsInstance<JComboBox<*>>().single()
+        return (0 until combo.itemCount).mapNotNull { (combo.getItemAt(it) as? Sdk)?.name }
+    }
+
+    private fun homedElixirSdk(name: String): Sdk = SdkFixtures.elixirSdk(name, SdkFixtures.elixirHome("1.18.4"))
+
+    fun testListsAnSdkOnTheProjectsMachine() {
+        val sdk = SdkFixtures.register(homedElixirSdk("Elixir Module Test Homed"), testRootDisposable)
+        SdksService.getInstance()!!.resetForTests()
+
+        val names = listed(moduleConfigurable().createComponent())
+
+        assertContainsElements(names, sdk.name)
+    }
+
+    fun testListsAnSdkOnTheProjectsMachineThatTheModelGains() {
+        val component = moduleConfigurable().createComponent()
+        val sdk = homedElixirSdk("Elixir Module Test Gained")
+
+        SdksService.getInstance()!!.getModel().addSdk(sdk)
+
+        assertContainsElements(listed(component), sdk.name)
+    }
+
+    fun testListsAnSdkTheSharedModelHasNotTakenInYet() {
+        SdksService.getInstance()!!.getModel()
+        val sdk = homedElixirSdk("Elixir Module Test Not Yet Held")
+        // The table's listener takes it into the shared model only on a later EDT pass, so nothing here waits.
+        WriteAction.run<Throwable> { ProjectJdkTable.getInstance().addJdk(sdk, testRootDisposable) }
+
+        try {
+            assertContainsElements(listed(moduleConfigurable().createComponent()), sdk.name)
+        } finally {
+            SdkFixtures.waitForRegistrationFills()
+        }
+    }
 
     fun testApplyWritesFacetSdk() {
         registerElixirSdk("Elixir Module Test C")

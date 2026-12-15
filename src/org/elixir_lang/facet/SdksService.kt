@@ -19,6 +19,8 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelMachine
+import com.intellij.platform.eel.provider.getEelDescriptor
+import com.intellij.platform.eel.provider.getResolvedEelMachine
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkTableChanges.Kind
@@ -56,10 +58,10 @@ class SdksService : Disposable {
 
     private val pages = mutableSetOf<Page>()
 
-    /**
-     * The machines [modelHolding] has taken in. The model holds the table SDKs on these and on the machine of the project
-     * it was reset over.
-     */
+    /** Readers of the model, such as a module's SDK list, that follow it with no [Page] of their own. */
+    private val modelListeners = mutableSetOf<() -> Unit>()
+
+    /** The model holds the table SDKs on these and on the machine of the project it was reset over. */
     @Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
     private val takenIn = mutableSetOf<EelMachine>()
 
@@ -161,7 +163,17 @@ class SdksService : Disposable {
         }
         replaced.forEach { (copy, sdk) -> replace(copies, copy, sdk) }
         if (rewritten.isNotEmpty()) WriteAction.run<Throwable> { rewritten.forEach { (copy, sdk) -> refresh(copy, sdk) } }
+        modelChanged()
+    }
+
+    /**
+     * Tells the open pages and the model's listeners the model is in line with the table again. A copy's home, and so its
+     * machine, can change under them with no [SdkModel.Listener] event: a page's Apply writes it, and [pass] refreshes it
+     * from the table or replaces the copy.
+     */
+    private fun modelChanged() {
         pages.forEach(Page::modelChanged)
+        modelListeners.forEach { it() }
     }
 
     /**
@@ -210,7 +222,7 @@ class SdksService : Disposable {
         if (copies.isEmpty()) return
         val model = model ?: return
         copies.forEach { leave(model, it) }
-        pages.forEach(Page::modelChanged)
+        modelChanged()
     }
 
     /** Runs inside the one write action [pass] takes for all the copies it refreshes. */
@@ -230,6 +242,17 @@ class SdksService : Disposable {
     @RequiresEdt
     internal fun addPage(page: Page) {
         pages += page
+    }
+
+    /** [listener] runs each time the open pages are told the model changed, until it is removed. */
+    @RequiresEdt
+    internal fun addModelListener(listener: () -> Unit) {
+        modelListeners += listener
+    }
+
+    @RequiresEdt
+    internal fun removeModelListener(listener: () -> Unit) {
+        modelListeners -= listener
     }
 
     /**
@@ -321,7 +344,7 @@ class SdksService : Disposable {
             applyModel(model, held)
         }
         PairingRepairs.getInstance().flush()
-        pages.forEach(Page::modelChanged)
+        modelChanged()
     }
 
     /** [sdkModel] is this service's model; asking builds none. */
@@ -403,10 +426,18 @@ class SdksService : Disposable {
      * what the table gains on that machine later.
      */
     @RequiresEdt
-    fun modelHolding(sdk: Sdk): ProjectSdksModel = getModel().also { model ->
-        machineOf(sdk)?.let { machine ->
-            takenIn += machine
-            model.addTableSdksOn(machine)
+    fun modelHolding(sdk: Sdk): ProjectSdksModel = modelTakingIn(machineOf(sdk))
+
+    /** The shared model, also holding the table SDKs on [project]'s machine, as [modelHolding] does for an SDK's. */
+    @RequiresEdt
+    @Suppress("UnstableApiUsage") // EelDescriptor's machine is experimental.
+    fun modelFor(project: Project): ProjectSdksModel = modelTakingIn(project.getEelDescriptor().getResolvedEelMachine())
+
+    @Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
+    private fun modelTakingIn(machine: EelMachine?): ProjectSdksModel = getModel().also { model ->
+        machine?.let {
+            takenIn += it
+            model.addTableSdksOn(it)
         }
     }
 
