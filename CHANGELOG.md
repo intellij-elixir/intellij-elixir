@@ -411,6 +411,8 @@
 
 ### Bug Fixes
 
+- [#5083](https://github.com/intellij-elixir/intellij-elixir/pull/5083) [@sh41](https://github.com/sh41)
+  - **EEx and HEEx templates highlight their template data in the language the file is parsed with.**
 - [#5073](https://github.com/intellij-elixir/intellij-elixir/pull/5073) [@sh41](https://github.com/sh41)
   - **A folder inside a Mix project that is another module's content root is no longer marked in the Mix project's module when that module is set up, reported there as unmarked, or marked there by Reconfigure Now.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
   - **An umbrella's apps are found where Mix finds them, rather than as any `apps/<name>` holding a `mix.exs`, so an umbrella with another `apps_path:` or an `apps:` list no longer has its apps' folders left unmarked by Reconfigure Now and unreported by the notice, their dependencies left unwired in a single-module umbrella, or Credo run from the wrong folder: under its `apps_path:` where `mix.exs` writes it as a relative path, even outside the umbrella's folder, limited to those its `apps:` lists, and with the apps of an app that is itself an umbrella included. An absolute or computed `apps_path:` gives no apps, an app the umbrella's own entry excludes is left out, and an app's `in_umbrella:` dependency is the app beside it, as Mix reads it.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).

@@ -16,7 +16,6 @@ object Float {
     private fun floatToString(term: OtpErlangObject): String =
             when (term) {
                 is OtpErlangDouble -> term.doubleValue().toString()
-                is OtpErlangFloat -> term.floatValue().toString()
                 else -> AbstractCode.unknown("float", "float", term)
             }
 

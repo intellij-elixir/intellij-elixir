@@ -21,6 +21,7 @@ class FunctionByNameArity(size: Int, treeElementList: MutableList<TreeElement>, 
             treeElementList.add(exception)
         }
 
+    @RequiresReadLock
     fun addDelegationToTreeElementList(delegationCall: Call) =
             addToTreeElementList(Delegation(modular, delegationCall))
 
@@ -43,6 +44,7 @@ class FunctionByNameArity(size: Int, treeElementList: MutableList<TreeElement>, 
         }
     }
 
+    @RequiresReadLock
     private fun addHeadToCallDefinition(call: Call): CallDefinition {
         val name = CallDefinitionHead.nameArityInterval(call, ResolveState.initial())?.name ?: call.functionName()!!
         val arity = call.resolvedFinalArity()
@@ -53,6 +55,7 @@ class FunctionByNameArity(size: Int, treeElementList: MutableList<TreeElement>, 
         }
     }
 
+    @RequiresReadLock
     private fun addToTreeElementList(delegation: Delegation) {
         for (head in delegation.callDefinitionHeadCallList()) {
             val callDefinition = addHeadToCallDefinition(head)

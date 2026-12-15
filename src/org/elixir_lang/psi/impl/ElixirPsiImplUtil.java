@@ -798,6 +798,17 @@ public class ElixirPsiImplUtil {
         return QualifiableAliasImpl.fullyQualifiedName(qualifiableAlias);
     }
 
+    /**
+     * Never {@code null}: the grammar makes an unqualified no-parentheses call only from its {@code identifier}.
+     * Declared before {@link #functionName(Call)} because GrammarKit generates the first overload a rule accepts.
+     */
+    @RequiresReadLock
+    @Contract(pure = true)
+    @NotNull
+    public static String functionName(@NotNull final UnqualifiedNoParenthesesCall call) {
+        return Objects.requireNonNull(CallImpl.functionName(call));
+    }
+
     @RequiresReadLock
     @Contract(pure = true)
     @Nullable

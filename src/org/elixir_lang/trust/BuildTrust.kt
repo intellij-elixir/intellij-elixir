@@ -26,14 +26,18 @@ internal class AskBeforeBuild : CompileTask {
     }
 }
 
-/** A build process started before the project's trust changed was told the old trust, so it goes. */
+/**
+ * A preloaded build process was told the project's trust when it started, so a trust change cancels it. `clearState`
+ * does that as the platform does after a build setting changes, without `cancelPreloadedBuilds`'s internal
+ * `TaskFuture`. A build already running keeps the trust it started with.
+ */
 @Suppress("UnstableApiUsage") // `TrustedProjectsListener` is `@Experimental`
 class CancelBuildsOnTrustChange : TrustedProjectsListener {
     override fun onProjectTrusted(project: Project) {
-        BuildManager.getInstance().cancelPreloadedBuilds(project)
+        BuildManager.getInstance().clearState(project)
     }
 
     override fun onProjectUntrusted(project: Project) {
-        BuildManager.getInstance().cancelPreloadedBuilds(project)
+        BuildManager.getInstance().clearState(project)
     }
 }

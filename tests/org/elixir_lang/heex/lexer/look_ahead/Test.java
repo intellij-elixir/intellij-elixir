@@ -33,7 +33,7 @@ public abstract class Test extends org.elixir_lang.flex_lexer.Test<LookAhead> {
             return "\"" + text + "\" parses as " + tokenType + " and advances to state " + state;
         }
     }
-    static class Sequence {
+    public static class Sequence {
         @NotNull
         final Lex[] lexes;
         @NotNull

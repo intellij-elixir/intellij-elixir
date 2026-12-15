@@ -123,6 +123,7 @@ class CallDefinition(val modular: Modular, private val time: Timed.Time, private
      * Unlike a clause, a head is just the name and arguments, without the outer macro calls.  Heads occur in
      * `Kernel.defdelegate/2`.
      */
+    @RequiresReadLock
     fun head(head: Call) {
         val nameArityInterval = CallDefinitionHead.nameArityInterval(head, ResolveState.initial())!!
 
@@ -158,6 +159,7 @@ class CallDefinition(val modular: Modular, private val time: Timed.Time, private
     /**
      * @param moduleAttributeDefinition
      */
+    @RequiresReadLock
     fun specification(moduleAttributeDefinition: AtUnqualifiedNoParenthesesCall<*>) {
         val nameArity = CallDefinitionSpecification.moduleAttributeNameArity(
             moduleAttributeDefinition

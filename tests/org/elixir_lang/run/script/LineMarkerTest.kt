@@ -78,6 +78,7 @@ class LineMarkerTest : RunConfigurationTestCase() {
         addScript(path).findElementAt(offset)!!
 
     /** The marker's items that Run, one per entry. */
+    @Suppress("OverrideOnly")
     private fun runItems(leaf: PsiElement): List<AnAction> {
         val info = RunLineMarkerProvider().getLineMarkerInfo(leaf) ?: return emptyList()
         val group = info.createGutterRenderer()!!.popupMenuActions!!
@@ -90,6 +91,7 @@ class LineMarkerTest : RunConfigurationTestCase() {
     }
 
     /** What each Run item says, updated in the data context of [leaf]. */
+    @Suppress("OverrideOnly")
     private fun runLabels(leaf: PsiElement): Set<String> =
         runItems(leaf).map {
             val event = TestActionEvent.createTestEvent(it, SimpleDataContext.getProjectContext(project))

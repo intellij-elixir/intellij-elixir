@@ -23,6 +23,7 @@ class ContextMenuTest : RunConfigurationTestCase() {
         assertChildren("DebugClass")
     }
 
+    @Suppress("OverrideOnly")
     private fun assertChildren(actionId: String) {
         myFixture.addFileToProject("mix.exs", "")
         val file = addScript("a.exs")

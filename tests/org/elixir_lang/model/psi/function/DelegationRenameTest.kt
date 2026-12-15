@@ -893,7 +893,7 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
 }
 
 /** The platform's [SearchService] that notes each word a word search is built for. */
-@Suppress("UnstableApiUsage")
+@Suppress("NonExtendableApiUsage", "UnstableApiUsage")
 private class WordRecordingSearchService(
     private val real: SearchService,
     private val words: MutableList<String>

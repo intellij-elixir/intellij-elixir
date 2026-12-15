@@ -51,7 +51,7 @@ fun CodeInsightTestFixture.quickDocumentationOf(project: Project, lookupElement:
         ?.let(::renderedDocumentation)
 
 /** The Ctrl+hover text for the target at the caret. */
-@Suppress("UnstableApiUsage")
+@Suppress("OverrideOnly", "UnstableApiUsage")
 fun CodeInsightTestFixture.documentationHintAtCaret(project: Project): String? =
     IdeDocumentationTargetProvider.getInstance(project)
         .documentationTargets(editor, file, editor.caretModel.offset)

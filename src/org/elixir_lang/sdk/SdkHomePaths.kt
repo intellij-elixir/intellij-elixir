@@ -365,7 +365,7 @@ object SdkHomePaths {
             }
         } catch (e: InterruptedException) {
             if (LOGGER.isDebugEnabled) {
-                LOGGER.debug("kerl list installations failed: ${e.message}")
+                LOGGER.debug("kerl list installations was interrupted: ${e.message}")
             }
         }
     }

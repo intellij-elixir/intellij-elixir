@@ -3,6 +3,7 @@ package org.elixir_lang.structure_view.element.structure;
 import com.intellij.ide.util.treeView.smartTree.TreeElement;
 import com.intellij.navigation.ItemPresentation;
 import com.intellij.psi.PsiElement;
+import com.intellij.util.concurrency.annotations.RequiresReadLock;
 import org.elixir_lang.navigation.item_presentation.Parent;
 import org.elixir_lang.psi.ElixirAccessExpression;
 import org.elixir_lang.psi.ElixirAtom;
@@ -26,7 +27,7 @@ public class Field extends Element<ElixirAtom> {
     /*
      * Static Methods
      */
-
+    @RequiresReadLock
     public static boolean is(ElixirAtom atom) {
         boolean field = false;
         PsiElement parent = atom.getParent();

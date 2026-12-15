@@ -35,7 +35,7 @@ public interface ElixirMatchedUnqualifiedNoParenthesesCall extends ElixirMatched
   @Nullable String exportedName();
 
   @RequiresReadLock
-  @Nullable String functionName();
+  @NotNull String functionName();
 
   @RequiresReadLock
   @NotNull PsiElement functionNameElement();

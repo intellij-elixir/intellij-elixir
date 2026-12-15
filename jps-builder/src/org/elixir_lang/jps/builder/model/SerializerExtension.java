@@ -2,8 +2,8 @@ package org.elixir_lang.jps.builder.model;
 
 import com.intellij.openapi.diagnostic.Logger;
 import org.elixir_lang.jps.builder.compiler_options.Serializer;
-import org.elixir_lang.jps.builder.mix.SettingsSerializer;
 import org.elixir_lang.jps.builder.sdk_type.Elixir;
+import org.elixir_lang.jps.builder.tool_manager.SettingsSerializer;
 import org.elixir_lang.jps.shared.ElixirModuleTypeId;
 import org.elixir_lang.jps.shared.ElixirSdkTypeId;
 import org.jdom.Attribute;
@@ -64,9 +64,8 @@ public class SerializerExtension extends JpsModelSerializerExtension {
     @Override
     public List<? extends JpsProjectExtensionSerializer> getProjectExtensionSerializers() {
         return Arrays.asList(
-                new SettingsSerializer(),
                 new Serializer(),
-                new org.elixir_lang.jps.builder.tool_manager.SettingsSerializer()
+                new SettingsSerializer()
         );
     }
 }
