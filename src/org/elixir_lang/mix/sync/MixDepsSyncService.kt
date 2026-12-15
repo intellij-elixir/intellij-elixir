@@ -70,6 +70,15 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
     // ------------------------------------------------------------------
     private val pendingRequests: AtomicReference<Set<SyncRequest>> = AtomicReference(emptySet())
 
+    /** The files [hold] keeps until [published]. */
+    private val held = HeldUntilPublished<String>()
+
+    /**
+     * How many files [hold] kept that [published] has not yet enqueued what they raise for, which [awaitIdle] waits for
+     * too. It dips below zero where [published] counts a file off before [hold] counts it on.
+     */
+    private val unenqueued = MutableStateFlow(0)
+
     /** How many requests have been enqueued, and how many of those a drain has finished with, for [awaitIdle]. */
     private val requested = AtomicLong()
     private val completed = MutableStateFlow(0L)
@@ -92,7 +101,11 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
 
     init {
         // Nothing drains once the scope ends, on project close or plugin unload, so nothing is left to wait for.
-        cs.coroutineContext.job.invokeOnCompletion { completed.value = Long.MAX_VALUE }
+        cs.coroutineContext.job.invokeOnCompletion {
+            completed.value = Long.MAX_VALUE
+            // Low enough that a file held after this still leaves nothing to wait for.
+            unenqueued.value = Int.MIN_VALUE / 2
+        }
 
         @OptIn(FlowPreview::class)
         cs.launch {
@@ -151,23 +164,44 @@ class MixDepsSyncService(private val project: Project, private val cs: Coroutine
     }
 
     /**
-     * Returns once every request enqueued before the call has been through a drain, whether it finished, failed or was
-     * cancelled, or the service has stopped.
+     * Holds [url], a file the listener heard of before the folders holding deps were first published, for [published]
+     * to classify, and whether it did: not once they are.
+     */
+    internal fun hold(url: String): Boolean {
+        if (!held.hold(url)) return false
+        unenqueued.update { it + 1 }
+        return true
+    }
+
+    /**
+     * Classifies the files held until the scan published [folders], the first time it does, and enqueues what they
+     * raise; nothing after that.
+     */
+    internal fun published(folders: Umbrellas.MixFolders) {
+        val urls = held.take() ?: return
+        urls.forEach { url -> classifyHeld(url, folders)?.let(::enqueue) }
+        unenqueued.update { it - urls.size }
+    }
+
+    /**
+     * Returns once every request enqueued before the call, or raised by a file held for the first scan, has been through
+     * a drain, whether it finished, failed or was cancelled, or the service has stopped.
      */
     @TestOnly
     internal suspend fun awaitIdle() {
+        unenqueued.first { it <= 0 }
         val target = requested.get()
         completed.first { it >= target }
     }
 
     /** Whether every request enqueued so far has been through a drain, as [awaitIdle] counts it. */
     @get:TestOnly
-    internal val isIdle: Boolean get() = completed.value >= requested.get()
+    internal val isIdle: Boolean get() = unenqueued.value <= 0 && completed.value >= requested.get()
 
     /** The counts [isIdle] compares, and the pending set's size, for a test that gave up waiting. */
     @get:TestOnly
     internal val counts: String
-        get() = "requested=${requested.get()}, completed=${completed.value}, pending=$pendingCount"
+        get() = "requested=${requested.get()}, completed=${completed.value}, pending=$pendingCount, unenqueued=${unenqueued.value}"
 
     /** This service's coroutines with their full stacks, for a test that gave up waiting. */
     @TestOnly

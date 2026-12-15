@@ -300,6 +300,21 @@ class UmbrellasTest : HeavyTestCase() {
         assertEquals(Umbrellas.DepsFolders(emptyMap(), mapOf("${hubFolder.path}/deps" to hubFolder)), depsFoldersOf(hubFolder))
     }
 
+    /** A folder above a deps path makes it, unless it is also at or above the project keeping its deps there. */
+    fun testAFolderAboveADepsPathMakesItForTheProjectsItIsNotAbove() {
+        assertTrue(Umbrellas.makesDepsPath("/w/inner", "/w/inner/deps", "/w/p2"))
+        assertFalse(Umbrellas.makesDepsPath("/w/inner", "/w/inner/deps", "/w/inner/p1"))
+        assertFalse(Umbrellas.makesDepsPath("/w/inner/deps", "/w/inner/deps", "/w/p2"))
+    }
+
+    /** In a WSL distribution, whose file system tells case apart even on a Windows host, `Vendor` is not `vendor`. */
+    fun testAFolderDifferingOnlyInCaseMakesNoDepsPathInAWslDistribution() {
+        val solo = "//wsl.localhost/Ubuntu/home/u/solo"
+
+        assertTrue(Umbrellas.makesDepsPath("$solo/vendor", "$solo/vendor/deps", solo))
+        assertFalse(Umbrellas.makesDepsPath("$solo/Vendor", "$solo/vendor/deps", solo))
+    }
+
     private fun depsFoldersOf(vararg folders: VirtualFile): Umbrellas.DepsFolders =
         ReadAction.computeBlocking<Umbrellas.DepsFolders, Throwable> { Umbrellas.depsFoldersOf(project, folders.asList()) }
 

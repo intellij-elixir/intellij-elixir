@@ -1,13 +1,19 @@
 package org.elixir_lang.mix.sync
 
-import com.intellij.openapi.components.service
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.psi.PsiDocumentManager
+import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.mix.project.found.Umbrellas
 
 /**
- * Tests for [classifyVfsEvent] and [classifyByPath].
+ * Tests for [classifyVfsEvent], [classifyByPath] and [classifyHeld].
  *
  * Verifies that the dep-watcher layer-2 classifier produces the correct path-shaped [SyncRequest]
  * type for every structural path pattern handled by [MixDepsBulkFileListener]. The classifier must
@@ -28,7 +34,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val root = myFixture.tempDirFixture.findOrCreateDir("my_app")
         val build = myFixture.tempDirFixture.findOrCreateDir("my_app/_build")
 
-        val result = classifyByPath(build)
+        val result = classifyByPath(build, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildPath)
@@ -40,7 +46,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val root = myFixture.tempDirFixture.findOrCreateDir("my_app")
         val env = myFixture.tempDirFixture.findOrCreateDir("my_app/_build/dev")
 
-        val result = classifyByPath(env)
+        val result = classifyByPath(env, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildPath)
@@ -53,7 +59,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         MixTestFixtures.addBuildArtifacts(myFixture, "my_app", "dev", "phoenix")
         val consolidated = myFixture.tempDirFixture.findOrCreateDir("my_app/_build/dev/consolidated")
 
-        val result = classifyByPath(consolidated)
+        val result = classifyByPath(consolidated, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildPath)
@@ -66,7 +72,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val root = myFixture.tempDirFixture.findOrCreateDir("my_app")
         val consolidated = myFixture.tempDirFixture.findOrCreateDir("my_app/_build/dev/lib/my_app/consolidated")
 
-        val result = classifyByPath(consolidated)
+        val result = classifyByPath(consolidated, published())
 
         assertTrue("got $result", result is SyncRequest.Consolidated)
         assertEquals(root.path, (result as SyncRequest.Consolidated).contentRootCandidate.path)
@@ -78,7 +84,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val beam = myFixture.tempDirFixture
             .createFile("my_app/_build/dev/lib/my_app/consolidated/Elixir.Enumerable.beam")
 
-        val result = classifyByPath(beam)
+        val result = classifyByPath(beam, published())
 
         assertTrue("got $result", result is SyncRequest.Consolidated)
         assertEquals(root.path, (result as SyncRequest.Consolidated).contentRootCandidate.path)
@@ -89,7 +95,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val root = myFixture.tempDirFixture.findOrCreateDir("my_app")
         val lib = myFixture.tempDirFixture.findOrCreateDir("my_app/_build/dev/lib")
 
-        val result = classifyByPath(lib)
+        val result = classifyByPath(lib, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildPath)
@@ -105,7 +111,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val depRoot = myFixture.tempDirFixture.findOrCreateDir("my_app/deps/phoenix")
         val libDir = myFixture.tempDirFixture.findOrCreateDir("my_app/deps/phoenix/lib")
 
-        val result = classifyByPath(libDir)
+        val result = classifyByPath(libDir, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.DepRoot)
@@ -117,7 +123,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val depRoot = myFixture.tempDirFixture.findOrCreateDir("my_app/deps/phoenix")
         val srcDir = myFixture.tempDirFixture.findOrCreateDir("my_app/deps/phoenix/src")
 
-        val result = classifyByPath(srcDir)
+        val result = classifyByPath(srcDir, published())
 
         assertNotNull(result)
         assertEquals(depRoot.path, (result as SyncRequest.DepRoot).depRoot.path)
@@ -133,7 +139,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         MixTestFixtures.addBuildArtifacts(myFixture, "my_app", "dev", "phoenix")
         val ebin = myFixture.tempDirFixture.findOrCreateDir("my_app/_build/dev/lib/phoenix/ebin")
 
-        val result = classifyByPath(ebin)
+        val result = classifyByPath(ebin, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildDep)
@@ -147,7 +153,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         MixTestFixtures.addBuildArtifacts(myFixture, "my_app", "test", "phoenix")
         val ebin = myFixture.tempDirFixture.findOrCreateDir("my_app/_build/test/lib/phoenix/ebin")
 
-        val result = classifyByPath(ebin)
+        val result = classifyByPath(ebin, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildDep)
@@ -166,7 +172,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
 
         val depLibDir = myFixture.tempDirFixture.findOrCreateDir("my_app/_build/dev/lib/phoenix")
 
-        val result = classifyByPath(depLibDir)
+        val result = classifyByPath(depLibDir, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildDep)
@@ -182,7 +188,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         MixTestFixtures.createMixRoot(myFixture, "my_app")
         val libDir = myFixture.tempDirFixture.findOrCreateDir("my_app/lib")
 
-        val result = classifyByPath(libDir)
+        val result = classifyByPath(libDir, published())
 
         assertNull(result)
     }
@@ -191,7 +197,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         MixTestFixtures.createMixRoot(myFixture, "my_app")
         val configDir = myFixture.tempDirFixture.findOrCreateDir("my_app/config")
 
-        val result = classifyByPath(configDir)
+        val result = classifyByPath(configDir, published())
 
         assertNull(result)
     }
@@ -200,7 +206,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val unrelated = myFixture.tempDirFixture.findOrCreateDir("unrelated/_build")
         val root = myFixture.tempDirFixture.findOrCreateDir("unrelated")
 
-        val result = classifyByPath(unrelated)
+        val result = classifyByPath(unrelated, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildPath)
@@ -217,7 +223,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val depsDir = myFixture.tempDirFixture.findOrCreateDir("my_app/deps")
 
         val event = VFileDeleteEvent(null, depsDir)
-        val result = classifyVfsEvent(event)
+        val result = classifyVfsEvent(event, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.DeleteAll)
@@ -230,14 +236,13 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val depDir = myFixture.tempDirFixture.findOrCreateDir("my_app/deps/phoenix")
 
         val event = VFileDeleteEvent(null, depDir)
-        val result = classifyVfsEvent(event)
+        val result = classifyVfsEvent(event, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.DeleteOne)
         result as SyncRequest.DeleteOne
         assertEquals("phoenix", result.depName)
         assertEquals(depDir.parent.url, result.depsUrl)
-        assertEquals(depDir.parent.parent.url, result.contentRootUrl)
     }
 
     @Suppress("UnstableApiUsage")
@@ -248,7 +253,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val ebin = myFixture.tempDirFixture.findOrCreateDir("my_app/_build/dev/lib/phoenix/ebin")
 
         val event = VFileDeleteEvent(null, ebin)
-        val result = classifyVfsEvent(event)
+        val result = classifyVfsEvent(event, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildDep)
@@ -267,7 +272,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         myFixture.tempDirFixture.findOrCreateDir("my_app/deps")
 
         val event = VFileCreateEvent(null, root, "deps", true, null, null, null)
-        val result = classifyVfsEvent(event)
+        val result = classifyVfsEvent(event, published())
 
         assertNotNull(result)
         assertTrue("Expected DepsRoot for deps/ creation, got $result", result is SyncRequest.DepsRoot)
@@ -280,7 +285,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         myFixture.tempDirFixture.findOrCreateDir("my_app/deps/phoenix")
 
         val event = VFileCreateEvent(null, depsDir, "phoenix", true, null, null, null)
-        val result = classifyVfsEvent(event)
+        val result = classifyVfsEvent(event, published())
 
         assertNotNull(result)
         assertTrue("Expected DepRoot for deps/<dep> creation, got $result", result is SyncRequest.DepRoot)
@@ -296,7 +301,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val build = myFixture.tempDirFixture.findOrCreateDir("my_app/_build")
 
         val event = VFileContentChangeEvent(null, build, 0, 1)
-        val result = classifyVfsEvent(event)
+        val result = classifyVfsEvent(event, published())
 
         assertNotNull(result)
         assertTrue(result is SyncRequest.BuildPath)
@@ -308,7 +313,7 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val mixFile = root.findChild("mix.exs")!!
 
         val event = VFileContentChangeEvent(null, mixFile, 0, 1)
-        val result = classifyVfsEvent(event)
+        val result = classifyVfsEvent(event, published())
 
         assertNotNull(result)
         assertTrue("Expected MixFile, not SyncModule: $result", result is SyncRequest.MixFile)
@@ -321,26 +326,131 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         val libDir = myFixture.tempDirFixture.findOrCreateDir("my_app/lib")
 
         val event = VFileContentChangeEvent(null, libDir, 0, 1)
-        val result = classifyVfsEvent(event)
+        val result = classifyVfsEvent(event, published())
 
         assertNull(result)
     }
 
-    @Suppress("UnstableApiUsage")
-    fun testMixDepsBulkFileListener_mixedBatchEnqueuesDepRootAndMixFileRequests() {
-        val root = MixTestFixtures.createMixRoot(myFixture, "my_app")
-        val libDir = myFixture.tempDirFixture.findOrCreateDir("my_app/deps/phoenix/lib")
-        val mixFile = root.findChild("mix.exs")!!
-        val service = project.service<MixDepsSyncService>()
-        service.clearPendingForTesting()
+    // ------------------------------------------------------------------
+    // A declared deps path, and the leftover `deps` beside it
+    // ------------------------------------------------------------------
 
-        MixDepsBulkFileListener(project).after(
-            mutableListOf(
-                VFileContentChangeEvent(null, libDir, 0, 1),
-                VFileContentChangeEvent(null, mixFile, 0, 1),
-            )
-        )
+    fun testClassifyVfsEvent_deleteDepsPathItself_returnsDeleteAll() {
+        val vendor = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor").also { vendorRoot() }
+        val url = vendor.url
 
-        assertEquals("Mixed listener batch should enqueue both relevant requests", 2, service.pendingCount)
+        assertEquals(SyncRequest.DeleteAll(url), classifyVfsEvent(heardDelete(vendor), published()))
     }
+
+    fun testClassifyVfsEvent_deleteDepInDepsPath_returnsDeleteOne() {
+        val jason = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor/jason").also { vendorRoot() }
+        val vendorUrl = jason.parent.url
+
+        assertEquals(SyncRequest.DeleteOne("jason", vendorUrl), classifyVfsEvent(heardDelete(jason), published()))
+    }
+
+    fun testClassifyVfsEvent_deleteLeftoverDepsBesideDepsPath_returnsDeleteAll() {
+        val deps = myFixture.tempDirFixture.findOrCreateDir("my_app/deps").also { vendorRoot() }
+        val url = deps.url
+
+        assertEquals(SyncRequest.DeleteAll(url), classifyVfsEvent(heardDelete(deps), published()))
+    }
+
+    fun testClassifyVfsEvent_createDepsPathItself_returnsDepsRoot() {
+        val root = vendorRoot()
+
+        val event = heardCreate(root, "vendor")
+
+        assertEquals(SyncRequest.DepsRoot(root.findChild("vendor")!!), classifyVfsEvent(event, published()))
+    }
+
+    fun testClassifyVfsEvent_createDepInDepsPath_returnsDepRoot() {
+        vendorRoot()
+        val vendor = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor")
+
+        val event = heardCreate(vendor, "jason")
+
+        assertEquals(SyncRequest.DepRoot(vendor.findChild("jason")!!), classifyVfsEvent(event, published()))
+    }
+
+    fun testClassifyVfsEvent_createDepInLeftoverDeps_returnsNull() {
+        vendorRoot()
+        val deps = myFixture.tempDirFixture.findOrCreateDir("my_app/deps")
+
+        assertNull(classifyVfsEvent(heardCreate(deps, "jason"), published()))
+    }
+
+    fun testClassifyByPath_depsPathDepLib_returnsDepRoot() {
+        vendorRoot()
+        val jason = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor/jason")
+        val lib = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor/jason/lib")
+
+        assertEquals(SyncRequest.DepRoot(jason), classifyByPath(lib, published()))
+    }
+
+    // ------------------------------------------------------------------
+    // Before the first scan publishes which folders hold deps
+    // ------------------------------------------------------------------
+
+    fun testClassifyVfsEvent_unpublished_classifiesNoDeps() {
+        MixTestFixtures.createMixRoot(myFixture, "my_app")
+        val deps = myFixture.tempDirFixture.findOrCreateDir("my_app/deps")
+
+        assertNull(classifyVfsEvent(heardCreate(deps, "phoenix"), null))
+    }
+
+    fun testClassifyVfsEvent_unpublished_classifiesBuild() {
+        val root = MixTestFixtures.createMixRoot(myFixture, "my_app")
+
+        assertEquals(SyncRequest.BuildPath(root), classifyVfsEvent(heardCreate(root, "_build"), null))
+    }
+
+    fun testClassifyHeld_createdDepInDepsPath_returnsDepRoot() {
+        vendorRoot()
+        val jason = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor/jason")
+
+        assertEquals(SyncRequest.DepRoot(jason), classifyHeld(jason.url, published()))
+    }
+
+    fun testClassifyHeld_createdSourceFolderOfADepInDepsPath_returnsDepRoot() {
+        vendorRoot()
+        val jason = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor/jason")
+        val lib = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor/jason/lib")
+
+        assertEquals(SyncRequest.DepRoot(jason), classifyHeld(lib.url, published()))
+    }
+
+    fun testClassifyHeld_deletedDepInDepsPath_returnsDeleteOne() {
+        vendorRoot()
+        val vendor = myFixture.tempDirFixture.findOrCreateDir("my_app/vendor")
+
+        assertEquals(SyncRequest.DeleteOne("jason", vendor.url), classifyHeld("${vendor.url}/jason", published()))
+    }
+
+    /** The delete event the VFS raises for [file], as the listener hears it once applied. */
+    private fun heardDelete(file: VirtualFile): VFileDeleteEvent = heard { file.delete(this) }
+
+    /** The create event the VFS raises for a folder [name] made in [parent], as the listener hears it once applied. */
+    private fun heardCreate(parent: VirtualFile, name: String): VFileCreateEvent = heard { parent.createChildDirectory(this, name) }
+
+    private inline fun <reified T : VFileEvent> heard(crossinline change: () -> Unit): T =
+        MixSyncTestHelpers.heardVfsEvents(testRootDisposable) { WriteAction.runAndWait<Throwable> { change() } }
+            .filterIsInstance<T>()
+            .single()
+
+    /** `my_app`, a content root keeping its deps in `vendor`. */
+    private fun vendorRoot(): VirtualFile {
+        val root = myFixture.tempDirFixture.findOrCreateDir("my_app")
+        myFixture.tempDirFixture.createFile(
+            "my_app/mix.exs",
+            "defmodule MyApp.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :my_app, deps_path: \"vendor\"]\nend\n",
+        )
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        PsiTestUtil.addContentRoot(myFixture.module, root)
+        return root
+    }
+
+    /** What a scan publishes now. */
+    private fun published(): Umbrellas.MixFolders =
+        Umbrellas.mixFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.asList())
 }

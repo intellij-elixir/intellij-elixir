@@ -123,6 +123,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     /** The folders Mix reads for every content root's Mix project at the latest scan; null before the first. */
     @Volatile
     internal var mixFolders: Umbrellas.MixFolders? = null
+        private set
 
     private val notices = SdkNotices(project)
 
@@ -296,8 +297,11 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             // A folder both scans read keeps its deps, or its leftover, somewhere else: a whole sync takes the libraries
             // from where the deps are now. Open's own sync decides whether the first scan's folders need one.
             val nowMixFolders = mixFolders
-            if (previousMixFolders != null && nowMixFolders != null && nowMixFolders.depsMovedSince(previousMixFolders)) {
-                project.service<MixDepsSyncService>().enqueue(SyncRequest.All)
+            if (nowMixFolders != null) {
+                val sync = project.service<MixDepsSyncService>()
+                // The files changed before the first scan, which the deps sync's listener held for it.
+                sync.published(nowMixFolders)
+                if (previousMixFolders != null && nowMixFolders.depsMovedSince(previousMixFolders)) sync.enqueue(SyncRequest.All)
             }
             val changed = answer.value != now
             answer.value = now

@@ -596,7 +596,7 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
 }
 
 /** A JPS project load that has not finished until [release]; an action registered after it runs at once. */
-private class HeldJpsLoad : JpsProjectLoadingManager {
+internal class HeldJpsLoad : JpsProjectLoadingManager {
     private val held = mutableListOf<Runnable>()
     private var released = false
 

@@ -108,7 +108,7 @@ private fun resolvePathShapedRequest(
                 emptyList()
             } else {
                 MixProject.depFolder(contentRoot, request.depName)
-                    ?.let { listOf(SyncRequest.DepRoot(it)) }
+                    ?.let { listOf(SyncRequest.DepRoot(it, contentRoot.url)) }
                     // No such dep: the project's own app, whose build holds a regular project's consolidated protocols,
                     // an umbrella child, or a `path:` dep, whose library the project's modules plan from this build.
                     ?: listOf(SyncRequest.SyncRoot(contentRoot.url), SyncRequest.Consolidated(contentRoot))
@@ -119,15 +119,16 @@ private fun resolvePathShapedRequest(
             listOfNotNull(request.takeIf { request.depsRoot.isValid && request.depsRoot.url in ownerUrlsByDepsFolderUrl() })
 
         is SyncRequest.DepRoot ->
-            listOfNotNull(request.takeIf { request.depRoot.isValid && request.depRoot.parent?.url in ownerUrlsByDepsFolderUrl() })
+            request.depRoot.takeIf(VirtualFile::isValid)?.parent
+                ?.let { ownerUrlsByDepsFolderUrl()[it.url] }
+                ?.map { request.copy(contentRootUrl = it) }
+                .orEmpty()
 
         is SyncRequest.DeleteAll ->
             resolveDeletion(request.depsUrl, ownerUrlsByDepsFolderUrl, leftoverUrls) { request.copy(contentRootUrl = it) }
 
         is SyncRequest.DeleteOne ->
-            request.depsUrl?.let { depsUrl ->
-                resolveDeletion(depsUrl, ownerUrlsByDepsFolderUrl, leftoverUrls) { request.copy(contentRootUrl = it) }
-            } ?: listOf(request)
+            resolveDeletion(request.depsUrl, ownerUrlsByDepsFolderUrl, leftoverUrls) { request.copy(contentRootUrl = it) }
 
         is SyncRequest.MixFile ->
             listOfNotNull(resolveMixFileRequest(project, request.mixFile))
@@ -177,18 +178,14 @@ internal fun coalesceRequests(requests: List<SyncRequest>): CoalescedRequests {
     val deleteOnes = requests.filterIsInstance<SyncRequest.DeleteOne>()
     val hasAll = requests.any { it is SyncRequest.All }
     val deleteAllUrls = deleteAlls.map { it.depsUrl }.toSet()
+    val deleteAllContentRootUrls = deleteAlls.mapNotNullTo(HashSet()) { it.contentRootUrl }
 
     // SyncRoot requests are filtered the same way as DepsRoot: suppressed by All and by
-    // DeleteAll for the same content root. We compare with exact equality rather than a prefix
-    // startsWith check. A startsWith check would incorrectly suppress a pending SyncRoot
-    // for file:///repo/app when a DeleteAll targets file:///repo/app2/deps, because the
-    // sibling root URL is a prefix of the other's depsUrl string.
+    // DeleteAll for the same content root.
     val syncRoots = if (hasAll) emptyList() else {
         requests.filterIsInstance<SyncRequest.SyncRoot>()
             .distinctBy { it.contentRootUrl }
-            .filter { syncRoot ->
-                deleteAllUrls.none { depsUrl -> depsUrl == "${syncRoot.contentRootUrl}/deps" }
-            }
+            .filter { syncRoot -> syncRoot.contentRootUrl !in deleteAllContentRootUrls }
     }
 
     val depsRoots = if (hasAll) emptyList() else {
@@ -199,12 +196,16 @@ internal fun coalesceRequests(requests: List<SyncRequest>): CoalescedRequests {
     val depRoots = if (hasAll) emptyList() else {
         val depsRootUrls = depsRoots.map { it.depsRoot.url }.toSet()
         val syncRootContentUrls = syncRoots.map { it.contentRootUrl }.toSet()
-        requests.filterIsInstance<SyncRequest.DepRoot>()
+        requests.asSequence()
+            .filterIsInstance<SyncRequest.DepRoot>()
             .filter { depRoot -> depsRootUrls.none { url -> depRoot.depRoot.parent?.url == url } }
             .filter { depRoot -> deleteAllUrls.none { url -> depRoot.depRoot.parent?.url == url } }
             // Also suppress DepRoot when a SyncRoot covers the same content root (the SyncRoot
             // will enumerate all deps under that root anyway).
-            .filter { depRoot -> syncRootContentUrls.none { url -> depRoot.depRoot.parent?.parent?.url == url } }
+            .filter { depRoot -> depRoot.contentRootUrl !in syncRootContentUrls }
+            // One per deps project sharing the dep's folder.
+            .distinctBy { it.depRoot }
+            .toList()
     }
 
     val syncModuleNames = requests.filterIsInstance<SyncRequest.SyncModule>()

@@ -16,6 +16,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.project.TestProjectManager
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.TestApplicationManager
 import com.intellij.testFramework.TestDataProvider
@@ -348,7 +349,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         // Delete phoenix only (DeleteOne); re-sync ecto (DepRoot).
         // DeleteOne does NOT suppress DepRoot syncs - the two requests are independent.
         // Expected after drain: phoenix absent (deleted), ecto present (re-synced from files).
-        service.enqueue(SyncRequest.DeleteOne("phoenix", phoenixRoot.parent?.url, myApp.url))
+        service.enqueue(SyncRequest.DeleteOne("phoenix", phoenixRoot.parent.url, myApp.url))
         service.enqueue(SyncRequest.DepRoot(ectoRoot))
 
         drainDirectly(service)
@@ -515,7 +516,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
 
         // Delete only the scoped library for project_a.
         service.clearPendingForTesting()
-        service.enqueue(SyncRequest.DeleteOne("phoenix", depRootA.parent?.url, rootA.url))
+        service.enqueue(SyncRequest.DeleteOne("phoenix", depRootA.parent.url, rootA.url))
         drainDirectly(service)
 
         assertNull(
@@ -1013,6 +1014,38 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
             libraryTable.getLibraryByName(phoenixLibName)
         )
     }
+
+    fun testCoalesceRequests_deleteAllOfTheDepsPathSuppressesTheRootsSyncRoot() =
+        assertEmpty(coalescedFor("vendor") { root -> listOf(SyncRequest.DeleteAll("${root.url}/vendor"), SyncRequest.SyncRoot(root.url)) }.syncRoots)
+
+    fun testCoalesceRequests_deleteAllOfDepsSuppressesTheRootsSyncRoot() =
+        assertEmpty(coalescedFor(null) { root -> listOf(SyncRequest.DeleteAll("${root.url}/deps"), SyncRequest.SyncRoot(root.url)) }.syncRoots)
+
+    fun testCoalesceRequests_theRootsSyncRootSuppressesADepRootInANestedDepsPath() =
+        assertEmpty(coalescedFor("vendor/deps") { root -> depRootAndSyncRoot(root, "vendor/deps") }.depRoots)
+
+    fun testCoalesceRequests_theRootsSyncRootSuppressesADepRootInDeps() =
+        assertEmpty(coalescedFor(null) { root -> depRootAndSyncRoot(root, "deps") }.depRoots)
+
+    /** [requests] of a project keeping its deps in [depsPath] (`deps` if null), resolved and coalesced as a drain does. */
+    private fun coalescedFor(depsPath: String?, requests: (VirtualFile) -> List<SyncRequest>): CoalescedRequests {
+        val root = myFixture.tempDirFixture.findOrCreateDir("my_app")
+        myFixture.tempDirFixture.createFile(
+            "my_app/mix.exs",
+            "defmodule MyApp.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :my_app" +
+                depsPath?.let { ", deps_path: \"$it\"" }.orEmpty() + "]\nend\n",
+        )
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        PsiTestUtil.addContentRoot(myFixture.module, root)
+
+        return coalesceRequests(runSuspendOnPooledThread { resolvePathShapedRequests(project, requests(root)) })
+    }
+
+    private fun depRootAndSyncRoot(root: VirtualFile, depsPath: String): List<SyncRequest> =
+        listOf(
+            SyncRequest.DepRoot(myFixture.tempDirFixture.findOrCreateDir("my_app/$depsPath/jason")),
+            SyncRequest.SyncRoot(root.url),
+        )
 
     // ------------------------------------------------------------------
     // Diff-correctness - existing library with identical roots produces no write op;

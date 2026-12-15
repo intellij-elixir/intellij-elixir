@@ -17,6 +17,7 @@ import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.Reading
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.sdk.foldsCase
 
 /**
  * Umbrellas among a project's modules, found as Mix's `apps_paths/1` finds an umbrella's apps: the folders under its
@@ -236,6 +237,16 @@ object Umbrellas {
     @RequiresReadLock
     internal fun depsFoldersOf(project: Project, folders: Collection<VirtualFile>): DepsFolders =
         depsFoldersOf(project, folders.associateWith { depsProjectOf(project, it) })
+
+    /**
+     * Whether a folder made or removed at [path] makes or removes [depsPath] for the deps project at [depsProject], which
+     * keeps its deps there: [path] is above [depsPath], and not at or above [depsProject], whose own coming and going is
+     * heard as the project's. Case is compared as the file system holding [depsPath] compares it ([foldsCase]).
+     */
+    fun makesDepsPath(path: String, depsPath: String, depsProject: String): Boolean {
+        val caseSensitive = !foldsCase(depsPath)
+        return FileUtil.startsWith(depsPath, path, caseSensitive, true) && !FileUtil.startsWith(depsProject, path, caseSensitive, false)
+    }
 
     /**
      * What a scan publishes of the folders Mix reads for the Mix projects at some folders, as paths, for listeners that
