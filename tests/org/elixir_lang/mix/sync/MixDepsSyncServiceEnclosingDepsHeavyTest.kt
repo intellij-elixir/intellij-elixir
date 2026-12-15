@@ -18,6 +18,7 @@ import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.library.Kind as MixLibraryKind
+import org.elixir_lang.mix.project.mixExs
 import java.io.File
 import java.util.concurrent.Callable
 
@@ -164,17 +165,73 @@ class MixDepsSyncServiceEnclosingDepsHeavyTest : HeavyTestCase() {
         )
     }
 
-    fun testAFetchOfTheCheckoutAPathDepNamesGivesItsLibraryItsRoots() {
-        val (outer, toolsFolder, tools) = aPathDepIntoAnotherProjectsDeps("tools", "../outer/deps/foo", outerFetched = false)
-        // `outer` has fetched another dep, so a whole sync plans its modules.
-        WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(outer, "deps/bar/lib") }
+    fun testAFetchOfTheCheckoutAPathDepNamesGivesItsLibraryItsRoots() =
+        aFetchOfTheCheckoutAPathDepNames("tools", "../outer/deps/foo", anotherFetched = true)
+
+    // `outer` fetches its first dep after the open, so no deps folder exists at the whole sync.
+    fun testAFirstFetchOfTheCheckoutAPathDepNamesGivesItsLibraryItsRoots() =
+        aFetchOfTheCheckoutAPathDepNames("tools", "../outer/deps/foo", anotherFetched = false)
+
+    fun testAFirstFetchOfTheCheckoutAPathDepOfANestedProjectNamesGivesItsLibraryItsRoots() =
+        aFetchOfTheCheckoutAPathDepNames("outer/tools", "../deps/foo", anotherFetched = false)
+
+    /** A folder made in `outer`'s deps, not named for its app, that `tools`' `path:` names, gives `foo`'s library its roots. */
+    fun testAFolderNotNamedForItsAppMadeWhereAPathDepNamesGivesItsLibraryItsRoots() =
+        aFetchOfTheCheckoutAPathDepNames("tools", "../outer/deps/foo_src", anotherFetched = false, checkout = "foo_src")
+
+    /** A checkout made in `outer`'s deps holding, below it, the project `tools`' `path:` dep names gives `foo`'s library its roots. */
+    fun testAFirstFetchOfACheckoutHoldingTheProjectAPathDepNamesGivesItsLibraryItsRoots() =
+        aFetchOfTheCheckoutAPathDepNames("tools", "../outer/deps/mono/packages/foo", anotherFetched = false, checkout = "mono/packages/foo")
+
+    /** `tools`' `path:` dep `helper` names, by a `path:` of its own, `foo` in `outer`'s deps, which `outer` then fetches. */
+    fun testAFirstFetchOfTheCheckoutAPathDepsOwnPathDepNamesGivesItsLibraryItsRoots() {
+        val workspaceDir = createTempDir("workspace")
+        writeMixExs(
+            File(workspaceDir, "outer"),
+            "[app: :outer, version: \"0.1.0\", deps: deps()]",
+            "\n  def deps do\n    [{:foo, \">= 0.0.0\"}]\n  end\n",
+        )
+        writeMixExs(
+            File(workspaceDir, "helper"),
+            "[app: :helper, version: \"0.1.0\", deps: deps()]",
+            "\n  def deps do\n    [{:foo, path: \"../outer/deps/foo\"}]\n  end\n",
+        )
+        writeMixExs(
+            File(workspaceDir, "tools"),
+            "[app: :tools, version: \"0.1.0\", deps: deps()]",
+            "\n  def deps do\n    [{:helper, path: \"../helper\"}]\n  end\n",
+        )
+        val workspace = writtenFolder(workspaceDir)
+        val outer = workspace.findChild("outer")!!
+        val toolsFolder = workspace.findChild("tools")!!
+        createModule("outer").also { PsiTestUtil.addContentRoot(it, outer) }
+        val tools = createModule("tools").also { PsiTestUtil.addContentRoot(it, toolsFolder) }
         val foo = scopedDepLibraryName(contentRootToken(project, toolsFolder.url), "foo")
-        assertEquals(listOf(foo), libraryEntriesAfter(tools, SyncRequest.All))
-        WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(outer, "deps/foo/lib") }
+        assertTrue("no library for foo: ${libraryEntriesAfter(tools, SyncRequest.All)}", foo in libraryEntriesOf(tools))
+        WriteAction.runAndWait<Throwable> {
+            val folder = VfsUtil.createDirectoryIfMissing(outer, "deps/foo/lib").parent
+            VfsUtil.saveText(folder.createChildData(this, "mix.exs"), mixExs("foo"))
+        }
 
         libraryEntriesAfter(tools, SyncRequest.DepsRoot(child(outer, "deps")))
 
-        assertEquals(listOf("${outer.url}/deps/foo/lib") to listOf("${toolsFolder.url}/_build/dev/lib/foo/ebin"), rootsOf(foo))
+        assertEquals(listOf("${outer.url}/deps/foo/lib"), rootsOf(foo).first)
+    }
+
+    /** After a whole sync, `outer` fetches the checkout `tools`' `path:` dep names, having fetched another if [anotherFetched]. */
+    private fun aFetchOfTheCheckoutAPathDepNames(toolsPath: String, fooPath: String, anotherFetched: Boolean, checkout: String = "foo") {
+        val (outer, toolsFolder, tools) = aPathDepIntoAnotherProjectsDeps(toolsPath, fooPath, outerFetched = false)
+        if (anotherFetched) WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(outer, "deps/bar/lib") }
+        val foo = scopedDepLibraryName(contentRootToken(project, toolsFolder.url), "foo")
+        assertEquals(listOf(foo), libraryEntriesAfter(tools, SyncRequest.All))
+        WriteAction.runAndWait<Throwable> {
+            val folder = VfsUtil.createDirectoryIfMissing(outer, "deps/$checkout/lib").parent
+            VfsUtil.saveText(folder.createChildData(this, "mix.exs"), mixExs("foo"))
+        }
+
+        libraryEntriesAfter(tools, SyncRequest.DepsRoot(child(outer, "deps")))
+
+        assertEquals(listOf("${outer.url}/deps/$checkout/lib") to listOf("${toolsFolder.url}/_build/dev/lib/foo/ebin"), rootsOf(foo))
     }
 
     fun testAFirstBuildOfAProjectWithAPathDepGivesItsLibraryItsClasses() =
