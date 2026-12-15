@@ -86,6 +86,27 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         assertWritten("Application.compile_env(:app, :names, [])", "alp", "alpha_one")
     }
 
+    fun testCompletionInAQuoteOffersAfterADotInACaptureWithAnArity() = assertAmong(
+        inProvider("alias Lib, as: L\n      def run, do: &L.tri<caret>/1"),
+        "trim_it", "trim_too",
+    )
+
+    fun testCompletionInAQuoteOffersAfterADotInACaptureCallingItsArgument() = assertAmong(
+        inProvider("alias Lib, as: L\n      def run, do: &L.tri<caret>(&1)"),
+        "trim_it", "trim_too",
+    )
+
+    fun testCompletionPastAStopLeavesOutModuleInfo() =
+        assertLeftOut("defmodule M do\n  x = undefined\n\n  def f, do: module_<caret>\nend\n", "module_info")
+
+    fun testCompletionThroughACompiledImportLeavesOutModuleInfo() =
+        assertLeftOut("defmodule M do\n  import :queue\n\n  def f, do: module_<caret>\nend\n", "module_info")
+
+    fun testCompletionPastAStopOffersALocalNameOfAnotherSpelling() = assertOffered(
+        "defmodule A do\n  x = undefined\n\n  def \u03bcb, do: :ok\n  def run, do: \u00b5<caret>\nend\n",
+        "\u03bcb",
+    )
+
     /** `Provider`, whose `__using__` quotes [quoted], used by `User`, beside `Lib`'s `trim_it/1` and `trim_too/1`. */
     private fun inProvider(quoted: String, provider: String = "", user: String = ""): String =
         "defmodule Lib do\n  def trim_it(x), do: x\n  def trim_too(x), do: x\nend\n\n" +
@@ -107,6 +128,14 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
     private fun assertOffered(text: String, vararg names: String) {
         configure(text)
         assertContainsElements(myFixture.shownLookupStringsOnce(), *names)
+    }
+
+    private fun assertLeftOut(text: String, name: String) {
+        configure(text)
+        val offered = myFixture.completeBasic()?.map { it.lookupString }
+        // A single match is inserted without a lookup.
+        if (offered != null) assertDoesntContain(offered, name)
+        else assertFalse(myFixture.editor.document.text, name in myFixture.editor.document.text)
     }
 
     /** As [assertOffered], where a `Kernel` name of two arities is offered twice. */
