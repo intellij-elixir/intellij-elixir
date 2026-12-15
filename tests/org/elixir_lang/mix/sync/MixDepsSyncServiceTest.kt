@@ -214,10 +214,11 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
                 last = now
             }
             service.enqueue(SyncRequest.SyncModule("burst_$i"))
-            assertEquals(
-                "a drain must not start while requests keep arriving within the quiet period (gaps: $gapsMillis ms)",
-                i + 1,
-                service.pendingCount,
+            // At least, as a scan of an earlier test's content roots may enqueue too, and a drain takes them all.
+            assertTrue(
+                "a drain must not start while requests keep arriving within the quiet period " +
+                    "(gaps: $gapsMillis ms, ${service.counts})",
+                service.pendingCount >= i + 1,
             )
         }
 

@@ -22,6 +22,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootEvent
 import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
@@ -51,6 +52,8 @@ import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.mix.sync.MixDepsSyncService
+import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsListener
@@ -117,9 +120,9 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     @Volatile
     private var appFolders: Set<String> = emptySet()
 
-    /** The folders the umbrellas' `apps_path:` name at the latest scan that reads folder marks, there or not. */
+    /** The folders Mix reads for every content root's Mix project at the latest scan; null before the first. */
     @Volatile
-    private var appsPaths: Set<String> = emptySet()
+    internal var mixFolders: Umbrellas.MixFolders? = null
 
     private val notices = SdkNotices(project)
 
@@ -151,12 +154,14 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 val homes = homes
                 val contentRoots = contentRoots
                 val appFolders = appFolders
-                val appsPaths = appsPaths
-                if ((homes.isNotEmpty() || contentRoots.isNotEmpty()) &&
+                val mixFolders = mixFolders ?: return
+                if ((homes.isNotEmpty() || mixFolders.mixExsFolders.isNotEmpty()) &&
                     (
-                        events.changeAPath { touchesAHome(homes, it) || readsFolderMarks(contentRoots, appFolders, appsPaths, it) } ||
-                            // An edit of `apps_path:` or `apps:` changes which folders are apps.
-                            events.any { it is VFileContentChangeEvent && (isMixExsOf(contentRoots, it.path) || isMixExsOf(appFolders, it.path)) }
+                        events.changeAPath {
+                            touchesAHome(homes, it) || readsFolderMarks(contentRoots, appFolders, it) || changesApps(mixFolders.appsPaths, it)
+                        } ||
+                            // An edit of `apps_path:`, `apps:` or `deps_path:` changes which folders are apps or hold deps.
+                            events.any { it is VFileContentChangeEvent && isMixExsOf(mixFolders.mixExsFolders, it.path) }
                         )
                 ) {
                     request()
@@ -179,18 +184,23 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
 
     /**
      * Whether [path] is one that [ProjectModuleSetupValidator.detectFolderMarkIssues] reads under one of [contentRoots]
-     * or [appFolders], or a folder above one, or a folder in or above one of [appsPaths], which can change the folders a
-     * Mix project marks without changing the module's roots.
+     * or [appFolders], or a folder above one, which can change the folders a Mix project marks without changing the
+     * module's roots.
      */
-    private fun readsFolderMarks(contentRoots: Set<String>, appFolders: Set<String>, appsPaths: Set<String>, path: String): Boolean =
-        contentRoots.any { readsUnder(it, path) } ||
-            appFolders.any { app -> readsUnder(app, path) } ||
-            // A folder moved or copied in, or removed, raises one event, naming it, and none for the folders inside. An
-            // app is directly in its umbrella's apps folder, so this also covers an app and the folders above it.
-            appsPaths.any { apps ->
-                FileUtil.startsWith(apps, path, !foldsCase(apps), false) ||
-                    (path.lastIndexOf('/') == apps.length && path.startsWith(apps, foldsCase(apps)))
-            }
+    private fun readsFolderMarks(contentRoots: Set<String>, appFolders: Set<String>, path: String): Boolean =
+        contentRoots.any { readsUnder(it, path) } || appFolders.any { app -> readsUnder(app, path) }
+
+    /**
+     * Whether [path] is a folder in or above one of [appsPaths], which changes an umbrella's apps, and so the folders its
+     * apps mark and the folders Mix reads for it.
+     */
+    private fun changesApps(appsPaths: Set<String>, path: String): Boolean =
+        // A folder moved or copied in, or removed, raises one event, naming it, and none for the folders inside. An app
+        // is directly in its umbrella's apps folder, so this also covers an app and the folders above it.
+        appsPaths.any { apps ->
+            FileUtil.startsWith(apps, path, !foldsCase(apps), false) ||
+                (path.lastIndexOf('/') == apps.length && path.startsWith(apps, foldsCase(apps)))
+        }
 
     // The name first: every save and every file a checkout rewrites comes here, under the write lock.
     private fun isMixExsOf(folders: Set<String>, path: String): Boolean =
@@ -251,16 +261,17 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 } else {
                     contentRoots = emptySet()
                     appFolders = emptySet()
-                    appsPaths = emptySet()
                     emptyList()
                 }
             // `mix new` writes umbrella apps outside the VFS.
             withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
+            val previousMixFolders = mixFolders
             val (modules, folderMarks, onlyWorkingElixirSdk) = readAction {
+                // Whatever folder marks are asked: the deps sync reads it.
+                mixFolders = Umbrellas.mixFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.asList())
                 if (foldersAsked) {
-                    val umbrellas = mixRoots.flatMap { Umbrellas.umbrellasOf(project, it).entries }
-                    appsPaths = umbrellas.mapTo(HashSet()) { it.value }
-                    appFolders = umbrellas.flatMapTo(HashSet()) { (umbrella, _) -> Umbrellas.appFolders(project, umbrella).map(VirtualFile::getPath) } -
+                    val umbrellas = mixRoots.flatMap { Umbrellas.umbrellasOf(project, it).keys }
+                    appFolders = umbrellas.flatMapTo(HashSet()) { umbrella -> Umbrellas.appFolders(project, umbrella).map(VirtualFile::getPath) } -
                         contentRoots
                 }
                 val modules = conditions()
@@ -282,6 +293,12 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             )
             // A project disposed meanwhile, as a light test's is between tests, has no editors to update.
             if (project.isDisposed) return@collect
+            // A folder both scans read keeps its deps, or its leftover, somewhere else: a whole sync takes the libraries
+            // from where the deps are now. Open's own sync decides whether the first scan's folders need one.
+            val nowMixFolders = mixFolders
+            if (previousMixFolders != null && nowMixFolders != null && nowMixFolders.depsMovedSince(previousMixFolders)) {
+                project.service<MixDepsSyncService>().enqueue(SyncRequest.All)
+            }
             val changed = answer.value != now
             answer.value = now
             // The banners read the reader, so they are already right when its answer hasn't moved.

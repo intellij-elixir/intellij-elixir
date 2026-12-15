@@ -234,8 +234,57 @@ object Umbrellas {
 
     /** The [DepsFolders] of the Mix projects at [folders]. */
     @RequiresReadLock
-    internal fun depsFoldersOf(project: Project, folders: Collection<VirtualFile>): DepsFolders {
+    internal fun depsFoldersOf(project: Project, folders: Collection<VirtualFile>): DepsFolders =
+        depsFoldersOf(project, folders.associateWith { depsProjectOf(project, it) })
+
+    /**
+     * What a scan publishes of the folders Mix reads for the Mix projects at some folders, as paths, for listeners that
+     * read no model and no `mix.exs`: [depsPaths] and [leftovers] as [DepsFolders] has them, each folder to the paths of
+     * the folders it is for; [mixExsFolders], each folder whose `mix.exs` Mix reads for those projects' deps projects
+     * ([projectFoldersOf]), as an edit of one may move a deps path; and [appsPaths], the apps paths of the umbrellas among
+     * them, there or not, as a folder made or removed in one changes their apps.
+     */
+    data class MixFolders(
+        val depsPaths: Map<String, List<String>>,
+        val leftovers: Map<String, String>,
+        val mixExsFolders: Set<String>,
+        val appsPaths: Set<String>,
+    ) {
+        /**
+         * Whether a folder both this and [previous] read keeps its deps, or has its leftover, somewhere else now, which a
+         * whole sync takes the libraries from. A folder only one of them reads, as a content root added or removed is,
+         * moves no deps.
+         */
+        fun depsMovedSince(previous: MixFolders): Boolean {
+            val both = folders intersect previous.folders
+            return depsFoldersOf(both) != previous.depsFoldersOf(both)
+        }
+
+        private val folders: Set<String> get() = depsPaths.values.flatten().toSet() + leftovers.values
+
+        // As sets, so the order the content roots come in moves nothing.
+        private fun depsFoldersOf(folders: Set<String>): Pair<Map<String, Set<String>>, Map<String, String>> =
+            depsPaths.mapValues { (_, depsProjects) -> depsProjects.filterTo(HashSet(), folders::contains) }.filterValues { it.isNotEmpty() } to
+                leftovers.filterValues(folders::contains)
+    }
+
+    /** The [MixFolders] of the Mix projects at [folders]. */
+    @RequiresReadLock
+    internal fun mixFoldersOf(project: Project, folders: Collection<VirtualFile>): MixFolders {
         val depsProjects = folders.associateWith { depsProjectOf(project, it) }
+        val depsFolders = depsFoldersOf(project, depsProjects)
+        val projectFolders = depsProjects.values.distinct().flatMapTo(LinkedHashSet()) { projectFoldersOf(project, it) }
+        return MixFolders(
+            depsFolders.depsPaths.mapValues { (_, depsProjects) -> depsProjects.map(VirtualFile::getPath) },
+            depsFolders.leftovers.mapValues { (_, folder) -> folder.path },
+            projectFolders.mapTo(HashSet(), VirtualFile::getPath),
+            projectFolders.mapNotNullTo(HashSet()) { appsPathOf(project, it) },
+        )
+    }
+
+    /** The [DepsFolders] of each folder to its deps project in [depsProjects]. */
+    @RequiresReadLock
+    private fun depsFoldersOf(project: Project, depsProjects: Map<VirtualFile, VirtualFile>): DepsFolders {
         val depsPaths = byDepsPath(project, depsProjects.values)
         // A deps project too, as an umbrella imported one module per app is no folder asked about.
         val pairs = (depsProjects.entries.map { it.toPair() } + depsProjects.values.map { it to it }).distinct()
