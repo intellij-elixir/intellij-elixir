@@ -131,9 +131,8 @@ class Resolution(
          *
          * The search is confined to the one project that owns the declaring file, so two content
          * roots that both have `deps/<name>` cannot be confused for one another. The lookup stays on
-         * [VirtualFile.findFileByRelativePath] because a `deps/` path needs no
-         * upward traversal, leaving [Dep.virtualFile]'s refresh-based resolution for the paths that
-         * do.
+         * [VirtualFile.findFileByRelativePath] because a fetched dep needs no upward traversal, leaving
+         * [Dep.virtualFile]'s refresh-based resolution for the paths that do.
          */
         private fun depRootVirtualFile(
             dep: Dep,
@@ -141,8 +140,8 @@ class Resolution(
             depsDirectory: VirtualFile?,
         ): VirtualFile? {
             // Mix checks a dep out into the deps directory and nowhere else, so a `deps` beside the declaring
-            // `mix.exs` that isn't it holds nothing Mix reads.
-            if (dep.path.startsWith(MIX_DEPS_DIRECTORY_PREFIX)) {
+            // `mix.exs` that isn't it holds nothing Mix reads. A written `path:` is read as written, under `deps/` or not.
+            if (dep.fetched) {
                 return depsDirectory?.findFileByRelativePath(dep.path.removePrefix(MIX_DEPS_DIRECTORY_PREFIX))
             }
 

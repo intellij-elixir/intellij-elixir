@@ -45,6 +45,14 @@ class TransitiveResolutionTest : PlatformTestCase() {
             .map(Dep::application)
             .toSet()
 
+    /** Each dep reachable from [root] by its application, with the path of the folder it resolved to, or null. */
+    private fun rootsFrom(root: VirtualFile): Map<String, String?> =
+        MixSyncTestHelpers
+            .runSuspendOnPooledThread(timeoutMillis = 60_000L) {
+                transitiveDepRoots(PsiManager.getInstance(project), EmptyProgressIndicator(), root)
+            }
+            .entries.associate { (dep, folder) -> dep.application to folder?.path }
+
     /**
      * Writes a `mix.exs` at [path] declaring [depTuples] verbatim, with [extraProjectKeys] added to
      * `project/0` for the `apps_path:` an umbrella root needs.
@@ -464,6 +472,42 @@ class TransitiveResolutionTest : PlatformTestCase() {
         val applications = applicationsFrom(root)
 
         assertTrue("A relocated deps directory is searched: $applications", "from_vendor" in applications)
+    }
+
+    /** A written `path:` is read from the declaring folder, even one under `deps/` beside a `deps_path:`. */
+    fun testAWrittenPathUnderDepsResolvesBesideItsMixExsWithADepsPath() {
+        val p = nextFixturePath()
+        val root = mixProject(p, "{:local, path: \"deps/local\"}", "      deps_path: \"vendor\",\n")
+        val local = mixProject("$p/deps/local", "")
+        mixProject("$p/vendor/local", "")
+
+        assertEquals(mapOf("local" to local.path), rootsFrom(root))
+    }
+
+    fun testAWrittenPathUnderDepsResolvesBesideItsMixExs() {
+        val p = nextFixturePath()
+        val root = mixProject(p, "{:local, path: \"deps/local\"}")
+        val local = mixProject("$p/deps/local", "")
+
+        assertEquals(mapOf("local" to local.path), rootsFrom(root))
+    }
+
+    fun testAFetchedDepResolvesOnlyInTheDepsPath() {
+        val p = nextFixturePath()
+        val root = mixProject(p, "{:jason, \">= 0.0.0\"}", "      deps_path: \"vendor\",\n")
+        val jason = mixProject("$p/vendor/jason", "")
+        mixProject("$p/deps/jason", "")
+
+        assertEquals(mapOf("jason" to jason.path), rootsFrom(root))
+    }
+
+    fun testAnInUmbrellaSiblingResolvesUnderTheAppsPath() {
+        val u = nextFixturePath()
+        mixProject(u, "", "      apps_path: \"packages\",\n")
+        val appA = mixProject("$u/packages/app_a", "{:app_b, in_umbrella: true}")
+        val appB = mixProject("$u/packages/app_b", "")
+
+        assertEquals(mapOf("app_b" to appB.path), rootsFrom(appA))
     }
 
     /** Before the umbrella's `mix deps.get`, a leftover `deps` beside an app's `mix.exs` is still not where Mix looks. */
