@@ -8,6 +8,7 @@ import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.completion.shownLookup
 import org.elixir_lang.code_insight.completion.shownLookupStrings
 import org.elixir_lang.code_insight.completion.shownLookupStringsOnce
+import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.model.psi.config.caret
 import java.io.File
@@ -206,20 +207,24 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         assertEquals(1, myFixture.shownLookup().items.count { it.lookupString == "hello" })
     }
 
-    fun testCompletionInsertsTheParametersOfAFunctionOfARelativelyNamedModuleAQuoteWrites() =
-        assertWriterInserts("defmodule Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: __MODULE__.own_sn<caret>\n      end")
+    fun testCompletionInsertsTheParametersOfAFunctionOfARelativelyNamedModuleAQuoteWrites() = assertWriterInserts(RELATIVE_MODULE)
 
-    fun testCompletionInsertsTheParametersOfAFunctionOfAnImplementationAQuoteWrites() =
-        assertWriterInserts("defimpl Elixir.Proto, for: Elixir.Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: __MODULE__.own_sn<caret>\n      end")
+    fun testCompletionInsertsTheParametersOfAFunctionOfAnImplementationAQuoteWrites() = assertWriterInserts(IMPLEMENTATION)
 
-    fun testCompletionInsertsTheParametersOfAFunctionOfAProtocolAQuoteWrites() =
-        assertWriterInserts("defprotocol Elixir.Proto do\n        def own_snoc(q, x)\n        def own_snox(q)\n        @self __MODULE__.own_sn<caret>\n      end")
+    fun testCompletionInsertsTheParametersOfAFunctionOfAProtocolAQuoteWrites() = assertWriterInserts(PROTOCOL)
+
+    fun testQuickDocumentationNamesTheParametersOfAFunctionOfARelativelyNamedModuleAQuoteWrites() = assertWriterDocumented(RELATIVE_MODULE)
+
+    fun testQuickDocumentationNamesTheParametersOfAFunctionOfAnImplementationAQuoteWrites() = assertWriterDocumented(IMPLEMENTATION)
+
+    fun testQuickDocumentationNamesTheParametersOfAFunctionOfAProtocolAQuoteWrites() = assertWriterDocumented(PROTOCOL)
+
+    private fun writer(quoted: String) =
+        "defmodule Writer do\n  defmacro write() do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
+            "defmodule Writes do\n  require Writer\n  Writer.write()\nend\n"
 
     private fun assertWriterInserts(quoted: String) {
-        configure(
-            "defmodule Writer do\n  defmacro write() do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
-                "defmodule Writes do\n  require Writer\n  Writer.write()\nend\n",
-        )
+        configure(writer(quoted.replace("<call>", "__MODULE__.own_sn<caret>")))
         val offered = myFixture.completeBasic()
         if (offered != null) {
             myFixture.lookup.currentItem = offered.first { it.lookupString == "own_snoc" }
@@ -230,7 +235,18 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         assertTrue(text, "own_snoc(q, x)" in text.substringAfter("__MODULE__."))
     }
 
+    private fun assertWriterDocumented(quoted: String) {
+        configure(writer(quoted.replace("<call>", "__MODULE__.own_<caret>snoc(1, 2)")))
+        val html = myFixture.quickDocumentationAtCaret(project)?.replace('\n', ' ')
+
+        assertNotNull("Quick Documentation showed nothing", html)
+        assertTrue(html, "own_snoc" in html!! && "q, x" in html)
+    }
+
     private companion object {
+        const val RELATIVE_MODULE = "defmodule Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: <call>\n      end"
+        const val IMPLEMENTATION = "defimpl Elixir.Proto, for: Elixir.Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: <call>\n      end"
+        const val PROTOCOL = "defprotocol Elixir.Proto do\n        def own_snoc(q, x)\n        def own_snox(q)\n        @self <call>\n      end"
         const val PLACED_HELLO = "defmodule Fragment do\n  for name <- [:hello] do\n" +
             "    def unquote(name)(a, b) when is_nil(a), do: b\n    def unquote(name)(a, b \\\\ 1), do: {a, b}\n  end\nend\n\n" +
             "defmodule Usage do\n  import Fragment, only: [hello: 1]\n\n  def run, do: hel<caret>\nend\n"
