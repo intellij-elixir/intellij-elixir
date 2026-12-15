@@ -186,6 +186,30 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         "error_text", "()",
     )
 
+    fun testCompletionInsertsTheParametersOfAPlacedFunctionWhoseLaterClauseDeclaresTheDefault() {
+        configure(PLACED_HELLO)
+        val offered = myFixture.completeBasic()
+        if (offered != null) {
+            myFixture.lookup.currentItem = offered.first { it.lookupString == "hello" }
+            myFixture.finishLookup('\n')
+        }
+
+        val text = myFixture.editor.document.text
+        assertTrue(text, "def run, do: hello(a)\n" in text)
+    }
+
+    fun testCompletionOffersAPlacedFunctionOfTwoClausesOnce() {
+        configure(PLACED_HELLO)
+
+        assertEquals(1, myFixture.shownLookup().items.count { it.lookupString == "hello" })
+    }
+
+    private companion object {
+        const val PLACED_HELLO = "defmodule Fragment do\n  for name <- [:hello] do\n" +
+            "    def unquote(name)(a, b) when is_nil(a), do: b\n    def unquote(name)(a, b \\\\ 1), do: {a, b}\n  end\nend\n\n" +
+            "defmodule Usage do\n  import Fragment, only: [hello: 1]\n\n  def run, do: hel<caret>\nend\n"
+    }
+
     private fun addWalker() {
         val ebin = File("testData/org/elixir_lang/code_insight/completion/contributor/call_definition_clause/beam_function/later_default/ebin")
         val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(ebin.absoluteFile)!!
