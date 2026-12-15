@@ -411,6 +411,8 @@
 
 ### Bug Fixes
 
+- [#5094](https://github.com/intellij-elixir/intellij-elixir/pull/5094) [@sh41](https://github.com/sh41)
+  - **Clicking a protocol's gutter icon, or a `defimpl`'s, no longer logs "Do not use PsiElement for popup model" when it has two or more targets.** Fixes [#5087](https://github.com/intellij-elixir/intellij-elixir/issues/5087).
 - [#5085](https://github.com/intellij-elixir/intellij-elixir/pull/5085) [@sh41](https://github.com/sh41)
   - **On IDEs without Project Structure, a module's Elixir SDK list offers only the SDKs on its project's machine, so a local project is not offered a WSL distribution's SDKs and a WSL project is offered its own.** Fixes [#5080](https://github.com/intellij-elixir/intellij-elixir/issues/5080).
 - [#5083](https://github.com/intellij-elixir/intellij-elixir/pull/5083) [@sh41](https://github.com/sh41)
