@@ -5,13 +5,12 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.package_manager.virtualFile
+import org.elixir_lang.sdk.foldsCase
 
 /**
  * Shared root-detection layer for Mix VFS event classification.
@@ -31,38 +30,41 @@ import org.elixir_lang.package_manager.virtualFile
 object MixEventClassifier {
 
     /**
-     * Returns the deps projects of the Elixir Mix content roots that are touched by [events].
-     *
-     * Returns an empty set if [project] is disposed.
+     * What a change to a deps project is read against: its deps folder ([Umbrellas.depsPathOf]), its `_build`
+     * ([Umbrellas.buildPathOf]), and the folders whose `mix.exs` Mix reads for it ([Umbrellas.projectFoldersOf]), whose
+     * `apps:` decides which apps it holds.
      */
-    @RequiresReadLock
-    fun findAffectedMixRoots(project: Project, events: List<VFileEvent>): Set<VirtualFile> {
-        if (project.isDisposed) return emptySet()
-        val eventPaths = events.map { FileUtil.toSystemIndependentName(it.path) }
-        return findAffectedMixRoots(project, elixirMixRoots(project), eventPaths)
+    data class DepsChecked(val depsProject: VirtualFile, val depsPath: String?, val buildPath: String, val mixExsFolders: List<String>) {
+        /** Read once, as the listener reads it for each event under the write lock. */
+        val rootPath: String = depsProject.path
     }
 
-    /**
-     * The deps projects of [roots] touched by at least one path in [eventPaths]: one under the deps project's deps
-     * folder or `_build`, its `mix.lock`, or the `mix.exs` of a folder Mix reads for it ([Umbrellas.projectFoldersOf]),
-     * whose `apps:` decides which apps it holds.
-     */
+    /** What a change to each deps project of the Elixir modules' Mix content roots is read against. */
     @RequiresReadLock
-    internal fun findAffectedMixRoots(
-        project: Project,
-        roots: List<VirtualFile>,
-        eventPaths: List<String>,
-    ): Set<VirtualFile> {
-        val mixExsFolders = eventPaths.filter { it.endsWith("/$MIX_EXS") }.map { it.removeSuffix("/$MIX_EXS") }
-        return mixRootsByDepsProject(project, roots).keys.filterTo(LinkedHashSet()) { depsProject ->
-            val rootPath = FileUtil.toSystemIndependentName(depsProject.path)
-            val depsPath = Umbrellas.depsPathOf(project, depsProject)
-            eventPaths.any { isDepsPathForRoot(it, rootPath, depsPath) } ||
-                mixExsFolders.isNotEmpty() &&
-                Umbrellas.projectFoldersOf(project, depsProject).any { folder ->
-                    mixExsFolders.any { FileUtil.pathsEqual(it, folder.path) }
-                }
+    fun depsCheckedOf(project: Project): List<DepsChecked> = depsCheckedOf(project, elixirMixRoots(project))
+
+    @RequiresReadLock
+    internal fun depsCheckedOf(project: Project, roots: List<VirtualFile>): List<DepsChecked> =
+        mixRootsByDepsProject(project, roots).keys.map { depsProject ->
+            DepsChecked(
+                depsProject,
+                Umbrellas.depsPathOf(project, depsProject),
+                Umbrellas.buildPathOf(project, depsProject),
+                Umbrellas.projectFoldersOf(project, depsProject).map(VirtualFile::getPath),
+            )
         }
+
+    /**
+     * The deps projects of [checked] touched by at least one of [eventPaths], system-independent: one under the deps
+     * folder or `_build`, the `mix.lock`, or a `mix.exs` Mix reads for it.
+     */
+    fun touched(checked: Collection<DepsChecked>, eventPaths: List<String>): Set<VirtualFile> {
+        return checked
+            .filter { checked ->
+                val (_, depsPath, buildPath, folders) = checked
+                eventPaths.any { isDepsPathForRoot(it, checked.rootPath, depsPath, buildPath) || Umbrellas.isMixExsOf(folders, it) }
+            }
+            .mapTo(LinkedHashSet(), DepsChecked::depsProject)
     }
 
     /**
@@ -110,17 +112,20 @@ object MixEventClassifier {
 
     /**
      * Returns true if [eventPath] falls under one of the paths that signal a Mix deps change:
-     * - [depsPath], the project's deps folder (any descendant)
-     * - `<rootPath>/_build/` (any descendant)
+     * - [depsPath], the project's deps folder (any descendant), or a folder that makes or removes it
+     *   ([Umbrellas.makesDepsPath])
+     * - [buildPath], the project's `_build` (any descendant)
      * - `<rootPath>/mix.lock` (exact)
      *
      * Note: this is a **coarse boolean** for root-scoping only. It is NOT equivalent to the
      * fine-grained `SyncRequest` type classification performed by dep watcher adapters.
      */
-    fun isDepsPathForRoot(eventPath: String, rootPath: String, depsPath: String?): Boolean =
-        depsPath != null && FileUtil.isAncestor(depsPath, eventPath, false) ||
-            FileUtil.isAncestor("$rootPath/_build", eventPath, false) ||
-            FileUtil.pathsEqual(eventPath, "$rootPath/mix.lock")
+    fun isDepsPathForRoot(eventPath: String, rootPath: String, depsPath: String?, buildPath: String): Boolean {
+        fun under(path: String) = FileUtil.startsWith(eventPath, path, !foldsCase(path), false)
+        return depsPath != null && (under(depsPath) || Umbrellas.makesDepsPath(eventPath, depsPath, rootPath)) ||
+            under(buildPath) ||
+            under("$rootPath/mix.lock")
+    }
 
     /**
      * The deps project of each of [roots] that has a `mix.exs`, to the root whose module's SDK checks its deps: the

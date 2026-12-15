@@ -12,6 +12,7 @@ import com.intellij.openapi.application.readAction
 import com.intellij.openapi.application.smartReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.components.serviceIfCreated
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.progress.ProgressManager
@@ -47,12 +48,13 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.isElixirModule
+import org.elixir_lang.mix.DepsCheckerService
 import org.elixir_lang.mix.Project as MixProject
-import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.sync.MixDepsSyncService
+import org.elixir_lang.mix.sync.MixEventClassifier
 import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.sdk.SdkTableChanges
@@ -125,6 +127,11 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     internal var mixFolders: Umbrellas.MixFolders? = null
         private set
 
+    /** What the deps check reads a change to each deps project against at the latest scan; null before the first. */
+    @Volatile
+    internal var depsChecked: List<MixEventClassifier.DepsChecked>? = null
+        private set
+
     private val notices = SdkNotices(project)
 
     init {
@@ -162,7 +169,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                             touchesAHome(homes, it) || readsFolderMarks(contentRoots, appFolders, it) || changesApps(mixFolders.appsPaths, it)
                         } ||
                             // An edit of `apps_path:`, `apps:` or `deps_path:` changes which folders are apps or hold deps.
-                            events.any { it is VFileContentChangeEvent && isMixExsOf(mixFolders.mixExsFolders, it.path) }
+                            events.any { it is VFileContentChangeEvent && Umbrellas.isMixExsOf(mixFolders.mixExsFolders, it.path) }
                         )
                 ) {
                     request()
@@ -192,20 +199,21 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         contentRoots.any { readsUnder(it, path) } || appFolders.any { app -> readsUnder(app, path) }
 
     /**
-     * Whether [path] is a folder in or above one of [appsPaths], which changes an umbrella's apps, and so the folders its
-     * apps mark and the folders Mix reads for it.
+     * Whether [path] is a folder in or above one of [appsPaths], or the `mix.exs` of a folder in one, which changes an
+     * umbrella's apps, and so the folders its apps mark and the folders Mix reads for it.
      */
     private fun changesApps(appsPaths: Set<String>, path: String): Boolean =
         // A folder moved or copied in, or removed, raises one event, naming it, and none for the folders inside. An app
-        // is directly in its umbrella's apps folder, so this also covers an app and the folders above it.
+        // is directly in its umbrella's apps folder, so this also covers an app and the folders above it, and a folder
+        // there becomes an app once its `mix.exs` is made.
         appsPaths.any { apps ->
-            FileUtil.startsWith(apps, path, !foldsCase(apps), false) ||
-                (path.lastIndexOf('/') == apps.length && path.startsWith(apps, foldsCase(apps)))
+            val folder = path.substringBeforeLast('/')
+            FileUtil.startsWith(apps, path, !foldsCase(apps), false) || isDirectlyIn(apps, path) ||
+                path.substringAfterLast('/') == MixProject.MIX_EXS && isDirectlyIn(apps, folder)
         }
 
-    // The name first: every save and every file a checkout rewrites comes here, under the write lock.
-    private fun isMixExsOf(folders: Set<String>, path: String): Boolean =
-        path.endsWith("/$MIX_EXS", ignoreCase = true) && folders.any { folder -> path.equals("$folder/$MIX_EXS", foldsCase(folder)) }
+    private fun isDirectlyIn(folder: String, path: String): Boolean =
+        path.lastIndexOf('/') == folder.length && path.startsWith(folder, foldsCase(folder))
 
     private fun readsUnder(folder: String, path: String): Boolean {
         val caseSensitive = !foldsCase(folder)
@@ -267,9 +275,11 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             // `mix new` writes umbrella apps outside the VFS.
             withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
             val previousMixFolders = mixFolders
+            val previousDepsChecked = depsChecked
             val (modules, folderMarks, onlyWorkingElixirSdk) = readAction {
                 // Whatever folder marks are asked: the deps sync reads it.
                 mixFolders = Umbrellas.mixFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.asList())
+                depsChecked = MixEventClassifier.depsCheckedOf(project)
                 if (foldersAsked) {
                     val umbrellas = mixRoots.flatMap { Umbrellas.umbrellasOf(project, it).keys }
                     appFolders = umbrellas.flatMapTo(HashSet()) { umbrella -> Umbrellas.appFolders(project, umbrella).map(VirtualFile::getPath) } -
@@ -303,6 +313,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 sync.published(nowMixFolders)
                 if (previousMixFolders != null && nowMixFolders.depsMovedSince(previousMixFolders)) sync.enqueue(SyncRequest.All)
             }
+            depsChecked?.let { project.serviceIfCreated<DepsCheckerService>()?.published(it, previousDepsChecked) }
             val changed = answer.value != now
             answer.value = now
             // The banners read the reader, so they are already right when its answer hasn't moved.

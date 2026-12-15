@@ -270,6 +270,11 @@ object Umbrellas {
         return FileUtil.startsWith(depsPath, path, caseSensitive, true) && !FileUtil.startsWith(depsProject, path, caseSensitive, false)
     }
 
+    /** Whether [path] is the `mix.exs` of one of [folders], case compared as the file system holding it does ([foldsCase]). */
+    fun isMixExsOf(folders: Collection<String>, path: String): Boolean =
+        // The name first: every save and every file a checkout rewrites comes here, under the write lock.
+        path.endsWith("/$MIX_EXS", ignoreCase = true) && folders.any { folder -> path.equals("$folder/$MIX_EXS", foldsCase(folder)) }
+
     /**
      * What a scan publishes of the folders Mix reads for the Mix projects at some folders, as paths, for listeners that
      * read no model and no `mix.exs`: [depsPaths] and [leftovers] as [DepsFolders] has them, each folder to the paths of

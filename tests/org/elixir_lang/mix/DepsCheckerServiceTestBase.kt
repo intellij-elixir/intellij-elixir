@@ -17,6 +17,7 @@ import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.*
 import org.elixir_lang.package_manager.DepGatherer
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.settings.ElixirExperimentalSettings
 import java.util.concurrent.ConcurrentHashMap
@@ -117,6 +118,12 @@ abstract class DepsCheckerServiceTestBase : PlatformTestCase() {
     }
 
     // ── Shared test helpers ───────────────────────────────────────────────────
+
+    /**
+     * Scans the project's SDK conditions again, which publishes the folders the deps check's listener reads a change
+     * against, as the test laid them out.
+     */
+    protected fun rescan() = runSuspendOnPooledThread { project.service<ProjectSdkConditions>().rescan() }
 
     protected fun depsStatusCallCount(root: VirtualFile): Int =
         depsStatusCallCountByRootUrl[root.url] ?: 0
