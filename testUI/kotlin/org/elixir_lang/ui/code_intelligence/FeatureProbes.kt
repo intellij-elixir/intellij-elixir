@@ -281,8 +281,9 @@ class FeatureProbes(internal val driver: Driver) {
             table.isNotEmpty() || location() != before
         }
         Thread.sleep(SETTLE.inWholeMilliseconds)
+        val landed = movedFrom(before)
         when {
-            location() != before -> settledLocation()
+            landed != UNMOVED -> landed
             table.isNotEmpty() -> searched().let { if (it.isEmpty()) "the table closed" else "table: $it" }
             else -> "unmoved, no table"
         }
