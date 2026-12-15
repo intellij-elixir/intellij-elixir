@@ -51,6 +51,9 @@ class OwnSmokeTest {
         const val LIVE_VIEW = "deps/phoenix_live_view/lib/phoenix_live_view.ex"
         const val ITEM_INDEX = "lib/own_web/live/item_live/index.ex"
 
+        /** The `defimpl`'s `size`, whose line carries the module attribute and parameter name hints. */
+        const val SIZE = "def size(text), do: {"
+
         val ROWS = listOf(
             SmokeRow("structure popup", Answer.Includes("defmodule Own.Text.Words", "words/1", "count/1", "count/2")) { structurePopup(WORDS) },
             SmokeRow(
@@ -87,6 +90,24 @@ class OwnSmokeTest {
             },
             SmokeRow("Go to Test", Answer.Is("test/own/catalog_test.exs: defmodule Own.CatalogTest do")) {
                 navigation(CATALOG, "defmodule Own.Catalog do", "defmodule ".length, "GotoTest")
+            },
+            SmokeRow("protocol marker", Answer.Is("lib/own/text/measure.ex: defimpl Own.Text.Measure, for: BitString do")) {
+                gutterClicked(MEASURE, "defprotocol Own.Text.Measure do")
+            },
+            SmokeRow("implementation marker", Answer.Is("lib/own/text/measure.ex: defprotocol Own.Text.Measure do")) {
+                gutterClicked(MEASURE, "defimpl Own.Text.Measure, for: BitString do")
+            },
+            SmokeRow("folding", Answer.Includes("\"...\"", "do: ...")) { collapsed(CATALOG, "CollapseAllRegions") },
+            SmokeRow("module attribute hint", Answer.Includes(":words", "Own.Text.Measure")) { hints(MEASURE, SIZE) },
+            SmokeRow("parameter name hint", Answer.Includes("factor:")) { hints(MEASURE, SIZE) },
+            SmokeRow("hint click", Answer.Is("lib/own/text/measure.ex: defprotocol Own.Text.Measure do")) {
+                hintClicked(MEASURE, SIZE, "Own.Text.Measure")
+            },
+            SmokeRow("method separators", Answer.Is("@doc \"The words of `text`.\"\n@doc \"How many words `text` has.\"")) {
+                methodSeparators(listOf("Editor", "General", "Appearance"), "Show method separators", WORDS)
+            },
+            SmokeRow("current module hint", Answer.Includes("Own.Text.Report")) {
+                tickedHints(listOf("Values", "Elixir", "Current module"), MEASURE, "IO.inspect({__MODULE__")
             },
             SmokeRow("HEEx component", Answer.Is("lib/own_web/components/core_components.ex: def header(assigns) do")) {
                 tickedNavigation(
