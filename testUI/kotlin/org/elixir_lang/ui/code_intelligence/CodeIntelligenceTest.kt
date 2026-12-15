@@ -2,6 +2,7 @@ package org.elixir_lang.ui.code_intelligence
 
 import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import org.elixir_lang.ui.framework.core.IdeTestContext
+import org.elixir_lang.ui.sdk_settings.Rows
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.minutes
 
@@ -21,8 +22,7 @@ class Row(
 
 /**
  * The generated subject, opened once per side, with every row driven by its gesture and judged by [verdict]. Every row
- * runs; the test then fails naming each that failed. Its timings are recorded first, under `build/`, and fail it only by
- * a hang.
+ * runs; the test then fails naming each that failed. Its timings are recorded first, under `build/`.
  */
 class CodeIntelligenceTest {
     @Test
@@ -48,17 +48,13 @@ class CodeIntelligenceTest {
                 ROWS.forEach { row -> verdicts += row to verdict(row.answer, row.known(source), probes.(row.gesture)()) }
             }
         }
-        verdicts.forEach { (row, verdict) -> println("$side: ${row.name}: $verdict") }
         val noSpans = runCatching { recording.spans(context.paths.testHome) }.exceptionOrNull()
-        val failed = verdicts.mapNotNull { (row, verdict) -> (verdict as? Verdict.Fail)?.let { "${row.name}: ${it.reason}" } }
-        check(failed.isEmpty() && recording.hangs.isEmpty() && probesStopped == null && noSpans == null) {
-            listOfNotNull(
-                failed.takeIf { it.isNotEmpty() }?.let { "${it.size} of ${verdicts.size} rows failed on the $side:\n${it.joinToString("\n")}" },
-                recording.hangs.takeIf { it.isNotEmpty() }?.let { "hung on the $side:\n${it.joinToString("\n")}" },
-                probesStopped?.let { "the performance probes stopped on the $side: $it" },
-                noSpans?.let { "no spans from the $side: $it" },
-            ).joinToString("\n")
-        }
+        val rows = Rows()
+        verdicts.forEach { (row, verdict) -> rows.check("${row.name} on the $side", verdict) }
+        rows.check("timings on the $side", "nothing hung" + recording.hangs.takeIf { it.isNotEmpty() }?.let { ": ${it.joinToString("; ")}" }.orEmpty(), recording.hangs.isEmpty())
+        rows.check("timings on the $side", "the performance probes ran to the end" + probesStopped?.let { ": $it" }.orEmpty(), probesStopped == null)
+        rows.check("timings on the $side", "spans were recorded" + noSpans?.let { ": $it" }.orEmpty(), noSpans == null)
+        rows.assertAllHeld()
     }
 
     private companion object {

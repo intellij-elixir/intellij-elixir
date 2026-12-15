@@ -28,7 +28,6 @@ object Subject {
             ?: error("no subject: generate one with testUI/subjects/generate-own.sh <root> and pass -PtestUiSubject=<root>/own")
         Path(path).also { check(it.isDirectory()) { "no subject at $it: generate it with testUI/subjects/generate-own.sh" } }
     }
-    val name: String get() = root.fileName.toString()
 }
 
 fun IDETestContext.withDeclarationSource(source: DeclarationSource): IDETestContext = when (source) {
@@ -45,9 +44,9 @@ fun Driver.addSdks() = step("Add the Erlang and Elixir SDKs") {
     }
 }
 
-/** Opens the subject and waits for its indexing. Its compiled output stays: the expander reads it. */
-fun Driver.openSubject(indexing: Duration = 15.minutes) = step("Open ${Subject.name}") {
-    openProjectAt(Subject.root.toString(), keepBuild = true, ready = indexing)
+/** Opens [root], the subject or a copy of it, and waits for its indexing. Its compiled output stays: the expander reads it. */
+fun Driver.openSubject(root: Path = Subject.root, indexing: Duration = 15.minutes) = step("Open ${root.fileName}") {
+    openProjectAt(root.toString(), keepBuild = true, ready = indexing)
     ensureIdeInForeground()
     assignElixirSdk()
     waitForIndicators(indexing)

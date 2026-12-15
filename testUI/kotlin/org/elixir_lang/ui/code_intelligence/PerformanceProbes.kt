@@ -4,16 +4,14 @@ import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
 import com.intellij.driver.sdk.VirtualFile
 import com.intellij.driver.sdk.WaitForException
-import com.intellij.driver.sdk.findFile
 import com.intellij.driver.sdk.invokeActionByShortcut
 import com.intellij.driver.sdk.isCodeAnalysisFinished
-import com.intellij.driver.sdk.openEditor
 import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.components.common.JEditorUiComponent
-import com.intellij.driver.sdk.ui.components.common.codeEditor
-import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.waitFor
-import org.elixir_lang.ui.framework.core.LocalFileSystemRef
+import org.elixir_lang.ui.framework.core.openProjectFile
+import org.elixir_lang.ui.framework.core.projectFile
+import org.elixir_lang.ui.framework.core.projectPath
 import java.awt.event.KeyEvent
 import java.nio.file.Path
 import java.time.Instant
@@ -83,15 +81,11 @@ class PerformanceProbes(private val driver: Driver, private val recording: Recor
         waitFor("analysis of ${file.getName()}", ANALYSIS, POLL) { driver.isCodeAnalysisFinished(file = file) }
 
     private fun firstHighlight(file: String) = recording.timed("first highlight") {
-        val virtualFile = checkNotNull(driver.findFile(file)) { "no $file in ${Subject.name}" }
-        driver.openEditor(virtualFile)
-        analysed(virtualFile)
+        analysed(driver.openProjectFile(file, analyse = false))
     }
 
     private fun editorAt(file: String, marker: String): JEditorUiComponent {
-        lateinit var editor: JEditorUiComponent
-        driver.ideFrame { editor = codeEditor() }
-        check(editor.editor.getVirtualFile().getPath().endsWith(file)) { "$file isn't the editor showing" }
+        val editor = driver.showing(driver.projectFile(file))
         check(marker in editor.text) { "no '$marker' in $file" }
         return editor
     }
@@ -143,14 +137,13 @@ class PerformanceProbes(private val driver: Driver, private val recording: Recor
 
     /** Written from outside, so refreshed by path: the IDE doesn't find it unprompted within a minute. */
     private fun fileCreated() {
-        val path = Subject.root.resolve("lib/own/created.ex")
+        val created = "lib/own/created.ex"
+        val path = driver.projectPath(created)
         check(!path.exists()) { "$path exists: the file-created probe writes and deletes it, so move it out of the subject" }
         try {
             recording.timed("file created") {
                 path.writeText("defmodule Own.Created do\n  def shout(text), do: String.upcase(text)\nend\n")
-                val file = checkNotNull(driver.utility(LocalFileSystemRef::class).getInstance().refreshAndFindFileByPath(path.toString()))
-                driver.openEditor(file)
-                analysed(file)
+                analysed(driver.openProjectFile(created, analyse = false))
             }
         } finally {
             path.deleteIfExists()
