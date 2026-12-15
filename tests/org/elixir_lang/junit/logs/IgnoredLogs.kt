@@ -19,6 +19,8 @@ internal object IgnoredLogs {
     private const val PROJECT_ENTITY_BACKEND_REMOVAL =
         "com.intellij.platform.project.backend.BackendProjectEntitiesStorage.removeProjectEntity"
 
+    private const val DUMB_TASK_START = "com.intellij.openapi.project.MergingQueueGuiExecutor.startBackgroundProcess"
+
     private val IGNORED = listOf(
         // Headless tests have no look and feel to supply it.
         Ignored("#com.intellij.util.ui.StyleSheetUtil", Regex("^Missing global CSS sheet")),
@@ -89,6 +91,12 @@ internal object IgnoredLogs {
         // Closing Project Structure cancels its error pane's queued refreshes but not a running one, then drops the side
         // panel that refresh repaints, so a refresh running as it closes throws.
         Ignored("#com.intellij.util.Alarm", Regex("^$|mySidePanel"), frame = ERROR_PANE_REFRESH),
+        // startBackgroundProcess calls onFinish in its catch and again in its finally; gone with intellij-community 4f6286eb721f.
+        Ignored(
+            "#com.intellij.openapi.project.DumbServiceImpl",
+            Regex("^The task is already closed$"),
+            frame = DUMB_TASK_START,
+        ),
     )
 
     fun matches(category: String, message: String, t: Throwable?): Boolean = find(category, message, t) != null
