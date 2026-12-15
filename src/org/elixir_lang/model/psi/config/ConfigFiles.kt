@@ -173,11 +173,6 @@ object ConfigFiles {
             ProjectKeywords.Reading.Unknown, is ProjectKeywords.Reading.Ambiguous -> true
         }
 
-    /** The config path [mixExs] names, `null` where [mixExs] is no content project's `mix.exs`. */
-    @RequiresReadLock
-    fun configPath(project: Project, mixExs: VirtualFile): ProjectKeywords.Reading<String>? =
-        projects(project).firstOrNull { it.first == mixExs }?.second?.configPath
-
     /** Each content `mix.exs` file and its project entry. */
     fun projects(project: Project): List<Pair<VirtualFile, ConfigEntry.ProjectEntry>> {
         val projects = mutableListOf<Pair<VirtualFile, ConfigEntry.ProjectEntry>>()

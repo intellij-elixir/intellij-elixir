@@ -612,7 +612,7 @@ private suspend fun buildOwnLibraryPlans(
  * [depRoot] or one of its ancestors.
  */
 private fun depsProjectsHolding(depRoot: VirtualFile, ownersByDepsFolder: Map<VirtualFile, List<VirtualFile>>): List<VirtualFile>? =
-    generateSequence(depRoot) { it.parent }.firstNotNullOfOrNull { it.parent?.let(ownersByDepsFolder::get) }
+    Umbrellas.dependencyHolding(depRoot, ownersByDepsFolder::get)?.depsProjects
 
 // ---------------------------------------------------------------------------
 // Library roots plan building

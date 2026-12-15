@@ -150,13 +150,26 @@ object Umbrellas {
      * [folder] is its own, as [rootsOf] groups none of them.
      */
     @RequiresReadLock
-    internal fun depsProjectOf(project: Project, folder: VirtualFile): VirtualFile {
-        val seen = mutableSetOf(folder)
+    internal fun depsProjectOf(project: Project, folder: VirtualFile): VirtualFile = walk(project, folder).depsProject
+
+    /**
+     * The umbrellas [depsProjectOf] reads from [folder] up, innermost first: each whose apps the one before it is among,
+     * the last its deps project unless umbrellas listing each other leave it [folder].
+     */
+    @RequiresReadLock
+    internal fun umbrellasWalked(project: Project, folder: VirtualFile): List<VirtualFile> = walk(project, folder).umbrellas
+
+    private class Walk(val umbrellas: List<VirtualFile>, val depsProject: VirtualFile)
+
+    @RequiresReadLock
+    private fun walk(project: Project, folder: VirtualFile): Walk {
+        val umbrellas = mutableListOf<VirtualFile>()
         var depsProject = folder
         while (true) {
             ProgressManager.checkCanceled()
-            val umbrella = umbrellaOf(project, depsProject) ?: return depsProject
-            if (!seen.add(umbrella)) return folder
+            val umbrella = umbrellaOf(project, depsProject) ?: return Walk(umbrellas, depsProject)
+            if (umbrella == folder || umbrella in umbrellas) return Walk(umbrellas, folder)
+            umbrellas += umbrella
             depsProject = umbrella
         }
     }
@@ -253,7 +266,10 @@ object Umbrellas {
      * each of those folders and deps projects whose deps are kept elsewhere, there or not, to that folder. A leftover
      * holds what Mix fetched there before the project became an umbrella's app or its `deps_path:` changed.
      */
-    data class DepsFolders(val depsPaths: Map<String, List<VirtualFile>>, val leftovers: Map<String, VirtualFile>)
+    data class DepsFolders(val depsPaths: Map<String, List<VirtualFile>>, val leftovers: Map<String, VirtualFile>) {
+        /** Each of [depsPaths] and [leftovers] to the projects whose deps it holds: a leftover's, the one beside it. */
+        val all: Map<String, List<VirtualFile>> get() = depsPaths + leftovers.mapValues { (_, folder) -> listOf(folder) }
+    }
 
     /** The [DepsFolders] of the Mix projects at [folders]. */
     @RequiresReadLock
@@ -332,6 +348,39 @@ object Umbrellas {
         }
         return DepsFolders(depsPaths, leftovers.toMap())
     }
+
+    /**
+     * A dependency's [folder], a child of a folder holding deps, with the [depsProjects] that keep their deps there: for a
+     * leftover `deps`, the project beside it.
+     */
+    data class Dependency(val folder: VirtualFile, val depsProjects: List<VirtualFile>)
+
+    /**
+     * The [Dependency] holding [file]: under the nearest of the folders holding the deps ([depsFoldersOf]) of the Mix
+     * projects at [folders]; null where none holds it.
+     */
+    @RequiresReadLock
+    internal fun dependencyOf(project: Project, file: VirtualFile, folders: Collection<VirtualFile>): Dependency? =
+        dependencyHolding(file, holdersOf(project, file, folders)::get)
+
+    /**
+     * Each folder holding the deps ([depsFoldersOf]) of the Mix projects at [folders] that is there, on [near]'s file
+     * system, to the projects whose deps it holds, as [dependencyHolding] reads them.
+     */
+    @RequiresReadLock
+    internal fun holdersOf(project: Project, near: VirtualFile, folders: Collection<VirtualFile>): Map<VirtualFile, List<VirtualFile>> =
+        depsFoldersOf(project, folders).all.entries
+            .mapNotNull { (depsPath, depsProjects) -> folderAt(near, depsPath)?.let { it to depsProjects } }
+            .toMap()
+
+    /**
+     * The [Dependency] holding [file]: [file] or the nearest folder above it whose parent is a folder holding deps, which
+     * [holders] gives the projects of; null where none is.
+     */
+    internal fun dependencyHolding(file: VirtualFile, holders: (VirtualFile) -> List<VirtualFile>?): Dependency? =
+        generateSequence(file, VirtualFile::getParent).firstNotNullOfOrNull { folder ->
+            folder.parent?.let(holders)?.let { Dependency(folder, it) }
+        }
 
     /** The `deps` beside the project at [folder], unless it is [depsPath], where the project's deps are kept. */
     private fun leftoverOf(folder: VirtualFile, depsPath: String?): String? =

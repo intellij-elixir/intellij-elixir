@@ -933,6 +933,36 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
         assertEquals("config setting the key", "Elixir.Own compiled equal/0", ended(own))
     }
 
+    /** Mix builds each app of an umbrella checked out as a dependency as a dependency of its own, under its app. */
+    fun testAnAppOfAnUmbrellaDependencyCompilesAsItsApp() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[app: :app, deps: deps()]", "defp deps, do: [{:umb, path: \"deps/umb\"}]"),
+            "deps/umb/mix.exs" to projectMixExs("[apps_path: \"apps\", version: \"0.1.0\"]"),
+            "deps/umb/apps/a/mix.exs" to projectMixExs("[app: :a, version: \"0.1.0\"]"),
+            "deps/umb/apps/a/lib/r.ex" to module("R", read, ":a"),
+        )
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(root, "deps/umb/apps/a/lib/r.ex")))
+    }
+
+    /** A content root with no `mix.exs` of its own is compiled by the project above it, under that project's app and config. */
+    fun testAContentRootWithNoMixExsCompilesAsTheProjectAboveIt() {
+        val directory = createTempDir("app")
+        listOf(
+            "mix.exs" to projectMixExs("[app: :app]"),
+            "config/config.exs" to "import Config\n\nconfig :app, key: :outer\n",
+            "lib/r.ex" to module("R", "Application.compile_env(:app, :key)", ":outer"),
+            "lib/a.ex" to module("A", "Application.get_env(:logger, :compile_time_application)", ":app"),
+        ).forEach { (path, text) -> FileUtil.writeToFile(File(directory, path), text) }
+        val lib = writtenFolder(directory).findChild("lib")!!
+        PsiTestUtil.addContentRoot(module, lib)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(lib, "r.ex")))
+        assertEquals("the compiling app", "Elixir.A compiled equal/0", ended(psi(lib, "a.ex")))
+    }
+
     /** `Logger`'s `application:` branch asks for the working directory, which a decline the walk went past leaves unknown. */
     fun testALoggerMacroAfterADeclineTheWalkWentOnPastStops() {
         val root = project(

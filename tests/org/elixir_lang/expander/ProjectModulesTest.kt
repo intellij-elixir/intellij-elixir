@@ -2395,6 +2395,35 @@ class ProjectModulesTest : PlatformTestCase() {
         assertEquals("compiled [token_metadata/0]", defines(d))
     }
 
+    /** A `subdir:` dependency compiles with the `elixirc_options` of the project Mix builds it from, below its checkout. */
+    fun testASubdirDependencyCompilesWithItsProjectsParserOptions() {
+        addLegElixir()
+        add(
+            "mix.exs",
+            "defmodule MixProject do\n  use Mix.Project\n  def project, do: [app: :a, elixirc_options: [], deps: deps()]\n" +
+                "  defp deps, do: [{:dep, git: \"https://example.com/dep.git\", subdir: \"packages/dep\"}]\nend\n"
+        )
+        add("deps/dep/packages/dep/mix.exs", mixProject("elixirc_options: [parser_options: [token_metadata: true]]"))
+        val d = add("deps/dep/packages/dep/lib/d.ex", parserOptionsNamed("D"))
+
+        assertEquals("compiled [token_metadata/0]", defines(d))
+    }
+
+    /** A `subdir:` dependency an umbrella's app declares compiles with the `elixirc_options` of the project it names. */
+    fun testASubdirDependencyAnUmbrellaAppDeclaresCompilesWithItsProjectsParserOptions() {
+        addLegElixir()
+        add("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\"]\nend\n")
+        add(
+            "apps/a/mix.exs",
+            "defmodule A.MixProject do\n  use Mix.Project\n  def project, do: [app: :a, deps_path: \"../../deps\", deps: deps()]\n" +
+                "  defp deps, do: [{:dep, git: \"https://example.com/dep.git\", subdir: \"packages/dep\"}]\nend\n"
+        )
+        add("deps/dep/packages/dep/mix.exs", mixProject("elixirc_options: [parser_options: [token_metadata: true]]"))
+        val d = add("deps/dep/packages/dep/lib/d.ex", parserOptionsNamed("D"))
+
+        assertEquals("compiled [token_metadata/0]", defines(d))
+    }
+
     /** Mix compiles a dependency with no `mix.exs` through rebar3 or make, never with the project's `elixirc_options`. */
     fun testADependencyWithNoMixExsCompilesWithTheLegsParserOptions() {
         addLegElixir()
@@ -2402,6 +2431,180 @@ class ProjectModulesTest : PlatformTestCase() {
         val d = add("deps/dep/lib/d.ex", parserOptionsNamed("D"))
 
         assertEquals(compiledWithTheLegsParserOptions(), defines(d))
+    }
+
+    /** A dependency in the folder the project's `deps_path:` names is compiled as one, not with the project's options. */
+    fun testADependencyInADeclaredDepsPathCompilesWithTheLegsParserOptions() {
+        addLegElixir()
+        add("mix.exs", mixProject("deps_path: \"vendor\", elixirc_options: [parser_options: [token_metadata: true]]"))
+        val d = add("vendor/dep/lib/d.ex", parserOptionsNamed("D"))
+
+        assertEquals(compiledWithTheLegsParserOptions(), defines(d))
+    }
+
+    /** An app fetched into the deps folder may be one the project has, so its env isn't known to be empty. */
+    fun testAnAppFetchedIntoTheDepsFolderMayBeHad() {
+        addLegElixir()
+        add("mix.exs", mixProject("version: \"0.1.0\""))
+        fetched("jason")
+
+        assertEquals("stopped []", defines(add("a.ex", named("A", "inspect(Application.get_env(:jason, :k))"))))
+    }
+
+    /** As [testAnAppFetchedIntoTheDepsFolderMayBeHad], in the folder the project's `deps_path:` names. */
+    fun testAnAppFetchedIntoADeclaredDepsPathMayBeHad() {
+        addLegElixir()
+        add("mix.exs", mixProject("deps_path: \"vendor\""))
+        add("vendor/jason/README", "")
+
+        assertEquals("stopped []", defines(add("a.ex", named("A", "inspect(Application.get_env(:jason, :k))"))))
+    }
+
+    /** A dependency built in one `_build` env reads that env's config, with `Mix.env/0` its own. */
+    fun testADependencyInTheDepsFolderReadsTheConfigOfTheEnvItIsBuiltIn() {
+        val d = builtInTest("deps", mixProject("version: \"0.1.0\""))
+
+        assertEquals("compiled [dev_only/0, not_dev/0, test_config/0]", defines(d))
+    }
+
+    /** As [testADependencyInTheDepsFolderReadsTheConfigOfTheEnvItIsBuiltIn], in a `deps_path:` beside no `_build`. */
+    fun testADependencyInADeclaredDepsPathReadsTheConfigOfTheEnvItIsBuiltIn() {
+        val d = builtInTest("vendor/deps", mixProject("deps_path: \"vendor/deps\""))
+
+        assertEquals("compiled [dev_only/0, not_dev/0, test_config/0]", defines(d))
+    }
+
+    /** A `deps_path:` edit that comes to name the folder holding a file makes it a dependency's, under its own env. */
+    fun testADepsPathEditMovesAHeldExpansionOfAFileItComesToHold() {
+        addLegElixir()
+        val mixExs = add("mix.exs", mixProject("version: \"0.1.0\""))
+        add("vendor/jason/mix.exs", mixProject("version: \"0.1.0\""))
+        val j = add("vendor/jason/lib/j.ex", MIX_ENV_BRANCHES)
+        val before = defines(j)
+
+        edit(project, mixExs, mixProject("deps_path: \"vendor\""))
+
+        assertEquals(
+            "before compiled [dev_only/0]\nafter compiled [dev_only/0, not_dev/0]",
+            "before $before\nafter ${defines(j)}",
+        )
+    }
+
+    /**
+     * A poncho's `a`, its own content root, whose `deps_path:` names `../vendor`, in no content root: a file under
+     * `vendor/jason` is `a`'s dependency, built in the env of `a/_build` holding it, under `a`'s config.
+     */
+    fun testADependencyInAPonchosDepsPathReadsTheConfigOfTheEnvItIsBuiltIn() {
+        addLegElixir()
+        val root = tempRoot("poncho") { poncho ->
+            write(poncho, "a/mix.exs", mixProject("deps_path: \"../vendor\""))
+            BUILT_IN_TEST.forEach { (path, text) -> write(poncho, "a/$path", text) }
+            write(poncho, "vendor/jason/lib/j.ex", CONFIG_AND_MIX_ENV_BRANCHES)
+        }
+        contentRoot(root.findChild("a")!!)
+
+        assertEquals("compiled [dev_only/0, not_dev/0, test_config/0]", defines(psi(root.findFileByRelativePath("vendor/jason/lib/j.ex")!!)))
+    }
+
+    /**
+     * An umbrella imported one module per app, whose `deps_path:` edit comes to name `../shared`: a file under
+     * `shared/jason` becomes the umbrella's dependency, built in the env of the umbrella's `_build` holding it, under the
+     * umbrella's config.
+     */
+    fun testADepsPathEditOfAnUmbrellaImportedOneModulePerAppMovesAHeldExpansionOfAFileItComesToHold() {
+        addLegElixir()
+        val umbrella = { depsPath: String ->
+            "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\", deps_path: \"$depsPath\"]\nend\n"
+        }
+        val root = tempRoot("umbrella_per_app") { folder ->
+            write(folder, "umbrella/mix.exs", umbrella("deps"))
+            write(folder, "umbrella/apps/x/mix.exs", mixProject("config_path: \"../../config/config.exs\""))
+            BUILT_IN_TEST.forEach { (path, text) -> write(folder, "umbrella/$path", text) }
+            write(folder, "shared/jason/lib/j.ex", CONFIG_AND_MIX_ENV_BRANCHES)
+        }
+        contentRoot(root.findFileByRelativePath("umbrella/apps/x")!!)
+        val j = psi(root.findFileByRelativePath("shared/jason/lib/j.ex")!!)
+        val before = defines(j)
+
+        edit(project, psi(root.findFileByRelativePath("umbrella/mix.exs")!!), umbrella("../shared"))
+
+        assertEquals(
+            "before compiled [dev_only/0, not_dev/0]\nafter compiled [dev_only/0, not_dev/0, test_config/0]",
+            "before $before\nafter ${defines(j)}",
+        )
+    }
+
+    /**
+     * An `apps_path:` edit of a project above `x`, in no content root, that makes `x` its app moves a held expansion of a
+     * file in `x`'s own `_build`, which Mix then never builds in, so `x`'s config is no longer read for it.
+     */
+    fun testAnAppsPathEditMakingAProjectAnAppMovesAHeldExpansionOfAFileInItsBuild() {
+        addLegElixir()
+        val root = tempRoot("becomes_an_app") { folder ->
+            write(folder, "umbrella/mix.exs", mixProject("version: \"0.1.0\""))
+            write(folder, "umbrella/apps/x/mix.exs", mixProject("version: \"0.1.0\""))
+            BUILT_IN_TEST.forEach { (path, text) -> write(folder, "umbrella/apps/x/$path", text) }
+            write(folder, "umbrella/apps/x/_build/test/lib/jason/j.ex", CONFIG_AND_MIX_ENV_BRANCHES)
+        }
+        contentRoot(root.findFileByRelativePath("umbrella/apps/x")!!)
+        val j = psi(root.findFileByRelativePath("umbrella/apps/x/_build/test/lib/jason/j.ex")!!)
+        val before = defines(j)
+
+        edit(project, psi(root.findFileByRelativePath("umbrella/mix.exs")!!), mixProject("apps_path: \"apps\""))
+
+        assertEquals(
+            "before compiled [dev_only/0, not_dev/0, test_config/0]\nafter compiled [dev_config/0, dev_only/0, not_dev/0, test_config/0]",
+            "before $before\nafter ${defines(j)}",
+        )
+    }
+
+    /**
+     * An edit of a project above `x`, in no content root, that makes `x` its app and names `../shared` its deps path moves
+     * a held expansion of a file in `shared`, which becomes a dependency built in the umbrella's `_build` with its config.
+     */
+    fun testAnAppsPathEditMakingAProjectAnAppMovesAHeldExpansionOfAFileInItsNewDepsPath() {
+        addLegElixir()
+        val root = tempRoot("becomes_its_deps") { folder ->
+            write(folder, "umbrella/mix.exs", mixProject("version: \"0.1.0\""))
+            BUILT_IN_TEST.forEach { (path, text) -> write(folder, "umbrella/$path", text) }
+            write(folder, "umbrella/apps/x/mix.exs", mixProject("version: \"0.1.0\""))
+            write(folder, "shared/jason/lib/j.ex", CONFIG_AND_MIX_ENV_BRANCHES)
+        }
+        contentRoot(root.findFileByRelativePath("umbrella/apps/x")!!)
+        val j = psi(root.findFileByRelativePath("shared/jason/lib/j.ex")!!)
+        val before = defines(j)
+
+        edit(project, psi(root.findFileByRelativePath("umbrella/mix.exs")!!), mixProject("apps_path: \"apps\", deps_path: \"../shared\""))
+
+        assertEquals(
+            "before compiled [dev_only/0, not_dev/0]\nafter compiled [dev_only/0, not_dev/0, test_config/0]",
+            "before $before\nafter ${defines(j)}",
+        )
+    }
+
+    /** `jason`, in the folder [depsPath] names, in a project of [mixExs] that has [BUILT_IN_TEST]'s config and build. */
+    private fun builtInTest(depsPath: String, mixExs: String): PsiFile {
+        addLegElixir()
+        add("mix.exs", mixExs)
+        BUILT_IN_TEST.forEach { (path, text) -> add(path, text) }
+
+        return add("$depsPath/jason/lib/j.ex", CONFIG_AND_MIX_ENV_BRANCHES)
+    }
+
+    /** [folder] as a content root of the module, as the import adds it, for this test only. */
+    private fun contentRoot(folder: VirtualFile) {
+        ModuleRootModificationUtil.updateModel(module) { MixProject.addFolders(it, folder) }
+        Disposer.register(testRootDisposable) {
+            ModuleRootModificationUtil.updateModel(module) { model ->
+                model.contentEntries.filter { it.file == folder }.forEach(model::removeContentEntry)
+            }
+        }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+    }
+
+    /** [text] at [path] under [folder], its folders made. */
+    private fun write(folder: File, path: String, text: String) {
+        File(folder, path).apply { parentFile.mkdirs() }.writeText(text)
     }
 
     /** Nothing says where a dependency with no `mix.exs` is compiled, so its working directory is unknown. */
@@ -3647,6 +3850,24 @@ class ProjectModulesTest : PlatformTestCase() {
     private companion object {
         const val A_CALLS_B = "defmodule A do\n  require B\n  B.m()\nend\n"
         const val MIX_EXS = "defmodule MixProject do\nend\n"
+
+        /** `J`, defining a function for each `Mix.env/0` branch it may take. */
+        const val MIX_ENV_BRANCHES =
+            "defmodule J do\n  if Mix.env() == :dev, do: def(dev_only, do: 1)\n  if Mix.env() != :dev, do: def(not_dev, do: 1)\nend\n"
+
+        /** `J`, defining a function for the config env `jason`'s `:k` is read from and for each `Mix.env/0` branch. */
+        const val CONFIG_AND_MIX_ENV_BRANCHES =
+            "defmodule J do\n  @k Application.get_env(:jason, :k)\n  if @k == 2, do: def(dev_config, do: 1)\n" +
+                "  if @k == 3, do: def(test_config, do: 1)\n  if Mix.env() == :dev, do: def(dev_only, do: 1)\n" +
+                "  if Mix.env() != :dev, do: def(not_dev, do: 1)\nend\n"
+
+        /** A config setting `jason`'s `:k` for each env, and `jason` built only in `_build/test`. */
+        val BUILT_IN_TEST = mapOf(
+            "config/config.exs" to "import Config\n\nconfig :jason, k: 1\nimport_config \"#{Mix.env()}.exs\"\n",
+            "config/dev.exs" to "import Config\n\nconfig :jason, k: 2\n",
+            "config/test.exs" to "import Config\n\nconfig :jason, k: 3\n",
+            "_build/test/lib/jason/ebin/jason.app" to "{application, jason, [{vsn, \"0.1.0\"}, {modules, []}]}.\n",
+        )
 
         /** `M`, whose macro `m` the evaluator can't run, and Elixir runs to a raise. */
         const val MACRO_M_RAISES = "defmodule M do\n  defmacro m, do: (:erlang.send(:erlang.self(), :decline); receive(do: (:decline -> raise ArgumentError; x -> x), after: (0 -> raise ArgumentError)))\nend\n"
