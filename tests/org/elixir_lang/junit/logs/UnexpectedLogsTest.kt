@@ -30,6 +30,10 @@ class UnexpectedLogsTest : UnitTestCase() {
         const val FILE_WATCHER_CATEGORY = "#com.intellij.openapi.vfs.impl.local.FileWatcher"
         const val ALARM_CATEGORY = "#com.intellij.util.Alarm"
         const val ERROR_PANE_CONFIGURABLE = "com.intellij.openapi.roots.ui.configuration.ErrorPaneConfigurable"
+        const val PLATFORM_PROJECT = "com.intellij.openapi.project"
+        const val DUMB_SERVICE = "$PLATFORM_PROJECT.DumbServiceImpl"
+        const val DUMB_SERVICE_CATEGORY = "#$DUMB_SERVICE"
+        const val DUMB_TASK_CLOSED = "The task is already closed"
     }
 
     fun testVintage() {
@@ -181,6 +185,57 @@ class UnexpectedLogsTest : UnitTestCase() {
         assertFalse(IgnoredLogs.matches(ALARM_CATEGORY, "elixir check failed", refreshing))
         assertFalse(IgnoredLogs.matches(ALARM_CATEGORY, "", thrownThrough("org.elixir_lang.Elsewhere")))
     }
+
+    fun testThePlatformsDoubleCloseOfADumbTaskIsIgnoredOnlyThroughItsExecutor() {
+        val launcher = $$"$$DUMB_SERVICE$DumbTaskLauncher"
+        val executor = "$PLATFORM_PROJECT.MergingQueueGuiExecutor"
+        val executorLambda = $$"startBackgroundProcess$lambda$0"
+
+        val throughItsExecutor = closedTwice(
+            outer = listOf(
+                launcher to "close",
+                launcher to $$"launch$lambda$1",
+                executor to "startBackgroundProcess",
+                launcher to "launch",
+            ),
+            cause = listOf(
+                launcher to "close",
+                launcher to $$"launch$lambda$1",
+                executor to executorLambda,
+                "$PLATFORM_PROJECT.SingleTaskExecutor" to "tryStartProcess",
+                executor to "startBackgroundProcess",
+            ),
+        )
+        assertTrue(IgnoredLogs.matches(DUMB_SERVICE_CATEGORY, DUMB_TASK_CLOSED, throughItsExecutor))
+
+        val throughCancel = closedTwice(
+            outer = listOf(launcher to "close", launcher to "cancel"),
+            cause = listOf(launcher to "close", launcher to "cancel"),
+        )
+        assertFalse(IgnoredLogs.matches(DUMB_SERVICE_CATEGORY, DUMB_TASK_CLOSED, throughCancel))
+
+        val submissionFailure = IllegalStateException("submission failed").apply {
+            stackTrace = frames(
+                executor to executorLambda,
+                "$PLATFORM_PROJECT.SingleTaskExecutor" to "tryStartProcess",
+                executor to "startBackgroundProcess",
+            )
+        }
+        assertFalse(
+            IgnoredLogs.matches(
+                "#$executor",
+                "Failed to start background index update task",
+                submissionFailure,
+            ),
+        )
+    }
+
+    private fun closedTwice(outer: List<Pair<String, String>>, cause: List<Pair<String, String>>): Throwable =
+        Throwable("Current trace", Throwable("Close trace").apply { stackTrace = frames(*cause.toTypedArray()) })
+            .apply { stackTrace = frames(*outer.toTypedArray()) }
+
+    private fun frames(vararg frames: Pair<String, String>): Array<StackTraceElement> =
+        frames.map { (className, method) -> StackTraceElement(className, method, null, -1) }.toTypedArray()
 
     fun testHeadlessAndSplitModePlatformWarningsAreIgnored() {
         assertTrue(
