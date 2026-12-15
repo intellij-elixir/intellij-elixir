@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5108](https://github.com/intellij-elixir/intellij-elixir/pull/5108) [@sh41](https://github.com/sh41)
+  - **A project whose `deps_path:` names another folder, or whose umbrella builds its apps' `_build`, has its dependencies found, synced and marked where Mix keeps them, each dependency's library named for its app.** A file in a content root with no `mix.exs` of its own reads the config of the project above it, which compiles it. Fixes [#5075](https://github.com/intellij-elixir/intellij-elixir/issues/5075).
 - [#5118](https://github.com/intellij-elixir/intellij-elixir/pull/5118) [@sh41](https://github.com/sh41)
   - **With Maven on in IntelliJ IDEA, Build and run configurations work again.** Fixes [#5107](https://github.com/intellij-elixir/intellij-elixir/issues/5107).
 - [#5113](https://github.com/intellij-elixir/intellij-elixir/pull/5113) [@sh41](https://github.com/sh41)
