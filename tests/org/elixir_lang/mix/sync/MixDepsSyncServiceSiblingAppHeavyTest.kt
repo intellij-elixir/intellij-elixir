@@ -216,15 +216,15 @@ class MixDepsSyncServiceSiblingAppHeavyTest : HeavyTestCase() {
     }
 
     /**
-     * The sibling is a module of this project, so it stays a module order entry rather than
-     * becoming a library of its own - the library entry above is in addition to it, not instead.
+     * The sibling is in a module's content, so it is a dependency on that module, the one holding it whatever its name,
+     * rather than a library of its own.
      */
     fun testSiblingRemainsAModuleOrderEntry() {
         drainForAppA()
 
         assertTrue(
-            "app_b is a module of the project. Module dep entries: ${appAModuleEntryNames()}",
-            appAModuleEntryNames().contains("app_b"),
+            "app_b is module_app_b's. Module dep entries: ${appAModuleEntryNames()}",
+            appAModuleEntryNames().contains("module_app_b"),
         )
         assertFalse(
             "app_b must not also be wired as a library. Order entries: ${libraryEntryNames("module_app_a")}",

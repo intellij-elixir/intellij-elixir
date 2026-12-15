@@ -1,13 +1,17 @@
 package org.elixir_lang.mix.sync
 
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.module.Module
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
+import com.intellij.psi.PsiManager
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.workspaceModel.ide.JpsProjectLoadingManager
@@ -15,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.elixir_lang.mix.library.Kind as MixLibraryKind
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.reference.resolver.narrowedScope
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.condition.HeldJpsLoad
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
@@ -190,6 +195,27 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         assertEmpty(libraryNames().filter { it.startsWith("jason [") && it.endsWith("/p2]") })
     }
 
+    /** A written `path:` into the `deps` left beside the deps path, excluded as the import marks it, reaches its sources. */
+    fun testAWrittenPathIntoTheDepsLeftBesideTheDepsPathReachesItsSources() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps_path: \"vendor\", deps: deps()")
+                .replace("\nend\n", "\n\n  defp deps, do: [{:local, path: \"deps/local\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/local/mix.exs"), appMixExs("local", ""))
+        FileUtil.writeToFile(File(soloDir, "deps/local/lib/local.ex"), "defmodule Local do\nend\n")
+        File(soloDir, "vendor").mkdirs()
+        val solo = writtenFolder(soloDir)
+        val module = createModule("solo")
+        PsiTestUtil.addContentRoot(module, solo)
+        PsiTestUtil.addExcludedRoot(module, solo.findChild("deps")!!)
+
+        synced()
+
+        assertReaches(module, solo.findChild("mix.exs")!!, solo.findFileByRelativePath("deps/local/lib/local.ex")!!)
+    }
+
     fun testDeletingTheDepsPathRemovesItsLibraries() = deletingFromTheDepsPath("vendor", "vendor")
 
     fun testDeletingDepsRemovesItsLibraries() = deletingFromTheDepsPath(null, "deps")
@@ -264,6 +290,15 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
 
         assertDoesntContain(libraryNames(), old)
     }
+
+    /** A `path:` dep on a Mix project imported as a module of its own, in a folder not named for its app. */
+    fun testAPathDepOnAnotherModulesProjectInASubfolderReachesItsSources() = pathDepOnAnotherModule("shared/checkout/sd")
+
+    /** A `path:` dep on a Mix project beside the caller, imported as a module of its own. */
+    fun testAPathDepOnAnotherModulesProjectReachesItsSources() = pathDepOnAnotherModule("slicedep")
+
+    /** A `path:` dep on a Mix project outside every content root, through its library. */
+    fun testAPathDepOutsideEveryContentRootReachesItsSources() = pathDepOnAnotherModule("slicedep", imported = false)
 
     /** One batch of changes the listener hears raises a request for each change it matches. */
     fun testTheListenerEnqueuesARequestPerMatchingChangeInABatch() {
@@ -345,6 +380,42 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         PsiTestUtil.addContentRoot(createModule("solo"), solo)
         return solo
     }
+
+    /**
+     * `caller_app` with a `path:` dep on the Mix project at [folder], each imported as its own module, as File > Open does,
+     * unless not [imported].
+     */
+    private fun pathDepOnAnotherModule(folder: String, imported: Boolean = true) {
+        val dir = createTempDir("poncho")
+        FileUtil.writeToFile(
+            File(dir, "caller_app/mix.exs"),
+            appMixExs("caller_app", "deps: deps()").replace("\nend\n", "\n\n  defp deps, do: [{:slicedep, path: \"../$folder\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(dir, "$folder/mix.exs"), appMixExs("slicedep", ""))
+        FileUtil.writeToFile(File(dir, "$folder/lib/slicedep.ex"), "defmodule SliceDep do\nend\n")
+        val root = writtenFolder(dir)
+        val caller = createModule("caller_app")
+        PsiTestUtil.addContentRoot(caller, root.findChild("caller_app")!!)
+        if (imported) {
+            createModule("slicedep").also {
+                PsiTestUtil.addContentRoot(it, root.findFileByRelativePath(folder)!!)
+                PsiTestUtil.addSourceRoot(it, root.findFileByRelativePath("$folder/lib")!!)
+            }
+        }
+
+        synced()
+
+        assertReaches(caller, root.findFileByRelativePath("caller_app/mix.exs")!!, root.findFileByRelativePath("$folder/lib/slicedep.ex")!!)
+    }
+
+    /** [source] is in the scope a file of [module], its [mixExs], resolves in. */
+    private fun assertReaches(module: Module, mixExs: VirtualFile, source: VirtualFile) =
+        ReadAction.runBlocking<Throwable> {
+            assertTrue(
+                "${module.name} reaches ${source.path}: ${ModuleRootManager.getInstance(module).orderEntries.map { it.presentableName }}",
+                narrowedScope(PsiManager.getInstance(project).findFile(mixExs)!!, project).contains(source),
+            )
+        }
 
     private fun seedLibrary(name: String, source: String) =
         WriteAction.runAndWait<Throwable> {

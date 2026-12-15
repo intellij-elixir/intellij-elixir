@@ -1,6 +1,7 @@
 package org.elixir_lang.mix.sync
 
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleUtil
 import com.intellij.openapi.progress.EmptyProgressIndicator
@@ -622,28 +623,21 @@ private suspend fun buildModuleDepsPlan(
     val deps = depRoots.keys.toList()
     if (deps.isEmpty()) return null
 
-    val ownPlansByDir = buildOwnLibraryPlans(project, depRoots, depsProjects, planner)
+    val folders = readAction { depFoldersOf(project, depRoots.values, planner) }
+    val ownPlansByDir = buildOwnLibraryPlans(depRoots, depsProjects, folders, planner)
 
-    // A dep, fetched or not, takes its deps project's library: the one that project's deps folder gives it, or the one
-    // this module plans for it.
+    // A dep whose folder a module's content holds, and no deps folder does, is that module's sources: this
+    // module's own take nothing, another's a dependency on it. Any other dep, fetched or not, takes its deps project's
+    // library: the one that project's deps folder gives it, or the one this module plans for it.
+    val modulesByDep = deps.associateWith { dep -> depRoots[dep]?.let(folders::get)?.takeIf { it.holders == null }?.module }
     val libraryDeps: Set<String> = readAction {
         val basePath = project.basePath?.let { FileUtil.toSystemIndependentName(it) }
-        deps.filter { it.type == Dep.Type.LIBRARY }.mapTo(LinkedHashSet()) { dep ->
+        deps.filter { modulesByDep[it] == null }.mapTo(LinkedHashSet()) { dep ->
             depRoots[dep]?.let(ownPlansByDir::get)?.libraryName
                 ?: scopedDepLibraryName(contentRootToken(basePath, depsProjects.getValue(dep).url), dep.application)
         }
     }
-
-    // An in_umbrella dep on an app under one of this module's own content roots is a dep between two
-    // apps of the same single-module umbrella - the "dep module" is this module itself, so wiring it
-    // would only ever create an invalid module order entry, or one to an unrelated module of that name.
-    val moduleDeps: Set<String> = readAction {
-        deps.filter { it.type == Dep.Type.MODULE }
-            .filterNot { dep ->
-                depRoots[dep]?.takeIf { it.isValid }?.let { app -> contentRoots.any { VfsUtilCore.isAncestor(it, app, false) } } == true
-            }
-            .mapTo(LinkedHashSet()) { it.application }
-    }
+    val moduleDeps: Set<String> = modulesByDep.values.mapNotNullTo(LinkedHashSet()) { it?.name?.takeIf { name -> name != moduleName } }
 
     return ModuleDepsPlan(
         moduleName = moduleName,
@@ -651,6 +645,26 @@ private suspend fun buildModuleDepsPlan(
         libraryDeps = libraryDeps,
         externalLibraryPlans = ownPlansByDir.values.toList(),
     ) to depRoots.mapNotNull { (dep, folder) -> folder?.takeIf { dep.fetched }?.let { FetchedDep(it, depsProjects.getValue(dep), dep.application) } }
+}
+
+/**
+ * Where a dep's folder sits: the [module] whose content holds it, null outside every content root or excluded from it;
+ * whether it is in a library; and the deps projects whose deps folder holds its checkout, the [holders].
+ */
+private class DepFolder(val module: Module?, val inLibrary: Boolean, val holders: List<VirtualFile>?)
+
+/** The [DepFolder] of each of [dirs] that is a directory. */
+@RequiresReadLock
+private fun depFoldersOf(project: Project, dirs: Collection<VirtualFile?>, planner: LibraryRootsPlanner): Map<VirtualFile, DepFolder> {
+    val projectFileIndex = ProjectRootManager.getInstance(project).fileIndex
+    return dirs.filterNotNull().filter { it.isValid && it.isDirectory }.distinct().associateWith { dir ->
+        ProgressManager.checkCanceled()
+        DepFolder(
+            projectFileIndex.getModuleForFile(dir),
+            projectFileIndex.isInLibrary(dir),
+            planner.depsProjectsHolding(dir),
+        )
+    }
 }
 
 /**
@@ -662,24 +676,23 @@ private suspend fun buildModuleDepsPlan(
  * @param depRoots each dep's directory, as dep resolution found it: resolved outside any read lock, since a dep outside
  *   the VFS is found by a synchronous refresh.
  * @param depsProjects each dep's deps project.
+ * @param folders where each of [depRoots]' directories sits.
  */
 private suspend fun buildOwnLibraryPlans(
-    project: Project,
     depRoots: Map<Dep, VirtualFile?>,
     depsProjects: Map<Dep, VirtualFile>,
+    folders: Map<VirtualFile, DepFolder>,
     planner: LibraryRootsPlanner,
 ): Map<VirtualFile, LibraryRootsPlan> = readAction {
-    val projectFileIndex = ProjectRootManager.getInstance(project).fileIndex
     val plans = LinkedHashMap<VirtualFile, LibraryRootsPlan>()
     for ((dep, dir) in depRoots) {
         ProgressManager.checkCanceled()
-        if (dir == null || dir in plans || !dir.isValid || !dir.isDirectory) continue
+        val folder = dir?.let(folders::get)
+        if (folder == null || dir in plans || !dir.isValid) continue
         val depsProject = depsProjects.getValue(dep)
-        val external = projectFileIndex.getContentRootForFile(dir) == null &&
-            !projectFileIndex.isInLibrary(dir) &&
-            !projectFileIndex.isExcluded(dir)
-        val holders = planner.depsProjectsHolding(dir)
-        if (external || holders != null && (depsProject !in holders || !dep.fetched)) {
+        // Excluded too, as a folder in the `deps` left beside a deps path is.
+        val external = folder.module == null && !folder.inLibrary && folder.holders == null
+        if (external || folder.holders != null && (depsProject !in folder.holders || !dep.fetched)) {
             plans[dir] = planner.plan(dir, depsProject, dep.application)
         }
     }
