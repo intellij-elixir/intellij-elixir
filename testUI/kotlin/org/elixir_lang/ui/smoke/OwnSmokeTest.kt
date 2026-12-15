@@ -106,6 +106,10 @@ class OwnSmokeTest {
             SmokeRow("hint click", Answer.Is("lib/own/text/measure.ex: defprotocol Own.Text.Measure do")) {
                 hintClicked(MEASURE, SIZE, "Own.Text.Measure")
             },
+            SmokeRow("breadcrumbs", Answer.Is("Own.Text.Words › count/1..2")) { breadcrumbs(WORDS, "max(length(", 0) },
+            SmokeRow("@doc injection", Answer.Is("ElixirDocumentationMarkdown")) {
+                languageAt(CATALOG, "Returns the list of items.", "Returns".length)
+            },
             SmokeRow("commenter", Answer.Is("#    Logger.debug(\"splitting\")")) {
                 lineAfter(WORDS, "Logger.debug(\"splitting\")", 0, "CommentByLineComment")
             },
@@ -117,6 +121,9 @@ class OwnSmokeTest {
                 quickFixed(MEASURE, EMPTY_LINE, "foo (1, 2)", "Remove space between function name and parentheses")
             },
             SmokeRow("live template", Answer.Is("def smoke do\n\nend")) { liveTemplate(MEASURE, EMPTY_LINE, "def", "smoke") },
+            SmokeRow("New > Elixir File", Answer.Is("lib/own/text/smoke.ex: defmodule Own.Text.Smoke do")) {
+                newFile("lib", "New Elixir Module", "Own.Text.Smoke")
+            },
             SmokeRow("method separators", Answer.Is("@doc \"The words of `text`.\"\n@doc \"How many words `text` has.\"")) {
                 methodSeparators(listOf("Editor", "General", "Appearance"), "Show method separators", WORDS)
             },
@@ -130,6 +137,13 @@ class OwnSmokeTest {
                     ITEM_INDEX,
                     "<.header>",
                     "<.".length,
+                )
+            },
+            SmokeRow("Code Folding page", Answer.Is("...")) {
+                collapsedOnReopening(
+                    listOf("Editor", "General", "Code Folding"),
+                    "Elixir Module directive (`alias`, `import`, `require` or `use`) groups",
+                    MEASURE,
                 )
             },
         )

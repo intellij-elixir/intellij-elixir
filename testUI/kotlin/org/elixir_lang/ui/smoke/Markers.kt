@@ -61,6 +61,17 @@ internal fun FeatureProbes.collapsed(file: String, actionId: String): Reading = 
     }
 }
 
+/** The placeholders of [file]'s collapsed regions as it opens, one per line. */
+internal fun FeatureProbes.collapsedOnOpening(file: String): String {
+    val editor = editor(file, "", 0)
+    var placeholders = ""
+    until {
+        placeholders = collapsedPlaceholders(editor)
+        placeholders.isNotEmpty()
+    }
+    return placeholders
+}
+
 private fun FeatureProbes.collapsedPlaceholders(editor: JEditorUiComponent): String =
     driver.withReadAction {
         driver.cast(editor.editor, FoldingEditor::class).getFoldingModel().getAllFoldRegions()
