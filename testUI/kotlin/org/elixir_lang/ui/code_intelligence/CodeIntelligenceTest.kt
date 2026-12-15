@@ -22,8 +22,7 @@ class Row(
 
 /**
  * The generated subject, opened once per side, with every row driven by its gesture and judged by [verdict]. Every row
- * runs; the test then fails naming each that failed. Its timings are recorded first, under `build/`, and fail it only by
- * a hang.
+ * runs; the test then fails naming each that failed. Its timings are recorded first, under `build/`.
  */
 class CodeIntelligenceTest {
     @Test
