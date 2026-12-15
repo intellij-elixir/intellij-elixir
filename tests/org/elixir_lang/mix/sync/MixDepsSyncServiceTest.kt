@@ -2122,6 +2122,64 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         )
     }
 
+    /** Mix builds a `path:` dep in `_build/<env>/lib/<app>` whatever its folder is called, and reads its sources there. */
+    @RequiresEdt
+    fun testAPathDepInAFolderNotNamedForItsAppGetsALibraryForItsApp() {
+        val shared = File(FileUtil.createTempDirectory("shared", null, true), "foo/sd")
+        File(shared, "lib").mkdirs()
+        val sd = writtenFolder(shared)
+        VfsRootAccess.allowRootAccess(myFixture.testRootDisposable, sd.path)
+        val myApp = myFixture.tempDirFixture.findOrCreateDir("subdir_app")
+        myFixture.tempDirFixture.createFile("subdir_app/mix.exs", appWithDeps("SubdirApp", "subdir_app", "{:foo, path: \"${sd.path}\"}"))
+        val ebin = MixTestFixtures.addBuildArtifacts(myFixture, "subdir_app", "dev", "foo").single()
+        PsiTestUtil.addContentRoot(myFixture.module, myApp)
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+
+        service.enqueue(SyncRequest.MixFile(myApp.findChild("mix.exs")!!))
+        drainDirectly(service)
+
+        assertEquals(listOf(listOf(ebin.url) to listOf("${sd.url}/lib")), libraryRootsOf("foo"))
+        assertEmpty(libraryRootsOf("sd"))
+    }
+
+    /** `Mix.SCM.Git` checks a `subdir:` dep out at `deps/<app>` and reads it from the subdirectory. */
+    @RequiresEdt
+    fun testAGitDepWithASubdirGetsItsSourcesFromTheSubdirInAWholeSync() = gitDepWithASubdir(SyncRequest.All)
+
+    @RequiresEdt
+    fun testAGitDepWithASubdirGetsItsSourcesFromTheSubdirWhenItsCheckoutIsMade() =
+        gitDepWithASubdir(SyncRequest.DepRoot(myFixture.tempDirFixture.findOrCreateDir("git_subdir_app/deps/foo")))
+
+    private fun gitDepWithASubdir(request: SyncRequest) {
+        val myApp = myFixture.tempDirFixture.findOrCreateDir("git_subdir_app")
+        myFixture.tempDirFixture.createFile(
+            "git_subdir_app/mix.exs",
+            appWithDeps("GitSubdirApp", "git_subdir_app", "{:foo, git: \"https://example.invalid/foo.git\", subdir: \"sd\"}"),
+        )
+        myFixture.tempDirFixture.createFile("git_subdir_app/deps/foo/sd/mix.exs", appWithDeps("Foo", "foo", ""))
+        val lib = myFixture.tempDirFixture.findOrCreateDir("git_subdir_app/deps/foo/sd/lib")
+        val ebin = MixTestFixtures.addBuildArtifacts(myFixture, "git_subdir_app", "dev", "foo").single()
+        PsiTestUtil.addContentRoot(myFixture.module, myApp)
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+
+        service.enqueue(request)
+        drainDirectly(service)
+
+        assertEquals(listOf(listOf(ebin.url) to listOf(lib.url)), libraryRootsOf("foo"))
+        assertEmpty(libraryRootsOf("sd"))
+    }
+
+    /** Each library named for [app], as its class roots and source roots. */
+    private fun libraryRootsOf(app: String): List<Pair<List<String>, List<String>>> =
+        libraryTable().libraries.filter { it.name?.startsWith("$app [") == true }
+            .map { it.getUrls(OrderRootType.CLASSES).toList() to it.getUrls(OrderRootType.SOURCES).toList() }
+
+    private fun appWithDeps(module: String, app: String, deps: String): String =
+        "defmodule $module.MixProject do\n  use Mix.Project\n\n  def project do\n" +
+            "    [app: :$app, version: \"0.1.0\", deps: deps()]\n  end\n\n  def deps do\n    [$deps]\n  end\nend\n"
+
     /** A reference whose token is not a content root is stale only once its library is gone. */
     @RequiresEdt
     fun testAnExternalDepsEntryOutlivesAModuleVisit() {

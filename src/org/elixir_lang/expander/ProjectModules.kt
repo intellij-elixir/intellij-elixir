@@ -45,6 +45,7 @@ import org.elixir_lang.facet.FacetModels
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
+import org.elixir_lang.mix.Dep
 import org.elixir_lang.mix.MixExs
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.ProjectKeywords
@@ -1416,7 +1417,8 @@ internal class ProjectModules(private val project: Project) {
         buildEnv(file)?.let { return BuildTarget(it, null, script = script, mixExs = builderOf(file, stamps)) }
         val dependency = dependencyOf(file, stamps)
         if (dependency != null) {
-            val name = builtFolderOf(file, dependency).name
+            // Mix builds it as its app, which a written `path:` need not name its folder for.
+            val name = Dep.builtAppOf(builtFolderOf(file, dependency)) { stamps.source(it); appOf(it) }
             val built = dependency.depsProjects.flatMap { depsProject ->
                 val build = Umbrellas.buildPathOf(project, depsProject)
                 // An env, or the dependency in one, created or deleted moves the build.

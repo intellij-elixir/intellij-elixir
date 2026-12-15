@@ -424,6 +424,10 @@ internal fun scopedLibraryNameToken(libraryName: String): String? {
     return libraryName.substring(markerIndex + 2, libraryName.length - 1)
 }
 
+/** The dep name of [libraryName] where [scopedDepLibraryName] scoped it to [contentRootToken], else `null`. */
+internal fun scopedLibraryNameDep(libraryName: String, contentRootToken: String): String? =
+    libraryName.substringBefore(" [").takeIf { scopedDepLibraryName(contentRootToken, it) == libraryName }
+
 // ---------------------------------------------------------------------------
 // Internal top-level plan data classes
 //
@@ -436,20 +440,17 @@ internal data class DeleteAllPlan(val contentRootUrl: String)
 
 internal data class DeleteOnePlan(
     val depName: String,
-    val contentRootUrl: String?,
-    /** [contentRootUrl] reduced by [contentRootToken]; null exactly when [contentRootUrl] is. */
-    val contentRootToken: String?,
+    val contentRootUrl: String,
+    /** [contentRootUrl] reduced by [contentRootToken]. */
+    val contentRootToken: String,
 ) {
-    /**
-     * The library name to delete: scoped if the owning content root is known, otherwise the legacy
-     * unscoped dep name (for backwards-compatible deletion of previous version libraries).
-     */
+    /** The library name to delete. */
     val libraryName: String
-        get() = if (contentRootToken != null) scopedDepLibraryName(contentRootToken, depName) else depName
+        get() = scopedDepLibraryName(contentRootToken, depName)
 
     /** The absolute-URL-scoped name used before tokens went relative, so a delete still finds it. */
     val previousLibraryName: String?
-        get() = contentRootUrl?.let { scopedDepLibraryName(it, depName) }?.takeIf { it != libraryName }
+        get() = scopedDepLibraryName(contentRootUrl, depName).takeIf { it != libraryName }
 }
 
 internal data class ExcludeFolderPlan(

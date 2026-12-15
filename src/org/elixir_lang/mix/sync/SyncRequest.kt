@@ -75,7 +75,6 @@ sealed class SyncRequest(
      */
     data class DeleteAll(val depsUrl: String, val contentRootUrl: String? = null) : SyncRequest()
 
-    /** Delete the single project library named [depName]. */
     data class DeleteOne(
         val depName: String,
         val depsUrl: String,
@@ -210,9 +209,19 @@ private fun classifyCreated(file: VirtualFile, folders: Umbrellas.MixFolders): S
         }
     }
 
-/** A source folder [name] of the dep [parent] in a deps path. */
+/**
+ * A source folder [name] of the project in [parent]: the checkout of a dep in a deps path, or a project below one, as a
+ * `subdir:` dep's is, which re-syncs that checkout.
+ */
 private fun classifySourceFolder(name: String, parent: VirtualFile, folders: Umbrellas.MixFolders): SyncRequest? =
-    SyncRequest.DepRoot(parent).takeIf { name in SOURCE_NAMES && parent.parent?.path in folders.depsPaths }
+    if (name !in SOURCE_NAMES) {
+        null
+    } else {
+        Umbrellas.dependencyHolding(parent) { if (it.path in folders.depsPaths) emptyList() else null }
+            ?.folder
+            ?.takeIf { it == parent || parent.findChild(MixProject.MIX_EXS) != null }
+            ?.let(SyncRequest::DepRoot)
+    }
 
 /**
  * Path-based classification shared by create, change, and fall-through delete events.

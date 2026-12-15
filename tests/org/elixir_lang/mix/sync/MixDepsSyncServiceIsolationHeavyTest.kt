@@ -92,7 +92,7 @@ class MixDepsSyncServiceIsolationHeavyTest : MixDepsSyncServiceHeavyTestBase() {
      * entry must remain untouched.
      *
      * This test lives in the heavy test class because [com.intellij.openapi.module.ModuleUtil.findModuleForFile] (used inside
-     * `buildLibraryRootsPlansInCurrentContext` to resolve which module owns the `_build` dir)
+     * `LibraryRootsPlanner.plan` to resolve which module owns the `_build` dir)
      * requires a fully-synchronized [com.intellij.openapi.roots.ProjectFileIndex]. In light tests,
      * VFS events from `findOrCreateDir` may not reach the file index before the pooled-thread
      * `readAction` executes, causing the test to flake.

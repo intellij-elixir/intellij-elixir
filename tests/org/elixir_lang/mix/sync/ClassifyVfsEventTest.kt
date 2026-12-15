@@ -118,6 +118,27 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         assertEquals(depRoot.path, (result as SyncRequest.DepRoot).depRoot.path)
     }
 
+    /** A source folder of a project below a dep's checkout, as a `subdir:` dep's is, re-syncs that checkout. */
+    fun testClassifyByPath_sourceFolderOfAProjectInADep_returnsDepRoot() {
+        val (checkout, lib) = aSourceFolderOfAProjectInADep()
+
+        assertEquals(SyncRequest.DepRoot(checkout), classifyByPath(lib, published()))
+    }
+
+    fun testClassifyHeld_sourceFolderOfAProjectInADep_returnsDepRoot() {
+        val (checkout, lib) = aSourceFolderOfAProjectInADep()
+
+        assertEquals(SyncRequest.DepRoot(checkout), classifyHeld(lib.url, published()))
+    }
+
+    /** `deps/foo`, and the `lib` of the project in its `sd`. */
+    private fun aSourceFolderOfAProjectInADep(): Pair<VirtualFile, VirtualFile> {
+        MixTestFixtures.createMixRoot(myFixture, "my_app")
+        val checkout = myFixture.tempDirFixture.findOrCreateDir("my_app/deps/foo")
+        myFixture.tempDirFixture.createFile("my_app/deps/foo/sd/mix.exs", "")
+        return checkout to myFixture.tempDirFixture.findOrCreateDir("my_app/deps/foo/sd/lib")
+    }
+
     fun testClassifyByPath_depsDepSrc_returnsDepRoot() {
         MixTestFixtures.createMixRoot(myFixture, "my_app")
         val depRoot = myFixture.tempDirFixture.findOrCreateDir("my_app/deps/phoenix")

@@ -58,6 +58,13 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
     }
 
     companion object {
+        /**
+         * The app Mix builds the dependency checked out at [folder] as: the `app:` its `mix.exs` writes, as [writtenApp]
+         * reads it, else, as for a fetched one, the folder's name.
+         */
+        fun builtAppOf(folder: VirtualFile, writtenApp: (mixExs: VirtualFile) -> String?): String =
+            folder.findChild(Project.MIX_EXS)?.let(writtenApp) ?: folder.name
+
         @RequiresReadLock
         fun from(depsListElement: ElixirTuple): Dep? = from(depsListElement, isDependency = false)
 

@@ -61,6 +61,59 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         )
     }
 
+    /** A written `path:` to a project below a checkout in `deps`, as one app of a fetched umbrella, gives its library its sources. */
+    fun testAWrittenPathBelowACheckoutInDepsGivesItsLibraryItsSources() = aWrittenPathBelowACheckout(null)
+
+    fun testAWrittenPathBelowACheckoutInTheDepsPathGivesItsLibraryItsSources() = aWrittenPathBelowACheckout("vendor")
+
+    /** `solo`, keeping its deps in [depsPath] (`deps` if null), with `{:local, path: "<deps>/mono/apps/local"}`. */
+    private fun aWrittenPathBelowACheckout(depsPath: String?) {
+        val deps = depsPath ?: "deps"
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", depsPath?.let { "deps_path: \"$it\", " }.orEmpty() + "deps: deps()")
+                .replace("\nend\n", "\n\n  defp deps, do: [{:local, path: \"$deps/mono/apps/local\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(soloDir, "$deps/mono/mix.exs"), umbrellaMixExs("[apps_path: \"apps\"]"))
+        FileUtil.writeToFile(File(soloDir, "$deps/mono/apps/local/mix.exs"), appMixExs("local", ""))
+        FileUtil.writeToFile(File(soloDir, "$deps/mono/apps/local/lib/local.ex"), "defmodule Local do\nend\n")
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+
+        synced()
+
+        assertEquals(
+            listOf("${solo.url}/$deps/mono/apps/local/lib"),
+            sourcesOf(scopedDepLibraryName(contentRootToken(project, solo.url), "local")),
+        )
+    }
+
+    /** Projects sharing a deps folder each read a `subdir:` dep from the subdirectory their own `mix.exs` names. */
+    fun testProjectsSharingADepsPathEachReadASubdirDepFromTheirOwnSubdir() {
+        val dir = createTempDir("w")
+        for ((app, subdir) in listOf("p1" to "a", "p2" to "b")) {
+            FileUtil.writeToFile(
+                File(dir, "$app/mix.exs"),
+                appMixExs(app, "deps_path: \"../vendor\", deps: deps()").replace(
+                    "\nend\n",
+                    "\n\n  defp deps, do: [{:foo, git: \"https://example.invalid/foo.git\", subdir: \"$subdir\"}]\nend\n",
+                ),
+            )
+            FileUtil.writeToFile(File(dir, "vendor/foo/$subdir/mix.exs"), appMixExs("foo", ""))
+            File(dir, "vendor/foo/$subdir/lib").mkdirs()
+        }
+        val folder = writtenFolder(dir)
+        for (app in listOf("p1", "p2")) PsiTestUtil.addContentRoot(createModule(app), folder.findChild(app)!!)
+
+        synced()
+
+        assertEquals(
+            listOf(listOf("${folder.url}/vendor/foo/a/lib"), listOf("${folder.url}/vendor/foo/b/lib")),
+            listOf("p1", "p2").map { sourcesOf(scopedDepLibraryName(contentRootToken(project, folder.findChild(it)!!.url), "foo")) },
+        )
+    }
+
     /**
      * Open's own sync runs only where the libraries need it, so the first scan, with no set before it, asks for none. The
      * project's own conditions have scanned by now, so the first scan is a new one's.
@@ -140,6 +193,42 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
     fun testDeletingTheDepsPathRemovesItsLibraries() = deletingFromTheDepsPath("vendor", "vendor")
 
     fun testDeletingDepsRemovesItsLibraries() = deletingFromTheDepsPath(null, "deps")
+
+    /** A written `path:` into `deps`, to a folder not named for its app, gives its sources to the library named for its app, as Mix names it. */
+    fun testAWrittenPathIntoDepsToAFolderNotNamedForItsAppGivesItsLibraryItsSources() {
+        val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
+
+        synced()
+
+        assertEquals(listOf("${solo.url}/deps/local_src/lib"), sourcesOf(scopedDepLibraryName(contentRootToken(project, solo.url), "local")))
+    }
+
+    /** Deleting a folder in `deps` not named for its app takes the library named for its app, which its sources gave. */
+    fun testDeletingADepFolderNotNamedForItsAppRemovesItsLibrary() {
+        val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
+        synced()
+        val local = scopedDepLibraryName(contentRootToken(project, solo.url), "local")
+        assertEquals(listOf("${solo.url}/deps/local_src/lib"), sourcesOf(local))
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/local_src")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertFalse(local in libraryNames())
+    }
+
+    /** `solo`, whose `{:local, path: "deps/local_src"}` names a folder in `deps` whose `mix.exs` writes `app: :local`. */
+    private fun aWrittenPathIntoDepsToAFolderNotNamedForItsApp(): VirtualFile {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace("\nend\n", "\n\n  defp deps, do: [{:local, path: \"deps/local_src\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/mix.exs"), appMixExs("local", ""))
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/lib/local.ex"), "defmodule Local do\nend\n")
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        return solo
+    }
 
     fun testDeletingADepFromTheDepsPathRemovesItsLibrary() = deletingFromTheDepsPath("vendor", "vendor/jason")
 

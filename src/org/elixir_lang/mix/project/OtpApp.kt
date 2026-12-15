@@ -8,17 +8,14 @@ import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFileFactory
 import org.elixir_lang.ElixirScriptFileType
+import org.elixir_lang.mix.Dep
 import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.psi.ElixirFile
 import java.io.IOException
-import java.nio.file.Paths
 
 private fun app(appMixFile: VirtualFile): String =
-    when (val app = readWithNoProject(appMixFile, ProjectKeywords::app)) {
-        is ProjectKeywords.Reading.Written -> app.value
-        null, ProjectKeywords.Reading.Absent, ProjectKeywords.Reading.Unknown, is ProjectKeywords.Reading.Ambiguous -> appFromPath(appMixFile)
-    }
+    Dep.builtAppOf(appMixFile.parent) { (readWithNoProject(it, ProjectKeywords::app) as? ProjectKeywords.Reading.Written)?.value }
 
 /** What [read] gives of [mixExs] read into the default project, as before its project exists; null where it can't be read. */
 internal fun <T> readWithNoProject(mixExs: VirtualFile, read: (ElixirFile) -> T): T? =
@@ -27,8 +24,6 @@ internal fun <T> readWithNoProject(mixExs: VirtualFile, read: (ElixirFile) -> T)
     } catch (_: IOException) {
         null
     }
-
-private fun appFromPath(appMixFile: VirtualFile): String = Paths.get(appMixFile.path).parent.fileName.toString()
 
 fun <T> computeReadAction(computable: Computable<T>): T =
         ApplicationManager.getApplication().runReadAction(computable)
