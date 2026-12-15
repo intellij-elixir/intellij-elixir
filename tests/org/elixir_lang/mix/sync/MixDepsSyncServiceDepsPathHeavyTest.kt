@@ -1,10 +1,8 @@
 package org.elixir_lang.mix.sync
 
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.roots.OrderRootType
-import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VfsUtil
@@ -23,7 +21,6 @@ import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.util.ElixirCoroutineService
 import java.io.File
-import java.util.concurrent.Callable
 
 /**
  * A project whose `deps_path:` names `vendor`, or comes to, as each scan of the project publishes it. Each row on `vendor`
@@ -260,10 +257,6 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         return solo
     }
 
-    private fun appMixExs(app: String, project: String): String =
-        "defmodule ${app.replaceFirstChar(Char::uppercase)}.MixProject do\n  use Mix.Project\n\n  def project do\n" +
-            "    [app: :$app, version: \"0.1.0\"${if (project.isEmpty()) "" else ", $project"}]\n  end\nend\n"
-
     private fun seedLibrary(name: String, source: String) =
         WriteAction.runAndWait<Throwable> {
             val model = libraryTable().modifiableModel
@@ -275,28 +268,6 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         }
 
     private fun jasonSources(): List<String> = libraryNames().filter { it.startsWith("jason [") }.flatMap(::sourcesOf)
-
-    /** The first scan published, and the libraries synced from each umbrella's `deps`. */
-    private fun synced() {
-        rescan()
-        project.service<MixDepsSyncService>().enqueue(SyncRequest.All)
-        MixSyncTestHelpers.awaitMixDepsSyncs(project)
-        // The scan the sync's own root changes asked for, so none is left to run after a change a test makes.
-        rescan()
-    }
-
-    private fun umbrellaMixExs(project: String): String =
-        "defmodule UmbrellaA.MixProject do\n  use Mix.Project\n\n  def project do\n    $project\n  end\nend\n"
-
-    private fun libraryTable() = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
-
-    private fun libraryNames(): List<String> =
-        ReadAction.nonBlocking(Callable { libraryTable().libraries.mapNotNull { it.name } }).executeSynchronously()
-
-    private fun sourcesOf(library: String): List<String> =
-        ReadAction.nonBlocking(Callable {
-            libraryTable().getLibraryByName(library)?.getUrls(OrderRootType.SOURCES)?.toList().orEmpty()
-        }).executeSynchronously()
 
     /** A scope for services standing in for the project's own, ended with the test. */
     private fun scope(): CoroutineScope =

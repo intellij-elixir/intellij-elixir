@@ -300,6 +300,31 @@ class UmbrellasTest : HeavyTestCase() {
         assertEquals(Umbrellas.DepsFolders(emptyMap(), mapOf("${hubFolder.path}/deps" to hubFolder)), depsFoldersOf(hubFolder))
     }
 
+    /** Mix builds an umbrella's apps in the umbrella's `build_path`, which it gives them as their `deps_build_path`. */
+    fun testAnUmbrellaAppBuildsInTheUmbrellasBuild() {
+        umbrella()
+        val alpha = folderOf(app("alpha"))
+
+        assertEquals("${hubFolder.path}/_build", buildPathOf(alpha))
+    }
+
+    fun testAnAppOfAnUmbrellaThatIsAnAppBuildsInTheOutermostUmbrellasBuild() {
+        umbrella()
+        val innerFolder = stageApp(hubFolder, "inner", mixExs = false)
+        writeMixExs(innerFolder, "[app: :inner, apps_path: \"apps\"]")
+        moduleAt("inner", innerFolder)
+        val leaf = folderOf(app("leaf", parent = innerFolder))
+
+        assertEquals("${hubFolder.path}/_build", buildPathOf(leaf))
+        assertEquals("${hubFolder.path}/_build", buildPathOf(innerFolder))
+    }
+
+    fun testAProjectOnItsOwnBuildsInItsOwnBuild() {
+        umbrella("[app: :hub]")
+
+        assertEquals("${hubFolder.path}/_build", buildPathOf(hubFolder))
+    }
+
     /** A folder above a deps path makes it, unless it is also at or above the project keeping its deps there. */
     fun testAFolderAboveADepsPathMakesItForTheProjectsItIsNotAbove() {
         assertTrue(Umbrellas.makesDepsPath("/w/inner", "/w/inner/deps", "/w/p2"))
@@ -314,6 +339,9 @@ class UmbrellasTest : HeavyTestCase() {
         assertTrue(Umbrellas.makesDepsPath("$solo/vendor", "$solo/vendor/deps", solo))
         assertFalse(Umbrellas.makesDepsPath("$solo/Vendor", "$solo/vendor/deps", solo))
     }
+
+    private fun buildPathOf(folder: VirtualFile): String =
+        ReadAction.computeBlocking<String, Throwable> { Umbrellas.buildPathOf(project, folder) }
 
     private fun depsFoldersOf(vararg folders: VirtualFile): Umbrellas.DepsFolders =
         ReadAction.computeBlocking<Umbrellas.DepsFolders, Throwable> { Umbrellas.depsFoldersOf(project, folders.asList()) }

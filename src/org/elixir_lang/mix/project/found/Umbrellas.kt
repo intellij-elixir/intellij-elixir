@@ -204,6 +204,28 @@ object Umbrellas {
         depsPathOf(project, folder)?.let { folderAt(folder, it) }
 
     /**
+     * The `_build` of [folder]'s deps project ([depsProjectOf]), whether or not it exists yet, where Mix builds the project,
+     * its deps and its consolidated protocols, as an umbrella gives its apps its own as their `deps_build_path`.
+     */
+    @RequiresReadLock
+    internal fun buildPathOf(project: Project, folder: VirtualFile): String =
+        FileUtil.toCanonicalPath("${depsProjectOf(project, folder).path}/$BUILD", '/')
+
+    /**
+     * The folders of the projects Mix builds in the `_build` of [folder]: those whose [buildPathOf] it is, [folder] and
+     * its apps where it is their deps project, and none where it is an umbrella app, whose `_build` Mix never builds in.
+     */
+    @RequiresReadLock
+    internal fun projectsBuildingIn(project: Project, folder: VirtualFile): List<VirtualFile> {
+        val build = FileUtil.toCanonicalPath("${folder.path}/$BUILD", '/')
+        return projectFoldersOf(project, folder).filter { buildPathOf(project, it) == build }
+    }
+
+    /** The folder [buildPathOf] names, where it exists. */
+    @RequiresReadLock
+    internal fun buildFolderOf(project: Project, folder: VirtualFile): VirtualFile? = folderAt(folder, buildPathOf(project, folder))
+
+    /**
      * The deps path ([depsPathOf]) of each deps project of [folders], whether or not it exists yet, to the deps projects
      * that keep their deps there, in [folders]' order: several where their `deps_path:` names one folder.
      */
@@ -315,3 +337,4 @@ object Umbrellas {
 }
 
 private const val DEPS = "deps"
+private const val BUILD = "_build"

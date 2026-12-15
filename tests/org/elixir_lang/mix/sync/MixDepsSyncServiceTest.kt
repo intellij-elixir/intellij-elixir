@@ -1027,6 +1027,44 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
     fun testCoalesceRequests_theRootsSyncRootSuppressesADepRootInDeps() =
         assertEmpty(coalescedFor(null) { root -> depRootAndSyncRoot(root, "deps") }.depRoots)
 
+    // Mix builds an umbrella's apps in the umbrella's `_build`, so a `_build` an app has of its own is none of their builds.
+    fun testResolve_aStrayBuildOfAnUmbrellaAppCreatedSyncsNothing() {
+        val resolved = resolvedInAnUmbrella {
+            val build = myFixture.tempDirFixture.findOrCreateDir("umbrella/apps/a/_build")
+            val ebin = myFixture.tempDirFixture.findOrCreateDir("umbrella/apps/a/_build/dev/lib/jason/ebin")
+            listOfNotNull(classifyByPath(build, null), classifyByPath(ebin, null))
+        }
+
+        assertEmpty(resolved)
+    }
+
+    fun testResolve_theUmbrellasBuildSyncsItsApps() {
+        var app: VirtualFile? = null
+        val resolved = resolvedInAnUmbrella { umbrella ->
+            app = umbrella.findFileByRelativePath("apps/a")
+            listOf(SyncRequest.BuildPath(umbrella))
+        }
+
+        assertEquals(listOf(SyncRequest.SyncRoot(app!!.url)), resolved)
+    }
+
+    /** [requests] resolved as a drain does, in an umbrella whose app `a` is a content root and the umbrella none. */
+    private fun resolvedInAnUmbrella(requests: (VirtualFile) -> List<SyncRequest>): List<SyncRequest> {
+        val umbrella = myFixture.tempDirFixture.findOrCreateDir("umbrella")
+        myFixture.tempDirFixture.createFile(
+            "umbrella/mix.exs",
+            "defmodule Umbrella.MixProject do\n  use Mix.Project\n\n  def project, do: [apps_path: \"apps\"]\nend\n",
+        )
+        myFixture.tempDirFixture.createFile(
+            "umbrella/apps/a/mix.exs",
+            "defmodule A.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :a]\nend\n",
+        )
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        PsiTestUtil.addContentRoot(myFixture.module, umbrella.findFileByRelativePath("apps/a")!!)
+
+        return runSuspendOnPooledThread { resolvePathShapedRequests(project, requests(umbrella)) }
+    }
+
     /** [requests] of a project keeping its deps in [depsPath] (`deps` if null), resolved and coalesced as a drain does. */
     private fun coalescedFor(depsPath: String?, requests: (VirtualFile) -> List<SyncRequest>): CoalescedRequests {
         val root = myFixture.tempDirFixture.findOrCreateDir("my_app")

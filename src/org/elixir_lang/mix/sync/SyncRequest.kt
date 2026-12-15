@@ -48,34 +48,24 @@ sealed class SyncRequest(
     data class DepRoot(val depRoot: VirtualFile, val contentRootUrl: String? = null) : SyncRequest()
 
     /**
-     * Unresolved `_build` path that maps to a dep sync scoped to [contentRootCandidate]'s content
-     * root. The service validates the candidate under read access and converts it to [SyncRoot].
+     * Unresolved `_build` path beside [contentRootCandidate]. The service converts it to the [SyncRoot] of each content
+     * root built there.
      */
     data class BuildPath(val contentRootCandidate: VirtualFile) : SyncRequest()
 
     /**
      * Resolved content-root-scoped sync request produced from [BuildPath] once the service has
      * confirmed [contentRootUrl] is a real module content root.
-     *
-     * The service enumerates `deps/` under that single content root rather than scanning all
-     * content roots as [All] would. This scopes `_build` structural events to the one root that
-     * changed, avoiding unnecessary cross-root work.
      */
     data class SyncRoot(val contentRootUrl: String) : SyncRequest()
 
-    /**
-     * Unresolved `_build/<env>/lib/<dep>` or `_build/<env>/lib/<dep>/ebin` path.
-     *
-     * The service validates [contentRootCandidate] and resolves [depName] to `deps/<dep>` later.
-     */
+    /** Unresolved `_build/<env>/lib/<dep>` or `_build/<env>/lib/<dep>/ebin` path. */
     data class BuildDep(val contentRootCandidate: VirtualFile, val depName: String) : SyncRequest()
 
     /**
      * Unresolved `_build/<env>/consolidated/` or `_build/<env>/lib/<app>/consolidated/` path change.
      *
-     * Produced when a `.beam` file is created inside either. The service
-     * validates [contentRootCandidate] under read access and then triggers only the consolidated
-     * library sync (not a full dep rescan).
+     * Produced when a `.beam` file is created inside either.
      */
     data class Consolidated(val contentRootCandidate: VirtualFile) : SyncRequest()
 

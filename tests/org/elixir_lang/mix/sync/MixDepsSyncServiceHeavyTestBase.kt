@@ -1,12 +1,18 @@
 package org.elixir_lang.mix.sync
 
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.components.service
+import com.intellij.openapi.roots.OrderRootType
+import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.sdk.condition.rescan
 import java.io.File
+import java.util.concurrent.Callable
 
 /**
  * Abstract base class for heavy (multi-module) tests of [MixDepsSyncService].
@@ -123,4 +129,31 @@ abstract class MixDepsSyncServiceHeavyTestBase : HeavyTestCase() {
      */
     protected fun <T> runSuspendOnPooledThread(block: suspend () -> T): T =
         MixSyncTestHelpers.runSuspendOnPooledThread(block = block)
+
+    protected fun appMixExs(app: String, project: String): String =
+        "defmodule ${app.replaceFirstChar(Char::uppercase)}.MixProject do\n  use Mix.Project\n\n  def project do\n" +
+            "    [app: :$app, version: \"0.1.0\"${if (project.isEmpty()) "" else ", $project"}]\n  end\nend\n"
+
+    /** The first scan published, and the libraries synced from each umbrella's `deps`. */
+    protected fun synced() {
+        rescan()
+        project.service<MixDepsSyncService>().enqueue(SyncRequest.All)
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        // The scan the sync's own root changes asked for, so none is left to run after a change a test makes.
+        rescan()
+    }
+
+    protected fun umbrellaMixExs(project: String): String =
+        "defmodule UmbrellaA.MixProject do\n  use Mix.Project\n\n  def project do\n    $project\n  end\nend\n"
+
+    protected fun libraryTable() = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
+
+    protected fun libraryNames(): List<String> =
+        ReadAction.nonBlocking(Callable { libraryTable().libraries.mapNotNull { it.name } }).executeSynchronously()
+
+    protected fun sourcesOf(library: String): List<String> = urlsOf(library, OrderRootType.SOURCES)
+
+    protected fun urlsOf(library: String, type: OrderRootType): List<String> =
+        ReadAction.nonBlocking(Callable { libraryTable().getLibraryByName(library)?.getUrls(type)?.toList().orEmpty() })
+            .executeSynchronously()
 }
