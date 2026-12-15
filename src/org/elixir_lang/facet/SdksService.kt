@@ -289,7 +289,8 @@ class SdksService : Disposable {
     /**
      * Runs a pending [pass] first, so nothing stale is applied, and then [applyEditors], which write a page's edits to
      * their copies. [names] gives the name each copy will be applied under, which a page's Name field may hold before
-     * [applyEditors] writes it.
+     * [applyEditors] writes it, and [homes] the home it will be applied with, which a page's home field may hold before
+     * then.
      *
      * Validating the model reads the SDK table. A modal Settings dialog's Apply holds write-intent, a Settings tab's
      * Save Changes holds no lock, so the lock is taken here.
@@ -313,6 +314,7 @@ class SdksService : Disposable {
         from: Page? = null,
         removed: Collection<Sdk> = emptyList(),
         names: (Sdk) -> String = Sdk::getName,
+        homes: (Sdk) -> String = { it.homePath.orEmpty() },
         applyEditors: () -> Unit = {},
     ) = WriteIntentReadAction.run {
         pass()
@@ -331,8 +333,10 @@ class SdksService : Disposable {
         val heldAdds = sdks.filterValues { copy -> addedElsewhere.any { it === copy } && untouchedHere(copy) }
         val heldKeys = heldEntries.keys + heldAdds.keys
         refuseNameClash(table, sdks - heldKeys, removedEntries.keys, names)
+        val committedEntries = sdks - heldKeys - removedEntries.keys
+        refuseMoveAcrossMachines(committedEntries, names, homes)
         applyEditors()
-        val committed = (sdks - heldKeys - removedEntries.keys).values
+        val committed = committedEntries.values
         val resolver = ErlangSdkResolver.getInstance()
         val released = heldAdds.filterValues { add -> committed.any { resolver.resolveErlangSdk(it, model) === add } }
         refuseNameClash(table, released, removedEntries.keys, names)
@@ -385,6 +389,16 @@ class SdksService : Disposable {
         // Checked once every copy is, so a name a table SDK still holds is refused as that, whichever copy comes first.
         if (applied.size != applied.toSet().size) {
             throw ConfigurationException(ProjectBundle.message("sdk.list.unique.name.required.error"))
+        }
+    }
+
+    /** Refused before the commit: the platform's throw comes part-way through it, after an add is already committed. */
+    private fun refuseMoveAcrossMachines(sdks: Map<Sdk, Sdk>, names: (Sdk) -> String, homes: (Sdk) -> String) {
+        for ((key, copy) in sdks) {
+            val home = homes(copy)
+            if (!SdkEnvironment.moveCrossesModels(key.homePath.orEmpty(), home)) continue
+            val machine = SdkEnvironment.machineName(home)
+            throw ConfigurationException("Can't move \"${names(copy)}\" to a home on $machine. Add a new SDK on $machine instead.")
         }
     }
 

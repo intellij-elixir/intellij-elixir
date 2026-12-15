@@ -55,7 +55,7 @@ abstract class Configurable: SearchableConfigurable, com.intellij.openapi.option
     override fun apply() {
         // Taken once the pending pass has run, which refreshes the editors.
         val edited by lazy { editedEditors() }
-        sdksService.apply(page, removedCopies, ::nameOf) {
+        sdksService.apply(page, removedCopies, ::nameOf, ::homeOf) {
             edited.values.forEach(Editor::apply)
         }
         edited.values.forEach(Editor::applied)
@@ -219,6 +219,9 @@ abstract class Configurable: SearchableConfigurable, com.intellij.openapi.option
 
     /** The name [copy] goes by until Apply: its editor's Name field, as a typed name is, else its own. */
     internal fun nameOf(copy: Sdk): String = editorOf(copy)?.name ?: copy.name
+
+    /** The home [copy] goes by until Apply: its editor's home field, else its own. */
+    internal fun homeOf(copy: Sdk): String = editorOf(copy)?.home ?: copy.homePath.orEmpty()
 
     private fun closeEditor(copy: Sdk) {
         editorByProjectJdkImpl.remove(copy)?.let { editor ->

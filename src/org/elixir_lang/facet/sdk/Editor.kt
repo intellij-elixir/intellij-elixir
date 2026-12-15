@@ -59,7 +59,8 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
     private val homeFieldLabelValue: String
         get() = (sdk.sdkType as SdkType).homeFieldLabel
 
-    private val homeValue: String
+    /** The home [apply] writes to the copy. */
+    val home: String
         get() = homeComponent.text.trim { it <= ' ' }
 
     private val additionalDataConfigurable: List<AdditionalDataConfigurable>
@@ -139,7 +140,7 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
         awaitingModelApply ||
                 name != initialName ||
                 !Objects.equals(
-                    FileUtil.toSystemIndependentName(homeValue),
+                    FileUtil.toSystemIndependentName(home),
                     FileUtil.toSystemIndependentName(initialPath!!)
                 ) ||
                 sdkPathEditorByOrderRootType.any { entry ->
@@ -154,10 +155,10 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
         val sdkModificator = sdk.sdkModificator
         // The model refuses an empty or duplicate name.
         sdkModificator.name = name
-        if (!FileUtil.pathsEqual(homeValue, sdk.homePath ?: "")) {
+        if (!FileUtil.pathsEqual(home, sdk.homePath ?: "")) {
             sdkModificator.versionString = _versionString
         }
-        sdkModificator.homePath = FileUtil.toSystemDependentName(homeValue)
+        sdkModificator.homePath = FileUtil.toSystemDependentName(home)
 
         sdkPathEditorByOrderRootType.values.forEach { pathEditor -> pathEditor.apply(sdkModificator) }
 
@@ -356,7 +357,7 @@ class Editor(private val sdkModel: SdkModel, private val history: History, priva
             this@Editor.name = name
         }
 
-        override fun getHomePath(): String = homeValue
+        override fun getHomePath(): String = home
 
         override fun setHomePath(path: String) {
             doSetHomePath(path, sdk.sdkType as SdkType)
