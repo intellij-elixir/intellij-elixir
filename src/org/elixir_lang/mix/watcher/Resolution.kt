@@ -3,6 +3,7 @@ package org.elixir_lang.mix.watcher
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
@@ -15,7 +16,7 @@ import com.intellij.util.IncorrectOperationException
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.PackageManager
 import org.elixir_lang.mix.Dep
-import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.package_manager.virtualFile
 import java.util.*
 
@@ -51,27 +52,29 @@ class Resolution(
             // projectRootVirtualFiles: that set also decides isDependency, so adding a library dep's
             // root to it would stop Mix's only:/optional: filter applying to that dep's own deps.
             val rootVirtualFileToDepsDirectory = mutableMapOf<VirtualFile, VirtualFile>()
+            // Every dep under one project root has that root's deps project, which walks the project's modules.
+            val depsProjectByProjectRoot = mutableMapOf<VirtualFile, VirtualFile>()
 
             while (rootVirtualFileQueue.isNotEmpty() && !progressIndicator.isCanceled) {
                 ProgressManager.checkCanceled()
                 val rootVirtualFile = rootVirtualFileQueue.remove()
 
                 if (!rootVirtualFileToDepSet.containsKey(rootVirtualFile)) {
-                    val (depSet, declaredDepsPath) = rootVirtualFileToPackageDeps(
+                    val depSet = rootVirtualFileToDepSet(
                         psiManager,
                         progressIndicator,
                         rootVirtualFile,
                         isDependency = rootVirtualFile !in projectRootVirtualFiles,
                     )
 
-                    val owningProjectRoot = owningProjectRoot(rootVirtualFile, projectRootVirtualFiles)
-
                     // `Mix.Project.in_project` applies the inherited `deps_path` as post-config, so
-                    // it overrides whatever the file itself declares: a dependency uses the deps
-                    // directory of the project that reached it, never one of its own.
-                    val depsDirectory = rootVirtualFileToDepsDirectory[rootVirtualFile]
-                        ?: declaredDepsPath?.let { rootVirtualFile.findFileByRelativePath(it) }
-                        ?: owningProjectRoot?.findFileByRelativePath(MIX_DEPS_DIRECTORY_NAME)
+                    // it overrides whatever the file itself declares: a dependency, or an umbrella's
+                    // app, uses the deps directory of the project that reached it, never one of its own.
+                    val inheritedDepsDirectory = rootVirtualFileToDepsDirectory[rootVirtualFile]
+                    val depsDirectory = inheritedDepsDirectory ?: readAction {
+                        owningProjectRoot(psiManager.project, rootVirtualFile, projectRootVirtualFiles, depsProjectByProjectRoot)
+                            ?.let { Umbrellas.depsFolderOf(psiManager.project, it) }
+                    }
 
                     for (dep in depSet) {
                         if (progressIndicator.isCanceled) {
@@ -81,7 +84,7 @@ class Resolution(
 
                         if (!depToRootVirtualFile.contains(dep)) {
                             val depRootVirtualFile =
-                                depRootVirtualFile(dep, rootVirtualFile, depsDirectory, owningProjectRoot)
+                                depRootVirtualFile(dep, rootVirtualFile, depsDirectory)
 
                             depToRootVirtualFile[dep] = depRootVirtualFile
 
@@ -122,17 +125,13 @@ class Resolution(
          * under the project - `deps/<parent>/deps/<child>` is a directory no Mix configuration
          * produces. Looking there ended the walk one level below every project root.
          *
-         * An `in_umbrella:` dep is checked out nowhere - it is already an app of the umbrella that
-         * owns the declaring app, so its `apps/<name>` is relative to the umbrella root and not to
-         * the app that wrote it. `apps/<app>/apps/<sibling>` is a directory no umbrella produces.
-         *
-         * An explicit `path:` dep is the exception and keeps the old base: `Mix.SCM.Path` expands it
+         * A `path:` dep, an `in_umbrella:` one's `../<name>` included, keeps the old base: `Mix.SCM.Path` expands it
          * against the directory of whatever declared it, so `"../sibling"` inside a dependency
          * really is relative to that dependency.
          *
          * The search is confined to the one project that owns the declaring file, so two content
          * roots that both have `deps/<name>` cannot be confused for one another. The lookup stays on
-         * [VirtualFile.findFileByRelativePath] because neither a `deps/` nor an `apps/` path needs
+         * [VirtualFile.findFileByRelativePath] because a `deps/` path needs no
          * upward traversal, leaving [Dep.virtualFile]'s refresh-based resolution for the paths that
          * do.
          */
@@ -140,16 +139,11 @@ class Resolution(
             dep: Dep,
             declaringRootVirtualFile: VirtualFile,
             depsDirectory: VirtualFile?,
-            owningProjectRoot: VirtualFile?
         ): VirtualFile? {
+            // Mix checks a dep out into the deps directory and nowhere else, so a `deps` beside the declaring
+            // `mix.exs` that isn't it holds nothing Mix reads.
             if (dep.path.startsWith(MIX_DEPS_DIRECTORY_PREFIX)) {
-                depsDirectory
-                    ?.findFileByRelativePath(dep.path.removePrefix(MIX_DEPS_DIRECTORY_PREFIX))
-                    ?.let { return it }
-            }
-
-            if (dep.type == Dep.Type.MODULE && dep.path.startsWith(UMBRELLA_APPS_DIRECTORY_PREFIX)) {
-                owningProjectRoot?.findFileByRelativePath(dep.path)?.let { return it }
+                return depsDirectory?.findFileByRelativePath(dep.path.removePrefix(MIX_DEPS_DIRECTORY_PREFIX))
             }
 
             return dep.virtualFile(declaringRootVirtualFile)
@@ -164,42 +158,36 @@ class Resolution(
          * Every other content root is a project in its own right and keeps its own `deps`, including
          * one that merely happens to sit inside another.
          */
+        @RequiresReadLock
         private fun owningProjectRoot(
+            project: Project,
             declaringRootVirtualFile: VirtualFile,
-            projectRootVirtualFiles: Set<VirtualFile>
+            projectRootVirtualFiles: Set<VirtualFile>,
+            depsProjectByProjectRoot: MutableMap<VirtualFile, VirtualFile>,
         ): VirtualFile? {
-            var root = projectRootVirtualFiles
+            val root = projectRootVirtualFiles
                 .filter { VfsUtilCore.isAncestor(it, declaringRootVirtualFile, false) }
                 .maxByOrNull { it.path.length }
                 ?: return null
 
-            while (true) {
-                // An umbrella imported one module per app hands in only `apps/<app>`, so requiring
-                // the umbrella root to be among them would strand every such app. A `mix.exs` above
-                // an `apps` directory is an umbrella whether or not the caller named it.
-                val umbrella = root.parent
-                    ?.takeIf { it.name == UMBRELLA_APPS_DIRECTORY_NAME }
-                    ?.parent
-                    ?.takeIf { it in projectRootVirtualFiles || it.findChild(MIX_EXS) != null }
-                    ?: return root
-
-                root = umbrella
-            }
+            // An umbrella imported one module per app hands in only its apps, so requiring the
+            // umbrella root to be among them would strand every such app.
+            return depsProjectByProjectRoot.getOrPut(root) { Umbrellas.depsProjectOf(project, root) }
         }
 
-        private suspend fun rootVirtualFileToPackageDeps(
+        private suspend fun rootVirtualFileToDepSet(
             psiManager: PsiManager,
             progressIndicator: ProgressIndicator,
             rootVirtualFile: VirtualFile,
             isDependency: Boolean
-        ): PackageDeps {
+        ): Set<Dep> {
             progressIndicator.text2 = "Finding package file under ${rootVirtualFile.path}"
             val packageManagerVirtualFile = virtualFile(rootVirtualFile)
 
             return if (packageManagerVirtualFile != null) {
                 val (packageManager, packageVirtualFile) = packageManagerVirtualFile
 
-                packageVirtualFileToPackageDeps(
+                packageVirtualFileToDepSet(
                     psiManager,
                     progressIndicator,
                     packageManager,
@@ -207,19 +195,19 @@ class Resolution(
                     isDependency
                 )
             } else {
-                PackageDeps.EMPTY
+                emptySet()
             }
         }
 
-        private suspend fun packageVirtualFileToPackageDeps(
+        private suspend fun packageVirtualFileToDepSet(
             psiManager: PsiManager,
             progressIndicator: ProgressIndicator,
             packageManager: PackageManager,
             packageVirtualFile: VirtualFile,
             isDependency: Boolean
-        ): PackageDeps {
+        ): Set<Dep> {
             if (progressIndicator.isCanceled) {
-                return PackageDeps.EMPTY
+                return emptySet()
             }
 
             progressIndicator.text2 = "Finding deps in ${packageVirtualFile.path}"
@@ -237,9 +225,9 @@ class Resolution(
                 }
 
                 if (packagePsiFile != null) {
-                    packagePsiFileToPackageDeps(packageManager, packagePsiFile, isDependency)
+                    packagePsiFileToDepSet(packageManager, packagePsiFile, isDependency)
                 } else {
-                    PackageDeps.EMPTY
+                    emptySet()
                 }
             }
         }
@@ -257,11 +245,11 @@ class Resolution(
          * so partial results from a cancelled attempt are never reused.
          */
         @RequiresReadLock
-        private fun packagePsiFileToPackageDeps(
+        private fun packagePsiFileToDepSet(
             packageManager: PackageManager,
             packagePsiFile: PsiFile,
             isDependency: Boolean
-        ): PackageDeps =
+        ): Set<Dep> =
             // Two keys, because the dep set a file yields now depends on how the file was
             // reached, while a CachedValue outlives the resolution that populated it: one
             // module's run can hand in a root that another's reaches as a dependency.
@@ -269,28 +257,12 @@ class Resolution(
                 packageManager
                     .depGatherer(isDependency)
                     .apply { packagePsiFile.accept(this) }
-                    .let { PackageDeps(it.depSet.toSet(), it.depsPath) }
-                    .let { CachedValueProvider.Result.create(it, packagePsiFile) }
+                    .let { CachedValueProvider.Result.create(it.depSet.toSet(), packagePsiFile) }
             }
     }
 }
 
-private const val MIX_DEPS_DIRECTORY_NAME = "deps"
 private const val MIX_DEPS_DIRECTORY_PREFIX = "deps/"
-private const val UMBRELLA_APPS_DIRECTORY_NAME = "apps"
-private const val UMBRELLA_APPS_DIRECTORY_PREFIX = "apps/"
 
-/**
- * What one package file yields: the deps it declares, and the `deps_path:` it declares them to live
- * under, if any.
- */
-private data class PackageDeps(val depSet: Set<Dep>, val depsPath: String?) {
-    companion object {
-        val EMPTY = PackageDeps(emptySet(), null)
-    }
-}
-
-private val PROJECT_DEP_SET: Key<CachedValue<PackageDeps>> =
-    Key.create("PROJECT_DEP_SET")
-private val DEPENDENCY_DEP_SET: Key<CachedValue<PackageDeps>> =
-    Key.create("DEPENDENCY_DEP_SET")
+private val PROJECT_DEP_SET: Key<CachedValue<Set<Dep>>> = Key.create("PROJECT_DEP_SET")
+private val DEPENDENCY_DEP_SET: Key<CachedValue<Set<Dep>>> = Key.create("DEPENDENCY_DEP_SET")

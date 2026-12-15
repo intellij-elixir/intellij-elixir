@@ -71,6 +71,9 @@ class DepsCheckSettingHeavyTest : HeavyTestCase() {
             $$"""
             <?xml version="1.0" encoding="UTF-8"?>
             <module type="EMPTY_MODULE" version="4">
+              <component name="FacetManager">
+                <facet type="Elixir" name="Elixir" />
+              </component>
               <component name="NewModuleRootManager">
                 <content url="file://$MODULE_DIR$" />
                 <orderEntry type="sourceFolder" forTests="false" />

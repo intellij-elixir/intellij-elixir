@@ -142,7 +142,7 @@ data class Dep(val application: String, val path: String, val type: Type = Type.
                 // An `in_umbrella:` dep of a dependency is an app of *that* umbrella, never a module
                 // of this project, so only a written `path:` wires it here.
                 inUmbrella && isDependency -> path?.let { Dep(application, it) }
-                inUmbrella -> Dep(application, path ?: "apps/$application", Type.MODULE)
+                inUmbrella -> Dep(application, path ?: "../$application", Type.MODULE)
                 else -> Dep(application, path ?: "deps/$application")
             }
         }

@@ -9,7 +9,6 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootEvent
 import com.intellij.openapi.roots.ModuleRootListener
-import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
@@ -21,6 +20,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.sync.MixEventClassifier
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.DepsStatusResult
@@ -133,6 +133,11 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
                     if (affectedRoots.isNotEmpty()) {
                         pendingRoots.getAndUpdate { it + affectedRoots }
                         requestDebouncedCheck("deps change")
+                    } else if (events.any { it.path.endsWith("/$MIX_EXS") }) {
+                        // An umbrella's `mix.exs`, one inside another's included, can change which apps it has, and so
+                        // which projects are deps projects, without being one of theirs. The debounce lets the edit reach
+                        // its PSI before the check reads which projects there are.
+                        requestDebouncedCheck("deps change", cachedOnlyWhenNoPending = true)
                     }
                 }
             }
@@ -227,11 +232,11 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
             if (project.isDisposed) return@launch
 
             val (changedRoots, removedRootExists) = readAction {
-                val allRoots = ProjectRootManager.getInstance(project).contentRoots.asList()
-                val allTopLevelRoots = MixEventClassifier.selectTopLevelMixRoots(allRoots)
+                val sdkRootByTopLevelRoot = MixEventClassifier.sdkRootByDepsProject(project)
+                val allTopLevelRoots = sdkRootByTopLevelRoot.keys.toList()
                 val currentSnapshotByRootUrl = LinkedHashMap<String, ElixirSdkSnapshot?>(allTopLevelRoots.size)
-                for (root in allTopLevelRoots) {
-                    currentSnapshotByRootUrl[root.url] = snapshotOf(root)
+                for ((root, sdkRoot) in sdkRootByTopLevelRoot) {
+                    currentSnapshotByRootUrl[root.url] = snapshotOf(sdkRoot)
                 }
                 val delta = DepsCheckPlanner.computeSdkDelta(
                     allTopLevelRoots.map { it.url },
@@ -298,10 +303,8 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
 
         val pendingSet = pendingRoots.getAndSet(emptySet()).takeUnless { full }.orEmpty()
         val cachedOnlyWhenNoPending = useCachedOnlyWhenNoPending.getAndSet(false) && !full
-        val allTopLevelRoots = readAction {
-            val allRoots = ProjectRootManager.getInstance(project).contentRoots.asList()
-            MixEventClassifier.selectTopLevelMixRoots(allRoots)
-        }
+        val sdkRootByTopLevelRoot = readAction { MixEventClassifier.sdkRootByDepsProject(project) }
+        val allTopLevelRoots = sdkRootByTopLevelRoot.keys.toList()
 
         // Evict cache entries for roots that no longer exist in the project.
         val currentRootUrls = allTopLevelRoots.mapTo(HashSet()) { it.url }
@@ -327,7 +330,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
 
         // Re-check and cache only the selected roots.
         for (root in rootsToCheck) {
-            val snapshot = readAction { snapshotOf(root) }
+            val snapshot = readAction { snapshotOf(sdkRootByTopLevelRoot.getValue(root)) }
             nextSnapshotByRootUrl[root.url] = snapshot
             rootStatusCache[root.url] = when (
                 // `coroutineToIndicator`, so the blocking wait on `mix deps` ends when this coroutine is cancelled.

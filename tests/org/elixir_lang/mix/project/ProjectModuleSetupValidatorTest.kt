@@ -4,9 +4,13 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.facet.FacetManager
 import com.intellij.facet.FacetType
 import com.intellij.facet.impl.FacetUtil
+import com.intellij.openapi.module.ModuleManager
+import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.VfsTestUtil
 import org.elixir_lang.Facet
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.Type
+import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.readOnPooledThread
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.detectFolderMarkIssues
 
@@ -34,13 +38,14 @@ class ProjectModuleSetupValidatorTest : PlatformTestCase() {
      */
     private fun addMixContentEntry(
         dirName: String,
+        mixExs: String = "",
         block: (
             content: com.intellij.openapi.roots.ContentEntry,
             rootUrl: String
         ) -> Unit = { _, _ -> }
     ): com.intellij.openapi.vfs.VirtualFile {
         val appRoot = myFixture.tempDirFixture.findOrCreateDir(dirName)
-        myFixture.tempDirFixture.createFile("$dirName/mix.exs", "")
+        myFixture.tempDirFixture.createFile("$dirName/mix.exs", mixExs)
 
         ModuleRootModificationUtil.updateModel(module) { model ->
             val content = model.addContentEntry(appRoot)
@@ -410,7 +415,7 @@ class ProjectModuleSetupValidatorTest : PlatformTestCase() {
         myFixture.tempDirFixture.findOrCreateDir("umbrella_single/apps/app_a/test")
         myFixture.tempDirFixture.createFile("umbrella_single/apps/app_a/mix.exs", "")
 
-        addMixContentEntry("umbrella_single") { _, _ ->
+        addMixContentEntry("umbrella_single", UMBRELLA_MIX_EXS) { _, _ ->
             // No sub-app folder marks added - simulates an unconfigured single-module umbrella.
         }
 
@@ -455,7 +460,7 @@ class ProjectModuleSetupValidatorTest : PlatformTestCase() {
         myFixture.tempDirFixture.createFile("umbrella_mixed/apps/app_b/mix.exs", "")
 
         // Umbrella root content entry (no sub-app marks).
-        addMixContentEntry("umbrella_mixed") { _, _ -> }
+        addMixContentEntry("umbrella_mixed", UMBRELLA_MIX_EXS) { _, _ -> }
 
         // app_a gets its own content entry, fully configured - the per-entry loop handles it.
         val appARoot = myFixture.tempDirFixture.findOrCreateDir("umbrella_mixed/apps/app_a")
@@ -487,4 +492,87 @@ class ProjectModuleSetupValidatorTest : PlatformTestCase() {
     }
 
     override fun getTestDataPath(): String = "testData/org/elixir_lang/mix/project"
+}
+
+/** Folders under a Mix root that another module holds as, or inside, its own content root. */
+class ProjectModuleSetupValidatorHeavyTest : HeavyTestCase() {
+    fun testAFolderThatIsAnotherModulesContentRootIsNotReported() {
+        val root = mixRoot("lib", "web")
+        PsiTestUtil.addContentRoot(createModule("web"), root.findChild("web")!!)
+
+        assertEquals(listOf("lib"), reported())
+    }
+
+    fun testAFolderInsideAnotherModulesContentRootIsNotReported() {
+        val root = mixRoot("deps", "assets/node_modules/phoenix")
+        PsiTestUtil.addContentRoot(createModule("assets"), root.findChild("assets")!!)
+
+        assertEquals(listOf("deps"), reported())
+    }
+
+    fun testAnUmbrellaAppThatIsAnotherModulesContentRootIsNotReported() {
+        val root = mixRoot("apps/alpha/lib", "apps/beta/lib", project = """[apps_path: "apps"]""")
+        VfsTestUtil.createFile(root, "apps/alpha/mix.exs", "")
+        VfsTestUtil.createFile(root, "apps/beta/mix.exs", "")
+        PsiTestUtil.addContentRoot(createModule("alpha"), root.findFileByRelativePath("apps/alpha")!!)
+
+        assertEquals(listOf("apps/beta/lib"), reported())
+    }
+
+    fun testAnUmbrellaAppExcludedInTheUmbrellasEntryIsNotReported() {
+        val root = mixRoot("apps/alpha/lib", "apps/beta/lib", project = """[apps_path: "apps"]""")
+        VfsTestUtil.createFile(root, "apps/alpha/mix.exs", "")
+        VfsTestUtil.createFile(root, "apps/beta/mix.exs", "")
+        val hub = ModuleManager.getInstance(project).findModuleByName("hub")!!
+        PsiTestUtil.addExcludedRoot(hub, root.findFileByRelativePath("apps/beta")!!)
+
+        assertEquals(listOf("apps/alpha/lib"), reported())
+    }
+
+    fun testTheAppsUnderAnUmbrellasAppsPathAreReported() {
+        val root = mixRoot("packages/alpha/lib", project = """[apps_path: "packages"]""")
+        VfsTestUtil.createFile(root, "packages/alpha/mix.exs", "")
+
+        assertEquals(listOf("packages/alpha/lib"), reported())
+    }
+
+    fun testTheAppsOfAnUmbrellaThatIsAnAppAreReported() {
+        // Written before `hub` is a content root, so no reader builds their PSI before their text is in.
+        val base = getOrCreateProjectBaseDir()
+        VfsTestUtil.createFile(base, "hub/apps/inner/mix.exs", mixExsReturning("""[app: :inner, apps_path: "apps"]"""))
+        VfsTestUtil.createFile(base, "hub/apps/inner/apps/web/mix.exs", "")
+        mixRoot("apps/inner/apps/web/lib", project = """[apps_path: "apps"]""")
+
+        assertEquals(listOf("apps/inner/apps/web/lib"), reported())
+    }
+
+    fun testOnlyTheAppsAnUmbrellaListsAreReported() {
+        val root = mixRoot("apps/alpha/lib", "apps/beta/lib", project = """[apps_path: "apps", apps: [:alpha]]""")
+        VfsTestUtil.createFile(root, "apps/alpha/mix.exs", "")
+        VfsTestUtil.createFile(root, "apps/beta/mix.exs", "")
+
+        assertEquals(listOf("apps/alpha/lib"), reported())
+    }
+
+    fun testAMixProjectThatIsNotAnUmbrellaHasNoAppsReported() {
+        val root = mixRoot("apps/alpha/lib", project = "[app: :hub]")
+        VfsTestUtil.createFile(root, "apps/alpha/mix.exs", "")
+
+        assertEquals(emptyList<String>(), reported())
+    }
+
+    /**
+     * The content root of a new Elixir module `hub`, a Mix project whose `project/0` returns [project], holding the
+     * folders [folders], none marked.
+     */
+    private fun mixRoot(vararg folders: String, project: String = "[app: :hub]") =
+        getOrCreateProjectBaseDir().let { base ->
+            VfsTestUtil.createFile(base, "hub/mix.exs", mixExsReturning(project))
+            for (folder in folders) VfsTestUtil.createDir(base, "hub/$folder")
+            base.findChild("hub")!!.also { PsiTestUtil.addContentRoot(elixirModule("hub"), it) }
+        }
+
+    /** The folders [detectFolderMarkIssues] reports for `hub`, by their paths. */
+    private fun reported(): List<String> =
+        readOnPooledThread { detectFolderMarkIssues(project) }.filter { it.moduleName == "hub" }.map { it.folderRelativePath }.sorted()
 }

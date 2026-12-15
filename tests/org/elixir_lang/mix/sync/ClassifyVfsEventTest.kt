@@ -222,7 +222,6 @@ class ClassifyVfsEventTest : PlatformTestCase() {
         assertNotNull(result)
         assertTrue(result is SyncRequest.DeleteAll)
         assertEquals(depsDir.url, (result as SyncRequest.DeleteAll).depsUrl)
-        assertEquals(depsDir.parent.url, result.contentRootUrl)
     }
 
     @Suppress("UnstableApiUsage")

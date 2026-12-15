@@ -266,9 +266,8 @@ class DepsWatcherTest : PlatformTestCase() {
 
         // Delete all deps libraries via drain.
         val depsDir = myFixture.tempDirFixture.findOrCreateDir("deps")
-        val contentRootUrl = depsDir.parent?.url
         service.clearPendingForTesting()
-        service.enqueue(SyncRequest.DeleteAll(depsDir.url, contentRootUrl))
+        service.enqueue(SyncRequest.DeleteAll(depsDir.url))
         drainDirectly(service)
 
         assertNull("Expected first dep library to be deleted", libraryTable.getLibraryByName(firstLibName))
@@ -394,9 +393,8 @@ class DepsWatcherTest : PlatformTestCase() {
 
         // Delete all deps libraries via drain.
         val depsDir = myFixture.tempDirFixture.findOrCreateDir("deps")
-        val contentRootUrl = depsDir.parent?.url
         service.clearPendingForTesting()
-        service.enqueue(SyncRequest.DeleteAll(depsDir.url, contentRootUrl))
+        service.enqueue(SyncRequest.DeleteAll(depsDir.url))
         drainDirectly(service)
 
         assertNotNull(

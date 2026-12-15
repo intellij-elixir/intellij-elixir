@@ -13,6 +13,7 @@ import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -21,10 +22,15 @@ import com.intellij.openapi.project.currentOrDefaultProject
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.wm.WindowManager
 import com.intellij.util.concurrency.ThreadingAssertions
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.action.refreshElixirSdks
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
+import org.elixir_lang.sdk.choice.RowPick
 import org.elixir_lang.sdk.choice.SdkChoice
+import org.elixir_lang.sdk.choice.SdkRowsAnswer
+import org.elixir_lang.sdk.choice.writeAnswer
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
+import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SdkRenames
@@ -61,7 +67,7 @@ internal sealed class NoticeCause(val title: String) {
  * [NoticeCause.ToolManager]), its [lines], the [modules] its links act on, the tool manager's [offer] for them, the
  * Elixir SDK whose [page] its links open, if any. An Elixir SDK warning's links refresh its [members]. An OTP mismatch's
  * links open its cause's Elixir SDK, so it has no [page]. A [title] and an HTML [body], already escaped, replace its
- * cause's title and its [lines].
+ * cause's title and its [lines]. An Elixir SDK not valid offers [use], the one working Elixir SDK, if there is one.
  */
 internal data class Notice(
     val cause: NoticeCause,
@@ -72,6 +78,7 @@ internal data class Notice(
     val page: String? = null,
     val title: String? = null,
     val body: String? = null,
+    val use: String? = null,
 )
 
 /** A link a notice offers: its label, and what a click does. */
@@ -87,18 +94,25 @@ internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManager
     val refusals = answer.modules.values.filterIsInstance<Refused>().map(Refused::refusal)
 
     return buildList {
-        addAll(noticesOf(refusals, offers))
+        addAll(noticesOf(refusals, offers, answer.onlyWorkingElixirSdk))
         addAll(otpVersionMismatches(answer))
         elixirSdkWarning(answer)?.let(::add)
         projectStructureSuboptimal(answer)?.let(::add)
     }
 }
 
-/** The notices [refusals] give, one per cause. */
-internal fun noticesOf(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>): List<Notice> =
-    listOfNotNull(elixirSdkNotValid(refusals, offers), erlangSdkMissing(refusals))
+/** The notices [refusals] give, one per cause, an Elixir SDK not valid offering [use]. */
+internal fun noticesOf(
+    refusals: List<SdkRefusal>,
+    offers: Map<String, ToolManagerVersions>,
+    use: String? = null,
+): List<Notice> =
+    listOfNotNull(elixirSdkNotValid(refusals, offers, use), erlangSdkMissing(refusals))
 
-private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>): Notice? {
+/** Whether [refusals] give the Elixir SDK not valid notice, the one notice that offers "Use <name>". */
+internal fun offersUse(refusals: List<SdkRefusal>): Boolean = elixirSdkNotValid(refusals, emptyMap(), null) != null
+
+private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>, use: String?): Notice? {
     val members = refusals
         .mapNotNull(ElixirMember::of)
         .sortedWith(compareBy<ElixirMember> { it.reason.order }.then(byName { it.module }))
@@ -118,6 +132,7 @@ private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, To
         modules,
         offers.filterKeys(modules::contains),
         page,
+        use = use,
     )
 }
 
@@ -248,8 +263,9 @@ internal fun toolManagerOffers(project: Project): Map<String, ToolManagerVersion
 /**
  * [notice]'s links, in the order shown, with [ask] asking the chooser for the modules found by name; those that need a
  * project are left out with no [project]. A tool manager's offer, which can come later, leads, so it never moves the
- * others in a banner. Each link acts, when clicked, on the cause's notice [now]: a notification kept after its notice
- * changed still holds the links made for the old one.
+ * others in a banner; "Use <name>" is offered only without one. Each link acts, when clicked, on the cause's notice
+ * [now]: a notification kept after its notice changed still holds the links made for the old one. "Use <name>" acts on
+ * the SDK it names.
  */
 internal fun linksOf(
     project: Project?,
@@ -265,6 +281,9 @@ internal fun linksOf(
     return when (val cause = notice.cause) {
         NoticeCause.ElixirSdkNotValid -> listOfNotNull(
             configureFrom,
+            notice.use?.takeIf { configureFrom == null }?.let { name ->
+                project?.let { use(it, name) { now().modules } }
+            },
             choose,
             notice.page?.let { editSdk(project) { now().page } },
         )
@@ -329,6 +348,39 @@ private fun choose(project: Project, modules: List<String>, named: () -> List<St
         val found = named().mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
         if (found.isNotEmpty()) ask(found)
     }
+}
+
+/**
+ * A link giving [named]'s modules the Elixir SDK [name] when clicked, while it is still the one working Elixir SDK; else
+ * writing nothing and scanning again, which no change source may have asked for, as when the SDK's WSL distribution is
+ * removed. A notification whose link is refused is told again with the links it has now.
+ */
+private fun use(project: Project, name: String, named: () -> List<String>) =
+    SdkLink("Use $name") { event ->
+        val answer = ReadAction.computeBlocking<SdkRowsAnswer?, Throwable> { useAnswer(project, name, named()) }
+        if (answer != null) writeAnswer(project, answer)
+        else project.service<ProjectSdkConditions>().tellAgain(event.getData(Notification.KEY))
+    }
+
+/**
+ * The chooser's answer giving those of [named]'s modules whose Elixir SDK is still not valid the Elixir SDK [name], found
+ * as a stored name is, renames followed; null unless it is [SdkConditions.onlyWorkingElixirSdk], or with no such module.
+ * A module reading its facet, or naming an SDK of its own, is given it there; the rest read the project SDK.
+ */
+@RequiresReadLock
+private fun useAnswer(project: Project, name: String, named: List<String>): SdkRowsAnswer? {
+    val sdk = SdkRenames.getInstance().sdkNamed(name)
+        ?.takeIf { it.name == SdkConditions.onlyWorkingElixirSdk(project) }
+        ?: return null
+    // The notice can be older than a change the scan hasn't answered yet, as a facet removed.
+    val (own, inheriting) = named
+        .mapNotNull(ModuleManager.getInstance(project)::findModuleByName)
+        .filter { SdkConditions.covers(it) && ((SdkConditions.of(it) as? Refused)?.refusal?.let(ElixirMember::of) != null) }
+        .takeIf { it.isNotEmpty() }
+        ?.partition { ElixirSdkAssignment.entry(it) != ElixirSdkAssignment.Entry.Inherited }
+        ?: return null
+
+    return SdkRowsAnswer(sdk.takeIf { inheriting.isNotEmpty() }, own.associateWith { RowPick.Own(sdk) }, null)
 }
 
 private fun chooseErlang(project: Project?, elixirSdk: () -> String?) = openPage("Choose Erlang SDK...", project, elixirSdk)
@@ -397,6 +449,13 @@ internal class SdkNotices(private val project: Project) {
             .apply { configureDoNotAskOption(cause.title, cause.title) }
             .setDoNotAskFor(project)
         told[cause]?.notification?.expire()
+    }
+
+    /** Expires [notification] and forgets its notice, so the next scan tells its cause afresh. Called on the EDT. */
+    fun forget(notification: Notification) {
+        ThreadingAssertions.assertEventDispatchThread()
+        told.entries.removeIf { (_, told) -> told.notification === notification }
+        notification.expire()
     }
 
     private fun tell(notice: Notice, old: Told?) {

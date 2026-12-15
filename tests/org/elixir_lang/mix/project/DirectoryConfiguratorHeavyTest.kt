@@ -100,6 +100,21 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         )
     }
 
+    fun testAFolderThatIsAnotherModulesContentRootGetsNoMarkInTheRootModule() {
+        val dir = createTempDir("mix_nested_root")
+        stage(dir, "mix.exs" to "hub")
+        val webDir = File(dir, "web").apply { mkdirs() }
+        val web = createModuleAt("web", project, ModuleTypeManager.getInstance().defaultModuleType, File(webDir, ".idea").toPath())
+        runInEdtAndWait { ModuleRootModificationUtil.addContentRoot(web, getVirtualFile(webDir)) }
+        val root = getVirtualFile(dir)
+
+        configureDirectory(dir)
+
+        val marked = read { ModuleRootManager.getInstance(module).contentEntries }.single { it.file == root }.sourceFolders.map { it.url }
+        assertFalse("${module.name}'s entry marks nothing at web/: $marked", "${root.url}/web" in marked)
+        assertTrue("${module.name}'s entry marks lib: $marked", "${root.url}/lib" in marked)
+    }
+
     fun testTheRootModulesFacetIsOnDiskOnceConfigured() {
         val appDir = createTempDir("mix_app")
         stage(appDir, "mix.exs" to "test_app")

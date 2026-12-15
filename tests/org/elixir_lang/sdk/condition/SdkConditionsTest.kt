@@ -2,6 +2,7 @@ package org.elixir_lang.sdk.condition
 
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.psi.PsiManager
@@ -26,6 +27,8 @@ private fun of(module: Module): SdkCondition = read { SdkConditions.of(module) }
 private fun of(sdk: Sdk): SdkCondition = read { SdkConditions.of(sdk) }
 
 private fun covers(module: Module): Boolean = read { SdkConditions.covers(module) }
+
+private fun onlyWorkingElixirSdk(project: Project): String? = read { SdkConditions.onlyWorkingElixirSdk(project) }
 
 /** IntelliJ IDEA: a module reads its own Elixir entry, else the project SDK. */
 class SdkConditionsTest : HeavyTestCase() {
@@ -190,6 +193,50 @@ class SdkConditionsTest : HeavyTestCase() {
         assertEquals(Refused(NoElixirSdk("hub")), read { SdkConditions.of(psiFile) })
     }
 
+    fun testOnlyWorkingElixirSdkNamesTheOneSdkThatWorks() {
+        val (elixir, _) = paired("Working")
+
+        assertEquals(elixir.name, onlyWorkingElixirSdk(project))
+    }
+
+    fun testOnlyWorkingElixirSdkCountsAnOtpMismatchedSdkAsWorking() {
+        val (elixir, _) = otpMismatched()
+
+        assertEquals(elixir.name, onlyWorkingElixirSdk(project))
+    }
+
+    fun testOnlyWorkingElixirSdkIsNullWithNone() {
+        assertNull(onlyWorkingElixirSdk(project))
+    }
+
+    fun testOnlyWorkingElixirSdkIsNullWithTwo() {
+        paired("A")
+        paired("B")
+
+        assertNull(onlyWorkingElixirSdk(project))
+    }
+
+    fun testOnlyWorkingElixirSdkIsNullWithOneWithNoErlangSdk() {
+        unpaired("Unpaired")
+
+        assertNull(onlyWorkingElixirSdk(project))
+    }
+
+    fun testOnlyWorkingElixirSdkIsNullWithOneWhoseHomeIsDeleted() {
+        val (elixir, _) = paired("Gone")
+
+        deleteOnDisk(elixir.homePath!!)
+
+        assertNull(onlyWorkingElixirSdk(project))
+    }
+
+    fun testOnlyWorkingElixirSdkLeavesTheWorkingOneBesideARefusedOne() {
+        unpaired("Refused")
+        val (working, _) = paired("Working")
+
+        assertEquals(working.name, onlyWorkingElixirSdk(project))
+    }
+
     // The `of` overloads' callees, `ElixirSdkLookup.resolve` and the Erlang SDK resolver, check the same lock, so a test
     // on them would pin those.
     fun testCoversAssertsItsReadLock() {
@@ -235,6 +282,13 @@ class SdkConditionsSmallIdeTest : SmallIdeFacetHeavyTestCase() {
         FacetModelFixtures.assign(module, elixir)
 
         assertEquals(Refused(NoErlangSdk("Facet unpaired", Unpaired)), of(module))
+    }
+
+    fun testOnlyWorkingElixirSdkNamesTheOneSdkThatWorksBesideARefusedOne() {
+        unpaired("Facet refused")
+        val (working, _) = paired("Facet working")
+
+        assertEquals(working.name, onlyWorkingElixirSdk(project))
     }
 
     fun testCoversAFacetedModuleButNotAPlainOne() {

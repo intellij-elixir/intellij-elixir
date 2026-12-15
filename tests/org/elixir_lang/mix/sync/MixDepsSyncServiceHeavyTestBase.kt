@@ -22,10 +22,6 @@ import java.io.File
  * Each umbrella has `deps/phoenix/lib/`, `_build/dev/lib/phoenix/ebin/`,
  * `_build/dev/consolidated/`, and a child app with `mix.exs` declaring `{:phoenix, ">= 0.0.0"}`.
  *
- * The child modules own ONLY their child app dir - no umbrella content root - so that
- * `findFileByRelativePath("deps/phoenix")` returns null from the child content root,
- * forcing [buildModuleDepsPlan] through the ancestor-constrained fallback path.
- *
  * [drainDirectly] and [runSuspendOnPooledThread] delegate to [MixSyncTestHelpers].
  * [tearDown] removes all [org.elixir_lang.mix.library.Kind]-bearing libraries to prevent
  * cross-test leakage.
@@ -92,7 +88,7 @@ abstract class MixDepsSyncServiceHeavyTestBase : HeavyTestCase() {
     protected fun createUmbrellaStructure(umbrellaDir: File, moduleName: String, childAppName: String) {
         FileUtil.writeToFile(
             File(umbrellaDir, "mix.exs"),
-            "defmodule ${moduleName}.MixProject do\n  use Mix.Project\nend\n"
+            "defmodule ${moduleName}.MixProject do\n  use Mix.Project\n\n  def project do\n    [apps_path: \"apps\"]\n  end\nend\n"
         )
         File(umbrellaDir, "deps/phoenix/lib").mkdirs()
         File(umbrellaDir, "_build/dev/lib/phoenix/ebin").mkdirs()

@@ -67,6 +67,14 @@ object ProjectKeywords {
         keyword(mixExs, "apps_path", Reading.Absent) { value -> literalText(value)?.let { Reading.Written(it) } }
 
     /**
+     * The project's `deps_path:`, relative to its folder: [Reading.Absent] where it gives none, Mix's default `deps`;
+     * [Reading.Unknown] where it is no literal string or charlist.
+     */
+    @RequiresReadLock
+    fun depsPath(mixExs: ElixirFile): Reading<String> =
+        keyword(mixExs, "deps_path", Reading.Absent) { value -> literalText(value)?.let { Reading.Written(it) } }
+
+    /**
      * The names of the umbrella's `apps:`, which limit its apps to those folders: [Reading.Absent] where it gives none
      * or `nil`, Mix's default; [Reading.Unknown] where it is no literal list of atoms, on which Mix raises.
      */

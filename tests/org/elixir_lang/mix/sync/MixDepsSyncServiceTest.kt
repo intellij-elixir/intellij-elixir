@@ -883,12 +883,6 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
      * dep), the module order entry name must match the library that [MixDepsSyncService] creates
      * for that external path so that the IDE can actually resolve the entry to a real library.
      *
-     * When `buildExternalLibraryPlans` finds an external dep directory it derives the library
-     * name from the physical grandparent of that directory. Without a matching lookup in
-     * `buildModuleDepsPlan`, the module order entry falls back to a name scoped to the mix.exs
-     * content root instead - a different string - so the order entry points at a library that
-     * does not exist in the project library table.
-     *
      * This test verifies that both sides agree on the library name so the module order entry is
      * correctly resolved.
      */
@@ -1242,7 +1236,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
 
         // Build a SyncPlan with a DeleteAll AND a ModuleDepsPlan that needs the library.
         val syncPlan = SyncPlan(
-            deleteAlls = listOf(DeleteAllPlan("${contentRootUrl}/deps")),
+            deleteAlls = listOf(DeleteAllPlan(contentRootUrl)),
             libraryPlans = emptyList(),
             modulePlans = listOf(
                 ModuleDepsPlan(
@@ -1331,7 +1325,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         createMixLibrary(currentName)
         if (olderSchemeName != currentName) createMixLibrary(olderSchemeName)
 
-        val plan = SyncPlan(deleteAlls = listOf(DeleteAllPlan("$contentRootUrl/deps")))
+        val plan = SyncPlan(deleteAlls = listOf(DeleteAllPlan(contentRootUrl)))
         val writePlan = runSuspendOnPooledThread { buildWritePlan(project, plan) }
 
         assertTrue(
@@ -2272,7 +2266,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         assertLibraryExists(consolidatedName(app))
 
         service.clearPendingForTesting()
-        service.enqueue(SyncRequest.DeleteAll(app.findChild("deps")!!.url, app.url))
+        service.enqueue(SyncRequest.DeleteAll(app.findChild("deps")!!.url))
         service.enqueue(SyncRequest.All)
         drainDirectly(service)
 

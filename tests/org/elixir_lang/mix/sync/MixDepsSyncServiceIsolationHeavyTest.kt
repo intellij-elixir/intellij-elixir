@@ -21,12 +21,8 @@ import java.io.File
  *   module_child_b     content-root: umbrella_b/apps/child_b/  (child dir only)
  * ```
  *
- * The child modules own ONLY their child app dir so that `findFileByRelativePath("deps/phoenix")`
- * returns null, forcing [buildModuleDepsPlan] through the ancestor-constrained fallback path.
- *
  * Enqueuing umbrella_B first makes umbrella_b's plan appear first in `requestedLibraryPlans`.
  * The old `firstOrNull { depName }` would wire child_a to umbrella_b's library (wrong).
- * The ancestor-constrained fix correctly picks umbrella_a's plan.
  */
 class MixDepsSyncServiceIsolationHeavyTest : MixDepsSyncServiceHeavyTestBase() {
 
@@ -38,11 +34,7 @@ class MixDepsSyncServiceIsolationHeavyTest : MixDepsSyncServiceHeavyTestBase() {
      * - `SyncRoot(umbrella_b)` enqueued first -> "phoenix \[umbrella_b\]" first in requestedLibraryPlans
      * - `SyncRoot(umbrella_a)` enqueued second -> "phoenix \[umbrella_a\]" second
      * - MixFile(child_a/mix.exs) produces SyncModule(module_child_a)
-     * - buildModuleDepsPlan for module_child_a: content-root is child_a/ only, deps/phoenix not found
-     *   via findFileByRelativePath -> falls to ancestor-constrained requestedLibraryPlans lookup
      * - Old bug: firstOrNull picks "phoenix \[umbrella_b\]" for child_a (wrong - umbrella_b is not its owner)
-     * - Fix: ancestor check filters to plans whose contentRootUrl is an ancestor of the module's content
-     *   root; umbrella_b/ is NOT an ancestor of umbrella_a/apps/child_a -> filtered; umbrella_a/ IS -> picked
      */
     fun testUmbrellaFallback_twoModuleSeparatedUmbrellas_childModuleWiredToOwningUmbrella() {
         val libNameA = scopedDepLibraryName(contentRootToken(project, umbrellaAVf.url), "phoenix")
@@ -75,7 +67,7 @@ class MixDepsSyncServiceIsolationHeavyTest : MixDepsSyncServiceHeavyTestBase() {
             .filterIsInstance<LibraryOrderEntry>().mapNotNull { it.libraryName }
 
         assertTrue(
-            "child_a must be wired to umbrella_a's phoenix library (ancestor-constrained fix). " +
+            "child_a must be wired to umbrella_a's phoenix library. " +
                     "Old bug: B-first ordering picks umbrella_b's plan for child_a. Order entries: $entries",
             entries.contains(libNameA)
         )

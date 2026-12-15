@@ -1,14 +1,19 @@
 package org.elixir_lang.sdk.condition
 
 import com.intellij.openapi.module.Module
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
+import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Facet
 import org.elixir_lang.isElixirModule
+import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.choice.Pairing
 import org.elixir_lang.sdk.choice.PairingRefusal
 import org.elixir_lang.sdk.choice.pairing
+import org.elixir_lang.sdk.choice.pairingRefusal
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.condition.SdkCondition.Runs
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
@@ -51,6 +56,17 @@ object SdkConditions {
             is PairingRefusal.ElixirHomeGone ->
                 Refused(ElixirSdkHomeGone(holder, elixirSdk.name, pairing.home, pairing.distribution))
         }
+
+    /**
+     * The name of the one Elixir SDK on [project]'s machine that works, an OTP mismatch included, as the chooser's
+     * [pairingRefusal] takes it; null with none or several.
+     */
+    @Suppress("UnstableApiUsage") // `Project.getEelDescriptor` is `@Experimental`
+    @RequiresReadLock
+    fun onlyWorkingElixirSdk(project: Project): String? {
+        val visible = SdkEnvironment.visibleFor(project.getEelDescriptor())
+        return Facet.sdks().singleOrNull { visible(it) && pairingRefusal(it) == null }?.name
+    }
 
     /** As [of] for the module [psiElement] is in, else for its project. */
     @RequiresReadLock

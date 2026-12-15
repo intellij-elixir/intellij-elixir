@@ -27,6 +27,7 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.EditorNotifications
 import com.intellij.util.Function
@@ -46,8 +47,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.mix.Project as MixProject
+import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mixContentRoots
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsListener
@@ -65,13 +68,14 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * One scan's answer: the [SdkCondition] of each module [SdkConditions.covers], by its name; each Elixir SDK
- * that runs whose classpath is broken, by its name; and the folders not marked as Mix marks them, unless
- * the user asked not to be told in this project.
+ * that runs whose classpath is broken, by its name; the folders not marked as Mix marks them, unless
+ * the user asked not to be told in this project; and, while a notice [offersUse], [SdkConditions.onlyWorkingElixirSdk].
  */
 data class ProjectSdkAnswer(
     val modules: Map<String, SdkCondition>,
     val classpaths: Map<String, BrokenClasspath>,
     val folderMarks: List<FolderMarkIssue>,
+    val onlyWorkingElixirSdk: String?,
 )
 
 /** An Elixir SDK's broken classpath: its [version] as notices name it, and each of its classpath's [issues]. */
@@ -106,6 +110,17 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     @Volatile
     private var contentRoots: Set<String> = emptySet()
 
+    /**
+     * The umbrellas' app folders at the latest scan that reads folder marks, less [contentRoots], which the listener tests
+     * already.
+     */
+    @Volatile
+    private var appFolders: Set<String> = emptySet()
+
+    /** The folders the umbrellas' `apps_path:` name at the latest scan that reads folder marks, there or not. */
+    @Volatile
+    private var appsPaths: Set<String> = emptySet()
+
     private val notices = SdkNotices(project)
 
     init {
@@ -135,8 +150,14 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             override fun after(events: List<VFileEvent>) {
                 val homes = homes
                 val contentRoots = contentRoots
+                val appFolders = appFolders
+                val appsPaths = appsPaths
                 if ((homes.isNotEmpty() || contentRoots.isNotEmpty()) &&
-                    events.changeAPath { touchesAHome(homes, it) || readsFolderMarks(contentRoots, it) }
+                    (
+                        events.changeAPath { touchesAHome(homes, it) || readsFolderMarks(contentRoots, appFolders, appsPaths, it) } ||
+                            // An edit of `apps_path:` or `apps:` changes which folders are apps.
+                            events.any { it is VFileContentChangeEvent && (isMixExsOf(contentRoots, it.path) || isMixExsOf(appFolders, it.path)) }
+                        )
                 ) {
                     request()
                 }
@@ -157,16 +178,30 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     }
 
     /**
-     * Whether [path] is one that [ProjectModuleSetupValidator.detectFolderMarkIssues] reads under one of [contentRoots],
-     * or a folder above one, which can change the folders a Mix project marks without changing the module's roots.
+     * Whether [path] is one that [ProjectModuleSetupValidator.detectFolderMarkIssues] reads under one of [contentRoots]
+     * or [appFolders], or a folder above one, or a folder in or above one of [appsPaths], which can change the folders a
+     * Mix project marks without changing the module's roots.
      */
-    private fun readsFolderMarks(contentRoots: Set<String>, path: String): Boolean =
+    private fun readsFolderMarks(contentRoots: Set<String>, appFolders: Set<String>, appsPaths: Set<String>, path: String): Boolean =
+        contentRoots.any { readsUnder(it, path) } ||
+            appFolders.any { app -> readsUnder(app, path) } ||
+            // A folder moved or copied in, or removed, raises one event, naming it, and none for the folders inside. An
+            // app is directly in its umbrella's apps folder, so this also covers an app and the folders above it.
+            appsPaths.any { apps ->
+                FileUtil.startsWith(apps, path, !foldsCase(apps), false) ||
+                    (path.lastIndexOf('/') == apps.length && path.startsWith(apps, foldsCase(apps)))
+            }
+
+    // The name first: every save and every file a checkout rewrites comes here, under the write lock.
+    private fun isMixExsOf(folders: Set<String>, path: String): Boolean =
+        path.endsWith("/$MIX_EXS", ignoreCase = true) && folders.any { folder -> path.equals("$folder/$MIX_EXS", foldsCase(folder)) }
+
+    private fun readsUnder(folder: String, path: String): Boolean {
+        val caseSensitive = !foldsCase(folder)
         // VFS paths are canonical already, so no `FileUtil.isAncestor`, which canonicalises both sides for every root.
-        contentRoots.any { root ->
-            val caseSensitive = !foldsCase(root)
-            FileUtil.startsWith(path, root, caseSensitive, true) &&
-                ProjectModuleSetupValidator.readsAt(path.substring(root.length).trimStart('/'), caseSensitive)
-        }
+        return FileUtil.startsWith(path, folder, caseSensitive, true) &&
+            ProjectModuleSetupValidator.readsAt(path.substring(folder.length).trimStart('/'), caseSensitive)
+    }
 
     /**
      * Scans again, and returns once that scan's answer is in [latest], the editors' banners are updated if it moved, and
@@ -189,6 +224,15 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         request()
     }
 
+    /**
+     * Scans again, telling the cause of [notification], one of the notices posted, afresh with its links now. Called on
+     * the EDT.
+     */
+    internal fun tellAgain(notification: Notification?) {
+        notification?.let(notices::forget)
+        request()
+    }
+
     @OptIn(FlowPreview::class)
     @Suppress("UnstableApiUsage") // `Notification.isDoNotAskFor` is `@Experimental`
     private suspend fun scans() {
@@ -202,21 +246,40 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                     readAction {
                         val elixirModules = ModuleManager.getInstance(project).modules.filter { it.isElixirModule() }
                         contentRoots = elixirModules.flatMap { ModuleRootManager.getInstance(it).contentRoots.map(VirtualFile::getPath) }.toSet()
-                        elixirModules.flatMap { it.mixContentRoots() }
+                        elixirModules.flatMap { it.mixContentRoots() }.map { it.root }
                     }
                 } else {
                     contentRoots = emptySet()
+                    appFolders = emptySet()
+                    appsPaths = emptySet()
                     emptyList()
                 }
             // `mix new` writes umbrella apps outside the VFS.
-            withContext(Dispatchers.IO) { mixRoots.forEach { MixProject.refreshUmbrellaSubApps(it.root) } }
-            val (modules, folderMarks) = readAction {
+            withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
+            val (modules, folderMarks, onlyWorkingElixirSdk) = readAction {
+                if (foldersAsked) {
+                    val umbrellas = mixRoots.flatMap { Umbrellas.umbrellasOf(project, it).entries }
+                    appsPaths = umbrellas.mapTo(HashSet()) { it.value }
+                    appFolders = umbrellas.flatMapTo(HashSet()) { (umbrella, _) -> Umbrellas.appFolders(project, umbrella).map(VirtualFile::getPath) } -
+                        contentRoots
+                }
                 val modules = conditions()
                 // No home can change the answer of a project that covers no module.
                 homes = if (modules.isEmpty()) emptySet() else tableHomes()
-                modules to if (foldersAsked) ProjectModuleSetupValidator.detectFolderMarkIssues(project) else emptyList()
+                Triple(
+                    modules,
+                    if (foldersAsked) ProjectModuleSetupValidator.detectFolderMarkIssues(project) else emptyList(),
+                    // Only the notice that offers it reads it, so no other answer moves with the table.
+                    if (!offersUse(modules.values.filterIsInstance<SdkCondition.Refused>().map { it.refusal })) null
+                    else SdkConditions.onlyWorkingElixirSdk(project),
+                )
             }
-            val now = ProjectSdkAnswer(modules, brokenClasspaths(modules.values.filterIsInstance<SdkCondition.Runs>()), folderMarks)
+            val now = ProjectSdkAnswer(
+                modules,
+                brokenClasspaths(modules.values.filterIsInstance<SdkCondition.Runs>()),
+                folderMarks,
+                onlyWorkingElixirSdk,
+            )
             // A project disposed meanwhile, as a light test's is between tests, has no editors to update.
             if (project.isDisposed) return@collect
             val changed = answer.value != now

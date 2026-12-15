@@ -160,7 +160,7 @@ class DepTest : PlatformTestCase() {
         val (deps, errorTitles) = depsFrom("{:my_dep, in_umbrella: true}")
 
         assertEmpty("`in_umbrella` is handled, so it must not be reported", errorTitles)
-        assertEquals("apps/my_dep", deps.single()?.path)
+        assertEquals("../my_dep", deps.single()?.path)
         assertEquals(Dep.Type.MODULE, deps.single()?.type)
     }
 
@@ -193,7 +193,7 @@ class DepTest : PlatformTestCase() {
     fun testAnUnreadableInUmbrellaIsAnUmbrellaDependency() {
         val (deps, _) = depsFrom("{:a, in_umbrella: x}")
 
-        assertEquals("apps/a", deps.single()?.path)
+        assertEquals("../a", deps.single()?.path)
         assertEquals(Dep.Type.MODULE, deps.single()?.type)
     }
 
@@ -409,7 +409,7 @@ class DepTest : PlatformTestCase() {
     fun testSubdirIsIgnoredForAnInUmbrellaDep() {
         val (deps, _) = depsFrom("{:d, in_umbrella: true, subdir: \"sd\"}")
 
-        assertEquals("apps/d", deps.single()?.path)
+        assertEquals("../d", deps.single()?.path)
         assertEquals(Dep.Type.MODULE, deps.single()?.type)
     }
 
@@ -555,7 +555,7 @@ class DepTest : PlatformTestCase() {
     fun testBracketedInUmbrellaIsHonoured() {
         val (deps, _) = depsFrom("{:d, [in_umbrella: true]}")
 
-        assertEquals("apps/d", deps.single()?.path)
+        assertEquals("../d", deps.single()?.path)
         assertEquals(Dep.Type.MODULE, deps.single()?.type)
     }
 

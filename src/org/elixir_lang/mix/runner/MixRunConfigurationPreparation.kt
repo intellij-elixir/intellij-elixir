@@ -1,14 +1,11 @@
 package org.elixir_lang.mix.runner
 
 import com.intellij.execution.RunnerAndConfigurationSettings
-import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.isElixirModule
-import org.elixir_lang.mixContentRoots
 import org.elixir_lang.mix.sync.MixEventClassifier
 
 internal enum class MixRunConfigurationPreparationStatus {
@@ -56,14 +53,8 @@ internal fun prepareMixRunConfiguration(
 }
 
 /**
- * Resolves the Mix project root to use for the mix run configuration.
- *
- * When [fileHint] is available (e.g. the currently open editor file), the owning Elixir
- * module is looked up and its Mix content root is returned - this is unambiguous even when
- * multiple independent Mix projects are open in the same IDE window.
- *
- * Falls back to the first top-level Elixir Mix root when no file context is available
- * (e.g. when invoked from a notification action that carries no editor context).
+ * The Mix project a mix run is for: the deps project [fileHint] is in (the open file's, or the one a deps notice names),
+ * else the first, as from no open file.
  */
 @RequiresBackgroundThread
 @RequiresReadLock
@@ -71,14 +62,6 @@ private fun findMixRootForHint(project: Project, fileHint: VirtualFile?): Virtua
     ThreadingAssertions.assertBackgroundThread()
     ThreadingAssertions.assertReadAccess()
 
-    if (fileHint != null) {
-        val module = ModuleUtilCore.findModuleForFile(fileHint, project)
-        if (module != null && module.isElixirModule()) {
-            val mixRoot = module.mixContentRoots().firstOrNull()?.root
-            if (mixRoot != null) return mixRoot
-        }
-    }
-
-    // Fallback: notification-triggered path or no editor open - use first top-level Mix root
-    return MixEventClassifier.elixirMixContentRoots(project).firstOrNull()
+    return fileHint?.let { MixEventClassifier.depsProjectHolding(project, it) }
+        ?: MixEventClassifier.elixirMixContentRoots(project).firstOrNull()
 }

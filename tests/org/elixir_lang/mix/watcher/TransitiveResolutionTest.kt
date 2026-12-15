@@ -280,12 +280,20 @@ class TransitiveResolutionTest : PlatformTestCase() {
         assertTrue("The umbrella owns the app's deps: $applications", "from_umbrella" in applications)
     }
 
-    /**
-     * `mix new --umbrella` writes `deps_path: "../../deps"` into every app, and
-     * `Mix.Project.deps_path/1` expands it, so the app states outright where its deps live. Reading
-     * it settles the case without inferring anything from directory names.
-     */
-    fun testDeclaredDepsPathIsHonouredWhenOnlyTheAppIsHandedIn() {
+    /** An umbrella's apps are under its `apps_path:`, whatever that folder is named. */
+    fun testAppDepsResolveUnderTheUmbrellaWhoseAppsPathHoldsTheApp() {
+        val u = nextFixturePath()
+        mixProject(u, "", "      apps_path: \"packages\",\n")
+        val app = mixProject("$u/packages/app_a", "{:shared, \">= 0.0.0\"}")
+        mixProject("$u/deps/shared", "{:from_umbrella, \">= 0.0.0\"}")
+
+        val applications = applicationsFrom(app)
+
+        assertTrue("The umbrella owns the app's deps: $applications", "from_umbrella" in applications)
+    }
+
+    /** `mix new --umbrella` writes `deps_path: "../../deps"` into every app. */
+    fun testAGeneratedUmbrellaAppResolvesUnderTheUmbrellaWhenOnlyTheAppIsHandedIn() {
         val u = nextFixturePath()
         mixProject(u, "", "      apps_path: \"apps\",\n")
         val app = mixProject(
@@ -297,7 +305,7 @@ class TransitiveResolutionTest : PlatformTestCase() {
 
         val applications = applicationsFrom(app)
 
-        assertTrue("A declared deps_path names the deps directory: $applications", "from_umbrella" in applications)
+        assertTrue("The umbrella owns the app's deps: $applications", "from_umbrella" in applications)
     }
 
     /**
@@ -346,11 +354,6 @@ class TransitiveResolutionTest : PlatformTestCase() {
         assertTrue("What the sibling declares is reached: $applications", "shared" in applications)
     }
 
-    /**
-     * `apps/<name>` is relative to the umbrella root, never to the app that wrote it - there is no
-     * `apps/app_a/apps/app_b`. The case above passes for either base whenever the umbrella root
-     * happens to be handed in; handing in only the app is what discriminates.
-     */
     fun testSiblingIsFoundUnderTheUmbrellaWhenOnlyTheAppIsHandedIn() {
         val u = nextFixturePath()
         mixProject(u, "", "      apps_path: \"apps\",\n")
@@ -422,6 +425,33 @@ class TransitiveResolutionTest : PlatformTestCase() {
         assertTrue("So is its optional one: $applications", "jason" in applications)
     }
 
+    /** Mix run from the umbrella puts its own `deps_path` over each app's. */
+    fun testAnUmbrellaAppsOwnDeclaredDepsPathGivesWayToTheUmbrellas() {
+        val u = nextFixturePath()
+        mixProject(u, "", "      apps_path: \"apps\",\n")
+        val app = mixProject("$u/apps/app_a", "{:shared, \">= 0.0.0\"}", "      deps_path: \"vendor\",\n")
+        mixProject("$u/deps/shared", "{:from_umbrella, \">= 0.0.0\"}")
+        mixProject("$u/apps/app_a/vendor/shared", "{:from_vendor, \">= 0.0.0\"}")
+
+        val applications = applicationsFrom(app)
+
+        assertTrue("The umbrella's deps are searched: $applications", "from_umbrella" in applications)
+        assertFalse("The app's own are not: $applications", "from_vendor" in applications)
+    }
+
+    fun testAnUmbrellasDeclaredDepsPathIsWhereItsAppsDepsResolve() {
+        val u = nextFixturePath()
+        mixProject(u, "", "      apps_path: \"apps\",\n      deps_path: \"vendor\",\n")
+        val app = mixProject("$u/apps/app_a", "{:shared, \">= 0.0.0\"}")
+        mixProject("$u/vendor/shared", "{:from_vendor, \">= 0.0.0\"}")
+        mixProject("$u/deps/shared", "{:from_deps, \">= 0.0.0\"}")
+
+        val applications = applicationsFrom(app)
+
+        assertTrue("The umbrella's deps_path is searched: $applications", "from_vendor" in applications)
+        assertFalse("Its deps is not: $applications", "from_deps" in applications)
+    }
+
     /**
      * `deps_path:` is not umbrella-only - any project may move its deps directory, and then
      * `deps/<name>` beside the `mix.exs` is not where Mix checks anything out.
@@ -434,6 +464,51 @@ class TransitiveResolutionTest : PlatformTestCase() {
         val applications = applicationsFrom(root)
 
         assertTrue("A relocated deps directory is searched: $applications", "from_vendor" in applications)
+    }
+
+    /** Before the umbrella's `mix deps.get`, a leftover `deps` beside an app's `mix.exs` is still not where Mix looks. */
+    fun testALeftoverDepsOfAnUmbrellaAppIsNotReadBeforeTheUmbrellaFetchesIt() {
+        val u = nextFixturePath()
+        val umbrella = mixProject(u, "", "      apps_path: \"apps\",\n")
+        val app = mixProject("$u/apps/app_a", "{:shared, \">= 0.0.0\"}")
+        mixProject("$u/apps/app_a/deps/shared", "{:from_app, \">= 0.0.0\"}")
+
+        val applications = applicationsFrom(umbrella, app)
+
+        assertFalse("An app's own deps directory is debris: $applications", "from_app" in applications)
+    }
+
+    fun testADepMissingFromTheUmbrellasDepsIsNotReadFromALeftoverDepsOfAnApp() {
+        val u = nextFixturePath()
+        val umbrella = mixProject(u, "", "      apps_path: \"apps\",\n")
+        val app = mixProject("$u/apps/app_a", "{:shared, \">= 0.0.0\"}")
+        mixProject("$u/deps/other", "")
+        mixProject("$u/apps/app_a/deps/shared", "{:from_app, \">= 0.0.0\"}")
+
+        val applications = applicationsFrom(umbrella, app)
+
+        assertFalse("An app's own deps directory is debris: $applications", "from_app" in applications)
+    }
+
+    fun testADepMissingFromADeclaredDepsPathIsNotReadFromAStaleDeps() {
+        val p = nextFixturePath()
+        val root = mixProject(p, "{:shared, \">= 0.0.0\"}", "      deps_path: \"vendor_deps\",\n")
+        mixProject("$p/vendor_deps/other", "")
+        mixProject("$p/deps/shared", "{:from_deps, \">= 0.0.0\"}")
+
+        val applications = applicationsFrom(root)
+
+        assertFalse("Mix checks nothing out into deps here: $applications", "from_deps" in applications)
+    }
+
+    fun testAnAbsoluteDeclaredDepsPathLeavesAStaleDepsUnread() {
+        val p = nextFixturePath()
+        val root = mixProject(p, "{:shared, \">= 0.0.0\"}", "      deps_path: \"/elsewhere/deps\",\n")
+        mixProject("$p/deps/shared", "{:from_deps, \">= 0.0.0\"}")
+
+        val applications = applicationsFrom(root)
+
+        assertFalse("Mix checks nothing out into deps here: $applications", "from_deps" in applications)
     }
 
     // -----------------------------------------------------------------

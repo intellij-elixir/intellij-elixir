@@ -9,6 +9,8 @@ import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.VfsTestUtil
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import com.intellij.openapi.application.WriteAction
@@ -31,6 +33,7 @@ import org.elixir_lang.facet.Type
 import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
+import java.io.File
 
 /** Runs Reconfigure Elixir Module Setup on [project], as the Tools menu does. */
 internal fun runReconfigure(project: Project) {
@@ -69,13 +72,14 @@ class ReconfigureModuleSetupActionTest : PlatformTestCase() {
     private fun addMixContentEntry(
         dirName: String,
         subdirs: List<String> = emptyList(),
+        mixExs: String = "",
         block: (
             content: com.intellij.openapi.roots.ContentEntry,
             rootUrl: String
         ) -> Unit = { _, _ -> }
     ): com.intellij.openapi.vfs.VirtualFile {
         val appRoot = myFixture.tempDirFixture.findOrCreateDir(dirName)
-        myFixture.tempDirFixture.createFile("$dirName/mix.exs", "")
+        myFixture.tempDirFixture.createFile("$dirName/mix.exs", mixExs)
         for (subdir in subdirs) {
             myFixture.tempDirFixture.findOrCreateDir("$dirName/$subdir")
         }
@@ -249,6 +253,20 @@ class ReconfigureModuleSetupActionTest : PlatformTestCase() {
         assertFalse("lib/ should be Sources (not Test Sources)", libFolder!!.isTestSource)
     }
 
+    fun testClearsTheExclusionOfASourceFolderTheNoticeTells() {
+        addMixContentEntry("excluded_source_app", subdirs = listOf("lib", "test")) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+            content.addExcludeFolder("$rootUrl/lib")
+        }
+        assertTrue("lib/ is told", detectIssuesOnBgThread().any { it.folderRelativePath == "lib" })
+
+        runReconfigure(project)
+
+        val entry = ModuleRootManager.getInstance(module).contentEntries.find { it.file?.name == "excluded_source_app" }!!
+        assertFalse("lib/ is still excluded", entry.excludeFolderUrls.any { it.endsWith("/excluded_source_app/lib") })
+        assertEmpty(detectIssuesOnBgThread().filter { it.folderRelativePath == "lib" })
+    }
+
     /**
      * Canonical marks are added by URL even when directories are not present on disk yet.
      */
@@ -353,7 +371,7 @@ class ReconfigureModuleSetupActionTest : PlatformTestCase() {
 
         // The umbrella root as the New Project wizard leaves it: every canonical mark applied by
         // URL, whether or not the directory exists.
-        addMixContentEntry("umbrella_root") { content, rootUrl ->
+        addMixContentEntry("umbrella_root", mixExs = UMBRELLA_MIX_EXS) { content, rootUrl ->
             content.addSourceFolder("$rootUrl/lib", false)
             content.addSourceFolder("$rootUrl/web", false)
             content.addSourceFolder("$rootUrl/spec", true)
@@ -473,5 +491,38 @@ class ReconfigureModuleSetupActionSdkTest : HeavyTestCase() {
         runReconfigure(project)
 
         assertSame(own, ModuleRootManager.getInstance(app).sdk)
+    }
+}
+
+/** Reconfigure marks nothing in a Mix root's entry at or inside another module's content root under it. */
+class ReconfigureModuleSetupActionNestedRootTest : HeavyTestCase() {
+    fun testAFolderThatIsAnotherModulesContentRootGetsNoMark() {
+        val base = getOrCreateProjectBaseDir()
+        VfsTestUtil.createFile(base, "hub/mix.exs", "")
+        val web = VfsTestUtil.createDir(base, "hub/web")
+        val hub = elixirModule("hub").also { PsiTestUtil.addContentRoot(it, base.findChild("hub")!!) }
+        PsiTestUtil.addContentRoot(createModule("web"), web)
+
+        runReconfigure(project)
+
+        val marked = ModuleRootManager.getInstance(hub).contentEntries.single().sourceFolders.map { it.url }
+        assertFalse("hub's entry marks nothing at web/: $marked", web.url in marked)
+        assertTrue("hub's entry marks lib/: $marked", "${base.url}/hub/lib" in marked)
+    }
+
+    fun testAnAppWrittenOutsideTheIdeIntoAnUmbrellaThatIsAnAppIsMarked() {
+        val base = getOrCreateProjectBaseDir()
+        VfsTestUtil.createFile(base, "hub/mix.exs", UMBRELLA_MIX_EXS)
+        VfsTestUtil.createFile(base, "hub/apps/inner/mix.exs", mixExsReturning("""[app: :inner, apps_path: "apps"]"""))
+        val innerApps = VfsTestUtil.createDir(base, "hub/apps/inner/apps").also { it.children }
+        val hub = elixirModule("hub").also { PsiTestUtil.addContentRoot(it, base.findChild("hub")!!) }
+        // As `mix new` writes an app: outside the VFS, which still holds the folder empty.
+        File(innerApps.path, "web/lib").mkdirs()
+        File(innerApps.path, "web/mix.exs").writeText("")
+
+        runReconfigure(project)
+
+        val marked = ModuleRootManager.getInstance(hub).contentEntries.single().sourceFolders.map { it.url }
+        assertTrue("hub's entry marks the inner app's lib/: $marked", "${base.url}/hub/apps/inner/apps/web/lib" in marked)
     }
 }

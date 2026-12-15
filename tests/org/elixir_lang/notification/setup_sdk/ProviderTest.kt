@@ -10,6 +10,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
@@ -22,6 +23,7 @@ import com.intellij.ui.HyperlinkLabel
 import com.intellij.util.ui.UIUtil
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertNotNull
+import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
@@ -76,8 +78,8 @@ private fun bannerOrNull(project: Project, file: VirtualFile): EditorNotificatio
 
 /**
  * The banner the open editor on [file] shows once the editors' notifications have settled, or null when it shows none.
- * Polled only after [awaitAnswer]: the scan asks the editors to update right after it answers, so a poll before then
- * could drain the editors while that update is being queued, which fails `completeAsyncTasks`'s own check.
+ * Read only once [rescan] returns, when every update a scan asked of the editors is queued: draining them while one is
+ * being queued fails `completeAsyncTasks`'s own check.
  */
 private fun openEditorsBanner(project: Project, file: VirtualFile): JComponent? {
     val editor = FileEditorManager.getInstance(project).openFile(file, false).first()
@@ -286,6 +288,44 @@ class ProviderTest : HeavyTestCase() {
         assertEquals(listOf("Configure from ${mise.name}", CHOOSE), banner(project, file).links)
     }
 
+    fun testConditionOnesBannerLeadsWithUseForEachReasonOnceScanned() {
+        val hub = elixirModule("hub")
+        val alpha = elixirModule("alpha")
+        namingMissing(alpha, "Elixir 1.19.5")
+        val gamma = elixirModule("gamma")
+        val (gone, _) = paired("Gone")
+        on(gamma, gone)
+        val (working, _) = paired("Working")
+        val files = listOf(hub, alpha, gamma).associateWith { elixirFile(it, tempDir.createVirtualDir()) }
+        // Last: a home made after it would take its folder name again.
+        deleteOnDisk(gone.homePath!!)
+
+        rescan(project)
+
+        assertEquals(
+            "each reason's banner leads with Use",
+            files.keys.associate { it.name to "Use ${working.name}" },
+            files.entries.associate { (module, file) -> module.name to banner(project, file).links.first() },
+        )
+    }
+
+    fun testUseOnTheBannerWritesForItsModuleAlone() {
+        val hub = elixirModule("hub")
+        namingMissing(hub, "Elixir 1.19.5")
+        val alpha = elixirModule("alpha")
+        namingMissing(alpha, "Elixir 1.19.5")
+        val (working, _) = paired("Working")
+        val file = elixirFile(alpha, tempDir.createVirtualDir())
+        rescan(project)
+
+        banner(project, file).click("Use ${working.name}")
+
+        assertSame("alpha's own entry", working, ModuleRootManager.getInstance(alpha).sdk)
+        assertNull("hub's own entry left naming the missing SDK", ModuleRootManager.getInstance(hub).sdk)
+        assertNull("no project SDK", ProjectRootManager.getInstance(project).projectSdk)
+        assertEquals("no ask", emptyList<List<Module>>(), recorded.chooserAsked)
+    }
+
     fun testAFixedConditionShowsNoBannerOnceRescanned() {
         val elixirModule = elixirModule("elixir")
         val file = elixirFile(elixirModule, tempDir.createVirtualDir())
@@ -333,7 +373,8 @@ class ProviderTest : HeavyTestCase() {
         panel.click(REFRESH)
 
         awaitAnswer(project, "the scan the click asks for finds the classpath whole") { it.classpaths.isEmpty() }
-        SdkFixtures.waitUntil("that scan clears the open editor's banner") { openEditorsBanner(project, file) == null }
+        rescan(project)
+        assertNull("that scan clears the open editor's banner", openEditorsBanner(project, file))
     }
 
     fun testAnOtpMismatchShowsBeforeABrokenClasspath() {
@@ -376,7 +417,22 @@ class ProviderTest : HeavyTestCase() {
         panel.click(DONT_ASK_AGAIN)
 
         awaitAnswer(project, "the scan the click asks for drops the unmarked folders") { it.folderMarks.isEmpty() }
-        SdkFixtures.waitUntil("that scan clears the open editor's banner") { openEditorsBanner(project, file) == null }
+        rescan(project)
+        assertNull("that scan clears the open editor's banner", openEditorsBanner(project, file))
+    }
+
+    fun testAFolderThatIsAnotherModulesContentRootGetsNoBanner() {
+        // A fake install's `erl` can't start on Windows, and the deps check isn't this row's subject.
+        disableMixDepsCheck(testRootDisposable)
+        val hub = elixirModule("hub")
+        on(hub, paired("Working").first)
+        val root = mixProject(createTempDir("hub"), "hub", "web")
+        val file = elixirFile(hub, root)
+        PsiTestUtil.addContentRoot(createModule("web"), root.findChild("web")!!)
+
+        rescan(project)
+
+        assertNull("no banner", bannerOrNull(project, file))
     }
 
     fun testAConditionOfItsSdkShowsBeforeAnUnmarkedFolder() {
@@ -409,6 +465,18 @@ class ProviderSmallIdeTest : SmallIdeFacetHeavyTestCase() {
         val elixirModule = elixirModule("elixir")
 
         assertEquals("elixir has no Elixir SDK.", banner(project, elixirModule, tempDir.createVirtualDir()).text)
+    }
+
+    fun testUseLeadsTheBannerOnceScannedAndSetsTheFacet() {
+        val (working, _) = paired("Working")
+        val file = elixirFile(faceted(module), tempDir.createVirtualDir())
+        rescan(project)
+        val panel = banner(project, file)
+        assertEquals(listOf("Use ${working.name}", CHOOSE), panel.links)
+
+        panel.click("Use ${working.name}")
+
+        assertSame(working, Facet.sdk(module))
     }
 
     fun testAFacetWithNoSdkShowsTheBannerBesideAnElixirProjectSdk() {

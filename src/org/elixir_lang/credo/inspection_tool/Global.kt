@@ -9,29 +9,33 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.projectRoots.Sdk
-import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Mix
 import org.elixir_lang.credo.Action
-import org.elixir_lang.isElixirMixModule
 import org.elixir_lang.jps.shared.ParametersList
 import org.elixir_lang.mix.Project
+import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.mix.sync.MixEventClassifier
+import org.elixir_lang.mixContentRoots
 import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.condition.SdkRefused
 import org.elixir_lang.trust.ProjectProcesses
 import java.nio.charset.StandardCharsets
 import java.nio.file.InvalidPathException
 import java.nio.file.Paths
+import java.util.concurrent.Callable
 
 // Phase 2 location parsing: try the most specific location shape first to avoid path/line ambiguity.
 // lib/level_web/ui/empty_state.ex:1:11: R: Modules should have a @moduledoc tag.
@@ -128,29 +132,11 @@ internal class Global : GlobalInspectionTool() {
         )
 
         val project = scope.project
-        val scopedModules = ApplicationManager.getApplication().runReadAction<List<Module>> {
-            ModuleManager.getInstance(project).modules.filter { scope.containsModule(it) && it.isElixirMixModule() }
-        }
-        val moduleByWorkingDirectory = linkedMapOf<String, Module>()
         val executionFailures = mutableListOf<CredoExecutionIssue>()
         val executionWarnings = mutableListOf<CredoExecutionIssue>()
-
-        for (module in scopedModules) {
-            ProgressManager.checkCanceled()
-
-            for (workingDirectory in workingDirectorySet(module)) {
-                moduleByWorkingDirectory.putIfAbsent(workingDirectory, module)
-            }
-        }
-
-        val selectedWorkingDirectories = mutableListOf<Pair<Module, String>>()
-
-        // Multiple modules can collapse to the same umbrella root; run Credo once per root.
-        for ((workingDirectory, module) in moduleByWorkingDirectory.entries.sortedBy { it.key.length }) {
-            if (selectedWorkingDirectories.none { isSameOrAncestorPath(it.second, workingDirectory) }) {
-                selectedWorkingDirectories.add(module to workingDirectory)
-            }
-        }
+        val selectedWorkingDirectories = ReadAction.nonBlocking(Callable {
+            runsOf(project, ModuleManager.getInstance(project).modules.filter(scope::containsModule))
+        }).executeSynchronously()
 
         val elixirSdks = SdkRefusals.elixirSdksOrReport(project, "mix credo") { selectedWorkingDirectories.map { it.first } }
 
@@ -211,28 +197,25 @@ internal class Global : GlobalInspectionTool() {
         }
     }
 
-    private fun workingDirectorySet(module: Module): Set<String> =
-        ApplicationManager.getApplication().runReadAction<Set<String>> {
-            ModuleRootManager
-                .getInstance(module)
-                .contentRoots
-                .filter { virtualFile ->
-                    virtualFile.findChild(Project.MIX_EXS) != null
-                }
-                .map(::resolveCredoWorkingDirectory)
-                .toHashSet()
-        }
+    /**
+     * The folders Credo runs from for [modules], each with the module whose Elixir SDK runs it: the deps project of each
+     * of their Mix roots, as Mix finds Credo, its config and the deps it reads only there, under the module the deps
+     * check takes its SDK from.
+     */
+    @RequiresReadLock
+    internal fun runsOf(project: com.intellij.openapi.project.Project, modules: List<Module>): List<Pair<Module, String>> {
+        val sdkRootByDepsProject = MixEventClassifier.sdkRootByDepsProject(project)
 
-    private fun resolveCredoWorkingDirectory(contentRoot: VirtualFile): String {
-        val parent = contentRoot.parent
-        val grandParent = parent?.parent
-
-        return if (parent?.name == "apps" && grandParent?.findChild(Project.MIX_EXS) != null) {
-            // In umbrella projects, run Credo from the umbrella root so task/config are available.
-            grandParent.path
-        } else {
-            contentRoot.path
-        }
+        return modules
+            .flatMap { it.mixContentRoots() }
+            .map { Umbrellas.depsProjectOf(project, it.root) }
+            .distinct()
+            .mapNotNull { depsProject ->
+                ProgressManager.checkCanceled()
+                sdkRootByDepsProject[depsProject]
+                    ?.let { ModuleUtilCore.findModuleForFile(it, project) }
+                    ?.let { it to depsProject.path }
+            }
     }
 
     private fun runWorkingDirectoryInspection(
@@ -531,13 +514,6 @@ internal class Global : GlobalInspectionTool() {
 
             problemDescriptionsProcessor.addProblemElement(refElement, problemDescriptor)
         }
-    }
-
-    private fun isSameOrAncestorPath(ancestor: String, candidate: String): Boolean {
-        val ancestorPath = Paths.get(ancestor).normalize()
-        val candidatePath = Paths.get(candidate).normalize()
-
-        return candidatePath.startsWith(ancestorPath)
     }
 
     private fun String.stripColor(): String = this.replace(Regex("\u001B\\[[;\\d]*m"), "")

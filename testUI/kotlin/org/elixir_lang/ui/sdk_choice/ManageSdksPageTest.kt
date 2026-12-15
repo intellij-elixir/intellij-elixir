@@ -144,7 +144,8 @@ class ManageSdksPageTest {
     /** Project Structure, opened by its action, lists `test` under the module's Test Source Folders. */
     private fun Driver.testSourceFolders(rows: Rows) {
         inProjectStructureModule(NAME) {
-            x { byVisibleText("Sources") }.click()
+            // The tab, not the content root's "Mark as: Sources" button.
+            x("//div[@visible_text='Sources' and @class!='ActionButtonWithText']").click()
             val listed = appears("the Test Source Folders", 15.seconds) {
                 hasText(TEST_SOURCE_FOLDERS) && x("//div[@visible_text='test' or @visible_text='test/']").present()
             }
