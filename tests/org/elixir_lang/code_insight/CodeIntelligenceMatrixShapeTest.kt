@@ -1,9 +1,13 @@
 package org.elixir_lang.code_insight
 
+import com.intellij.codeInsight.lookup.LookupElementPresentation
+import com.intellij.openapi.vfs.LocalFileSystem
+import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.completion.shownLookupStrings
 import org.elixir_lang.code_insight.completion.shownLookupStringsOnce
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.model.psi.config.caret
+import java.io.File
 
 /**
  * Single shapes the matrix's axes do not spell, each a cell per side of the run: what completion offers where a
@@ -108,6 +112,23 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
     )
 
     /** `Provider`, whose `__using__` quotes [quoted], used by `User`, beside `Lib`'s `trim_it/1` and `trim_too/1`. */
+    fun testCompletionShowsAndInsertsEachArityOfACompiledFunctionWhoseLaterClauseDeclaresTheDefault() {
+        val ebin = File("testData/org/elixir_lang/code_insight/completion/contributor/call_definition_clause/beam_function/later_default/ebin")
+        val root = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(ebin.absoluteFile)!!
+        BeamLibraryFixture.addLibrary(project, myFixture.module, "later_default-$name", listOf(root))
+        configure("defmodule Usage do\n  def run, do: Walker.wa<caret>\nend\n")
+        val walks = myFixture.completeBasic().filter { it.lookupString == "walk" }
+        val tails = walks.map { item -> LookupElementPresentation().also(item::renderElement).tailText }
+
+        assertSameElements(tails, "(list)", "(list, acc)")
+
+        myFixture.lookup.currentItem = walks[tails.indexOf("(list)")]
+        myFixture.finishLookup('\n')
+
+        val text = myFixture.editor.document.text
+        assertTrue(text, "Walker.walk(list)\n" in text)
+    }
+
     private fun inProvider(quoted: String, provider: String = "", user: String = ""): String =
         "defmodule Lib do\n  def trim_it(x), do: x\n  def trim_too(x), do: x\nend\n\n" +
             "defmodule Provider do\n  defmacro __using__(_) do\n    ${provider}quote do\n      $quoted\n    end\n  end\nend\n\n" +
