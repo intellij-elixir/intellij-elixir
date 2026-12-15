@@ -206,6 +206,30 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         assertEquals(1, myFixture.shownLookup().items.count { it.lookupString == "hello" })
     }
 
+    fun testCompletionInsertsTheParametersOfAFunctionOfARelativelyNamedModuleAQuoteWrites() =
+        assertWriterInserts("defmodule Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: __MODULE__.own_sn<caret>\n      end")
+
+    fun testCompletionInsertsTheParametersOfAFunctionOfAnImplementationAQuoteWrites() =
+        assertWriterInserts("defimpl Elixir.Proto, for: Elixir.Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: __MODULE__.own_sn<caret>\n      end")
+
+    fun testCompletionInsertsTheParametersOfAFunctionOfAProtocolAQuoteWrites() =
+        assertWriterInserts("defprotocol Elixir.Proto do\n        def own_snoc(q, x)\n        def own_snox(q)\n        @self __MODULE__.own_sn<caret>\n      end")
+
+    private fun assertWriterInserts(quoted: String) {
+        configure(
+            "defmodule Writer do\n  defmacro write() do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
+                "defmodule Writes do\n  require Writer\n  Writer.write()\nend\n",
+        )
+        val offered = myFixture.completeBasic()
+        if (offered != null) {
+            myFixture.lookup.currentItem = offered.first { it.lookupString == "own_snoc" }
+            myFixture.finishLookup('\n')
+        }
+
+        val text = myFixture.editor.document.text
+        assertTrue(text, "own_snoc(q, x)" in text.substringAfter("__MODULE__."))
+    }
+
     private companion object {
         const val PLACED_HELLO = "defmodule Fragment do\n  for name <- [:hello] do\n" +
             "    def unquote(name)(a, b) when is_nil(a), do: b\n    def unquote(name)(a, b \\\\ 1), do: {a, b}\n  end\nend\n\n" +
