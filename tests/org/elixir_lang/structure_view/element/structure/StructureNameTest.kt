@@ -8,6 +8,7 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.structure_view.element.CallDefinition
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.structureViewElements
 import org.elixir_lang.structure_view.element.Exception as ExceptionElement
 import java.util.concurrent.Callable
@@ -248,6 +249,22 @@ class StructureNameTest : PlatformTestCase() {
         )
     }
 
+    /**
+     * A computed `@spec` is listed with the function it specifies, as bandit 1.15.0's `@spec unquote(name)()` over
+     * `def unquote(name)()` in a `for` (`lib/bandit/http2/errors.ex:41-46`).
+     */
+    fun testAnUnquotedFunctionNamesSpecificationIsListedWithIt() {
+        myFixture.configureByText("errors.ex", UNQUOTED_SPECIFICATION_IN_A_FOR)
+
+        val callDefinitions = structureViewElements<CallDefinition>(myFixture.file as ElixirFile)
+
+        assertEquals(listOf("unquote(name)/0", "to_reason/1"), callDefinitions.map { it.name })
+        assertTrue(
+            "the `@spec` is not among `unquote(name)/0`'s children",
+            callDefinitions.first().children.any { it is CallDefinitionSpecification }
+        )
+    }
+
     /** As `ExUnit.Case.test/1`'s `def unquote(name)(_)` in a quote (Elixir v1.20.4 `ex_unit/case.ex:508`). */
     fun testAnUnquotedFunctionNameInAQuote() {
         assertEquals(
@@ -287,3 +304,10 @@ class StructureNameTest : PlatformTestCase() {
 /** `Base`'s `defp unquote(name)(byte)` in a `for` (Elixir v1.20.4 `base.ex:438-443`). */
 private const val UNQUOTED_NAME_IN_A_FOR =
     "defmodule Base do\n  for base <- [:upper, :lower] do\n    name = :\"encode16#{base}\"\n    defp unquote(name)(byte), do: byte\n  end\nend\n"
+
+/** bandit 1.15.0's `lib/bandit/http2/errors.ex:41-46`. */
+private const val UNQUOTED_SPECIFICATION_IN_A_FOR =
+    "defmodule Bandit.HTTP2.Errors do\n  for {name, value} <- Enum.sort(error_codes) do\n" +
+        "    @spec unquote(name)() :: unquote(Macro.var(name, Elixir)) :: unquote(value)\n" +
+        "    def unquote(name)(), do: unquote(value)\n\n" +
+        "    def to_reason(unquote(value)), do: unquote(name)\n  end\nend\n"
