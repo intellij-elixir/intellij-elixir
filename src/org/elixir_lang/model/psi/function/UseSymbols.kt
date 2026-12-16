@@ -14,6 +14,8 @@ import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.beam.psi.impl.ModuleElementImpl
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.Declaration
@@ -179,10 +181,16 @@ internal object UseSymbols {
     /**
      * The module a link in [context]'s documentation is written in: [context] itself where it is a module, as for a
      * `@moduledoc`, else the module that holds it. A nested module's documentation is its own module's, not its parent's.
+     * In a `.beam`, its definitions and its decompiled mirror alike, it is the `.beam`'s module.
      */
     @RequiresReadLock
-    fun linkModule(context: PsiElement): Call? =
-        (context as? Call)?.let { call -> call.takeIf(::isModular) ?: CallDefinitionClause.enclosingModularMacroCall(call) }
+    fun linkModule(context: PsiElement): PsiElement? =
+        if (context is Call) {
+            (context.takeIf(::isModular) ?: CallDefinitionClause.enclosingModularMacroCall(context))
+                ?.let { modular -> modular.getUserData(ModuleElementImpl.COMPILED_ELEMENT) ?: modular }
+        } else {
+            context as? BeamModule ?: context.parent as? BeamModule
+        }
 
     @RequiresReadLock
     private fun admitted(found: List<Found>, bound: Boolean, arity: (Found) -> Int?): List<Symbol> =

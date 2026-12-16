@@ -45,10 +45,13 @@ fun CodeInsightTestFixture.quickDocumentationIn(project: Project, fileName: Stri
  */
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.quickDocumentationOf(project: Project, lookupElement: LookupElement): String? =
+    documentationTargetOf(project, lookupElement)?.let(::renderedDocumentation)
+
+/** The target the platform offers first for completion's popup on [lookupElement]. */
+private fun CodeInsightTestFixture.documentationTargetOf(project: Project, lookupElement: LookupElement): DocumentationTarget? =
     IdeDocumentationTargetProvider.getInstance(project)
         .documentationTargets(editor, file, lookupElement)
         .firstOrNull()
-        ?.let(::renderedDocumentation)
 
 /** The Ctrl+hover text for the target at the caret. */
 @Suppress("OverrideOnly", "UnstableApiUsage")
@@ -59,12 +62,17 @@ fun CodeInsightTestFixture.documentationHintAtCaret(project: Project): String? =
         ?.let { target -> ReadAction.compute<String?, RuntimeException> { target.computeDocumentationHint() } }
 
 /**
- * The documentation a click on the link [url] in the rendered documentation at the caret opens, as the platform follows
- * it: through the registered link handlers, not through a provider the test picks. `null` when nothing is reached.
+ * The documentation a click on the first of [urls] in the rendered documentation at the caret opens, as the platform follows
+ * it: through the registered link handlers, not through a provider the test picks, each later url from the documentation
+ * the one before opened. `null` when nothing is reached.
  */
 @Suppress("UnstableApiUsage", "OverrideOnly")
-fun CodeInsightTestFixture.followedLinkAtCaret(project: Project, url: String): String? =
-    followedDocumentation(project, url)?.html
+fun CodeInsightTestFixture.followedLinkAtCaret(project: Project, vararg urls: String): String? =
+    followedDocumentation(project, *urls)?.html
+
+/** [followedLinkAtCaret], from the documentation completion's popup shows for [lookupElement]. */
+fun CodeInsightTestFixture.followedLinkOf(project: Project, lookupElement: LookupElement, url: String): String? =
+    documentationTargetOf(project, lookupElement)?.let { followed(it, url) }?.html
 
 /** The anchor the documentation a click on [url] opens is scrolled to, or `null` when nothing is reached or it has none. */
 @Suppress("UnstableApiUsage", "OverrideOnly")
@@ -72,13 +80,16 @@ fun CodeInsightTestFixture.followedAnchorAtCaret(project: Project, url: String):
     followedDocumentation(project, url)?.anchor
 
 @Suppress("UnstableApiUsage", "OverrideOnly")
-private fun CodeInsightTestFixture.followedDocumentation(project: Project, url: String): DocumentationData? {
-    val target = IdeDocumentationTargetProvider.getInstance(project)
-        .documentationTargets(editor, file, editor.caretModel.offset)
-        .firstOrNull()
-        ?: return null
+private fun CodeInsightTestFixture.followedDocumentation(project: Project, vararg urls: String): DocumentationData? =
+    documentationTargetAtCaret(project)?.let { followed(it, *urls) }
+
+/** The documentation clicks on [urls] open, each in the documentation the one before opened, from [target]'s. */
+@Suppress("UnstableApiUsage", "OverrideOnly")
+private fun followed(target: DocumentationTarget, vararg urls: String): DocumentationData? {
     val pointer = pointerTo(target)
-    val linked = runBlockingMaybeCancellable { resolveLinkToTarget(pointer, url) } ?: return null
+    val linked = runBlockingMaybeCancellable {
+        urls.fold<String, Pointer<out DocumentationTarget>?>(pointer) { from, url -> from?.let { resolveLinkToTarget(it, url) } }
+    } ?: return null
 
     return computeDocumentationBlocking(linked)
 }
