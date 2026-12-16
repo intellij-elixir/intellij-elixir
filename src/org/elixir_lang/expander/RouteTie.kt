@@ -69,7 +69,10 @@ internal class Marks {
         if (!node.meta.origin.isEmpty) madeFrom.putIfAbsent(term, node.meta.origin)
     }
 
-    /** [answer], a native's to [args], marked with the last of their marks where it is an atom or binary they don't hold. */
+    /**
+     * [answer], a native's to [args], as a copy marked with the last of their marks where it is an atom or binary they
+     * don't hold. The copy keeps the mark to this answer: the evaluator answers one shared term for the same atom.
+     */
     fun answered(answer: OtpErlangObject, args: List<OtpErlangObject>): OtpErlangObject {
         if (!isLeaf(answer) || answer in madeFrom) return answer
 
@@ -78,9 +81,10 @@ internal class Marks {
 
         if (mark == null || answer in met) return answer
 
-        madeFrom[answer] = mark
+        val copy = answer.clone() as OtpErlangObject
+        madeFrom[copy] = mark
 
-        return answer
+        return copy
     }
 
     /** Each marked atom or binary [term] holds, with its mark. */
