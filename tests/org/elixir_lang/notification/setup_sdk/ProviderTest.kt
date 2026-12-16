@@ -151,8 +151,11 @@ class ProviderTest : HeavyTestCase() {
         val notification = Notification("Elixir", "Mix settings", "", NotificationType.ERROR)
         val event = TestActionEvent.createTestEvent(SimpleDataContext.getProjectContext(project))
 
-        Action(project, module).actionPerformed(event, notification)
+        val action = Action(project, module)
 
+        action.actionPerformed(event, notification)
+
+        assertEquals(CHOOSE, action.templateText)
         recorded.assertChooserAskedFor(module)
     }
 

@@ -46,7 +46,7 @@ object Notifier {
             .getNotificationGroup("Elixir")
             .createNotification(
                 title,
-                "$content<br><a href='configure'>Configure</a></br>",
+                content,
                 NotificationType.ERROR
             )
             .addAction(Action(project, module))
