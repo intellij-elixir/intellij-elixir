@@ -4,6 +4,7 @@ import com.intellij.driver.client.Driver
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.components.elements.balloon
+import org.elixir_lang.ui.framework.clickLink
 import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
 import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
@@ -24,7 +25,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * IntelliJ IDEA, the status bar widget off: deleting the open module's Elixir SDK from the table raises "Elixir SDK not
- * valid", whose "Choose Elixir SDK..." asks the chooser; the pick resolves the standard library and Erlang's.
+ * valid", which leads with "Use <name>" for the one working Elixir SDK left; its "Choose Elixir SDK..." asks the chooser,
+ * and the pick resolves the standard library and Erlang's.
  */
 class NoticeChooserTest {
     @Test
@@ -47,7 +49,8 @@ class NoticeChooserTest {
                     }
                     val notice = balloon(TITLE)
                     rows.check(row, "the notice shows", appears("the notice", 2.minutes) { notice.present() })
-                    notice.x { byVisibleText(CHOOSE_LABEL) }.click()
+                    val links = notice.clickLink(CHOOSE_LABEL)
+                    rows.check(row, "the notice's links $links lead with Use $elixir", links.firstOrNull() == "Use $elixir")
                 }
                 rows.check(row, "the notice asks the chooser", chooserShows(30.seconds))
                 pickInChooser(rows, row, elixir, erlang)
