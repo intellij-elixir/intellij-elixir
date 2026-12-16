@@ -102,7 +102,10 @@ internal object ModuleEffects {
 
     private val UNKNOWN_MODULE = Change.Attributes(Effect.OtherModule(null, Effect.UnknownEffect))
 
-    private val WRITE = attributeCall { name, args -> Effect.Write(name, args[2], args.values.getOrNull(2)) }
+    /** The index of the value `Module`'s attribute writers are given. */
+    const val WRITTEN = 2
+
+    private val WRITE = attributeCall { name, args -> Effect.Write(name, args[WRITTEN], args.values.getOrNull(WRITTEN)) }
 
     private val REGISTER = attributeCall { name, args -> Effect.Register(name, accumulate(args[2])) }
 

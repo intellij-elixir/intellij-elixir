@@ -603,12 +603,14 @@ private fun queueEffect(
 
     run.effects += node
     // The walk evaluates an unknown argument only where it runs the effect as a statement, from the bindings it has
-    // there: once per run of the effect, which a followed `fn` may run more than once.
-    val evaluates = values.elements.any { AttributeValue.of(it) is AttributeValue.Unknown }
+    // there: once per run of the effect, which a followed `fn` may run more than once. A write's value is evaluated
+    // even where known, so the table holds the term its code made, which a read answers with that term's marks.
+    val written = ModuleEffects.WRITTEN.takeIf { (change as? ModuleEffects.Change.Attributes)?.effect is Effect.Write }
+    val evaluates = written != null || values.elements.any { AttributeValue.of(it) is AttributeValue.Unknown }
     var last: Pair<HashMap<Binding, OtpErlangObject>, ArgumentValues>? = null
     val arguments = { bindings: HashMap<Binding, OtpErlangObject> ->
         last?.takeIf { it.first === bindings }?.second
-            ?: evaluatedArguments(values.elements, nodes, compiling, state, env, run, bindings).also { last = bindings to it }
+            ?: evaluatedArguments(values.elements, nodes, compiling, state, env, run, bindings, written).also { last = bindings to it }
     }
     val evaluated = { bindings: HashMap<Binding, OtpErlangObject> ->
         (arguments(bindings) as? ArgumentValues.Evaluated)?.let {
@@ -652,7 +654,6 @@ private fun queueEffect(
 
 /** A call's arguments, evaluated where the walk reaches it. */
 internal sealed interface ArgumentValues {
-    /** @property values what the evaluator gave for each of [terms] that a [Term] can't hold, where it did */
     class Evaluated(val terms: List<Term>, val values: List<OtpErlangObject?>) : ArgumentValues
 
     /** Evaluating one of them raises or stops, ending the module body with [expansion]. */
@@ -660,9 +661,10 @@ internal sealed interface ArgumentValues {
 }
 
 /**
- * [terms], the values [nodes] expanded to, each one that isn't known evaluated from the values [compiling]'s body has
- * bound. The evaluated value replaces its term where it is exact, or shaped while the term is not; else the term is kept,
- * as it is where the evaluator can't produce a value or a [Term] can't hold it.
+ * [terms], the values [nodes] expanded to, each one that isn't known, and the one at [known], evaluated from the values
+ * [compiling]'s body has bound. The evaluated value replaces its term where it is exact, or shaped while the term is
+ * not; else the term is kept, as it is where the evaluator can't produce a value or a [Term] can't hold it. At [known]
+ * the value is kept beside an exact term too, so what holds it holds the term the code made.
  */
 internal fun evaluatedArguments(
     terms: List<Term>,
@@ -672,12 +674,16 @@ internal fun evaluatedArguments(
     env: Env,
     run: Run,
     bindings: HashMap<Binding, OtpErlangObject> = compiling.values.bindings,
+    known: Int? = null,
 ): ArgumentValues {
     val evaluated = ArrayList<Term>(terms.size)
     val values = ArrayList<OtpErlangObject?>(terms.size)
 
-    for ((term, node) in terms.zip(nodes)) {
-        if (AttributeValue.of(term) is AttributeValue.Known) {
+    for ((index, termNode) in terms.zip(nodes).withIndex()) {
+        val (term, node) = termNode
+        val isKnown = AttributeValue.of(term) is AttributeValue.Known
+
+        if (isKnown && index != known) {
             evaluated += term
             values += null
             continue
@@ -685,15 +691,16 @@ internal fun evaluatedArguments(
 
         val value = compiling.values.evaluate(node, state, env, run, bindings)
 
-        value.error(node)?.let { return ArgumentValues.Raised(it) }
+        // A known term's value is already settled: it is evaluated only for the term its code makes.
+        if (!isKnown) value.error(node)?.let { return ArgumentValues.Raised(it) }
 
         if (value is Evaluated.Value) {
-            val known = termOf(value.value).takeIf {
+            val exact = if (isKnown) term else termOf(value.value).takeIf {
                 AttributeValue.of(it) is AttributeValue.Known || it.isShaped() && !term.isShaped()
             }
 
-            evaluated += known ?: term
-            values += value.value.takeIf { known == null }
+            evaluated += exact ?: term
+            values += value.value.takeIf { exact == null || index == known && (isKnown || AttributeValue.of(exact) is AttributeValue.Known) }
         } else {
             evaluated += term
             values += null

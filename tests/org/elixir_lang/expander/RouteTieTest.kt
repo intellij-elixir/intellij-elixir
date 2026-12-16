@@ -68,6 +68,20 @@ class RouteTieTest : HeavyTestCase() {
         """
     }
 
+    /** Each term an accumulating attribute holds keeps the mark of the node its write stored. */
+    fun testAnAccumulatedTermKeepsItsOwnMark() = assertCarry("/p6") {
+        """
+            get /p6: call 14:3, module RouteTie.CarryController@14:14, action :p6@13:16; ties outside the call: 13:16
+        """
+    }
+
+    /** So does one beside a value a term can't hold, here a map with a float. */
+    fun testAnAccumulatedTermBesideAHeldOneKeepsItsOwnMark() = assertCarry("/p8") {
+        """
+            get /p8: call 19:3, module RouteTie.CarryController@19:14, action :p8@18:16; ties outside the call: 18:16
+        """
+    }
+
     /** A route copied into another attribute keeps the call that wrote it to `@phoenix_routes`. */
     fun testARouteCopiedElsewhereKeepsItsCall() = assertCarry("/p7") {
         """

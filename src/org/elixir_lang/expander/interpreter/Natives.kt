@@ -2952,11 +2952,12 @@ internal class Natives(private val evaluation: Evaluation) {
     /** Whether [term] is an atom, declining where that isn't known. */
     private fun isAtom(term: OtpErlangObject): Boolean = typed(term) is OtpErlangAtom
 
+    /** The evaluated term, where kept, so the read answers the term written, with its marks. */
     private fun valueOf(row: AttributeTable.Lookup.Holds): OtpErlangObject =
-        when (val value = row.value) {
+        row.evaluated?.let(evaluation::held) ?: when (val value = row.value) {
             is AttributeValue.Known -> evaluation.otpOf(value.term)
             is AttributeValue.Held -> evaluation.held(value.value)
-            AttributeValue.Unknown -> row.evaluated?.let(evaluation::held) ?: ModuleUnknown
+            AttributeValue.Unknown -> ModuleUnknown
         }
 
     /**
