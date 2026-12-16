@@ -1,9 +1,14 @@
 package org.elixir_lang.injection.markdown
 
 import com.intellij.application.options.CodeStyle
+import com.intellij.codeInsight.editorActions.enter.EnterHandlerDelegate
+import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ex.util.EditorUtil
+import com.intellij.openapi.extensions.LoadingOrder
 import com.intellij.psi.PsiDocumentManager
+import com.intellij.psi.PsiFile
 import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import org.elixir_lang.ElixirFileType
@@ -23,6 +28,20 @@ class DocumentationCodeLineIndentTest : PlatformTestCase() {
 
     fun testACodeLineIsIndentedInItsCodeBlock() =
         assertRows(PLACED_IN_THEIR_CODE_BLOCK + if (isPlatform263OrLater) PLACED_IN_THEIR_CODE_BLOCK_FROM_263 else emptyList())
+
+    // From 2026.3 the platform carries a fragment's indent from before Enter to after it in the data context, which a
+    // headless test holds only weakly
+    fun testEnterBetweenBracesKeepsItsIndentThroughAGarbageCollection() {
+        if (!isPlatform263OrLater) return
+
+        EnterHandlerDelegate.EP_NAME.point.registerExtension(
+            GarbageCollectionAfterEnter,
+            LoadingOrder.FIRST,
+            testRootDisposable
+        )
+
+        assertRows(PLACED_IN_THEIR_CODE_BLOCK_FROM_263)
+    }
 
     // A whole-file Reformat moves the closing to the attribute's indent, and the code with it
     fun testAWholeFileReformatMovesTheCodeWithTheHeredoc() = assertRows(MOVED_WITH_THE_HEREDOC)
@@ -258,6 +277,16 @@ private fun region(text: String): String {
 }
 
 private val MARKERS = Regex("<caret>|</?selection>")
+
+/** Registered first, it collects garbage between every `preprocessEnter` and the post-processor that reads the indent. */
+private object GarbageCollectionAfterEnter : EnterHandlerDelegate {
+    override fun postProcessEnter(file: PsiFile, editor: Editor, dataContext: DataContext): EnterHandlerDelegate.Result {
+        System.gc()
+        System.gc()
+
+        return EnterHandlerDelegate.Result.Continue
+    }
+}
 
 private enum class Gesture(val perform: CodeInsightTestFixture.() -> Unit, val mixFormat: Boolean = false) {
     ENTER_HOST({ performOnHost(IdeActions.ACTION_EDITOR_ENTER) }),
