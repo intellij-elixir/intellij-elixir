@@ -265,6 +265,25 @@ class StructureNameTest : PlatformTestCase() {
         )
     }
 
+    /**
+     * A stepped range's `@spec` is listed with the `..//`/3 it specifies. A `def`, as the tree lists a spec with functions
+     * only, and never with a `defmacro` such as Kernel's.
+     */
+    fun testASteppedRangeSpecificationIsListedWithItsFunction() {
+        myFixture.configureByText(
+            "steps.ex",
+            "defmodule Steps do\n  @spec first..last//step :: Range.t()\n  def first..last//step do\n    {first, last, step}\n  end\nend\n"
+        )
+
+        val callDefinitions = structureViewElements<CallDefinition>(myFixture.file as ElixirFile)
+
+        assertEquals(listOf("..///3"), callDefinitions.map { it.name })
+        assertTrue(
+            "the `@spec` is not among `..///3`'s children",
+            callDefinitions.single().children.any { it is CallDefinitionSpecification }
+        )
+    }
+
     /** As `ExUnit.Case.test/1`'s `def unquote(name)(_)` in a quote (Elixir v1.20.4 `ex_unit/case.ex:508`). */
     fun testAnUnquotedFunctionNameInAQuote() {
         assertEquals(
