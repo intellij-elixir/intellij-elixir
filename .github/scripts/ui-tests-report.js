@@ -1,19 +1,21 @@
 'use strict';
 
-// Reports a red nightly UI run: comments on the open issue titled TITLE that github-actions opened, or opens it.
-// A green run never closes it; someone does, once they have read it.
+// Reports a red nightly UI run, once for all its jobs: comments on the open issue titled TITLE that github-actions
+// opened, or opens it. A green run never closes it; someone does, once they have read it.
 //
 // Contract of a gate, not of record-leg-status.js: a bug here must show as a red step, so every failure is a
 // fail(), never a swallowed warning. DRY_RUN=1 reads the repository and prints the issue it would act on and the
 // body, and writes nothing.
 //
-// Env: GH_TOKEN, REPO, RUN_ID, SHA, PREVIOUS_SHA (empty when none was found or the lookup failed), STEPS (the job's `steps`
-// context as JSON), RESULTS_DIR (the testUI XML reports, default build/test-results/testUI), DRY_RUN.
+// Env: GH_TOKEN, REPO, RUN_ID, SHA, PREVIOUS_SHA (empty when none was found or the lookup failed), SHARDS (the plan
+// job's `shards` output), DRY_RUN.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { fail } = require('./actions.js');
+const { runJobs } = require('./gh.js');
 
 const TITLE = 'Nightly UI tests failed';
 const AUTHOR = 'app/github-actions';
@@ -54,12 +56,6 @@ function failedTests(xml) {
   return found;
 }
 
-function failedTestsIn(dir) {
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter(f => f.endsWith('.xml')).sort()
-    .flatMap(f => failedTests(fs.readFileSync(path.join(dir, f), 'utf8')));
-}
-
 // A fence longer than any run of backticks inside the text, so a message holding one cannot close it.
 function fenced(text) {
   const longest = Math.max(0, ...(text.match(/`+/g) || []).map(r => r.length));
@@ -73,8 +69,11 @@ function clip(text, limit) {
   return `${text.slice(0, kept)}\n... (${text.length - kept} more characters; the full report is in the run's ui-tests-* artifacts)`;
 }
 
-function body({ repo, runId, sha, previousSha, steps, tests }) {
-  const lines = [
+// `jobs`, and a shard's `tests`, are either what was read or a string saying why it could not be.
+function body({ repo, runId, sha, previousSha, jobs }) {
+  const tests = (Array.isArray(jobs) ? jobs : []).flatMap(job => (Array.isArray(job.tests) ? job.tests : []));
+  // Without limits, the body with no test's heading or message, to measure what the tests have left.
+  const render = limits => [
     `The nightly UI tests failed: [run ${runId}](https://github.com/${repo}/actions/runs/${runId}).`,
     '',
     `- Commit tested: [\`${sha.slice(0, 9)}\`](https://github.com/${repo}/commit/${sha})`,
@@ -82,25 +81,33 @@ function body({ repo, runId, sha, previousSha, steps, tests }) {
       ? `- Since the last green run: [\`${previousSha.slice(0, 9)}...${sha.slice(0, 9)}\`](https://github.com/${repo}/compare/${previousSha}...${sha})`
       : '- Since the last green run: not known (none was found, or the lookup failed; the "Find the last successful run" step says which).',
     '',
-    '### Failed steps',
-    '',
-    ...(steps.length ? steps.map(s => `- \`${s}\``) : ['- none; the run failed without a step recording a failure']),
-    '',
-    '### Failed tests',
-    '',
-  ];
-  if (!tests.length) lines.push('No test failed.');
+    ...(!Array.isArray(jobs) ? [`Red jobs: not known; ${jobs}.`] : jobs.flatMap(job => [
+      `### ${job.name}`,
+      '',
+      'Failed steps:',
+      '',
+      ...(job.steps.length
+        ? job.steps.map(s => `- \`${s.name}\`${s.conclusion === 'cancelled' ? ' (cancelled)' : ''}`)
+        : ['- none; the job failed without a step recording a failure']),
+      '',
+      ...(!job.shard ? [] : !Array.isArray(job.tests) ? [`Failed tests: not known; ${job.tests}.`, ''] : [
+        'Failed tests:',
+        '',
+        ...(!job.tests.length ? ['None.', ''] : !limits ? [] :
+          job.tests.flatMap(t => [`**${t.name}**`, '', fenced(clip(t.message, limits.get(t))), ''])),
+      ]),
+    ])),
+  ].join('\n');
   // A completion row's reading is the whole lookup, so one message can be long. The shortest messages keep all
   // their text and the longer ones split what is left, so a long reading cannot push other tests' rows out.
-  let room = MAX_BODY - lines.join('\n').length - tests.reduce((sum, t) => sum + t.name.length + ROOM_PER_TEST, 0);
+  let room = MAX_BODY - render(null).length - tests.reduce((sum, t) => sum + t.name.length + ROOM_PER_TEST, 0);
   const limits = new Map();
   [...tests].sort((a, b) => a.message.length - b.message.length).forEach((t, i, sorted) => {
     const limit = Math.min(t.message.length, Math.max(0, Math.floor(room / (sorted.length - i))));
     limits.set(t, limit);
     room -= limit;
   });
-  for (const t of tests) lines.push(`**${t.name}**`, '', fenced(clip(t.message, limits.get(t))), '');
-  return lines.join('\n');
+  return render(limits);
 }
 
 try {
@@ -110,10 +117,47 @@ try {
   if (!repo || !runId || !sha) fail('ui-tests-report.js needs REPO, RUN_ID and SHA');
   const previousSha = process.env.PREVIOUS_SHA || '';
   const dryRun = process.env.DRY_RUN === '1';
-  const stepOutcomes = JSON.parse(process.env.STEPS || '{}');
-  const steps = Object.keys(stepOutcomes).filter(id => stepOutcomes[id].outcome === 'failure');
-  const tests = failedTestsIn(process.env.RESULTS_DIR || 'build/test-results/testUI');
-  const text = body({ repo, runId, sha, previousSha, steps, tests });
+  const shards = JSON.parse(process.env.SHARDS || '[]');
+  // A job past its time limit ends cancelled.
+  const red = 'select(.conclusion == "failure" or .conclusion == "cancelled")';
+  // A detail that cannot be read is reported as not known rather than stopping the report, and fails the step once
+  // the report is out.
+  const problems = [];
+  const orWhyNot = (why, read) => {
+    try {
+      return read();
+    } catch (e) {
+      problems.push(`${why}: ${e.message.split('\n')[0]}`);
+      return why;
+    }
+  };
+  const uploaded = orWhyNot("listing the run's artifacts failed", () =>
+    gh(['api', '--paginate', `repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`, '--jq', '.artifacts[].name'])
+      .split('\n').filter(Boolean));
+  // By name, so each lands where its tests are read whatever else the run uploaded. Its reports are found wherever
+  // the upload's paths put them, and none means the tests' results are not known.
+  const testsOf = ({ artifact }) => {
+    if (!Array.isArray(uploaded)) return uploaded;
+    if (!uploaded.includes(artifact)) return 'the job uploaded no results';
+    return orWhyNot(`downloading ${artifact} failed`, () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${artifact}-`));
+      try {
+        gh(['run', 'download', runId, '--repo', repo, '--name', artifact, '--dir', dir]);
+        const reports = fs.readdirSync(dir, { recursive: true }).filter(f => /^TEST-.*\.xml$/.test(path.basename(f))).sort();
+        return reports.length
+          ? reports.flatMap(f => failedTests(fs.readFileSync(path.join(dir, f), 'utf8')))
+          : 'the job uploaded no results';
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  };
+  const jobs = orWhyNot("reading the run's jobs failed", () =>
+    runJobs(repo, runId, `${red} | {name, steps: [.steps[] | ${red} | {name, conclusion}]}`).map(job => {
+      const shard = shards.find(s => s.title === job.name);
+      return shard ? { ...job, shard: true, tests: testsOf(shard) } : job;
+    }));
+  const text = body({ repo, runId, sha, previousSha, jobs });
 
   const open = JSON.parse(gh([
     'issue', 'list', '--repo', repo, '--state', 'open', '--author', AUTHOR,
@@ -131,6 +175,7 @@ try {
   } else {
     console.log(gh(['issue', 'create', '--repo', repo, '--title', TITLE, '--body-file', '-'], text).trim());
   }
+  if (problems.length) fail(`ui-tests-report.js reported, but ${problems.join('; ')}`);
 } catch (e) {
   fail(`ui-tests-report.js: ${e.message.split('\n')[0]}`);
 }

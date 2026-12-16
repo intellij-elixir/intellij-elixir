@@ -22,10 +22,9 @@ concurrency:
   group: ui-tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The repository's default is write, so say what the UI tests job needs.
+# The repository's default is write, so say what the jobs need.
 permissions:
   contents: read
-  issues: write
   actions: read
 
 defaults:
@@ -159,32 +158,6 @@ jobs:
             build/no-screen/sink.log
             build/out/ide-tests/tests/**/log/
 
-      # A pull request run is the proof of this workflow and reports nowhere.
-      - name: Find the last successful run
-        id: previous
-        if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        timeout-minutes: 2
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BRANCH: ${{ github.ref_name }}
-          RUN_ID: ${{ github.run_id }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: node .github/scripts/last-successful-run.js
-
-      - name: Report the failure
-        id: report
-        if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        timeout-minutes: 3
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          SHA: ${{ github.sha }}
-          PREVIOUS_SHA: ${{ steps.previous.outputs.sha }}
-          STEPS: ${{ toJSON(steps) }}
-        run: node .github/scripts/ui-tests-report.js
-
       # Only a green run that missed the cache saves, and never a pull request: its writes are scoped to its own
       # merge ref. Starter moves a download into place only when it completes, but could move an error page
       # from its download proxy, so an archive from a run that failed is not trusted. Only the first shard saves,
@@ -198,3 +171,47 @@ jobs:
         with:
           path: build/out/ide-tests/installers
           key: ${{ steps.installers.outputs.cache-primary-key }}
+
+  # One report for every red job of the run. A pull request run is the proof of this workflow and reports nowhere.
+  # A shard past its time limit ends cancelled, while !cancelled() is false only for a run cancelled by hand, which
+  # reports nothing.
+  report:
+    name: Report a red night
+    needs: [plan, ui-tests]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find the last successful run
+        id: previous
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: node .github/scripts/last-successful-run.js
+
+      # It downloads each red shard's artifact, about 80 MB. A failed lookup only leaves PREVIOUS_SHA empty.
+      - name: Report the failure
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          PREVIOUS_SHA: ${{ steps.previous.outputs.sha }}
+          SHARDS: ${{ needs.plan.outputs.shards }}
+        run: node .github/scripts/ui-tests-report.js

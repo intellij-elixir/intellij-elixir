@@ -495,11 +495,11 @@ that job, and a run started by hand, or a later push to such a pull request, wit
 runs as one `UI tests (<shard>)` job per shard in `.github/ui-shards.json`. Each shard but the last names its test
 classes, and the last runs every class the others don't name, so a new class lands there. A shard's limits follow from
 its `minutes`, the sum of its classes' slowest times on CI: raise them when its classes get slower, and move a class to
-another shard when its job would pass 360 minutes. When a shard fails on a night on `main`, it opens an issue titled
-"Nightly UI tests failed", or comments on the open one, naming the run, the commits since the last green run, and each
-failed step and test with the rows it names. A green night closes nothing: close the issue once someone has read it.
-Each shard's `ui-tests-<shard>` artifact holds its test results, each side's recordings, the guard's records and the
-IDE logs.
+another shard when its job would pass 360 minutes. When a shard fails on a night on `main`, the run's
+`Report a red night` job opens one issue titled "Nightly UI tests failed", or comments on the open one, naming the run,
+the commits since the last green run, and each red job with its failed steps and tests and the rows they name. A green
+night closes nothing: close the issue once someone has read it. Each shard's `ui-tests-<shard>` artifact holds its test
+results, each side's recordings, the guard's records and the IDE logs.
 
 `-PtestUiHeadless=false` runs on screen instead, to watch a run. It uses your display and real windows, so leave the
 machine alone while it runs. `-PtestUiTimeoutMinutes=<n>` changes the whole run's timeout, 30 minutes by default.
