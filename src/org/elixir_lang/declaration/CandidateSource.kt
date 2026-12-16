@@ -4,6 +4,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
+import com.intellij.psi.StubBasedPsiElement
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.PsiTreeUtil
@@ -17,6 +18,7 @@ import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.FileType as BeamFileType
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.beam.psi.stubs.ModuleStub
 import org.elixir_lang.expander.NameIndex
 import org.elixir_lang.expander.WrittenHead
 import org.elixir_lang.mix.TestFinder
@@ -135,7 +137,7 @@ interface CandidateSource {
     @RequiresReadLock
     fun implementations(protocol: PsiElement, consumer: Processor<in PsiElement>) {
         val name = when (protocol) {
-            is BeamModule -> protocol.name
+            is BeamModule -> indexName(protocol)
             is Call -> DefModule.name(protocol)
             else -> null
         } ?: return
@@ -220,6 +222,10 @@ internal fun implementationsNamed(project: Project, name: String, consumer: Proc
         NamedElement::class.java,
         consumer
     )
+
+/** The name the module index keys [module] under, from its stub. */
+internal fun indexName(module: BeamModule): String? =
+    ((module as? StubBasedPsiElement<*>)?.stub as? ModuleStub<*>)?.canonicalNameSet()?.singleOrNull()
 
 /** Whether [this], a head, declares the `.beam` entry [entry], a macro where [macro], by kind, name and arity. */
 internal fun Declaration.declaresEntry(entry: NameArity, macro: Boolean): Boolean =

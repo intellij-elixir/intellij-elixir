@@ -2,6 +2,7 @@ package org.elixir_lang.model.psi.protocol
 
 import com.intellij.codeInsight.TargetElementUtil
 import com.intellij.codeInsight.navigation.ImplementationSearcher
+import com.intellij.find.usages.api.SearchTarget
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -16,6 +17,7 @@ import org.elixir_lang.code_insight.line_marker_provider.Implementation as Imple
 import org.elixir_lang.code_insight.FileLine
 import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
@@ -225,6 +227,18 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
     }
 
     /**
+     * Find Usages at a compiled protocol's decompiled `def`, which Go To on a call of it opens, as at
+     * `String.Chars.to_string(entry)` (Elixir v1.18.4 `enum.ex:4192`), offers one target to search, not a second
+     * beside it.
+     */
+    fun testFindUsagesAtACompiledProtocolsDecompiledDefOffersOneTargetWithTheSettingOff() =
+        assertEquals(1, searchTargetsAtTheDecompiledDefOfCount().size)
+
+    fun testFindUsagesAtACompiledProtocolsDecompiledDefOffersOneTargetWithTheSettingOn() = withTheExpanderOn {
+        assertEquals(1, searchTargetsAtTheDecompiledDefOfCount().size)
+    }
+
+    /**
      * Go To Implementation at a call of a source protocol's function, as at `Phoenix.Param.to_param(id)` (Phoenix 1.6.2
      * `lib/phoenix/param.ex:115`), finds each `defimpl`'s `def` of it. Here `Count` is in source beside the compiled one.
      */
@@ -254,6 +268,13 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
         openBeamAndMoveCaretTo("Elixir.Count.beam", "def count")
 
         return implementationsAtCaret()
+    }
+
+    /** The targets Find Usages offers at `count` in `Elixir.Count.beam`'s decompiled `def count`. */
+    private fun searchTargetsAtTheDecompiledDefOfCount(): List<SearchTarget> {
+        openBeamAndMoveCaretTo("Elixir.Count.beam", "def count")
+
+        return myFixture.searchTargetsAtCaret(project)
     }
 
     /** What Go To Implementation at the caret finds, as `file:line`: its search runs only from the source it finds there. */

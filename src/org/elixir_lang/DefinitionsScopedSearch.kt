@@ -8,6 +8,7 @@ import com.intellij.psi.search.searches.DefinitionsScopedSearch
 import com.intellij.util.Processor
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
+import org.elixir_lang.beam.psi.impl.ModuleElementImpl
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Resolved
@@ -77,10 +78,13 @@ internal class DefinitionsScopedSearch :
 
     private fun processClause(clause: Call, consumer: Processor<in PsiElement>) {
         enclosingModularMacroCall(clause)?.let { modularCall ->
-            DefinitionDeclaration.of(clause, ResolveState.initial())?.let { member ->
-                if (Protocol.`is`(modularCall)) {
+            if (Protocol.`is`(modularCall)) {
+                DefinitionDeclaration.of(clause, ResolveState.initial())?.let { member ->
                     processImplementers(modularCall, member, consumer)
                 }
+            } else {
+                // A `.beam`'s decompiled clause pairs as the `.beam`'s definition it was decompiled from.
+                (clause.getUserData(ModuleElementImpl.COMPILED_ELEMENT) as? BeamCallDefinition)?.let { processQuery(it, consumer) }
             }
         }
     }
