@@ -34,6 +34,7 @@ import org.elixir_lang.expander.ModuleExports
 import org.elixir_lang.expander.NESTS_TOO_DEEPLY
 import org.elixir_lang.expander.Place
 import org.elixir_lang.expander.ReachedAs
+import org.elixir_lang.expander.Reaching
 import org.elixir_lang.expander.RescueHead
 import org.elixir_lang.expander.Run
 import org.elixir_lang.expander.RunState
@@ -488,6 +489,9 @@ internal class Evaluation(
 
     /** The `{M, F, Arity, []}` of each call being evaluated, innermost first. */
     private val stack = ArrayDeque<OtpErlangTuple>()
+
+    /** The calls being evaluated, innermost last: a unit reached in one is reached in the last ([Run.reachedBy]). */
+    private val evaluating = ArrayDeque<ElixirAst.Call>()
 
     val natives = Natives(this)
 
@@ -1100,13 +1104,12 @@ internal class Evaluation(
 
         // A unit of the statement being run, which the walk runs where the evaluator reaches it.
         run.reached[node]?.let { unit ->
-            val outer = run.reachedAs
-            run.reachedAs = ReachedAs(use, wentOnPastDecline)
+            run.reachedBy += Reaching(call, evaluating.lastOrNull(), ReachedAs(use, wentOnPastDecline))
 
             return try {
                 unit(frame.vars)
             } finally {
-                run.reachedAs = outer
+                run.reachedBy.removeLast()
             }
         }
 
@@ -1265,6 +1268,16 @@ internal class Evaluation(
         }
 
     private fun evalCall(node: ElixirAst.Call, frame: Frame, tail: Boolean): OtpErlangObject {
+        evaluating.addLast(node)
+
+        return try {
+            evaluated(node, frame, tail)
+        } finally {
+            evaluating.removeLast()
+        }
+    }
+
+    private fun evaluated(node: ElixirAst.Call, frame: Frame, tail: Boolean): OtpErlangObject {
         val callee = node.callee
         val args = node.arguments
 

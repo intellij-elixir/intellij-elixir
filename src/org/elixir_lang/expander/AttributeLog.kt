@@ -39,8 +39,9 @@ internal data class AttributeLog(
      * @property at the call that has the effect: the `@` that built it, or the `Module` call
      * @property statement whether [at] is a statement of the module body, so it runs once, where the expander places
      *   it
+     * @property tie where an [Effect.Write]'s value came from, `null` for any other effect
      */
-    data class Logged(val effect: Effect, val at: ElixirAst, val statement: Boolean)
+    data class Logged(val effect: Effect, val at: ElixirAst, val statement: Boolean, val tie: Tie?)
 
     /** @property value what `@` injected */
     data class Read(val name: String, val at: ElixirAst, val owner: ExpansionResult.Owner, val value: Term)

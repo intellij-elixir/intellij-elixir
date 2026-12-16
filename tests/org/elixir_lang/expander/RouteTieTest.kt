@@ -1,0 +1,140 @@
+package org.elixir_lang.expander
+
+import com.ericsson.otp.erlang.OtpErlangAtom
+import com.ericsson.otp.erlang.OtpErlangMap
+import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.util.text.StringUtil
+import org.elixir_lang.coverage.ExpanderProgress
+import org.elixir_lang.expander.PhoenixRouterFixture.Compiled
+import org.elixir_lang.expander.PhoenixRouterFixture.routeTie
+import org.elixir_lang.expander.PhoenixRouterFixture.routeTieCompileMode
+import org.elixir_lang.junit.HeavyTestCase
+
+/** Each route of a router's `@phoenix_routes`, as [RouteReader] reads it, tied to the call written in the router whose expansion wrote it. */
+class RouteTieTest : HeavyTestCase() {
+    private var corpus: PhoenixCorpus? = null
+
+    override fun tearDown() {
+        try {
+            if (corpus != null) LegSdk.tearDown(module)
+        } finally {
+            corpus = null
+            super.tearDown()
+        }
+    }
+
+    fun testEachShapesCallUnderRuntimePlugInit() = assertTies(routeTie, SHAPES_ROUTER, SHAPES, ::call)
+
+    fun testEachShapesCallUnderCompilePlugInit() = assertTies(routeTieCompileMode, SHAPES_ROUTER, SHAPES, ::call)
+
+    fun testTheGeneratedRoutersCalls() = assertTies(routeTie, DEMO_ROUTER, DEMO, ::call)
+
+    /** [compiled]'s router at [path] read as [expected] holds it, each row as [projection] gives it. */
+    private fun assertTies(compiled: Result<Compiled?>, path: String, expected: String, projection: (String) -> String) {
+        val project = compiled.getOrThrow() ?: return
+        val (text, result) = expanded(project, path)
+
+        val actual = RouteReader.routes(result)!!.reversed().joinToString("\n") { projection(row(it, text)) }
+
+        assertEquals(expected.trimIndent().lines().joinToString("\n", transform = projection), actual)
+    }
+
+    /** A [row]'s route and call. */
+    private fun call(row: String): String = row.substringBefore(", module")
+
+    /** The text of the router at [path] in [compiled] and its module's expansion, which ends `Compiled`. */
+    private fun expanded(compiled: Compiled, path: String): Pair<String, ExpansionResult> {
+        val corpus = ExpanderProgress.setUp(project, module, testRootDisposable, compiled.project).also { corpus = it }
+        val psi = corpus.psi(compiled.project, path)
+        val result = expansion(ProjectModules(project), psi).modules.single()
+        assertEquals(ExpansionResult.Ended.Compiled, result.ended)
+
+        return corpus.read { psi.text } to result
+    }
+
+    private fun row(route: RouteReader.Route, text: String): String {
+        val map = route.term as OtpErlangMap
+        val verb = (map.get(OtpErlangAtom("verb")) as OtpErlangAtom).atomValue()
+
+        return "$verb ${route.path}: call ${route.call?.let { position(text, it) } ?: "none"}"
+    }
+
+    private fun position(text: String, range: TextRange): String =
+        StringUtil.offsetToLineColumn(text, range.startOffset).let { "${it.line + 1}:${it.column + 1}" }
+
+    private companion object {
+        const val SHAPES_ROUTER = "routers/route_tie_shapes_router.ex"
+        const val DEMO_ROUTER = "lib/demo_web/router.ex"
+
+        /** Each shape's route: its module and action at the nodes written in the router, none where a macro built them. */
+        const val SHAPES = """
+            get /verb: call 10:5, module RouteTie.PageController@10:18, action :verb@10:34
+            * /any: call 11:5, module RouteTie.AnyController@11:23, action :any@11:38
+            get /x: call 12:5, module RouteTie.X.Index@12:16, action :index@12:25
+            get /: call 13:5, module RouteTie.HomeLive@13:15, action none
+            get /users: call 14:5, module RouteTie.UserController@14:25, action :index@none
+            get /users/:id/edit: call 14:5, module RouteTie.UserController@14:25, action :edit@none
+            get /users/new: call 14:5, module RouteTie.UserController@14:25, action :new@none
+            get /users/:id: call 14:5, module RouteTie.UserController@14:25, action :show@none
+            post /users: call 14:5, module RouteTie.UserController@14:25, action :create@none
+            patch /users/:id: call 14:5, module RouteTie.UserController@14:25, action :update@none
+            put /users/:id: call 14:5, module RouteTie.UserController@14:25, action :update@none
+            delete /users/:id: call 14:5, module RouteTie.UserController@14:25, action :delete@none
+            get /items: call 15:5, module RouteTie.ItemController@15:25, action :index@none
+            get /items/:id: call 15:5, module RouteTie.ItemController@15:25, action :show@none
+            post /items: call 15:5, module RouteTie.ItemController@15:25, action :create@none
+            patch /items/:id: call 15:5, module RouteTie.ItemController@15:25, action :update@none
+            put /items/:id: call 15:5, module RouteTie.ItemController@15:25, action :update@none
+            delete /items/:id: call 15:5, module RouteTie.ItemController@15:25, action :delete@none
+            get /things: call 16:5, module RouteTie.ThingController@16:26, action :index@none
+            get /things/:id: call 16:5, module RouteTie.ThingController@16:26, action :show@none
+            get /account/edit: call 17:5, module RouteTie.AccountController@17:27, action :edit@none
+            get /account/new: call 17:5, module RouteTie.AccountController@17:27, action :new@none
+            get /account: call 17:5, module RouteTie.AccountController@17:27, action :show@none
+            post /account: call 17:5, module RouteTie.AccountController@17:27, action :create@none
+            patch /account: call 17:5, module RouteTie.AccountController@17:27, action :update@none
+            put /account: call 17:5, module RouteTie.AccountController@17:27, action :update@none
+            delete /account: call 17:5, module RouteTie.AccountController@17:27, action :delete@none
+            get /authors/:id: call 19:5, module RouteTie.AuthorController@19:27, action :show@none
+            get /authors/:author_id/posts: call 20:7, module RouteTie.PostController@20:27, action :index@none
+            * /fwd: call 24:3, module Plug.Logger@24:19, action none
+            get /b/c: call 28:7, module A.B.C@28:17, action :i@28:20
+            get /kw/kw: call 33:5, module Kw.KwController@33:16, action :kw@33:30
+            get /as/as: call 37:5, module As.AsController@37:16, action :as@37:30
+            get /as/noalias: call 38:5, module NoAlias.Controller@38:21, action :noalias@38:41
+            get /dev: call 42:5, module RouteTie.DevController@42:17, action :dev@42:41
+            get /session: call 46:5, module RouteTie.SessionLive@46:22, action :show@46:44
+            get /dashboard/css-:md5: call 49:3, module Phoenix.LiveDashboard.Assets@none, action :css@none
+            get /dashboard/js-:md5: call 49:3, module Phoenix.LiveDashboard.Assets@none, action :js@none
+            get /dashboard: call 49:3, module Phoenix.LiveDashboard.PageLive@none, action :home@none
+            get /dashboard/:page: call 49:3, module Phoenix.LiveDashboard.PageLive@none, action :page@none
+            get /dashboard/:node/:page: call 49:3, module Phoenix.LiveDashboard.PageLive@none, action :page@none
+            get /a13: call 51:3, module RouteTie.C13@51:15, action :a@51:29
+            get /b13: call 51:33, module RouteTie.C13@51:45, action :b@51:59
+            get /for/one: call 54:5, module RouteTie.ForController@54:25, action :one@53:16
+            get /for/two: call 54:5, module RouteTie.ForController@54:25, action :two@53:22
+            get /lib/lib: call 57:3, module RouteTie.LibController@none, action :lib@none
+            get /fn: call 59:13, module RouteTie.FnController@59:24, action :fn@59:47
+            get /each: call 62:35, module RouteTie.EachController@62:45, action :each@62:70
+        """
+
+        /** The generated router's routes, `live_dashboard`'s built inside its macro. */
+        const val DEMO = """
+            get /: call 23:5, module DemoWeb.PageController@23:14, action :home@23:30
+            get /dev/dashboard/css-:md5: call 43:7, module Phoenix.LiveDashboard.Assets@none, action :css@none
+            get /dev/dashboard/js-:md5: call 43:7, module Phoenix.LiveDashboard.Assets@none, action :js@none
+            get /dev/dashboard: call 43:7, module Phoenix.LiveDashboard.PageLive@none, action :home@none
+            get /dev/dashboard/:page: call 43:7, module Phoenix.LiveDashboard.PageLive@none, action :page@none
+            get /dev/dashboard/:node/:page: call 43:7, module Phoenix.LiveDashboard.PageLive@none, action :page@none
+            * /dev/mailbox: call 44:7, module Plug.Swoosh.MailboxPreview@44:27, action none
+            get /users/settings: call 55:7, module DemoWeb.UserLive.Settings@55:31, action :edit@55:50
+            get /users/settings/confirm-email/:token: call 56:7, module DemoWeb.UserLive.Settings@56:52, action :confirm_email@56:71
+            post /users/update-password: call 59:5, module DemoWeb.UserSessionController@59:36, action :update_password@59:59
+            get /users/register: call 67:7, module DemoWeb.UserLive.Registration@67:31, action :new@67:54
+            get /users/log-in: call 68:7, module DemoWeb.UserLive.Login@68:29, action :new@68:45
+            get /users/log-in/:token: call 69:7, module DemoWeb.UserLive.Confirmation@69:36, action :new@69:59
+            post /users/log-in: call 72:5, module DemoWeb.UserSessionController@72:27, action :create@72:50
+            delete /users/log-out: call 73:5, module DemoWeb.UserSessionController@73:30, action :delete@73:53
+        """
+    }
+}
