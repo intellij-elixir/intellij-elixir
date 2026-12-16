@@ -13,6 +13,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.wsl.WslPaths
 import org.elixir_lang.sdk.wsl.wslCompat
 import java.util.concurrent.ConcurrentHashMap
 
@@ -138,9 +139,10 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
     @RequiresReadLock
     private fun findErlangSdkByHomePath(homePath: String, data: SdkAdditionalData, sdkModel: SdkModel?): Sdk? {
         ThreadingAssertions.assertReadAccess()
+        val conversion = wslCompat.wslPrefixConversion()
         val atHome = { sdks: Array<out Sdk> ->
-            sdks.filter { Type.staticIsValidDependency(it) && wslCompat.pathsEqualWslAware(it.homePath, homePath) }
-                .let { found -> found.find(data::names) ?: found.firstOrNull() }
+            val candidates = sdks.filter { Type.staticIsValidDependency(it) }
+            WslPaths.atHome(candidates, homePath, data.getErlangSdkName(), { it.homePath }, { it.name }, conversion)
         }
         return sdkModel?.sdks?.let(atHome) ?: atHome(ProjectJdkTable.getInstance().allJdks)
     }
