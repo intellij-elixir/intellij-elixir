@@ -107,7 +107,7 @@ internal fun mixAppFiles(app: String, folder: String = ""): Map<String, String> 
 
 /** A folder under the private home's projects holding [files], by path from it; the folder. */
 internal fun stageSources(name: String, files: Map<String, String>): Path {
-    val folder = NoScreen.privateHome.resolve("projects/$name")
+    val folder = NoScreen.projects.resolve(name)
     files.forEach { (path, text) -> folder.resolve(path).apply { parent.createDirectories() }.writeText(text + "\n") }
     return folder
 }
@@ -357,7 +357,7 @@ internal fun Driver.toolManagersShowMise(): Pair<Boolean, Boolean> {
  * apps `alpha` and `beta`; its folder.
  */
 internal fun mixNew(homes: Homes, name: String, umbrella: Boolean = false): Path {
-    val root = NoScreen.privateHome.resolve("projects").createDirectories()
+    val root = NoScreen.projects
     val mix = CliTool.MIX.getExecutableFilepath(homes.elixir.a)
     homes.run(root, mix, "new", name, *if (umbrella) arrayOf("--umbrella") else emptyArray())
     val project = root.resolve(name)

@@ -21,7 +21,6 @@ import org.elixir_lang.ui.sdk_settings.stored
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.io.path.Path
-import kotlin.io.path.createDirectories
 import kotlin.io.path.name
 import kotlin.time.Duration.Companion.minutes
 
@@ -40,8 +39,7 @@ class UltimateProjectImportTest {
             val ctx = IdeTestContext.setupTestContext("UltimateProjectImportTest")
             IdeTestContext.installHexInPrivateHome()
             // A copy, as `openProjectAt` deletes `deps` and `_build`, and the unit tests' quoter is built in the original.
-            val projects = NoScreen.privateHome.resolve("projects").createDirectories()
-            val project = Homes.copy(Path(IdeTestContext.projectPath), projects.resolve("quoter"))
+            val project = Homes.copy(Path(IdeTestContext.projectPath), NoScreen.projects.resolve("quoter"))
             // The notification names the project's root.
             val depsOutdated = "$MIX_DEPS_OUTDATED_TITLE (${project.name})"
 
