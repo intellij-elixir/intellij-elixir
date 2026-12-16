@@ -74,9 +74,13 @@ fun definitionHead(
     macroNameArity: org.elixir_lang.beam.MacroNameArity,
     debugInfo: DebugInfo?,
     documentation: () -> Documentation?
-): List<String>? =
-    (documentationHead(macroNameArity, documentation()) ?: debugInfoHead(macroNameArity, debugInfo))
-        ?.takeIf { head -> ParameterText.arities(head).let { macroNameArity.arity in it && it.first < it.last } }
+): List<String>? {
+    val covers = { head: List<String> -> ParameterText.arities(head).let { macroNameArity.arity in it && it.first < it.last } }
+
+    // A default a later clause declares is not written in the `Docs` signature, which then covers no other arity.
+    return documentationHead(macroNameArity, documentation())?.takeIf(covers)
+        ?: debugInfoHead(macroNameArity, debugInfo)?.takeIf(covers)
+}
 
 private fun debugInfoHead(
     macroNameArity: org.elixir_lang.beam.MacroNameArity,

@@ -1,8 +1,8 @@
 package org.elixir_lang.code_insight.completion.contributor
 
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completionAttemptAtCaret
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * Where a qualified name may and may not be completed as a function.
@@ -11,7 +11,7 @@ import org.elixir_lang.code_insight.completionStringsAtCaret
  * and a struct literal all arrive identically. Only the module being named is off limits; what these
  * constructs contain is ordinary code.
  */
-class QualifiedAliasPositionTest : PlatformTestCase() {
+class QualifiedAliasPositionTest : ExpanderSettingTestCase() {
     fun testFunctionsNotOfferedInAnAliasDirective() {
         assertNoFunctionsOfferedIn("alias_directive_usage.ex")
     }

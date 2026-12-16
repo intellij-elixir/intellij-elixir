@@ -1,7 +1,10 @@
 package org.elixir_lang.expander
 
+import com.intellij.openapi.util.Key
+import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamReader
+import org.elixir_lang.beam.keptUntilChanged
 import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.expander.DefinitionTable.Kind
 import org.elixir_lang.lowering.ElixirAst
@@ -33,11 +36,18 @@ internal fun compilerOutput(forms: ElixirAst, written: () -> Set<NameArity>?): E
  */
 internal fun writtenDefinitions(reader: BeamReader): Set<NameArity>? = CompiledDefaults.fromDebugInfo(reader)?.keys
 
+/** [writtenDefinitions] of [beam], kept on it until it changes. */
+internal fun writtenDefinitions(beam: VirtualFile): Set<NameArity>? =
+    beam.keptUntilChanged(WRITTEN) { KeptWritten(BeamReader.readResult(beam, ::writtenDefinitions)?.valueOrNull) }.definitions
+
+/** A `.beam` with no definitions to read is kept as one too, so it is not read again. */
+private class KeptWritten(val definitions: Set<NameArity>?)
+
+private val WRITTEN = Key.create<Pair<Long, KeptWritten>>("org.elixir_lang.expander.CompilerOutput.written")
+
 /** [writtenDefinitions] of [mirror]'s `.beam`. */
 internal fun writtenDefinitions(mirror: ElixirFile): Set<NameArity>? =
-    (mirror.originalFile as? BeamFileImpl)?.virtualFile?.let { beam ->
-        BeamReader.readResult(beam, ::writtenDefinitions)?.valueOrNull
-    }
+    (mirror.originalFile as? BeamFileImpl)?.virtualFile?.let { beam -> writtenDefinitions(beam) }
 
 /**
  * Whether [nameArity] is a definition the compiler added to a `.beam` whose module's source wrote [written]: one of

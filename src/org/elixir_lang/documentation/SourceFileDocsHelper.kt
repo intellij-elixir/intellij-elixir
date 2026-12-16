@@ -471,10 +471,7 @@ object SourceFileDocsHelper {
      */
     @RequiresReadLock
     private fun defined(modular: PsiElement, name: String, arity: Int): List<Found> =
-        Resolved.candidates(Use.link(modular, modular, name, arity), incompleteCode = true, feature = Feature.DOCUMENTATION, among = ::inModule)
-
-    /** Whether [found] is a definition the module holds, or one the name index finds, not what it imports. */
-    private fun inModule(found: Found): Boolean = found.candidate.reach.held || found.candidate.reach == Reach.INDEXED
+        Resolved.candidates(Use.link(modular, modular, name, arity), incompleteCode = true, feature = Feature.DOCUMENTATION, among = Resolved::inModule)
 
     /**
      * [found] as one declaration [Written] of the function named [name], documented in the module that declares it;

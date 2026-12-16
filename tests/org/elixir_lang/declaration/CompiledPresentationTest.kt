@@ -58,7 +58,7 @@ class CompiledPresentationTest : ExpanderSettingBeamLibraryTestCase() {
             definitions().map { definition ->
                 val presentation = LookupElementPresentation()
                 LookupElementBuilder.create(definition, definition.nameArityInterval.name)
-                    .withRenderer(CallDefinitionClause(definition.nameArityInterval.name))
+                    .withRenderer(CallDefinitionClause(definition.nameArityInterval.name) { null })
                     .renderElement(presentation)
 
                 (presentation.icon as RowIcon).getIcon(0)

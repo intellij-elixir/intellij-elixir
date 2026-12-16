@@ -2,19 +2,19 @@ package org.elixir_lang.code_insight.lookup.element_renderer;
 
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.codeInsight.lookup.LookupElementPresentation;
-import com.intellij.navigation.ItemPresentation;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.psi.PsiElement;
 import com.intellij.ui.RowIcon;
 import org.elixir_lang.Icons;
 import org.elixir_lang.beam.psi.CallDefinition;
 import org.elixir_lang.call.Visibility;
-import org.elixir_lang.code_insight.Signature;
 import org.elixir_lang.psi.call.Call;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
+import java.util.function.Function;
 
+/** A definition by its name, the parameters {@code parameters} gives for its element where it gives any, then where it is declared. */
 public class CallDefinitionClause extends com.intellij.codeInsight.lookup.LookupElementRenderer<LookupElement> {
     /*
      * Fields
@@ -23,12 +23,16 @@ public class CallDefinitionClause extends com.intellij.codeInsight.lookup.Lookup
     @NotNull
     private final String name;
 
+    @NotNull
+    private final Function<PsiElement, List<String>> parameters;
+
     /*
      * Constructors
      */
 
-    public CallDefinitionClause(@NotNull String name) {
+    public CallDefinitionClause(@NotNull String name, @NotNull Function<PsiElement, List<String>> parameters) {
         this.name = name;
+        this.parameters = parameters;
     }
 
     /*
@@ -54,38 +58,17 @@ public class CallDefinitionClause extends com.intellij.codeInsight.lookup.Lookup
      */
 
     private void renderCall(@NotNull Call call, @NotNull LookupElementPresentation presentation) {
-        if (org.elixir_lang.psi.CallDefinitionClause.is(call)) {
-            renderCallDefinitionClause(call, presentation);
+        if (!org.elixir_lang.psi.CallDefinitionClause.is(call)) {
+            return;
         }
-    }
 
-    private void renderCallDefinitionClause(@NotNull Call call, @NotNull LookupElementPresentation presentation) {
         org.elixir_lang.structure_view.element.CallDefinitionClause structureView =
                 org.elixir_lang.structure_view.element.CallDefinitionClause.Companion.fromCall(call);
 
         if (structureView != null) {
-            renderStructureView(structureView, presentation);
-        }
-    }
-
-    private void renderItemPresentation(@NotNull ItemPresentation itemPresentation,
-                                        @NotNull LookupElementPresentation lookupElementPresentation) {
-        lookupElementPresentation.setIcon(itemPresentation.getIcon(true));
-        String presentableText = itemPresentation.getPresentableText();
-
-        if (presentableText != null) {
-            int nameLength = name.length();
-            int presentableTextLength = presentableText.length();
-
-            if (nameLength <= presentableTextLength) {
-                lookupElementPresentation.appendTailText(presentableText.substring(nameLength), true);
-            }
-        }
-
-        String locationString = itemPresentation.getLocationString();
-
-        if (locationString != null) {
-            lookupElementPresentation.appendTailText(" (" + locationString + ")", false);
+            LookupElementPresentationExtKt.putItemPresentation(
+                    presentation, structureView.getPresentation(), parameters.apply(call)
+            );
         }
     }
 
@@ -128,8 +111,7 @@ public class CallDefinitionClause extends com.intellij.codeInsight.lookup.Lookup
     private void renderBeamCallDefinition(
             @NotNull CallDefinition callDefinition,
             @NotNull LookupElementPresentation presentation) {
-        List<String> parameters = Signature.Companion.parametersAt(callDefinition);
-        presentation.appendTailText("(" + String.join(", ", parameters) + ")", true);
+        LookupElementPresentationExtKt.putItemPresentation(presentation, null, parameters.apply(callDefinition));
 
         // Mirror the source render path's icon (navigation.item_presentation.CallDefinitionHead):
         // a RowIcon of [time (function/macro), visibility, call-definition-clause].  Only exported
@@ -141,10 +123,5 @@ public class CallDefinitionClause extends com.intellij.codeInsight.lookup.Lookup
         icon.setIcon(Icons.Visibility.from(Visibility.PUBLIC), 1);
         icon.setIcon(Icons.CALL_DEFINITION_CLAUSE, 2);
         presentation.setIcon(icon);
-    }
-
-    private void renderStructureView(@NotNull org.elixir_lang.structure_view.element.CallDefinitionClause structureView,
-                                     @NotNull LookupElementPresentation presentation) {
-        renderItemPresentation(structureView.getPresentation(), presentation);
     }
 }

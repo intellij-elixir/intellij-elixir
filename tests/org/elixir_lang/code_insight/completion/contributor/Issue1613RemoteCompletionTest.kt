@@ -2,7 +2,9 @@ package org.elixir_lang.code_insight.completion.contributor
 
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElementPresentation
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.code_insight.completion.parameterTail
+import org.elixir_lang.code_insight.completion.shownPresentation
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * Remote (qualified) completion must offer a function declared only by `defdelegate`.
@@ -11,7 +13,7 @@ import org.elixir_lang.PlatformTestCase
  * `ModuleFunctionLookupElements` drops every delegate. The fixture reproduces the reported contrast:
  * `merge` clears the filter via a sibling `def merge/3`, `values` is only ever a delegate.
  */
-class Issue1613RemoteCompletionTest : PlatformTestCase() {
+class Issue1613RemoteCompletionTest : ExpanderSettingTestCase() {
     fun testDelegatedFunctionOfferedInRemoteCompletion() {
         myFixture.configureByFiles("defdelegate_usage.ex", "defdelegate_declaration.ex")
         myFixture.complete(CompletionType.BASIC, 1)
@@ -86,13 +88,8 @@ class Issue1613RemoteCompletionTest : PlatformTestCase() {
         val values = myFixture.lookupElements.orEmpty().first { lookupElement ->
             LookupElementPresentation().also(lookupElement::renderElement).itemText == "values"
         }
-        val presentation = LookupElementPresentation().also(values::renderElement)
-
-        assertEquals("values", presentation.itemText)
-        assertTrue(
-            "Expected the delegate's parameters in the tail, got: ${presentation.tailText}",
-            presentation.tailText.orEmpty().startsWith("(map)")
-        )
+        assertEquals("values", shownPresentation(values).itemText)
+        assertEquals("(map)", parameterTail(values))
     }
 
     /** A head written over several lines is rendered on one, without its comments. */
@@ -116,10 +113,7 @@ class Issue1613RemoteCompletionTest : PlatformTestCase() {
             LookupElementPresentation().also(lookupElement::renderElement).itemText == "snoc"
         }
 
-        assertTrue(
-            "Expected `(q, x)` in the tail, got: ${LookupElementPresentation().also(snoc::renderElement).tailText}",
-            LookupElementPresentation().also(snoc::renderElement).tailText.orEmpty().startsWith("(q, x)")
-        )
+        assertEquals("(q, x)", parameterTail(snoc))
     }
 
     /** A delegation named by `unquote(:ab)` is the function `ab`, so it is rendered as one. */
@@ -142,10 +136,7 @@ class Issue1613RemoteCompletionTest : PlatformTestCase() {
             LookupElementPresentation().also(lookupElement::renderElement).itemText == "ab"
         }
 
-        assertTrue(
-            "Expected `(x)` in the tail, got: ${LookupElementPresentation().also(ab::renderElement).tailText}",
-            LookupElementPresentation().also(ab::renderElement).tailText.orEmpty().startsWith("(x)")
-        )
+        assertEquals("(x)", parameterTail(ab))
     }
 
     /** `unquote(:ab)` alone names the function and takes no parameters, so the name atom is not one. */
@@ -167,7 +158,7 @@ class Issue1613RemoteCompletionTest : PlatformTestCase() {
         val ab = myFixture.lookupElements.orEmpty().first { lookupElement ->
             LookupElementPresentation().also(lookupElement::renderElement).itemText == "ab"
         }
-        val tail = LookupElementPresentation().also(ab::renderElement).tailText.orEmpty()
+        val tail = shownPresentation(ab).tailText.orEmpty()
 
         assertFalse("Expected no `:ab` parameter in the tail, got: $tail", tail.contains(":ab"))
     }
@@ -193,10 +184,7 @@ class Issue1613RemoteCompletionTest : PlatformTestCase() {
             LookupElementPresentation().also(lookupElement::renderElement).itemText == "<>"
         }
 
-        assertTrue(
-            "Expected `(left, right)` in the tail, got: ${LookupElementPresentation().also(operator::renderElement).tailText}",
-            LookupElementPresentation().also(operator::renderElement).tailText.orEmpty().startsWith("(left, right)")
-        )
+        assertEquals("(left, right)", parameterTail(operator))
     }
 
     override fun getTestDataPath(): String =

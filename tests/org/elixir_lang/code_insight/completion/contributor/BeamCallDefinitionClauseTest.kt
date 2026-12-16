@@ -2,11 +2,11 @@ package org.elixir_lang.code_insight.completion.contributor
 
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElement
-import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.openapi.vfs.LocalFileSystem
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.code_insight.completion.shownPresentation
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 import java.io.File
 
 /**
@@ -29,7 +29,7 @@ import java.io.File
  * Plus a guard, [testSourcePreferredOverBeamInUnqualifiedCompletion], that pins the
  * source-over-decompiled preference for unqualified `import` completion.
  */
-class BeamCallDefinitionClauseTest : PlatformTestCase() {
+class BeamCallDefinitionClauseTest : ExpanderSettingTestCase() {
 
     override fun getTestDataPath(): String =
         "testData/org/elixir_lang/code_insight/completion/contributor/call_definition_clause/beam_function"
@@ -167,7 +167,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
 
         val presentations = lookupElements!!
             .filter { it.lookupString == "string_to_quoted" }
-            .map(LookupElementPresentation::renderElement)
+            .map(::shownPresentation)
 
         assertEquals(listOf("string_to_quoted", "string_to_quoted"), presentations.map { it.itemText })
         assertSameElements(presentations.map { it.tailText }, "(string)", "(string, opts)")
@@ -186,7 +186,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
 
         val tails = lookupElements!!
             .filter { it.lookupString == "eval_string" }
-            .map { LookupElementPresentation.renderElement(it).tailText }
+            .map { shownPresentation(it).tailText }
 
         assertSameElements(tails, "(string)", "(string, binding)", "(string, binding, opts)")
     }
@@ -199,7 +199,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
         val lookupElements = myFixture.complete(CompletionType.BASIC, 1)!!
         val twoArguments = lookupElements.first { element ->
             element.lookupString == "eval_string" &&
-                LookupElementPresentation.renderElement(element).tailText == "(string, binding)"
+                shownPresentation(element).tailText == "(string, binding)"
         }
 
         myFixture.lookup.currentItem = twoArguments
@@ -209,6 +209,39 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
             "Expected `Code.eval_string(string, binding)` inserted, got: ${myFixture.editor.document.text}",
             myFixture.editor.document.text.contains("Code.eval_string(string, binding)")
         )
+    }
+
+    /**
+     * `Walker.walk/2` records `walk(list, acc)` while its later clause declares `acc`'s default
+     * (`later_default/walker.ex`): each arity is shown with the parameters a call at it passes.
+     */
+    fun testBeamFunctionWhoseLaterClauseDeclaresTheDefaultRendersEachArityWithTheParametersItPasses() {
+        val tails = walkItems().map { shownPresentation(it).tailText }
+
+        assertSameElements(tails, "(list)", "(list, acc)")
+    }
+
+    /** Accepting `Walker.walk/1`, whose default a later clause declares, inserts the one argument it takes. */
+    fun testBeamFunctionWhoseLaterClauseDeclaresTheDefaultInsertsTheParametersOfTheArityChosen() {
+        val oneArgument = walkItems().single { (it.psiElement as BeamCallDefinition).nameArityInterval.arityInterval.minimum == 1 }
+
+        myFixture.lookup.currentItem = oneArgument
+        myFixture.finishLookup('\n')
+
+        assertTrue(
+            "Expected `Walker.walk(list)` inserted, got: ${myFixture.editor.document.text}",
+            myFixture.editor.document.text.contains("Walker.walk(list)\n")
+        )
+    }
+
+    /** The items `Walker.wa|` offers for `walk`, from `later_default/ebin/Elixir.Walker.beam`. */
+    private fun walkItems(): List<LookupElement> {
+        addBeamLibrary(File(testDataPath, "later_default/ebin"))
+        myFixture.configureByText("walker_usage.ex", "defmodule Usage do\n  def run, do: Walker.wa<caret>\nend\n")
+        val lookupElements = myFixture.complete(CompletionType.BASIC, 1)
+        assertNotNull(NO_POPUP_MESSAGE, lookupElements)
+
+        return lookupElements!!.filter { it.lookupString == "walk" }
     }
 
     /** An Erlang function with no `Docs` entry is offered with the names its spec gives, as `in_r(item, q1)`. */
@@ -221,15 +254,14 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
 
         val tails = lookupElements!!
             .filter { it.lookupString == "in_r" }
-            .map { LookupElementPresentation.renderElement(it).tailText }
+            .map { shownPresentation(it).tailText }
 
         assertEquals(listOf("(item, q1)"), tails)
     }
 
     /**
      * The lookup element for a BEAM-decompiled function must render with an icon, just like a
-     * source-defined function does (the source path forwards `ItemPresentation.getIcon` via
-     * `renderItemPresentation`).  `renderBeamCallDefinition` builds the equivalent RowIcon
+     * source-defined function does.  `renderBeamCallDefinition` builds the equivalent RowIcon
      * (time/function-vs-macro, visibility, call-definition-clause) so the popup is visually
      * consistent and keeps those cues.
      */
@@ -246,7 +278,7 @@ class BeamCallDefinitionClauseTest : PlatformTestCase() {
         assertNotNull(
             "Expected a non-null icon for BEAM completion item 'string_to_quoted' - " +
                 "renderBeamCallDefinition should set the same icon as the source render path",
-            LookupElementPresentation.renderElement(element!!).icon
+            shownPresentation(element!!).icon
         )
     }
 

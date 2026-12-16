@@ -4,9 +4,11 @@ import com.intellij.codeInsight.CodeInsightSettings
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.Lookup
 import com.intellij.codeInsight.lookup.LookupElement
+import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.codeInsight.lookup.impl.LookupImpl
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
+import com.intellij.testFramework.fixtures.TestLookupElementPresentation
 import org.elixir_lang.code_insight.completionStringsAtCaret
 import org.junit.Assert.assertEquals
 
@@ -22,6 +24,13 @@ internal fun CodeInsightTestFixture.shownLookup(): LookupImpl {
 /** What completion shows at the caret, a lone item shown rather than inserted; none where no lookup is shown. */
 internal fun CodeInsightTestFixture.shownLookupStrings(): List<String> = shown { completionStringsAtCaret().orEmpty() }
 
+/** [shownLookupStrings] at `<caret>` in [text], configured as [fileName]. */
+internal fun CodeInsightTestFixture.shownLookupStrings(fileName: String, text: String): List<String> {
+    configureByText(fileName, text)
+
+    return shownLookupStrings()
+}
+
 /** [shownLookupStrings], each asserted shown once. */
 internal fun CodeInsightTestFixture.shownLookupStringsOnce(): List<String> =
     shownLookupStrings().also { assertEquals("Offered more than once in $it", it.distinct(), it) }
@@ -35,6 +44,16 @@ internal fun assertOnlyFirstSegments(offered: List<String>, vararg names: String
     UsefulTestCase.assertContainsElements(offered, *names)
     UsefulTestCase.assertEmpty(offered.filter { '.' in it })
 }
+
+/** How [item] is shown once rendered: by its expensive renderer where it has one, which the lookup runs for a shown row. */
+internal fun shownPresentation(item: LookupElement): LookupElementPresentation =
+    TestLookupElementPresentation.renderReal(item)
+
+/** The tail [item] is shown with: up to its first `)`, its parameters, where it starts with them. */
+internal fun parameterTail(item: LookupElement): String =
+    shownPresentation(item).tailText.orEmpty().let {
+        if (it.startsWith("(")) it.substring(0, it.indexOf(')') + 1) else it
+    }
 
 /** [complete] run with a lone item shown rather than inserted. */
 private fun <T> shown(complete: () -> T): T =

@@ -1,6 +1,5 @@
 package org.elixir_lang.code_insight.completion
 
-import com.intellij.codeInsight.lookup.LookupElementPresentation
 import org.elixir_lang.code_insight.completeCandidateAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 
@@ -203,7 +202,7 @@ class CaptureCompletionTest : ExpanderSettingTestCase() {
 
         assertSameElements(
             myFixture.completeBasic().orEmpty().map { element ->
-                LookupElementPresentation.renderElement(element).let { "${it.itemText}${it.tailText?.substringBefore(" (")}" }
+                shownPresentation(element).let { "${it.itemText}${it.tailText?.substringBefore(" (")}" }
             },
             *offered
         )

@@ -16,3 +16,10 @@ fun LookupElementPresentation.putItemPresentation(itemPresentation: ItemPresenta
         appendTailText(" ($locationString)", false)
     }
 }
+
+/** [itemPresentation]'s icon, then [parameters] where any are given, then [itemPresentation]'s location. */
+fun LookupElementPresentation.putItemPresentation(itemPresentation: ItemPresentation?, parameters: List<String>?) {
+    icon = itemPresentation?.getIcon(true)
+    parameters?.let { appendTailText("(${it.joinToString(", ")})", true) }
+    itemPresentation?.locationString?.let { appendTailText(" ($it)", false) }
+}

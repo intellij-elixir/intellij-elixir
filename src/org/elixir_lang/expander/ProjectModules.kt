@@ -280,7 +280,13 @@ internal class ProjectModules(private val project: Project) {
                             if (held.expansion.assumed) {
                                 Located.Assumed
                             } else {
-                                located(asker, atom, choice.fallingThrough(), hold)
+                                // Elixir loads none of a module whose run ended, as where its body raised, so the code
+                                // path's copy stays; where there is none, what depends on it waits on it compiling,
+                                // so it is read where it is written.
+                                when (val fallen = located(asker, atom, choice.fallingThrough(), hold)) {
+                                    Located.None -> ended(held.expansion, atom)?.let { Located.Source(file, it) } ?: fallen
+                                    else -> fallen
+                                }
                             }
                         } else {
                             Located.Source(file, held.results[atom])
@@ -288,6 +294,10 @@ internal class ProjectModules(private val project: Project) {
                     }
                 }
         }
+
+    /** [atom]'s module as [expansion] held it where its run [ended][ExpansionResult.Ended.endsRun]; `null` where none did. */
+    private fun ended(expansion: FileExpansion, atom: String): ExpansionResult? =
+        results(expansion).lastOrNull { it.module == atom && it.ended.endsRun }
 
     /** [file]'s expansion, against the modules the other files define, held on [file] while what it read is unchanged. */
     @TestOnly
@@ -434,9 +444,6 @@ internal class ProjectModules(private val project: Project) {
     /** [asker]'s file as compiling, with none of its modules loaded yet. */
     private fun compiling(asker: PsiFile): Map<VirtualFile, Map<String, Answer>> =
         fileOf(asker)?.let { mapOf(it to emptyMap()) } ?: emptyMap()
-
-    /** The file [file] is, or for a copy, as completion makes of the file being edited, the file it was made from. */
-    private fun fileOf(file: PsiFile): VirtualFile? = file.originalFile.virtualFile
 
     /**
      * @param inProgress the source files whose expansions are running above this lookup, each with the modules its
@@ -813,6 +820,7 @@ internal class ProjectModules(private val project: Project) {
         val modules = HashMap<String, Answer>()
         val results = HashMap<String, ExpansionResult>()
         val compiling = fileOf(file)
+        val written = writtenIn(file)
         val buildTarget = buildTarget(compiling, config, stamps)
         val within = compiling?.let { inProgress + (it to modules) } ?: inProgress
         val looked = HashMap<String, Looked>()
@@ -822,7 +830,7 @@ internal class ProjectModules(private val project: Project) {
         val transients = ArrayList<Transient>()
         // The config read the file's build runs after, whose follows loaded modules the file then sees. A read reads none.
         val buildRead by lazy(LazyThreadSafetyMode.NONE) {
-            if (config != null) null else readOf(virtualFile, buildTarget, inputs, stamps) { transients += it }
+            if (config != null) null else readOf(written, buildTarget, inputs, stamps) { transients += it }
         }
         // Which copy the index holds of each module the read followed, asked once for its exports, struct and clauses.
         val copies = HashMap<String, Boolean?>()
@@ -867,7 +875,7 @@ internal class ProjectModules(private val project: Project) {
             inputs.level,
             { ask(it).exports },
             { ask(it).struct },
-            appEnv(inputs, stamps, virtualFile, file, { buildRead }, config, inProgress, buildTarget?.app) { transients += it },
+            appEnv(inputs, stamps, written, file, { buildRead }, config, inProgress, buildTarget?.app) { transients += it },
             object : ExpansionObserver by observer {
                 override fun entering(node: ElixirAst, state: ExState, env: Env) {
                     envs?.entering(node, env)
@@ -906,7 +914,7 @@ internal class ProjectModules(private val project: Project) {
 
                 override fun loaded(result: ExpansionResult, exports: ModuleExports, struct: ModuleStruct) {
                     // A module that loads as absent, as one whose body raised does, leaves the name no module of this
-                    // file's and nothing for another to reach.
+                    // file's.
                     if (exports == ModuleExports.Absent) {
                         modules.remove(result.module)
                         results.remove(result.module)
@@ -924,21 +932,21 @@ internal class ProjectModules(private val project: Project) {
             },
             file = {
                 // A rename or move discards this run's answers.
-                stamps.track(names.askerPath(virtualFile))
-                runPath(virtualFile, inputs.os, OS.CURRENT)
+                stamps.track(names.askerPath(written))
+                runPath(written, inputs.os, OS.CURRENT)
             },
             virtualFile = virtualFile,
             os = inputs.os,
             buildTarget = buildTarget,
             config = config,
-            files = runFiles(virtualFile, inputs, within, memo, stamps, reading = config != null, script = buildTarget?.script == true, { buildRead }, readBy) { transients += it },
+            files = runFiles(written, inputs, within, memo, stamps, reading = config != null, script = buildTarget?.script == true, { buildRead }, readBy) { transients += it },
             unregistered = { atom ->
                 buildTarget?.app != null && unregisteredNames.getOrPut(atom) { unregistered(file, atom, stamps) { transients += it } }
             },
             directories = { path ->
                 // A `mix.exs` created or deleted above the file moves its answer.
                 stamps.track(names.above(path))
-                virtualFile?.fileSystem?.findFileByPath(path)?.let(::compileDirectory)
+                written?.fileSystem?.findFileByPath(path)?.let(::compileDirectory)
             },
             clauses = { atom ->
                 val seen = seenFromRead(atom, true)
@@ -1842,6 +1850,16 @@ internal class ProjectModules(private val project: Project) {
 
     companion object {
         fun getInstance(project: Project): ProjectModules = project.service()
+
+        /** The file [file] is, or for a copy, as completion makes of the file being edited, the file it was made from. */
+        fun fileOf(file: PsiFile): VirtualFile? = file.originalFile.virtualFile
+
+        /**
+         * The file [file]'s code was written in, which places the files, config and directories its run reads: [fileOf]
+         * it, as completion's copy is written in the file it copies, but unknown for a `.beam`'s decompiled mirror, which
+         * Elixir compiled where its source was.
+         */
+        fun writtenIn(file: PsiFile): VirtualFile? = if (file.isDecompiled()) null else fileOf(file)
 
         /**
          * The path Elixir compiles [file] at, where its SDK runs as [sdk] and the IDE as [host]: the file's own path where

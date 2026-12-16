@@ -2,12 +2,12 @@ package org.elixir_lang.reference.callable
 
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElementBuilder
-import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * https://github.com/intellij-elixir/intellij-elixir/issues/2751
  */
-class Issue2751Test : PlatformTestCase() {
+class Issue2751Test : ExpanderSettingTestCase() {
     fun testInsideIf() {
         myFixture.configureByFile("inside_if.ex")
         val completions = myFixture.complete(CompletionType.BASIC, 1)

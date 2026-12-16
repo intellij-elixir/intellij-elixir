@@ -104,11 +104,11 @@ object ParameterText {
 
     /**
      * The parameters [parameters] leave at [arity], without their defaults: Elixir fills the last defaults first, so
-     * those are dropped. `null` when [arity] is out of reach, which is more than [parameters] has, or fewer than its
-     * non-defaulted parameters.
+     * those are dropped, at the positions [binding], the head that declares the defaults, says. `null` when [arity] is
+     * out of reach, which is more than [parameters] has, or fewer than its non-defaulted parameters.
      */
-    fun covered(parameters: List<String>, arity: Int): List<String>? =
-        reaching(parameters, arity).takeIf { it.size == arity }
+    fun covered(parameters: List<String>, arity: Int, binding: List<String> = parameters): List<String>? =
+        reaching(parameters, arity, binding).takeIf { it.size == arity }
 
     /** The arities a head of [parameters] answers to: all of them, down to the ones its defaults leave. */
     fun arities(parameters: List<String>): IntRange = (parameters.size - defaults(parameters))..parameters.size
@@ -116,9 +116,12 @@ object ParameterText {
     /** How many of [parameters] write a default. */
     fun defaults(parameters: List<String>): Int = defaulted(parameters).size
 
-    /** [covered], or for an [arity] out of reach, as many of the last defaults dropped as there are to drop. */
-    fun reaching(parameters: List<String>, arity: Int): List<String> =
-        positionsReaching(parameters, arity).map { withoutDefault(parameters[it]) ?: parameters[it] }
+    /**
+     * [covered], or for an [arity] out of reach, as many of the last defaults dropped as there are to drop. Which
+     * positions those are, [binding], the head that declares the defaults, says.
+     */
+    fun reaching(parameters: List<String>, arity: Int, binding: List<String> = parameters): List<String> =
+        positionsReaching(binding, arity).map { withoutDefault(parameters[it]) ?: parameters[it] }
 
     /** The positions in [parameters] that [reaching] keeps: which parameter each argument of a call at [arity] binds. */
     fun positionsReaching(parameters: List<String>, arity: Int): List<Int> {

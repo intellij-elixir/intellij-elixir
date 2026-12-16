@@ -1,8 +1,8 @@
 package org.elixir_lang.code_insight.completion.contributor
 
-import org.elixir_lang.beam.BeamLibraryTestCase
 import org.elixir_lang.code_insight.completeSoleCandidateAtCaret
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import java.io.File
 
 /**
@@ -21,7 +21,7 @@ import java.io.File
  * opens a popup. `:math` is the lone `:ma` match, so that test asserts the auto-insert with
  * [completeSoleCandidateAtCaret] rather than a popup.
  */
-class ErlangModuleCompletionTest : BeamLibraryTestCase() {
+class ErlangModuleCompletionTest : ExpanderSettingBeamLibraryTestCase() {
     override val ebinDirectory: File = ERLANG_STDLIB_EBIN
 
     /**

@@ -2,9 +2,9 @@ package org.elixir_lang.code_insight.completion.insert_handler
 
 import com.intellij.codeInsight.template.impl.TemplateManagerImpl
 import com.intellij.testFramework.PlatformTestUtil
-import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.completeCandidateAtCaret
 import org.elixir_lang.code_insight.completeSoleCandidateAtCaret
+import org.elixir_lang.declaration.ExpanderSettingTestCase
 
 /**
  * Accepting a call-definition-clause completion whose target takes parameters must insert those
@@ -16,7 +16,7 @@ import org.elixir_lang.code_insight.completeSoleCandidateAtCaret
  * `defdelegate` from [org.elixir_lang.code_insight.completion.qualifiedLookupElements], and each form unqualified
  * completion offers through [org.elixir_lang.code_insight.completion.unqualifiedLookupElements].
  */
-class CallDefinitionClauseTest : PlatformTestCase() {
+class CallDefinitionClauseTest : ExpanderSettingTestCase() {
 
     /* Zero-arity targets: unaffected by this change. */
 
@@ -177,8 +177,11 @@ class CallDefinitionClauseTest : PlatformTestCase() {
         )
     }
 
-    /** The inserted placeholder is the parameter as Elixir writes a head: on one line, with no comment. */
-    fun testLocalClauseWithACommentInAParameterInsertsTheParameterWithoutIt() {
+    /**
+     * A clause whose parameter is a pattern, with a comment in it, inserts the name Elixir records for that parameter,
+     * `arg`, as `Code.fetch_docs` gives it, not the pattern's text.
+     */
+    fun testLocalClauseWithACommentInAParameterInsertsTheRecordedName() {
         myFixture.configureByText(
             "test.ex",
             """
@@ -196,8 +199,8 @@ class CallDefinitionClauseTest : PlatformTestCase() {
         myFixture.completeSoleCandidateAtCaret()
 
         assertTrue(
-            "Expected `pair({a, b})` with no comment; got:\n${myFixture.file.text}",
-            myFixture.file.text.contains("    pair({a, b})\n")
+            "Expected `pair(arg)`; got:\n${myFixture.file.text}",
+            myFixture.file.text.contains("    pair(arg)\n")
         )
     }
 
@@ -517,6 +520,37 @@ class CallDefinitionClauseTest : PlatformTestCase() {
             "Expected a bare `error_text()`; got:\n${myFixture.file.text}",
             myFixture.file.text.contains("error_text()")
         )
+    }
+
+    /** In a `quote`, `hel|` offers the `helper/1` the same quote defines and inserts its parameter. */
+    fun testLocalCallOfAFunctionTheSameQuoteDefinesInsertsItsParameter() = assertSameQuoteInsertion()
+
+    fun testLocalCallOfAFunctionTheSameQuoteDefinesInsertsItsParameterWithTheExpanderOn() =
+        withTheExpanderOn(::assertSameQuoteInsertion)
+
+    private fun assertSameQuoteInsertion() {
+        val text = { use: String ->
+            """
+                defmodule Provider do
+                  defmacro __using__(_) do
+                    quote do
+                      def helper(value), do: value
+
+                      def run, do: $use
+                    end
+                  end
+                end
+
+                defmodule User do
+                  use Provider
+                end
+            """.trimIndent()
+        }
+        myFixture.configureByText("provider.ex", text("hel<caret>"))
+
+        myFixture.completeSoleCandidateAtCaret()
+
+        assertEquals(text("helper(value)"), myFixture.file.text)
     }
 
     /* Remote/BEAM qualified completion - the first pre-existing attachment site. Reuses the fixture

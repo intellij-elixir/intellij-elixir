@@ -450,10 +450,16 @@ class OperatorCompletionTest : ExpanderSettingTestCase() {
         assertSameElements(myFixture.shownLookupStrings(), "big", "binary", "bitstring")
     }
 
+    /**
+     * A modifier is an item that names no definition. A function of a modifier's name may still be offered: past the
+     * stop 1.11 raises here, the index's `binary` functions are.
+     */
     private fun assertAfterAPlusInASegmentsTypeNoModifierIsOffered() {
         configure(bitstring("x :: big+bi<caret>"))
+        myFixture.shownLookupStrings()
+        val modifiers = myFixture.lookupElements.orEmpty().filter { it.psiElement == null }.map { it.lookupString }
 
-        assertDoesntContain(myFixture.shownLookupStrings(), "binary", "bitstring")
+        assertDoesntContain(modifiers, "binary", "bitstring")
     }
 
     private fun assertASegmentsValueOffersNamesNotModifiers() {
@@ -485,10 +491,12 @@ class OperatorCompletionTest : ExpanderSettingTestCase() {
         /** [segment] in a function head's bitstring. */
         fun bitstring(segment: String): String = "defmodule Outer do\n  def f(<<$segment>>), do: x\nend\n"
 
-        /** [expression] in a function, beside `Ops`, which defines `+`, `plus` and `valid?`. */
+        /** [expression] in a function, beside `Ops`, which defines `+` in place of Kernel's, `plus` and `valid?`. */
         fun ops(expression: String): String =
             """
             defmodule Ops do
+              import Kernel, except: [+: 2]
+
               def left + right, do: {left, right}
               def plus(left, right), do: left + right
               def valid?(x), do: x

@@ -3,11 +3,13 @@ package org.elixir_lang.inspection
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.declaration.ArityKnowledge
+import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.QualifiedExports
 import org.elixir_lang.declaration.RejectedCall
+import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.expander.ATOM_ORDER
@@ -65,9 +67,10 @@ internal object DidYouMean {
      */
     @RequiresReadLock
     fun nearNames(use: Use.Named, level: ElixirLanguageLevel): List<Entry> {
-        val source = sourceFor(Feature.REFERENCES_INSPECTION)
-        val exports = source.qualifiedExports(use.entrance)?.let { entries(it, level) }
-            ?: source.visible(use.entrance).mapNotNull { it.declaration }.flatMap(::entries)
+        val exports = sourceFor(Feature.REFERENCES_INSPECTION).qualifiedExports(use.entrance)?.let { entries(it, level) }
+            ?: Resolved.visible(CompletionPosition.OfCall(use.entrance), Feature.REFERENCES_INSPECTION)
+                .mapNotNull { it.declaration }
+                .flatMap(::entries)
 
         return suggestions(
             ordered(exports, level).mapNotNull { entry ->

@@ -24,7 +24,11 @@ import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.callableWith
 import org.elixir_lang.code_insight.completion.fieldLookupElements
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
+import org.elixir_lang.code_insight.completion.isTyped
+import org.elixir_lang.code_insight.completion.offered
+import org.elixir_lang.code_insight.completion.offeredAs
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
+import org.elixir_lang.code_insight.completion.startsWithTyped
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.declaration.CompletionPosition
@@ -113,7 +117,7 @@ internal class ContextItems : CompletionContributor() {
                     // A sigil is an operand, so its letters are asked where the `~` is; an operator's where its left
                     // operand is.
                     CaretContext.leafBefore(file, caret)?.let {
-                        result.withPrefixMatcher("").addAllElements(sigilLetters(visibleAt(it)))
+                        result.withPrefixMatcher("").addAllElements(sigilLetters(offered(CompletionPosition.At(it))))
                     }
                     result.withPrefixMatcher("~").addAllElements(operatorsStartingWith(file, caret, "~"))
                 } else {
@@ -229,7 +233,7 @@ private fun namedBeforeSlash(
     // Elixir reads past spaces on either side of the `/`.
     val slash = CharArrayUtil.shiftBackward(text, parameters.offset - 1, CaretContext.SPACES)
     val nameEnd = CharArrayUtil.shiftBackward(text, slash - 1, CaretContext.SPACES) + 1
-    val take = { visible: Visible -> visible.lookupName == name }
+    val take = { visible: Visible -> isTyped(visible.lookupName, name, visible.element) }
     val named = if (qualified) {
         qualifiedCallAt(file, nameEnd)?.let { namesAlone(CompletionPosition.OfCall(it), take) }.orEmpty()
     } else {
@@ -263,7 +267,7 @@ private fun moduleNameHead(context: CaretContext, parameters: CompletionParamete
  */
 @RequiresReadLock
 private fun wholeNamesEndingAt(file: PsiFile, caret: Int, dot: CaretContext.Dot): List<LookupElement> {
-    val take = { visible: Visible -> visible.lookupName.startsWith(dot.hint) }
+    val take = { visible: Visible -> startsWithTyped(visible.lookupName, dot.hint, visible.element) }
     val call = qualifiedCallAt(file, caret) ?: return emptyList()
     val position = CompletionPosition.OfCall(call)
 
@@ -276,10 +280,17 @@ private fun wholeNamesEndingAt(file: PsiFile, caret: Int, dot: CaretContext.Dot)
 
 /** The qualified call whose name ends at [end]; `null` where none does. */
 @RequiresReadLock
-private fun qualifiedCallAt(file: PsiFile, end: Int): Call? =
-    CaretContext.leafBefore(file, end)
-        ?.let { PsiTreeUtil.getParentOfType(it, Call::class.java) }
-        ?.takeIf { it is Qualified }
+private fun qualifiedCallAt(file: PsiFile, end: Int): Call? = callEndingAt(file, end)?.takeIf { it is Qualified }
+
+/** The unqualified call whose name ends at [end]; `null` where none does. */
+@RequiresReadLock
+internal fun unqualifiedCallAt(file: PsiFile, end: Int): Call? =
+    callEndingAt(file, end)?.takeIf { it !is Qualified && it.functionNameElement()?.textRange?.endOffset == end }
+
+/** The call the leaf before [end] is in; `null` where it is in none. */
+@RequiresReadLock
+private fun callEndingAt(file: PsiFile, end: Int): Call? =
+    CaretContext.leafBefore(file, end)?.let { PsiTreeUtil.getParentOfType(it, Call::class.java) }
 
 /** [namesTypedAt] that start with [operator], which is typed just before [caret]. */
 @RequiresReadLock
@@ -310,15 +321,12 @@ private fun namesTypedAt(file: PsiFile, start: Int, take: (Visible) -> Boolean):
 private fun namesAlone(position: CompletionPosition, take: (Visible) -> Boolean = { true }): List<LookupElement> =
     unqualifiedLookupElements(position, appendParentheses = false, take)
 
-/** The definitions visible at [element], as its env sees them. */
-@RequiresReadLock
-private fun visibleAt(element: PsiElement): List<Visible> = sourceFor(Feature.COMPLETION).visible(CompletionPosition.At(element))
-
 /** Each `sigil_` definition in [visible] as its sigil's letters, with the definition. */
+@RequiresReadLock
 private fun sigilLetters(visible: List<Visible>): List<LookupElement> =
     visible
         .filter { it.lookupName.startsWith(SIGIL_PREFIX) && it.lookupName.length > SIGIL_PREFIX.length }
-        .distinctBy { it.lookupName to it.element }
+        .distinctBy(::offeredAs)
         .map { LookupElementBuilder.createWithSmartPointer(it.lookupName.removePrefix(SIGIL_PREFIX), it.element) }
 
 private const val SIGIL_PREFIX = "sigil_"

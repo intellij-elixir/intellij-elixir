@@ -340,6 +340,17 @@ internal fun aliasExpansion(node: ElixirAst.Alias, table: AliasTable, level: Eli
     }
 }
 
+/**
+ * [node], where it is an alias, as `quote` leaves one it can't expand where it is written: marked `alias: false`, with the
+ * `quote`'s [counter], so [aliasExpansion] reads it through the aliases that `quote`'s code stores.
+ */
+internal fun quotedAlias(node: ElixirAst, counter: Env.Counter?): ElixirAst {
+    if (node !is ElixirAst.Alias) return node
+    val counted = counter?.let { node.meta.ahead(Meta.Key.Entry("counter", counterMetaValue(it))) } ?: node.meta
+
+    return ElixirAst.Alias(counted.ahead(Meta.Key.Entry("alias", Meta.Value.Atom("false"))), node.segments)
+}
+
 /** An entry of `E.aliases`, or of `E.macro_aliases`, which only the expansion with [counter] sees. */
 private class AliasEntry(val alias: String, val counter: Env.Counter?, val module: String)
 

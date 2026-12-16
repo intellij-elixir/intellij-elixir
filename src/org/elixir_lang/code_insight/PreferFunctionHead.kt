@@ -1,11 +1,13 @@
 package org.elixir_lang.code_insight
 
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamReader
+import org.elixir_lang.beam.keptUntilChanged
 import org.elixir_lang.beam.chunk.beam_documentation.Docs
 import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.beam.decompiler.signatureParameters
@@ -91,10 +93,6 @@ fun <T> eachNameOnce(
  */
 @RequiresReadLock
 fun signatures(preferred: List<Preferred>): List<Signature> {
-    val docsByFile = mutableMapOf<VirtualFile, Docs?>()
-    val docsOf = { file: VirtualFile ->
-        if (file in docsByFile) docsByFile[file] else docs(file).also { docsByFile[file] = it }
-    }
     // Each arity of a name is its own definition, and each asks its module's copy for the same replaced finds.
     val replacedByCopy = mutableMapOf<Pair<PsiElement, String>, List<Found>>()
     val replacedOf = { found: Found ->
@@ -109,7 +107,7 @@ fun signatures(preferred: List<Preferred>): List<Signature> {
         .mapNotNull { Signature.of(it.found)?.let { signature -> signature to it.found } }
         .groupBy { (_, found) -> found.definition() }
         .map { (definition, group) ->
-            recordedSignature(group, definition.identity, docsOf, replacedOf)?.let { recorded ->
+            recordedSignature(group, definition.identity, replacedOf)?.let { recorded ->
                 // Elixir's merge keeps only the first clause's defaults, so a call binds by the clause that declares them.
                 val declaring = group.maxBy { it.first.defaults }.first
 
@@ -126,7 +124,6 @@ fun signatures(preferred: List<Preferred>): List<Signature> {
 private fun recordedSignature(
     group: List<Pair<Signature, Found>>,
     identity: NameArity?,
-    docsOf: (VirtualFile) -> Docs?,
     replacedOf: (Found) -> List<Found>
 ): RecordedSignature? {
     val first = group.first().second
@@ -137,7 +134,7 @@ private fun recordedSignature(
         is Declared.Compiled ->
             (first.head.written as? BeamCallDefinition)?.let { head ->
                 head.containingFile.virtualFile
-                    ?.let(docsOf)
+                    ?.let(::docs)
                     ?.let { docs -> BeamDocsHelper.signatures(docs, head, name, full).firstOrNull() }
                     ?.let { text -> RecordedSignature(signatureParameters(text), text, namesRecorded = true) }
                     // A signature that is no call, as an operator's `left <~> right`, names no parameters to read.
@@ -147,8 +144,14 @@ private fun recordedSignature(
     }
 }
 
-/** The `Docs` chunk of [file], a `.beam`. */
-private fun docs(file: VirtualFile): Docs? = BeamReader.read(file) { reader -> reader.documentation?.docs }
+/** The `Docs` chunk of [file], a `.beam`, kept on it until it changes: each completion item reads its signature apart. */
+private fun docs(file: VirtualFile): Docs? =
+    file.keptUntilChanged(DOCS) { KeptDocs(BeamReader.read(file) { reader -> reader.documentation?.docs }) }.docs
+
+/** A `.beam` with no `Docs` chunk is kept as one too, so it is not read again. */
+private class KeptDocs(val docs: Docs?)
+
+private val DOCS = Key.create<Pair<Long, KeptDocs>>("elixir.beam.docs")
 
 /**
  * The clause that speaks for a function: the bare function head (no `do` block or keyword) if there is one, else the

@@ -9,16 +9,24 @@ import java.util.IdentityHashMap
 
 /**
  * Each call node of a macro's output that a file's expansion entered, by the place its clauses wrote it at
- * ([Run.placedAt]): the module of the env it was entered in, where in this file it was injected (its origin, the
- * outermost injecting call's), and how it dispatched.
+ * ([Run.placedAt]): the module, imports and aliases of the env it was entered in, where in this file it was injected (its
+ * origin, the outermost injecting call's), and how it dispatched.
  */
 internal class QuotedIndex {
-    class Entry(val module: String?, val injectedAt: TextRange) {
-        var dispatch: Dispatch? = null
-
-        /** The imports of the env [dispatch] ran in, which bring in what a call dispatched to an import may call. */
-        var imports: List<Env.Imports> = emptyList()
-    }
+    data class Entry(
+        val module: String?,
+        val injectedAt: TextRange,
+        /** The imports of the env the node was entered in: what a call there, or one dispatched to an import, may call. */
+        val imports: List<Env.Imports>,
+        /** The aliases of that env, through which the `quote`'s aliases expand. */
+        val aliases: AliasTable,
+        /**
+         * The counter `quote` marked the qualifier of the node, or of the call a capture dispatches, with, which picks
+         * the aliases it stored from [aliases]'s macro aliases.
+         */
+        var counter: Env.Counter?,
+        var dispatch: Dispatch? = null,
+    )
 
     /** Each file's entries, by where in it their nodes are written. */
     private val byPlace = HashMap<VirtualFile?, HashMap<TextRange, MutableList<Entry>>>()
@@ -31,9 +39,6 @@ internal class QuotedIndex {
 
     /** The entry of each node entered, until [seal], so a dispatch reported after entering finds it. */
     private var byNode: IdentityHashMap<ElixirAst, Entry>? = IdentityHashMap()
-
-    /** The env each entry's node was entered in, until [seal], for the imports an imported dispatch reads. */
-    private var envs: IdentityHashMap<Entry, Env>? = IdentityHashMap()
 
     /** The entry of the capture [capturing] says dispatches next. */
     private var capture: Entry? = null
@@ -48,9 +53,8 @@ internal class QuotedIndex {
      */
     fun placed(node: ElixirAst.Call, place: Place.Written, env: Env) {
         val entry = variable?.takeIf { (meta, _) -> node.arguments?.isEmpty() == true && node.meta === meta }?.second
-            ?: Entry(env.module, node.meta.origin).also {
+            ?: Entry(env.module, node.meta.origin, env.imports, env.aliasTable, qualifierCounter(node)).also {
                 byPlace.getOrPut(place.file) { HashMap() }.getOrPut(place.origin) { SmartList() } += it
-                envs?.put(it, env)
             }
         variable = if (isVariable(node)) node.meta to entry else null
         if (isNamedCall(node, "quote")) quotes += place
@@ -66,7 +70,8 @@ internal class QuotedIndex {
     fun dispatched(node: ElixirAst, dispatch: Dispatch) {
         (byNode?.get(node) ?: capture)?.takeIf { it.dispatch == null }?.let { entry ->
             entry.dispatch = dispatch
-            envs?.get(entry)?.let { entry.imports = it.imports }
+            // A capture's call, built from its argument, holds the qualifier the capture doesn't.
+            if (entry.counter == null && node is ElixirAst.Call) entry.counter = qualifierCounter(node)
         }
         capture = null
     }
@@ -77,19 +82,18 @@ internal class QuotedIndex {
      */
     fun seal() {
         byNode = null
-        envs = null
         capture = null
         variable = null
-        for (entries in byPlace.values.flatMap { it.values }) {
-            val alike = HashSet<List<Any?>>()
-            entries.retainAll { alike.add(listOf(it.module, it.injectedAt, it.dispatch, it.imports)) }
+        for (entries in byPlace.values.flatMap { it.values }) if (entries.size > 1) {
+            val alike = HashSet<Entry>()
+            entries.retainAll { alike.add(it) }
         }
     }
 
     /**
      * The entries of the node written at [range] in [file], else of the innermost recorded node holding it: a capture's,
      * with their dispatches, as the call it captures; without them, as a node the expander doesn't enter, a `@spec`'s
-     * head, is read in the module of the one it is in; none where that node is a `quote`.
+     * head, is read in the module, imports and aliases of the one it is in; none where that node is a `quote`.
      */
     fun placing(file: VirtualFile?, range: TextRange): List<Entry> {
         val inFile = byPlace[file] ?: return emptyList()
@@ -104,7 +108,11 @@ internal class QuotedIndex {
         return when (Place.Written(file, origin)) {
             in quotes -> emptyList()
             in captures -> entries
-            else -> entries.map { Entry(it.module, it.injectedAt) }
+            else -> entries.map { it.copy(dispatch = null) }
         }
     }
 }
+
+/** The counter `quote` marked [node]'s qualifier with, where that is an alias; `null` for any other node. */
+private fun qualifierCounter(node: ElixirAst.Call): Env.Counter? =
+    (dotArguments(node.callee)?.first() as? ElixirAst.Alias)?.meta?.let(::counterOf)

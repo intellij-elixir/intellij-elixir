@@ -41,7 +41,7 @@ class CallDefinitionClauseTimeTest : PlatformTestCase() {
     private fun assertLookupIcon(expected: javax.swing.Icon, definition: String) {
         val presentation = LookupElementPresentation()
 
-        LookupElementBuilder.create(definitionCall(definition), "g").withRenderer(LookupRenderer("g")).renderElement(presentation)
+        LookupElementBuilder.create(definitionCall(definition), "g").withRenderer(LookupRenderer("g") { null }).renderElement(presentation)
 
         assertEquals(expected, (presentation.icon as RowIcon).getIcon(0))
     }

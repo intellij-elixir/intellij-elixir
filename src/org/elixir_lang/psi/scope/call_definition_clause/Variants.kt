@@ -4,13 +4,16 @@ import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Form
+import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.scope.CallDefinitionClause
+import org.elixir_lang.psi.scope.reached
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Callback
 
@@ -42,9 +45,28 @@ class Variants internal constructor() : CallDefinitionClause() {
     private fun recordVisible(form: Form, declaring: Call, state: ResolveState, key: (String) -> Pair<PsiElement, String>) {
         for ((text, declaration) in Declarations.of(form, declaring, state)) {
             visibleByPsiElementName.computeIfAbsent(key(text)) { (_, lookupName) ->
-                Visible(lookupName, declaration?.name, declaration, declaring, Import.importedArities(declaring, state))
+                Visible(
+                    lookupName,
+                    declaration?.name,
+                    declaration,
+                    declaring,
+                    Import.importedArities(declaring, state),
+                    declaration?.let { placedHead(it, declaring, state) },
+                )
             }
         }
+    }
+
+    /**
+     * The head a `use` places [declaration], which [declaring] declares, under in another module, which [declaring]
+     * alone can't name; none where it is found where it is written.
+     */
+    private fun placedHead(declaration: Declaration, declaring: Call, state: ResolveState): Head? {
+        val placedBy = LegacyWalkSource.placedBy(declaration, state.reached(declaring), declaring) {
+            LegacyWalkSource.paths(state.visitedElementSet())
+        }
+
+        return if (placedBy == declaring) null else LegacyWalkSource.head(declaration, declaring, placedBy)
     }
 
     override fun execute(element: BeamCallDefinition, state: ResolveState): Boolean {

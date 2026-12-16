@@ -26,6 +26,7 @@ import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
 import com.intellij.psi.impl.PsiFileEx
 import com.intellij.psi.impl.PsiManagerEx
+import com.intellij.psi.impl.source.PsiFileImpl
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.LightVirtualFile
@@ -321,9 +322,11 @@ class ProjectModulesTest : PlatformTestCase() {
         edit(project, dep, "defmodule B do\n  import LoadedCopy.Dep\nend\ndefmodule LoadedCopy.Dep do\n  def f, do: 1\nend\n")
         val rendered = render(dep, expansion(holder, dep))
 
+        // What depends on the module that raised waits on it compiling, so it is located where it is written.
         assertEquals(
-            "exports Absent\nlocated None\nB raised",
-            "exports $exports\nlocated $located\n" + if (rendered.contains("Elixir.B raised unloaded_module")) "B raised" else rendered,
+            "exports Absent\nlocated Source dep.ex\nB raised",
+            "exports $exports\nlocated ${(located as? ProjectModules.Located.Source)?.let { "Source ${it.file.name}" } ?: located}\n" +
+                if (rendered.contains("Elixir.B raised unloaded_module")) "B raised" else rendered,
         )
     }
 
@@ -2622,17 +2625,22 @@ class ProjectModulesTest : PlatformTestCase() {
         assertEquals("stopped []", defines(injected))
     }
 
-    /** A completion copy has no virtual file, so no path. */
-    fun testACompletionCopyHasNoPath() {
+    /** A completion copy has no virtual file, but is written where the file it copies is, so it has that file's path. */
+    fun testACompletionCopyHasItsOriginalsPath() {
         addLegElixir()
         val a = add("copy_file.ex", named("CopyFile", "Path.basename(__ENV__.file, \".ex\")"))
 
-        assertEquals("stopped []", defines(completionCopy(a)))
+        assertEquals("compiled [copy_file/0]", defines(completionCopy(a)))
     }
 
-    /** A file made as the decompiled mirror is has no virtual file, so no path. */
+    /**
+     * A file made as a `.beam`'s decompiled mirror is, its original the `.beam`, has no path: Elixir compiled it where
+     * its source was, not where the `.beam` is.
+     */
     fun testADecompiledMirrorHasNoPath() {
         addLegElixir()
+        val ebin = copiedLibrary(File("testData/org/elixir_lang/expander/loaded_copy/$DEP_BEAM"))
+        val beam = PsiManager.getInstance(project).findFile(ebin.findChild(DEP_BEAM)!!)!!
         val mirror = PsiFileFactory.getInstance(project).createFileFromText(
             "mirror_file.ex",
             ElixirLanguage,
@@ -2641,6 +2649,8 @@ class ProjectModulesTest : PlatformTestCase() {
             false,
             true,
         )
+
+        (mirror as PsiFileImpl).originalFile = beam
 
         assertNull(mirror.virtualFile)
         assertEquals("stopped []", defines(mirror))

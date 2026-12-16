@@ -1,0 +1,433 @@
+package org.elixir_lang.code_insight.completion
+
+import org.elixir_lang.declaration.ExpanderSettingTestCase
+
+/**
+ * In code a `quote` returns, completion offers what the code sees where it is injected, as Elixir expands it there: what
+ * an `import` or `alias` in the `quote`, or in the module the `quote` is injected into, brings in, beside what an
+ * `import` where the `quote` is written does. The walk reads the `quote`'s own `import` and `alias` as written, and
+ * nothing of the module it is injected into.
+ */
+class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
+    fun testAnImportInTheQuoteIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(IN_QUOTE), "trim_it")
+    }
+
+    fun testAnImportInTheQuoteIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertImportedOnly(offered(IN_QUOTE))
+    }
+
+    fun testAnImportWhereTheQuoteIsInjectedIsNotOfferedOnTheWalk() = onTheWalk {
+        assertDoesntContain(offered(IN_USER), "trim_it", "trim_too")
+    }
+
+    fun testAnImportWhereTheQuoteIsInjectedIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertImportedOnly(offered(IN_USER))
+    }
+
+    fun testAnImportWhereTheQuoteIsWrittenIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertImportedOnly(offered(AT_QUOTE))
+    }
+
+    fun testAnAliasInTheQuoteIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(ALIAS), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasInTheQuoteIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(ALIAS), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasInTheQuoteBeforeTheCallsParenthesesIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(ALIAS_AT_PARENTHESES), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasInTheQuoteBeforeTheCallsParenthesesIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(ALIAS_AT_PARENTHESES), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasInTheQuoteAtALinesEndIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(ALIAS_AT_LINE_END), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasOfAModuleWhoseFunctionIsInlinedIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offeredPerArity(ALIAS_INLINED), "to_tuple")
+    }
+
+    fun testAnAliasOfAModuleWhoseFunctionIsInlinedIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offeredPerArity(ALIAS_INLINED), "to_tuple")
+    }
+
+    fun testEachFunctionOneCallDefinesIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offeredPerArity(DEFINED_BY_ONE_CALL), "exception", "message")
+    }
+
+    fun testEachFunctionOneCallDefinesIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offeredPerArity(DEFINED_BY_ONE_CALL), "exception", "message")
+    }
+
+    /**
+     * No walk twin: the walk offers neither `exception` nor `message` here, since it doesn't read the functions an
+     * imported `defexception` defines.
+     */
+    fun testEachFunctionOneImportedCallDefinesIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offeredPerArity(IMPORTED_FROM_ONE_CALL), "exception", "message")
+    }
+
+    fun testAnAliasInTheQuoteInACaptureIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(ALIAS_IN_CAPTURE), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasInTheQuoteInACaptureIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(ALIAS_IN_CAPTURE), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasInTheQuoteInACaptureOfACallIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(ALIAS_IN_CAPTURED_CALL), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasInTheQuoteInACaptureOfACallIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(ALIAS_IN_CAPTURED_CALL), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasInTheQuotePipedIntoIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(ALIAS_PIPED_INTO), "trim_it", "trim_too")
+    }
+
+    fun testAnAliasInTheQuotePipedIntoIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(ALIAS_PIPED_INTO), "trim_it", "trim_too")
+    }
+
+    fun testAFunctionOfAModuleTheQuoteWritesInsertsItsParametersOnTheWalk() = onTheWalk {
+        assertEquals("def run(a, b), do: __MODULE__.own_snoc(q, x)", insertedInQuotedModule())
+    }
+
+    fun testAFunctionOfAModuleTheQuoteWritesInsertsItsParametersWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals("def run(a, b), do: __MODULE__.own_snoc(q, x)", insertedInQuotedModule())
+    }
+
+    fun testAFunctionOfAnImplementationTheQuoteWritesInsertsItsParametersOnTheWalk() = onTheWalk {
+        assertEquals("def run(a, b), do: __MODULE__.own_snoc(q, x)", insertedInQuotedModule(IN_QUOTED_IMPLEMENTATION))
+    }
+
+    fun testAFunctionOfAnImplementationTheQuoteWritesInsertsItsParametersWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals("def run(a, b), do: __MODULE__.own_snoc(q, x)", insertedInQuotedModule(IN_QUOTED_IMPLEMENTATION))
+    }
+
+    fun testAFunctionAQuoteInAQuoteDefinesIsNotOfferedOnTheWalk() = onTheWalk {
+        assertDoesntContain(offered(IN_QUOTE_IN_QUOTE), "own_snoc", "own_snox")
+    }
+
+    fun testAFunctionAQuoteInAQuoteDefinesInsertsItsParametersWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals("def run(a, b), do: own_snoc(q, x)", insertedInQuotedModule(IN_QUOTE_IN_QUOTE))
+    }
+
+    /** The line `own_snoc` is completed on in [text]. */
+    private fun insertedInQuotedModule(text: String = IN_QUOTED_MODULE): String {
+        configure(text)
+        myFixture.chooseItem(null, "own_snoc")
+
+        return myFixture.file.text.lines().first { "def run" in it }.trim()
+    }
+
+    /** That [offered] holds the `trim_it/1` an `import Lib, only: [trim_it: 1]` brings in, and not the `trim_too` it leaves out. */
+    private fun assertImportedOnly(offered: List<String>) {
+        assertContainsElements(offered, "trim_it")
+        assertDoesntContain(offered, "trim_too")
+    }
+
+    /**
+     * What completion shows at `<caret>` in [text], after `Lib`, which defines `trim_it/1` and `trim_too/1`, each
+     * shown once.
+     */
+    private fun offered(text: String): List<String> {
+        configure(text)
+
+        return myFixture.shownLookupStringsOnce()
+    }
+
+    /** What completion shows at `<caret>` in [text], as [offered] reads it, where a module shows a name once for each arity. */
+    private fun offeredPerArity(text: String): List<String> {
+        configure(text)
+
+        return myFixture.shownLookupStrings()
+    }
+
+    private fun configure(text: String) {
+        myFixture.configureByText(
+            "quoted.ex",
+            "defmodule Lib do\n  def trim_it(x), do: x\n  def trim_too(x), do: x\nend\n\n${text.trimIndent()}\n"
+        )
+    }
+
+    private companion object {
+        /** `tri|` in a `quote` after its own `import`. */
+        const val IN_QUOTE = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  import Lib, only: [trim_it: 1]
+                  def run(x), do: tri<caret>(x)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `tri|` in a `quote` injected into a module that imports `Lib` before its `use`. */
+        const val IN_USER = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  def run(x), do: tri<caret>(x)
+                end
+              end
+            end
+
+            defmodule User do
+              import Lib, only: [trim_it: 1]
+              use Provider
+            end
+        """
+
+        /** `tri|` in a `quote` written in a module that imports `Lib`. */
+        const val AT_QUOTE = """
+            defmodule Provider do
+              import Lib, only: [trim_it: 1]
+
+              defmacro __using__(_) do
+                quote do
+                  def run(x), do: tri<caret>(x)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `L.tri|` in a `quote` after its own `alias Lib, as: L`. */
+        const val ALIAS = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias Lib, as: L
+                  def run(x), do: L.tri<caret>(x)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+        /** `L.|(x)` in a `quote` after its own `alias Lib, as: L`. */
+        const val ALIAS_AT_PARENTHESES = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias Lib, as: L
+                  def run(x), do: L.<caret>(x)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `L.|` at a line's end in a `quote` after its own `alias Lib, as: L`. */
+        const val ALIAS_AT_LINE_END = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias Lib, as: L
+
+                  def run(x) do
+                    L.<caret>
+                  end
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `L.to_|tuple(xs)` in a `quote` after its own `alias List, as: L`: `List.to_tuple/1` is inlined to `:erlang`. */
+        const val ALIAS_INLINED = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias List, as: L
+                  def run(xs), do: L.to_<caret>tuple(xs)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `e|` in a `quote` that defines `exception/1` and `message/1` with one `defexception`. */
+        const val DEFINED_BY_ONE_CALL = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  defexception [:message]
+                  def run(x), do: e<caret>(x)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `e|` in a `quote` that imports `exception/1` and `message/1`, which one `defexception` defines. */
+        const val IMPORTED_FROM_ONE_CALL = """
+            defmodule Failure do
+              defexception [:message]
+            end
+
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  import Failure, only: [exception: 1, message: 1]
+                  def run(x), do: e<caret>(x)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+        /** `__MODULE__.own_sn|` in a module a `quote` writes by its full name, beside the `own_snoc/2` and `own_snox/1` it defines. */
+        const val IN_QUOTED_MODULE = """
+            defmodule Writer do
+              defmacro write() do
+                quote do
+                  defmodule Elixir.Written do
+                    def own_snoc(q, x), do: {q, x}
+                    def own_snox(q), do: q
+                    def run(a, b), do: __MODULE__.own_sn<caret>
+                  end
+                end
+              end
+            end
+
+            defmodule Writes do
+              require Writer
+
+              Writer.write()
+            end
+        """
+
+        /** [IN_QUOTED_MODULE] with the module a `defimpl` of `Proto` for `Written`. */
+        const val IN_QUOTED_IMPLEMENTATION = """
+            defprotocol Proto do
+              def own_snoc(q, x)
+            end
+
+            defmodule Writer do
+              defmacro write() do
+                quote do
+                  defimpl Elixir.Proto, for: Elixir.Written do
+                    def own_snoc(q, x), do: {q, x}
+                    def own_snox(q), do: q
+                    def run(a, b), do: __MODULE__.own_sn<caret>
+                  end
+                end
+              end
+            end
+
+            defmodule Writes do
+              require Writer
+
+              Writer.write()
+            end
+        """
+
+        /** `own_sn|` in a module that `use`s `Provider`, whose `__using__` a `quote` in `Maker.__using__` defines. */
+        const val IN_QUOTE_IN_QUOTE = """
+            defmodule Maker do
+              defmacro __using__(_) do
+                quote do
+                  defmacro __using__(_) do
+                    quote do
+                      def own_snoc(q, x), do: {q, x}
+                      def own_snox(q), do: q
+                    end
+                  end
+                end
+              end
+            end
+
+            defmodule Provider do
+              use Maker
+            end
+
+            defmodule User do
+              use Provider
+
+              def run(a, b), do: own_sn<caret>
+            end
+        """
+
+        /** `&L.tri|/1` in a `quote` after its own `alias Lib, as: L`. */
+        const val ALIAS_IN_CAPTURE = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias Lib, as: L
+                  def run, do: &L.tri<caret>/1
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `&L.tri|(&1)` in a `quote` after its own `alias Lib, as: L`. */
+        const val ALIAS_IN_CAPTURED_CALL = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias Lib, as: L
+                  def run, do: &L.tri<caret>(&1)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `x |> L.tri|()` in a `quote` after its own `alias Lib, as: L`. */
+        const val ALIAS_PIPED_INTO = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias Lib, as: L
+                  def run(x), do: x |> L.tri<caret>()
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+    }
+}

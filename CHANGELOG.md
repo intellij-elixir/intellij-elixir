@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5047](https://github.com/intellij-elixir/intellij-elixir/pull/5047) [@sh41](https://github.com/sh41)
+  - **Basic completion shows and inserts each function with the signature Parameter Info shows, and, with "Run the expander" on, offers what the expander sees: the functions `defexception` generates and a `use` injects, a struct's fields in its braces, none of Kernel's functions an `import Kernel` leaves out, a definition the expander can't be sure of, and, past a call it can't see past, any module's functions for the name typed.** Refs [#4797](https://github.com/intellij-elixir/intellij-elixir/issues/4797).
+
 - [#5073](https://github.com/intellij-elixir/intellij-elixir/pull/5073) [@sh41](https://github.com/sh41)
   - **While exactly one working Elixir SDK is on the machine and no tool manager offers to configure one, the "Elixir SDK not valid" notice and the editor banner lead with "Use <name>", which sets that SDK where each module they name reads its Elixir SDK, its own entry included when that names a missing SDK or one whose home is gone.** Refs [#4874](https://github.com/intellij-elixir/intellij-elixir/issues/4874).
 
