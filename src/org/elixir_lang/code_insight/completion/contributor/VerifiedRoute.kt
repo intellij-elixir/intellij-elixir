@@ -1,9 +1,5 @@
 package org.elixir_lang.code_insight.completion.contributor
 
-import com.ericsson.otp.erlang.OtpErlangAtom
-import com.ericsson.otp.erlang.OtpErlangBinary
-import com.ericsson.otp.erlang.OtpErlangList
-import com.ericsson.otp.erlang.OtpErlangMap
 import com.intellij.codeInsight.completion.CompletionContributor
 import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionProvider
@@ -18,13 +14,11 @@ import com.intellij.patterns.PlatformPatterns.psiElement
 import com.intellij.psi.PsiFile
 import com.intellij.util.ProcessingContext
 import org.elixir_lang.declaration.expanderPathOn
-import org.elixir_lang.expander.AttributeValue
 import org.elixir_lang.expander.ExpanderThreads
 import org.elixir_lang.expander.ExpanderWarmUp
 import org.elixir_lang.expander.ExpansionResult
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.SdkInputs
-import org.elixir_lang.expander.decodeUtf8
 import org.elixir_lang.expander.routerOf
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.Content
@@ -156,12 +150,7 @@ private fun paths(sigil: Sigil, original: PsiFile): List<String>? {
 }
 
 /** The path of each route [router]'s `@phoenix_routes` holds when its body ends. */
-private fun routePaths(router: ExpansionResult): List<String>? =
-    ((router.attributes.final["phoenix_routes"] as? AttributeValue.Held)?.value as? OtpErlangList)?.map { route ->
-        ((route as? OtpErlangMap)?.get(PATH) as? OtpErlangBinary)?.binaryValue()?.let(::decodeUtf8) ?: return null
-    }
-
-private val PATH = OtpErlangAtom("path")
+private fun routePaths(router: ExpansionResult): List<String>? = router.routes?.map { it.path ?: return null }
 
 /**
  * [path], shown as the route writes it, inserted as [written] in place of [soFar]'s last part, the caret in its first

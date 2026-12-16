@@ -62,6 +62,9 @@ internal data class ExpansionResult(
         attributes.final[EX_UNIT_TESTS_ATTRIBUTE]?.let(::registeredTests)
     }
 
+    /** The routes the module's `@phoenix_routes` holds, kept once read; `null` where it is absent or unknown. */
+    val routes: List<RouteReader.Route>? by lazy(LazyThreadSafetyMode.PUBLICATION) { RouteReader.routes(this) }
+
     /**
      * One body.
      *
