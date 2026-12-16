@@ -1321,6 +1321,8 @@
 
 ### Build / CI
 
+- [#5096](https://github.com/intellij-elixir/intellij-elixir/pull/5096) [@sh41](https://github.com/sh41)
+  - **The nightly UI tests run as several jobs, and a red night is reported once, naming every red job.** Refs [#4929](https://github.com/intellij-elixir/intellij-elixir/issues/4929).
 - [#5093](https://github.com/intellij-elixir/intellij-elixir/pull/5093) [@sh41](https://github.com/sh41)
   - **The nightly UI tests drive each editor feature the user's way, by its shortcut, a click or a settings page, and check its outcome.** Refs [#4929](https://github.com/intellij-elixir/intellij-elixir/issues/4929).
 - [#5092](https://github.com/intellij-elixir/intellij-elixir/pull/5092) [@sh41](https://github.com/sh41)
