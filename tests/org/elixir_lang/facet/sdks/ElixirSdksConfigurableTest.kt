@@ -13,6 +13,7 @@ import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.ui.Splitter
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.registry.Registry
 import com.intellij.testFramework.LeakHunter
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.common.runAll
@@ -22,6 +23,7 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdk.Editor
 import org.elixir_lang.facet.sdk.Model
+import org.elixir_lang.sdk.MODEL_PER_MACHINE_KEY
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.settle
@@ -1356,6 +1358,18 @@ class ElixirSdksConfigurableTest : PlatformTestCase() {
         assertARefusedRepairIsNotReplayedOver("Elixir Repaired Then Paired On A Page") { refused, other ->
             refused.elixirPage.pickErlang(refused.elixir, other)
         }
+    }
+
+    fun testAHomeMovedOnItsOwnMachineApplies() = inASmallIde {
+        Registry.get(MODEL_PER_MACHINE_KEY).setValue(true, testRootDisposable)
+        val sdk = registerPairedElixirSdk("Elixir Moved On Its Own Machine")
+        val newHome = SdkFixtures.elixirHome("1.19.5")
+        val page = openPage()
+        page.browse(sdk, newHome)
+
+        page.apply()
+
+        assertTableHome(newHome, sdk)
     }
 
     /**

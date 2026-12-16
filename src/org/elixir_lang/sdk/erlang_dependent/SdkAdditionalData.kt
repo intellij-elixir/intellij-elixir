@@ -120,13 +120,12 @@ class SdkAdditionalData :
      * @throws ConfigurationException if the ERLANG_SDK_NAME is not configured correctly.
      * @since 5.0.1
      */
-    @Suppress("UnstableApiUsage")
     @Throws(ConfigurationException::class)
     override fun checkValid(sdkModel: SdkModel) =
-        checkValid(sdkModel, SdkEnvironment.sameEnvironmentAs(elixirSdk.homePath.orEmpty())) { SdkEnvironment.eelDescriptor(it)?.name ?: it }
+        checkValid(sdkModel, SdkEnvironment.sameEnvironmentAs(elixirSdk.homePath.orEmpty()), SdkEnvironment::machineName)
 
-    /** [checkValid], where [inEnvironment] keeps the homes on this Elixir SDK's machine and [machineOf] names a home's. */
-    internal fun checkValid(sdkModel: SdkModel, inEnvironment: (home: String) -> Boolean, machineOf: (home: String) -> String) {
+    /** [checkValid], where [inEnvironment] keeps the homes on this Elixir SDK's machine and [machineName] names a home's. */
+    internal fun checkValid(sdkModel: SdkModel, inEnvironment: (home: String) -> Boolean, machineName: (home: String) -> String) {
         LOG.debug("checkValid called for Elixir SDK: ${elixirSdk.name} (homePath: ${elixirSdk.homePath})")
 
         val result = ErlangSdkResolver.getInstance().resolveErlangSdkResult(elixirSdk, sdkModel)
@@ -157,8 +156,8 @@ class SdkAdditionalData :
                 }
             }
             is ErlangSdkResult.Success -> erlangSdk?.homePath?.takeUnless(inEnvironment)?.let { erlangHome ->
-                val elixirMachine = machineOf(elixirSdk.homePath.orEmpty())
-                "Erlang SDK '${erlangSdk.name}' is on ${machineOf(erlangHome)}, not $elixirMachine, where this Elixir SDK is. " +
+                val elixirMachine = machineName(elixirSdk.homePath.orEmpty())
+                "Erlang SDK '${erlangSdk.name}' is on ${machineName(erlangHome)}, not $elixirMachine, where this Elixir SDK is. " +
                     "An Erlang SDK on $elixirMachine must be chosen."
             }
         }

@@ -20,12 +20,11 @@ import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.platform.eel.EelMachine
 import com.intellij.platform.eel.provider.getEelDescriptor
-import com.intellij.platform.eel.provider.getResolvedEelMachine
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkTableChanges.Kind
 import org.elixir_lang.sdk.choice.addTableSdksOn
-import org.elixir_lang.sdk.choice.machineOf
 import org.elixir_lang.sdk.erlang.PairingRepairs
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.jetbrains.annotations.TestOnly
@@ -290,7 +289,8 @@ class SdksService : Disposable {
     /**
      * Runs a pending [pass] first, so nothing stale is applied, and then [applyEditors], which write a page's edits to
      * their copies. [names] gives the name each copy will be applied under, which a page's Name field may hold before
-     * [applyEditors] writes it.
+     * [applyEditors] writes it, and [homes] the home it will be applied with, which a page's home field may hold before
+     * then.
      *
      * Validating the model reads the SDK table. A modal Settings dialog's Apply holds write-intent, a Settings tab's
      * Save Changes holds no lock, so the lock is taken here.
@@ -314,6 +314,7 @@ class SdksService : Disposable {
         from: Page? = null,
         removed: Collection<Sdk> = emptyList(),
         names: (Sdk) -> String = Sdk::getName,
+        homes: (Sdk) -> String = { it.homePath.orEmpty() },
         applyEditors: () -> Unit = {},
     ) = WriteIntentReadAction.run {
         pass()
@@ -332,8 +333,10 @@ class SdksService : Disposable {
         val heldAdds = sdks.filterValues { copy -> addedElsewhere.any { it === copy } && untouchedHere(copy) }
         val heldKeys = heldEntries.keys + heldAdds.keys
         refuseNameClash(table, sdks - heldKeys, removedEntries.keys, names)
+        val committedEntries = sdks - heldKeys - removedEntries.keys
+        refuseMoveAcrossMachines(committedEntries, names, homes)
         applyEditors()
-        val committed = (sdks - heldKeys - removedEntries.keys).values
+        val committed = committedEntries.values
         val resolver = ErlangSdkResolver.getInstance()
         val released = heldAdds.filterValues { add -> committed.any { resolver.resolveErlangSdk(it, model) === add } }
         refuseNameClash(table, released, removedEntries.keys, names)
@@ -389,6 +392,16 @@ class SdksService : Disposable {
         }
     }
 
+    /** Refused before the commit: the platform's throw comes part-way through it, after an add is already committed. */
+    private fun refuseMoveAcrossMachines(sdks: Map<Sdk, Sdk>, names: (Sdk) -> String, homes: (Sdk) -> String) {
+        for ((key, copy) in sdks) {
+            val home = homes(copy)
+            if (!SdkEnvironment.moveCrossesModels(key.homePath.orEmpty(), home)) continue
+            val machine = SdkEnvironment.machineName(home)
+            throw ConfigurationException("Can't move \"${names(copy)}\" to a home on $machine. Add a new SDK on $machine instead.")
+        }
+    }
+
     /** Commits [model] with [held] out of its map for the commit alone, so the model's listeners never see it without them. */
     private fun applyModel(model: ProjectSdksModel, held: Map<Sdk, Sdk>) {
         val sdks = model.projectSdks
@@ -426,12 +439,12 @@ class SdksService : Disposable {
      * what the table gains on that machine later.
      */
     @RequiresEdt
-    fun modelHolding(sdk: Sdk): ProjectSdksModel = modelTakingIn(machineOf(sdk))
+    fun modelHolding(sdk: Sdk): ProjectSdksModel = modelTakingIn(SdkEnvironment.machineOf(sdk))
 
     /** The shared model, also holding the table SDKs on [project]'s machine, as [modelHolding] does for an SDK's. */
     @RequiresEdt
-    @Suppress("UnstableApiUsage") // EelDescriptor's machine is experimental.
-    fun modelFor(project: Project): ProjectSdksModel = modelTakingIn(project.getEelDescriptor().getResolvedEelMachine())
+    @Suppress("UnstableApiUsage")
+    fun modelFor(project: Project): ProjectSdksModel = modelTakingIn(SdkEnvironment.machineOf(project.getEelDescriptor()))
 
     @Suppress("UnstableApiUsage") // EelMachine is the platform's only name for a machine.
     private fun modelTakingIn(machine: EelMachine?): ProjectSdksModel = getModel().also { model ->

@@ -3,6 +3,7 @@ package org.elixir_lang.sdk
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.registry.Registry
 import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -79,6 +80,43 @@ class SdkEnvironmentTest : PlatformTestCase() {
         val sdk = registerElixirSdk("Local Elixir", homePath = localDirectory())
 
         assertEquals(SdkEnvironment.eelDescriptor(localDirectory()), SdkEnvironment.sdkDescriptor(sdk))
+    }
+
+    fun testAnSdkWithNoHomeIsOnNoMachine() {
+        assertNull(SdkEnvironment.machineOf(registerElixirSdk("Homeless Elixir")))
+    }
+
+    fun testAnSdkWithAnUnparseableHomeIsOnNoMachine() {
+        val sdk = Mockito.mock(Sdk::class.java)
+        Mockito.`when`(sdk.homePath).thenReturn("\u0000invalid")
+
+        assertNull(SdkEnvironment.machineOf(sdk))
+    }
+
+    fun testAnSdkWithALocalHomeIsOnTheMachineOfALocalDirectory() {
+        val sdk = registerElixirSdk("Local Elixir", homePath = localDirectory())
+        val machine = SdkEnvironment.machineOf(SdkEnvironment.eelDescriptor(localDirectory()))
+
+        assertNotNull(machine)
+        assertEquals(machine, SdkEnvironment.machineOf(sdk))
+    }
+
+    fun testAMoveFromAnUnresolvedHomeOntoALocalHomeStaysInOneModel() {
+        Registry.get(MODEL_PER_MACHINE_KEY).setValue(true, testRootDisposable)
+
+        assertFalse(SdkEnvironment.moveCrossesModels("\u0000gone", localDirectory()))
+    }
+
+    fun testAMoveOntoAnUnresolvedHomeFromALocalHomeStaysInOneModel() {
+        Registry.get(MODEL_PER_MACHINE_KEY).setValue(true, testRootDisposable)
+
+        assertFalse(SdkEnvironment.moveCrossesModels(localDirectory(), "\u0000gone"))
+    }
+
+    fun testAMoveBetweenTwoUnresolvedHomesStaysInOneModel() {
+        Registry.get(MODEL_PER_MACHINE_KEY).setValue(true, testRootDisposable)
+
+        assertFalse(SdkEnvironment.moveCrossesModels("\u0000gone", "\u0000other"))
     }
 
     fun testAnSdkWhoseEnvironmentIsUnknownIsVisible() {

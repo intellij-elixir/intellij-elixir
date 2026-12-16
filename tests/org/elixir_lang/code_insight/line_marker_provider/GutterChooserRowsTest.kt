@@ -2,6 +2,7 @@ package org.elixir_lang.code_insight.line_marker_provider
 
 import com.intellij.ide.util.PsiElementRenderingInfo
 import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiElement
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
@@ -94,7 +95,7 @@ class GutterChooserRowsTest : ExpanderSettingBeamLibraryTestCase() {
         rows(gutterTargets(myFixture.file, Implementation(), leaf), SymbolRenderingInfo())
 
     private fun rows(targets: List<PsiElement>, info: PsiElementRenderingInfo<PsiElement>): List<Row> =
-        readOnPooledThread { gutterChooserRows(targets, info).map { Row(it.presentation, File(testDataPath).absolutePath) } }
+        readOnPooledThread { gutterChooserRows(targets, info).map { Row(it.presentation, FileUtil.toSystemIndependentName(File(testDataPath).absolutePath)) } }
 
     private data class Row(val text: String, val container: String?, val location: String?) {
         constructor(presentation: TargetPresentation, testData: String) :

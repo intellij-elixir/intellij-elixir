@@ -2,7 +2,10 @@ package org.elixir_lang.sdk
 
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.registry.Registry
 import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.EelMachine
+import com.intellij.platform.eel.provider.LocalEelMachine
 import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.platform.eel.provider.getResolvedEelMachine
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -61,6 +64,12 @@ object SdkEnvironment {
     fun sdkDescriptor(sdk: Sdk): EelDescriptor? =
         sdk.homePath?.takeUnless(String::isBlank)?.let { eelDescriptor(it) }
 
+    /** The machine [descriptor] is on, or null when there is none or it can't be resolved. */
+    fun machineOf(descriptor: EelDescriptor?): EelMachine? = descriptor?.getResolvedEelMachine()
+
+    /** The machine [sdk]'s home is on, when that resolves. */
+    fun machineOf(sdk: Sdk): EelMachine? = machineOf(sdkDescriptor(sdk))
+
     /**
      * Whether the SDK should be visible for [targetDescriptor]: hides SDKs from other
      * environments (e.g. local SDKs when the wizard targets WSL), mirroring the environment
@@ -79,9 +88,25 @@ object SdkEnvironment {
      */
     fun sameEnvironmentAs(home: String): (candidateHome: String) -> Boolean = homesInEnvironmentOf(eelDescriptor(home))
 
-    private fun homesInEnvironmentOf(targetDescriptor: EelDescriptor?): (String) -> Boolean {
-        val targetMachine = targetDescriptor?.getResolvedEelMachine() ?: return { true }
+    /**
+     * Whether moving an SDK registered at [keyHome] to [appliedHome] makes the platform look it up in another workspace
+     * model than the one holding it: the IDE keeps a model per machine, and the homes are filed under two. The platform's
+     * `updateSdk` then throws, so such a move is refused. A home whose machine can't be resolved is filed under the local
+     * machine, as the platform does, so it isn't taken for every machine as [sameEnvironmentAs] does.
+     */
+    fun moveCrossesModels(keyHome: String, appliedHome: String): Boolean =
+        Registry.`is`(MODEL_PER_MACHINE_KEY, false) && modelMachine(keyHome) != modelMachine(appliedHome)
 
-        return { candidateHome -> eelDescriptor(candidateHome)?.getResolvedEelMachine()?.equals(targetMachine) ?: true }
+    /** What a message calls the machine [home] is on: the machine's name, or [home] itself where the machine is unknown. */
+    fun machineName(home: String): String = eelDescriptor(home)?.name ?: home
+
+    private fun modelMachine(home: String): EelMachine = machineOf(eelDescriptor(home)) ?: LocalEelMachine
+
+    private fun homesInEnvironmentOf(targetDescriptor: EelDescriptor?): (String) -> Boolean {
+        val targetMachine = machineOf(targetDescriptor) ?: return { true }
+
+        return { candidateHome -> machineOf(eelDescriptor(candidateHome))?.equals(targetMachine) ?: true }
     }
 }
+
+internal const val MODEL_PER_MACHINE_KEY = "ide.workspace.model.per.environment.model.separation"

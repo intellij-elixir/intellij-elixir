@@ -255,7 +255,7 @@ class SdkAdditionalDataTest: PlatformTestCase() {
                 checkValid(
                     ProjectSdksModel(),
                     inEnvironment = { false },
-                    machineOf = { if (it == elixir.homePath) "WSL: Ubuntu" else "Local: Windows 11" },
+                    machineName = { if (it == elixir.homePath) "WSL: Ubuntu" else "Local: Windows 11" },
                 )
             },
         )
@@ -266,7 +266,7 @@ class SdkAdditionalDataTest: PlatformTestCase() {
 
         assertNull(
             refusal(elixirHolding { SdkAdditionalData(local, it) }) {
-                checkValid(ProjectSdksModel(), inEnvironment = { true }, machineOf = { error("named only on a refusal") })
+                checkValid(ProjectSdksModel(), inEnvironment = { true }, machineName = { error("named only on a refusal") })
             },
         )
     }
@@ -339,7 +339,7 @@ class SdkAdditionalDataTest: PlatformTestCase() {
 
 /** [SdkAdditionalData.checkValid] of [model], where homes at [elsewhere] are on another machine than the rest. */
 internal fun SdkAdditionalData.checkAcrossMachines(model: ProjectSdksModel, elsewhere: String) =
-    checkValid(model, inEnvironment = { it != elsewhere }, machineOf = { if (it == elsewhere) "WSL: Ubuntu" else "Local: Windows 11" })
+    checkValid(model, inEnvironment = { it != elsewhere }, machineName = { if (it == elsewhere) "WSL: Ubuntu" else "Local: Windows 11" })
 
 /** What [checkAcrossMachines] refuses an Elixir SDK with when its Erlang SDK [erlangName] is the one elsewhere. */
 internal fun movedAway(erlangName: String): String =
