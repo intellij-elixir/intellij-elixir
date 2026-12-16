@@ -42,6 +42,8 @@ import org.elixir_lang.psi.ex_unit.EX_UNIT_CASE
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.qualification.Qualified as QualifiedPsi
 import org.elixir_lang.psi.impl.functionNameAtomValue
+import org.elixir_lang.psi.impl.isRangeStep
+import org.elixir_lang.psi.operation.Ternary
 import org.elixir_lang.psi.impl.quotedAtomValue
 import org.elixir_lang.psi.qualifier
 import org.elixir_lang.psi.stub.index.ImplementedProtocolName
@@ -605,9 +607,16 @@ sealed class Use {
         fun link(context: PsiElement, entrance: PsiElement, name: String, arity: Int): Link =
             Link(context, entrance, name, arity)
 
-        /** `null` when [call] names nothing, as when its name has no atom value. */
+        /**
+         * `null` when [call] names nothing, as when its name has no atom value. `first..last//step` is one call of
+         * `..//`, as Elixir parses it.
+         */
         @RequiresReadLock
-        fun of(call: Call): OfCall? = of(call, Unquote.arity(call), OfCall.Kind.CALL)
+        fun of(call: Call): OfCall? {
+            val arity = if (call is Ternary && call.isRangeStep()) MacroKey.STEP_RANGE.arity else Unquote.arity(call)
+
+            return of(call, arity, OfCall.Kind.CALL)
+        }
 
         /** The use of a capture's [name], `f` or `Mod.f` in `&f/2` or `&Mod.f/2`, at the capture's [arity]. */
         @RequiresReadLock

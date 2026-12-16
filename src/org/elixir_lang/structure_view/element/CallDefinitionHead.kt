@@ -9,6 +9,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.call.Visibility
+import org.elixir_lang.declaration.MacroKey
 import org.elixir_lang.navigation.item_presentation.NameArity
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.impl.isInterpolatedWithin
@@ -20,8 +21,11 @@ import org.elixir_lang.psi.impl.PsiNamedElementImpl.unquoteName
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.headAtomQuotable
 import org.elixir_lang.psi.impl.headAtomValue
+import org.elixir_lang.psi.impl.isRangeStep
+import org.elixir_lang.psi.impl.steppedRange
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
+import org.elixir_lang.psi.operation.Ternary
 import org.elixir_lang.psi.operation.When
 
 class CallDefinitionHead(val callDefinition: CallDefinition, private val visibility: Visibility, call: Call) :
@@ -103,36 +107,40 @@ class CallDefinitionHead(val callDefinition: CallDefinition, private val visibil
         fun nameArityInterval(head: PsiElement, state: ResolveState): NameArityInterval? =
             if (head is ElixirMatchedAtOperation) {
                 headAtomValue(head)?.let { NameArityInterval(it, ArityInterval(1, 1)) }
-            } else {
-                (strip(head) as? Call)?.let { stripped ->
-                    val functionName = stripped.functionName()
-
-                    if (functionName != null) {
-                        val name = headAtomValue(stripped) ?: unquoteName(stripped, functionName)
-                        val arityInterval = if (functionName == UNQUOTE) {
-                            ArityInterval.fromArguments(parameters(stripped))
-                        } else {
-                            stripped.resolvedFinalArityInterval()
-                        }
-
-                        NameArityInterval(name, arityInterval).adjusted(state)
+            } else when (val stripped = strip(head)) {
+                is ElixirNullaryRangeOperation ->
+                    headAtomValue(head)?.let { NameArityInterval(it, ArityInterval(0, 0)).adjusted(state) }
+                is Call -> stripped.functionName()?.let { functionName ->
+                    val name = headAtomValue(stripped) ?: unquoteName(stripped, functionName)
+                    // `MacroKey`, not [parameters], so `first..last//` is `..//`/3 while its step is still being typed.
+                    val arityInterval = if (stripped is Ternary && stripped.isRangeStep()) {
+                        MacroKey.STEP_RANGE.let { ArityInterval(it.arity, it.arity) }
+                    } else if (functionName == UNQUOTE) {
+                        ArityInterval.fromArguments(parameters(stripped))
                     } else {
-                        null
+                        stripped.resolvedFinalArityInterval()
                     }
+
+                    NameArityInterval(name, arityInterval).adjusted(state)
                 }
+                else -> null
             }
 
         /**
          * The arguments of [stripped] that are the head's parameters. For an `unquote(:name)` head the primary list
-         * names the function, so a bare `unquote(:name)` has none.
+         * names the function, so a bare `unquote(:name)` has none. A `first..last//step` head has the three of `..//`.
          */
         @RequiresReadLock
-        fun parameters(stripped: Call): Array<PsiElement>? =
-            if (stripped.functionName() == UNQUOTE) {
-                stripped.secondaryArguments()?.map { it!! }?.toTypedArray()
-            } else {
-                stripped.finalArguments()
+        fun parameters(stripped: Call): Array<PsiElement>? {
+            val ternary = stripped as? Ternary
+            val range = ternary?.steppedRange()
+
+            return when {
+                stripped.functionName() == UNQUOTE -> stripped.secondaryArguments()?.map { it!! }?.toTypedArray()
+                range != null -> ternary.rightOperand()?.let { step -> range.finalArguments()?.plus(step) }
+                else -> stripped.finalArguments()
             }
+        }
 
         /**
          * Head without parentheses around the guard or guarded head
