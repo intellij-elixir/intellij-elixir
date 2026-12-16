@@ -9,6 +9,9 @@ import com.intellij.util.Processor
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.declaration.Declaration
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.Resolved
+import org.elixir_lang.declaration.Use
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
@@ -27,7 +30,8 @@ internal class DefinitionsScopedSearch :
         consumer: Processor<in PsiElement>
     ) {
         when (val element = queryParameters.element) {
-            is Call -> processQuery(element, consumer)
+            // Only the searched call can be a use: a modular an alias names is a declaration.
+            is Call -> processQuery(element, consumer, uses = true)
             is QualifiableAlias -> processQuery(element, consumer)
         }
     }
@@ -56,32 +60,42 @@ internal class DefinitionsScopedSearch :
         }
     }
 
-    private fun processQuery(callArgument: Call, consumer: Processor<in PsiElement>) {
+    private fun processQuery(callArgument: Call, consumer: Processor<in PsiElement>, uses: Boolean = false) {
         // "Go To Implementation" (Ctrl+Alt+B) resolves its source through the element-name path, which
         // lands on the *name-call head* of the clause (e.g. `perform()` inside `def perform()`), not on
         // the enclosing `CallDefinitionClause`. Since protocol-function names are owned by the Symbol
         // model, they carry no self-resolving reference to fall back on, so normalize the head call up to
         // its enclosing def clause before dispatching.
-        val call =
-            if (!Protocol.`is`(callArgument) && !CallDefinitionClause.`is`(callArgument) && Protocol.isHead(callArgument)) {
-                generateSequence(callArgument.parent) { it.parent }
-                    .filterIsInstance<Call>()
-                    .firstOrNull { CallDefinitionClause.`is`(it) }
-                    ?: callArgument
-            } else {
-                callArgument
-            }
+        val call = CallDefinitionClause.namedAt(callArgument)?.takeIf(Protocol::isHead) ?: callArgument
 
-        if (Protocol.`is`(call)) {
-            Protocol.processImplementations(call, consumer)
-        } else if (CallDefinitionClause.`is`(call)) {
-            enclosingModularMacroCall(call)?.let { modularCall ->
-                DefinitionDeclaration.of(call, ResolveState.initial())?.let { member ->
-                    if (Protocol.`is`(modularCall)) {
-                        processImplementers(modularCall, member, consumer)
-                    }
+        when {
+            Protocol.`is`(call) -> Protocol.processImplementations(call, consumer)
+            CallDefinitionClause.`is`(call) -> processClause(call, consumer)
+            uses -> processUse(call, consumer)
+        }
+    }
+
+    private fun processClause(clause: Call, consumer: Processor<in PsiElement>) {
+        enclosingModularMacroCall(clause)?.let { modularCall ->
+            DefinitionDeclaration.of(clause, ResolveState.initial())?.let { member ->
+                if (Protocol.`is`(modularCall)) {
+                    processImplementers(modularCall, member, consumer)
                 }
             }
+        }
+    }
+
+    /** The implementations of what [use], a call, resolves to: a protocol's function, compiled or in source. */
+    private fun processUse(use: Call, consumer: Processor<in PsiElement>) {
+        val resolved = Use.of(use)
+            ?.let { Resolved.projection(it, false, feature = Feature.IMPLEMENTATIONS) }
+            ?.let { Resolved.results(it) }
+            .orEmpty()
+
+        for (result in resolved) {
+            ProgressManager.checkCanceled()
+
+            result.element.takeIf { result.isValidResult }?.let { processQuery(it, consumer) }
         }
     }
 
