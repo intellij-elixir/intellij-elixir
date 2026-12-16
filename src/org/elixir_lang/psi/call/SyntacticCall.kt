@@ -1,7 +1,7 @@
 package org.elixir_lang.psi.call
 
 import com.intellij.psi.PsiElement
-import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.module.RegisterAttribute
@@ -21,7 +21,6 @@ import org.elixir_lang.psi.impl.call.finalArity
 import org.elixir_lang.psi.impl.call.oneLinerDoValue
 import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.enclosingMacroCall
-import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.operation.Infix
@@ -265,34 +264,29 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
         Implementation.forNameElement(call)?.let { Implementation.forModuleNameCollection(it, ::wrap) }
 
     override fun nameIdentifierName(): String? =
-        if (call is Named && call !is Operation) {
-            PsiNameIdentifierOwnerImpl.nameIdentifier(this, call)
-        } else {
-            (call as? NamedElement)?.nameIdentifier
+        when {
+            CallDefinitionClause.`is`(this) -> CallDefinitionClause.writtenNameArityInterval(call, ResolveState.initial())?.name
+            CallDefinitionSpecification.`is`(this) ->
+                (call as? AtUnqualifiedNoParenthesesCall<*>)
+                    ?.let(CallDefinitionSpecification::specification)
+                    ?.let(CallDefinitionSpecification::specificationType)
+                    ?.let(::headName)
+            Callback.`is`(this) -> Callback.head(call)?.let(::headName)
+            Delegation.`is`(this) -> Delegation.head(call)?.let(::headName)
+            Type.`is`(call) -> Type.head(call)?.let(::headName)
+            CallDefinitionHead.`is`(this) && CallDefinitionHead.enclosingDelegationCall(this) != null -> headName(call)
+            else ->
+                if (call is Named && call !is Operation) {
+                    PsiNameIdentifierOwnerImpl.nameIdentifier(this, call)
+                } else {
+                    (call as? NamedElement)?.nameIdentifier
+                }
+                    ?.let { nameIdentifier ->
+                        PsiNamedElementImpl.unquoteName(call, PsiNamedElementImpl.identifierAtom(nameIdentifier))
+                    }
         }
-            ?.let { nameIdentifier ->
-                definitionHeadAtomValue(nameIdentifier) ?: PsiNamedElementImpl.unquoteName(call, PsiNamedElementImpl.identifierAtom(nameIdentifier))
-            }
 
-    /**
-     * The atom the head around [nameIdentifier] names, when [call] defines a function, macro, guard, spec or type, or is
-     * itself a head that `defdelegate` defines.
-     */
-    private fun definitionHeadAtomValue(nameIdentifier: PsiElement): String? =
-        if (CallDefinitionClause.`is`(this) ||
-            CallDefinitionSpecification.`is`(this) ||
-            Callback.`is`(this) ||
-            Delegation.`is`(this) ||
-            Type.`is`(call)
-        ) {
-            PsiTreeUtil.getParentOfType(nameIdentifier, Call::class.java, false)
-                ?.takeUnless { it == call }
-                ?.let(::headAtomValue)
-        } else if (CallDefinitionHead.`is`(this) && CallDefinitionHead.enclosingDelegationCall(this) != null) {
-            headAtomValue(call)
-        } else {
-            null
-        }
+    private fun headName(head: PsiElement): String? = CallDefinitionHead.nameArityInterval(head, ResolveState.initial())?.name
 
     override fun attributeAtomName(): String? = (RegisterAttribute.nameIdentifier(call) as? ElixirAtom)?.name
 
