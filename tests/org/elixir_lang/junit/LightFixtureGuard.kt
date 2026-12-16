@@ -24,7 +24,8 @@ import java.util.concurrent.ForkJoinPool
  * `testRootDisposable` are disposed, and the test fails for anything that still differs.
  *
  * Mix deps syncs queued by the time the state is recorded or restored, by the test or the previous test's fixture
- * tear-down, are let finish first. So is highlighting the daemon queued, before the restore removes a library or SDK.
+ * tear-down, are let finish first. Before the restore removes a library or SDK, the project's editors are closed and
+ * highlighting the daemon queued is let finish.
  */
 internal class LightFixtureGuard {
     private var sharedStateBefore: SharedModuleState? = null
@@ -70,12 +71,12 @@ internal class LightFixtureGuard {
         daemonConnection?.disconnect()
         daemonConnection = null
         val before = sharedStateBefore ?: return
-        if (!daemonStarted || !SharedModuleState.of(module).removesLibraryOrSdk(before)) return
+        if (!SharedModuleState.of(module).removesLibraryOrSdk(before)) return
 
         runInEdtAndWait {
             // With no editor open, the daemon queues no more jobs.
             FileEditorManagerEx.getInstanceEx(project).closeAllFiles()
-            awaitQuietCommonPool()
+            if (daemonStarted) awaitQuietCommonPool()
         }
     }
 
