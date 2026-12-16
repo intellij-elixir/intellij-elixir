@@ -6,6 +6,8 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.text.StringUtil
 import org.elixir_lang.coverage.ExpanderProgress
 import org.elixir_lang.expander.PhoenixRouterFixture.Compiled
+import org.elixir_lang.expander.PhoenixRouterFixture.MANY_TIED_ROUTER
+import org.elixir_lang.expander.PhoenixRouterFixture.MANY_TIED_ROUTES
 import org.elixir_lang.expander.PhoenixRouterFixture.routeTie
 import org.elixir_lang.expander.PhoenixRouterFixture.routeTieCompileMode
 import org.elixir_lang.junit.HeavyTestCase
@@ -38,6 +40,18 @@ class RouteTieTest : HeavyTestCase() {
     fun testTheGeneratedRoutersCalls() = assertTies(routeTie, DEMO_ROUTER, DEMO, ::call)
 
     fun testTheGeneratedRoutersArguments() = assertTies(routeTie, DEMO_ROUTER, DEMO, ::arguments)
+
+    /** A router of many routes compiles, each route tied to its own call and its module and action to its arguments. */
+    fun testEachOfManyRoutesIsTied() {
+        val expected = (0 until MANY_TIED_ROUTES).joinToString("\n") { i ->
+            val line = i + 3
+            val module = 3 + "get \"/p$i/:id\", ".length
+
+            "get /p$i/:id: call $line:3, module RouterFixture.C$i@$line:$module, action :index@$line:${module + "RouterFixture.C$i, ".length}"
+        }
+
+        assertTies(routeTie, MANY_TIED_ROUTER, expected) { it }
+    }
 
     /**
      * A term a native makes, here the `true` of `is_atom/1`, ties to nothing outside its own route's call, though each

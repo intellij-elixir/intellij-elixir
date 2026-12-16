@@ -38,7 +38,7 @@ internal object PhoenixRouterFixture {
     /** Whether the leg is the one [FIXTURE]'s lock resolved under. */
     private fun onLockLeg(): Boolean = File(FIXTURE, "elixir-version").readText().trim() == LegManifest.environment("ELIXIR_VERSION")
 
-    /** [FIXTURE] with [ROUTE_TIE]'s routers and `lib/` laid over it, compiled, `null` on a leg other than its lock's. */
+    /** [FIXTURE] with [ROUTE_TIE]'s routers and `lib/` and a router of [MANY_TIED_ROUTES] laid over it, compiled, `null` on a leg other than its lock's. */
     val routeTie: Result<Compiled?> by lazy {
         runCatching {
             if (!onLockLeg()) return@runCatching null
@@ -46,6 +46,7 @@ internal object PhoenixRouterFixture {
             compile("route-tie", "phoenixRouterFixture") { project ->
                 layDemo(project)
                 FileUtil.copyDir(ROUTE_TIE, project)
+                File(project, MANY_TIED_ROUTER).writeText(router("RouteTie.Many$MANY_TIED_ROUTES", helpers = false, MANY_TIED_ROUTES))
             }
         }
     }
@@ -65,6 +66,10 @@ internal object PhoenixRouterFixture {
             }
         }
     }
+
+    /** The routes of [routeTie]'s router of many routes, which has helpers off. */
+    const val MANY_TIED_ROUTES = 400
+    const val MANY_TIED_ROUTER = "routers/route_tie_many.ex"
 
     private const val RUNTIME_INIT = ":plug_init_mode, :runtime"
 
