@@ -16,6 +16,7 @@ import org.elixir_lang.psi.ElixirSteppedRangeKeywordCall
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.Operator
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
+import org.elixir_lang.psi.impl.isRangeStep
 import org.elixir_lang.psi.impl.operatorTokenNode
 import org.elixir_lang.psi.operation.In
 import org.elixir_lang.psi.operation.Infix
@@ -102,13 +103,10 @@ private fun Lowering.ternary(ternary: Ternary): ElixirAst {
     val left = ternary.leftOperand() ?: return broken(ternary)
     val right = ternary.rightOperand() ?: return broken(ternary)
     val range = lower(left)
+    val bounds = (range as? ElixirAst.Call)?.arguments?.takeIf { ternary.isRangeStep() }
 
-    return if (range is ElixirAst.Call && (range.callee as? ElixirAst.Literal.Atom)?.name == ".." && range.arguments?.size == 2) {
-        ElixirAst.Call(
-            meta(ternary, *range.meta.keys.toTypedArray()),
-            atom(ternary.operator(), "..//"),
-            range.arguments + lower(right)
-        )
+    return if (bounds != null) {
+        ElixirAst.Call(meta(ternary, *range.meta.keys.toTypedArray()), named(ternary.operator()), bounds + lower(right))
     } else {
         binary(ternary, range, lower(right))
     }
