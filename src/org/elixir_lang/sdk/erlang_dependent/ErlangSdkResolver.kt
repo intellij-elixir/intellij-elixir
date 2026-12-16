@@ -42,9 +42,24 @@ interface ErlangSdkResolver {
 
 /** The Erlang SDK a stored pairing's name names, in [sdkModel] first, then in the table. */
 @RequiresReadLock
-internal fun erlangSdkNamed(name: String, sdkModel: SdkModel?): Sdk? =
+private fun erlangSdkNamed(name: String, sdkModel: SdkModel?): Sdk? =
     sdkModel?.sdks?.find { it.name == name && Type.staticIsValidDependency(it) }
         ?: ProjectJdkTable.getInstance().findJdk(name)?.takeIf { Type.staticIsValidDependency(it) }
+
+/**
+ * The Erlang SDK at [homePath], in [sdkModel] first, then in the table. Of several there, the one [data] names, else the
+ * first.
+ */
+@RequiresReadLock
+internal fun erlangSdkAtHome(homePath: String, data: SdkAdditionalData, sdkModel: SdkModel?): Sdk? {
+    ThreadingAssertions.assertReadAccess()
+    val conversion = wslCompat.wslPrefixConversion()
+    val atHome = { sdks: Array<out Sdk> ->
+        val candidates = sdks.filter { Type.staticIsValidDependency(it) }
+        WslPaths.atHome(candidates, homePath, data.getErlangSdkName(), { it.homePath }, { it.name }, conversion)
+    }
+    return sdkModel?.sdks?.let(atHome) ?: atHome(ProjectJdkTable.getInstance().allJdks)
+}
 
 /**
  * Default implementation.
@@ -84,7 +99,7 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
         // 1. Path-first lookup (stable; survives renames)
         if (configuredHomePath != null) {
             logger.debug { "[$elixirName] Looking up Erlang SDK by home path: $configuredHomePath" }
-            val found = findErlangSdkByHomePath(configuredHomePath, additionalData, sdkModel)
+            val found = erlangSdkAtHome(configuredHomePath, additionalData, sdkModel)
             if (found != null) {
                 logger.debug { "[$elixirName] Found Erlang SDK by home path: ${found.name}" }
                 additionalData.setCachedErlangSdk(found)
@@ -130,21 +145,6 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
     private fun isValidAndExists(sdk: Sdk, sdkModel: SdkModel?): Boolean =
         Type.staticIsValidDependency(sdk) &&
             (sdkModel?.sdks?.any { it === sdk } == true || ProjectJdkTable.getInstance().allJdks.any { it === sdk })
-
-    /**
-     * The Erlang SDK at [homePath], in [sdkModel] first, then in the table. Of several there, the one [data] names,
-     * else the first.
-     */
-    @RequiresReadLock
-    private fun findErlangSdkByHomePath(homePath: String, data: SdkAdditionalData, sdkModel: SdkModel?): Sdk? {
-        ThreadingAssertions.assertReadAccess()
-        val conversion = wslCompat.wslPrefixConversion()
-        val atHome = { sdks: Array<out Sdk> ->
-            val candidates = sdks.filter { Type.staticIsValidDependency(it) }
-            WslPaths.atHome(candidates, homePath, data.getErlangSdkName(), { it.homePath }, { it.name }, conversion)
-        }
-        return sdkModel?.sdks?.let(atHome) ?: atHome(ProjectJdkTable.getInstance().allJdks)
-    }
 
     companion object {
         private val logger = Logger.getInstance(DefaultErlangSdkResolver::class.java)

@@ -11,7 +11,7 @@ import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.erlang_dependent.ErlangPairing
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
-import org.elixir_lang.sdk.erlang_dependent.erlangSdkNamed
+import org.elixir_lang.sdk.erlang_dependent.erlangSdkAtHome
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
@@ -47,7 +47,7 @@ object SdkRegistrar {
         val (existing, confirmed, nameIsStale) = readAction {
             val sdk = findElixirSdkByVariant(canonicalHomePath, erlangSdk) ?: return@readAction Triple(null, false, false)
             val confirmed = ErlangPairing.storedHome(sdk.elixirAdditionalData?.getErlangSdkHomePath()) != null
-            Triple(sdk, confirmed, confirmed && pairedNameIsStale(sdk, erlangSdk))
+            Triple(sdk, confirmed, pairedNameIsStale(sdk, erlangSdk))
         }
         val versionString = ElixirSdkType.versionStringForHome(canonicalHomePath)
         if (existing != null && confirmed) {
@@ -102,13 +102,13 @@ object SdkRegistrar {
     }
 
     /**
-     * [sdk]'s stored Erlang SDK name is not [erlangSdk]'s, and names no Erlang SDK at the stored home: a name that does is
-     * the pick the user made among the SDKs there.
+     * [sdk]'s stored Erlang SDK name is not [erlangSdk]'s, and no Erlang SDK at the stored home bears it: a name one there
+     * bears is the pick the user made among the SDKs there.
      */
     private fun pairedNameIsStale(sdk: Sdk, erlangSdk: Sdk): Boolean {
         val data = sdk.elixirAdditionalData ?: return false
-        val storedName = data.getErlangSdkName()
-        return storedName != erlangSdk.name && !data.names(storedName?.let { erlangSdkNamed(it, null) })
+        val storedHome = ErlangPairing.storedHome(data.getErlangSdkHomePath()) ?: return false
+        return data.getErlangSdkName() != erlangSdk.name && !data.names(erlangSdkAtHome(storedHome, data, null))
     }
 
     private fun canonicalHomePath(homePath: String?): String? =
