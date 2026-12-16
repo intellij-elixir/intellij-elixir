@@ -52,8 +52,8 @@ enum class Feature {
     val readsLocation: Boolean
         get() = when (this) {
             SYMBOL_REFERENCES,
-            IMPLEMENTATIONS,
             DOCUMENTATION -> true
+            IMPLEMENTATIONS,
             PARAMETER_INFO,
             HIGHLIGHTING,
             REFERENCES_INSPECTION,
