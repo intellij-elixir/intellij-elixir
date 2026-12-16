@@ -70,7 +70,7 @@ function fenced(text) {
 function clip(text, limit) {
   if (text.length <= limit) return text;
   const kept = Math.max(0, limit);
-  return `${text.slice(0, kept)}\n... (${text.length - kept} more characters; the full report is in the run's ui-tests artifact)`;
+  return `${text.slice(0, kept)}\n... (${text.length - kept} more characters; the full report is in the run's ui-tests-* artifacts)`;
 }
 
 function body({ repo, runId, sha, previousSha, steps, tests }) {
