@@ -103,9 +103,6 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
             if (found != null) {
                 logger.debug { "[$elixirName] Found Erlang SDK by home path: ${found.name}" }
                 additionalData.setCachedErlangSdk(found)
-                if (found.homePath.isNullOrBlank()) {
-                    return ErlangSdkResult.Missing(MissingErlangSdkReason.MISSING_HOME_PATH, found.name)
-                }
                 return ErlangSdkResult.Success(found)
             }
             logger.debug { "[$elixirName] No Erlang SDK found at home path: $configuredHomePath" }
@@ -132,11 +129,7 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
         val candidate =
             sdkModel?.sdks?.find { it.name == configuredName }
                 ?: ProjectJdkTable.getInstance().findJdk(configuredName)
-        val reason = when {
-            candidate == null -> MissingErlangSdkReason.NOT_FOUND
-            !Type.staticIsValidDependency(candidate) -> MissingErlangSdkReason.INVALID_TYPE
-            else -> MissingErlangSdkReason.NOT_FOUND
-        }
+        val reason = if (candidate == null) MissingErlangSdkReason.NOT_FOUND else MissingErlangSdkReason.INVALID_TYPE
 
         return ErlangSdkResult.Missing(reason, configuredName)
     }
