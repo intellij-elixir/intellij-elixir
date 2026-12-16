@@ -9,6 +9,7 @@ import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
+import org.elixir_lang.sdk.erlang_dependent.ErlangPairing
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.erlangSdkNamed
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -45,7 +46,7 @@ object SdkRegistrar {
         // missing the persisted erlangSdkHomePath. Both allJdks access and sdkAdditionalData reads require a read lock.
         val (existing, confirmed, nameIsStale) = readAction {
             val sdk = findElixirSdkByVariant(canonicalHomePath, erlangSdk) ?: return@readAction Triple(null, false, false)
-            val confirmed = sdk.elixirAdditionalData?.getErlangSdkHomePath() != null
+            val confirmed = ErlangPairing.storedHome(sdk.elixirAdditionalData?.getErlangSdkHomePath()) != null
             Triple(sdk, confirmed, confirmed && pairedNameIsStale(sdk, erlangSdk))
         }
         val versionString = ElixirSdkType.versionStringForHome(canonicalHomePath)
@@ -157,7 +158,8 @@ object SdkRegistrar {
 
     internal fun sameErlangHome(sdk: Sdk, requestedHome: String?, requestedName: String): Boolean {
         val additionalData = sdk.elixirAdditionalData
-        val persistedHome = additionalData?.getErlangSdkHomePath()
+        val persistedHome = ErlangPairing.storedHome(additionalData?.getErlangSdkHomePath())
+        val storedName = ErlangPairing.storedName(additionalData?.getErlangSdkName())
         return when {
             persistedHome == null && requestedHome == null -> true
             // Legacy SDK: home path not yet persisted but a name is stored. Require the stored
@@ -165,8 +167,7 @@ object SdkRegistrar {
             // with Erlang 24 from absorbing a registration request for Erlang 25, which would
             // recreate the variant-collapse bug Problem 5 fixed for modern (home-path-persisted)
             // SDKs.
-            persistedHome == null && additionalData?.getErlangSdkName() != null ->
-                additionalData.getErlangSdkName() == requestedName
+            persistedHome == null && storedName != null -> storedName == requestedName
 
             persistedHome == null || requestedHome == null -> false
             else -> wslCompat.pathsEqualWslAware(persistedHome, requestedHome)

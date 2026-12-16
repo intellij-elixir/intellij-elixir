@@ -1,5 +1,6 @@
 package org.elixir_lang.jps.builder.model;
 
+import org.elixir_lang.sdk.erlang_dependent.ErlangPairing;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.jps.model.ex.JpsElementBase;
@@ -29,7 +30,7 @@ public class SdkProperties extends JpsElementBase<SdkProperties> {
 
     @NotNull
     public String ensureErlangSdkName() throws ErlangSdkNameMissing {
-        String erlangSdkName = this.erlangSdkName;
+        String erlangSdkName = ErlangPairing.storedName(this.erlangSdkName);
 
         if (erlangSdkName == null) {
             throw new ErlangSdkNameMissing();

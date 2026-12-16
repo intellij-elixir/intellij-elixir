@@ -76,8 +76,8 @@ class SdkAdditionalData :
 
     companion object {
         internal const val ERLANG_SDK_NOT_CHOSEN = "An Erlang SDK must be chosen."
-        private const val ERLANG_SDK_HOME_PATH = "erlang-sdk-home-path"
-        private const val ERLANG_SDK_NAME = "erlang-sdk-name"
+        private const val ERLANG_SDK_HOME_PATH = ErlangPairing.HOME_PATH_ATTRIBUTE
+        private const val ERLANG_SDK_NAME = ErlangPairing.NAME_ATTRIBUTE
         private const val SUPPRESS_OTP_MISMATCH = "suppress-otp-mismatch"
         private const val NAMED_BY_PLUGIN = "named-by-plugin"
         private val LOG = Logger.getInstance(SdkAdditionalData::class.java)

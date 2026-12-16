@@ -62,10 +62,12 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
         val additionalData = elixirSdk.elixirAdditionalData
             ?: return ErlangSdkResult.Missing(MissingErlangSdkReason.NOT_CONFIGURED)
 
+        val configuredHomePath = ErlangPairing.storedHome(additionalData.getErlangSdkHomePath())
+
         // Check cache first. One at the stored home that the stored name doesn't name is looked up again: the named one
         // may have been added or renamed there since.
         additionalData.getCachedErlangSdk()?.let { cached ->
-            val outranked = additionalData.getErlangSdkHomePath() != null && !additionalData.names(cached)
+            val outranked = configuredHomePath != null && !additionalData.names(cached)
             if (!outranked && isValidAndExists(cached, sdkModel)) {
                 if (cached.homePath.isNullOrBlank()) {
                     return ErlangSdkResult.Missing(
@@ -80,7 +82,6 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
         }
 
         // 1. Path-first lookup (stable; survives renames)
-        val configuredHomePath = additionalData.getErlangSdkHomePath()?.takeIf { it.isNotBlank() }
         if (configuredHomePath != null) {
             logger.debug { "[$elixirName] Looking up Erlang SDK by home path: $configuredHomePath" }
             val found = findErlangSdkByHomePath(configuredHomePath, additionalData, sdkModel)
@@ -96,7 +97,7 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
         }
 
         // 2. Name-based fallback (legacy configs without erlangSdkHomePath)
-        val configuredName = additionalData.getErlangSdkName()?.takeIf { it.isNotBlank() }
+        val configuredName = ErlangPairing.storedName(additionalData.getErlangSdkName())
             ?: return ErlangSdkResult.Missing(MissingErlangSdkReason.NOT_CONFIGURED)
 
         logger.debug { "[$elixirName] Falling back to name lookup: $configuredName" }
@@ -162,7 +163,7 @@ internal object ErlangPairingHeal {
     fun schedule(elixirSdk: Sdk, erlangSdk: Sdk) {
         // A pairing to an Erlang SDK with no home stores the same blank home, so the next resolution would repair it
         // again, and every repair is a commit.
-        if (erlangSdk.homePath.isNullOrBlank()) return
+        if (ErlangPairing.storedHome(erlangSdk.homePath) == null) return
         if (!pending.add(elixirSdk)) return
 
         val application = ApplicationManager.getApplication()
