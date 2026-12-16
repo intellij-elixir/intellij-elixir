@@ -3,11 +3,14 @@ package org.elixir_lang.model.psi
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import com.intellij.codeInsight.daemon.impl.EditorTracker
 import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.openapi.application.ApplicationListener
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileEditorManagerListener
+import com.intellij.openapi.roots.ModuleRootEvent
+import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.roots.libraries.Library
 import com.intellij.openapi.roots.libraries.LibraryTable
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
@@ -114,6 +117,42 @@ class HighlightUsagesInFileBeamTest : BeamLibraryTestCase() {
         assertTrue("The common pool's workers are busy", held.await(30, TimeUnit.SECONDS))
 
         return release
+    }
+
+    fun testAHighlightingUpdatePendingAtTearDownQueuesNoJobOnceTheLibraryHasGone() {
+        myFixture.configureByFiles("beam_qualified_type_find_usages.ex")
+        openBeamAndMoveCaretTo("queue.beam", "@type queue")
+        dispatchEventsAfterTheRootsChange()
+
+        assertEquals(listOf("queue", "queue", "queue", "queue"), myFixture.highlightUsagesInFileByAction())
+    }
+
+    /** Dispatches EDT events after the write action that first changes the roots, as a restore's index wait can. */
+    private fun dispatchEventsAfterTheRootsChange() {
+        var rootsChanged = false
+        var dispatched = false
+        project.messageBus.connect(myFixture.testRootDisposable).subscribe(
+            ModuleRootListener.TOPIC,
+            object : ModuleRootListener {
+                override fun rootsChanged(event: ModuleRootEvent) {
+                    rootsChanged = true
+                }
+            },
+        )
+        ApplicationManager.getApplication().addApplicationListener(
+            object : ApplicationListener {
+                override fun afterWriteActionFinished(action: Any) {
+                    if (!rootsChanged || dispatched) return
+                    dispatched = true
+                    // The first dispatch caches the file without its library, and the second queues the job.
+                    repeat(2) {
+                        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+                        awaitQuietCommonPool()
+                    }
+                }
+            },
+            myFixture.testRootDisposable,
+        )
     }
 
     fun testFindUsagesOnATypeVariableInTheDecompiledBeamFindsItsUses() {
