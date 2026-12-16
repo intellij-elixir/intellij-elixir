@@ -1,5 +1,8 @@
 package org.elixir_lang.documentation
 
+import org.elixir_lang.expander.legLevel
+import org.elixir_lang.language_level.ElixirLanguageFeature.STEP_OPERATOR
+
 /**
  * Quick Documentation heads each function with the signature Elixir records for it, then each `@spec`, then each
  * clause's head as written, with its keyword.
@@ -102,6 +105,32 @@ class SignatureHeaderQuickDocumentationTest : QuickDocumentationTestCase() {
             "<i>module</i> <b>Macros</b>",
             "twice(expression)",
             "  defmacro twice(expression)"
+        )
+
+    /** `Kernel`'s `defmacro first..last//step` (Elixir v1.20.4 `kernel.ex:4282`) is headed as it is written. */
+    fun testARangeStepMacroIsHeadedAsItIsWritten() =
+        assertRangeStepHeader("<i>module</i> <b>Kernel</b>", "first..last//step", "  defmacro first..last//step")
+
+    /** "Run the expander" reads the leg's Elixir, which parses `first..last//step` only from 1.12, so before it no `..//`. */
+    fun testARangeStepMacroIsHeadedAsItIsWrittenWithTheExpanderOn() = withTheExpanderOn {
+        if (STEP_OPERATOR.isSufficient(legLevel())) {
+            testARangeStepMacroIsHeadedAsItIsWritten()
+        } else {
+            assertRangeStepHeader()
+        }
+    }
+
+    private fun assertRangeStepHeader(vararg lines: String) =
+        assertHeader(
+            """
+            defmodule Kernel do
+              @doc "Creates a range with a step."
+              defmacro first..last/<caret>/step do
+                {first, last, step}
+              end
+            end
+            """,
+            *lines
         )
 
     fun testAGuard() =
