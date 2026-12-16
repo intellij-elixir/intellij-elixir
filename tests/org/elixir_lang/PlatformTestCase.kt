@@ -1,8 +1,10 @@
 package org.elixir_lang
 
 import com.intellij.application.options.CodeStyle
+import com.intellij.codeInsight.editorActions.enter.EnterHandlerDelegate
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.extensions.LoadingOrder
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
@@ -11,6 +13,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.TestLoggerFactory
 import org.elixir_lang.code_style.CodeStyleSettings
+import org.elixir_lang.junit.InjectedIndentStateHolder
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.junit.logs.GuardedLoggedErrorProcessor
 import org.junit.Rule
@@ -29,6 +32,12 @@ abstract class PlatformTestCase : LightTestCase() {
         // Allow access to testData directory in tests
         val testDataPath = Path.of(myFixture.testDataPath).toAbsolutePath().toString()
         VfsRootAccess.allowRootAccess(myFixture.testRootDisposable, testDataPath)
+
+        EnterHandlerDelegate.EP_NAME.point.registerExtension(
+            InjectedIndentStateHolder(),
+            LoadingOrder.LAST,
+            testRootDisposable
+        )
     }
 
     @Throws(Exception::class)
