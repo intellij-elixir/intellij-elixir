@@ -1,16 +1,20 @@
 package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
+import com.intellij.driver.client.Remote
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
+import com.intellij.driver.sdk.ui.components.elements.balloon
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
+import org.elixir_lang.ui.framework.clickLink
 import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
 import org.elixir_lang.ui.framework.core.IdeTestContext
 import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.framework.core.chooser
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.popupList
+import org.elixir_lang.ui.framework.core.waitUntilReady
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.elixir_lang.ui.sdk_settings.Homes
@@ -21,6 +25,7 @@ import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.ebins
 import org.elixir_lang.ui.sdk_settings.elixirVersion
 import org.elixir_lang.ui.sdk_settings.failedErlangStepRow
+import org.elixir_lang.ui.sdk_settings.fileOpenInThisWindow
 import org.elixir_lang.ui.sdk_settings.frameOf
 import org.elixir_lang.ui.sdk_settings.jdkXml
 import org.elixir_lang.ui.sdk_settings.openInThisWindow
@@ -33,6 +38,7 @@ import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -128,16 +134,11 @@ internal fun facetHubModules(): List<StagedModule> = hubModules(
 /** A Python module whose Elixir facet names [sdk], or none. */
 private fun facetIml(sdk: String?): String = moduleIml("PYTHON_MODULE", "<configuration${sdk?.let { " sdkName=\"$it\"" }.orEmpty()} />")
 
-/** The staged [project] opened in this window; its frame. A chooser the open asks by itself is cancelled. */
+/** The staged [project] opened in this window; its frame. */
 internal fun Driver.openStaged(project: Path): IdeaFrameUI {
     closeInternalErrors("setup")
     openInThisWindow(project)
-    val frame = frameOf(HUB)
-    if (chooserShows(15.seconds)) {
-        cancelDialogs(CHOOSER_TITLE)
-        chooserCloses()
-    }
-    return frame
+    return frameOf(HUB)
 }
 
 /**
@@ -192,18 +193,41 @@ internal fun Driver.row(rows: Rows, row: String, body: () -> Unit) {
 }
 
 /**
- * The Mix project [name], with no SDK, opened by File > Open, shows the chooser, which stays for 60 seconds; then
- * [close], "OK" or "Cancel", closes it.
+ * The "Elixir SDK not valid" notice of the just-opened project [name], whose open showed no chooser: its
+ * "Choose Elixir SDK..." clicked, and the chooser it asks checked, as row [row] of [rows], to be [name]'s frame's.
  */
-internal fun Driver.fileOpenStaysOpen(rows: Rows, check: String, name: String, close: String) {
+internal fun Driver.chooseFromTheNotice(rows: Rows, row: String, name: String) {
+    val frame = frameOf(name)
+    val notice = frame.balloon("Elixir SDK not valid")
+    rows.check(row, "the notice shows", appears("the notice", 5.minutes) { notice.present() })
+    rows.check(row, "the open asks nothing", !chooser().present())
+    notice.clickLink(CHOOSE_LABEL)
+    rows.check(row, "the notice asks the chooser", chooserShows(30.seconds))
+    val owner = chooserOwner()
+    rows.check(row, "$name's frame owns the chooser: '$owner'", owner != null && owner == cast(frame.component, WindowRef::class).getName())
+}
+
+/** The name of the window that owns the chooser. */
+internal fun Driver.chooserOwner(): String? = cast(chooser().component, WindowRef::class).getOwner()?.getName()
+
+@Remote("java.awt.Window")
+internal interface WindowRef {
+    fun getOwner(): WindowRef?
+    fun getName(): String?
+}
+
+/**
+ * The Mix project [name], with no SDK, opened by File > Open, and the chooser its notice asks closed by [close], "OK" or
+ * "Cancel".
+ */
+internal fun Driver.chooseAfterFileOpen(rows: Rows, check: String, name: String, close: String) {
     val project = stageSources(name, mixAppFiles(name))
     closeInternalErrors("setup")
-    openInThisWindow(project)
-    rows.check(check, "the chooser shows after File > Open", chooserShows())
-    for (tick in 1..6) {
-        Thread.sleep(10_000)
-        rows.check(check, "the chooser is still showing at ${tick * 10}s", chooser().present())
+    fileOpenInThisWindow(project)
+    chooseFromTheNotice(rows, check, name)
+    chooser().apply {
+        waitUntilReady()
+        clickButtonText(close)
     }
-    chooser().clickButtonText(close)
     rows.check(check, "$close closes the chooser", chooserCloses())
 }

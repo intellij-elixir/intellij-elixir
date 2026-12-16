@@ -43,8 +43,7 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
         val importedRoots = (if (isProjectCreatedWithWizard) rootApps else foundOtpApps).map(OtpApp::root)
         var changed = rootApps.map { configureRootOtpApp(project, it, importedRoots) }.any { it }
 
-        // isProjectCreatedWithWizard is also true for an attach's throwaway project, whose app modules nothing loads and
-        // whose ask nobody sees.
+        // isProjectCreatedWithWizard is also true for an attach's throwaway project, whose app modules nothing loads.
         if (!isProjectCreatedWithWizard) {
             configureOtpAppsBelow(project, appsBelow, baseDir)
             changed = changed || appsBelow.isNotEmpty()
@@ -52,10 +51,6 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
 
         if (changed) {
             saveModules(project)
-        }
-
-        if (!isProjectCreatedWithWizard && foundOtpApps.isNotEmpty()) {
-            askAfterOpen(project)
         }
     }
 

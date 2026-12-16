@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  * follows it before OK. A JDK project SDK is kept by "Keep <JDK>", and a module that isn't an Elixir module has a row
  * offering only "Project SDK". OK writes only the changed rows, and refuses a changed row holding a broken SDK; Cancel
  * writes nothing. A folder mise pins has its row offer mise's entry, made into an SDK at OK only, with mise's boxes
- * showing the project's settings and written as shown. File > Open's chooser stays until it is answered.
+ * showing the project's settings and written as shown. File > Open asks nothing; its notice asks the chooser.
  *
  * The mise tests stub mise with a shell script first on the IDE's PATH, so they run on Linux.
  */
@@ -39,10 +39,10 @@ class RowsChooserTest {
     private val rows = Rows()
 
     @Test
-    fun `File Open's chooser stays open, and the module rows follow the Project SDK row`() {
+    fun `File Open's notice asks the chooser, and the module rows follow the Project SDK row`() {
         launchIdea("RowsChooserTest-1", configure = { RowsTable.seed(it) }) { _ ->
             row(rows, OPEN) {
-                fileOpenStaysOpen(rows, OPEN, "open_ok", close = "OK")
+                chooseAfterFileOpen(rows, OPEN, "open_ok", close = "OK")
                 rows.check(OPEN, "OK writes the Project SDK row's offer '$NEW': '${projectSdk()}'", appears("the project SDK", 10.seconds) { projectSdk() == NEW })
             }
 
@@ -402,7 +402,7 @@ class RowsChooserTest {
     private companion object {
         val MODULES = listOf(HUB, "alpha", "beta")
         const val DELAY = 8
-        const val OPEN = "File > Open's chooser"
+        const val OPEN = "File > Open's notice"
         const val OFFERS = "the rows' offers"
         const val FOLLOW = "the module rows follow the Project SDK row"
         const val OVER_JDK = "the offers over a JDK"

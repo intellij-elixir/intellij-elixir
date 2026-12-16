@@ -2,7 +2,6 @@ package org.elixir_lang.mix.project
 
 import com.intellij.facet.FacetManager
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleType
@@ -29,13 +28,13 @@ import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.logs.GuardedLoggedErrorProcessor
 import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.read
+import org.elixir_lang.junit.settleSdkNotices
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.sdk.ProcessOutput
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.SdkChoiceEntry
 import org.elixir_lang.sdk.choice.SdkChoiceState
-import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.exists
@@ -157,7 +156,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
 
     fun testEachUmbrellaAppGetsItsModuleWithTheElixirFacet() {
         val umbrellaDir = umbrella()
-        val notices = notifiedOn(project.messageBus, testRootDisposable) { it.title to it.content }
+        val notices = elixirSdkNotices()
 
         configureDirectory(umbrellaDir)
 
@@ -172,13 +171,8 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         for (each in umbrellaModules()) {
             assertNotNull("${each.name} has the Elixir facet", elixirFacet(each))
         }
-        runBlocking { project.service<ProjectSdkConditions>().rescan() }
-        val names = umbrellaModules().map(Module::getName).sortedWith(String.CASE_INSENSITIVE_ORDER)
-        assertEquals(
-            "only the umbrella's Elixir SDK notice",
-            listOf("Elixir SDK not valid" to "${names[0]}, ${names[1]} and ${names[2]} have no Elixir SDK."),
-            synchronized(notices) { notices.toList() },
-        )
+        settleSdkNotices(project)
+        assertNames(umbrellaModules(), notices)
     }
 
     fun testASingleAppBelowTheFolderGetsItsModule() {
@@ -281,21 +275,24 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         assertEquals(staged, filesUnder(File(umbrellaDir, "apps")))
     }
 
-    fun testTheOpenAsksOnceForEveryModule() {
-        configureDirectory(umbrella())
-        recorded.awaitAsk()
+    fun testTheOpenAsksNothingAndTheNoticeNamesEveryModule() {
+        val notices = elixirSdkNotices()
 
-        assertEquals(umbrellaModules(), recorded.chooserAsked.single().toSet())
+        configureDirectory(umbrella())
+        settleSdkNotices(project)
+
+        assertEmpty("the chooser was asked", recorded.chooserAsked)
+        assertNames(umbrellaModules(), notices)
     }
 
-    fun testThePickIsNamedInEachFacet() {
+    fun testTheOpenWritesNoFacetSdk() {
         answer = { state -> state.entries.single { it.sdk.name == sdk.name } }
 
         configureDirectory(umbrella())
-        recorded.awaitAsk()
+        settleSdkNotices(project)
 
         for (each in umbrellaModules()) {
-            assertEquals("${each.name}'s facet SDK", sdk.name, storedName(each))
+            assertNull("${each.name}'s facet SDK", storedName(each))
         }
     }
 
@@ -305,22 +302,40 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         assertEmpty("the chooser was asked", recorded.chooserAsked)
     }
 
-    fun testOnIntelliJIdeaTheOpenAsksOnceForTheAppsModules() {
+    fun testOnIntelliJIdeaTheOpenAsksNothingAndTheNoticeNamesTheAppsModules() {
         onIntelliJIdea()
+        val notices = elixirSdkNotices()
 
         configureDirectory(appsBelow())
-        recorded.awaitAsk()
+        settleSdkNotices(project)
 
-        assertEquals(appsBelowModules(), recorded.chooserAsked.single().toSet())
+        assertEmpty("the chooser was asked", recorded.chooserAsked)
+        assertNames(appsBelowModules(), notices)
     }
 
-    fun testCancelLeavesEachFacetWithoutAnSdk() {
-        configureDirectory(umbrella())
-        recorded.awaitAsk()
+    fun testOnIntelliJIdeaTheOpenWritesNoModuleSdk() {
+        onIntelliJIdea()
+        answer = { state -> state.entries.single { it.sdk.name == sdk.name } }
 
-        for (each in modules()) {
-            assertNull("${each.name}'s facet SDK", storedName(each))
+        configureDirectory(appsBelow())
+        settleSdkNotices(project)
+
+        for (app in appsBelowModules()) {
+            assertNull("${app.name}'s SDK", read { ModuleRootManager.getInstance(app).sdk?.name })
         }
+    }
+
+    private fun elixirSdkNotices(): List<Pair<String, String>> =
+        notifiedOn(project.messageBus, testRootDisposable) { it.title to it.content }
+
+    /** The one Elixir SDK notice of [notices] names [modules]. */
+    private fun assertNames(modules: Set<Module>, notices: List<Pair<String, String>>) {
+        val names = modules.map(Module::getName).sortedWith(String.CASE_INSENSITIVE_ORDER)
+        assertEquals(
+            "the Elixir SDK notice",
+            listOf("Elixir SDK not valid" to "${names.dropLast(1).joinToString()} and ${names.last()} have no Elixir SDK."),
+            synchronized(notices) { notices.toList() },
+        )
     }
 
     private fun onIntelliJIdea() {

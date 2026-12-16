@@ -20,7 +20,7 @@ import javax.swing.Icon
 /**
  * Opens a Mix project, its folder or its `mix.exs`, the same way in every IDE. A folder with no `.idea` opens as a new
  * project, taking Settings for New Projects, and gets a module for each OTP app in it; one with its `.idea` opens as it
- * was. Either way, the chooser then asks for the Elixir SDK of the modules that have none.
+ * was.
  */
 class OpenProcessor : ProjectOpenProcessor() {
     override val name: String = "Mix"
@@ -53,8 +53,6 @@ class OpenProcessor : ProjectOpenProcessor() {
             }
             saveModules(project)
         }
-
-        askAfterOpen(project)
 
         return project
     }

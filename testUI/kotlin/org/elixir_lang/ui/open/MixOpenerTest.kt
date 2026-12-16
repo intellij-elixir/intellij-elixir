@@ -10,13 +10,12 @@ import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitFor
+import com.intellij.driver.sdk.waitForIndicators
 import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
 import org.elixir_lang.ui.framework.core.ClassRef
 import org.elixir_lang.ui.framework.core.LocalFileSystemRef
 import org.elixir_lang.ui.framework.core.choosePath
-import org.elixir_lang.ui.framework.core.waitForIndicatorsOrChooser
 import org.elixir_lang.ui.sdk_choice.cancelDialogs
-import org.elixir_lang.ui.sdk_choice.chooserShows
 import org.elixir_lang.ui.sdk_choice.mixAppFiles
 import org.elixir_lang.ui.sdk_choice.stageSources
 import org.elixir_lang.ui.sdk_settings.Rows
@@ -39,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * File > Open of a Mix project, its folder or its `mix.exs`, on IntelliJ IDEA and on PyCharm. `mix.exs` asks whether to
  * open it as a project or a file. A new project gets a module named after its OTP app, whose `.iml` is beside `mix.exs`,
  * and on IntelliJ IDEA Mix's build output and no project output. A project with its `.idea` opens as it was. No modal
- * shows but the file chooser, that question, the where-to-open question and the SDK chooser.
+ * shows but the file chooser, that question and the where-to-open question.
  */
 class MixOpenerTest {
     private val rows = Rows()
@@ -88,7 +87,7 @@ class MixOpenerTest {
                     false -> nothingOpened(row, folder, onMixExs)
                 }
                 val modals = watcher.stop() - EXPECTED_MODALS
-                rows.check(row, "no modal but the chooser: $modals", modals.isEmpty())
+                rows.check(row, "no modal but the open's own: $modals", modals.isEmpty())
                 closeAllProjects(startProject)
                 if (opensProject) onDisk(row, folder, app)
             }.onFailure { failure ->
@@ -109,7 +108,7 @@ class MixOpenerTest {
             }
             rows.check(row, "a project opens at $folder", project != null)
             if (project == null) return
-            if (!waitForIndicatorsOrChooser(project, 5.minutes) || chooserShows(15.seconds)) cancelDialogs(CHOOSER_TITLE)
+            waitForIndicators(project, 5.minutes)
             val modules = modules(project)
             rows.check(row, "one module, $app, its .iml beside mix.exs: $modules", modules == listOf(Module(app, folder.resolve("$app.iml"))))
             moduleFilesOnDisk(row, folder, app, "while it is open")
@@ -160,8 +159,8 @@ class MixOpenerTest {
 private const val FILE_CHOOSER_TITLE = "Open File or Project"
 private const val QUESTION_TITLE = "Open Project"
 
-/** The modals an open may show: the file chooser, the project-file and where-to-open questions, and the SDK chooser. */
-private val EXPECTED_MODALS = setOf(FILE_CHOOSER_TITLE, QUESTION_TITLE, CHOOSER_TITLE)
+/** The modals an open may show: the file chooser, and the project-file and where-to-open questions. */
+private val EXPECTED_MODALS = setOf(FILE_CHOOSER_TITLE, QUESTION_TITLE)
 
 /** An answer to the project-file question a `mix.exs` open asks, and whether it opens a project. */
 private enum class Button(val text: String, val opensProject: Boolean) {
