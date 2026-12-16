@@ -18,6 +18,35 @@ class DefiningClauseTest : PlatformTestCase() {
         assertFalse(Module.isDefmodule(defmacroHead("defmodule")))
     }
 
+    /** Distillery 2.0.12's `defmacro defmodule` (`lib/distillery/tasks/init.ex:236`, #1301) opens no module at its head. */
+    fun testDistillerysDefmacroDefmoduleHeadIsNoModule() {
+        assertFalse(
+            Module.isDefmodule(
+                call(
+                    "defmacro defmodule(name, do: body) do\n  quote do\n    Kernel.defmodule Module.concat([unquote(__MODULE__), unquote(name)]) do\n      unquote(body)\n    end\n  end\nend\n",
+                    "defmodule"
+                )
+            )
+        )
+    }
+
+    /** A `def` head named `defmodule` names a function, so it opens no module, though `def` quotes nothing. */
+    fun testTheHeadOfADefDefmoduleIsNoModule() {
+        assertFalse(Module.isDefmodule(call("def defmodule(name, do: body) do\n  {name, body}\nend\n", "defmodule")))
+    }
+
+    /** A guarded head is the guard's argument, not `defmacro`'s, and still opens no module. */
+    fun testTheGuardedHeadOfADefmacroDefmoduleIsNoModule() {
+        assertFalse(
+            Module.isDefmodule(call("defmacro defmodule(name, do: body) when is_atom(name) do\n  body\nend\n", "defmodule"))
+        )
+    }
+
+    /** A `defdelegate` head names the function it delegates, so it opens no module. */
+    fun testADefdelegateHeadNamedDefmoduleIsNoModule() {
+        assertFalse(Module.isDefmodule(call("defdelegate defmodule(name, do: body), to: Kernel\n", "defmodule")))
+    }
+
     fun testADefprotocolWithADoIsAProtocol() {
         assertTrue(Protocol.`is`(call("defprotocol Foo do\nend\n", "defprotocol")))
     }

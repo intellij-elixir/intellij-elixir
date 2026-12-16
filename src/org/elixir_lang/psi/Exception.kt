@@ -1,6 +1,7 @@
 package org.elixir_lang.psi
 
 import com.intellij.openapi.util.Pair
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArity
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -18,13 +19,15 @@ object Exception {
 
     // finalArity, not resolvedFinalArity via isCalling(..., 1) - getChildren() reads finalArguments().
 
+    @RequiresReadLock
     @JvmStatic
     fun `is`(call: Call): Boolean = `is`(SyntacticCall.of(call))
 
+    @RequiresReadLock
     @JvmStatic
     fun `is`(call: SyntacticCall): Boolean =
         call.isCalling(Module.KERNEL, Function.DEFEXCEPTION) && call.finalArity() == 1 &&
-            call.confirms(Module.KERNEL, Function.DEFEXCEPTION)
+            call.confirms(Module.KERNEL, Function.DEFEXCEPTION) && !CallDefinitionClause.isWrittenHead(call)
 
     fun isCallback(nameArity: Pair<String, Int>): Boolean =
             NAME_ARITY_LIST.any { callbackNameArity ->

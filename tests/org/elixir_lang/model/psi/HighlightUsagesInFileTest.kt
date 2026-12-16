@@ -79,6 +79,45 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
         assertEquals(listOf("//"), myFixture.highlightUsagesInFileByAction())
     }
 
+    /**
+     * Kernel's `defmacro defguard(guard)` (Elixir v1.20.4 `kernel.ex:5917`): its head `defguard(guard)` is named like a
+     * definer but declares nothing, so `guard` is a parameter, used in the body.
+     */
+    fun testAParameterOfAMacroNamedLikeADefinerMarksItsUse() {
+        myFixture.configureByText(
+            "kernel.ex",
+            "defmodule Kernel do\n  defmacro defguard(gu<caret>ard) do\n    define_guard(:defmacro, guard, __CALLER__)\n  end\nend\n"
+        )
+
+        assertEquals(listOf("guard", "guard"), myFixture.highlightUsagesInFileByAction())
+    }
+
+    /**
+     * Kernel's `defmacro defdelegate(funs, opts)` (Elixir v1.20.4 `kernel.ex:6204`): its head `defdelegate(funs, opts)`
+     * is named like a delegation but declares nothing, so `funs` is a parameter, used in the body.
+     */
+    fun testAParameterOfAMacroNamedLikeADelegationMarksItsUse() {
+        myFixture.configureByText(
+            "kernel.ex",
+            "defmodule Kernel do\n  defmacro defdelegate(fu<caret>ns, opts) do\n    Macro.escape(funs, unquote: true)\n  end\nend\n"
+        )
+
+        assertEquals(listOf("funs", "funs"), myFixture.highlightUsagesInFileByAction())
+    }
+
+    /**
+     * Kernel's `defmacro defexception(fields)` (Elixir v1.20.4 `kernel.ex:5692`): its head `defexception(fields)` is
+     * named like an exception but declares nothing, so `fields` is a parameter, used in the body.
+     */
+    fun testAParameterOfAMacroNamedLikeAnExceptionMarksItsUse() {
+        myFixture.configureByText(
+            "kernel.ex",
+            "defmodule Kernel do\n  defmacro defexception(fi<caret>elds) do\n    quote bind_quoted: [fields: fields] do\n    end\n  end\nend\n"
+        )
+
+        assertEquals(listOf("fields", "fields"), myFixture.highlightUsagesInFileByAction())
+    }
+
     fun testFindUsagesInTheCallersFileFindsNothingElsewhere() {
         callIntoAnotherFile()
         val file = myFixture.file

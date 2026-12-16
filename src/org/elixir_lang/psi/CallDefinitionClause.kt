@@ -23,6 +23,7 @@ import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.name.Module.KERNEL_SPECIAL_FORMS
 import org.elixir_lang.psi.impl.call.blockCall
+import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
@@ -219,7 +220,18 @@ object CallDefinitionClause {
     @RequiresReadLock
     @JvmStatic
     fun definer(call: SyntacticCall): Definer? =
-        call.functionName()?.let { Definer.of(it) }?.takeIf { isCallingKernelMacroOrHead(call, it) }
+        call.functionName()?.let { Definer.of(it) }?.takeIf { isCallingKernelMacroOrHead(call, it) && !isWrittenHead(call) }
+
+    /**
+     * Whether [call] is a head a clause or delegation writes, which declares nothing even when named like a definer, as
+     * Kernel's `defmacro defguard(guard)` and `defmacro defdelegate(funs, opts)`.
+     */
+    @RequiresReadLock
+    @JvmStatic
+    fun isWrittenHead(call: SyntacticCall): Boolean =
+        listOfNotNull(call, call.guardOf()).any { head ->
+            head.argumentOf()?.let(::`is`) == true || DeclaringForm.delegationOf(head) != null
+        }
 
     @RequiresReadLock
     @JvmStatic
@@ -250,21 +262,20 @@ object CallDefinitionClause {
         return SourceOrigin(viewProvider.virtualFile, viewProvider.modificationStamp, call.textRange)
     }
 
-    /**
-     * Returns `true` if [element] is at or within the name/head of any call-definition clause -
-     * i.e. inside the `foo(args)` head in `def foo(args)`. Used to suppress reference providers
-     * that must not fire on declaration names.
-     */
+    /** Used to suppress reference providers that must not fire on declaration names. */
     @RequiresReadLock
     fun isHead(element: PsiElement): Boolean = namedAt(element) != null
 
-    /** The call-definition clause whose head's name [element] is at or within; `null` where it is in none. */
+    /**
+     * The call-definition clause whose head's name [element] is at or within, or which [element] is; `null` where it is
+     * in none.
+     */
     @RequiresReadLock
     fun namedAt(element: PsiElement): Call? =
-        generateSequence(element) { it.parent }
-            .filterIsInstance<Call>()
-            .firstOrNull { `is`(it) }
-            ?.takeIf { clause -> head(clause)?.let { CallDefinitionHead.isOnName(it, element) } == true }
+        DeclaringForm.named(element)?.takeIf { it.form == Form.CLAUSE }?.call
+            ?: (element as? Call)?.takeIf { clause ->
+                `is`(clause) && head(clause)?.let { CallDefinitionHead.isOnName(it, clause) } == true
+            }
 
     /**
      * The name and arities of the function this clause belongs to.  Multiple arities occur when default arguments are
