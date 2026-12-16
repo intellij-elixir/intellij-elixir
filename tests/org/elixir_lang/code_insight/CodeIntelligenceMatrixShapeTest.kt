@@ -209,22 +209,26 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
 
     fun testCompletionInsertsTheParametersOfAFunctionOfARelativelyNamedModuleAQuoteWrites() = assertWriterInserts(RELATIVE_MODULE)
 
-    fun testCompletionInsertsTheParametersOfAFunctionOfAnImplementationAQuoteWrites() = assertWriterInserts(IMPLEMENTATION)
+    fun testCompletionInsertsTheParametersOfAFunctionOfAnImplementationAQuoteWrites() = assertWriterInserts(IMPLEMENTATION, PROTO)
+
+    fun testCompletionInsertsTheParametersOfAFunctionOfAnImplementationOfAMissingProtocolAQuoteWrites() = assertWriterInserts(IMPLEMENTATION)
 
     fun testCompletionInsertsTheParametersOfAFunctionOfAProtocolAQuoteWrites() = assertWriterInserts(PROTOCOL)
 
     fun testQuickDocumentationNamesTheParametersOfAFunctionOfARelativelyNamedModuleAQuoteWrites() = assertWriterDocumented(RELATIVE_MODULE)
 
-    fun testQuickDocumentationNamesTheParametersOfAFunctionOfAnImplementationAQuoteWrites() = assertWriterDocumented(IMPLEMENTATION)
+    fun testQuickDocumentationNamesTheParametersOfAFunctionOfAnImplementationAQuoteWrites() = assertWriterDocumented(IMPLEMENTATION, PROTO)
+
+    fun testQuickDocumentationNamesTheParametersOfAFunctionOfAnImplementationOfAMissingProtocolAQuoteWrites() = assertWriterDocumented(IMPLEMENTATION)
 
     fun testQuickDocumentationNamesTheParametersOfAFunctionOfAProtocolAQuoteWrites() = assertWriterDocumented(PROTOCOL)
 
-    private fun writer(quoted: String) =
-        "defmodule Writer do\n  defmacro write() do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
+    private fun writer(quoted: String, beforeWriter: String = "") =
+        beforeWriter + "defmodule Writer do\n  defmacro write() do\n    quote do\n      $quoted\n    end\n  end\nend\n\n" +
             "defmodule Writes do\n  require Writer\n  Writer.write()\nend\n"
 
-    private fun assertWriterInserts(quoted: String) {
-        configure(writer(quoted.replace("<call>", "__MODULE__.own_sn<caret>")))
+    private fun assertWriterInserts(quoted: String, beforeWriter: String = "") {
+        configure(writer(quoted.replace("<call>", "__MODULE__.own_sn<caret>"), beforeWriter))
         val offered = myFixture.completeBasic()
         if (offered != null) {
             myFixture.lookup.currentItem = offered.first { it.lookupString == "own_snoc" }
@@ -235,8 +239,8 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         assertTrue(text, "own_snoc(q, x)" in text.substringAfter("__MODULE__."))
     }
 
-    private fun assertWriterDocumented(quoted: String) {
-        configure(writer(quoted.replace("<call>", "__MODULE__.own_<caret>snoc(1, 2)")))
+    private fun assertWriterDocumented(quoted: String, beforeWriter: String = "") {
+        configure(writer(quoted.replace("<call>", "__MODULE__.own_<caret>snoc(1, 2)"), beforeWriter))
         val html = myFixture.quickDocumentationAtCaret(project)?.replace('\n', ' ')
 
         assertNotNull("Quick Documentation showed nothing", html)
@@ -244,6 +248,7 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
     }
 
     private companion object {
+        const val PROTO = "defprotocol Proto do\n  def own_snoc(q, x)\n  def own_snox(q)\nend\n\n"
         const val RELATIVE_MODULE = "defmodule Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: <call>\n      end"
         const val IMPLEMENTATION = "defimpl Elixir.Proto, for: Elixir.Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: <call>\n      end"
         const val PROTOCOL = "defprotocol Elixir.Proto do\n        def own_snoc(q, x)\n        def own_snox(q)\n        @self <call>\n      end"
