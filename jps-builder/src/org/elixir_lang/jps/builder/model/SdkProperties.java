@@ -8,6 +8,8 @@ import org.jetbrains.jps.model.ex.JpsElementBase;
 public class SdkProperties extends JpsElementBase<SdkProperties> {
     @Nullable
     private String erlangSdkName;
+    @Nullable
+    private String erlangSdkHomePath;
 
     public SdkProperties(@Nullable String erlangSdkName) {
         this.erlangSdkName = erlangSdkName;
@@ -18,7 +20,9 @@ public class SdkProperties extends JpsElementBase<SdkProperties> {
     // JPS element API still calls createCopy despite removal deprecation.
     @SuppressWarnings("removal")
     public SdkProperties createCopy() {
-        return new SdkProperties(erlangSdkName);
+        SdkProperties copy = new SdkProperties(erlangSdkName);
+        copy.setErlangSdkHomePath(erlangSdkHomePath);
+        return copy;
     }
 
     @Override
@@ -26,6 +30,11 @@ public class SdkProperties extends JpsElementBase<SdkProperties> {
     @SuppressWarnings("removal")
     public void applyChanges(@NotNull SdkProperties modified) {
         // not supported
+    }
+
+    @Nullable
+    public String getErlangSdkName() {
+        return erlangSdkName;
     }
 
     @NotNull
@@ -41,5 +50,14 @@ public class SdkProperties extends JpsElementBase<SdkProperties> {
 
     public void setErlangSdkName(@Nullable String erlangSdkName) {
         this.erlangSdkName = erlangSdkName;
+    }
+
+    @Nullable
+    public String getErlangSdkHomePath() {
+        return erlangSdkHomePath;
+    }
+
+    public void setErlangSdkHomePath(@Nullable String erlangSdkHomePath) {
+        this.erlangSdkHomePath = erlangSdkHomePath;
     }
 }
