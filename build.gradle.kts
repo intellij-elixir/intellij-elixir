@@ -1508,6 +1508,10 @@ tasks.register<Test>("testUI") {
 
     useJUnitPlatform()
 
+    // Comma-separated test classes to leave out: CI's last UI shard runs every class the other shards don't name.
+    providers.gradleProperty("testUiExclude").orNull?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
+        ?.forEach { filter.excludeTestsMatching(it) }
+
     // UI tests should run sequentially (not in parallel) to avoid conflicts
     maxParallelForks = 1
 
