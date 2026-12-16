@@ -32,12 +32,6 @@ internal val ErlangSdkResult.erlangNotChosen: Boolean
  * Name is retained as a display hint and legacy fallback for configs written before the
  * home-path field was added.
  *
- * ## Resolution Order
- *
- * 1. `erlangSdkHomePath` (stable, survives rename) - looked up by home path in ProjectJdkTable
- * 2. `erlangSdkName` (legacy fallback) - looked up by name; the resolver commits the resolved path back
- * 3. Both absent -> NOT_CONFIGURED
- *
  * ## Cache Behavior
  *
  * A transient cache ([cachedErlangSdk]) avoids repeated lookups. The cache is:

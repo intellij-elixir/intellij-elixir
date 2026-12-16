@@ -49,11 +49,11 @@ internal fun erlangSdkNamed(name: String, sdkModel: SdkModel?): Sdk? =
 /**
  * Default implementation.
  *
- * Resolution priority:
- * 1. `erlangSdkHomePath` (stable; survives SDK renames)
- * 2. `erlangSdkName` (legacy fallback for configs written before home-path was added) - name match;
- *    [ErlangPairingHeal] commits the resolved path to `erlangSdkHomePath` so future lookups use path
- * 3. Both absent -> NOT_CONFIGURED
+ * Resolution:
+ * 1. A stored `erlangSdkHomePath` finds the Erlang SDK at that home only; with none there it is NOT_FOUND.
+ * 2. A legacy pairing, stored before the home was, finds it by `erlangSdkName`; [ErlangPairingHeal] then stores the
+ *    found SDK's home.
+ * 3. Neither stored -> NOT_CONFIGURED
  */
 internal class DefaultErlangSdkResolver : ErlangSdkResolver {
     @RequiresReadLock
@@ -94,9 +94,10 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
                 return ErlangSdkResult.Success(found)
             }
             logger.debug { "[$elixirName] No Erlang SDK found at home path: $configuredHomePath" }
+            return ErlangSdkResult.Missing(MissingErlangSdkReason.NOT_FOUND, additionalData.getErlangSdkName())
         }
 
-        // 2. Name-based fallback (legacy configs without erlangSdkHomePath)
+        // 2. Name-based lookup (legacy configs without erlangSdkHomePath)
         val configuredName = ErlangPairing.storedName(additionalData.getErlangSdkName())
             ?: return ErlangSdkResult.Missing(MissingErlangSdkReason.NOT_CONFIGURED)
 
@@ -125,13 +126,10 @@ internal class DefaultErlangSdkResolver : ErlangSdkResolver {
         return ErlangSdkResult.Missing(reason, configuredName)
     }
 
-    private fun isValidAndExists(sdk: Sdk, sdkModel: SdkModel?): Boolean {
-        if (!Type.staticIsValidDependency(sdk)) return false
-        val name = sdk.name
-        val jdkTable = ProjectJdkTable.getInstance()
-        return (sdkModel?.sdks?.any { it.name == name } == true)
-            || (jdkTable.findJdk(name) != null)
-    }
+    /** [sdk] itself, not merely one of its name, is still in [sdkModel] or the table. */
+    private fun isValidAndExists(sdk: Sdk, sdkModel: SdkModel?): Boolean =
+        Type.staticIsValidDependency(sdk) &&
+            (sdkModel?.sdks?.any { it === sdk } == true || ProjectJdkTable.getInstance().allJdks.any { it === sdk })
 
     /**
      * The Erlang SDK at [homePath], in [sdkModel] first, then in the table. Of several there, the one [data] names,
@@ -184,10 +182,10 @@ internal object ErlangPairingHeal {
     }
 
     /**
-     * Stores the home of a pairing found by name. A pairing found by home under another name is left as it is: two
-     * Erlang SDKs can share a home, and the name says which one was picked. A settings dialog's editable copies are not
-     * in the table, and a commit to them would not persist. A pairing changed since the repair was scheduled, for
-     * example by the user, is left as it is. Returns whether the stored home changed.
+     * Stores the home of a legacy pairing, one that stores only [erlangSdk]'s name. A pairing that has stored a home or
+     * another name since the repair was scheduled, for example by the user's pick, is left as it is. A settings dialog's
+     * editable copies are not in the table, and a commit to them would not persist. Returns whether the stored home
+     * changed.
      */
     @RequiresWriteLock
     private fun heal(elixirSdk: Sdk, erlangSdk: Sdk): Boolean {
@@ -196,10 +194,9 @@ internal object ErlangPairingHeal {
         if (sdks.none { it === elixirSdk } || sdks.none { it === erlangSdk }) return false
 
         val data = elixirSdk.elixirAdditionalData ?: return false
-        val homeMatches = wslCompat.pathsEqualWslAware(data.getErlangSdkHomePath(), erlangSdk.homePath)
-        val stale = data.getErlangSdkName() == erlangSdk.name && !homeMatches
+        val legacy = ErlangPairing.storedHome(data.getErlangSdkHomePath()) == null && data.getErlangSdkName() == erlangSdk.name
 
-        return stale && ElixirSdkMutation.applyDependencySelection(elixirSdk, erlangSdk)
+        return legacy && ElixirSdkMutation.applyDependencySelection(elixirSdk, erlangSdk)
     }
 }
 
