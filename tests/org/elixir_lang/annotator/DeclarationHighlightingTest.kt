@@ -108,6 +108,29 @@ class DeclarationHighlightingTest : PlatformTestCase() {
         assertEquals(OPERATOR_HEAD_KEYS, operatorHeadDeclarationKeys())
     }
 
+    /**
+     * Elixir's own test of a malformed guard (v1.20.4 `lib/elixir/test/elixir/kernel/guard_test.exs:195`) writes a string
+     * for its head, which names nothing, so nothing in it is a declaration.
+     */
+    fun testALiteralHeadHighlightsNoDeclarationWithTheExpanderOff() {
+        disableExpander(testRootDisposable)
+
+        assertEquals(emptySet<TextAttributesKey>(), literalHeadDeclarationKeys())
+    }
+
+    fun testALiteralHeadHighlightsNoDeclarationWithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+
+        assertEquals(emptySet<TextAttributesKey>(), literalHeadDeclarationKeys())
+    }
+
+    private fun literalHeadDeclarationKeys(): Set<TextAttributesKey> {
+        val code = """defmodule(LiteralUsage, do: defguard("literal is bad"))"""
+        myFixture.configureByText(ElixirFileType.INSTANCE, code)
+
+        return keysAt(code.indexOf("\"literal"), "\"literal is bad\"".length).intersect(DECLARATION_KEYS)
+    }
+
     /** The declaration keys on each operator [OPERATOR_HEADS] names a macro by. */
     private fun operatorHeadDeclarationKeys(): kotlin.collections.Map<String, Set<TextAttributesKey>> {
         myFixture.configureByText(ElixirFileType.INSTANCE, OPERATOR_HEADS)
