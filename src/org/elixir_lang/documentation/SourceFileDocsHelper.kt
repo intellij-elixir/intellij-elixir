@@ -35,6 +35,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.siblingExpressions
+import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.stub.type.call.Stub
@@ -602,7 +603,7 @@ object SourceFileDocsHelper {
         val stripped = CallDefinitionHead.strip(head) as? Call ?: return head.text
         val parameters = CallDefinitionHead.parameters(stripped)
 
-        if (parameters == null || CallDefinitionHead.nameIdentifier(head)?.text == name) return head.text
+        if (parameters == null || stripped is Operation || CallDefinitionHead.nameIdentifier(head)?.text == name) return head.text
 
         val guard = head.text.takeIf { it.startsWith(stripped.text) }?.removePrefix(stripped.text).orEmpty()
 

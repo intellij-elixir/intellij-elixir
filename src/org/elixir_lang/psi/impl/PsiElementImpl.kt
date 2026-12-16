@@ -26,6 +26,8 @@ import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.maybeModularNameToModulars
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
+import org.elixir_lang.psi.operation.Ternary
+import org.elixir_lang.psi.operation.Two
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.util.AccumulatorContinue
 import org.elixir_lang.util.foldWhile
@@ -244,6 +246,15 @@ tailrec fun PsiElement.stripAccessExpressionAndParentheses(): PsiElement {
 
     return expression.stripAccessExpressionAndParentheses()
 }
+
+/** `first..last//step`, which Elixir parses as one `..//` call of three arguments rather than `//` of a range. */
+@Contract(pure = true)
+fun Ternary.isRangeStep(): Boolean = steppedRange() != null
+
+/** The `first..last` of `first..last//step`, or `null` where this `//` steps anything else. */
+@Contract(pure = true)
+fun Ternary.steppedRange(): Call? =
+    (firstChild?.stripAccessExpressionAndParentheses() as? Two)?.takeIf { it.operator().operatorTokenNode().text == ".." }
 
 @Contract(pure = true)
 fun PsiElement.stripOnlyChildParent(): PsiElement = children.singleOrNull() ?: this

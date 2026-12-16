@@ -40,8 +40,6 @@ import org.elixir_lang.psi.ElixirLiteralSigilHeredoc
 import org.elixir_lang.psi.ElixirMapArguments
 import org.elixir_lang.psi.ElixirMapOperation
 import org.elixir_lang.psi.ElixirMatchedMultiplicationOperation
-import org.elixir_lang.psi.ElixirMatchedTernaryOperation
-import org.elixir_lang.psi.ElixirMatchedTwoOperation
 import org.elixir_lang.psi.ElixirMatchedUnaryOperation
 import org.elixir_lang.psi.ElixirMultiplicationInfixOperator
 import org.elixir_lang.psi.ElixirNoParenthesesKeywordPair
@@ -52,11 +50,8 @@ import org.elixir_lang.psi.ElixirQuoteHexadecimalEscapeSequence
 import org.elixir_lang.psi.ElixirRelativeIdentifier
 import org.elixir_lang.psi.ElixirTernaryInfixOperator
 import org.elixir_lang.psi.ElixirTuple
-import org.elixir_lang.psi.ElixirTwoInfixOperator
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.ElixirUnmatchedMultiplicationOperation
-import org.elixir_lang.psi.ElixirUnmatchedTernaryOperation
-import org.elixir_lang.psi.ElixirUnmatchedTwoOperation
 import org.elixir_lang.psi.ElixirUnmatchedUnaryOperation
 import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.psi.QualifiedNoArgumentsCall
@@ -66,7 +61,9 @@ import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.UnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.UnqualifiedParenthesesCall
 import org.elixir_lang.psi.notNfcWordAt
+import org.elixir_lang.psi.impl.isRangeStep
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.operation.Ternary
 import org.elixir_lang.language_level.ElixirLanguageFeature.*
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.AtomName
@@ -102,7 +99,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
             is ElixirKeywordPair, is ElixirNoParenthesesKeywordPair -> keywordKey(element, languageLevel)
             is ElixirMatchedMultiplicationOperation, is ElixirUnmatchedMultiplicationOperation ->
                 operatorArity(element, languageLevel)
-            is ElixirMatchedTernaryOperation, is ElixirUnmatchedTernaryOperation -> stepOperator(element, languageLevel)
+            is Ternary -> stepOperator(element, languageLevel)
             is ElixirRelativeIdentifier -> graphemeCluster(element, languageLevel)
             is ElixirEscapedCharacter -> escapedCharacter(element, languageLevel)
             is ElixirQuoteHexadecimalEscapeSequence -> hexadecimalEscape(element, languageLevel)
@@ -516,22 +513,15 @@ internal class VersionedSyntax : Annotator, DumbAware {
         }
     }
 
-    private fun stepOperator(operation: PsiElement, languageLevel: () -> ElixirLanguageLevel): Problem? {
+    private fun stepOperator(operation: Ternary, languageLevel: () -> ElixirLanguageLevel): Problem? {
         val operator = operation.children.firstOrNull { it is ElixirTernaryInfixOperator } ?: return null
 
-        return if (STEP_OPERATOR.isSufficient(languageLevel()) && !isRange(operation.firstChild)) {
+        return if (STEP_OPERATOR.isSufficient(languageLevel()) && !operation.isRangeStep()) {
             Problem(operator.textRange, STEP)
         } else {
             null
         }
     }
-
-    private fun isRange(element: PsiElement?): Boolean =
-        when (val unwrapped = element?.stripAccessExpressionAndParentheses()) {
-            is ElixirMatchedTwoOperation, is ElixirUnmatchedTwoOperation ->
-                unwrapped.children.any { it is ElixirTwoInfixOperator && it.text == ".." }
-            else -> false
-        }
 
     /** Elixir 1.13 to 1.17 crash turning a quoted call name into an atom when a grapheme cluster has several code points. */
     private fun graphemeCluster(

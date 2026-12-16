@@ -16,6 +16,7 @@ import org.elixir_lang.psi.ElixirAtIdentifier
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirAtomKeyword
 import org.elixir_lang.psi.ElixirIdentifier
+import org.elixir_lang.psi.ElixirNullaryRangeOperation
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Quotable
 import org.elixir_lang.psi.qualifier
@@ -156,12 +157,16 @@ fun functionNameAtomValue(call: Call): String? {
     return (call.functionNameElement() as? Quotable)?.let(::quotedAtomValue)
 }
 
-/** The atom value a definition [head] names: its name, or for an `unquote(atom)` head, that atom. */
+/**
+ * The atom value a definition [head] names: its name, or for an `unquote(atom)` head, that atom. A `(..)` head is the
+ * whole name `..`.
+ */
 @RequiresReadLock
 fun headAtomValue(head: PsiElement): String? {
     ThreadingAssertions.assertReadAccess()
 
     return headAtomQuotable(head)?.let(::quotedAtomValue)
+        ?: (CallDefinitionHead.strip(head) as? ElixirNullaryRangeOperation)?.text
 }
 
 /** The element [headAtomValue] reads for [head]. */
