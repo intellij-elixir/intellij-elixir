@@ -27,10 +27,7 @@ import com.intellij.testFramework.fixtures.CodeInsightTestFixture
  */
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.quickDocumentationAtCaret(project: Project): String? =
-    IdeDocumentationTargetProvider.getInstance(project)
-        .documentationTargets(editor, file, editor.caretModel.offset)
-        .firstOrNull()
-        ?.let(::renderedDocumentation)
+    documentationTargetAtCaret(project)?.let(::renderedDocumentation)
 
 /** Quick Documentation at the caret in [text], opened as [fileName]; empty where there is none. */
 fun CodeInsightTestFixture.quickDocumentationIn(project: Project, fileName: String, text: String): String {
@@ -56,9 +53,7 @@ private fun CodeInsightTestFixture.documentationTargetOf(project: Project, looku
 /** The Ctrl+hover text for the target at the caret. */
 @Suppress("OverrideOnly", "UnstableApiUsage")
 fun CodeInsightTestFixture.documentationHintAtCaret(project: Project): String? =
-    IdeDocumentationTargetProvider.getInstance(project)
-        .documentationTargets(editor, file, editor.caretModel.offset)
-        .firstOrNull()
+    documentationTargetAtCaret(project)
         ?.let { target -> ReadAction.compute<String?, RuntimeException> { target.computeDocumentationHint() } }
 
 /**
