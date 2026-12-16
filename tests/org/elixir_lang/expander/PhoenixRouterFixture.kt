@@ -18,6 +18,7 @@ import java.io.File
 internal object PhoenixRouterFixture {
     val FIXTURE: File = File("testData/org/elixir_lang/expander/phoenix_router").absoluteFile
     val SHAPES: File = File(FIXTURE, "shapes")
+    val ROUTE_TIE: File = File("testData/org/elixir_lang/expander/route_tie").absoluteFile
 
     /** A project compiled with its dependencies, and Elixir's oracle's map of its routers. */
     class Compiled(val project: File, val routers: OtpErlangMap)
@@ -25,11 +26,47 @@ internal object PhoenixRouterFixture {
     /** The generated project, `null` on a leg other than its lock's, kept with a failure for each test that asks. */
     val demo: Result<Compiled?> by lazy {
         runCatching {
-            if (File(FIXTURE, "elixir-version").readText().trim() != LegManifest.environment("ELIXIR_VERSION")) return@runCatching null
+            if (!onLockLeg()) return@runCatching null
 
-            compile("phoenix-router-fixture", "phoenixRouterFixture") { project -> FileUtil.copyDir(FIXTURE, project) { it != SHAPES } }
+            compile("phoenix-router-fixture", "phoenixRouterFixture") { layDemo(it) }
         }
     }
+
+    /** Lays [demo]'s project, [FIXTURE] without [SHAPES], into [project]. */
+    private fun layDemo(project: File) = FileUtil.copyDir(FIXTURE, project) { it != SHAPES }
+
+    /** Whether the leg is the one [FIXTURE]'s lock resolved under. */
+    private fun onLockLeg(): Boolean = File(FIXTURE, "elixir-version").readText().trim() == LegManifest.environment("ELIXIR_VERSION")
+
+    /** [FIXTURE] with [ROUTE_TIE]'s routers and `lib/` laid over it, compiled, `null` on a leg other than its lock's. */
+    val routeTie: Result<Compiled?> by lazy {
+        runCatching {
+            if (!onLockLeg()) return@runCatching null
+
+            compile("route-tie", "phoenixRouterFixture") { project ->
+                layDemo(project)
+                FileUtil.copyDir(ROUTE_TIE, project)
+            }
+        }
+    }
+
+    /** [routeTie]'s project with `config/dev.exs` setting `plug_init_mode: :compile`, Phoenix's default. */
+    val routeTieCompileMode: Result<Compiled?> by lazy {
+        runCatching {
+            val from = routeTie.getOrThrow()?.project ?: return@runCatching null
+
+            compile("route-tie-compile", "phoenixRouterFixture") { project ->
+                // LiveView links `node_modules` into `phoenix-colocated` on each compile, and copyDir can't copy the link.
+                FileUtil.copyDir(from, project) { it.name != "node_modules" }
+                val dev = File(project, "config/dev.exs")
+                val text = dev.readText()
+                check(RUNTIME_INIT in text) { "${dev.path} no longer sets $RUNTIME_INIT" }
+                dev.writeText(text.replace(RUNTIME_INIT, ":plug_init_mode, :compile"))
+            }
+        }
+    }
+
+    private const val RUNTIME_INIT = ":plug_init_mode, :runtime"
 
     /** A Mix project [lay] writes, with the dependencies Gradle's `test` names by [properties], compiled, and the oracle's map of its routers. */
     fun compile(name: String, properties: String, lay: (File) -> Unit): Compiled {
