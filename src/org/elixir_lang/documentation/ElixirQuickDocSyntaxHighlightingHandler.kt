@@ -9,6 +9,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiRecursiveElementWalkingVisitor
+import com.intellij.psi.ResolveState
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.ElixirLexer
 import org.elixir_lang.ElixirSyntaxHighlighter
@@ -133,23 +134,22 @@ internal object ElixirRenderedDocSemanticHighlighter {
 
 	private fun addDefinitionRange(call: Call, ranges: MutableList<SemanticRange>) {
 		val head = CallDefinitionClause.head(call) ?: return
-		val stripped = CallDefinitionHead.strip(head)
 
-		if (stripped is Call) {
-			stripped.functionNameElement()?.let { functionNameElement ->
+		CallDefinitionHead.nameIdentifier(head)
+			?.takeIf { CallDefinitionClause.writtenNameArityInterval(call, ResolveState.initial()) != null }
+			?.let { nameIdentifier ->
 				val textAttributesKey =
 					ElixirSyntaxHighlighter.declarationKey(CallDefinitionClause.capabilities(call)?.presentation)
 
 				if (textAttributesKey != null) {
 					addRange(
 						ranges,
-						functionNameElement.textRange.startOffset,
-						functionNameElement.textRange.endOffset,
+						nameIdentifier.textRange.startOffset,
+						nameIdentifier.textRange.endOffset,
 						arrayOf(textAttributesKey)
 					)
 				}
 			}
-		}
 	}
 
 	private fun addRange(
