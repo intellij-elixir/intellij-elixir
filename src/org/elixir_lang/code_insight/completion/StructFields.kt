@@ -19,6 +19,7 @@ import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.parser.ElixirParserUtil.GROUP_CLOSERS
 import org.elixir_lang.parser.ElixirParserUtil.GROUP_OPENERS
 import org.elixir_lang.psi.ElixirAlias
+import org.elixir_lang.psi.ElixirDoBlock
 import org.elixir_lang.psi.ElixirKeywordKey
 import org.elixir_lang.psi.ElixirRelativeIdentifier
 import org.elixir_lang.psi.ElixirStructOperation
@@ -32,14 +33,16 @@ import org.elixir_lang.psi.scope.module.firstSegment
 /**
  * The struct whose `{` is the nearest bracket open before the caret, and what is written in its braces before the caret.
  *
- * @property written the code outside any bracket in the braces, last first: each leaf, a string or sigil whole
+ * @property written the code outside any bracket in the braces, last first: each leaf, a string, a sigil or a call with a
+ *   `do` block whole
  */
 internal class StructBraces(val struct: ElixirStructOperation, val written: List<PsiElement>) {
     companion object {
         /**
          * The [StructBraces] the caret is in, just after [before]; `null` where the nearest bracket open before it is
          * not a struct's `{`, a `fn` or a `do` being a bracket's open and its `end` the close. A line is read past only
-         * where Elixir reads on past its end; a string or sigil before [before] is read past whole, its lines its own.
+         * where Elixir reads on past its end; a string, a sigil or a call with a `do` block before [before] is read past
+         * whole, its lines and commas its own.
          */
         fun at(before: PsiElement?): StructBraces? {
             if (before == null) return null
@@ -48,11 +51,11 @@ internal class StructBraces(val struct: ElixirStructOperation, val written: List
             var leaf: PsiElement? = before
 
             while (leaf != null) {
-                val literal = PsiTreeUtil.getParentOfType(leaf, Quote::class.java, Sigil::class.java)
+                val whole = PsiTreeUtil.getParentOfType(leaf, Quote::class.java, Sigil::class.java) ?: doCall(leaf)
 
-                if (literal != null && !PsiTreeUtil.isAncestor(literal, before, false)) {
-                    if (depth == 0) written.add(literal)
-                    leaf = PsiTreeUtil.prevLeaf(literal)
+                if (whole != null && !PsiTreeUtil.isAncestor(whole, before, false)) {
+                    if (depth == 0) written.add(whole)
+                    leaf = PsiTreeUtil.prevLeaf(whole)
                     continue
                 }
 
@@ -186,3 +189,7 @@ private fun bracket(leaf: PsiElement): IElementType? =
     }
 
 private val BLOCK_BRACKETS = TokenSet.create(ElixirTypes.FN, ElixirTypes.DO, ElixirTypes.END)
+
+/** The call whose `do` block [leaf] ends. */
+private fun doCall(leaf: PsiElement): PsiElement? =
+    leaf.takeIf { it.elementType == ElixirTypes.END }?.parent?.takeIf { it is ElixirDoBlock }?.parent

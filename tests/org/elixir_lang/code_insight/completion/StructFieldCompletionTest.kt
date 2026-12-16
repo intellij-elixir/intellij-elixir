@@ -137,6 +137,43 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertOffered("%Geo.Point{point |\n  <caret>}", "alpha", "beta")
     }
 
+    fun testAfterAWithsValueTheWalkOffersNoField() = assertNoField(WITH_VALUE)
+
+    /** A call without parentheses owns the commas among its arguments, up to its `do` block's `end`. */
+    fun testAfterAWithsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(WITH_VALUE, "beta")
+    }
+
+    fun testAfterAForsValueTheWalkOffersNoField() = assertNoField(FOR_VALUE)
+
+    fun testAfterAForsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(FOR_VALUE, "beta")
+    }
+
+    fun testInAnUpdateAfterAWithsValueTheWalkOffersNoField() = assertNoField(UPDATE_WITH_VALUE)
+
+    fun testInAnUpdateAfterAWithsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(UPDATE_WITH_VALUE, "beta")
+    }
+
+    fun testAfterARemoteDoCallsValueTheWalkOffersNoField() = assertNoField(REMOTE_DO_CALL_VALUE)
+
+    fun testAfterARemoteDoCallsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(REMOTE_DO_CALL_VALUE, "beta")
+    }
+
+    fun testAfterAnAttributeDoCallsValueTheWalkOffersNoField() = assertNoField(ATTRIBUTE_DO_CALL_VALUE)
+
+    fun testAfterAnAttributeDoCallsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(ATTRIBUTE_DO_CALL_VALUE, "beta")
+    }
+
+    fun testAfterAWithsValueAndALaterPairTheWalkOffersNoField() = assertNoField(WITH_VALUE_THEN_PAIR)
+
+    fun testAfterAWithsValueAndALaterPairTheFieldsNotGivenAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(WITH_VALUE_THEN_PAIR, "beta")
+    }
+
     fun testAfterAValueContinuedOnTheNextLineTheFieldsAreOfferedWithTheExpanderOn() =
         withTheExpanderOn { assertOffered("%Geo.Point{alpha: 1 +\n  2, <caret>}", "beta") }
 
@@ -266,5 +303,12 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
 
     private companion object {
         val FIELDS = listOf("alpha", "beta", "_hidden", "alpha:", "beta:", "_hidden:", "__struct__")
+
+        const val WITH_VALUE = "%Geo.Point{alpha: with a <- 1, b <- 2 do {a, b} end, <caret>}"
+        const val FOR_VALUE = "%Geo.Point{alpha: for x <- [1], y <- [2] do x end, <caret>}"
+        const val UPDATE_WITH_VALUE = "%Geo.Point{point | alpha: with a <- 1, b <- 2 do a end, <caret>}"
+        const val REMOTE_DO_CALL_VALUE = "%Geo.Point{alpha: Q.M.m 1, 2 do 3 end, <caret>}"
+        const val ATTRIBUTE_DO_CALL_VALUE = "%Geo.Point{alpha: @m 1, 2 do 3 end, <caret>}"
+        const val WITH_VALUE_THEN_PAIR = "%Geo.Point{_hidden: with a <- 1, b <- 2 do a end, alpha: 1, <caret>}"
     }
 }
