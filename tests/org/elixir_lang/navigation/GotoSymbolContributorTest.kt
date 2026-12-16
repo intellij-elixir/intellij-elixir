@@ -1,11 +1,13 @@
 package org.elixir_lang.navigation
 
 import com.intellij.navigation.ChooseByNameRegistry
+import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.structure_view.element.CallDefinitionClause
+import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.Timed
 
@@ -132,6 +134,31 @@ class GotoSymbolContributorTest : PlatformTestCase() {
             "end\n"
     )
 
+    /**
+     * As bandit 1.15.0's `@spec unquote(name)()` over `def unquote(name)()` in a `for` (`lib/bandit/http2/errors.ex:41-46`):
+     * the `@spec` is named as its head is, `unquote(name)`, as the `def` is, not by its whole argument.
+     */
+    fun testAnUnquotedNameInASpecIsNamedAsItsHead() {
+        myFixture.configureByText(
+            "errors.ex",
+            "defmodule Bandit.HTTP2.Errors do\n" +
+                "  for {name, value} <- Enum.sort(error_codes) do\n" +
+                "    @spec unquote(name)() :: unquote(Macro.var(name, Elixir)) :: unquote(value)\n" +
+                "    def unquote(name)(), do: unquote(value)\n" +
+                "  end\n" +
+                "end\n"
+        )
+
+        val gotoSymbolContributor = gotoSymbolContributor()
+        val specNames = gotoSymbolContributor.getNames(myFixture.project, false).filter { name ->
+            gotoSymbolContributor.getItemsByName(name, name, myFixture.project, false).any { item ->
+                item is CallDefinitionSpecification && (item.value as PsiElement).containingFile.name == "errors.ex"
+            }
+        }
+
+        assertEquals(listOf("unquote(name)"), specNames)
+    }
+
     /** As `base.ex:431`'s `def encode16` beside the `for`: the written `def` is still listed. */
     fun testAWrittenDefBesideAnUnquotedNameIsListed() {
         assertUnquotedNameNotListed(
@@ -153,6 +180,13 @@ class GotoSymbolContributorTest : PlatformTestCase() {
         myFixture.configureByText("bitwise.ex", "defmodule Bitwise do\n  def unquote(:\"~~~\")(expr), do: expr\nend\n")
 
         assertEquals(listOf("~~~"), listedClauseNames("~~~"))
+    }
+
+    /** As `Kernel`'s `defmacro first..last//step` (Elixir v1.20.4 `kernel.ex:4282`), which Elixir names `..//`. */
+    fun testARangeStepHeadIsListedAsItsName() {
+        myFixture.configureByText("kernel.ex", "defmodule Kernel do\n  defmacro first..last//step do\n  end\nend\n")
+
+        assertEquals(listOf("..//"), listedClauseNames("..//"))
     }
 
     private fun listedClauseNames(name: String): List<String?> =
