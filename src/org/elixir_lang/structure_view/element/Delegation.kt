@@ -14,6 +14,7 @@ import org.elixir_lang.declaration.Form
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.navigation.item_presentation.Delegation
 import org.elixir_lang.navigation.item_presentation.Parent
+import org.elixir_lang.psi.CallDefinitionClause.isWrittenHead
 import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.arityKnowledge
@@ -134,15 +135,17 @@ class Delegation(private val modular: Modular, call: Call) : Element<Call?>(call
                 null
             }
 
+        @RequiresReadLock
         @JvmStatic
         fun `is`(call: Call): Boolean = `is`(SyntacticCall.of(call))
 
+        @RequiresReadLock
         @JvmStatic
         // finalArity, not resolvedFinalArity via isCalling(..., 2) - callDefinitionHeadCallList() reads
         // finalArguments() and indexes it.
         fun `is`(call: SyntacticCall): Boolean =
             call.isCalling(Module.KERNEL, Function.DEFDELEGATE) && call.finalArity() == 2 &&
-                call.confirms(Module.KERNEL, Function.DEFDELEGATE)
+                call.confirms(Module.KERNEL, Function.DEFDELEGATE) && !isWrittenHead(call)
 
         /** The head [call] defines, `name(arguments)` in `defdelegate name(arguments), to: Module`. */
         @RequiresReadLock
