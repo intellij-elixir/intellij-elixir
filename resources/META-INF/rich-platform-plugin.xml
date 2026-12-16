@@ -56,7 +56,7 @@
         <!--suppress PluginXmlCapitalization -->
         <action id="Elixir.OpenElixirProjectStructureSdks"
                 class="org.elixir_lang.action.OpenElixirProjectStructureSdksAction"
-                text="Configure Elixir SDKs"
+                text="Configure Elixir SDKs..."
                 icon="AllIcons.General.ProjectStructure"
                 description="Configure Elixir SDKs in Project Structure"/>
     </actions>

@@ -531,7 +531,7 @@ The status bar can display an **Elixir SDK status widget** in the bottom-right c
 **Notifications:** When the widget detects a problem, it fires a notification with actionable buttons:
 
 * **"Reconfigure Now"** -- one-click fix for folder mark warnings
-* **"Open Project Structure"** -- navigate to SDK/module settings
+* **"Open Project Structure..."** -- navigate to SDK/module settings
 * **"Don't Warn for This SDK"** -- suppress OTP mismatch warnings for a specific SDK
 
 Notifications auto-expire when the issue is resolved (e.g., after running "Reconfigure Now"). Rapid project structure changes (such as importing multiple modules) are debounced to avoid notification spam.

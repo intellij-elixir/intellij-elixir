@@ -1571,7 +1571,7 @@ class SdkNoticesTest : HeavyTestCase() {
         /** The tool manager's notices' group. */
         const val TOOL_MANAGER = "Elixir SDK tool manager"
         const val MISE_ERROR = "mise's config here is not trusted"
-        const val OPEN_RECORDED = "Open Recorded"
+        const val OPEN_RECORDED = "Open Recorded..."
 
         fun use(sdk: Sdk): String = "Use ${sdk.name}"
     }
