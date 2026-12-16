@@ -10,6 +10,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.knownOrNull
 import org.elixir_lang.sdk.elixir.sdk
+import org.elixir_lang.sdk.erlang_dependent.ErlangPairing
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 
 /** The Elixir and OTP versions [SdkVersionsPusher] puts on a directory, as one [ElixirLanguageLevel.encode]d value. */
@@ -53,7 +54,8 @@ internal object PushedVersions {
      * The pairing is read as recorded rather than resolved, since resolving it can schedule a repair.
      */
     fun languageLevelOf(sdk: Sdk): ElixirLanguageLevel? {
-        val erlangHome = sdk.elixirAdditionalData?.getErlangSdkHomePath() ?: return unpairedLanguageLevelOf(sdk)
+        val erlangHome = ErlangPairing.storedHome(sdk.elixirAdditionalData?.getErlangSdkHomePath())
+            ?: return unpairedLanguageLevelOf(sdk)
         val store = SdkVersionsStore.getInstance()
         val elixirVersions = store.elixirVersions(sdk.homePath) ?: return null
         val otpVersion = store.otpRelease(erlangHome)?.otpVersion ?: return null

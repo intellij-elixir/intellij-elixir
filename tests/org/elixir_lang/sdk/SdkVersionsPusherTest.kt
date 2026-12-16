@@ -451,6 +451,17 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         assertEquals("1.5.3", read { pusher.getImmediateValue(module) })
     }
 
+    /** A blank stored Erlang home pairs with nothing, so the build's OTP major stands in, as with no pairing. */
+    fun testWithABlankStoredErlangHomeTheBuildsOtpMajorStandsIn() {
+        val home = fakeHome("elixir/otp-blank-home")
+        val elixirSdk = SdkFixtures.register(SdkFixtures.elixirSdk("OTP blank home Elixir", home), testRootDisposable)
+        SdkFixtures.commitPairing(elixirSdk, "Erlang with no home", "")
+        ModuleRootModificationUtil.setModuleSdk(module, elixirSdk)
+        SdkVersionsStore.getInstance().setElixirVersions(home, ElixirVersions("1.18.4", OtpMajor.Known("27")))
+
+        assertEquals("1.18.4|27", read { pusher.getImmediateValue(module) })
+    }
+
     /** Pushing the build's major meanwhile would reindex everything under it now, and again once the home is read. */
     fun testAPairedErlangSdkNotReadYetKeepsWhatIsOnTheDirectory() {
         val elixirSdk = pairedElixirSdk("OTP unread", fakeHome("elixir/otp-unread"), fakeHome("erlang/otp-unread"))
