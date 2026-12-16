@@ -199,6 +199,19 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertNoField(PAIR_THEN_KEYWORD_CALL_VALUE)
     }
 
+    fun testAtAQuotesOwnAliasTheWalkOffersNoField() {
+        configureQuoted()
+
+        assertNoField()
+    }
+
+    /** The struct's alias is the `quote`'s own, so its module is the one each module the code is injected into expands. */
+    fun testAtAQuotesOwnAliasItsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        configureQuoted()
+
+        assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
+    }
+
     fun testAfterAValueContinuedOnTheNextLineTheFieldsAreOfferedWithTheExpanderOn() =
         withTheExpanderOn { assertOffered("%Geo.Point{alpha: 1 +\n  2, <caret>}", "beta") }
 
@@ -282,6 +295,27 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         myFixture.configureByText(
             "point.ex",
             "defmodule Point do\n  defstruct [:alpha, :beta]\n\n  def origin, do: %Point{<caret>}\nend\n"
+        )
+    }
+
+    private fun configureQuoted() {
+        myFixture.addFileToProject("lib/lib.ex", "defmodule Lib do\n  defstruct [:alpha, :beta]\nend\n")
+        myFixture.configureByText(
+            "provider.ex",
+            """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias Lib, as: L
+                  def build, do: %L{<caret>}
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+            """.trimIndent() + "\n"
         )
     }
 
