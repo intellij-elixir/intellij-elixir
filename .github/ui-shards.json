@@ -1,0 +1,30 @@
+{
+  "_comment": [
+    "The nightly UI suite's jobs, `UI tests (<name>)` each. .github/scripts/ui-shards.js reads this file, checks it and turns each shard's minutes into its limits.",
+    "Every shard but the last names its test classes. The last runs every class the others don't name, so a new class lands there.",
+    "`minutes` is the sum of the shard's classes' slowest measured times on CI: each class's time is the `time` of its testsuite in the run's TEST-*.xml.",
+    "When a change makes a shard's classes slower, raise its minutes; when its job would pass 360 minutes, move a class to another shard."
+  ],
+  "shards": [
+    {
+      "name": "sdk-settings",
+      "minutes": 87,
+      "classes": [
+        "org.elixir_lang.ui.sdk_settings.AddOpensItsPageTest",
+        "org.elixir_lang.ui.sdk_settings.ClosedProjectRenameTest",
+        "org.elixir_lang.ui.sdk_settings.ErlangMoveTest",
+        "org.elixir_lang.ui.sdk_settings.ProjectStructureDetectedTest",
+        "org.elixir_lang.ui.sdk_settings.ProjectStructureErlangStepTest",
+        "org.elixir_lang.ui.sdk_settings.SdkHomeBrowseTest",
+        "org.elixir_lang.ui.sdk_settings.SdkNameFollowTest",
+        "org.elixir_lang.ui.sdk_settings.SettingsAddTest",
+        "org.elixir_lang.ui.sdk_settings.SettingsErlangStepTest",
+        "org.elixir_lang.ui.sdk_settings.SettingsTabSaveTest"
+      ]
+    },
+    {
+      "name": "others",
+      "minutes": 111
+    }
+  ]
+}

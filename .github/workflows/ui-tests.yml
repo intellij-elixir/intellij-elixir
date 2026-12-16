@@ -4,8 +4,9 @@ name: UI tests
 # generated Phoenix project. Nothing else on CI runs it, so this is what finds a change that breaks a row, or a
 # platform bump that stops testUI compiling.
 #
-# The nightly run is on main. A pull request runs it only when the workflow or the subject script changes, which is
-# the only proof either gets. setup-env is deliberately not a trigger path: every job uses it.
+# The nightly run is on main, in the shard jobs .github/ui-shards.json names. A pull request runs it only when the
+# workflow, the shard map or the subject script changes, which is the only proof each gets. setup-env is deliberately
+# not a trigger path: every job uses it.
 on:
   # After shared-test.yml's 02:17 run.
   schedule:
@@ -14,16 +15,16 @@ on:
   pull_request:
     paths:
       - '.github/workflows/ui-tests.yml'
+      - '.github/ui-shards.json'
       - 'testUI/subjects/generate-own.sh'
 
 concurrency:
   group: ui-tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The repository's default is write, so say what the UI tests job needs.
+# The repository's default is write, so say what the jobs need.
 permissions:
   contents: read
-  issues: write
   actions: read
 
 defaults:
@@ -37,14 +38,40 @@ jobs:
       actions: read
     uses: ./.github/workflows/shared-changes.yml
 
-  ui-tests:
-    name: UI tests
+  plan:
+    name: Plan the UI shards
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
-    # A backstop only: a job past its limit ends cancelled with no step recorded. The steps below each carry a
-    # limit that keeps the total under this, so a hang ends as a failed step instead.
-    timeout-minutes: 360
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - name: Checkout
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the shard map
+        id: plan
+        timeout-minutes: 1
+        run: node .github/scripts/ui-shards.js
+
+  ui-tests:
+    name: ${{ matrix.shard.title }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    strategy:
+      # One red shard leaves the others to finish, so a night reports every red class.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    # A backstop only: a job past its limit ends cancelled. The steps below each carry a limit that keeps the total
+    # under this, so a hang ends as a failed step instead.
+    timeout-minutes: ${{ matrix.shard.job }}
     steps:
       - name: Checkout
         id: checkout
@@ -107,12 +134,13 @@ jobs:
         timeout-minutes: 10
         run: testUI/subjects/generate-own.sh "$RUNNER_TEMP/subjects"
 
-      # testUiTimeoutMinutes is about 1.5x the suite's measured time on CI. The job is at GitHub's 360-minute ceiling
-      # for a hosted job, so a suite that outgrows this bound is split, not given more time.
       - name: Run the UI suite
         id: test
-        timeout-minutes: 280
-        run: ./gradlew $GRADLE_FLAGS testUI -PtestUiSubject="$RUNNER_TEMP/subjects/own" -PtestUiTimeoutMinutes=270
+        timeout-minutes: ${{ matrix.shard.step }}
+        env:
+          SHARD_ARGS: ${{ matrix.shard.args }}
+          BOUND: ${{ matrix.shard.bound }}
+        run: ./gradlew $GRADLE_FLAGS testUI $SHARD_ARGS -PtestUiSubject="$RUNNER_TEMP/subjects/own" -PtestUiTimeoutMinutes="$BOUND"
 
       - name: Upload results
         id: upload
@@ -120,7 +148,7 @@ jobs:
         timeout-minutes: 8
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-tests
+          name: ${{ matrix.shard.artifact }}
           if-no-files-found: warn
           path: |
             build/test-results/testUI/
@@ -130,10 +158,42 @@ jobs:
             build/no-screen/sink.log
             build/out/ide-tests/tests/**/log/
 
-      # A pull request run is the proof of this workflow and reports nowhere.
+      # Only a green run that missed the cache saves, and never a pull request: its writes are scoped to its own
+      # merge ref. Starter moves a download into place only when it completes, but could move an error page
+      # from its download proxy, so an archive from a run that failed is not trusted. Only the first shard saves,
+      # as two saves of one key race.
+      - name: Save IDE installer cache
+        id: installers-save
+        if: success() && strategy.job-index == 0 && steps.installers.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && hashFiles('build/out/ide-tests/installers/IU/*.tar.gz') != ''
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@v6
+        with:
+          path: build/out/ide-tests/installers
+          key: ${{ steps.installers.outputs.cache-primary-key }}
+
+  # One report for every red job of the run. A pull request run is the proof of this workflow and reports nowhere.
+  # A shard past its time limit ends cancelled, while !cancelled() is false only for a run cancelled by hand, which
+  # reports nothing.
+  report:
+    name: Report a red night
+    needs: [plan, ui-tests]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Find the last successful run
         id: previous
-        if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,28 +203,15 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: node .github/scripts/last-successful-run.js
 
+      # It downloads each red shard's artifact, about 80 MB. A failed lookup only leaves PREVIOUS_SHA empty.
       - name: Report the failure
-        id: report
-        if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        timeout-minutes: 3
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           SHA: ${{ github.sha }}
           PREVIOUS_SHA: ${{ steps.previous.outputs.sha }}
-          STEPS: ${{ toJSON(steps) }}
+          SHARDS: ${{ needs.plan.outputs.shards }}
         run: node .github/scripts/ui-tests-report.js
-
-      # Only a green run that missed the cache saves, and never a pull request: its writes are scoped to its own
-      # merge ref. Starter moves a download into place only when it completes, but could move an error page
-      # from its download proxy, so an archive from a run that failed is not trusted.
-      - name: Save IDE installer cache
-        id: installers-save
-        if: success() && steps.installers.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && hashFiles('build/out/ide-tests/installers/IU/*.tar.gz') != ''
-        continue-on-error: true
-        timeout-minutes: 10
-        uses: actions/cache/save@v6
-        with:
-          path: build/out/ide-tests/installers
-          key: ${{ steps.installers.outputs.cache-primary-key }}
