@@ -2113,7 +2113,7 @@ private fun nameError(name: String, isAtom: Boolean, run: Run): String? {
  * [at], when one did.
  */
 internal fun Compiling.write(effect: Effect, at: ElixirAst, statement: Boolean, run: Run, injected: Injected? = null): EffectOutcome {
-    effects += AttributeLog.Logged(effect, at, statement, if (effect is Effect.Write) tie(at, run) else null)
+    effects += AttributeLog.Logged(effect, at, statement, (effect as? Effect.Write)?.held?.let { tie(at, it, run) })
 
     return applied(effect, statement, at, injected, this, run)
 }

@@ -9,8 +9,12 @@ import org.elixir_lang.expander.PhoenixRouterFixture.Compiled
 import org.elixir_lang.expander.PhoenixRouterFixture.routeTie
 import org.elixir_lang.expander.PhoenixRouterFixture.routeTieCompileMode
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.lowering.inspect
 
-/** Each route of a router's `@phoenix_routes`, as [RouteReader] reads it, tied to the call written in the router whose expansion wrote it. */
+/**
+ * Each route of a router's `@phoenix_routes`, as [RouteReader] reads it, tied to the call written in the router whose
+ * expansion wrote it, and to the nodes its module and action were made from.
+ */
 class RouteTieTest : HeavyTestCase() {
     private var corpus: PhoenixCorpus? = null
 
@@ -27,7 +31,77 @@ class RouteTieTest : HeavyTestCase() {
 
     fun testEachShapesCallUnderCompilePlugInit() = assertTies(routeTieCompileMode, SHAPES_ROUTER, SHAPES, ::call)
 
+    fun testEachShapesArgumentsUnderRuntimePlugInit() = assertTies(routeTie, SHAPES_ROUTER, SHAPES, ::arguments)
+
+    fun testEachShapesArgumentsUnderCompilePlugInit() = assertTies(routeTieCompileMode, SHAPES_ROUTER, SHAPES, ::arguments)
+
     fun testTheGeneratedRoutersCalls() = assertTies(routeTie, DEMO_ROUTER, DEMO, ::call)
+
+    fun testTheGeneratedRoutersArguments() = assertTies(routeTie, DEMO_ROUTER, DEMO, ::arguments)
+
+    /**
+     * A term a native makes, here the `true` of `is_atom/1`, ties to nothing outside its own route's call, though each
+     * route's call makes one.
+     */
+    fun testATermANativeMakesTiesOnlyInsideItsRoutesCall() = assertCarry("/p1", "/p2") {
+        """
+            get /p1: call 6:3, module RouteTie.CarryController@6:14, action :p1@6:40; ties outside the call: none
+            get /p2: call 7:3, module RouteTie.CarryController@7:14, action :p2@7:40; ties outside the call: none
+        """
+    }
+
+    /**
+     * A term a native answers that it didn't make keeps its own mark: `hd/1`'s answer, `__MODULE__`, has none, beside a
+     * marked `:x`; and `Module.get_attribute/2`'s answer keeps the mark of the node `Module.put_attribute/3` stored.
+     */
+    fun testATermANativePassesOnKeepsItsOwnMark() = assertCarry("/p3", "/p4") {
+        """
+            get /p3: call 8:3, module RouteTie.CarryController@8:14, action RouteTie.CarryRouter@none; ties outside the call: none
+            get /p4: call 10:3, module RouteTie.CarryController@10:14, action :p4@9:49; ties outside the call: 9:49
+        """
+    }
+
+    /** A term another file's code made ties to nothing in the router: `RouteTie.Action.p5/0`'s `:p5` is written there. */
+    fun testATermAnotherFilesCodeMadeTiesToNothing() = assertCarry("/p5") {
+        """
+            get /p5: call 11:3, module RouteTie.CarryController@11:14, action :p5@none; ties outside the call: none
+        """
+    }
+
+    /** A route copied into another attribute keeps the call that wrote it to `@phoenix_routes`. */
+    fun testARouteCopiedElsewhereKeepsItsCall() = assertCarry("/p7") {
+        """
+            get /p7: call 15:3, module RouteTie.CarryController@15:14, action :p7@15:40; ties outside the call: none
+        """
+    }
+
+    /** A term a native makes ties to nothing outside the write that holds it, in a module whose code hasn't met it before. */
+    fun testATermANativeMakesTiesOnlyInsideItsWrite() {
+        val compiled = routeTie.getOrThrow() ?: return
+        val (text, result) = expanded(compiled, CARRY_MODULE)
+
+        val actual = result.attributes.effects.mapNotNull { logged ->
+            val write = (logged.effect as? Effect.Write)?.takeIf { it.name in setOf("a", "b") } ?: return@mapNotNull null
+            val tie = logged.tie!!
+
+            "@${write.name}: call ${position(text, tie.call)}; ties outside the call: ${outside(tie, tie.call, text)}"
+        }
+
+        assertEquals(listOf("@a: call 4:3; ties outside the call: none", "@b: call 5:3; ties outside the call: none"), actual)
+    }
+
+    private fun assertCarry(vararg paths: String, expected: () -> String) {
+        val compiled = routeTie.getOrThrow() ?: return
+        val (text, result) = expanded(compiled, CARRY_ROUTER)
+
+        val actual = RouteReader.routes(result)!!.reversed().filter { it.path in paths }.joinToString("\n") { route ->
+            val tie = route.tie!!
+
+            "${row(route, text)}; ties outside the call: ${outside(tie, tie.call, text)}"
+        }
+
+        assertEquals(expected().trimIndent(), actual)
+    }
 
     /** [compiled]'s router at [path] read as [expected] holds it, each row as [projection] gives it. */
     private fun assertTies(compiled: Result<Compiled?>, path: String, expected: String, projection: (String) -> String) {
@@ -41,6 +115,9 @@ class RouteTieTest : HeavyTestCase() {
 
     /** A [row]'s route and call. */
     private fun call(row: String): String = row.substringBefore(", module")
+
+    /** A [row]'s route, module and action. */
+    private fun arguments(row: String): String = row.substringBefore(": call") + ": " + row.substringAfter(", ")
 
     /** The text of the router at [path] in [compiled] and its module's expansion, which ends `Compiled`. */
     private fun expanded(compiled: Compiled, path: String): Pair<String, ExpansionResult> {
@@ -56,14 +133,29 @@ class RouteTieTest : HeavyTestCase() {
         val map = route.term as OtpErlangMap
         val verb = (map.get(OtpErlangAtom("verb")) as OtpErlangAtom).atomValue()
 
-        return "$verb ${route.path}: call ${route.call?.let { position(text, it) } ?: "none"}"
+        return "$verb ${route.path}: call ${route.call?.let { position(text, it) } ?: "none"}, " +
+            "module ${argument(route.module, text)}, action ${argument(route.action, text)}"
     }
+
+    private fun argument(argument: RouteReader.Argument?, text: String): String =
+        argument?.let { "${inspect(it.name)}@${it.origin?.let { origin -> position(text, origin) } ?: "none"}" } ?: "none"
+
+    /** The origins of [tie]'s terms that lie outside [call], which no macro built. */
+    private fun outside(tie: Tie, call: TextRange, text: String): String =
+        tie.madeFrom.values
+            .filter { !call.contains(it) }
+            .map { position(text, it) }
+            .distinct()
+            .joinToString(" ")
+            .ifEmpty { "none" }
 
     private fun position(text: String, range: TextRange): String =
         StringUtil.offsetToLineColumn(text, range.startOffset).let { "${it.line + 1}:${it.column + 1}" }
 
     private companion object {
         const val SHAPES_ROUTER = "routers/route_tie_shapes_router.ex"
+        const val CARRY_ROUTER = "routers/route_tie_carry_router.ex"
+        const val CARRY_MODULE = "lib/route_tie/carry.ex"
         const val DEMO_ROUTER = "lib/demo_web/router.ex"
 
         /** Each shape's route: its module and action at the nodes written in the router, none where a macro built them. */

@@ -1114,20 +1114,28 @@ internal class Evaluation(
         }
 
         return when (node) {
-            is ElixirAst.Literal.Atom -> atom(node.name).also { run.atoms += node.name }
+            is ElixirAst.Literal.Atom -> atom(node.name).also {
+                run.atoms += node.name
+                made(it, node, frame)
+            }
             is ElixirAst.Literal.Integer -> integer(node.value)
             is ElixirAst.Literal.Float -> OtpErlangDouble(node.value)
-            is ElixirAst.Literal.Binary -> OtpErlangBinary(node.bytes)
+            is ElixirAst.Literal.Binary -> OtpErlangBinary(node.bytes).also { made(it, node, frame) }
             is ElixirAst.ListNode -> using(use.ofPartsOf(node)) { evalList(node.elements, frame) }
             is ElixirAst.Tuple ->
                 using(use.ofPartsOf(node)) { placed(OtpErlangTuple(parts(node.elements, frame).toTypedArray()), node, frame) }
             is ElixirAst.Block -> block(node.expressions, frame, tail)
-            is ElixirAst.Alias -> if (frame.source) value(node, frame) else decline("an alias in debug info")
+            is ElixirAst.Alias -> if (frame.source) value(node, frame).also { made(it, node, frame) } else decline("an alias in debug info")
             is ElixirAst.Placeholder -> decline("a placeholder")
             // A function's arguments are read wherever it is called ([operands]).
             is ElixirAst.Call -> using(use.ofPartsOf(node)) { evalCall(node, frame, tail) }
             is ElixirAst.Value -> node.term
         }
+    }
+
+    /** [term], made from [node], marked only where [frame]'s code is in the run's file: another file's nodes have its offsets. */
+    private fun made(term: OtpErlangObject, node: ElixirAst, frame: Frame) {
+        if (frame.module.file == run.virtualFile) run.marks.made(term, node)
     }
 
     /**
@@ -2520,7 +2528,7 @@ internal class Evaluation(
         return when (val result = native(module, function, args, marks, tail, guard)) {
             is Answered ->
                 if (result.value !== Unknown) {
-                    result
+                    run.marks.answered(result.value, args).let { if (it === result.value) result else Answered(it) }
                 } else {
                     Answered(
                         when {

@@ -249,23 +249,28 @@ internal inline fun anyHeld(
         if (!walked.add(term)) continue
         if (visit(term)) return true
 
-        when (term) {
-            is Holding -> pending.addAll(term.parts)
-            is Closure -> pending.addAll(term.marks())
-            is OtpErlangTuple -> pending.addAll(term.elements())
-            is OtpErlangList -> {
-                pending.addAll(term.elements())
-                term.lastTail?.let(pending::add)
-            }
-            is OtpErlangMap -> {
-                pending.addAll(term.keys())
-                pending.addAll(term.values())
-            }
-            else -> {}
-        }
+        forEachPart(term) { pending.addLast(it) }
     }
 
     return false
+}
+
+/** Each term [term] holds directly: a [Holding]'s parts, a [Closure]'s [marks][Closure.marks], and the elements of a tuple, list or map. */
+internal inline fun forEachPart(term: OtpErlangObject, part: (OtpErlangObject) -> Unit) {
+    when (term) {
+        is Holding -> term.parts.forEach(part)
+        is Closure -> term.marks().forEach(part)
+        is OtpErlangTuple -> term.elements().forEach(part)
+        is OtpErlangList -> {
+            term.elements().forEach(part)
+            term.lastTail?.let(part)
+        }
+        is OtpErlangMap -> {
+            term.keys().forEach(part)
+            term.values().forEach(part)
+        }
+        else -> {}
+    }
 }
 
 /** Whether [term] is a function: a [Closure] or an external fun. */
