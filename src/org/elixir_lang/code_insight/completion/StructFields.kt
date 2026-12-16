@@ -104,6 +104,8 @@ internal class FieldPoint private constructor(val struct: QualifiableAlias, val 
                 ElixirTypes.COMMA -> written.drop(1).split { it.elementType == ElixirTypes.COMMA }
                 else -> return null
             }
+            // A second key's `:` in one pair is a call without parentheses taking keywords, every later pair its own.
+            if (pairs.any { pair -> pair.count { it.elementType == ElixirTypes.KEYWORD_PAIR_COLON } > 1 }) return null
             val given = pairs.map { pair -> pair.lastOrNull()?.let(::keywordKey) ?: return null }
 
             return FieldPoint(struct, given.toSet())

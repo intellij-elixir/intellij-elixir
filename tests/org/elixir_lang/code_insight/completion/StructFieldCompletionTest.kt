@@ -174,6 +174,31 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertOffered(WITH_VALUE_THEN_PAIR, "beta")
     }
 
+    fun testAfterAKeywordCallsValueTheWalkOffersNoField() = assertNoField(KEYWORD_CALL_VALUE)
+
+    /** A call without parentheses taking keywords takes every pair after it as its own, so the caret is in its keywords. */
+    fun testAfterAKeywordCallsValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(KEYWORD_CALL_VALUE)
+    }
+
+    fun testInAnUpdateAfterAKeywordCallsValueTheWalkOffersNoField() = assertNoField(UPDATE_KEYWORD_CALL_VALUE)
+
+    fun testInAnUpdateAfterAKeywordCallsValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(UPDATE_KEYWORD_CALL_VALUE)
+    }
+
+    fun testAfterAKeywordCallsValueAndALaterKeyTheWalkOffersNoField() = assertNoField(KEYWORD_CALL_VALUE_THEN_KEY)
+
+    fun testAfterAKeywordCallsValueAndALaterKeyNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(KEYWORD_CALL_VALUE_THEN_KEY)
+    }
+
+    fun testAfterALaterPairsKeywordCallValueTheWalkOffersNoField() = assertNoField(PAIR_THEN_KEYWORD_CALL_VALUE)
+
+    fun testAfterALaterPairsKeywordCallValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(PAIR_THEN_KEYWORD_CALL_VALUE)
+    }
+
     fun testAfterAValueContinuedOnTheNextLineTheFieldsAreOfferedWithTheExpanderOn() =
         withTheExpanderOn { assertOffered("%Geo.Point{alpha: 1 +\n  2, <caret>}", "beta") }
 
@@ -310,5 +335,9 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         const val REMOTE_DO_CALL_VALUE = "%Geo.Point{alpha: Q.M.m 1, 2 do 3 end, <caret>}"
         const val ATTRIBUTE_DO_CALL_VALUE = "%Geo.Point{alpha: @m 1, 2 do 3 end, <caret>}"
         const val WITH_VALUE_THEN_PAIR = "%Geo.Point{_hidden: with a <- 1, b <- 2 do a end, alpha: 1, <caret>}"
+        const val KEYWORD_CALL_VALUE = "%Geo.Point{alpha: foo a: 1, <caret>}"
+        const val UPDATE_KEYWORD_CALL_VALUE = "%Geo.Point{point | alpha: foo a: 1, <caret>}"
+        const val KEYWORD_CALL_VALUE_THEN_KEY = "%Geo.Point{_hidden: foo a: 1, alpha: 2, <caret>}"
+        const val PAIR_THEN_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: 1, _hidden: foo a: 1, <caret>}"
     }
 }
