@@ -71,6 +71,14 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
         assertEquals(listOf("far"), myFixture.highlightUsagesInFileByAction())
     }
 
+    /** As `Enum.to_list(1..arity//1)` (Elixir v1.20.4 `exception.ex:2696`), a call of `Kernel`'s `..//` written at its `//`. */
+    fun testASteppedRangesStepMarksTheStep() {
+        myFixture.addFileToProject("lib/kernel.ex", "defmodule Kernel do\n  defmacro first..last//step do\n    {first, last, step}\n  end\nend\n")
+        myFixture.configureByText("a.ex", "defmodule E do\n  def args(arity), do: Enum.to_list(1..arity/<caret>/1)\nend\n")
+
+        assertEquals(listOf("//"), myFixture.highlightUsagesInFileByAction())
+    }
+
     fun testFindUsagesInTheCallersFileFindsNothingElsewhere() {
         callIntoAnotherFile()
         val file = myFixture.file
