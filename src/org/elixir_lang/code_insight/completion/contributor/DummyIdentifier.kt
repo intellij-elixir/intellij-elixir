@@ -64,6 +64,9 @@ private const val ALIAS = CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED
 /** [ALIAS] lowercased, so the copy reads it as a name. */
 private val NAME = ALIAS.replaceFirstChar(Char::lowercaseChar)
 
+/** [NAME] as a keyword pair's key, so the copy reads it as a pair. */
+private val KEY = "$NAME: nil"
+
 /** No dummy, where any name would change what the code around the caret parses as. */
 private const val NOTHING = ""
 
@@ -94,7 +97,7 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
         is CaretContext.Struct -> ALIAS
 
         // A name alone in a map's braces does not parse; an alias does.
-        CaretContext.Expr -> if (aloneInMapBraces(file, caret) || StructBraces.at(before) != null) ALIAS else NAME
+        CaretContext.Expr -> if (aloneInMapBraces(file, caret) || StructBraces.at(before)?.struct != null) ALIAS else NAME
 
         is CaretContext.Dot -> when {
             // An operator after the dot is already the member's name, as in `&Kernel.+/2`.
@@ -105,7 +108,12 @@ private fun dummy(file: PsiFile, caret: Int, context: CaretContext): String {
             else -> NAME
         }
 
-        is CaretContext.LocalOrVar -> if (CaretContext.whole(context.hint)) NOTHING else NAME
+        is CaretContext.LocalOrVar -> when {
+            CaretContext.whole(context.hint) -> NOTHING
+            // A name after a pair leaves a struct's braces unparsed; as a key, the copy parses them.
+            StructBraces.at(CaretContext.leafBefore(file, caret - context.hint.length))?.let { it.struct == null } == true -> KEY
+            else -> NAME
+        }
 
         is CaretContext.UnquotedAtom -> if (context.hint.isEmpty()) dummyAfterColon(file, before, caret) else NAME
 
