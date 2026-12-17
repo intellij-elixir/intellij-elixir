@@ -95,9 +95,6 @@ public interface ElixirMatchedQualifiedNoArgumentsCall extends ElixirMatchedExpr
   int resolvedFinalArity();
 
   @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
-  @RequiresReadLock
   @NotNull String resolvedModuleName();
 
   @RequiresReadLock

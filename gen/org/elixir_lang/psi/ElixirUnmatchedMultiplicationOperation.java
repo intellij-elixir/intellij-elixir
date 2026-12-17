@@ -69,9 +69,6 @@ public interface ElixirUnmatchedMultiplicationOperation extends ElixirUnmatchedE
   @RequiresReadLock
   int resolvedFinalArity();
 
-  @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
   @NotNull String resolvedModuleName();
 
   @RequiresReadLock

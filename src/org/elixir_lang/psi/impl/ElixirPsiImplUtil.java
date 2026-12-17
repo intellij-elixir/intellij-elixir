@@ -1115,13 +1115,6 @@ public class ElixirPsiImplUtil {
         return CallImpl.resolvedFinalArity(stubBased);
     }
 
-    @RequiresReadLock
-    @Contract(pure = true)
-    @NotNull
-    public static ArityInterval resolvedFinalArityInterval(@NotNull Call call) {
-        return CallImpl.resolvedFinalArityInterval(call);
-    }
-
     @Contract(pure = true, value = "_ -> null")
     @Nullable
     public static String resolvedModuleName(@NotNull AtUnqualifiedNoParenthesesCall atUnqualifiedNoParenthesesCall) {

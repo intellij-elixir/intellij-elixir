@@ -281,8 +281,6 @@ object CallDefinitionClause {
      * The name and arities of the function this clause belongs to.  Multiple arities occur when default arguments are
      * used, which produces an arity for each default argument that is turned on and off.  None where the name is known
      * only when the code runs, as in `def unquote(name)(x)`.
-     *
-     * @see Call.resolvedFinalArityInterval
      */
     @RequiresReadLock
     @JvmStatic

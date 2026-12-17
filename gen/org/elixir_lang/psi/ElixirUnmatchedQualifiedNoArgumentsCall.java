@@ -100,9 +100,6 @@ public interface ElixirUnmatchedQualifiedNoArgumentsCall extends ElixirUnmatched
   int resolvedFinalArity();
 
   @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
-  @RequiresReadLock
   @NotNull String resolvedModuleName();
 
   @RequiresReadLock

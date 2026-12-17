@@ -115,10 +115,8 @@ class CallDefinitionHead(val callDefinition: CallDefinition, private val visibil
                     // `MacroKey`, not [parameters], so `first..last//` is `..//`/3 while its step is still being typed.
                     val arityInterval = if (stripped is Ternary && stripped.isRangeStep()) {
                         MacroKey.STEP_RANGE.let { ArityInterval(it.arity, it.arity) }
-                    } else if (functionName == UNQUOTE) {
-                        ArityInterval.fromArguments(parameters(stripped))
                     } else {
-                        stripped.resolvedFinalArityInterval()
+                        ArityInterval.fromArguments(parameters(stripped))
                     }
 
                     NameArityInterval(name, arityInterval).adjusted(state)
