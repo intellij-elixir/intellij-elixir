@@ -104,9 +104,6 @@ public interface ElixirUnmatchedQualifiedNoParenthesesCall extends ElixirUnmatch
   int resolvedFinalArity();
 
   @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
-  @RequiresReadLock
   @NotNull String resolvedModuleName();
 
   @RequiresReadLock

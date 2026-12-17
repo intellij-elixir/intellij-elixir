@@ -96,9 +96,6 @@ public interface ElixirUnmatchedDotCall extends ElixirUnmatchedExpression, DotCa
   @RequiresReadLock
   int resolvedFinalArity();
 
-  @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
   @Nullable String resolvedModuleName();
 
   @RequiresReadLock

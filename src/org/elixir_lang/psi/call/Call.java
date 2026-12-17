@@ -3,7 +3,6 @@ package org.elixir_lang.psi.call;
 import com.intellij.model.psi.PsiExternalReferenceHost;
 import com.intellij.psi.NavigatablePsiElement;
 import com.intellij.psi.PsiElement;
-import org.elixir_lang.psi.ArityInterval;
 import org.elixir_lang.psi.ElixirDoBlock;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -170,14 +169,6 @@ public interface Call extends NavigatablePsiElement, PsiExternalReferenceHost {
      *   {@code null}; otherwise, {@code 0}.
      */
     int resolvedFinalArity();
-
-    /**
-     * The final arities produced by turning default arguments on and off.
-     *
-     * @return the minimum arity with all defaults active to the maximum arity with all defaults overridden
-     */
-    @NotNull
-    ArityInterval resolvedFinalArityInterval();
 
     /**
      * The total number of primary arguments for the final expanded function call.
