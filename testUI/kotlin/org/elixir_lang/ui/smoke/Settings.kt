@@ -8,7 +8,6 @@ import com.intellij.driver.sdk.ui.components.elements.checkBoxTree
 import com.intellij.driver.sdk.ui.components.settings.settingsDialog
 import org.elixir_lang.ui.code_intelligence.FeatureProbes
 import org.elixir_lang.ui.framework.core.clickButtonText
-import org.elixir_lang.ui.sdk_settings.cancelSettings
 import org.elixir_lang.ui.sdk_settings.clickApply
 import org.elixir_lang.ui.sdk_settings.openSettings
 import kotlin.time.Duration.Companion.seconds
@@ -70,12 +69,12 @@ private fun FeatureProbes.hintSet(path: List<String>, ticked: Boolean) {
     }
 }
 
-/** [change] on the dialog, then OK; cancelled if it throws. */
-private fun DialogUiComponent.closedAfter(change: () -> Unit) {
+/** [change] on the dialog, then OK; cancelled if it throws, as a dialog left open blocks every gesture after it. */
+internal fun DialogUiComponent.closedAfter(change: () -> Unit) {
     try {
         change()
     } catch (e: Throwable) {
-        driver.cancelSettings()
+        if (present()) clickButtonText("Cancel")
         throw e
     }
     clickButtonText("OK")

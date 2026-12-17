@@ -16,6 +16,7 @@ import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.framework.core.assignElixirSdk
 import org.elixir_lang.ui.framework.core.ensureIdeInForeground
 import org.elixir_lang.ui.framework.core.openProjectAt
+import org.elixir_lang.ui.framework.core.projectPath
 import org.elixir_lang.ui.framework.core.waitUntilReady
 import org.elixir_lang.ui.sdk_settings.Homes
 import org.elixir_lang.ui.sdk_settings.Rows
@@ -25,13 +26,14 @@ import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.name
+import kotlin.io.path.readLines
 import kotlin.io.path.writeText
 
 /**
  * Running and debugging on a copy of the quoter, each reached the user's way and judged by [verdict]. Every row runs;
  * the test then fails naming each that failed.
  *
- * A copy, as the open deletes `deps` and `_build`, the rows write scripts, and the original is the build's.
+ * A copy, as the open deletes `deps` and `_build`, the rows write a release and scripts, and the original is the build's.
  */
 class QuoterSmokeTest {
     @Test
@@ -65,10 +67,17 @@ class QuoterSmokeTest {
 
     private companion object {
         const val QUOTER_TEST = "test/intellij_elixir/quoter_test.exs"
+        const val SPEC = "test/smoke_spec.exs"
         const val HELLO = "smoke/hello.exs"
+        const val RELEASE = "_build/dev/rel/quoter/bin/quoter"
+
+        /** The version a release of the copy prints: its `mix.exs`'s, as the build picks which quoter is copied. */
+        val VERSION = Path(IdeTestContext.projectPath).resolve("mix.exs").readLines()
+            .firstNotNullOf { Regex("""^\s*version: "([^"]+)"""").find(it)?.groupValues?.get(1) }
 
         val WRITTEN = mapOf(
             HELLO to "IO.puts(\"hello\")\n",
+            SPEC to "# The ESpec producer's file; neither subject has ESpec.\n",
         )
 
         val ROWS = listOf(
@@ -76,7 +85,24 @@ class QuoterSmokeTest {
                 gutterTests(QUOTER_TEST, "defmodule IntellijElixir.QuoterTest do", "Run 'Mix ExUnit")
             },
             SmokeRow("ExUnit from context", Answer.Is("every test passed")) { contextTests(QUOTER_TEST) },
+            SmokeRow("ESpec from context", Answer.Is("Elixir Mix ESpec: Mix ESpec $SPEC")) { contextConfiguration(SPEC) },
             SmokeRow("script ▶", Answer.Includes("hello", "exit code 0")) { gutterScript(HELLO, "Run 'Elixir $HELLO'") },
+            SmokeRow("Elixir type", Answer.Includes("hello", "exit code 0")) {
+                configuredRun("Elixir", mapOf("elixir arguments:" to HELLO))
+            },
+            SmokeRow("IEx type", Answer.Includes("iex(1)>")) {
+                configuredPrompt("Elixir IEx", "iex(1)>")
+            },
+            SmokeRow("IEx Mix type", Answer.Includes("iex(1)>")) { configuredPrompt("Elixir IEx Mix", "iex(1)>") },
+            SmokeRow("Mix type", Answer.Includes("exit code 0")) {
+                configuredRun("Elixir Mix", mapOf("mix arguments:" to "release --overwrite"))
+            },
+            SmokeRow("Distillery type", Answer.Includes("quoter $VERSION", "exit code 0")) {
+                configuredRun(
+                    "Elixir Distillery Release CLI",
+                    mapOf("Release CLI path:" to driver.projectPath(RELEASE).toString(), "Release CLI arguments:" to "version"),
+                )
+            },
         )
     }
 }

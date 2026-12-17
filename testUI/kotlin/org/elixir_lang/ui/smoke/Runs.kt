@@ -66,6 +66,12 @@ internal fun FeatureProbes.finished(run: RunDescriptor): String = stoppedAfter(r
     "${consoleLines(run)}\nexit code ${process.getExitCode()}"
 }
 
+/** [run]'s console once it shows [prompt], or once it ends, or after [RUN]; the run is then stopped. */
+internal fun FeatureProbes.prompted(run: RunDescriptor, prompt: String): String = stoppedAfter(run) { process ->
+    until(RUN) { prompt in consoleText(run) || process.isProcessTerminated() }
+    consoleLines(run)
+}
+
 /**
  * [read] of [run]'s process, which is then stopped if it is still going, however [read] ends: a run left going makes the
  * next start of its configuration ask, in a modal dialog, whether to stop it.
@@ -82,20 +88,38 @@ internal fun <T> FeatureProbes.stoppedAfter(run: RunDescriptor, read: (ProcessHa
     }
 }
 
-/** The console's lines as shown, trimmed, without the empty ones. */
+/** [run]'s console as [shownLines] gives it. */
 internal fun FeatureProbes.consoleLines(run: RunDescriptor): String =
-    consoleText(run).lines().map(String::trim).filter(String::isNotEmpty).joinToString("\n")
+    shownLines(consoleText(run), run.getProcessHandler()?.let { driver.cast(it, CommandLined::class).getCommandLineForLog() })
+
+/**
+ * [text]'s lines, trimmed, without the empty ones, and without the working directory and environment an IEx console
+ * shows first (`iex.ProcessHandler.startNotify`): it can hold secrets, and a failed row's reading is reported. A value is
+ * written unquoted, so it can run over lines; what ends the environment is the [commandLine] its process handler writes
+ * next.
+ */
+internal fun shownLines(text: String, commandLine: String?): String {
+    val lines = text.lines().map(String::trim).filter(String::isNotEmpty)
+    if (lines.firstOrNull()?.startsWith("cd ") != true) return lines.joinToString("\n")
+    val end = lines.indexOf(commandLine?.trim())
+    return if (end < 0) "an environment with no command line after it" else lines.drop(end).joinToString("\n")
+}
 
 private fun FeatureProbes.consoleText(run: RunDescriptor): String = run.getExecutionConsole()?.let(::textOf).orEmpty()
 
-/** A run's console is the platform's text console, or a test console holding a text one. */
+/** A run's console is the platform's text console, a terminal (IEx, a PTY), or a test console holding a text one. */
 private fun FeatureProbes.textOf(console: ExecutionConsoleRef): String {
     val classes = classesOf(console)
-    return when (classes.firstOrNull { it == TEXT_CONSOLE || it == TESTS_CONSOLE }) {
+    return when (classes.firstOrNull { it == TEXT_CONSOLE || it == TERMINAL_CONSOLE || it == TESTS_CONSOLE }) {
         TEXT_CONSOLE -> driver.cast(console, TextConsole::class).let { text ->
             // Its text is what it has flushed to its document; the rest waits for an alarm on the EDT.
             until { !text.hasDeferredOutput() }
             text.getText()
+        }
+        TERMINAL_CONSOLE -> {
+            // A terminal shows what the process wrote after a short delay.
+            Thread.sleep(FeatureProbes.SETTLE.inWholeMilliseconds)
+            driver.cast(console, TerminalConsole::class).getTerminalWidget().getText()
         }
         TESTS_CONSOLE -> textOf(driver.cast(console, TestsConsole::class).getConsole())
         else -> throw IllegalStateException("a ${classes.first()} console")
@@ -130,10 +154,11 @@ private fun FeatureProbes.testTree(run: RunDescriptor): String = stoppedAfter(ru
 private fun FeatureProbes.classesOf(console: ExecutionConsoleRef): Sequence<String> =
     generateSequence(driver.cast(console, ObjectRef::class).getClass()) { it.getSuperclass() }.map { it.getName() }
 
-/** How long a run gets: a first run compiles the quoter. */
+/** How long a run gets: a first run compiles the quoter, and `mix release` copies ERTS. */
 internal val RUN = 5.minutes
 
 private const val TEXT_CONSOLE = "com.intellij.execution.impl.ConsoleViewImpl"
+private const val TERMINAL_CONSOLE = "com.intellij.terminal.TerminalExecutionConsole"
 private const val TESTS_CONSOLE = "com.intellij.execution.testframework.ui.BaseTestsOutputConsoleView"
 private const val TEST_RUN_CONSOLE = "com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView"
 
@@ -149,6 +174,11 @@ internal interface RunDescriptor {
     fun getExecutionConsole(): ExecutionConsoleRef?
 }
 
+@Remote("com.intellij.execution.process.BaseProcessHandler")
+internal interface CommandLined {
+    fun getCommandLineForLog(): String?
+}
+
 @Remote("com.intellij.execution.ui.ExecutionConsole")
 internal interface ExecutionConsoleRef
 
@@ -156,6 +186,16 @@ internal interface ExecutionConsoleRef
 internal interface TextConsole {
     fun getText(): String
     fun hasDeferredOutput(): Boolean
+}
+
+@Remote("com.intellij.terminal.TerminalExecutionConsole")
+internal interface TerminalConsole {
+    fun getTerminalWidget(): TerminalWidget
+}
+
+@Remote("com.intellij.terminal.JBTerminalWidget")
+internal interface TerminalWidget {
+    fun getText(): String
 }
 
 @Remote("com.intellij.execution.testframework.ui.BaseTestsOutputConsoleView")
