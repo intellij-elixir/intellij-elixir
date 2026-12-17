@@ -137,6 +137,81 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertOffered("%Geo.Point{point |\n  <caret>}", "alpha", "beta")
     }
 
+    fun testAfterAWithsValueTheWalkOffersNoField() = assertNoField(WITH_VALUE)
+
+    /** A call without parentheses owns the commas among its arguments, up to its `do` block's `end`. */
+    fun testAfterAWithsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(WITH_VALUE, "beta")
+    }
+
+    fun testAfterAForsValueTheWalkOffersNoField() = assertNoField(FOR_VALUE)
+
+    fun testAfterAForsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(FOR_VALUE, "beta")
+    }
+
+    fun testInAnUpdateAfterAWithsValueTheWalkOffersNoField() = assertNoField(UPDATE_WITH_VALUE)
+
+    fun testInAnUpdateAfterAWithsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(UPDATE_WITH_VALUE, "beta")
+    }
+
+    fun testAfterARemoteDoCallsValueTheWalkOffersNoField() = assertNoField(REMOTE_DO_CALL_VALUE)
+
+    fun testAfterARemoteDoCallsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(REMOTE_DO_CALL_VALUE, "beta")
+    }
+
+    fun testAfterAnAttributeDoCallsValueTheWalkOffersNoField() = assertNoField(ATTRIBUTE_DO_CALL_VALUE)
+
+    fun testAfterAnAttributeDoCallsValueTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(ATTRIBUTE_DO_CALL_VALUE, "beta")
+    }
+
+    fun testAfterAWithsValueAndALaterPairTheWalkOffersNoField() = assertNoField(WITH_VALUE_THEN_PAIR)
+
+    fun testAfterAWithsValueAndALaterPairTheFieldsNotGivenAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(WITH_VALUE_THEN_PAIR, "beta")
+    }
+
+    fun testAfterAKeywordCallsValueTheWalkOffersNoField() = assertNoField(KEYWORD_CALL_VALUE)
+
+    /** A call without parentheses taking keywords takes every pair after it as its own, so the caret is in its keywords. */
+    fun testAfterAKeywordCallsValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(KEYWORD_CALL_VALUE)
+    }
+
+    fun testInAnUpdateAfterAKeywordCallsValueTheWalkOffersNoField() = assertNoField(UPDATE_KEYWORD_CALL_VALUE)
+
+    fun testInAnUpdateAfterAKeywordCallsValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(UPDATE_KEYWORD_CALL_VALUE)
+    }
+
+    fun testAfterAKeywordCallsValueAndALaterKeyTheWalkOffersNoField() = assertNoField(KEYWORD_CALL_VALUE_THEN_KEY)
+
+    fun testAfterAKeywordCallsValueAndALaterKeyNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(KEYWORD_CALL_VALUE_THEN_KEY)
+    }
+
+    fun testAfterALaterPairsKeywordCallValueTheWalkOffersNoField() = assertNoField(PAIR_THEN_KEYWORD_CALL_VALUE)
+
+    fun testAfterALaterPairsKeywordCallValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(PAIR_THEN_KEYWORD_CALL_VALUE)
+    }
+
+    fun testAtAQuotesOwnAliasTheWalkOffersNoField() {
+        configureQuoted()
+
+        assertNoField()
+    }
+
+    /** The struct's alias is the `quote`'s own, so its module is the one each module the code is injected into expands. */
+    fun testAtAQuotesOwnAliasItsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        configureQuoted()
+
+        assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
+    }
+
     fun testAfterAValueContinuedOnTheNextLineTheFieldsAreOfferedWithTheExpanderOn() =
         withTheExpanderOn { assertOffered("%Geo.Point{alpha: 1 +\n  2, <caret>}", "beta") }
 
@@ -223,6 +298,27 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         )
     }
 
+    private fun configureQuoted() {
+        myFixture.addFileToProject("lib/lib.ex", "defmodule Lib do\n  defstruct [:alpha, :beta]\nend\n")
+        myFixture.configureByText(
+            "provider.ex",
+            """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias Lib, as: L
+                  def build, do: %L{<caret>}
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+            """.trimIndent() + "\n"
+        )
+    }
+
     private fun assertOffered(body: String, vararg fields: String, before: String = "") {
         configure(body, before)
 
@@ -266,5 +362,16 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
 
     private companion object {
         val FIELDS = listOf("alpha", "beta", "_hidden", "alpha:", "beta:", "_hidden:", "__struct__")
+
+        const val WITH_VALUE = "%Geo.Point{alpha: with a <- 1, b <- 2 do {a, b} end, <caret>}"
+        const val FOR_VALUE = "%Geo.Point{alpha: for x <- [1], y <- [2] do x end, <caret>}"
+        const val UPDATE_WITH_VALUE = "%Geo.Point{point | alpha: with a <- 1, b <- 2 do a end, <caret>}"
+        const val REMOTE_DO_CALL_VALUE = "%Geo.Point{alpha: Q.M.m 1, 2 do 3 end, <caret>}"
+        const val ATTRIBUTE_DO_CALL_VALUE = "%Geo.Point{alpha: @m 1, 2 do 3 end, <caret>}"
+        const val WITH_VALUE_THEN_PAIR = "%Geo.Point{_hidden: with a <- 1, b <- 2 do a end, alpha: 1, <caret>}"
+        const val KEYWORD_CALL_VALUE = "%Geo.Point{alpha: foo a: 1, <caret>}"
+        const val UPDATE_KEYWORD_CALL_VALUE = "%Geo.Point{point | alpha: foo a: 1, <caret>}"
+        const val KEYWORD_CALL_VALUE_THEN_KEY = "%Geo.Point{_hidden: foo a: 1, alpha: 2, <caret>}"
+        const val PAIR_THEN_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: 1, _hidden: foo a: 1, <caret>}"
     }
 }

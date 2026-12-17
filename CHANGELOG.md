@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5106](https://github.com/intellij-elixir/intellij-elixir/pull/5106) [@sh41](https://github.com/sh41)
+  - **With Run the expander on, a struct's fields are offered after a pair whose value is a call with a `do` block, such as `with ... do ... end`, and at a struct named by a `quote`'s own alias, and none are offered among the keywords of a call without parentheses, such as `foo a: 1, `.** Refs [#4797](https://github.com/intellij-elixir/intellij-elixir/issues/4797).
 - [#5103](https://github.com/intellij-elixir/intellij-elixir/pull/5103) [@sh41](https://github.com/sh41)
   - **In a compiled (`.beam`) module's documentation, in Quick Documentation and beside the completion popup, links to the module's own functions, private ones included, now open.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
 - [#5095](https://github.com/intellij-elixir/intellij-elixir/pull/5095) [@sh41](https://github.com/sh41)

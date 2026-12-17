@@ -518,13 +518,38 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * copies writes it.
      */
     private fun remoteWhereQuoted(at: At, qualifier: PsiElement): List<Defined> {
-        val written = qualifier.inOriginalFile().takeIf { it.containingFile.isPhysical } ?: return at.gap(Uncertain.OPAQUE)
-        val lowered = at.lowering.lower(written)
+        val quoted = quotedQualifier(at, qualifier) ?: return at.gap(Uncertain.OPAQUE)
 
-        return whereQuoted(at, placements(at, written.textRange), { it }, Defined::marked) { injector, _, entry ->
-            moduleOf(quotedAlias(lowered, entry.counter), entry.aliases, at.inputs.level, entry.module)
-                ?.let { ofModule(injector, it, null) }
+        return whereQuoted(at, quoted.placements, { it }, Defined::marked) { injector, _, entry ->
+            quoted.moduleAt(entry)?.let { ofModule(injector, it, null) }
         }
+    }
+
+    /**
+     * A module qualifier, code a `quote` returns that names a module the env here can't ([isOpenQuoted]), and where each
+     * module it is injected into expands it.
+     */
+    private class QuotedQualifier(
+        val placements: List<QuotePlacement>,
+        private val lowered: ElixirAst,
+        private val level: ElixirLanguageLevel,
+    ) {
+        /**
+         * The module the qualifier names where [entry] places it: through the aliases there, the `quote`'s own among
+         * them, and `__MODULE__` as the module it is injected into.
+         */
+        fun moduleAt(entry: QuotedIndex.Entry): String? =
+            moduleOf(quotedAlias(lowered, entry.counter), entry.aliases, level, entry.module)
+    }
+
+    /**
+     * The [QuotedQualifier] [qualifier] is, completion's copy read where the file it copies writes it; `null` where that
+     * file is none.
+     */
+    private fun quotedQualifier(at: At, qualifier: PsiElement): QuotedQualifier? {
+        val written = qualifier.inOriginalFile().takeIf { it.containingFile.isPhysical } ?: return null
+
+        return QuotedQualifier(placements(at, written.textRange), at.lowering.lower(written), at.inputs.level)
     }
 
     /** [reached], each [Uncertain.OPAQUE], with that gap in [at]: what may or may not be what the code runs. */
@@ -1003,21 +1028,36 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         if (call !is Qualified) return null
         val at = at(call, readsEnv = false) ?: return null
         val exports =
-            loadedCopy<ModuleExports?>(at, call.qualifier(), { _, located -> located.exports }, LoadedModules::exports)
+            loadedCopy<ModuleExports?>(at, call.qualifier(), { it.exports }, LoadedModules::exports)
 
         return (exports as? ModuleExports.Present)?.let(::qualifiedExports)
     }
 
-    /** The fields of the struct the module [struct] names in its env has, as Elixir loads that module for its file. */
+    /**
+     * The fields of the struct the module [struct] names in its env has, as Elixir loads that module for its file; for a
+     * [QuotedQualifier], those of each module it names where it is injected.
+     */
     @RequiresReadLock
     override fun structFields(struct: QualifiableAlias): Set<String>? {
         ThreadingAssertions.assertReadAccess()
 
         val at = at(struct, readsEnv = false) ?: return null
+        if (!isOpenQuoted(at, struct)) return receiver(at, struct)?.let { fieldsOf(at, it) }
+        // Each module the code is injected into may name another struct; completion offers the fields of any.
+        val quoted = quotedQualifier(at, struct) ?: return null
+
+        return quoted.placements
+            .mapNotNull { placement -> quoted.moduleAt(placement.entry)?.let { fieldsOf(placement.injector, it) } }
+            .ifEmpty { null }
+            ?.flatMapTo(HashSet()) { it }
+    }
+
+    /** The fields of [module]'s struct, as Elixir loads [module] for [at]'s file. */
+    private fun fieldsOf(at: At, module: String): Set<String>? {
         val loaded = loadedCopy<ModuleStruct?>(
             at,
-            struct,
-            { module, _ -> at.holder.struct(at.file, module, at.inputs) },
+            module,
+            { at.holder.struct(at.file, module, at.inputs) },
             LoadedModules::struct
         )
 
@@ -1025,26 +1065,33 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * What is read of the copy of the module [qualifier] names in [at]'s env that Elixir loads for its file: a
-     * `.beam`'s by [compiled], a source module's by [source] from its expansion where that is known and [at] has no
-     * gap; `null` where that copy is not one module, or no [knownModule].
+     * What is read of the copy of the module [qualifier] names in [at]'s env that Elixir loads for its file, as
+     * [loadedCopy] of that module reads it; `null` where it names no [knownModule].
      */
     private fun <T> loadedCopy(
         at: At,
         qualifier: PsiElement,
-        compiled: (module: String, located: ProjectModules.Located.Compiled) -> T,
+        compiled: (ProjectModules.Located.Compiled) -> T,
         source: (ExpansionResult) -> T,
-    ): T? {
-        val (module, located) = located(at, qualifier) ?: return null
+    ): T? = knownModule(at, qualifier)?.let { loadedCopy(at, it, compiled, source) }
 
-        return when (located) {
-            is ProjectModules.Located.Compiled -> compiled(module, located)
-            is ProjectModules.Located.Source -> known(at, located.result)?.takeIf { at.gaps.isEmpty() }?.let(source)
-            ProjectModules.Located.None,
-            ProjectModules.Located.Assumed,
-            ProjectModules.Located.Unknown,
-            is ProjectModules.Located.Several -> null
-        }
+    /**
+     * What is read of the copy of [module] that Elixir loads for [at]'s file: a `.beam`'s by [compiled], a source
+     * module's by [source] from its expansion where that is known and [at] has no gap; `null` where that copy is not one
+     * module.
+     */
+    private fun <T> loadedCopy(
+        at: At,
+        module: String,
+        compiled: (ProjectModules.Located.Compiled) -> T,
+        source: (ExpansionResult) -> T,
+    ): T? = when (val located = at.locate(module)) {
+        is ProjectModules.Located.Compiled -> compiled(located)
+        is ProjectModules.Located.Source -> known(at, located.result)?.takeIf { at.gaps.isEmpty() }?.let(source)
+        ProjectModules.Located.None,
+        ProjectModules.Located.Assumed,
+        ProjectModules.Located.Unknown,
+        is ProjectModules.Located.Several -> null
     }
 
     /**

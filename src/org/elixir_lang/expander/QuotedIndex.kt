@@ -21,8 +21,8 @@ internal class QuotedIndex {
         /** The aliases of that env, through which the `quote`'s aliases expand. */
         val aliases: AliasTable,
         /**
-         * The counter `quote` marked the qualifier of the node, or of the call a capture dispatches, with, which picks
-         * the aliases it stored from [aliases]'s macro aliases.
+         * The counter `quote` marked the qualifier of the node, of the call a capture dispatches, or of a struct, with,
+         * which picks the aliases it stored from [aliases]'s macro aliases.
          */
         var counter: Env.Counter?,
         var dispatch: Dispatch? = null,
@@ -113,6 +113,12 @@ internal class QuotedIndex {
     }
 }
 
-/** The counter `quote` marked [node]'s qualifier with, where that is an alias; `null` for any other node. */
-private fun qualifierCounter(node: ElixirAst.Call): Env.Counter? =
-    (dotArguments(node.callee)?.first() as? ElixirAst.Alias)?.meta?.let(::counterOf)
+/**
+ * The counter `quote` marked [node]'s qualifier, or a struct's alias, with, where that is an alias; `null` for any other
+ * node.
+ */
+private fun qualifierCounter(node: ElixirAst.Call): Env.Counter? {
+    val qualifier = if (isCall(node, "%", 2)) node.arguments?.first() else dotArguments(node.callee)?.first()
+
+    return (qualifier as? ElixirAst.Alias)?.meta?.let(::counterOf)
+}
