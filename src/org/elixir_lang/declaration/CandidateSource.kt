@@ -122,8 +122,8 @@ interface CandidateSource {
 
     /**
      * [found], one of [use]'s candidates, where it is written, as a feature that reads that sees it
-     * ([Feature.readsLocation]). A `.beam`'s definition is each clause of its export the `.beam`'s decompiled source
-     * writes; any other find is itself.
+     * ([Feature.readsLocation]). A `.beam`'s definition is each clause of it the `.beam`'s decompiled source writes; any
+     * other find is itself.
      */
     @RequiresReadLock
     fun located(use: Use, found: Found): List<Found> = decompiledClauses(found) ?: listOf(found)
@@ -226,15 +226,18 @@ internal fun Declaration.declaresEntry(entry: NameArity, macro: Boolean): Boolea
     capabilities.compileTime == macro && name == entry.name && arity.admits(entry.arity)
 
 /**
- * Whether [this], a head, writes the `.beam` export [entry], a macro where [macro]: only a public head of its kind can,
- * and a contract, as a `@callback` is, writes none.
+ * Whether [this], a head, writes the `.beam` entry [entry], a macro where [macro], public where [public]: only a head of
+ * its kind and visibility can, and a contract, as a `@callback` is, writes none.
  */
-internal fun Declaration.writesExport(entry: NameArity, macro: Boolean): Boolean =
-    capabilities.public && !isContract(this) && declaresEntry(entry, macro)
+internal fun Declaration.writesEntry(entry: NameArity, macro: Boolean, public: Boolean): Boolean =
+    capabilities.public == public && !isContract(this) && declaresEntry(entry, macro)
+
+/** Whether [this], a head, writes the `.beam` export [entry], a macro where [macro]. */
+internal fun Declaration.writesExport(entry: NameArity, macro: Boolean): Boolean = writesEntry(entry, macro, public = true)
 
 /**
- * [this], a `.beam`'s definition, at each of [written], heads that write an export of it, in [module], declared and
- * headed as each declares it.
+ * [this], a `.beam`'s definition, at each of [written], heads that write it, in [module], declared and headed as each
+ * declares it.
  */
 internal fun Found.atWritten(written: List<WrittenHead>, module: String? = head.module): List<Found> =
     written.map {
@@ -245,17 +248,19 @@ internal fun Found.atWritten(written: List<WrittenHead>, module: String? = head.
         )
     }
 
-/** Each head of [index] that writes an export of [this], a `.beam`'s definition; `null` where none does. */
+/** Each head of [index] that writes [this], a `.beam`'s definition, at its visibility; `null` where none does. */
 internal fun Declaration.writtenBy(index: NameIndex<WrittenHead>): List<WrittenHead>? {
     val arities = arity.arityInterval() ?: return null
 
     return index.named(name)
-        .filter { written -> arities.closed().any { written.declaration.writesExport(NameArity(name, it), capabilities.compileTime) } }
+        .filter { written ->
+            arities.closed().any { written.declaration.writesEntry(NameArity(name, it), capabilities.compileTime, capabilities.public) }
+        }
         .ifEmpty { null }
 }
 
 /**
- * [found], a `.beam`'s definition, at each clause of its export the `.beam`'s decompiled source writes, declared as that
+ * [found], a `.beam`'s definition, at each clause of it the `.beam`'s decompiled source writes, declared as that
  * clause declares it; `null` where it is no `.beam`'s definition, or the decompiled source writes no clause of it.
  */
 @RequiresReadLock
@@ -270,7 +275,7 @@ private fun decompiledClauses(found: Found): List<Found>? {
 }
 
 /**
- * Each clause of the export [definition], a `.beam`'s definition declared as [declaration], that the `.beam`'s
+ * Each clause of [definition], a `.beam`'s definition declared as [declaration], that the `.beam`'s
  * decompiled source writes, as [CandidateSource.located] places a find of it; `null` where [definition] is no `.beam`'s
  * definition, or that source writes no clause of it.
  */

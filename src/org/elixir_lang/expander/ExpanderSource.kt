@@ -2146,9 +2146,9 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * Each head that writes an export of [definition], a `.beam`'s definition declared as [declaration], in the one
-     * source its library or SDK attaches, as [asker]'s copies of its module pair it; `null` where no one source is
-     * attached, or it writes no export of [definition].
+     * Each head that writes [definition], a `.beam`'s definition declared as [declaration], in the one source its
+     * library or SDK attaches, as [asker]'s copies of its module pair it; `null` where no one source is attached, or it
+     * writes no head of [definition].
      */
     @RequiresReadLock
     fun attachedHeads(asker: PsiFile, definition: CallDefinition, declaration: Declaration): List<WrittenHead>? {

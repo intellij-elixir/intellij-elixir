@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5103](https://github.com/intellij-elixir/intellij-elixir/pull/5103) [@sh41](https://github.com/sh41)
+  - **In a compiled (`.beam`) module's documentation, in Quick Documentation and beside the completion popup, links to the module's own functions, private ones included, now open.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
 - [#5095](https://github.com/intellij-elixir/intellij-elixir/pull/5095) [@sh41](https://github.com/sh41)
   - **Where the IDE keeps a workspace model per machine, moving an SDK's home onto another machine on the Elixir SDKs and Internal Erlang SDKs pages, such as from a local path to a WSL distribution's, is refused at Apply with a message to add a new SDK on that machine, instead of an IDE error.** Fixes [#5090](https://github.com/intellij-elixir/intellij-elixir/issues/5090).
 - [#5094](https://github.com/intellij-elixir/intellij-elixir/pull/5094) [@sh41](https://github.com/sh41)

@@ -16,15 +16,19 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiCompiledFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.beam.BeamLibraryFixture
+import org.elixir_lang.beam.psi.impl.ModuleElementImpl
 import org.elixir_lang.code_insight.completion.shownPresentation
 import org.elixir_lang.code_insight.parameterInfoSignaturesAtCaret
 import org.elixir_lang.declaration.*
 import org.elixir_lang.documentation.MarkdownFlavourDescriptor
+import org.elixir_lang.documentation.followedLinkAtCaret
+import org.elixir_lang.documentation.followedLinkOf
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.elixir_surface.LegManifest
 import org.elixir_lang.expander.ExpanderSourceRows.callbacks
@@ -38,11 +42,13 @@ import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.mix.sync.contentRootToken
 import org.elixir_lang.mix.sync.scopedDepLibraryName
+import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.scope.call_definition_clause.LegacyWalkSource
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import java.io.File
+import org.elixir_lang.beam.psi.Module as BeamModule
 
 /**
  * What the expander answers a use of a module that a library or the SDK holds as a `.beam` with: the definitions of the
@@ -645,6 +651,161 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
         return "${item.lookupString} ${presentation.itemText} ${presentation.tailText} ${presentation.typeText}"
     }
 
+    // A link in a module's own documentation, followed from the `.beam`'s decompiled mirror. The tests that follow a link turn
+    // Run the expander off, so "the walk" is the walk where a run's default is on; "the expander" is `withExpanderSwitch`.
+
+    fun testALinkInACompiledModulesMirrorIsWrittenInTheBeamsModule() {
+        dependency()
+        openAtPhoenixComponent(MIRRORED_BEAM)
+        val defmodule = modulars(read { (myFixture.file as PsiCompiledFile).decompiledPsiFile }, DEFMODULE).single()
+
+        read {
+            val beamModule = defmodule.getUserData(ModuleElementImpl.COMPILED_ELEMENT)
+
+            assertTrue("$beamModule", beamModule is BeamModule)
+            assertSame(beamModule, UseSymbols.linkModule(defmodule))
+        }
+    }
+
+    fun testALinkInACompiledModulesOwnDocumentationOpensItsPrivateFunction() {
+        disableExpander(testRootDisposable)
+        dependency()
+        openAtPhoenixComponent(MIRRORED_BEAM)
+
+        assertEquals("defp hidden(x)", opened("hidden/1", "defp hidden(x)"))
+    }
+
+    fun testALinkInACompiledModulesOwnDocumentationOpensItsPublicFunction() {
+        disableExpander(testRootDisposable)
+        dependency()
+        openAtPhoenixComponent(MIRRORED_BEAM)
+        val links = { opened("visible/1", "def visible(x)") }
+
+        assertEquals(
+            rows("the walk" to "def visible(x)", "the expander" to "def visible(x)"),
+            rows("the walk" to links(), "the expander" to withExpanderSwitch(links)),
+        )
+    }
+
+    fun testALinkInTheAttachedSourcesDocumentationOpensItsOwnFunctions() {
+        disableExpander(testRootDisposable)
+        dependency()
+        openAtPhoenixComponent("deps/d/lib/phoenix_component.ex")
+        val public = { opened("visible/1", "def visible(x)") }
+
+        assertEquals(
+            rows("the walk" to "def visible(x)", "the expander" to "def visible(x)"),
+            rows("the walk" to public(), "the expander" to withExpanderSwitch(public)),
+        )
+        assertEquals("defp hidden(x)", opened("hidden/1", "defp hidden(x)"))
+    }
+
+    fun testALinkToACompiledModulesPrivateFunctionFromAnotherModuleOpensNothing() {
+        disableExpander(testRootDisposable)
+        dependency()
+        caller("defmodule Caller do\n  @moduledoc \"Calls.\"\nend\n")
+        myFixture.caret(CALLER, "defmodule Cal<caret>ler")
+        val link = { opened("Phoenix.Component.hidden/1", "defp hidden(x)") }
+
+        assertEquals(
+            rows("the walk" to "nothing", "the expander" to "nothing"),
+            rows("the walk" to link(), "the expander" to withExpanderSwitch(link)),
+        )
+    }
+
+    /** With no source attached, Quick Documentation on a compiled module's name documents the `.beam`'s module itself. */
+    fun testALinkInACompiledModulesDocumentationWithNoSourceOpensItsOwnFunctions() {
+        disableExpander(testRootDisposable)
+        beamsWithoutSource()
+        caller("defmodule Caller do\n  def f, do: Phoenix.Component.visible(1)\nend\n")
+        myFixture.caret(CALLER, "Phoenix.Compo<caret>nent.visible(1)")
+        val public = { opened("visible/1", "def visible(x)") }
+
+        assertEquals(
+            rows("the walk" to "def visible(x)", "the expander" to "def visible(x)"),
+            rows("the walk" to public(), "the expander" to withExpanderSwitch(public)),
+        )
+        assertEquals(
+            rows("module-less" to "defp hidden(x)", "named" to "defp hidden(x)"),
+            rows(
+                "module-less" to opened("hidden/1", "defp hidden(x)"),
+                "named" to opened("Phoenix.Component.hidden/1", "defp hidden(x)"),
+            ),
+        )
+    }
+
+    fun testALinkInACompiledModulesMirrorWithNoSourceOpensItsPrivateFunction() {
+        disableExpander(testRootDisposable)
+        beamsWithoutSource()
+        openAtPhoenixComponent("classes_only/ebin/Elixir.Phoenix.Component.beam")
+
+        assertEquals(
+            rows("module-less" to "defp hidden(x)", "named" to "defp hidden(x)"),
+            rows(
+                "module-less" to opened("hidden/1", "defp hidden(x)"),
+                "named" to opened("Phoenix.Component.hidden/1", "defp hidden(x)"),
+            ),
+        )
+    }
+
+    fun testALinkInACompiledFunctionsCompletionDocumentationOpensItsModulesFunctions() {
+        disableExpander(testRootDisposable)
+        beamsWithoutSource()
+        caller("defmodule Caller do\n  def f, do: Phoenix.Component.\nend\n")
+        myFixture.caret(CALLER, "Phoenix.Component.<caret>")
+        val visible = myFixture.completeBasic().orEmpty().single { it.lookupString == "visible" }
+        val fromPopup = { link: String, head: String -> shows(myFixture.followedLinkOf(project, visible, "psi_element://$link"), head) }
+        val public = { fromPopup("visible/1", "def visible(x)") }
+
+        assertEquals(
+            rows("the walk" to "def visible(x)", "the expander" to "def visible(x)"),
+            rows("the walk" to public(), "the expander" to withExpanderSwitch(public)),
+        )
+        assertEquals("defp hidden(x)", fromPopup("hidden/1", "defp hidden(x)"))
+    }
+
+    fun testALinkInACompiledTypesDocumentationOpensItsModulesFunctions() {
+        disableExpander(testRootDisposable)
+        beamsWithoutSource()
+        caller("defmodule Caller do\n  def f, do: SourceOfCompiled.Typed.visible(1)\nend\n")
+        myFixture.caret(CALLER, "SourceOfCompiled.Ty<caret>ped.visible(1)")
+        val fromType = { link: String, head: String ->
+            shows(myFixture.followedLinkAtCaret(project, "psi_element://t:t/0", "psi_element://$link"), head)
+        }
+        val public = { fromType("visible/1", "def visible(x)") }
+
+        assertEquals(
+            rows("the walk" to "def visible(x)", "the expander" to "def visible(x)"),
+            rows("the walk" to public(), "the expander" to withExpanderSwitch(public)),
+        )
+        assertEquals("defp hidden(x)", fromType("hidden/1", "defp hidden(x)"))
+    }
+
+    /** The fixture's `.beam`s alone, in a library with no sources. */
+    private fun beamsWithoutSource() {
+        write("classes_only/ebin" to beams())
+        exclude("classes_only")
+        BeamLibraryFixture.addLibrary(project, module, "classes_only", listOf(dir("classes_only/ebin")))
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+    }
+
+    /** Opens [path], a form of `Phoenix.Component`, in the editor with the caret in its module's name. */
+    private fun openAtPhoenixComponent(path: String) {
+        myFixture.caret(path, "defmodule Phoenix.<caret>Component do")
+    }
+
+    /** What the link to [link] opens, followed from the documentation at the caret, as [shows] reads it. */
+    private fun opened(link: String, head: String): String =
+        shows(myFixture.followedLinkAtCaret(project, "psi_element://$link"), head)
+
+    /** [head] where [documentation] shows it; else its text, or `nothing` where there is none. */
+    private fun shows(documentation: String?, head: String): String {
+        if (documentation == null) return "nothing"
+        val text = StringUtil.unescapeXmlEntities(StringUtil.removeHtmlTags(documentation))
+
+        return if (head in text) head else text
+    }
+
     /**
      * The fixture's sources in `deps/d/lib` and their `.beam`s in `_build/dev/lib/d/ebin`, in the library Mix sync builds
      * for `d`, which the module is given, [exported] to the modules that depend on it.
@@ -715,6 +876,8 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
     private companion object {
         val FIXTURES: File = File("testData/org/elixir_lang/expander/source_of_compiled").absoluteFile
         const val PROTOCOL_BEAM = "Elixir.SourceOfCompiled.Protocol.beam"
+        const val MIRRORED_BEAM = "_build/dev/lib/d/ebin/Elixir.Phoenix.Component.beam"
+        const val DEFMODULE = "defmodule Phoenix.Component"
 
         /** The lines of the heads `phoenix_component.ex` writes for `assign`. */
         val ASSIGN_HEADS = intArrayOf(3, 5, 7)
