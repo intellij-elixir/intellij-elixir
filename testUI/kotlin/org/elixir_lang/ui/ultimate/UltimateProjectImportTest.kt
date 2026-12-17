@@ -9,6 +9,7 @@ import com.intellij.driver.sdk.ui.components.elements.popupMenu
 import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import org.elixir_lang.notification.setup_sdk.Notifier.MIX_DEPS_OUTDATED_TITLE
 import org.elixir_lang.ui.code_intelligence.addSdks
+import org.elixir_lang.ui.framework.clickLink
 import org.elixir_lang.ui.framework.core.*
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
@@ -50,10 +51,7 @@ class UltimateProjectImportTest {
                     assignElixirSdk()
                     step("Install Mix deps") {
                         ideFrame {
-                            val notificationBalloon = balloon(depsOutdated)
-                            // Notification actions appear as ActionLink components in the balloon
-                            val installButton = notificationBalloon.x { byVisibleText("Install deps") }
-                            installButton.click()
+                            balloon(depsOutdated).clickLink("Install deps")
                             waitUntilReady()
                         }
                     }
