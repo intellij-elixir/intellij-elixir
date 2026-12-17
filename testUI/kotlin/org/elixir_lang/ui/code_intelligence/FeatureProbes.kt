@@ -167,12 +167,14 @@ class FeatureProbes(internal val driver: Driver) {
             codeEditor().let { editor ->
                 val path = editor.editor.getVirtualFile().getPath()
                 val line = editor.getCaretLine()
-                val text = editor.text.lines().getOrElse(line - 1) { "" }.trim()
-                at = "${shown(path)}: $text"
+                at = locationOf(path, editor.text.lines().getOrElse(line - 1) { "" })
             }
         }
         return at
     }
+
+    /** [path] shown relative to the project or the Elixir SDK, and [line] trimmed: how a reading names a place. */
+    internal fun locationOf(path: String, line: String): String = "${shown(path)}: ${line.trim()}"
 
     private fun shown(path: String): String {
         // A virtual file's path separates with `/` on every platform.

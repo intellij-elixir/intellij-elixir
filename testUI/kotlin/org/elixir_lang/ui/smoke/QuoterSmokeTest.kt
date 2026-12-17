@@ -66,9 +66,11 @@ class QuoterSmokeTest {
     }
 
     private companion object {
+        const val QUOTER = "lib/intellij_elixir/quoter.ex"
         const val QUOTER_TEST = "test/intellij_elixir/quoter_test.exs"
         const val SPEC = "test/smoke_spec.exs"
         const val HELLO = "smoke/hello.exs"
+        const val RAISE = "smoke/raise.exs"
         const val RELEASE = "_build/dev/rel/quoter/bin/quoter"
 
         /** The version a release of the copy prints: its `mix.exs`'s, as the build picks which quoter is copied. */
@@ -77,6 +79,7 @@ class QuoterSmokeTest {
 
         val WRITTEN = mapOf(
             HELLO to "IO.puts(\"hello\")\n",
+            RAISE to "raise \"smoke\"\n",
             SPEC to "# The ESpec producer's file; neither subject has ESpec.\n",
         )
 
@@ -85,6 +88,10 @@ class QuoterSmokeTest {
                 gutterTests(QUOTER_TEST, "defmodule IntellijElixir.QuoterTest do", "Run 'Mix ExUnit")
             },
             SmokeRow("ExUnit from context", Answer.Is("every test passed")) { contextTests(QUOTER_TEST) },
+            // Debugs the configuration the row before selected, whose tests reach the breakpoint.
+            SmokeRow("debug at a breakpoint", Answer.Is("$QUOTER: answering_raises(fn -> Code.string_to_quoted(code, opts) end)")) {
+                stoppedAt(QUOTER, "answering_raises(fn -> Code.string_to_quoted(code, opts) end)")
+            },
             SmokeRow("ESpec from context", Answer.Is("Elixir Mix ESpec: Mix ESpec $SPEC")) { contextConfiguration(SPEC) },
             SmokeRow("script ▶", Answer.Includes("hello", "exit code 0")) { gutterScript(HELLO, "Run 'Elixir $HELLO'") },
             SmokeRow("Elixir type", Answer.Includes("hello", "exit code 0")) {
@@ -103,6 +110,7 @@ class QuoterSmokeTest {
                     mapOf("Release CLI path:" to driver.projectPath(RELEASE).toString(), "Release CLI arguments:" to "version"),
                 )
             },
+            SmokeRow("console link", Answer.Is("$RAISE: raise \"smoke\"")) { consoleLinkFollowed(RAISE, "Run 'Elixir $RAISE'", "$RAISE:1", HELLO) },
         )
     }
 }
