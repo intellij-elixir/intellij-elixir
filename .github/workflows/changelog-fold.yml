@@ -1,0 +1,49 @@
+name: Fold changelog
+
+# Folds merged changelog.d fragments into CHANGELOG.md with a commit the GitHub App makes through the
+# API: GitHub signs it, and main's ruleset lists the App as a bypass actor for the pull request and
+# check rules. On push rather than on pull_request closed, because a fork's pull_request run gets no
+# secrets and could not mint the App's token.
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'changelog.d/**' ]
+
+# Each run folds every fragment at main's head, so no run may be lost: never cancel one in progress,
+# and keep every pending one (the default queue cancels a pending run when the next arrives).
+concurrency:
+  group: changelog-fold
+  cancel-in-progress: false
+  queue: max
+
+permissions: {}
+
+jobs:
+  fold:
+    name: Fold changelog
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          # The fold credits each fragment to the first-parent commit that added it.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Mint the App's token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.CHANGELOG_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CHANGELOG_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
+
+      - name: Fold
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node .github/scripts/fold-changelog.js
