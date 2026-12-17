@@ -61,8 +61,12 @@
 
 ## Changelog
 
-**Every pull request needs an entry in [`CHANGELOG.md`](CHANGELOG.md) under `## [Unreleased]`.** CI
-checks this and fails the `Changelog / changelog-entry` job if the file is untouched.
+**Every pull request needs a changelog fragment: one file under [`changelog.d/`](changelog.d/).** CI
+checks this and fails the `Changelog / changelog-entry` job without one. A file per pull request is what
+stops two of them editing the same lines of [`CHANGELOG.md`](CHANGELOG.md) and conflicting: once the pull
+request merges, the Fold changelog workflow writes the entry into `## [Unreleased]`, linked to the pull
+request and your `@handle`, and deletes the file. Never add an entry to `CHANGELOG.md` by hand. The fragment format
+is in [`changelog.d/README.md`](changelog.d/README.md).
 
 `CHANGELOG.md` is not just a record. The Gradle Changelog Plugin renders the entry for the version
 being built into the plugin's `changeNotes`, which is the **"What's New"** users read on the
@@ -87,18 +91,18 @@ group vocabulary and which of them publish are declared in `gradle.properties` (
 
 ### Format
 
-`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Add your entry under
-`## [Unreleased]`, in the group that matches, using a `-` bullet with a link to the PR and your
-`@handle`. Nested sub-bullets are fine and render correctly, so one PR link can carry several items:
+`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Name your fragment
+`changelog.d/<your branch>.md` and write your entry in it under the heading of the group that matches,
+as a `-` item at the left margin. There is no link line: the fold adds the link to the pull request and
+your `@handle`. Nested sub-bullets are fine and render correctly, so one entry can carry several items,
+and a pull request that belongs in two groups writes two sections:
 
 ```markdown
-## [Unreleased]
-
 ### Enhancements
-- [#1234](https://github.com/intellij-elixir/intellij-elixir/pull/1234) - [@you](https://github.com/you)
-  - **Go-to-Declaration now works on `foo`.** Lead with what a user can now do, then name the API if
-    it helps - the readers are Elixir developers, so `ElixirPsiImplUtil` is fair game once the effect
-    is clear.
+
+- **Go-to-Declaration now works on `foo`.** Lead with what a user can now do, then name the API if
+  it helps - the readers are Elixir developers, so `ElixirPsiImplUtil` is fair game once the effect
+  is clear.
 ```
 
 Write for someone deciding whether to upgrade. Say what changed and why it matters; for a fix, say
@@ -108,13 +112,18 @@ Two mechanical things to know:
 
 - **Every entry must be a list item.** The changelog parser models list items and nothing else, so a
   bare paragraph under a group heading is silently dropped when the file is rewritten at release.
-- **Do not add a version heading.** Only `## [Unreleased]` gets edited by hand; `./gradlew
-  patchChangelog` creates the release section at release time.
+  CI folds your fragment into `CHANGELOG.md` and fails the pull request when it can't.
+- **Do not add a version heading.** `./gradlew patchChangelog` creates the release section at release
+  time.
 
 ### Skipping the check
 
 Apply the **`no-changelog`** label when there is genuinely nothing to record - a test-only fix, or a
-revert of something that never shipped. Dependabot pull requests are exempt automatically.
+revert of something that never shipped. The label drops the requirement for a fragment, but a fragment
+you add under it is still checked. It is also what lets a pull request edit `CHANGELOG.md` directly, as
+the release promotion does; without it, a pull request that adds an entry to `CHANGELOG.md`, or changes
+the first line of one, fails. Correcting the text of an existing entry needs no label. Dependabot pull
+requests are exempt automatically.
 
 ## Architecture decisions
 
