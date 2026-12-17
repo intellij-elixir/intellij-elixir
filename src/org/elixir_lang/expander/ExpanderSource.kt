@@ -213,8 +213,38 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
             withIndexed(at, module, found, use.name, use.arity, remote, located = located, ownModule = { !remote }, everyClause = true) +
                 callbacks(at, located, module, use.name).map { heldOnly(it, use.name, use.arity, remote) }
-        }
+        } + unfinishedBody(at, use, remote)
     }
+
+    /**
+     * What the body of the modular [use] links from writes of the name ([bodyDefined]) where the expansion never ran that
+     * body: where the run ended at the modular, as at a `defimpl` of a protocol that isn't available; for a `quote`'s
+     * modular, where no module expands it or a run ended where one injected it. A body the expansion entered is read
+     * through its module ([withIndexed]). None for a modular in a `.beam`.
+     */
+    private fun unfinishedBody(at: At, use: Use.Link, remote: Boolean): List<Reached> {
+        val modular = (use.entrance as? Call)?.takeIf { it.containingFile == at.file } ?: return emptyList()
+        val unrun =
+            if (enclosingQuote(modular) != null) {
+                val placed = placements(at, modular.textRange)
+
+                placesNothing(at, quoted = true, placed) || placed.any { endedBefore(it.injector, it.entry.injectedAt) }
+            } else {
+                endedBefore(at, modular.textRange)
+            }
+        if (!unrun) return emptyList()
+
+        return bodyDefined(modular) { it == use.name }.map { reached(it, Reach.INDEXED, emptyList(), use.name, use.arity, remote) }
+    }
+
+    /**
+     * Whether [at]'s file's run ended at an error Elixir raises at the node written at [range], with no module compiled
+     * from it: the modular there raised before its body ran.
+     */
+    private fun endedBefore(at: At, range: TextRange): Boolean =
+        at.expansion.endsRun &&
+            (at.expansion.top as? Expansion.Error)?.at?.meta?.origin == range &&
+            ProjectModules.results(at.expansion).none { it.origin == range }
 
     /**
      * The `@callback`s and `@macrocallback`s of [name], or of every name where it is `null`, in [module], [located], in
@@ -376,24 +406,40 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return answerAt(use, use.entrance, inputs) { at -> called(at, use) }
     }
 
-    /** What a call [use] reaches at [at]: the module its qualifier names, else its own module, imports and special forms. */
+    /**
+     * What a call [use] reaches at [at]: the module its qualifier names, else its own module, imports and special forms;
+     * where nothing places its body, what that body writes ([ownBodyDefined]) for a local call or one on `__MODULE__`.
+     */
     private fun called(at: At, use: Use.OfCall): List<Reached> {
         val call = use.entrance
         val name = (use as? Use.Named)?.name
 
         val quoted = isQuoted(at, call)
+        val placed = if (quoted) placements(at, call.textRange) else emptyList()
+        val unplaced = placesNothing(at, quoted, placed)
+        // A definition's own head is no call of it.
+        val inBody = { remote: Boolean ->
+            ownBodyDefined(call) { name == null || it == name }
+                .filter { it.written != call }
+                .map { reached(it, Reach.INDEXED, emptyList(), name, use.arity, remote) }
+        }
 
         return if (call is Qualified) {
-            if (quoted) unionWhereQuoted(at, call, name, use.arity) else qualified(at, call.qualifier(), name, use.arity, use)
+            when {
+                unplaced && isModuleItself(call.qualifier()) -> inBody(true)
+                quoted -> unionWhereQuoted(at, call, name, use.arity, placed)
+                else -> qualified(at, call.qualifier(), name, use.arity, use)
+            }
         } else {
             val isOwn = isOwn(at)
             val reached = buildList {
                 if (quoted) {
-                    addAll(unionWhereQuoted(at, call, name, use.arity))
+                    addAll(unionWhereQuoted(at, call, name, use.arity, placed))
                 } else {
                     val defined = ownDefined(at, name)
                     addAll(defined.flatMap { held(at, it, name, use.arity, remote = false, emptySet()) })
                 }
+                if (unplaced) addAll(inBody(false))
                 val wanted = indexWanted(at, isOwn, quoted)
                 addAll(imported(at, at.file, at.env.imports, name, use.arity, emptySet()))
                 addAll(specialForms(at, name, use.arity))
@@ -415,7 +461,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * one module's function is inlined to ([calledModules]); none placing [use] is no known absence, an [Uncertain.OPAQUE]
      * gap.
      */
-    private fun unionWhereQuoted(at: At, use: Call, name: String?, arity: Int?): List<Reached> {
+    private fun unionWhereQuoted(
+        at: At,
+        use: Call,
+        name: String?,
+        arity: Int?,
+        placed: List<QuotePlacement> = placements(at, use.textRange),
+    ): List<Reached> {
         val level = at.inputs.level
 
         // What [target]'s body, as [injector]'s file holds it, defines.
@@ -429,7 +481,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             return if (modules.size > 1) opaque(at, reached, Reached::marked) else reached
         }
 
-        return whereQuoted(at, placements(at, use.textRange), Reached::defined, Reached::marked) { injector, file, entry ->
+        return whereQuoted(at, placed, Reached::defined, Reached::marked) { injector, file, entry ->
             val dispatch = entry.dispatch
             // A remote dispatch of a local call is an import `quote` recorded where it is written, which [called]
             // reads as the quote's own; one dispatched to an import is the injector's, which the quote's env doesn't hold.
