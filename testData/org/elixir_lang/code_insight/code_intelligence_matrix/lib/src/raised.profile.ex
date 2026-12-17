@@ -10,9 +10,3 @@ defmodule Src.Literal.XLiteral.RaisedReader do
 
   def field, do: %Src.Literal.XLiteral.Raised{raised_field: 1}
 end
-
-defmodule Src.Literal.XLiteral.RaisedBehaviour do
-  @behaviour Src.Literal.XLiteral.Raised
-  def raised_callback(x), do: x
-  defmacro raised_macro(x), do: x
-end

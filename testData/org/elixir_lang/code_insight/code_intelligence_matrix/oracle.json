@@ -531990,6 +531990,19 @@
           "delegateAs": null,
           "delegateTo": null,
           "heads": [],
+          "module": "Src.Literal.XLiteral.RaisedBehaviour",
+          "source": "lib/src/raised_behaviour.profile.ex",
+          "spec": "lib/src/raised_behaviour.profile.ex"
+        },
+        {
+          "beam": null,
+          "clauseSource": null,
+          "complete": true,
+          "declarations": [],
+          "definitions": [],
+          "delegateAs": null,
+          "delegateTo": null,
+          "heads": [],
           "module": "Src.Literal.XLiteral.Captures",
           "source": "lib/src/captures.profile.ex",
           "spec": "lib/src/captures.profile.ex"
@@ -532845,9 +532858,9 @@
           "binding": null,
           "column": 7,
           "completions": { "raised_callback": "" },
-          "file": "lib/src/raised.profile.ex",
+          "file": "lib/src/raised_behaviour.profile.ex",
           "id": "raised_callback_head",
-          "line": 16,
+          "line": 4,
           "literal": false,
           "name": "raised_c",
           "typed": [
@@ -532861,9 +532874,9 @@
           "binding": null,
           "column": 12,
           "completions": { "raised_macro": "" },
-          "file": "lib/src/raised.profile.ex",
+          "file": "lib/src/raised_behaviour.profile.ex",
           "id": "raised_macrocallback_head",
-          "line": 17,
+          "line": 5,
           "literal": false,
           "name": "raised_m",
           "typed": [

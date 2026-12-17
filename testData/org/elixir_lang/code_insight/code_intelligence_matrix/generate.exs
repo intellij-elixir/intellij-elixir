@@ -2120,7 +2120,7 @@ defmodule Matrix do
           %{"id" => id, "file" => path, "line" => line_of.(line_text), "column" => start + 1, "name" => nfc(name), "arity" => 0, "binding" => nil, "typed" => typed, "completions" => completions}
         end
 
-    {[raised, raised_target], raised_sites} = raised_module(backing, prefix)
+    {[raised, raised_target, raised_behaviour], raised_sites} = raised_module(backing, prefix)
 
     {widened_modules, widened_sites} =
       [&widened_captures/2, &widened_own_name/2, &widened_undefined_alias/2, &widened_both_branches/2, &widened_unchosen/2]
@@ -2136,7 +2136,8 @@ defmodule Matrix do
     impl_result(backing, form, world, path, prefix, sites ++ [namespace] ++ captures ++ landings ++ struct_fields ++ raised_sites ++ widened_sites)
     |> Map.update!("modules", fn [module] ->
       [module, %{module | "module" => "NamespaceRoot.Profile", "source" => other, "spec" => other}, %{module | "module" => "#{prefix}.Raised", "source" => raised_target, "spec" => raised_target},
-        %{module | "module" => "#{prefix}.RaisedReader", "source" => raised, "spec" => raised}] ++
+        %{module | "module" => "#{prefix}.RaisedReader", "source" => raised, "spec" => raised},
+        %{module | "module" => "#{prefix}.RaisedBehaviour", "source" => raised_behaviour, "spec" => raised_behaviour}] ++
         Enum.map(widened_modules, fn {name, file} -> %{module | "module" => name, "source" => file, "spec" => file} end)
     end)
   end
@@ -2377,6 +2378,7 @@ defmodule Matrix do
     raised = "#{prefix}.Raised"
     path = Path.join(["lib", backing.id, "raised.profile.ex"])
     target = Path.join(["lib", backing.id, "raised_target.profile.ex"])
+    behaviour_path = Path.join(["lib", backing.id, "raised_behaviour.profile.ex"])
 
     target_lines = [
       "# #{@header}",
@@ -2421,8 +2423,12 @@ defmodule Matrix do
       elem(complete, 0),
       "",
       elem(field, 0),
-      "end",
-      "",
+      "end"
+    ]
+
+    # Its own file: the reader's `%Raised{}` stops its file before a module after it is expanded, as Elixir does.
+    behaviour_lines = [
+      "# #{@header}",
       "defmodule #{prefix}.RaisedBehaviour do",
       "  @behaviour #{raised}",
       elem(callback_head, 0),
@@ -2431,19 +2437,23 @@ defmodule Matrix do
     ]
 
     File.write!(path, Enum.join(lines, "\n") <> "\n")
+    File.write!(behaviour_path, Enum.join(behaviour_lines, "\n") <> "\n")
 
     line_of = fn lines, text -> Enum.find_index(lines, &(&1 == text)) + 1 end
 
-    site = fn id, line_text, name, extra ->
+    site_in = fn file, file_lines, id, line_text, name, extra ->
       {start, _} = :binary.match(line_text, name)
-      Map.merge(%{"id" => id, "file" => path, "line" => line_of.(lines, line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "literal" => true}, extra)
+      Map.merge(%{"id" => id, "file" => file, "line" => line_of.(file_lines, line_text), "column" => start + 1, "name" => name, "arity" => 0, "binding" => nil, "literal" => true}, extra)
     end
+
+    site = fn id, line_text, name, extra -> site_in.(path, lines, id, line_text, name, extra) end
 
     lands = fn text -> %{"literal" => false, "targetFile" => target, "targets" => [line_of.(target_lines, text)]} end
 
-    typed = fn {committed, line_text, prefix_text}, id, completions ->
+    typed = fn {committed, line_text, prefix_text}, id, completions, where ->
       [before, rest] = String.split(line_text, prefix_text, parts: 2)
-      site.(id, committed, prefix_text, %{"literal" => false, "typed" => [before, prefix_text, rest], "completions" => completions})
+      {file, file_lines} = where
+      site_in.(file, file_lines, id, committed, prefix_text, %{"literal" => false, "typed" => [before, prefix_text, rest], "completions" => completions})
     end
 
     # Followed from rendered documentation, so the link is not clickable in the source.
@@ -2459,13 +2469,13 @@ defmodule Matrix do
       site.("raised_module_doc", call, "Raised", %{"documented" => ["The raised module."]}),
       site.("raised_module_marked", call, "Raised", %{"documented" => ["The raised module."], "omitted" => [@plain_line]}),
       site.("raised_absent", absent, "raised_absent", %{"silent" => true}),
-      typed.(complete, "raised_completion", %{"raised_function" => "raised_function(x)"}),
-      typed.(field, "raised_field", %{"raised_field" => "raised_field: "}),
-      typed.(callback_head, "raised_callback_head", %{"raised_callback" => ""}),
-      typed.(macrocallback_head, "raised_macrocallback_head", %{"raised_macro" => ""})
+      typed.(complete, "raised_completion", %{"raised_function" => "raised_function(x)"}, {path, lines}),
+      typed.(field, "raised_field", %{"raised_field" => "raised_field: "}, {path, lines}),
+      typed.(callback_head, "raised_callback_head", %{"raised_callback" => ""}, {behaviour_path, behaviour_lines}),
+      typed.(macrocallback_head, "raised_macrocallback_head", %{"raised_macro" => ""}, {behaviour_path, behaviour_lines})
     ]
 
-    {[path, target], sites}
+    {[path, target, behaviour_path], sites}
   end
 
   defp impl_scenario(backing, form, "impl_kernel_reimport" = world) do
