@@ -447,3 +447,212 @@ test('a refusal of several lines is one annotation line holding all of them', t 
   assert.equal(errors.length, 1, r.stdout);
   assert.match(errors[0], /Repository rule violations found; Code scanning is waiting for results; Changes must be made through a pull request$/);
 });
+
+const { addedEntries } = require('./fold-changelog.js');
+
+const HEAD_LINE = '- [#9](https://github.com/o/r/pull/9) [@x](https://github.com/x)';
+const NEW_ENTRY = `${HEAD_LINE}\n  - **New.**`;
+
+test('addedEntries returns each entry the head adds, in head order, with its group and span', () => {
+  const head = insert(insert(CHANGELOG, 'Bug Fixes', NEW_ENTRY), 'Enhancements', '- [#10](https://github.com/o/r/pull/10) [@x](https://github.com/x)\n  - **Two.**\n    more');
+  const lines = head.split('\n');
+  const entries = addedEntries(CHANGELOG, head);
+  assert.deepEqual(entries.map(e => e.group), ['Enhancements', 'Bug Fixes']);
+  assert.deepEqual(entries[0].lines, ['- [#10](https://github.com/o/r/pull/10) [@x](https://github.com/x)', '  - **Two.**', '    more']);
+  assert.deepEqual(entries[1].lines, [HEAD_LINE, '  - **New.**']);
+  for (const e of entries) assert.deepEqual(lines.slice(e.start, e.end), e.lines);
+  assert.equal(lines[entries[1].end], '- [#2](https://github.com/o/r/pull/2) [@a](https://github.com/a)');
+});
+
+test('addedEntries leaves trailing blank lines outside the span', () => {
+  const head = CHANGELOG.replace('  - Old fix.\n', '  - Old fix.\n\n- [#9](https://github.com/o/r/pull/9) [@x](https://github.com/x)\n  - **New.**\n\n');
+  const [entry] = addedEntries(CHANGELOG, head);
+  assert.deepEqual(entry.lines, [HEAD_LINE, '  - **New.**']);
+  assert.equal(head.split('\n')[entry.end], '');
+});
+
+test('addedEntries gives the later occurrences of a head line the head repeats more often than the base', () => {
+  const again = '- [#2](https://github.com/o/r/pull/2) [@a](https://github.com/a)\n  - **Again.**\n';
+  const head = CHANGELOG.replace('  - Old fix.\n', `  - Old fix.\n${again}`);
+  const entries = addedEntries(CHANGELOG, head);
+  assert.equal(entries.length, 1);
+  assert.deepEqual(entries[0].lines, ['- [#2](https://github.com/o/r/pull/2) [@a](https://github.com/a)', '  - **Again.**']);
+  assert.ok(entries[0].start > head.split('\n').indexOf('  - Old fix.'));
+});
+
+test('addedEntries adds nothing for an edited body and counts a changed head line as added', () => {
+  assert.deepEqual(addedEntries(CHANGELOG, CHANGELOG.replace('  - Old fix.', '  - Old fix, corrected.')), []);
+  const changed = addedEntries(CHANGELOG, CHANGELOG.replace('[@a](https://github.com/a)\n  - Old fix.', '[@b](https://github.com/b)\n  - Old fix.'));
+  assert.deepEqual(changed.map(e => e.lines[0]), ['- [#2](https://github.com/o/r/pull/2) [@b](https://github.com/b)']);
+});
+
+test('addedEntries ignores everything outside Unreleased', () => {
+  assert.deepEqual(addedEntries(CHANGELOG, CHANGELOG.replace('- released', '- released\n- another release note')), []);
+});
+
+const added = filename => ({ filename, status: 'added' });
+
+function checkPull(t, files, { base = CHANGELOG, head = CHANGELOG, require = true, branch = 'fix/x' } = {}) {
+  const dir = tempDir(t, 'fold-check-pull-');
+  writeTree(dir, {
+    'files.jsonl': files.map(f => `${JSON.stringify(f)}\n`).join(''),
+    'base.md': base,
+    'head.md': head,
+  });
+  return spawnSync(process.execPath, [
+    SCRIPT, '--check-pull', '--files', path.join(dir, 'files.jsonl'),
+    '--base-changelog', path.join(dir, 'base.md'), '--changelog', path.join(dir, 'head.md'),
+    ...(require ? ['--require'] : []),
+  ], { encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_HEAD_REF: branch } });
+}
+
+const passes = (r, printed = '') => {
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), printed);
+};
+const refuses = (r, pattern) => {
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, pattern);
+};
+
+test('--check-pull reads a file list of more than 30 lines whole', t => {
+  const others = Array.from({ length: 40 }, (_, i) => ({ filename: `src/F${i}.kt`, status: 'modified' }));
+  passes(checkPull(t, [...others, added('changelog.d/fix/x.md')]), 'changelog.d/fix/x.md');
+});
+
+test('--check-pull passes one added fragment and prints its path', t => {
+  passes(checkPull(t, [{ filename: 'src/A.kt', status: 'modified' }, added('changelog.d/x.md')]), 'changelog.d/x.md');
+});
+
+test('--check-pull passes a fragment in the subdirectory a slashed branch name makes', t => {
+  passes(checkPull(t, [added('changelog.d/fix/deep/x.md')]), 'changelog.d/fix/deep/x.md');
+});
+
+test('--check-pull passes the README being added or edited', t => {
+  passes(checkPull(t, [added('changelog.d/README.md'), added('changelog.d/x.md')]), 'changelog.d/x.md');
+  passes(checkPull(t, [{ filename: 'changelog.d/README.md', status: 'modified' }, added('changelog.d/x.md')]), 'changelog.d/x.md');
+});
+
+test('--check-pull with --require fails a pull request with no fragment, naming the file to add', t => {
+  refuses(checkPull(t, [{ filename: 'src/A.kt', status: 'modified' }], { branch: 'fix/x' }), /add changelog\.d\/fix\/x\.md/);
+});
+
+test('--check-pull with --require fails an entry added to CHANGELOG.md, naming its head line', t => {
+  const head = insert(CHANGELOG, 'Bug Fixes', NEW_ENTRY);
+  refuses(checkPull(t, [added('changelog.d/x.md'), { filename: 'CHANGELOG.md', status: 'modified' }], { head }),
+    /CHANGELOG\.md.*\[#9\]\(https:\/\/github\.com\/o\/r\/pull\/9\) \[@x\]/);
+});
+
+test('--check-pull with --require fails an entry with the PR-TBD placeholder too', t => {
+  const head = insert(CHANGELOG, 'Bug Fixes', '- [#PR-TBD](https://github.com/o/r/pull/PR-TBD) [@x](https://github.com/x)\n  - **New.**');
+  refuses(checkPull(t, [added('changelog.d/x.md'), { filename: 'CHANGELOG.md', status: 'modified' }], { head }), /PR-TBD/);
+});
+
+test('--check-pull with --require fails a changed head line', t => {
+  const head = CHANGELOG.replace('[@a](https://github.com/a)\n  - Old fix.', '[@b](https://github.com/b)\n  - Old fix.');
+  refuses(checkPull(t, [added('changelog.d/x.md'), { filename: 'CHANGELOG.md', status: 'modified' }], { head }), /\[@b\]/);
+});
+
+test('--check-pull with --require passes an edit to an existing entry body', t => {
+  const head = CHANGELOG.replace('  - Old fix.', '  - Old fix, corrected.');
+  passes(checkPull(t, [added('changelog.d/x.md'), { filename: 'CHANGELOG.md', status: 'modified' }], { head }), 'changelog.d/x.md');
+});
+
+test('--check-pull without --require passes a CHANGELOG.md change and no fragment, printing nothing', t => {
+  const head = insert(CHANGELOG, 'Bug Fixes', NEW_ENTRY);
+  passes(checkPull(t, [{ filename: 'CHANGELOG.md', status: 'modified' }], { head, require: false }));
+});
+
+test('--check-pull without --require still passes one added fragment', t => {
+  passes(checkPull(t, [added('changelog.d/x.md')], { require: false }), 'changelog.d/x.md');
+});
+
+test('--check-pull fails a second added fragment', t => {
+  refuses(checkPull(t, [added('changelog.d/a.md'), added('changelog.d/b.md')]), /more than one.*changelog\.d\/a\.md.*changelog\.d\/b\.md/);
+});
+
+test('--check-pull fails an existing fragment with any status but added', t => {
+  for (const status of ['modified', 'renamed', 'removed', 'copied', 'changed', 'unchanged']) {
+    refuses(checkPull(t, [added('changelog.d/new.md'), { filename: 'changelog.d/old.md', status }], { require: false }),
+      /changelog\.d\/old\.md/);
+  }
+});
+
+test('--check-pull fails a file under changelog.d that is not markdown, unless it is removed', t => {
+  refuses(checkPull(t, [added('changelog.d/x.md'), added('changelog.d/notes.txt')]), /changelog\.d\/notes\.txt/);
+  passes(checkPull(t, [added('changelog.d/x.md'), { filename: 'changelog.d/notes.txt', status: 'removed' }]), 'changelog.d/x.md');
+});
+
+function check(t, raw, { changelog = CHANGELOG, flags = [] } = {}) {
+  const dir = tempDir(t, 'fold-check-');
+  writeTree(dir, { 'fragment.md': raw, 'CHANGELOG.md': changelog });
+  const r = spawnSync(process.execPath, [
+    SCRIPT, '--check', path.join(dir, 'fragment.md'), '--changelog', path.join(dir, 'CHANGELOG.md'),
+    '--out', path.join(dir, 'folded.md'), ...flags,
+  ], { encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_REPOSITORY: REPO } });
+  r.folded = fs.existsSync(path.join(dir, 'folded.md')) ? fs.readFileSync(path.join(dir, 'folded.md'), 'utf8') : null;
+  return r;
+}
+
+test('--check refuses a symbolic link, which the fold would read as its target name', t => {
+  const dir = tempDir(t, 'fold-check-link-');
+  writeTree(dir, { 'real.md': '### Bug Fixes\n\n- **A.**\n', 'CHANGELOG.md': CHANGELOG });
+  fs.symlinkSync(path.join(dir, 'real.md'), path.join(dir, 'link.md'));
+  const r = spawnSync(process.execPath, [
+    SCRIPT, '--check', path.join(dir, 'link.md'), '--changelog', path.join(dir, 'CHANGELOG.md'),
+  ], { encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_REPOSITORY: REPO } });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /link\.md: is a symbolic link/);
+});
+
+test('--check passes a placeable fragment and --out holds the fold\'s own result', t => {
+  const raw = '### Bug Fixes\n\n- **A.** Refs #5.\n  - nested\n\n### Enhancements\n\n- **B.**\n';
+  const r = check(t, raw, { flags: ['--pull', '7', '--author', 'x'] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.folded, fold(CHANGELOG, [{ path: 'x', raw, pull: { number: 7, author: 'x' } }], REPO));
+});
+
+test('--check fails a fragment the fold would refuse, with the reason on stderr and nothing written', t => {
+  const r = check(t, '### Breaking changes\n\n- **A.**\n');
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /no '### Breaking changes' under \[Unreleased\]/);
+  assert.equal(r.folded, null);
+});
+
+test('--check fails a malformed fragment, with the reason on stderr', t => {
+  const r = check(t, 'prose first\n');
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /comes before the first '### <group>' heading/);
+});
+
+
+test('--check-pull fails a fragment renamed out of changelog.d, as it fails one removed', t => {
+  refuses(checkPull(t, [
+    added('changelog.d/new.md'),
+    { filename: 'docs/old.md', status: 'renamed', previous_filename: 'changelog.d/old.md' },
+  ]), /changelog\.d\/old\.md/);
+});
+
+test('--check-pull passes a rename that neither starts nor ends in a fragment', t => {
+  passes(checkPull(t, [
+    added('changelog.d/new.md'),
+    { filename: 'docs/b.md', status: 'renamed', previous_filename: 'docs/a.md' },
+  ]), 'changelog.d/new.md');
+});
+
+test('--check-pull gives one annotation line holding every reason, besides the reasons on stderr', t => {
+  const r = checkPull(t, [added('changelog.d/a.md'), added('changelog.d/b.md'), added('changelog.d/notes.txt')]);
+  assert.equal(r.status, 1, r.stdout);
+  const errors = r.stdout.split('\n').filter(line => line.startsWith('::error'));
+  assert.equal(errors.length, 1, r.stdout);
+  assert.match(errors[0], /^::error title=Changelog fragment::.*changelog\.d\/notes\.txt.*; .*more than one fragment/);
+  assert.match(r.stderr, /changelog\.d\/notes\.txt[^]*more than one fragment/);
+});
+
+test('--check gives one annotation line with the reason, besides the reason on stderr', t => {
+  const r = check(t, '### Breaking changes\n\n- **A.**\n');
+  const errors = r.stdout.split('\n').filter(line => line.startsWith('::error'));
+  assert.equal(errors.length, 1, r.stdout);
+  assert.match(errors[0], /^::error title=Changelog fragment::.*no '### Breaking changes' under \[Unreleased\]/);
+  assert.match(r.stderr, /no '### Breaking changes' under \[Unreleased\]/);
+});

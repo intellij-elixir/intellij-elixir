@@ -6,70 +6,103 @@ on:
     types: [ opened, synchronize, reopened, labeled, unlabeled ]
 
 jobs:
-  # CHANGELOG.md is the single source of the plugin's change notes: the Gradle Changelog Plugin renders
-  # the entry for the version being built into changeNotes, which is the "What's New" shown on the
-  # Marketplace page and in the Plugins settings dialog. A change that never reaches CHANGELOG.md is
-  # therefore invisible to users forever, not merely undocumented.
+  # The plugin's change notes come from CHANGELOG.md: the Gradle Changelog Plugin renders the entry for the
+  # version being built into changeNotes, which is the "What's New" shown on the Marketplace page and in the
+  # Plugins settings dialog. A change that never reaches CHANGELOG.md is therefore invisible to users
+  # forever, not merely undocumented.
+  #
+  # A pull request doesn't edit CHANGELOG.md: it adds one fragment under changelog.d/, and the Fold
+  # changelog workflow folds it into CHANGELOG.md after the merge. This job requires that fragment, and
+  # folds it into the merge ref's CHANGELOG.md with the same code the fold will run, so a fragment the
+  # fold would refuse fails here.
   #
   # Two deliberate exemptions:
-  #   - the `no-changelog` label, for work with genuinely nothing to say (a test-only fix, a revert of
-  #     something never released)
+  #   - the `no-changelog` label drops the requirement, for work with genuinely nothing to say (a
+  #     test-only fix, a revert of something never released) and for the release promotion, which edits
+  #     CHANGELOG.md itself. A fragment added under the label is still checked.
   #   - dependabot, which cannot write entries; its bumps are recorded by whoever batches them up
   #
   # NOTE: this makes the omission visible, not impossible. Blocking a merge additionally requires
   # marking "Changelog / changelog-entry" a required status check in the branch protection rules for
   # main - that cannot be configured from the workflow file.
   changelog-entry:
-    if: >-
-      ${{ !contains(github.event.pull_request.labels.*.name, 'no-changelog')
-          && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
     steps:
-      # Asks the API which files the pull request touches rather than checking out and diffing: no
-      # checkout, no fetch-depth guesswork about how far back the merge base is.
-      - name: Require a CHANGELOG.md entry
+      # Asks the API which files the pull request touches rather than diffing: no fetch-depth guesswork
+      # about how far back the merge base is. One compact JSON object per line, since --paginate prints
+      # a separate array for each page of 30.
+      - name: List the files the pull request changes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          if gh api "repos/${REPO}/pulls/${PR}/files" --paginate --jq '.[].filename' \
-              | grep -qx 'CHANGELOG.md'; then
-            echo "CHANGELOG.md is updated by this pull request."
-            exit 0
-          fi
-          echo "::error title=Missing changelog entry::This pull request does not touch CHANGELOG.md. Add an entry under '## [Unreleased]' - see the Changelog section of CONTRIBUTING.md for which group to use. Entries under Breaking changes, Enhancements and Bug Fixes are published to the Marketplace as the plugin's What's New; Threading / Platform Hygiene and Build / CI are recorded but not published. If there is genuinely nothing to record, apply the 'no-changelog' label."
-          exit 1
+          gh api "repos/${REPO}/pulls/${PR}/files" --paginate \
+            --jq '.[] | {filename, status, previous_filename} | tojson' > "$RUNNER_TEMP/files.jsonl"
 
-      # Touching the file is not the same as recording something. These checks cover what the build
-      # cannot: that the entry landed in Unreleased, is shaped so the parser will keep it, and sits
-      # under a group that actually publishes.
+      # The merge ref's CHANGELOG.md is what the fold reads after the merge, and its first parent is the
+      # base's tip. gradle.properties comes along so the group names are read from the same declaration
+      # the build uses, rather than restated here where they would drift.
+      - name: Checkout the changelog and its scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts/
+            changelog.d/
+            CHANGELOG.md
+            gradle.properties
+
+      - name: Check the pull request's changelog fragment
+        id: fragment
+        env:
+          REQUIRE: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') && 'false' || 'true' }}
+        run: |
+          git show HEAD^1:CHANGELOG.md > "$RUNNER_TEMP/base-CHANGELOG.md"
+          args=(--check-pull --files "$RUNNER_TEMP/files.jsonl" --base-changelog "$RUNNER_TEMP/base-CHANGELOG.md" --changelog CHANGELOG.md)
+          if [ "$REQUIRE" = true ]; then args+=(--require); fi
+          # On a refusal stdout holds the annotation, so it is printed rather than kept as the path.
+          if ! path=$(node .github/scripts/fold-changelog.js "${args[@]}"); then
+            echo "$path"
+            exit 1
+          fi
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+
+      # Folds the fragment into the merge ref's CHANGELOG.md as the merge will, so one the fold would
+      # refuse (a heading that is not a group under Unreleased, a malformed item) fails here.
+      - name: Fold the fragment
+        if: ${{ steps.fragment.outputs.path != '' }}
+        env:
+          FRAGMENT: ${{ steps.fragment.outputs.path }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          node .github/scripts/fold-changelog.js --check "$FRAGMENT" --changelog CHANGELOG.md \
+            --pull "$PR" --author "$AUTHOR" --out "$RUNNER_TEMP/folded-CHANGELOG.md"
+
+      # These checks run on the folded result and cover what the build cannot: that the entry landed in
+      # Unreleased, is shaped so the parser will keep it, and sits under a group that actually publishes.
       #
       # Deliberately NOT re-checked here: whether CHANGELOG.md parses at all. A heading the changelog
       # parser rejects fails patchPluginXml, which prepareTestSandbox depends on, so every leg of the
       # test matrix already goes red on it. Running getChangelog here would only prove it a twelfth
       # time, and would cost this job a JDK and a Gradle configuration it currently does without.
-      - name: Checkout the changelog
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # gradle.properties comes along so the group names are read from the same declaration the
-          # build uses, rather than restated here where they would drift.
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            CHANGELOG.md
-            gradle.properties
-
       - name: Validate the Unreleased section
+        if: ${{ steps.fragment.outputs.path != '' }}
+        env:
+          CHANGELOG_PATH: ${{ runner.temp }}/folded-CHANGELOG.md
         run: |
           python3 - <<'PY'
-          import re, sys
+          import os, re, sys
 
-          changelog = open("CHANGELOG.md", encoding="utf-8").read()
+          changelog = open(os.environ["CHANGELOG_PATH"], encoding="utf-8").read()
 
           # The same declaration the build reads. A properties file, so no need to parse Kotlin.
           props = {}
@@ -96,14 +129,9 @@ jobs:
 
           failed = False
 
-          # 1. Something has to be recorded, and it has to be a list item - the parser models list
-          #    items and nothing else.
           items = re.findall(r'^\s*- ', body, re.M)
-          if not items:
-              print("::error title=Empty Unreleased section::CHANGELOG.md was changed, but '## [Unreleased]' has no entries. Add a '-' bullet under the group that matches, or apply the 'no-changelog' label if there is genuinely nothing to record.")
-              failed = True
 
-          # 2. Prose at column zero is silently dropped when patchChangelog rewrites the file, so it
+          # 1. Prose at column zero is silently dropped when patchChangelog rewrites the file, so it
           #    is never a safe way to record anything. Indented lines are continuations of an item.
           for line in body.splitlines():
               if not line.strip() or line.startswith("### ") or re.match(r'^\s*- ', line) or re.match(r'^\s+\S', line):
@@ -111,7 +139,7 @@ jobs:
               print(f"::error title=Entry is not a list item::In '## [Unreleased]': {line.strip()[:120]} -- every entry must be a '-' bullet. A bare paragraph is dropped when the release section is generated, so it would never reach anyone.")
               failed = True
 
-          # 3. A group the build does not know about is excluded from the published notes without a
+          # 2. A group the build does not know about is excluded from the published notes without a
           #    word, so a typo silently costs a user-visible entry.
           for group in re.findall(r'^### (.+)$', body, re.M):
               if group.strip() not in allowed:
@@ -140,7 +168,7 @@ jobs:
             --jq '.[] | select(.filename == "CHANGELOG.md") | .patch' \
             | grep -E '^\+## \[[0-9]' || true)
           if [[ -n "$added" ]]; then
-            echo "::warning title=Version heading added by hand::This pull request adds a release heading to CHANGELOG.md. Only '## [Unreleased]' is edited by hand - release sections come from 'gradlew patchChangelog -PpublishChannels=default'. Ignore this if the pull request IS the release promotion."
+            echo "::warning title=Version heading added by hand::This pull request adds a release heading to CHANGELOG.md. Entries come from changelog.d fragments and release sections from 'gradlew patchChangelog -PpublishChannels=default'. Ignore this if the pull request IS the release promotion."
           else
             echo "No hand-written version heading."
           fi
