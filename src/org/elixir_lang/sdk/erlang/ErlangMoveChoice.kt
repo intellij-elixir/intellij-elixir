@@ -4,6 +4,7 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkModel
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.erlang.PairingRepairs.Pairing
+import org.elixir_lang.sdk.erlang_dependent.ErlangPairing
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.wsl.wslCompat
 import javax.swing.JComponent
@@ -22,7 +23,7 @@ internal object ErlangMoveChoice {
 
     /** Whether [newHome] moves the Erlang SDK from where it [was]. */
     fun isMove(was: Pairing, newHome: String?): Boolean =
-        !newHome.isNullOrBlank() && !wslCompat.pathsEqualWslAware(newHome, was.home)
+        ErlangPairing.storedHome(newHome)?.let { !wslCompat.pathsEqualWslAware(it, was.home) } ?: false
 
     /**
      * The Elixir SDKs of [sdks], in their order, that the plugin names and [erlangSdk]'s move from where it [was] to [newHome]

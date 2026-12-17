@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5113](https://github.com/intellij-elixir/intellij-elixir/pull/5113) [@sh41](https://github.com/sh41)
+  - **An Elixir SDK's Erlang SDK is found at the Erlang home its settings store, in the IDE and in builds, so an Erlang SDK of the same name at another install is no longer used in its place and a build no longer fails on a renamed Erlang SDK.** Refs [#5033](https://github.com/intellij-elixir/intellij-elixir/issues/5033).
 - [#5106](https://github.com/intellij-elixir/intellij-elixir/pull/5106) [@sh41](https://github.com/sh41)
   - **With Run the expander on, a struct's fields are offered after a pair whose value is a call with a `do` block, such as `with ... do ... end`, and at a struct named by a `quote`'s own alias, and none are offered among the keywords of a call without parentheses, such as `foo a: 1, `.** Refs [#4797](https://github.com/intellij-elixir/intellij-elixir/issues/4797).
 - [#5103](https://github.com/intellij-elixir/intellij-elixir/pull/5103) [@sh41](https://github.com/sh41)

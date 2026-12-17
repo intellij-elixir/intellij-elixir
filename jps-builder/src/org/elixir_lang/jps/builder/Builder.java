@@ -26,6 +26,8 @@ import org.elixir_lang.jps.shared.cli.CliArguments;
 import org.elixir_lang.jps.shared.cli.CliTool;
 import org.elixir_lang.jps.shared.sdk.SdkPaths;
 import org.elixir_lang.jps.shared.tool_manager.SdkEnvironment;
+import org.elixir_lang.sdk.erlang_dependent.ErlangPairing;
+import org.elixir_lang.sdk.wsl.WslPaths;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.jps.builders.BuildOutputConsumer;
@@ -37,6 +39,7 @@ import org.jetbrains.jps.incremental.TargetBuilder;
 import org.jetbrains.jps.incremental.messages.BuildMessage;
 import org.jetbrains.jps.incremental.messages.CompilerMessage;
 import org.jetbrains.jps.incremental.resources.ResourcesBuilder;
+import org.jetbrains.jps.model.JpsGlobal;
 import org.jetbrains.jps.model.JpsProject;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
 import org.jetbrains.jps.model.java.JpsJavaExtensionService;
@@ -54,6 +57,7 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.AccessDeniedException;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static com.intellij.util.io.URLUtil.extractPath;
 
@@ -225,9 +229,42 @@ public class Builder extends TargetBuilder<SourceRootDescriptor, Target> {
 
     @NotNull
     private static String sdkPropertiesToErlHomepath(@NotNull SdkProperties sdkProperties, @NotNull JpsModule module) throws ErlangSdkNameMissing, LibraryNotFound {
-        String erlangSdkName = sdkProperties.ensureErlangSdkName();
+        String erlangSdkHomePath = ErlangPairing.storedHome(sdkProperties.getErlangSdkHomePath());
 
-        return erlangSdkNameToErlHomepath(erlangSdkName, module);
+        // A pairing stored before the IDE stored the Erlang home has only the name.
+        if (erlangSdkHomePath == null) {
+            return erlangSdkNameToErlHomepath(sdkProperties.ensureErlangSdkName(), module);
+        }
+
+        return erlangSdkHomeToErlHomepath(erlangSdkHomePath, sdkProperties.getErlangSdkName(), module);
+    }
+
+    /**
+     * The home of the SDK library at the stored Erlang home, compared as the IDE compares it. Of several there, the one
+     * bearing the stored name, else the first, as the IDE picks.
+     */
+    @NotNull
+    private static String erlangSdkHomeToErlHomepath(@NotNull String storedHomePath, @Nullable String erlangSdkName, @NotNull JpsModule module) throws ErlangSdkNotFoundAtHome {
+        JpsGlobal global = module.getProject().getModel().getGlobal();
+        // The IDE stores the home unmapped, while the SDK table's homes were mapped as the build loaded them.
+        String homePath = global.getPathMapper().mapUrl(FileUtil.toSystemIndependentName(storedHomePath));
+        // Erlang SDKs of either type load through the platform's fallback serializer, so no type tells them apart.
+        List<JpsLibrary> sdkLibraries = global.getLibraryCollection().getLibraries().stream()
+                .filter(library -> library.getProperties() instanceof JpsSdk)
+                .collect(Collectors.toList());
+        JpsLibrary atHome = WslPaths.atHome(
+                sdkLibraries, homePath, erlangSdkName, Builder::libraryHomePath, JpsLibrary::getName, WslPaths.prefixConversion(OS.CURRENT)
+        );
+
+        if (atHome == null) {
+            throw new ErlangSdkNotFoundAtHome(storedHomePath);
+        }
+
+        return libraryHomePath(atHome);
+    }
+
+    private static String libraryHomePath(@NotNull JpsLibrary sdkLibrary) {
+        return ((JpsSdk<?>) sdkLibrary.getProperties()).getHomePath();
     }
 
     @NotNull
@@ -238,9 +275,7 @@ public class Builder extends TargetBuilder<SourceRootDescriptor, Target> {
             throw new LibraryNotFound(erlangSdkName);
         }
 
-        JpsSdk<?> erlangSdk = (JpsSdk<?>) erlangSdkLibrary.getProperties();
-
-        return erlangSdk.getHomePath();
+        return libraryHomePath(erlangSdkLibrary);
     }
 
     @NotNull

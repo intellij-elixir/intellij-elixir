@@ -1,6 +1,7 @@
 package org.elixir_lang.sdk.erlang_dependent
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -207,6 +208,38 @@ class ErlangSdkResolverTest : PlatformTestCase() {
         val elixirSdk = createElixirSdk { sdk -> SdkFixtures.storedPairing(sdk, namedElsewhere.name, home) }
 
         assertEquals(first, resolver.resolveErlangSdk(elixirSdk, ListedSdkModel(namedElsewhere, first, second)))
+    }
+
+    /** A pairing that stores a home is found only there: an SDK of the stored name at another home is not its SDK. */
+    fun testAStoredHomeWithNoSdkIsNotFoundByName() {
+        val namedElsewhere = SdkFixtures.erlangSdk("Erlang 26", "/fake/erlang/27.0")
+        val elixirSdk = createElixirSdk { sdk -> SdkFixtures.storedPairing(sdk, namedElsewhere.name, "/fake/erlang/26.0") }
+
+        assertEquals(
+            ErlangSdkResult.Missing(MissingErlangSdkReason.NOT_FOUND, namedElsewhere.name),
+            resolver.resolveErlangSdkResult(elixirSdk, ListedSdkModel(namedElsewhere)),
+        )
+    }
+
+    /** The SDK a lookup found leaves the table, and another of its name is added at another home. */
+    fun testACachedSdkLeftTheTableIsLookedUpAgain() {
+        val table = SdkFixtures.TableSnapshot()
+        try {
+            val home = "/fake/erlang/26.0"
+            val found = SdkFixtures.register(SdkFixtures.erlangSdk("Erlang 26 cached", home))
+            val elixirSdk = createElixirSdk { sdk -> SdkFixtures.storedPairing(sdk, found.name, home) }
+            assertEquals("precondition: found at its home", found, resolver.resolveErlangSdk(elixirSdk, null))
+
+            WriteAction.run<Throwable> { ProjectJdkTable.getInstance().removeJdk(found) }
+            SdkFixtures.register(SdkFixtures.erlangSdk(found.name, "/fake/erlang/27.0"))
+
+            assertEquals(
+                ErlangSdkResult.Missing(MissingErlangSdkReason.NOT_FOUND, found.name),
+                resolver.resolveErlangSdkResult(elixirSdk, null),
+            )
+        } finally {
+            table.restore()
+        }
     }
 
     fun testResolveByName_legacyFallback() {

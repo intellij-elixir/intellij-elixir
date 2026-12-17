@@ -3,6 +3,7 @@ package org.elixir_lang.sdk
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.JDOMUtil
 import com.intellij.testFramework.common.runAll
@@ -12,6 +13,7 @@ import org.elixir_lang.sdk.SdkFixtures.elixirHome
 import org.elixir_lang.sdk.SdkFixtures.erlangHomeWithEbin
 import org.elixir_lang.sdk.SdkFixtures.register
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
+import org.intellij.erlang.sdk.ErlangSdkType as IntellijErlangSdkType
 import org.jdom.Element
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
@@ -37,6 +39,27 @@ class SdkRegistrarPairingTest : PlatformTestCase() {
         val elixirHome = elixirHome("1.18.4")
         val elixirSdk = registerElixir(elixirHome, picked)
         assertEquals("precondition", picked.name, storedErlangName(elixirSdk))
+
+        val again = registerElixir(elixirHome, twin)
+
+        assertSame(elixirSdk, again)
+        assertEquals("the user's pick at that home stays", picked.name, storedErlangName(elixirSdk))
+    }
+
+    /**
+     * The stored name's SDK is at the stored home, and another of that name, at another home, is first in the table. The
+     * table keys an SDK by its name and type, so the other is of intellij-erlang's type.
+     */
+    fun testAPairingIsKeptWhenAnSdkAtItsHomeBearsItsName() {
+        val intellijErlang = IntellijErlangSdkType()
+        SdkType.EP_NAME.point.registerExtension(intellijErlang, testRootDisposable)
+        register(SdkFixtures.erlangSdk("Registrar kept Erlang", erlangHomeWithEbin("26", "26.2.5"), intellijErlang))
+        val home = erlangHomeWithEbin("27", "27.3.4")
+        val picked = register(SdkFixtures.erlangSdk("Registrar kept Erlang", home))
+        val twin = register(SdkFixtures.erlangSdk("Registrar kept twin Erlang", home))
+        val elixirHome = elixirHome("1.18.4")
+        val elixirSdk = registerElixir(elixirHome, picked)
+        assertEquals("precondition", picked.name to picked.homePath, storedErlangName(elixirSdk) to SdkFixtures.storedErlangHome(elixirSdk))
 
         val again = registerElixir(elixirHome, twin)
 

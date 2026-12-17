@@ -1,5 +1,6 @@
 package org.elixir_lang.jps.builder.model;
 
+import org.elixir_lang.sdk.erlang_dependent.ErlangPairing;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.jps.model.ex.JpsElementBase;
@@ -7,6 +8,8 @@ import org.jetbrains.jps.model.ex.JpsElementBase;
 public class SdkProperties extends JpsElementBase<SdkProperties> {
     @Nullable
     private String erlangSdkName;
+    @Nullable
+    private String erlangSdkHomePath;
 
     public SdkProperties(@Nullable String erlangSdkName) {
         this.erlangSdkName = erlangSdkName;
@@ -17,7 +20,9 @@ public class SdkProperties extends JpsElementBase<SdkProperties> {
     // JPS element API still calls createCopy despite removal deprecation.
     @SuppressWarnings("removal")
     public SdkProperties createCopy() {
-        return new SdkProperties(erlangSdkName);
+        SdkProperties copy = new SdkProperties(erlangSdkName);
+        copy.setErlangSdkHomePath(erlangSdkHomePath);
+        return copy;
     }
 
     @Override
@@ -27,9 +32,14 @@ public class SdkProperties extends JpsElementBase<SdkProperties> {
         // not supported
     }
 
+    @Nullable
+    public String getErlangSdkName() {
+        return erlangSdkName;
+    }
+
     @NotNull
     public String ensureErlangSdkName() throws ErlangSdkNameMissing {
-        String erlangSdkName = this.erlangSdkName;
+        String erlangSdkName = ErlangPairing.storedName(this.erlangSdkName);
 
         if (erlangSdkName == null) {
             throw new ErlangSdkNameMissing();
@@ -40,5 +50,14 @@ public class SdkProperties extends JpsElementBase<SdkProperties> {
 
     public void setErlangSdkName(@Nullable String erlangSdkName) {
         this.erlangSdkName = erlangSdkName;
+    }
+
+    @Nullable
+    public String getErlangSdkHomePath() {
+        return erlangSdkHomePath;
+    }
+
+    public void setErlangSdkHomePath(@Nullable String erlangSdkHomePath) {
+        this.erlangSdkHomePath = erlangSdkHomePath;
     }
 }

@@ -16,6 +16,7 @@ import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkTableChanges.Kind
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.erlang_dependent.ErlangPairing
 import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 import org.jetbrains.annotations.TestOnly
 import java.util.IdentityHashMap
@@ -32,8 +33,7 @@ import java.util.IdentityHashMap
 internal class PairingRepairs(private val scope: CoroutineScope) : Disposable {
     /** An Erlang SDK's name and home, as its Elixir SDKs store them. */
     data class Pairing(val name: String, val home: String?) {
-        // `pathsEqualWslAware` is false for a blank path, so a blank home left as it was would read as a move.
-        constructor(sdk: Sdk) : this(sdk.name, sdk.homePath?.takeIf(String::isNotBlank))
+        constructor(sdk: Sdk) : this(sdk.name, ErlangPairing.storedHome(sdk.homePath))
     }
 
     private val lock = Any()

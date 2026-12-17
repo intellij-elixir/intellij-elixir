@@ -4,7 +4,6 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.wsl.WSLDistribution
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.Logger
-import com.intellij.openapi.util.io.FileUtil
 import com.intellij.util.system.OS
 import org.jetbrains.annotations.VisibleForTesting
 import java.io.IOException
@@ -17,8 +16,6 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.execution.ExecutionException
 
-const val MODERN_WSL_PREFIX = "\\\\wsl.localhost\\"
-const val LEGACY_WSL_PREFIX = "\\\\wsl$\\"
 private val envVarsToConvert = setOf("MIX_HOME", "MIX_ARCHIVES")
 /**
  * Service wrapper for WSL (Windows Subsystem for Linux Integration).
@@ -166,64 +163,18 @@ interface WslCompatService {
         return canonicalizePath(path)
     }
 
-    /**
-     * Decides how a WSL UNC prefix should be normalized for [currentOs], returning the
-     * `(fromPrefix, toPrefix)` pair to apply, or `null` when no conversion should happen
-     * (i.e. not on Windows).
-     *
-     * This is the single ambient-OS decision point, kept separate from the pure string
-     * rewrite in [canonicalizeWslPrefix] so the rewrite is testable without an OS dependency
-     * and this policy can be overridden deterministically in tests.
-     *
-     * - Windows 11+ normalizes the legacy `\\wsl$\` prefix to the modern `\\wsl.localhost\`.
-     * - Older Windows normalizes the modern prefix to the legacy one.
-     */
-    fun wslPrefixConversion(currentOs: OS = OS.CURRENT): Pair<String, String>? = when {
-        currentOs != OS.Windows -> null
-        currentOs.isAtLeast(11, 0) -> LEGACY_WSL_PREFIX to MODERN_WSL_PREFIX
-        else -> MODERN_WSL_PREFIX to LEGACY_WSL_PREFIX
-    }
+    /** [WslPaths.prefixConversion] for [currentOs]: the one ambient-OS decision, overridden in tests. */
+    fun wslPrefixConversion(currentOs: OS = OS.CURRENT): Pair<String, String>? = WslPaths.prefixConversion(currentOs)
 
-    /**
-     * Applies the [wslPrefixConversion] decision for the current OS to this path, leaving it
-     * unchanged when no conversion applies. The SDK table stores homes with forward slashes, so
-     * the prefix is matched in either spelling and rewritten in the path's own.
-     */
-    fun String.canonicalizeWslPrefix(): String =
-            wslPrefixConversion()?.let { (from, to) ->
-                replacePrefix(from, to)
-                    .replacePrefix(FileUtil.toSystemIndependentName(from), FileUtil.toSystemIndependentName(to))
-            } ?: this
+    /** Applies the [wslPrefixConversion] decision for the current OS to this path ([WslPaths.canonicalizePrefix]). */
+    fun String.canonicalizeWslPrefix(): String = WslPaths.canonicalizePrefix(this, wslPrefixConversion())
 
-    fun String.replacePrefix(prefix: String, replacement: String) = if (startsWith(prefix, true))
-        replacement + substring(prefix.length)
-    else
-        this
+    /** [WslPaths.normalizeForComparison] under this service's [wslPrefixConversion]. */
+    fun normalizeForComparison(path: String): String = WslPaths.normalizeForComparison(path, wslPrefixConversion())
 
-    /**
-     * Pure lexical normalization for path comparison: WSL UNC prefix rewrite
-     * ([canonicalizeWslPrefix]) plus system-independent separators. Performs NO filesystem
-     * access - safe to call under any lock.
-     */
-    fun normalizeForComparison(path: String): String =
-        FileUtil.toSystemIndependentName(path.canonicalizeWslPrefix())
-
-    /**
-     * Compares two SDK home paths lexically after WSL-prefix and separator normalization.
-     * Performs NO filesystem access, so it is safe to call inside read/write actions and in
-     * `ProjectJdkTable` scan predicates.
-     *
-     * Symlinks are NOT resolved here. Persisted SDK home paths are canonicalized once at
-     * registration (see [canonicalizePath]); callers comparing an external (user-supplied) path
-     * against persisted paths must canonicalize the external path once, off-lock, before
-     * comparing.
-     */
+    /** [WslPaths.pathsEqual] under this service's [wslPrefixConversion]. */
     fun pathsEqualWslAware(first: String?, second: String?): Boolean =
-        if (first.isNullOrBlank() || second.isNullOrBlank()) {
-            false
-        } else {
-            FileUtil.pathsEqual(normalizeForComparison(first), normalizeForComparison(second))
-        }
+        WslPaths.pathsEqual(first, second, wslPrefixConversion())
 
     /**
      * Converts a single Windows path to WSL Linux format.

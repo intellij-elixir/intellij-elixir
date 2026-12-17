@@ -1,5 +1,6 @@
 package org.elixir_lang.util
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -9,10 +10,13 @@ import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.testFramework.registerOrReplaceServiceInstance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.sdk.wsl.MockWslCompatService
+import org.elixir_lang.sdk.wsl.WslCompatService
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -21,6 +25,10 @@ class WslFlatWatchRefreshTest : HeavyTestCase() {
     private val lfs get() = LocalFileSystem.getInstance()
 
     fun testOnlyAWslPathIsRefreshedAndOnlyBeforeThePlatformFix() {
+        // The platform reads a WSL path only on Windows; the mock reads it as Windows does.
+        ApplicationManager.getApplication()
+            .registerOrReplaceServiceInstance(WslCompatService::class.java, MockWslCompatService(), testRootDisposable)
+
         assertTrue(WslFlatWatchRefresh.isAffected("//wsl.localhost/IntellijElixirWSLDistribution/home/u/.local/share/mise/installs/elixir", 261, true))
         assertTrue(WslFlatWatchRefresh.isAffected("\\\\wsl$\\IntellijElixirWSLDistribution\\home\\u\\.tool-versions", 261, true))
         assertTrue(WslFlatWatchRefresh.isAffected("//WSL.LOCALHOST/IntellijElixirWSLDistribution/home/u", 261, true))

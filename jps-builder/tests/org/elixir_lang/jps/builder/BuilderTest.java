@@ -33,6 +33,7 @@ import java.util.function.Consumer;
  */
 public class BuilderTest extends JpsBuildTestCase {
     private static final String TEST_MODULE_NAME = "m";
+    private JpsSdk<JpsDummyElement> erlangSdk;
     private JpsSdk<SdkProperties> elixirSdk;
     private static String otpReleaseVersion = null;
     private String trustedBefore;
@@ -416,6 +417,50 @@ public class BuilderTest extends JpsBuildTestCase {
         }
     }
 
+    /** The Erlang SDK was renamed since the pairing was stored: its home still finds it. */
+    public void testAStaleErlangNameBuildsByTheStoredHome() {
+        storePairing("Erlang renamed since", erlangSdkHome());
+
+        assertSimpleBuilds();
+    }
+
+    /** The IDE stores a home under WSL with its UNC prefix, which the build's path mapper strips, as it does library homes. */
+    public void testAStoredWslHomeBuilds() {
+        String wslPrefix = "//wsl.localhost/IntellijElixirWSLDistribution";
+        myModel.getGlobal().setPathMapper(url -> url != null && url.startsWith(wslPrefix) ? url.substring(wslPrefix.length()) : url);
+        storePairing("Erlang renamed since", wslPrefix + FileUtil.toSystemIndependentName(erlangSdkHome()));
+
+        assertSimpleBuilds();
+    }
+
+    /** No Erlang SDK is at the stored home: an SDK of the stored name elsewhere is not the pairing's. */
+    public void testAStoredHomeWithNoSdkFailsNamingTheHome() {
+        String home = getAbsolutePath("no-erlang-here");
+        storePairing(erlangSdk.getParent().getName(), home);
+        addElixircModule("lib/simple.ex", "defmodule Simple do def foo() do :ok end end");
+
+        BuildResult result = doBuild(CompileScopeTestBuilder.rebuild().all());
+
+        result.assertFailed();
+        List<BuildMessage> errors = result.getMessages(BuildMessage.Kind.ERROR);
+        assertTrue(String.valueOf(errors), errors.stream().anyMatch(message -> message.getMessageText().contains(home)));
+    }
+
+    private void storePairing(String erlangSdkName, String erlangSdkHomePath) {
+        SdkProperties properties = elixirSdk.getSdkProperties();
+        properties.setErlangSdkName(erlangSdkName);
+        properties.setErlangSdkHomePath(erlangSdkHomePath);
+    }
+
+    private void assertSimpleBuilds() {
+        addElixircModule("lib/simple.ex", "defmodule Simple do def foo() do :ok end end");
+
+        BuildResult result = doBuild(CompileScopeTestBuilder.rebuild().all());
+
+        assertSuccessfulWithLogs(result);
+        assertCompiled("lib/simple.ex");
+    }
+
     public void testAnUntrustedProjectIsNotBuilt() {
         System.setProperty(BuildTrust.PROPERTY, "false");
 
@@ -459,7 +504,7 @@ public class BuilderTest extends JpsBuildTestCase {
         super.setUp();
         trustedBefore = SystemProperties.setProperty(BuildTrust.PROPERTY, "true");
 
-        JpsSdk<JpsDummyElement> erlangSdk = addErlangSdk();
+        erlangSdk = addErlangSdk();
         elixirSdk = addElixirSdk(erlangSdk);
     }
 

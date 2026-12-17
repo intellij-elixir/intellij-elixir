@@ -12,6 +12,7 @@ import org.elixir_lang.sdk.SdkFixtures.codePaths
 import org.elixir_lang.sdk.SdkFixtures.codePathsUnder
 import org.elixir_lang.sdk.SdkFixtures.storedErlangHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangName
+import org.elixir_lang.sdk.condition.intellijErlang
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.wsl.MockWslCompatService
@@ -93,25 +94,26 @@ class ErlangSdkResolverHealTest : PlatformTestCase() {
         assertEquals(chosenErlangSdk.name, storedErlangName(elixirSdk))
     }
 
+    /** A pairing that stores a home changes only on its own page: an SDK of its name at another home is not healed onto. */
     @RequiresEdt
-    fun testAChangedErlangHomeIsCommitted() {
+    fun testAStoredHomeWithNoSdkIsNotHealed() {
         val erlangSdk = register(SdkFixtures.erlangSdk("Heal moved Erlang", "/fake/erlang/heal-moved-new"))
         val elixirSdk = register(SdkFixtures.elixirSdk("Heal moved Elixir", "/fake/elixir/heal-moved"))
         SdkFixtures.commitPairing(elixirSdk, erlangSdk.name, "/fake/erlang/heal-moved-old")
 
-        assertSame(erlangSdk, resolve(elixirSdk))
-
+        assertNull(resolve(elixirSdk))
         SdkFixtures.settle()
 
-        assertEquals("/fake/erlang/heal-moved-new", storedErlangHome(elixirSdk))
+        assertEquals("/fake/erlang/heal-moved-old", storedErlangHome(elixirSdk))
+        assertEquals(erlangSdk.name, storedErlangName(elixirSdk))
     }
 
     /**
-     * A pairing found by name whose stored home the Erlang SDK that gave the code paths held, and that has left the
-     * table: the heal stores the found SDK's home, and the code paths follow it.
+     * A pairing whose stored home the Erlang SDK that gave the code paths held, and that has left the table, keeps that
+     * home and those code paths, though an SDK of its stored name is at another home.
      */
     @RequiresEdt
-    fun testAHealedHomeMovesTheCodePaths() {
+    fun testAStoredHomeWithNoSdkKeepsItsCodePaths() {
         val erlangSdk = SdkFixtures.withCodePaths(register(SdkFixtures.erlangSdk("Heal rehomes Erlang", SdkFixtures.erlangHomeWithEbin("27", "27.3.4"))))
         val gone = SdkFixtures.withCodePaths(SdkFixtures.erlangSdk("Heal rehomes gone Erlang", SdkFixtures.erlangHomeWithEbin("26", "26.2.5")))
         val elixirSdk = register(SdkFixtures.elixirSdk("Heal rehomes Elixir", SdkFixtures.elixirHome("1.18.4")))
@@ -120,11 +122,30 @@ class ErlangSdkResolverHealTest : PlatformTestCase() {
         SdkFixtures.commitPairing(elixirSdk, erlangSdk.name, gone.homePath)
         assertEquals("precondition: the gone SDK's code paths", codePaths(gone), codePathsUnder(elixirSdk, gone.homePath!!))
 
-        assertSame(erlangSdk, resolve(elixirSdk))
+        assertNull(resolve(elixirSdk))
         SdkFixtures.settle()
 
-        assertEquals(erlangSdk.homePath, storedErlangHome(elixirSdk))
-        SdkFixtures.assertCodePathsFollowed(elixirSdk, erlangSdk, gone.homePath!!)
+        assertEquals(gone.homePath, storedErlangHome(elixirSdk))
+        assertEquals(codePaths(gone), codePathsUnder(elixirSdk, gone.homePath!!))
+        assertEquals(emptyList<String>(), codePathsUnder(elixirSdk, erlangSdk.homePath!!))
+    }
+
+    /**
+     * A legacy pairing's queued repair, overtaken by the user's pick of another SDK of the same name. The table keys an
+     * SDK by its name and type, so the pick is of intellij-erlang's type.
+     */
+    @RequiresEdt
+    fun testARepairQueuedBeforeAHomeIsStoredIsDropped() {
+        val found = register(SdkFixtures.erlangSdk("Heal legacy Erlang", "/fake/erlang/heal-legacy-found"))
+        val picked = intellijErlang("Heal legacy Erlang", SdkFixtures.erlangHomeWithEbin("26", "26.2.5"))
+        val elixirSdk = register(SdkFixtures.elixirSdk("Heal legacy Elixir", "/fake/elixir/heal-legacy"))
+        SdkFixtures.commitPairing(elixirSdk, found.name)
+        assertSame("precondition: the legacy name finds the first of its name", found, resolve(elixirSdk))
+
+        WriteAction.run<Throwable> { ElixirSdkMutation.applyDependencySelection(elixirSdk, picked) }
+        SdkFixtures.settle()
+
+        assertEquals(picked.homePath, storedErlangHome(elixirSdk))
     }
 
     @RequiresEdt

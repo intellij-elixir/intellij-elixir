@@ -3,6 +3,7 @@ package org.elixir_lang.sdk.elixir
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
+import org.elixir_lang.sdk.erlang_dependent.ErlangPairing
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 import org.elixir_lang.sdk.erlang_dependent.Type as ErlangDependentType
@@ -31,9 +32,9 @@ object ElixirSdkMutation {
         ThreadingAssertions.assertWriteAccess()
         var rehomed = false
         mutateAdditionalData(elixirSdk) { data ->
-            val storedHome = data.getErlangSdkHomePath()
+            val storedHome = ErlangPairing.storedHome(data.getErlangSdkHomePath())
             data.setErlangSdk(erlangSdk)
-            val home = data.getErlangSdkHomePath()
+            val home = ErlangPairing.storedHome(data.getErlangSdkHomePath())
             rehomed = storedHome != home && !wslCompat.pathsEqualWslAware(storedHome, home)
             if (suppressOtpMismatchWarning != null) {
                 data.setSuppressOtpMismatchWarning(suppressOtpMismatchWarning)

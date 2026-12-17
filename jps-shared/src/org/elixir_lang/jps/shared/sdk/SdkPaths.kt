@@ -38,13 +38,6 @@ object SdkPaths {
     /** kerl installs wherever it is told, so only Travis CI's `~/otp/<version>` is a known layout. */
     const val TRAVIS_CI_KERL_DIR_NAME = "otp"
 
-    private const val WSL_UNC_PREFIX = "//wsl.localhost/"
-    private const val LEGACY_WSL_UNC_PREFIX = "//wsl$/"
-
-    private fun isWslPath(homePath: String): Boolean =
-        FileUtil.toSystemIndependentName(homePath).lowercase(Locale.ROOT)
-            .let { it.startsWith(WSL_UNC_PREFIX) || it.startsWith(LEGACY_WSL_UNC_PREFIX) }
-
     /**
      * Whether any of [segments] appears anywhere in this already-lowercased path.
      *
@@ -64,9 +57,9 @@ object SdkPaths {
 
     /**
      * @param reachable whether [homePath] can be probed for a kerl install. Probing a home in a WSL distribution that
-     * is not installed blocks, so without a caller who can tell, WSL homes are not probed.
+     * is not installed blocks.
      */
-    fun detectSource(homePath: String, reachable: Boolean = !isWslPath(homePath)): String? {
+    fun detectSource(homePath: String, reachable: Boolean): String? {
         val posixPath = FileUtil.toSystemIndependentName(homePath)
         val matchPath = posixPath.lowercase(Locale.ROOT)
 
@@ -106,7 +99,8 @@ object SdkPaths {
             return null
         }
 
-        val source = detectSource(homePath)
+        // Only a version manager's home sets MIX_HOME, and the probe finds only kerl.
+        val source = detectSource(homePath, reachable = false)
         if (source == null || !VERSION_MANAGERS.contains(source)) {
             return null
         }
@@ -203,7 +197,7 @@ object SdkPaths {
     }
 
     private fun sdkReplaces(launchMixHome: String, homePath: String?): Boolean =
-        homePath != null && shouldReplaceMixHomeIfExpectedPrefixMatches(launchMixHome, expectedMixHomePrefix(detectSource(homePath), homePath))
+        homePath != null && shouldReplaceMixHomeIfExpectedPrefixMatches(launchMixHome, expectedMixHomePrefix(detectSource(homePath, reachable = false), homePath))
 
     private fun mixHomeVariables(mixHome: String, mixArchives: String?): Map<String, String> {
         val separator = if ('\\' in mixHome && '/' !in mixHome) '\\' else '/'

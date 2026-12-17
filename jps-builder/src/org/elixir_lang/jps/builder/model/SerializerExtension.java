@@ -6,7 +6,7 @@ import org.elixir_lang.jps.builder.sdk_type.Elixir;
 import org.elixir_lang.jps.builder.tool_manager.SettingsSerializer;
 import org.elixir_lang.jps.shared.ElixirModuleTypeId;
 import org.elixir_lang.jps.shared.ElixirSdkTypeId;
-import org.jdom.Attribute;
+import org.elixir_lang.sdk.erlang_dependent.ErlangPairing;
 import org.jdom.Element;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -45,17 +45,14 @@ public class SerializerExtension extends JpsModelSerializerExtension {
             @NotNull
             @Override
             public SdkProperties loadProperties(@Nullable Element propertiesElement) {
-                String erlangSdkName = null;
+                SdkProperties properties = new SdkProperties(null);
 
                 if (propertiesElement != null) {
-                    @Nullable Attribute erlangSdkNameAttribute = propertiesElement.getAttribute("erlang-sdk-name");
-
-                    if (erlangSdkNameAttribute != null) {
-                        erlangSdkName = erlangSdkNameAttribute.getValue();
-                    }
+                    properties.setErlangSdkName(propertiesElement.getAttributeValue(ErlangPairing.NAME_ATTRIBUTE));
+                    properties.setErlangSdkHomePath(propertiesElement.getAttributeValue(ErlangPairing.HOME_PATH_ATTRIBUTE));
                 }
 
-                return new SdkProperties(erlangSdkName);
+                return properties;
             }
         });
     }

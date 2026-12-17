@@ -4,7 +4,6 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationInfo
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
@@ -66,14 +65,10 @@ internal class WslFlatWatchRefresh(private val scope: CoroutineScope) {
         private const val EEL_WATCHER_KEY = "use.eel.file.watcher"
         private const val FIXED_IN_BASELINE = 262
         private val INTERVAL = 10.seconds
-        private val WSL_PREFIXES = listOf("//wsl.localhost/", "//wsl$/")
 
         @VisibleForTesting
         internal fun isAffected(path: String, baseline: Int, eelWatcher: Boolean): Boolean =
-            baseline < FIXED_IN_BASELINE && eelWatcher &&
-                FileUtil.toSystemIndependentName(path).let { normalized ->
-                    WSL_PREFIXES.any { normalized.startsWith(it, ignoreCase = true) }
-                }
+            baseline < FIXED_IN_BASELINE && eelWatcher && wslCompat.isWslUncPath(path)
 
         /** Only paths the VFS has loaded, which are the only ones a refresh reports; reads the filesystem, so never under a lock. */
         @VisibleForTesting
