@@ -93,13 +93,15 @@ class UnchosenBranchTest : ExpanderSettingTestCase() {
         )
     }
 
-    /** req 0.5.17 `lib/req/finch.ex:228`, typing the call of `handle_finch_headers/1` in `Req.Finch`. */
+    /**
+     * req 0.5.17 `lib/req/finch.ex:228`, typing the call of `handle_finch_headers/1` in `Req.Finch`: the one item, it is
+     * inserted.
+     */
     fun testCompletionInTheModuleOffersAFunctionInUnchosenBranches() {
         myFixture.configureByText("finch.ex", REQ_FINCH.replace("handle_finch<caret>_headers(headers)", "handle_fi<caret>"))
+        myFixture.completionStringsAtCaret()
 
-        val offered = myFixture.completionStringsAtCaret().orEmpty()
-
-        assertTrue("Expected handle_finch_headers among $offered", "handle_finch_headers" in offered)
+        assertEquals("headers = handle_finch_headers(headers)", myFixture.editor.document.text.lines().first { "headers = " in it }.trim())
     }
 
     /**

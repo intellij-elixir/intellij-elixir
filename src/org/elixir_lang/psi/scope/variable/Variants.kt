@@ -26,6 +26,8 @@ class Variants : Variable() {
     override fun executeOnVariable(match: PsiNamedElement, state: ResolveState): Boolean {
         // a name met while reading a value is not a binding to offer; its binding, if any, is met on its own
         if (state.get(DECLARING_SCOPE) == false) return true
+        // the name being typed is not offered as a binding of itself
+        if (match == state.get(ElixirPsiImplUtil.ENTRANCE)) return true
 
         val declaration = match.reference?.resolve() ?: match
         val name = (declaration as? PsiNamedElement)?.name ?: match.name
