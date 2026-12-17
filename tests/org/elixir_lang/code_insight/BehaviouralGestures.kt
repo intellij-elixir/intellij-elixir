@@ -239,6 +239,9 @@ private fun fromGtdProviders(project: Project, editor: Editor, offset: Int): Any
  */
 fun CodeInsightTestFixture.gotoDeclarationTargetsAtCaret(): List<GtduTarget>? = gotoDeclarationTargetsAtCaret { it() }
 
+/** The text of the line each of [gotoDeclarationTargetsAtCaret]'s targets lands on; none where the gesture reaches nothing. */
+fun CodeInsightTestFixture.gotoDeclarationLinesAtCaret(): List<String> = gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().text }
+
 /** [gotoDeclarationTargetsAtCaret], with [onTheResolvingThread] wrapped around the resolve on the pooled thread it runs on. */
 fun <T> CodeInsightTestFixture.gotoDeclarationTargetsAtCaret(onTheResolvingThread: (resolve: () -> List<GtduTarget>?) -> T): T {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()

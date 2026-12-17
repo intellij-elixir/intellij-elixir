@@ -56,8 +56,8 @@ import org.elixir_lang.declaration.WrittenName
 import org.elixir_lang.declaration.importedArities
 import org.elixir_lang.declaration.admits
 import org.elixir_lang.declaration.declaresEntry
-import org.elixir_lang.declaration.writesExport
 import org.elixir_lang.declaration.atWritten
+import org.elixir_lang.declaration.writesEntry
 import org.elixir_lang.declaration.writtenBy
 import org.elixir_lang.declaration.implementationsNamed
 import org.elixir_lang.declaration.canHaveRunMarker
@@ -2018,16 +2018,15 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * The exports of [name], or of every name when it is `null`, of [located], the copy of [atom]: each declared by the
-     * heads its attached source writes for it, or else by its decompiled definition.
+     * The exports and the private definitions of [name], or of every name when it is `null`, of [located], the copy of
+     * [atom]: each declared by the heads its attached source writes for it, or else by its decompiled definition.
      */
     private fun compiled(at: At, located: ProjectModules.Located.Compiled, atom: String, name: String?): List<Defined> {
         val exports = located.exports as? ModuleExports.Present ?: return at.gap(Uncertain.MODULE)
         val module = compiledModule(at, located, atom) ?: return at.gap(Uncertain.MODULE)
         val indexName = Module.indexName(atom)
-        // Each is read only when needed: the decompiled definitions for an export no written head declares, and the
-        // source's heads once an export is named, so a name the module doesn't export parses no source.
-        val definitions by lazy(LazyThreadSafetyMode.NONE) { NameIndex.of(module) }
+        val definitions = NameIndex.of(module)
+        // The source's heads are read only once an entry is named, so a name the module doesn't hold parses no source.
         val heads by lazy(LazyThreadSafetyMode.NONE) { located.source?.let { NameIndex.of(it, indexName) } }
 
         fun decompiled(nameArity: NameArity): Defined? {
@@ -2046,20 +2045,35 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
 
         val exported = NameIndex.of(exports)
+        val entries = exported.named(name).map { Entry(it, it in exports.macros, public = true) } +
+            definitions.named(name).filterNot { it.isExported }.flatMap { definition ->
+                val interval = definition.nameArityInterval
 
-        return exported.named(name).flatMap { nameArity ->
-            val macro = nameArity in exports.macros
-            val written = heads?.named(nameArity.name).orEmpty().filter { it.declaration.writesExport(nameArity, macro) }
+                interval.arityInterval.closed().map { Entry(NameArity(interval.name, it), definition.capabilities.compileTime, public = false) }
+            }
+        // Grouped only once a written head declares an entry: a module with no attached source never reads it.
+        val arities by lazy(LazyThreadSafetyMode.NONE) {
+            entries
+                .groupBy({ Triple(it.nameArity.name, it.macro, it.public) }) { it.nameArity.arity }
+                .mapValues { (_, arities) -> arities.toHashSet() }
+        }
+
+        return entries.flatMap { entry ->
+            val written = heads?.named(entry.nameArity.name).orEmpty()
+                .filter { it.declaration.writesEntry(entry.nameArity, entry.macro, entry.public) }
 
             if (written.isEmpty()) {
-                listOfNotNull(decompiled(nameArity) ?: unplaced(at))
+                listOfNotNull(decompiled(entry.nameArity) ?: unplaced(at))
             } else {
-                val arities = exported.named(nameArity.name).filter { (it in exports.macros) == macro }.mapTo(HashSet(), NameArity::arity)
+                val held = arities.getValue(Triple(entry.nameArity.name, entry.macro, entry.public))
 
-                written.map { Defined(exportedAt(it.declaration, arities, nameArity.arity), it.call, it.written, indexName, null) }
+                written.map { Defined(atHeldArities(it.declaration, held, entry.nameArity.arity), it.call, it.written, indexName, null) }
             }
         }.distinctBy { it.declaredAt }
     }
+
+    /** A function or macro a `.beam` holds, public where it exports it. */
+    private class Entry(val nameArity: NameArity, val macro: Boolean, val public: Boolean)
 
     /**
      * [found] where it is written: an index find of a `.beam`'s definition at the heads the source its library or SDK
@@ -2210,13 +2224,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * [declaration] as written where [exported] holds every arity it admits; else at [arity] alone, as a splice or a
-     * default in a branch that didn't run admits arities never exported.
+     * [declaration] as written where [held], the arities the `.beam` holds it at, holds every arity it admits; else at
+     * [arity] alone, as a splice or a default in a branch that didn't run admits arities the `.beam` lacks.
      */
-    private fun exportedAt(declaration: Declaration, exported: Set<Int>, arity: Int): Declaration {
+    private fun atHeldArities(declaration: Declaration, held: Set<Int>, arity: Int): Declaration {
         val listing = declaration.arity.listing()
 
-        return if (listing.from == null && listing.arities.isNotEmpty() && exported.containsAll(listing.arities)) {
+        return if (listing.from == null && listing.arities.isNotEmpty() && held.containsAll(listing.arities)) {
             declaration
         } else {
             declaration.copy(arity = ArityKnowledge.Exact(arity))
