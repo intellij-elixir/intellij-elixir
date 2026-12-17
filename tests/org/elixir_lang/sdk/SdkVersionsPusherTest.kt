@@ -30,6 +30,7 @@ import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
 import java.io.File
+import java.util.Properties
 import java.util.concurrent.Callable
 
 @Suppress("UnstableApiUsage")
@@ -391,9 +392,17 @@ class SdkVersionsPusherTest : HeavyTestCase() {
         }
     }
 
-    /** Loading the plugin again, without a restart, runs the attribute's initialiser a second time. */
-    fun testTheAttributeIsCreatedOnce() {
-        assertSame(PushedVersions.attribute(), PushedVersions.attribute())
+    /** Maven copies the system properties and reads each back with `getProperty`, which is `null` for a non-`String`. */
+    fun testMavensCopyOfTheSystemPropertiesReadsEveryValue() {
+        PushedVersions.KEY
+
+        val copy = Properties().apply { putAll(System.getProperties().clone() as Properties) }
+
+        assertEquals(
+            "system properties whose value is not a String",
+            emptyList<String>(),
+            copy.keys.filterIsInstance<String>().filter { copy.getProperty(it) == null },
+        )
     }
 
     fun testInitReadsTheHomesTheProjectUses() {

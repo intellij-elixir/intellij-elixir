@@ -16,16 +16,8 @@ import org.elixir_lang.sdk.erlang_dependent.elixirAdditionalData
 /** The Elixir and OTP versions [SdkVersionsPusher] puts on a directory, as one [ElixirLanguageLevel.encode]d value. */
 internal object PushedVersions {
     @Suppress("UnstableApiUsage")
-    val KEY: FilePropertyKey<String> = FilePropertyKeyImpl.createPersistentStringKey("elixir.sdk.versions", attribute())
-
-    /**
-     * A `FileAttribute` id may be registered once per JVM, and loading the plugin again without a restart runs this
-     * again, so the attribute is kept where it outlives the plugin's class loader.
-     */
-    internal fun attribute(): FileAttribute =
-        System.getProperties().computeIfAbsent(ATTRIBUTE_ID) { FileAttribute(ATTRIBUTE_ID, 1, true) } as FileAttribute
-
-    private const val ATTRIBUTE_ID = "elixir_sdk_versions"
+    val KEY: FilePropertyKey<String> =
+        FilePropertyKeyImpl.createPersistentStringKey("elixir.sdk.versions", FileAttribute("elixir_sdk_versions", 1, true))
 
     /** `null` until the store has read what [languageLevelOf] needs, which is not the same as having no SDK. */
     @RequiresReadLock
