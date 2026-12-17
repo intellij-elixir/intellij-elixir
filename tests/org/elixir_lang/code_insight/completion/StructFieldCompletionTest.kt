@@ -132,6 +132,26 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertNoField(AFTER_A_NAME)
     }
 
+    fun testARaisedModulesFieldTheWalkOffersNone() {
+        configureRaised("%Raised{rais<caret>}")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "raised_field")
+    }
+
+    /** Elixir loads no module whose body raised, yet the fields it defined before the raise are what it held. */
+    fun testARaisedModulesFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        configureRaised("%Raised{rais<caret>}")
+
+        assertSameElements(myFixture.shownLookupStrings(), "raised_field")
+    }
+
+    fun testARaisedModulesFieldIsInsertedAsAKeywordKeyWithTheExpanderOn() = withTheExpanderOn {
+        configureRaised("%Raised{raised_f<caret>}")
+        myFixture.completeBasic()
+
+        myFixture.checkResult("defmodule User do\n  def f, do: %Raised{raised_field: <caret>}\nend\n")
+    }
+
     fun testAtAnAliasedStructTheWalkOffersNoField() = assertNoField("%Point{<caret>}", "alias Geo.Point\n\n  ")
 
     fun testAnAliasedStructsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
@@ -404,6 +424,12 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         myFixture.configureByText("user.ex", if (doBlock) "defmodule User do\n  def f(point) do\n    $body\n  end\nend\n" else text(body, before))
     }
 
+    /** [body] in `User`, beside `Raised`, whose body raises after its `defstruct`. */
+    private fun configureRaised(body: String) {
+        myFixture.addFileToProject("lib/raised.ex", RAISED)
+        myFixture.configureByText("user.ex", "defmodule User do\n  def f, do: $body\nend\n")
+    }
+
     private fun addStructs() {
         myFixture.addFileToProject("lib/geo/point.ex", "defmodule Geo.Point do\n  defstruct [:alpha, :beta, :_hidden]\nend\n")
         myFixture.addFileToProject("lib/geo/pair.ex", "defmodule Geo.Pair do\n  defstruct [left: 1, right: 2]\nend\n")
@@ -441,5 +467,8 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         const val TYPED_AFTER_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: foo a: 1, beta: 2, _<caret>}"
         const val TYPED_AFTER_PAIR_THEN_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: 1, beta: foo a: 1, _<caret>}"
         const val AFTER_A_NAME = "%Geo.Point{alpha: 1, b, <caret>}"
+
+        /** A module whose body raises, on an undefined variable, after its `defstruct`. */
+        const val RAISED = "defmodule Raised do\n  defstruct [:raised_field]\n\n  def go, do: su\nend\n"
     }
 }

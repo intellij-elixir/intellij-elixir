@@ -1052,16 +1052,29 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             ?.flatMapTo(HashSet()) { it }
     }
 
-    /** The fields of [module]'s struct, as Elixir loads [module] for [at]'s file. */
+    /**
+     * The fields of [module]'s struct, as Elixir loads [module] for [at]'s file; for a source module whose run ended,
+     * which loads nowhere, those its `defstruct` recorded before it ended, as [endedRead] reads them.
+     */
     private fun fieldsOf(at: At, module: String): Set<String>? {
+        val located = at.locate(module)
         val loaded = loadedCopy<ModuleStruct?>(
             at,
-            module,
+            located,
             { at.holder.struct(at.file, module, at.inputs) },
             LoadedModules::struct
         )
 
         return (loaded as? ModuleStruct.Present)?.fields
+            ?: (located as? ProjectModules.Located.Source)?.let { heldFields(at, it) }
+    }
+
+    /** The fields [source]'s `defstruct` recorded where its run ended, as [endedRead] reads them at [at]. */
+    private fun heldFields(at: At, source: ProjectModules.Located.Source): Set<String>? {
+        val result = source.result ?: return null
+        if (endedRead(at, source, fromItself = false) == EndedRead.LOADS) return null
+
+        return (result.struct as? ModuleStruct.Present)?.fields
     }
 
     /**
@@ -1073,19 +1086,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         qualifier: PsiElement,
         compiled: (ProjectModules.Located.Compiled) -> T,
         source: (ExpansionResult) -> T,
-    ): T? = knownModule(at, qualifier)?.let { loadedCopy(at, it, compiled, source) }
+    ): T? = knownModule(at, qualifier)?.let { loadedCopy(at, at.locate(it), compiled, source) }
 
     /**
-     * What is read of the copy of [module] that Elixir loads for [at]'s file: a `.beam`'s by [compiled], a source
-     * module's by [source] from its expansion where that is known and [at] has no gap; `null` where that copy is not one
-     * module.
+     * What is read of the copy of a module, [located] as [At.locate] finds it, that Elixir loads for [at]'s file: a
+     * `.beam`'s by [compiled], a source module's by [source] from its expansion where that is known and [at] has no
+     * gap; `null` where that copy is not one module.
      */
     private fun <T> loadedCopy(
         at: At,
-        module: String,
+        located: ProjectModules.Located,
         compiled: (ProjectModules.Located.Compiled) -> T,
         source: (ExpansionResult) -> T,
-    ): T? = when (val located = at.locate(module)) {
+    ): T? = when (located) {
         is ProjectModules.Located.Compiled -> compiled(located)
         is ProjectModules.Located.Source -> known(at, located.result)?.takeIf { at.gaps.isEmpty() }?.let(source)
         ProjectModules.Located.None,
@@ -1673,18 +1686,29 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return asItEnded(at, source, defined, fromItself)
     }
 
+    /** [defined], read from [source], as code at [at] sees it ([endedRead]). */
+    private fun asItEnded(at: At, source: ProjectModules.Located.Source, defined: List<Defined>, fromItself: Boolean): List<Defined> =
+        when (endedRead(at, source, fromItself)) {
+            EndedRead.LOADS, EndedRead.OWN -> defined
+            EndedRead.PAST_STOP -> defined.map { it.marked(Uncertain.STOP) }
+        }
+
     /**
-     * [defined], read from [source], as code at [at] sees it. A module whose run ended loads nowhere: its own code sees
-     * all it held, and anything else waits on it compiling, which may define more, as past a stop.
+     * How code at [at] reads what [source]'s module held. A module whose run ended loads nowhere: its own code, read
+     * [fromItself] or from its env's module in its file, sees all it held, and anything else waits on it compiling, which
+     * may define more, as past a stop, which gaps [at] where read from elsewhere.
      */
-    private fun asItEnded(at: At, source: ProjectModules.Located.Source, defined: List<Defined>, fromItself: Boolean): List<Defined> {
-        val result = source.result?.takeIf { it.ended.endsRun } ?: return defined
+    private fun endedRead(at: At, source: ProjectModules.Located.Source, fromItself: Boolean): EndedRead {
+        val result = source.result?.takeIf { it.ended.endsRun } ?: return EndedRead.LOADS
         val own = source.file == at.file && (fromItself || at.env.module == result.module)
-        if (own && result.ownDefinitionsKnown) return defined
+        if (own && result.ownDefinitionsKnown) return EndedRead.OWN
         if (!own) at.gap(Uncertain.STOP)
 
-        return defined.map { it.marked(Uncertain.STOP) }
+        return EndedRead.PAST_STOP
     }
+
+    /** How [endedRead] reads a source module: as it loads, its run not having ended; as its own code; or past a stop. */
+    private enum class EndedRead { LOADS, OWN, PAST_STOP }
 
     /** Whether the compilers add [name] at [arity] to [result]'s module, as [ModuleExports.adds] has it. */
     private fun compilerAdds(result: ExpansionResult, name: String?, arity: Int?): Boolean =
