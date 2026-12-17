@@ -81,8 +81,10 @@ import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
+import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.currentModularAt
 import org.elixir_lang.psi.__module__.enclosingQuote
+import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
 import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
@@ -442,6 +444,14 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         }
     }
 
+    /** Whether nothing places the code at [at]: where it is [quoted], none of [placed]; else, no module holds it. */
+    private fun placesNothing(at: At, quoted: Boolean, placed: List<QuotePlacement>): Boolean =
+        if (quoted) placed.isEmpty() else at.env.module == null
+
+    /** Whether [qualifier] is `__MODULE__` itself. */
+    private fun isModuleItself(qualifier: PsiElement): Boolean =
+        (qualifier.stripAccessExpressionAndParentheses() as? Call)?.let(__MODULE__::`is`) == true
+
     /** One entry of a [QuotedIndex] placing code a `quote` returns, read as [injector] in [file], which injects it. */
     private class QuotePlacement(val injector: At, val file: ElixirFile, val entry: QuotedIndex.Entry)
 
@@ -515,14 +525,25 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * What the module [qualifier], code a `quote` returns that names a module the env here can't ([isOpenQuoted]), names
      * defines, every name, where each module it is injected into expands it: through the aliases there, the `quote`'s
      * own among them, and `__MODULE__` as that module. Completion's copy of the qualifier is read where the file it
-     * copies writes it.
+     * copies writes it. Where nothing places it, what [unplacedRemote] reads.
      */
     private fun remoteWhereQuoted(at: At, qualifier: PsiElement): List<Defined> {
-        val quoted = quotedQualifier(at, qualifier) ?: return at.gap(Uncertain.OPAQUE)
+        val quoted = quotedQualifier(at, qualifier)
+        if (quoted == null || placesNothing(at, quoted = true, quoted.placements)) return unplacedRemote(at, qualifier)
 
         return whereQuoted(at, quoted.placements, { it }, Defined::marked) { injector, _, entry ->
             quoted.moduleAt(entry)?.let { ofModule(injector, it, null) }
         }
+    }
+
+    /**
+     * What [qualifier] names where nothing places its code, each [Uncertain.INDEX], with an [Uncertain.OPAQUE] gap:
+     * `__MODULE__`, what its own body writes ([ownBodyDefined]).
+     */
+    private fun unplacedRemote(at: At, qualifier: PsiElement): List<Defined> {
+        at.gap(Uncertain.OPAQUE)
+
+        return if (isModuleItself(qualifier)) ownBodyDefined(qualifier) { true } else emptyList()
     }
 
     /**
@@ -637,7 +658,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /** [reached], what the module [isOwn] takes defines first, as a local call of an arity it defines calls its own. */
     private fun ownFirst(reached: List<Reached>, isOwn: (String) -> Boolean): List<Reached> =
-        reached.sortedBy { !isOwn(it.defined.module) }
+        reached.sortedBy { it.defined.module?.let(isOwn) != true }
 
     /**
      * The [knownModule] [qualifier] names, else a [Uncertain.MODULE] gap, and its definitions of [name], as a remote
@@ -863,10 +884,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     private fun visibleAfterQualifier(position: CompletionPosition, inputs: ProjectModules.Inputs): List<Visible> {
         val at = at(position.element, inputs, readsEnv = true) ?: return emptyList()
         val qualifier = position.module ?: return emptyList()
-        val defined = if (isOpenQuoted(at, qualifier)) {
-            remoteWhereQuoted(at, qualifier)
-        } else {
-            receiver(at, qualifier)?.let { ofModule(at, it, null) } ?: return emptyList()
+        val defined = when {
+            isOpenQuoted(at, qualifier) -> remoteWhereQuoted(at, qualifier)
+            isModuleItself(qualifier) && placesNothing(at, quoted = false, emptyList()) -> unplacedRemote(at, qualifier)
+            else -> receiver(at, qualifier)?.let { ofModule(at, it, null) } ?: return emptyList()
         }
 
         return eachNameOnce(
@@ -877,9 +898,10 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * What the env at [position] sees, each marked as the env is, the module's own definitions being, in quoted code,
-     * those of each module it is injected into, and its imports those there as well as the `quote`'s; and, where [prefix]
-     * is typed and [indexWanted] reads the index, its definitions of each name starting with [prefix], as [called] reads
-     * one name, each function once.
+     * those of each module it is injected into, and its imports those there as well as the `quote`'s; where nothing
+     * places [position]'s body, what that body writes ([ownBodyDefined]); and, where [prefix] is typed and [indexWanted]
+     * reads the index, its definitions of each name starting with [prefix], as [called] reads one name, each function
+     * once.
      */
     private fun visibleAt(position: PsiElement, inputs: ProjectModules.Inputs, prefix: String = ""): List<Visible> {
         val at = at(position, inputs, readsEnv = true) ?: return emptyList()
@@ -887,7 +909,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val quoted = isQuoted(at, position)
         // At the caret's offset alone, the innermost node holding it is read without the dispatch of the name typed.
         val placed = if (quoted) placements(at, TextRange.from(position.textOffset, 0)) else emptyList()
-        val own = if (quoted) definedWhereQuoted(at, placed) else ownDefined(at, null)
+        val own = (if (quoted) definedWhereQuoted(at, placed) else ownDefined(at, null)) +
+            if (placesNothing(at, quoted, placed)) ownBodyDefined(position) { startsWithTyped(it, prefix, at.file) } else emptyList()
         val isOwn = isOwn(at)
         val wanted = indexWanted(at, isOwn, quoted)
         // Quoted code calls what an import where the `quote` is written brings in, else one where it is injected.
@@ -1297,7 +1320,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * For each name [call] writes with [form] ([DeclaringForm.writtenName]), the name and the head its module's table
      * holds of it, matched by the call that writes or injects it, a stopped module's as its table stood at the stop; for
      * one the table doesn't hold, as past a stop or with no env reached, the name index's head at the call, marked
-     * [Uncertain.INDEX].
+     * [Uncertain.INDEX], where a module holds it: not a `quote`'s.
      */
     private fun written(call: Call, form: Form): List<Pair<PsiElement, Defined>> {
         if (call.containingFile !is ElixirFile) return emptyList()
@@ -1310,7 +1333,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             val element = DeclaringForm.writtenName(call, form, head) ?: return@mapNotNull null
             val writes = { defined: Defined -> writes(call, defined, head) }
             val defined = at?.let { ownDefined(it, declaration.name) }.orEmpty().firstOrNull(writes)
-                ?: indexFile?.let { indexed(it, declaration.name).firstOrNull(writes) }
+                ?: indexFile?.let { file -> indexed(file, declaration.name).firstOrNull { it.module != null && writes(it) } }
 
             defined?.let { element to it }
         }
@@ -1398,7 +1421,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * A declaration, the PSI that declares it, the module whose definitions it is, and the delegation its head makes.
      *
      * @property written the head written for it, as [Head.written] is, `null` where nothing written declares it
-     * @property module the module's index name (`Module.indexName`), as [Head.module] has it
+     * @property module the module's index name (`Module.indexName`), as [Head.module] has it, `null` for a `quote`'s, whose
+     *   module is the one its code is injected into
      * @property injectedBy the call whose evaluated output injected it into [module], as written in [module]'s file
      * @property uncertain why it may not be a definition Elixir has, `null` where it is
      * @property injected whether a macro's output injected it, rather than its module's own body writing it, though
@@ -1409,7 +1433,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val declaration: Declaration,
         val element: PsiElement,
         val written: PsiElement?,
-        val module: String,
+        val module: String?,
         val injectedBy: Call?,
         val delegation: DefinitionTable.Delegation? = null,
         val uncertain: Uncertain? = null,
@@ -1428,7 +1452,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         fun admits(arity: Int?): Boolean = arity == null || declaration.arity.admits(arity)
 
         /** Its module, name and declared arity. */
-        val function: Triple<String, String, ArityKnowledge> get() = Triple(module, declaration.name, declaration.arity)
+        val function: Triple<String?, String, ArityKnowledge> get() = Triple(module, declaration.name, declaration.arity)
 
         /** Whether [other] is a definition of the same name in the same module that takes one of the arities it does. */
         fun overlaps(other: Defined): Boolean =
@@ -1488,6 +1512,35 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /** The definitions of [name], or of every name when it is `null`, in the module body [at] is in. */
     private fun ownDefined(at: At, name: String?): List<Defined> =
         if (at.env.module == null) emptyList() else definedInBody(at, at.ownResult, name)
+
+    /**
+     * The definitions written in [element]'s own body, the innermost `quote` or modular holding it, of each name [named]
+     * takes, as the name index holds them, each [Uncertain.INDEX]: what that body writes where nothing places it, as
+     * where its file doesn't parse, no module uses its `quote`, or its module raised at its head. The names are those the
+     * body's statements declare.
+     */
+    private fun ownBodyDefined(element: PsiElement, named: (String) -> Boolean): List<Defined> =
+        enclosingQuoteOrModular(element)?.let { bodyDefined(it, named) }.orEmpty()
+
+    /**
+     * The definitions written in [body]'s own body, a `quote`'s or a modular's, of each name [named] takes, as
+     * [ownBodyDefined] reads them.
+     */
+    private fun bodyDefined(body: Call, named: (String) -> Boolean): List<Defined> {
+        val file = indexReadIn(body) ?: return emptyList()
+        val written = body.inOriginalFile()
+        val writtenFile = written.containingFile
+        val names = NameIndex.of(body).named(null).mapNotNullTo(LinkedHashSet()) { it.declaration.name.takeIf(named) }
+
+        return names.flatMap { name ->
+            ProgressManager.checkCanceled()
+
+            // Only a definition in the body's file can be in it: no other file's tree is walked.
+            indexed(file, name).filter {
+                it.element.containingFile == writtenFile && enclosingQuoteOrModular(it.element) == written
+            }
+        }
+    }
 
     /** The definitions of [name] in [body], a module's, where what it defines is known. */
     private fun definedInBody(at: At, body: ExpansionResult?, name: String?): List<Defined> =
@@ -1745,7 +1798,8 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /**
      * The name index's definitions of [name] at every arity in [file]'s scope, in each module [wanted] takes, each
      * [Uncertain.INDEX], for the use's applicability to judge: the public ones, and the private ones of each module [own]
-     * takes, the modules the use is in. Where the use isn't [remote], none the compilers add, which no `import` brings in.
+     * takes, the modules the use is in; none a `quote` writes, which no module holds. Where the use isn't [remote], none
+     * the compilers add, which no `import` brings in.
      */
     private fun indexed(
         file: PsiFile,
@@ -1755,10 +1809,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         wanted: (String) -> Boolean,
     ): List<Defined> =
         indexed(file, name).filter { defined ->
-            defined.declaration.name == name &&
-                wanted(defined.module) &&
+            val module = defined.module
+
+            module != null &&
+                defined.declaration.name == name &&
+                wanted(module) &&
                 (remote || !compilersAdd(defined)) &&
-                (Applicability.remotelyCallable(defined.declaration.capabilities) || own(defined.module))
+                (Applicability.remotelyCallable(defined.declaration.capabilities) || own(module))
         }
 
     /**
@@ -1814,18 +1871,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
                 // Elixir loads one copy of a module: where it is the project's source, a library `.beam` of that name, left
                 // over from an older build, defines nothing, whether or not the source lists the name.
                 .filterNot { defined ->
-                    defined.declaration.declared is Declared.Compiled &&
-                        fromSource.getOrPut(defined.module) {
-                            Module.atom(defined.module)?.let { modules.loadsFromSource(file, it) } == true
-                        }
+                    val module = defined.module
+
+                    module != null &&
+                        defined.declaration.declared is Declared.Compiled &&
+                        fromSource.getOrPut(module) { Module.atom(module)?.let { modules.loadsFromSource(file, it) } == true }
                 }
         }
     }
 
     /**
      * What [element] defines, in each module the module index keys its module under: a source definition's nearest
-     * `defmodule`, `defimpl` or `defprotocol`, whose names it is indexed by, and none in any other, such as a `quote`. A
-     * `defdelegate` is indexed by each of its heads.
+     * `defmodule`, `defimpl` or `defprotocol`, whose names it is indexed by; in a `quote`, under no module, as its code's
+     * module is the one it is injected into; and none in any other. A `defdelegate` is indexed by each of its heads.
      */
     private fun indexedDefined(element: NamedElement): List<Defined> =
         when (element) {
@@ -1848,9 +1906,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             else -> emptyList()
         }
 
-    /** [declaration], which [declaring] makes as [form], in each module [declaring]'s nearest modular call is indexed under. */
+    /**
+     * [declaration], which [declaring] makes as [form], in each module [declaring]'s nearest modular call is indexed
+     * under, or under no module where that call is a `quote`.
+     */
     private fun indexedIn(declaring: Call, form: Form, declaration: Declaration): List<Defined> {
-        val modules = CallDefinitionClause.enclosingModularMacroCall(declaring)?.let(::indexNames).orEmpty()
+        val modular = CallDefinitionClause.enclosingModularMacroCall(declaring) ?: return emptyList()
+        val modules = if (QuoteMacro.`is`(modular)) listOf(null) else indexNames(modular)
         if (modules.isEmpty()) return emptyList()
         val written = DeclaringForm.head(declaring, form, declaration.name, declaration.arity)
 

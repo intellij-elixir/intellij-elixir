@@ -131,7 +131,7 @@ class ExpanderSourceCompletionPositionHeavyTest : HeavyTestCase() {
     }
 
     /** `__MODULE__` in a module a `quote` writes is that module, not the macro's, so the macro's own functions aren't offered. */
-    fun testAModuleQualifierInAModuleAQuoteWritesOffersNothingOfTheMacrosModule() {
+    fun testAModuleQualifierInAModuleAQuoteWritesOffersOnlyTheWrittenModulesOwn() {
         val position = atCompletion(
             """
             defmodule L do
@@ -150,7 +150,7 @@ class ExpanderSourceCompletionPositionHeavyTest : HeavyTestCase() {
             typed = "",
         ) { leaf -> CompletionPosition.AfterDot(PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java)!!) }
 
-        assertEquals("", render(position))
+        assertEquals("helper/0 line 7\nrun/0 line 8", render(position))
     }
 
     /**

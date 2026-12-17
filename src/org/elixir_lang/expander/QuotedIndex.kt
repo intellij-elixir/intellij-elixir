@@ -37,6 +37,12 @@ internal class QuotedIndex {
     /** Where each capture `&` entered is written: the call it captures, which it builds unentered, dispatches as it. */
     private val captures = HashSet<Place.Written>()
 
+    /**
+     * Where the `do` body of each call entered is written, by where the call is: where the call dispatched to a macro
+     * that defines a module ([definesModule]), what the body holds runs in that module, not in the call's env.
+     */
+    private val bodies = HashMap<Place.Written, Place.Written>()
+
     /** The entry of each node entered, until [seal], so a dispatch reported after entering finds it. */
     private var byNode: IdentityHashMap<ElixirAst, Entry>? = IdentityHashMap()
 
@@ -49,9 +55,10 @@ internal class QuotedIndex {
     /**
      * [node], written at [place], entered in [env]. A call with no arguments on the very metadata of the variable entered
      * just before it is that variable expanded as a call, where an undefined variable is one, and takes its entry. Any
-     * other entering is a run of its own, as of a quote or a macro argument expanded twice.
+     * other entering is a run of its own, as of a quote or a macro argument expanded twice. [body] is where the call's
+     * `do` body is written.
      */
-    fun placed(node: ElixirAst.Call, place: Place.Written, env: Env) {
+    fun placed(node: ElixirAst.Call, place: Place.Written, body: Place.Written?, env: Env) {
         val entry = variable?.takeIf { (meta, _) -> node.arguments?.isEmpty() == true && node.meta === meta }?.second
             ?: Entry(env.module, node.meta.origin, env.imports, env.aliasTable, qualifierCounter(node)).also {
                 byPlace.getOrPut(place.file) { HashMap() }.getOrPut(place.origin) { SmartList() } += it
@@ -59,6 +66,7 @@ internal class QuotedIndex {
         variable = if (isVariable(node)) node.meta to entry else null
         if (isNamedCall(node, "quote")) quotes += place
         if (isNamedCall(node, "&")) captures += place
+        body?.let { bodies[place] = it }
         byNode?.put(node, entry)
     }
 
@@ -93,7 +101,8 @@ internal class QuotedIndex {
     /**
      * The entries of the node written at [range] in [file], else of the innermost recorded node holding it: a capture's,
      * with their dispatches, as the call it captures; without them, as a node the expander doesn't enter, a `@spec`'s
-     * head, is read in the module, imports and aliases of the one it is in; none where that node is a `quote`.
+     * head, is read in the module, imports and aliases of the one it is in; none where that node is a `quote`, or a
+     * call that defines a module ([definesModule]) whose body holds [range], which the call's env doesn't run.
      */
     fun placing(file: VirtualFile?, range: TextRange): List<Entry> {
         val inFile = byPlace[file] ?: return emptyList()
@@ -105,9 +114,13 @@ internal class QuotedIndex {
         val (origin, entries) = inFile.entries.asSequence().filter { (origin, _) -> origin.contains(range) }
             .minByOrNull { it.key.length } ?: return emptyList()
 
-        return when (Place.Written(file, origin)) {
-            in quotes -> emptyList()
-            in captures -> entries
+        val place = Place.Written(file, origin)
+
+        return when {
+            place in quotes -> emptyList()
+            bodies[place]?.let { it.file == file && it.origin.contains(range) } == true &&
+                entries.any { definesModule(it.dispatch) } -> emptyList()
+            place in captures -> entries
             else -> entries.map { it.copy(dispatch = null) }
         }
     }

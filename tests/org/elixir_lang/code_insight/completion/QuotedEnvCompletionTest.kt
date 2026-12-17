@@ -49,6 +49,37 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
         assertContainsElements(offered(ALIAS_AT_LINE_END), "trim_it", "trim_too")
     }
 
+    fun testASigilTheQuoteDefinesWhileItsFileDoesntParseIsOfferedOnTheWalk() = onTheWalk {
+        configure(SIGIL_IN_UNPARSED_QUOTE)
+
+        assertContainsElements(myFixture.lookupStringsWithPattern(""), "q")
+    }
+
+    /** `~)` doesn't parse, so no module the quote is injected into is expanded, yet the quote's own `sigil_q` is written. */
+    fun testASigilTheQuoteDefinesWhileItsFileDoesntParseIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        configure(SIGIL_IN_UNPARSED_QUOTE)
+
+        assertContainsElements(myFixture.lookupStringsWithPattern(""), "q")
+    }
+
+    fun testASigilFunctionTheQuoteDefinesBeforeAnUnclosedCallIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(SIGIL_FUNCTION_IN_UNCLOSED_CALL), "sigil_q")
+    }
+
+    fun testASigilFunctionTheQuoteDefinesBeforeAnUnclosedCallIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(SIGIL_FUNCTION_IN_UNCLOSED_CALL), "sigil_q")
+    }
+
+    /** The walk offers what `Provider` defines around the quote too. */
+    fun testAFunctionOutsideTheQuoteIsOfferedInItWhileItsFileDoesntParseOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(OWN_BODY_IN_UNCLOSED_CALL), "own_inside", "own_outside")
+    }
+
+    /** What the quote's own body defines is offered, and what `Provider` defines around it is not the injected module's. */
+    fun testAFunctionOutsideTheQuoteIsNotOfferedInItWhileItsFileDoesntParseWithTheExpanderOn() = withTheExpanderOn {
+        assertOwnBodyOnly(offered(OWN_BODY_IN_UNCLOSED_CALL))
+    }
+
     fun testAnAliasOfAModuleWhoseFunctionIsInlinedIsOfferedOnTheWalk() = onTheWalk {
         assertContainsElements(offeredPerArity(ALIAS_INLINED), "to_tuple")
     }
@@ -113,6 +144,7 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
         assertEquals("def run(a, b), do: __MODULE__.own_snoc(q, x)", insertedInQuotedModule(IN_QUOTED_IMPLEMENTATION))
     }
 
+    /** The walk doesn't follow `use Provider` to the `__using__` that `use Maker`'s quote defines. */
     fun testAFunctionAQuoteInAQuoteDefinesIsNotOfferedOnTheWalk() = onTheWalk {
         assertDoesntContain(offered(IN_QUOTE_IN_QUOTE), "own_snoc", "own_snox")
     }
@@ -127,6 +159,12 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
         myFixture.chooseItem(null, "own_snoc")
 
         return myFixture.file.text.lines().first { "def run" in it }.trim()
+    }
+
+    /** That [offered] holds the quote's own `own_inside` and not `own_outside`, which `Provider` defines outside it. */
+    private fun assertOwnBodyOnly(offered: List<String>) {
+        assertContainsElements(offered, "own_inside")
+        assertDoesntContain(offered, "own_outside")
     }
 
     /** That [offered] holds the `trim_it/1` an `import Lib, only: [trim_it: 1]` brings in, and not the `trim_too` it leaves out. */
@@ -379,6 +417,59 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
               use Provider
 
               def run(a, b), do: own_sn<caret>
+            end
+        """
+
+        /** `~|)` in a `quote` that defines `sigil_q/2`, where `~)` doesn't parse. */
+        const val SIGIL_IN_UNPARSED_QUOTE = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  def sigil_q(text, _modifiers), do: text
+
+                  def run, do: inspect(~<caret>)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `inspect(sigil_|`, unclosed, in a `quote` that defines `sigil_q/2`. */
+        const val SIGIL_FUNCTION_IN_UNCLOSED_CALL = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  def sigil_q(text, _modifiers), do: text
+
+                  def run, do: inspect(sigil_<caret>
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `inspect(own_|`, unclosed, in a `quote` that defines `own_inside/1`, in `Provider`, which defines `own_outside/1`. */
+        const val OWN_BODY_IN_UNCLOSED_CALL = """
+            defmodule Provider do
+              def own_outside(x), do: x
+
+              defmacro __using__(_) do
+                quote do
+                  def own_inside(x), do: x
+
+                  def run, do: inspect(own_<caret>
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
             end
         """
 

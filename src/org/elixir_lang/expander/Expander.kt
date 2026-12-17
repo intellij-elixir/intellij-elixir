@@ -250,7 +250,9 @@ object Expander {
         val observed = !ast.meta.built
         if (observed) {
             run.observer.entering(ast, state, env)
-            if (ast is ElixirAst.Call) (run.placedAt[ast] as? Place.Written)?.let { run.observer.placed(ast, run.inFile(it), env) }
+            if (ast is ElixirAst.Call) {
+                run.writtenAt(ast)?.let { run.observer.placed(ast, it, doBody(ast)?.let(run::writtenAt), env) }
+            }
         } else {
             run.observer.builtIn(ast, env)
         }
@@ -1226,6 +1228,9 @@ internal class Run(
     /** [place], where it is in the file the run expands, with that file named, as a reader may read another's places. */
     fun inFile(place: Place.Written): Place.Written = if (place.file == null) Place.Written(virtualFile, place.origin) else place
 
+    /** Where a macro's clauses wrote [node], its file named; `null` where they wrote it nowhere. */
+    fun writtenAt(node: ElixirAst): Place.Written? = (placedAt[node] as? Place.Written)?.let(::inFile)
+
     /** Whether [env]'s code is a body's: outside a definition, or [evaluatedInBody]. */
     private fun inBody(env: Env): Boolean = env.function == null || evaluatedInBody(env)
 
@@ -1533,6 +1538,19 @@ internal fun isBitstring(node: ElixirAst): Boolean = isNamedCall(node, "<<>>")
 
 /** `{'%{}', meta, args}`. */
 internal fun isMap(node: ElixirAst): Boolean = isNamedCall(node, "%{}")
+
+/** The value of [node]'s `do` option, in its last argument; `null` where it has none. */
+internal fun doBody(node: ElixirAst.Call): ElixirAst? =
+    (node.arguments?.lastOrNull() as? ElixirAst.ListNode)?.elements?.firstOrNull { keyOf(it) == "do" }?.let(::valueOf)
+
+/**
+ * Whether [dispatch] is to Kernel's `defmodule`, `defimpl` or `defprotocol`, whose `do` body ([doBody]) runs in the module
+ * the call defines, not in the env the call is in.
+ */
+internal fun definesModule(dispatch: Dispatch?): Boolean =
+    dispatch?.receiver == "Elixir.Kernel" && dispatch.name in MODULE_DEFINING
+
+private val MODULE_DEFINING = setOf("defmodule", "defimpl", "defprotocol")
 
 /** `{name, meta, args}` with a list of arguments, of any length. */
 internal fun isNamedCall(node: ElixirAst, name: String): Boolean =

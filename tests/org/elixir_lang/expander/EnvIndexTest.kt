@@ -7,6 +7,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import com.intellij.psi.PsiReferenceService
 import com.intellij.psi.PsiReferenceService.Hints.NO_HINTS
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.util.system.OS
 import org.elixir_lang.PlatformTestCase
@@ -15,6 +16,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.snapshot.LegElixirProjectDescriptor
 
@@ -284,7 +286,9 @@ class EnvIndexTest : PlatformTestCase() {
     /**
      * The env of the innermost node containing [range] that an expansion of [file] stopping at [range] enters. Where the
      * expansion doesn't reach [range], and the last node it entered before [range] in that one stopped, as at an error
-     * that ends the module, the env at that stop, as [testANodeAfterAStopTakesTheEnvAtTheStop] pins.
+     * that ends the module, the env at that stop, as [testANodeAfterAStopTakesTheEnvAtTheStop] pins; otherwise, where
+     * [range] is in a module-defining call's body the run never entered ([inBodyNeverEntered]) and that module wasn't
+     * left uncompiled, the top env.
      */
     private fun reexpanded(file: ElixirFile, range: TextRange, inputs: ProjectModules.Inputs): Env {
         var innermost: Pair<TextRange, Env>? = null
@@ -292,6 +296,7 @@ class EnvIndexTest : PlatformTestCase() {
         val entered = LinkedHashMap<TextRange, Env>()
         val stopped = mutableMapOf<TextRange, Expansion.Stop>()
         val stopEnv = mutableMapOf<TextRange, Env?>()
+        val uncompiled = mutableSetOf<TextRange>()
         val observer = object : ExpansionObserver {
             override fun entering(node: ElixirAst, state: ExState, env: Env) {
                 val origin = node.meta.origin
@@ -307,6 +312,10 @@ class EnvIndexTest : PlatformTestCase() {
                 if (expansion !is Expansion.Stop) return
                 val origin = node.meta.origin
                 if (stopped.getOrPut(origin) { expansion } === expansion) stopEnv[origin] = expansion.envAtStop
+            }
+
+            override fun uncompiled(defmodule: ElixirAst, body: ElixirAst) {
+                uncompiled += defmodule.meta.origin
             }
         }
         try {
@@ -324,7 +333,23 @@ class EnvIndexTest : PlatformTestCase() {
             .sortedWith(compareBy<TextRange> { it.startOffset }.thenByDescending { it.endOffset })
             .forEach { if (before?.contains(it) != true) before = it }
 
-        return before?.takeIf { it in stopped }?.let { stopEnv[it] ?: entered[it] } ?: container.second
+        return before?.takeIf { it in stopped }?.let { stopEnv[it] ?: entered[it] }
+            ?: Env.empty(inputs.level, inputs.kernel).takeIf {
+                container.first !in uncompiled && inBodyNeverEntered(file, container.first, range)
+            }
+            ?: container.second
+    }
+
+    /**
+     * Whether [range] is in the body of the `defmodule`, `defimpl` or `defprotocol` call at [container], the innermost
+     * node the run entered, so it never entered that body, as at a `defimpl` the leg's Elixir raises at.
+     */
+    private fun inBodyNeverEntered(file: ElixirFile, container: TextRange, range: TextRange): Boolean {
+        val call = PsiTreeUtil.findElementOfClassAtRange(
+            file, container.startOffset, container.endOffset, Call::class.java
+        )
+
+        return call?.functionName() in MODULE_DEFINING && call?.body()?.textRange?.contains(range) == true
     }
 
     private class Reached : RuntimeException(null, null, false, false)
@@ -359,6 +384,8 @@ class EnvIndexTest : PlatformTestCase() {
     private fun inputs(version: String) = ProjectModules.Inputs(ElixirLanguageLevel.of(version), legKernel, OS.CURRENT)
 
     private companion object {
+        val MODULE_DEFINING = setOf("defmodule", "defimpl", "defprotocol")
+
         /** Stops in its body: Elixir raises there, so nothing will port it as a success. */
         const val S = "defmodule S do\n  quote(location: :other, do: 1)\nend"
         const val V = "defmodule V do\n  defmacro __using__(_) do\n    quote do\n      import Integer\n    end\n  end\nend"

@@ -2,8 +2,20 @@ package org.elixir_lang.code_insight.completion
 
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 
-/** What completion offers of a function each branch of a module-body condition defines, and of the name being typed. */
+/**
+ * What completion offers of the definitions written in the caret's own module or `quote` body where the expansion
+ * reaches no module for it, of a function each branch of a module-body condition defines, and of the name being typed.
+ */
 class OwnBodyCompletionTest : ExpanderSettingTestCase() {
+    fun testAFunctionAQuoteNoModuleUsesDefinesIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offeredInUnusedQuote(), "own_kay")
+    }
+
+    /** No module uses `U`, so nothing injects the quote, yet its own `own_kay` is written. */
+    fun testAFunctionAQuoteNoModuleUsesDefinesIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offeredInUnusedQuote(), "own_kay")
+    }
+
     fun testAFunctionBothBranchesOfAnIfDefineIsOfferedOnceLocallyOnTheWalk() = onTheWalk {
         assertOfferedOnce("forked_if", local = true)
     }
@@ -78,7 +90,21 @@ class OwnBodyCompletionTest : ExpanderSettingTestCase() {
         assertEquals(listOf(name), myFixture.shownLookupStrings())
     }
 
+    private fun offeredInUnusedQuote(): List<String> = myFixture.shownLookupStrings("u.ex", UNUSED_QUOTE.trimIndent() + "\n")
+
     private companion object {
+        /** `own_k|` in a `quote` that defines `own_kay/1`, returned by `U.__using__/1`, which no module uses. */
+        const val UNUSED_QUOTE = """
+            defmodule U do
+              defmacro __using__(_) do
+                quote do
+                  def own_kay(x), do: x
+                  def f(y), do: own_k<caret>
+                end
+              end
+            end
+        """
+
         /** `Branched`, each function defined in both branches of a condition the expander can't decide and called in `run`. */
         val BRANCHED =
             """
