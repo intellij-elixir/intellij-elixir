@@ -590,12 +590,18 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * What [qualifier] names where nothing places its code, each [Uncertain.INDEX], with an [Uncertain.OPAQUE] gap:
-     * `__MODULE__`, what its own body writes ([ownBodyDefined]).
+     * `__MODULE__`, what its own body writes ([ownBodyDefined]); an alias the aliases in its lexical scope name a module
+     * by ([LexicalAliases.moduleNamedBy]), that module's definitions.
      */
     private fun unplacedRemote(at: At, qualifier: PsiElement): List<Defined> {
         at.gap(Uncertain.OPAQUE)
 
-        return if (isModuleItself(qualifier)) ownBodyDefined(qualifier) { true } else emptyList()
+        return if (isModuleItself(qualifier)) {
+            ownBodyDefined(qualifier) { true }
+        } else {
+            LexicalAliases.moduleNamedBy(qualifier, at.inputs.level)?.let { ofModule(at, it, null) }.orEmpty()
+                .map { it.marked(Uncertain.INDEX) }
+        }
     }
 
     /**
