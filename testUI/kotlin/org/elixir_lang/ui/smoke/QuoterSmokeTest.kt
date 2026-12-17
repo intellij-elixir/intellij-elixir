@@ -111,6 +111,7 @@ class QuoterSmokeTest {
                 )
             },
             SmokeRow("console link", Answer.Is("$RAISE: raise \"smoke\"")) { consoleLinkFollowed(RAISE, "Run 'Elixir $RAISE'", "$RAISE:1", HELLO) },
+            SmokeRow("Debugger page", Answer.Includes("Smoke.*")) { moduleFilters("Smoke.*") },
         )
     }
 }
