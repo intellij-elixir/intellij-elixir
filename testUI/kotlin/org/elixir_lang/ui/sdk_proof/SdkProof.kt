@@ -2,6 +2,7 @@ package org.elixir_lang.ui.sdk_proof
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.model.OnDispatcher
+import com.intellij.driver.sdk.VirtualFile
 import com.intellij.driver.sdk.openEditor
 import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.components.common.ideFrame
@@ -90,10 +91,10 @@ internal class Proof(
         val panels = driver.service(EditorNotificationsRef::class, project)
         if (warning == null) {
             // An absent banner may only not have been made yet, so the editors are read until the wait runs out.
-            val shown = appearsReading("a banner", 10.seconds) { banners(panels, editors).isNotEmpty() }
+            val shown = appearsReading("a banner", 10.seconds) { driver.banners(panels, editors).isNotEmpty() }
             if (shown) "the proof file's editor has the banner from $BANNER_PROVIDER" else null
         } else {
-            val says = appearsReading("the banner's warning", 15.seconds, POLL) { bannerSays(panels, editors, warning) }
+            val says = appearsReading("the banner's warning", 15.seconds, POLL) { driver.sdkBannerTexts(file).any { warning in it } }
             if (says) null else "the proof file's editor has no banner saying '$warning'"
         }
     }
@@ -126,24 +127,6 @@ internal class Proof(
         }
     }
 
-    /** The banners of [BANNER_PROVIDER] in [panels] on [editors], showing or not. */
-    private fun banners(panels: EditorNotificationsRef, editors: List<FileEditorRef>) = driver.withContext(OnDispatcher.EDT) {
-        editors.mapNotNull { editor ->
-            val map = panels.getNotificationPanels(editor)
-            map.keySet().firstOrNull { it.getName() == BANNER_PROVIDER }?.let { map.get(it) }
-        }
-    }
-
-    /** Whether the banner of [BANNER_PROVIDER] in [panels] on any of [editors] shows [text]. */
-    private fun bannerSays(panels: EditorNotificationsRef, editors: List<FileEditorRef>, text: String): Boolean {
-        // A reference's `hashCode` is the IDE object's identity hash, which names the panel among the frame's.
-        val identities = banners(panels, editors).map { it.hashCode() }
-        if (identities.isEmpty()) return false
-        return driver.ideFrame().xx(BANNER).list()
-            .filter { it.component.hashCode() in identities }
-            .any { panel -> panel.getAllTexts().any { text in it.text } }
-    }
-
     private fun modal(): Boolean = driver.withContext(OnDispatcher.EDT) {
         val states = driver.utility(ModalityStateRef::class)
         // A proxy's `equals` is the proxy's identity, so the IDE objects' identity hashes are compared.
@@ -162,6 +145,24 @@ internal class Proof(
         rows.check(row, "$module: $what${problem?.let { ": $it" }.orEmpty()}", problem == null)
         return problem == null
     }
+}
+
+/** The banners of [BANNER_PROVIDER] in [panels] on [editors], showing or not. */
+private fun Driver.banners(panels: EditorNotificationsRef, editors: List<FileEditorRef>) = withContext(OnDispatcher.EDT) {
+    editors.mapNotNull { editor ->
+        val map = panels.getNotificationPanels(editor)
+        map.keySet().firstOrNull { it.getName() == BANNER_PROVIDER }?.let { map.get(it) }
+    }
+}
+
+/** The texts of [BANNER_PROVIDER]'s banner showing on [file]'s editors, the plugin's SDK banner alone; none while it doesn't show. */
+internal fun Driver.sdkBannerTexts(file: VirtualFile): List<String> {
+    val project = singleProject()
+    val editors = withContext(OnDispatcher.EDT) { service(FileEditorsRef::class, project).getAllEditors(file).toList() }
+    // A reference's `hashCode` is the IDE object's identity hash, which names the panel among the frame's.
+    val identities = banners(service(EditorNotificationsRef::class, project), editors).map { it.hashCode() }
+    if (identities.isEmpty()) return emptyList()
+    return ideFrame().xx(BANNER).list().filter { it.component.hashCode() in identities }.flatMap { panel -> panel.getAllTexts().map { it.text } }
 }
 
 /** The proof file's text: the module's own `SdkProof`, which calls the standard library and Erlang's `:lists`. */
