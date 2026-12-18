@@ -163,7 +163,7 @@ public abstract class JpsBuildTestCase extends UsefulTestCase {
         }
     }
 
-    protected <T extends JpsElement> void addModule(
+    protected <T extends JpsElement> JpsModule addModule(
             String moduleName, String[] srcPaths, @Nullable String outputPath, @Nullable String testOutputPath,
             JpsSdk<T> sdk) {
 
@@ -197,6 +197,7 @@ public abstract class JpsBuildTestCase extends UsefulTestCase {
             }
         }
 
+        return module;
     }
 
     protected BuildResult doBuild(CompileScopeTestBuilder scope) {

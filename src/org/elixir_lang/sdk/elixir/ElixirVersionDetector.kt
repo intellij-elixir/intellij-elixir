@@ -25,11 +25,6 @@ object ElixirVersionDetector {
             LOG.debug("elixir.app not found at ${appFile.path}")
             return null
         }
-        return try {
-            ElixirApp.vsn(appFile.readText(Charsets.UTF_8)).also { if (it == null) LOG.debug("No vsn in ${appFile.path}") }
-        } catch (e: Exception) {
-            LOG.debug("Failed to read ${appFile.path}", e)
-            null
-        }
+        return ElixirApp.version(canonicalHome).also { if (it == null) LOG.debug("No vsn read from ${appFile.path}") }
     }
 }

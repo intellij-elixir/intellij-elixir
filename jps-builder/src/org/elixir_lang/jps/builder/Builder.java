@@ -26,10 +26,12 @@ import org.elixir_lang.jps.shared.cli.CliArguments;
 import org.elixir_lang.jps.shared.cli.CliTool;
 import org.elixir_lang.jps.shared.sdk.SdkPaths;
 import org.elixir_lang.jps.shared.tool_manager.SdkEnvironment;
+import org.elixir_lang.sdk.elixir.ElixirApp;
 import org.elixir_lang.sdk.erlang_dependent.ErlangPairing;
 import org.elixir_lang.sdk.wsl.WslPaths;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.VisibleForTesting;
 import org.jetbrains.jps.builders.BuildOutputConsumer;
 import org.jetbrains.jps.builders.DirtyFilesHolder;
 import org.jetbrains.jps.builders.logging.ProjectBuilderLogger;
@@ -213,10 +215,11 @@ public class Builder extends TargetBuilder<SourceRootDescriptor, Target> {
         }
     }
 
-    private static CliArgs cliArguments(@NotNull CliTool tool, @NotNull JpsSdk<SdkProperties> sdk, @NotNull JpsModule module) throws MissingSdkProperties, ErlangSdkNameMissing, LibraryNotFound {
+    @VisibleForTesting
+    static CliArgs cliArguments(@NotNull CliTool tool, @NotNull JpsSdk<SdkProperties> sdk, @NotNull JpsModule module) throws MissingSdkProperties, ErlangSdkNameMissing, LibraryNotFound {
         String erlangHomePath = sdkToErlHomepath(sdk, module);
         String elixirHomePath = sdk.getHomePath();
-        String elixirVersion = sdk.getVersionString();
+        String elixirVersion = elixirHomePath == null ? null : ElixirApp.version(elixirHomePath);
 
         return CliArguments.args(elixirHomePath, elixirVersion, erlangHomePath, tool, java.util.Collections.emptyList(), java.util.Collections.emptyList(), OS.CURRENT, true);
     }
