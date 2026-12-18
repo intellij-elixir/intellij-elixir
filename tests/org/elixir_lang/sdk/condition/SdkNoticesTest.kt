@@ -51,6 +51,8 @@ import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.notification.setup_sdk.banner
+import org.elixir_lang.notification.setup_sdk.elixirFile
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
@@ -58,6 +60,7 @@ import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
+import org.elixir_lang.sdk.choice.takenInFor
 import org.elixir_lang.sdk.condition.rescan
 import org.elixir_lang.sdk.condition.rescan as scanAndTell
 import org.elixir_lang.sdk.elixir.SettingsPage
@@ -226,6 +229,144 @@ class SdkNoticesTest : HeavyTestCase() {
             shown().map(Shown::lines),
         )
         assertEquals("no home gone, so nothing to edit", listOf(CHOOSE_ELIXIR_SDK), shown().first().links)
+    }
+
+    fun testDeletingAnElixirSdkInUseTellsItWasDeletedNamingItsModules() {
+        val (deleted, _) = paired("Deleted")
+        val hub = elixirModule("hub").also { on(it, deleted) }
+        on(elixirModule("alpha"), deleted)
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+        rescan()
+
+        delete(deleted)
+        rescan()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    ELIXIR_SDK_NOT_VALID,
+                    listOf("Elixir SDK 'Deleted Elixir' was deleted. alpha and hub have no Elixir SDK."),
+                    listOf(CHOOSE_ELIXIR_SDK),
+                ),
+            ),
+            shown(),
+        )
+        assertEquals("today's banner", "hub's Elixir SDK 'Deleted Elixir' doesn't exist.", banner(project, file).text)
+    }
+
+    fun testDeletingAnElixirSdkWhoseHomeIsGoneTellsItWasDeleted() {
+        val (gone, _) = paired("Gone")
+        on(elixirModule("hub"), gone)
+        deleteOnDisk(gone.homePath!!)
+        rescan()
+
+        delete(gone)
+        rescan()
+
+        assertEquals(listOf(listOf("Elixir SDK 'Gone Elixir' was deleted. hub has no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    fun testADeletionNoticeWaitsForTheModalDialogToClose() {
+        val (deleted, _) = paired("Deleted")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        SdkFixtures.inADialog {
+            delete(deleted)
+            rescan()
+            SdkFixtures.settle()
+
+            assertEquals("nothing told while the dialog is open", emptyList<Notification>(), posted())
+        }
+        SdkFixtures.settle()
+
+        assertEquals(listOf(listOf("Elixir SDK 'Deleted Elixir' was deleted. hub has no Elixir SDK.")), shown().map(Shown::lines))
+        assertEquals("told once", 1, posted().size)
+    }
+
+    fun testACauseDroppedWhileHeldIsNeverTold() {
+        val (deleted, _) = paired("Back")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        SdkFixtures.inADialog {
+            delete(deleted)
+            rescan()
+            SdkFixtures.pairedInTable(deleted.name, erlangName = "Back again Erlang", add = { SdkFixtures.register(it, testRootDisposable) })
+            rescan()
+        }
+        SdkFixtures.settle()
+
+        assertEquals("nothing told", emptyList<Notification>(), posted())
+    }
+
+    /** Added back by the OK that closes the dialog, so before a scan answers it: the deletion is never told. */
+    fun testACauseDroppedAsTheDialogClosesIsNeverTold() {
+        val (deleted, _) = paired("Back")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        SdkFixtures.inADialog {
+            delete(deleted)
+            rescan()
+            SdkFixtures.pairedInTable(deleted.name, erlangName = "Back again Erlang", add = { SdkFixtures.register(it, testRootDisposable) })
+        }
+        SdkFixtures.settle()
+        rescan()
+
+        assertEquals("nothing told", emptyList<Notification>(), posted())
+    }
+
+    fun testAReferenceMissingAtOpenKeepsItsLine() {
+        namingMissing(elixirModule("beta"), "Elixir 1.19.5")
+        val (deleted, _) = paired("Deleted")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        delete(deleted)
+        rescan()
+
+        assertTrue(
+            "beta's line: ${shown()}",
+            "beta uses Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine." in shown().single().lines,
+        )
+    }
+
+    fun testAnSdkCancelledInItsDialogIsNotADeletion() {
+        val (_, erlang) = paired("Working")
+        val hub = elixirModule("hub")
+        namingMissing(hub, "Cancelled Elixir")
+        rescan()
+        val cancelled = SdkFixtures.commitPairing(SdkFixtures.elixirSdk("Cancelled Elixir", SdkFixtures.elixirHome("1.18.4")), erlang)
+
+        takenInFor(cancelled, made = true) {
+            rescan()
+            assertTrue(
+                "precondition: hub runs on it",
+                project.service<ProjectSdkConditions>().latest.value?.modules?.get("hub") is SdkCondition.Runs,
+            )
+            false
+        }
+        rescan()
+
+        assertEquals(
+            listOf(listOf("hub uses Elixir SDK 'Cancelled Elixir', which doesn't exist on this machine.")),
+            shown().map(Shown::lines),
+        )
+    }
+
+    /** With the SDK status widget on, a deletion is told by its notice alone. */
+    fun testEachConditionIsToldOnce() {
+        widgetSetting(on = true)
+        val appTitles = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
+        val (deleted, _) = paired("Deleted")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        delete(deleted)
+        rescan()
+
+        assertEquals(listOf(ELIXIR_SDK_NOT_VALID), fresh.after(notices).map(Notification::getTitle) + synchronized(appTitles) { appTitles.toList() })
     }
 
     fun testANullOrUnreachableHomeSaysSo() {
@@ -1401,13 +1542,13 @@ class SdkNoticesTest : HeavyTestCase() {
         rescan()
         assertEquals("precondition: nothing to tell", emptyList<Shown>(), shown())
 
-        WriteAction.runAndWait<Throwable> { ProjectJdkTable.getInstance().removeJdk(deleted) }
+        delete(deleted)
         rescan()
         val notice = posted().single { !it.isExpired }
         assertEquals(
             Shown(
                 ELIXIR_SDK_NOT_VALID,
-                listOf("alpha and hub use Elixir SDK '${deleted.name}', which doesn't exist on this machine."),
+                listOf("Elixir SDK '${deleted.name}' was deleted. alpha and hub have no Elixir SDK."),
                 listOf(use(other), CHOOSE_ELIXIR_SDK),
             ),
             Shown(notice),

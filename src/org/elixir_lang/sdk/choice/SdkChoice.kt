@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.sdk.condition.isElixirOrItsErlang
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
@@ -110,7 +111,8 @@ internal fun takenInFor(sdk: Sdk, made: Boolean, edit: () -> Boolean): Boolean {
     if (made) commitAdded(sdk)
     val saved = edit()
     if (made && !saved) {
-        SdkConfigurationUtil.removeSdk(sdk)
+        // Never added as far as the user knows, so not told as deleted.
+        ProjectSdkConditions.takingBackOut(sdk) { SdkConfigurationUtil.removeSdk(sdk) }
         saveSdkTable()
     }
     return saved

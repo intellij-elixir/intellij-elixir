@@ -35,6 +35,8 @@ import com.intellij.util.Function
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.currentCoroutineContext
@@ -50,6 +52,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.elixir_lang.isElixirModule
+import org.elixir_lang.Facet as ElixirFacet
 import org.elixir_lang.mix.DepsCheckerService
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
@@ -59,6 +62,7 @@ import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.MixEventClassifier
 import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.mixContentRoots
+import org.elixir_lang.sdk.SdkRegistrar
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.installationKey
@@ -70,19 +74,30 @@ import org.elixir_lang.status_bar_widget.statusBarWidgetOn
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import org.elixir_lang.util.changeAPath
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * One scan's answer: the [SdkCondition] of each module [SdkConditions.covers], by its name; each Elixir SDK
  * that runs whose classpath is broken, by its name; the folders not marked as Mix marks them, unless
- * the user asked not to be told in this project; and, while a notice [offersUse], [SdkConditions.onlyWorkingElixirSdk].
+ * the user asked not to be told in this project; while a notice [offersUse], [SdkConditions.onlyWorkingElixirSdk]; and
+ * whom deleting an SDK left without one.
  */
 data class ProjectSdkAnswer(
     val modules: Map<String, SdkCondition>,
     val classpaths: Map<String, BrokenClasspath>,
     val folderMarks: List<FolderMarkIssue>,
     val onlyWorkingElixirSdk: String?,
+    val deletions: Deletions = Deletions(),
 )
+
+/**
+ * Whom deleting an SDK left without one, until each runs again: by name, each module that ran on a deleted Elixir SDK or
+ * was refused naming it, and each Elixir SDK that ran on a deleted Erlang SDK or was refused for it, to the deleted SDK's
+ * name.
+ */
+data class Deletions(val modules: Map<String, String> = emptyMap(), val elixirSdks: Map<String, String> = emptyMap())
 
 /** An Elixir SDK's broken classpath: its [version] as notices name it, and each of its classpath's [issues]. */
 data class BrokenClasspath(val version: String, val issues: List<String>)
@@ -101,6 +116,9 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     /** Each request's number; a scan answers every request up to the one it took. */
     private val requested = MutableStateFlow(0L)
     private val answered = MutableStateFlow(0L)
+
+    /** Whom each deletion the service followed left without an SDK, less those that run again. */
+    private val deleted = MutableStateFlow(Deletions())
 
     /** The newest scan's request and answer, whose notices wait to be posted. */
     private val scanned = MutableStateFlow<Pair<Long, ProjectSdkAnswer>?>(null)
@@ -164,7 +182,10 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             override fun facetConfigurationChanged(facet: Facet<*>) = request()
         })
         connection.subscribe(SdkVersionsListener.TOPIC, SdkVersionsListener { _, _ -> request() })
-        SdkTableChanges.follow(this, Sdk::isElixirOrItsErlang) { _, _ -> request() }
+        SdkTableChanges.follow(this, Sdk::isElixirOrItsErlang) { sdk, kind ->
+            if (kind == SdkTableChanges.Kind.REMOVED && sdk !in takenBackOut) recordDeletion(sdk)
+            request()
+        }
         connection.subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
             override fun after(events: List<VFileEvent>) {
                 val homes = homes
@@ -230,8 +251,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             ProjectModuleSetupValidator.readsAt(Umbrellas.folderKey(path).substring(Umbrellas.folderKey(folder).length).trimStart('/'))
 
     /**
-     * Scans again, and returns once that scan's answer is in [latest], the editors' banners are updated if it moved, and
-     * its notices are posted.
+     * Scans again, and returns once that scan's answer is in [latest] and the editors' banners are updated if it moved.
      */
     suspend fun rescan() {
         val request = requested.updateAndGet { it + 1 }
@@ -240,6 +260,21 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
 
     /** Asks for a scan, as a change can. */
     internal fun request() = requested.update { it + 1 }
+
+    /**
+     * Records whom deleting [removed] leaves without an SDK, from the latest answer. Called inside the table's write
+     * action.
+     */
+    private fun recordDeletion(removed: Sdk) {
+        val modules = answer.value?.modules ?: return
+        deleted.update { was ->
+            if (removed.sdkType === ElixirSdkType.instance) {
+                was.copy(modules = was.modules + modules.filterValues { ranOn(it, removed) }.mapValues { removed.name })
+            } else {
+                was.copy(elixirSdks = was.elixirSdks + modules.values.mapNotNull { elixirSdkOn(it, removed) }.associateWith { removed.name })
+            }
+        }
+    }
 
     /**
      * Holds the folders not marked as Mix marks them back in this project for this user, and scans again. Called on the
@@ -299,7 +334,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
         val previousMixFolders = publishedMixFolders
         val previousDepsChecked = publishedDepsChecked
-        val (modules, folderMarks, onlyWorkingElixirSdk) = readAction {
+        val (modules, folderMarks, onlyWorkingElixirSdk, deletions) = readAction {
             // Whatever folder marks are asked: the deps sync reads it.
             mixFolders = Umbrellas.mixFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.asList())
             depsChecked = MixEventClassifier.depsCheckedOf(project)
@@ -309,14 +344,16 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                     contentRoots
             }
             val modules = conditions()
+            val deletions = deleted.updateAndGet { it.whileRefused(modules) }
             // No home can change the answer of a project that covers no module.
             homes = if (modules.isEmpty()) emptySet() else tableHomes()
-            Triple(
+            Scanned(
                 modules,
                 if (foldersAsked) ProjectModuleSetupValidator.detectFolderMarkIssues(project) else emptyList(),
                 // Only the notice that offers it reads it, so no other answer moves with the table.
                 if (!offersUse(modules.values.filterIsInstance<SdkCondition.Refused>().map { it.refusal })) null
                 else SdkConditions.onlyWorkingElixirSdk(project),
+                deletions,
             )
         }
         val now = ProjectSdkAnswer(
@@ -324,6 +361,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             brokenClasspaths(modules.values.filterIsInstance<SdkCondition.Runs>()),
             folderMarks,
             onlyWorkingElixirSdk,
+            deletions,
         )
         // A project disposed meanwhile, as a light test's is between tests, has no editors to update.
         if (project.isDisposed) return
@@ -348,19 +386,34 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         scanned.value = request to now
     }
 
-    /** Posts the notices of each scan's answer, the newest if several wait; the first scan's once indexing ends. */
-    private suspend fun posts() {
+    /**
+     * Posts the notices of each scan's answer, the newest if several wait; the first scan's once indexing ends. A notice
+     * telling a deletion waits for any modal dialog, as the one that deleted the SDK, to close.
+     */
+    private suspend fun posts() = coroutineScope {
         val answers = scanned.filterNotNull()
         answers.first()
         smartReadAction(project) {}
+        var heldPost: Job? = null
         answers.collect { (request, answer) ->
             val analysis = ToolManagerSdkAnalyser.getInstanceIfRegistered(project)?.latestAnalysisResult
             // The tool manager's notice is told only while the SDK status widget's setting is on.
             val toolManager = analysis?.takeIf { statusBarWidgetOn() }?.let { toolManagerNotice(answer, it) }
             val now = noticesOf(answer, analysis?.tmAssignments.orEmpty()) + listOfNotNull(toolManager)
+            val held = now.filter(Notice::tellsADeletion).mapTo(mutableSetOf(), Notice::cause)
+            heldPost?.cancel()
             // Posted off the EDT, a notice waits for any modal dialog to close, and meanwhile reads as dismissed. Posted
             // from it at any modality, it shows at once.
-            withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { notices.post(now) }
+            withContext(Dispatchers.UI + ModalityState.any().asContextElement()) { notices.post(now, held) }
+            heldPost = if (held.isEmpty()) {
+                null
+            } else {
+                // A change asked for since, such as the OK that closed the dialog adding the SDK back, leaves the post to
+                // the scan it asked for.
+                this@coroutineScope.launch(Dispatchers.UI + ModalityState.nonModal().asContextElement()) {
+                    if (requested.value == request) notices.post(now)
+                }
+            }
             answered.value = request
         }
     }
@@ -384,10 +437,62 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
 
     override fun dispose() = Unit
 
-    private companion object {
-        val DEBOUNCE = 500.milliseconds
+    companion object {
+        private val DEBOUNCE = 500.milliseconds
+
+        /** SDKs being taken back out of the table as never added, whose removal no project records as a deletion. */
+        private val takenBackOut: MutableSet<Sdk> = Collections.synchronizedSet(Collections.newSetFromMap(IdentityHashMap()))
+
+        /** Runs [remove], which takes [sdk] back out of the table as an SDK only a dialog's open added. */
+        internal fun takingBackOut(sdk: Sdk, remove: () -> Unit) {
+            takenBackOut += sdk
+            try {
+                remove()
+            } finally {
+                takenBackOut -= sdk
+            }
+        }
     }
 }
+
+/** What one scan reads under the read lock. */
+private data class Scanned(
+    val modules: Map<String, SdkCondition>,
+    val folderMarks: List<FolderMarkIssue>,
+    val onlyWorkingElixirSdk: String?,
+    val deletions: Deletions,
+)
+
+/** Whether [condition] ran on the Elixir SDK [removed], or was refused naming it. */
+private fun ranOn(condition: SdkCondition, removed: Sdk): Boolean =
+    when (condition) {
+        is SdkCondition.Runs -> condition.elixir === removed
+        is SdkCondition.Refused -> when (val refusal = condition.refusal) {
+            is NoErlangSdk -> refusal.elixirSdk == removed.name
+            is ElixirSdkHomeGone -> refusal.sdk == removed.name
+            is NoElixirSdk, is ElixirSdkNotFound -> false
+        }
+    }
+
+/** The Elixir SDK whose [condition] ran on the Erlang SDK [removed], or was refused for it; null for none. */
+private fun elixirSdkOn(condition: SdkCondition, removed: Sdk): String? =
+    when (condition) {
+        is SdkCondition.Runs -> condition.elixir.name.takeIf { condition.erlang === removed }
+        is SdkCondition.Refused -> when (val refusal = condition.refusal) {
+            is NoErlangSdk -> refusal.elixirSdk.takeIf { (refusal.reason as? NoErlangSdk.Reason.FilesGone)?.erlang == removed.name }
+            // Refused for its own home, an Elixir SDK still names its Erlang SDK.
+            is ElixirSdkHomeGone -> refusal.sdk.takeIf { ElixirFacet.sdkNamed(it)?.let { sdk -> SdkRegistrar.sameErlangHome(sdk, removed) } == true }
+            is NoElixirSdk, is ElixirSdkNotFound -> null
+        }
+    }
+
+/** These deletions less each holder that runs again: a module by its condition in [modules], an Elixir SDK by its own. */
+@RequiresReadLock
+private fun Deletions.whileRefused(modules: Map<String, SdkCondition>): Deletions =
+    Deletions(
+        this.modules.filterKeys { modules[it] is SdkCondition.Refused },
+        elixirSdks.filterKeys { name -> ElixirFacet.sdkNamed(name)?.let(SdkConditions::of) is SdkCondition.Refused },
+    )
 
 /** Starts the project's [ProjectSdkConditions]. */
 internal class ProjectSdkConditionsStartup : ProjectActivity {

@@ -66,7 +66,7 @@ private const val RECONFIGURE_NOW = "Reconfigure Now"
 private const val DONT_ASK_AGAIN = "Don't ask again"
 
 /** An Elixir file under [root], a new content root of [module]. */
-private fun elixirFile(module: Module, root: VirtualFile): VirtualFile {
+internal fun elixirFile(module: Module, root: VirtualFile): VirtualFile {
     PsiTestUtil.addContentRoot(module, root)
     return VfsTestUtil.createFile(root, "banner.ex", "")
 }
@@ -88,7 +88,7 @@ private fun openEditorsBanner(project: Project, file: VirtualFile): JComponent? 
     return notifications.getNotificationPanels(editor).entries.singleOrNull { it.key == Provider::class.java }?.value
 }
 
-private fun banner(project: Project, file: VirtualFile): EditorNotificationPanel {
+internal fun banner(project: Project, file: VirtualFile): EditorNotificationPanel {
     val panel = bannerOrNull(project, file)
     assertNotNull("the banner shows", panel)
     return panel!!
