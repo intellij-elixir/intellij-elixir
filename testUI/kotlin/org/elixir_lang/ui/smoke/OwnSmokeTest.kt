@@ -192,6 +192,15 @@ class OwnSmokeTest {
             ) {
                 inspected(MEASURE, "Dialyzer based inspections (Elixir)", DIALYZER)
             },
+            SmokeRow("Credo page", Answer.Is("+sbwt none")) {
+                fieldReopened(listOf("Languages & Frameworks", "Elixir", "Credo"), "erl arguments:", "+sbwt none")
+            },
+            SmokeRow("Dialyzer page", Answer.Is("+sbwt none")) {
+                fieldReopened(listOf("Languages & Frameworks", "Elixir", "Dialyzer"), "erl arguments", "+sbwt none")
+            },
+            SmokeRow("Code Style page", Answer.Is("unticked")) {
+                optionReopened(listOf("Editor", "Code Style", "Elixir"), "mix format", listOf("General", "Format files with `mix format`"))
+            },
         )
     }
 }

@@ -2,10 +2,13 @@ package org.elixir_lang.ui.smoke
 
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.ui.components.common.ideFrame
+import com.intellij.driver.sdk.ui.Finder
 import com.intellij.driver.sdk.ui.components.elements.DialogUiComponent
+import com.intellij.driver.sdk.ui.components.elements.JCheckboxTreeFixture
 import com.intellij.driver.sdk.ui.components.elements.checkBox
 import com.intellij.driver.sdk.ui.components.elements.checkBoxTree
 import com.intellij.driver.sdk.ui.components.elements.table
+import com.intellij.driver.sdk.ui.components.elements.textField
 import com.intellij.driver.sdk.ui.components.settings.SettingsDialogUiComponent
 import com.intellij.driver.sdk.ui.components.settings.settingsDialog
 import org.elixir_lang.ui.code_intelligence.FeatureProbes
@@ -89,6 +92,50 @@ private fun FeatureProbes.moduleFilterSet(pattern: String, on: Boolean) = onPage
         x(MODULE_FILTER_REMOVE).click()
     }
     clickApply()
+}
+
+/**
+ * The field labelled [label] on Settings > [page], read on the page reopened while it holds [value]. Every field a row sets
+ * is empty by default, and it is emptied again after.
+ */
+internal fun FeatureProbes.fieldReopened(page: List<String>, label: String, value: String): Reading = probe {
+    whileOn({ on -> fieldSet(page, label, if (on) value else "") }) { onPage(page) { textField(labelled(label)).text } }
+}
+
+/** The field labelled [label] on Settings > [page] typed over with [text], applied and closed. */
+private fun FeatureProbes.fieldSet(page: List<String>, label: String, text: String) = onPage(page) {
+    textField(labelled(label)).click()
+    keyboard {
+        hotKey(KeyEvent.VK_CONTROL, KeyEvent.VK_A)
+        key(KeyEvent.VK_BACK_SPACE)
+        typeText(text)
+    }
+    clickApply()
+}
+
+/** A text field follows its label in the page's panel; not every page's label names its field. */
+private fun labelled(label: String) = "//div[@visible_text='$label']/following-sibling::div[@class='JTextField'][1]"
+
+/**
+ * Whether the option at [path] in the tree on Settings > [page]'s tab [tab] is ticked, read on the page reopened while it
+ * is unticked. It is ticked by default, and ticked again after.
+ */
+internal fun FeatureProbes.optionReopened(page: List<String>, tab: String, path: List<String>): Reading = probe {
+    whileOn({ unticked -> optionSet(page, tab, path, !unticked) }) {
+        if (onPage(page) { optionTree(tab).collectCheckboxes().getCheckboxStateByPath(path) }) "ticked" else "unticked"
+    }
+}
+
+/** The option at [path] in the tree on Settings > [page]'s tab [tab] set to [ticked], applied and closed. */
+private fun FeatureProbes.optionSet(page: List<String>, tab: String, path: List<String>, ticked: Boolean) = onPage(page) {
+    optionTree(tab).switchCheckBoxByPath(path, ticked)
+    clickApply()
+}
+
+/** The options tree on the tab [tab] of a code style page, its tab first selected. */
+private fun Finder.optionTree(tab: String): JCheckboxTreeFixture {
+    x("//div[@class='TabLabel' and @accessiblename='$tab']").click()
+    return checkBoxTree { byJavaClass("com.intellij.ui.treeStructure.Tree") }
 }
 
 private val STEPPING = listOf("Build, Execution, Deployment", "Debugger", "Stepping")
