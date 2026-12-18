@@ -11,11 +11,13 @@ import com.intellij.openapi.roots.OrderEntry
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.libraries.Library
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
+import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.project.TestProjectManager
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.TestApplicationManager
 import com.intellij.testFramework.TestDataProvider
@@ -214,10 +216,11 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
                 last = now
             }
             service.enqueue(SyncRequest.SyncModule("burst_$i"))
-            assertEquals(
-                "a drain must not start while requests keep arriving within the quiet period (gaps: $gapsMillis ms)",
-                i + 1,
-                service.pendingCount,
+            // At least, as a scan of an earlier test's content roots may enqueue too, and a drain takes them all.
+            assertTrue(
+                "a drain must not start while requests keep arriving within the quiet period " +
+                    "(gaps: $gapsMillis ms, ${service.counts})",
+                service.pendingCount >= i + 1,
             )
         }
 
@@ -347,7 +350,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
         // Delete phoenix only (DeleteOne); re-sync ecto (DepRoot).
         // DeleteOne does NOT suppress DepRoot syncs - the two requests are independent.
         // Expected after drain: phoenix absent (deleted), ecto present (re-synced from files).
-        service.enqueue(SyncRequest.DeleteOne("phoenix", phoenixRoot.parent?.url, myApp.url))
+        service.enqueue(SyncRequest.DeleteOne("phoenix", phoenixRoot.parent.url, myApp.url))
         service.enqueue(SyncRequest.DepRoot(ectoRoot))
 
         drainDirectly(service)
@@ -514,7 +517,7 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
 
         // Delete only the scoped library for project_a.
         service.clearPendingForTesting()
-        service.enqueue(SyncRequest.DeleteOne("phoenix", depRootA.parent?.url, rootA.url))
+        service.enqueue(SyncRequest.DeleteOne("phoenix", depRootA.parent.url, rootA.url))
         drainDirectly(service)
 
         assertNull(
@@ -1012,6 +1015,115 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
             libraryTable.getLibraryByName(phoenixLibName)
         )
     }
+
+    fun testCoalesceRequests_deleteAllOfTheDepsPathSuppressesTheRootsSyncRoot() =
+        assertEmpty(coalescedFor("vendor") { root -> listOf(SyncRequest.DeleteAll("${root.url}/vendor"), SyncRequest.SyncRoot(root.url)) }.syncRoots)
+
+    fun testCoalesceRequests_deleteAllOfDepsSuppressesTheRootsSyncRoot() =
+        assertEmpty(coalescedFor(null) { root -> listOf(SyncRequest.DeleteAll("${root.url}/deps"), SyncRequest.SyncRoot(root.url)) }.syncRoots)
+
+    fun testCoalesceRequests_theRootsSyncRootSuppressesADepRootInANestedDepsPath() =
+        assertEmpty(coalescedFor("vendor/deps") { root -> depRootAndSyncRoot(root, "vendor/deps") }.depRoots)
+
+    fun testCoalesceRequests_theRootsSyncRootSuppressesADepRootInDeps() =
+        assertEmpty(coalescedFor(null) { root -> depRootAndSyncRoot(root, "deps") }.depRoots)
+
+    /** A deletion of a deps folder spelt in another case supersedes the folder's [SyncRequest.DepsRoot] where case folds. */
+    fun testCoalesceRequests_aDeleteAllInAnotherCaseSuppressesTheDepsRootWhereCaseFolds() {
+        val depsRoot = SyncRequest.DepsRoot(myFixture.tempDirFixture.findOrCreateDir("my_app/Vendor/deps"))
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) listOf(depsRoot) else emptyList(),
+            coalesceRequests(listOf(SyncRequest.DeleteAll(depsRoot.depsRoot.url.replace("/Vendor/", "/vendor/")), depsRoot)).depsRoots,
+        )
+    }
+
+    /** A deletion of a deps folder spelt in another case supersedes a [SyncRequest.DepRoot] in it where case folds. */
+    fun testCoalesceRequests_aDeleteAllInAnotherCaseSuppressesADepRootInItWhereCaseFolds() {
+        val depRoot = SyncRequest.DepRoot(myFixture.tempDirFixture.findOrCreateDir("my_app/Vendor/deps/jason"))
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) listOf(depRoot) else emptyList(),
+            coalesceRequests(listOf(SyncRequest.DeleteAll(depRoot.depRoot.parent.url.replace("/Vendor/", "/vendor/")), depRoot)).depRoots,
+        )
+    }
+
+    // Mix builds an umbrella's apps in the umbrella's `_build`, so a `_build` an app has of its own is none of their builds.
+    fun testResolve_aStrayBuildOfAnUmbrellaAppCreatedSyncsNothing() {
+        val resolved = resolvedInAnUmbrella {
+            val build = myFixture.tempDirFixture.findOrCreateDir("umbrella/apps/a/_build")
+            val ebin = myFixture.tempDirFixture.findOrCreateDir("umbrella/apps/a/_build/dev/lib/jason/ebin")
+            listOfNotNull(classifyByPath(build, null), classifyByPath(ebin, null))
+        }
+
+        assertEmpty(resolved)
+    }
+
+    fun testResolve_theUmbrellasBuildSyncsItsApps() {
+        var app: VirtualFile? = null
+        val resolved = resolvedInAnUmbrella { umbrella ->
+            app = umbrella.findFileByRelativePath("apps/a")
+            listOf(SyncRequest.BuildPath(umbrella))
+        }
+
+        assertEquals(listOf(SyncRequest.SyncRoot(app!!.url)), resolved)
+    }
+
+    /**
+     * A deletion in a deps path a scan spelt as the disk had it is the deletion of the deps path the project writes in
+     * another case, once the folder giving that spelling is gone, where the file system folds case.
+     */
+    fun testResolve_aDeletionInADepsPathSpeltInAnotherCaseIsItsProjectsWhereCaseFolds() {
+        val deletion = { root: VirtualFile -> SyncRequest.DeleteAll("${root.url}/vendor/deps") }
+        var root: VirtualFile? = null
+        val resolved = resolvedFor("Vendor/deps") { root = it; listOf(deletion(it)) }
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) emptyList() else listOf(deletion(root!!).copy(contentRootUrl = root.url)),
+            resolved,
+        )
+    }
+
+    /** [requests] resolved as a drain does, in an umbrella whose app `a` is a content root and the umbrella none. */
+    private fun resolvedInAnUmbrella(requests: (VirtualFile) -> List<SyncRequest>): List<SyncRequest> {
+        val umbrella = myFixture.tempDirFixture.findOrCreateDir("umbrella")
+        myFixture.tempDirFixture.createFile(
+            "umbrella/mix.exs",
+            "defmodule Umbrella.MixProject do\n  use Mix.Project\n\n  def project, do: [apps_path: \"apps\"]\nend\n",
+        )
+        myFixture.tempDirFixture.createFile(
+            "umbrella/apps/a/mix.exs",
+            "defmodule A.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :a]\nend\n",
+        )
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        PsiTestUtil.addContentRoot(myFixture.module, umbrella.findFileByRelativePath("apps/a")!!)
+
+        return runSuspendOnPooledThread { resolvePathShapedRequests(project, requests(umbrella)) }
+    }
+
+    /** [requests] of a project keeping its deps in [depsPath] (`deps` if null), resolved and coalesced as a drain does. */
+    private fun coalescedFor(depsPath: String?, requests: (VirtualFile) -> List<SyncRequest>): CoalescedRequests =
+        coalesceRequests(resolvedFor(depsPath, requests))
+
+    /** [requests] of a project keeping its deps in [depsPath] (`deps` if null), resolved as a drain does. */
+    private fun resolvedFor(depsPath: String?, requests: (VirtualFile) -> List<SyncRequest>): List<SyncRequest> {
+        val root = myFixture.tempDirFixture.findOrCreateDir("my_app")
+        myFixture.tempDirFixture.createFile(
+            "my_app/mix.exs",
+            "defmodule MyApp.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :my_app" +
+                depsPath?.let { ", deps_path: \"$it\"" }.orEmpty() + "]\nend\n",
+        )
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        PsiTestUtil.addContentRoot(myFixture.module, root)
+
+        return runSuspendOnPooledThread { resolvePathShapedRequests(project, requests(root)) }
+    }
+
+    private fun depRootAndSyncRoot(root: VirtualFile, depsPath: String): List<SyncRequest> =
+        listOf(
+            SyncRequest.DepRoot(myFixture.tempDirFixture.findOrCreateDir("my_app/$depsPath/jason")),
+            SyncRequest.SyncRoot(root.url),
+        )
 
     // ------------------------------------------------------------------
     // Diff-correctness - existing library with identical roots produces no write op;
@@ -2049,6 +2161,64 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
             sibling!!.name in moduleLibraryEntryNames(),
         )
     }
+
+    /** Mix builds a `path:` dep in `_build/<env>/lib/<app>` whatever its folder is called, and reads its sources there. */
+    @RequiresEdt
+    fun testAPathDepInAFolderNotNamedForItsAppGetsALibraryForItsApp() {
+        val shared = File(FileUtil.createTempDirectory("shared", null, true), "foo/sd")
+        File(shared, "lib").mkdirs()
+        val sd = writtenFolder(shared)
+        VfsRootAccess.allowRootAccess(myFixture.testRootDisposable, sd.path)
+        val myApp = myFixture.tempDirFixture.findOrCreateDir("subdir_app")
+        myFixture.tempDirFixture.createFile("subdir_app/mix.exs", appWithDeps("SubdirApp", "subdir_app", "{:foo, path: \"${sd.path}\"}"))
+        val ebin = MixTestFixtures.addBuildArtifacts(myFixture, "subdir_app", "dev", "foo").single()
+        PsiTestUtil.addContentRoot(myFixture.module, myApp)
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+
+        service.enqueue(SyncRequest.MixFile(myApp.findChild("mix.exs")!!))
+        drainDirectly(service)
+
+        assertEquals(listOf(listOf(ebin.url) to listOf("${sd.url}/lib")), libraryRootsOf("foo"))
+        assertEmpty(libraryRootsOf("sd"))
+    }
+
+    /** `Mix.SCM.Git` checks a `subdir:` dep out at `deps/<app>` and reads it from the subdirectory. */
+    @RequiresEdt
+    fun testAGitDepWithASubdirGetsItsSourcesFromTheSubdirInAWholeSync() = gitDepWithASubdir(SyncRequest.All)
+
+    @RequiresEdt
+    fun testAGitDepWithASubdirGetsItsSourcesFromTheSubdirWhenItsCheckoutIsMade() =
+        gitDepWithASubdir(SyncRequest.DepRoot(myFixture.tempDirFixture.findOrCreateDir("git_subdir_app/deps/foo")))
+
+    private fun gitDepWithASubdir(request: SyncRequest) {
+        val myApp = myFixture.tempDirFixture.findOrCreateDir("git_subdir_app")
+        myFixture.tempDirFixture.createFile(
+            "git_subdir_app/mix.exs",
+            appWithDeps("GitSubdirApp", "git_subdir_app", "{:foo, git: \"https://example.invalid/foo.git\", subdir: \"sd\"}"),
+        )
+        myFixture.tempDirFixture.createFile("git_subdir_app/deps/foo/sd/mix.exs", appWithDeps("Foo", "foo", ""))
+        val lib = myFixture.tempDirFixture.findOrCreateDir("git_subdir_app/deps/foo/sd/lib")
+        val ebin = MixTestFixtures.addBuildArtifacts(myFixture, "git_subdir_app", "dev", "foo").single()
+        PsiTestUtil.addContentRoot(myFixture.module, myApp)
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+
+        service.enqueue(request)
+        drainDirectly(service)
+
+        assertEquals(listOf(listOf(ebin.url) to listOf(lib.url)), libraryRootsOf("foo"))
+        assertEmpty(libraryRootsOf("sd"))
+    }
+
+    /** Each library named for [app], as its class roots and source roots. */
+    private fun libraryRootsOf(app: String): List<Pair<List<String>, List<String>>> =
+        libraryTable().libraries.filter { it.name?.startsWith("$app [") == true }
+            .map { it.getUrls(OrderRootType.CLASSES).toList() to it.getUrls(OrderRootType.SOURCES).toList() }
+
+    private fun appWithDeps(module: String, app: String, deps: String): String =
+        "defmodule $module.MixProject do\n  use Mix.Project\n\n  def project do\n" +
+            "    [app: :$app, version: \"0.1.0\", deps: deps()]\n  end\n\n  def deps do\n    [$deps]\n  end\nend\n"
 
     /** A reference whose token is not a content root is stale only once its library is gone. */
     @RequiresEdt

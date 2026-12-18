@@ -1,15 +1,25 @@
 package org.elixir_lang.inspection
 
+import com.intellij.codeInspection.InspectionManager
 import com.intellij.codeInspection.LocalInspectionEP
+import com.intellij.codeInspection.ProblemsHolder
+import com.intellij.openapi.application.ReadAction
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiRecursiveElementWalkingVisitor
+import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.expander.ConfigHeavyTestCase
 import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.expander.edit
 import org.elixir_lang.injection.PsiLanguageInjectionHost
+import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.model.psi.config.withSourceLibrary
 import java.io.File
+import java.util.concurrent.Callable
 
 /** A key a config file sets for the project's own app, and that nothing reads. */
 class UnreadConfigKeyTest : PlatformTestCase() {
@@ -257,6 +267,13 @@ class UnreadConfigKeyTest : PlatformTestCase() {
         assertEquals(listOf("retries"), reported("config :my_app, retries: 3"))
     }
 
+    fun testErlangSourceUnderADeclaredDepsPathIsNotTheApps() {
+        edit(project, myFixture.configureFromTempProjectFile("mix.exs"), MIX_EXS.replace("version: \"0.1.0\"", "version: \"0.1.0\", deps_path: \"vendor\""))
+        myFixture.addFileToProject("vendor/library_app/src/library_app.erl", "-module(library_app).\n")
+
+        assertEquals(listOf("retries"), reported("config :my_app, retries: 3"))
+    }
+
     fun testUmbrellaJudgesOnlyTheAppWithoutErlangSource() {
         umbrellaApp("erlang_app")
         myFixture.addFileToProject("apps/erlang_app/src/erlang_app_config.erl", "-module(erlang_app_config).\n")
@@ -334,5 +351,39 @@ class UnreadConfigKeyTest : PlatformTestCase() {
               end
             end
             """.trimIndent()
+    }
+}
+
+/** The inspection in a project of several modules, one's content root nested in another's. */
+class UnreadConfigKeyNestedRootTest : ConfigHeavyTestCase() {
+    override fun setUp() {
+        super.setUp()
+        enableExpander(testRootDisposable)
+    }
+
+    /** Erlang source in the deps folder a nested root keeps in the app's tree is a dependency's, as the deps sync reads it. */
+    fun testErlangSourceInADepsPathANestedRootKeepsInTheAppsTreeIsNotTheApps() {
+        val root = project(
+            CONFIG to "import Config\n\nconfig :app, retries: 3\n",
+            "inner/mix.exs" to mixExsReturning("""[app: :inner, version: "0.1.0", deps_path: "../shared"]"""),
+            "shared/library_app/src/library_app.erl" to "-module(library_app).\n",
+        )
+        PsiTestUtil.addContentRoot(createModule("inner"), root.findChild("inner")!!)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        val config = psi(root, CONFIG)
+
+        val reported = ReadAction.nonBlocking(Callable {
+            val holder = ProblemsHolder(InspectionManager.getInstance(project), config, false)
+            val visitor = UnreadConfigKey().buildVisitor(holder, false)
+            config.accept(object : PsiRecursiveElementWalkingVisitor() {
+                override fun visitElement(element: PsiElement) {
+                    visitor.visitElement(element)
+                    super.visitElement(element)
+                }
+            })
+            holder.results.map { it.descriptionTemplate }
+        }).executeSynchronously()
+
+        assertEquals(listOf(":app's key :retries is set but never read"), reported)
     }
 }

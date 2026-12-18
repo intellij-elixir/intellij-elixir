@@ -40,7 +40,8 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
         val foundOtpApps = findOtpApps(baseDir)
 
         val (rootApps, appsBelow) = foundOtpApps.partition { it.root == baseDir }
-        var changed = rootApps.map { configureRootOtpApp(project, it) }.any { it }
+        val importedRoots = (if (isProjectCreatedWithWizard) rootApps else foundOtpApps).map(OtpApp::root)
+        var changed = rootApps.map { configureRootOtpApp(project, it, importedRoots) }.any { it }
 
         // isProjectCreatedWithWizard is also true for an attach's throwaway project, whose app modules nothing loads and
         // whose ask nobody sees.
@@ -58,8 +59,11 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
         }
     }
 
-    /** Gives the project's first module [otpApp]'s Elixir facet and Mix folders; whether it changed the module. */
-    private suspend fun configureRootOtpApp(project: Project, otpApp: OtpApp): Boolean {
+    /**
+     * Gives the project's first module [otpApp]'s Elixir facet and Mix folders, beside the apps at [importedRoots]; whether
+     * it changed the module.
+     */
+    private suspend fun configureRootOtpApp(project: Project, otpApp: OtpApp, importedRoots: List<VirtualFile>): Boolean {
         val module = readAction { ModuleManager.getInstance(project).modules.firstOrNull() }
 
         if (module == null) {
@@ -69,7 +73,7 @@ class DirectoryConfigurator : DirectoryProjectConfigurator.AsyncDirectoryProject
 
         // The facet check shares the write action with the mutations it guards, so a second
         // configurator pass cannot add the facet twice.
-        val added = edtWriteAction { makeElixirModule(module, otpApp.root) }
+        val added = edtWriteAction { makeElixirModule(module, otpApp.root, importedRoots) }
 
         if (added) {
             syncDepsOnceAdded(project, listOf(module))

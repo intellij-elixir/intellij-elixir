@@ -1,5 +1,6 @@
 package org.elixir_lang.mix.sync
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
@@ -11,6 +12,10 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderEntry
 import com.intellij.openapi.roots.libraries.LibraryTablesRegistrar
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.concurrency.annotations.RequiresEdt
@@ -33,6 +38,26 @@ internal fun consolidatedLibraryName(project: Project, contentRootUrl: String): 
  * implementations without duplicating ~50 lines of infrastructure across two different base classes.
  */
 internal object MixSyncTestHelpers {
+
+    /** The events the VFS gives its listeners, after it applies them, while [change] runs. */
+    fun heardVfsEvents(parent: Disposable, change: () -> Unit): List<VFileEvent> {
+        val heard = mutableListOf<VFileEvent>()
+        val disposable = Disposer.newDisposable(parent)
+        try {
+            ApplicationManager.getApplication().messageBus.connect(disposable).subscribe(
+                VirtualFileManager.VFS_CHANGES,
+                object : BulkFileListener {
+                    override fun after(events: List<VFileEvent>) {
+                        heard += events
+                    }
+                },
+            )
+            change()
+        } finally {
+            Disposer.dispose(disposable)
+        }
+        return heard
+    }
 
     /**
      * Runs a suspending [block] on a pooled thread while the EDT (test thread) continues pumping

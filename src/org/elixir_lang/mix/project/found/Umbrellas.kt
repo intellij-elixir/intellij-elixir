@@ -12,11 +12,14 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
+import com.intellij.util.PathUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.Project.MIX_EXS
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.Reading
+import org.elixir_lang.mix.project.readWithNoProject
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.sdk.foldedCase
 
 /**
  * Umbrellas among a project's modules, found as Mix's `apps_paths/1` finds an umbrella's apps: the folders under its
@@ -24,6 +27,9 @@ import org.elixir_lang.psi.ElixirFile
  * an umbrella's by any of its content roots.
  */
 object Umbrellas {
+    /** The folder a project keeps its deps in where its `mix.exs` writes no `deps_path:`. */
+    const val DEPS = "deps"
+
     /**
      * Each umbrella app among [modules], to its root: the outermost umbrella it is under, as an umbrella app may be an
      * umbrella itself, taking the first module in [modules] whose apps it is among at each step. Umbrellas listing each
@@ -149,13 +155,26 @@ object Umbrellas {
      * [folder] is its own, as [rootsOf] groups none of them.
      */
     @RequiresReadLock
-    internal fun depsProjectOf(project: Project, folder: VirtualFile): VirtualFile {
-        val seen = mutableSetOf(folder)
+    internal fun depsProjectOf(project: Project, folder: VirtualFile): VirtualFile = walk(project, folder).depsProject
+
+    /**
+     * The umbrellas [depsProjectOf] reads from [folder] up, innermost first: each whose apps the one before it is among,
+     * the last its deps project unless umbrellas listing each other leave it [folder].
+     */
+    @RequiresReadLock
+    internal fun umbrellasWalked(project: Project, folder: VirtualFile): List<VirtualFile> = walk(project, folder).umbrellas
+
+    private class Walk(val umbrellas: List<VirtualFile>, val depsProject: VirtualFile)
+
+    @RequiresReadLock
+    private fun walk(project: Project, folder: VirtualFile): Walk {
+        val umbrellas = mutableListOf<VirtualFile>()
         var depsProject = folder
         while (true) {
             ProgressManager.checkCanceled()
-            val umbrella = umbrellaOf(project, depsProject) ?: return depsProject
-            if (!seen.add(umbrella)) return folder
+            val umbrella = umbrellaOf(project, depsProject) ?: return Walk(umbrellas, depsProject)
+            if (umbrella == folder || umbrella in umbrellas) return Walk(umbrellas, folder)
+            umbrellas += umbrella
             depsProject = umbrella
         }
     }
@@ -190,12 +209,32 @@ object Umbrellas {
      * `deps_path:`, else its `deps`. Null where that `deps_path:` is absolute.
      */
     @RequiresReadLock
-    internal fun depsPathOf(project: Project, folder: VirtualFile): String? {
-        val depsPath = mixExsIn(project, folder)?.let(::depsPath) ?: DEPS
-        // A path on the machine Mix runs on, which for a project on WSL isn't the IDE's.
-        if (OSAgnosticPathUtil.isAbsolute(depsPath)) return null
-        return FileUtil.toCanonicalPath("${folder.path}/$depsPath", '/')
+    internal fun depsPathOf(project: Project, folder: VirtualFile): String? =
+        depsPathAt(folder, mixExsIn(project, folder)?.let(::depsPath) ?: DEPS)
+
+    /**
+     * The paths of the folders that hold the deps of the Mix project at [folder], read with no project and no umbrella
+     * above it, as the import reads a project before there is one: its deps path, unless absolute, then its leftover.
+     */
+    fun ownDepsPathsOf(folder: VirtualFile): List<String> {
+        val written = folder.findChild(MIX_EXS)?.let { readWithNoProject(it, ProjectKeywords::depsPath) as? Reading.Written }?.value
+        val depsPath = depsPathAt(folder, written ?: DEPS)
+        return listOfNotNull(depsPath, leftoverOf(folder, depsPath))
     }
+
+    // A path on the machine Mix runs on, which for a project on WSL isn't the IDE's.
+    private fun depsPathAt(folder: VirtualFile, depsPath: String): String? =
+        depsPath.takeUnless(OSAgnosticPathUtil::isAbsolute)?.let { asOnDisk(folder, FileUtil.toCanonicalPath("${folder.path}/$it", '/')) }
+
+    /**
+     * [path] as the disk spells the deepest folder on it that is there, so it equals the paths the VFS gives that
+     * folder's files: `vendor/deps` for a written `Vendor/deps` where the file system folds case and `vendor` is there,
+     * whether or not `deps` is yet. The rest of [path] is kept as written, as Mix makes it so.
+     */
+    private fun asOnDisk(near: VirtualFile, path: String): String =
+        generateSequence(path) { PathUtil.getParentPath(it).takeIf(String::isNotEmpty) }
+            .firstNotNullOfOrNull { folder -> folderAt(near, folder)?.let { it.path.removeSuffix("/") + path.substring(folder.length) } }
+            ?: path
 
     /** The folder [depsPathOf] names, where it exists. */
     @RequiresReadLock
@@ -203,16 +242,42 @@ object Umbrellas {
         depsPathOf(project, folder)?.let { folderAt(folder, it) }
 
     /**
+     * The `_build` of [folder]'s deps project ([depsProjectOf]), whether or not it exists yet, where Mix builds the project,
+     * its deps and its consolidated protocols, as an umbrella gives its apps its own as their `deps_build_path`.
+     */
+    @RequiresReadLock
+    internal fun buildPathOf(project: Project, folder: VirtualFile): String =
+        FileUtil.toCanonicalPath("${depsProjectOf(project, folder).path}/$BUILD", '/')
+
+    /**
+     * The folders of the projects Mix builds in the `_build` of [folder]: those whose [buildPathOf] it is, [folder] and
+     * its apps where it is their deps project, and none where it is an umbrella app, whose `_build` Mix never builds in.
+     */
+    @RequiresReadLock
+    internal fun projectsBuildingIn(project: Project, folder: VirtualFile): List<VirtualFile> {
+        val build = FileUtil.toCanonicalPath("${folder.path}/$BUILD", '/')
+        return projectFoldersOf(project, folder).filter { buildPathOf(project, it) == build }
+    }
+
+    /** The folder [buildPathOf] names, where it exists. */
+    @RequiresReadLock
+    internal fun buildFolderOf(project: Project, folder: VirtualFile): VirtualFile? = folderAt(folder, buildPathOf(project, folder))
+
+    /**
      * The deps path ([depsPathOf]) of each deps project of [folders], whether or not it exists yet, to the deps projects
      * that keep their deps there, in [folders]' order: several where their `deps_path:` names one folder.
      */
     @RequiresReadLock
     internal fun depsProjectsByDepsPath(project: Project, folders: Collection<VirtualFile>): Map<String, List<VirtualFile>> =
-        folders
-            .map { depsProjectOf(project, it) }
+        byDepsPath(project, folders.map { depsProjectOf(project, it) })
+
+    @RequiresReadLock
+    private fun byDepsPath(project: Project, depsProjects: Collection<VirtualFile>): Map<String, List<VirtualFile>> =
+        depsProjects
             .distinct()
             .mapNotNull { depsProject -> depsPathOf(project, depsProject)?.let { it to depsProject } }
-            .groupBy({ it.first }, { it.second })
+            .groupBy { (depsPath, _) -> folderKey(depsPath) }
+            .values.associate { depsPaths -> depsPaths.first().first to depsPaths.map { it.second } }
 
     /** The deps folder ([depsFolderOf]) of each deps project of [folders], where it exists, to those deps projects. */
     @RequiresReadLock
@@ -221,8 +286,161 @@ object Umbrellas {
             .mapNotNull { (depsPath, depsProjects) -> folderAt(depsProjects.first(), depsPath)?.let { it to depsProjects } }
             .toMap()
 
+    /**
+     * The folders that hold the deps of the Mix projects at some folders: [depsPaths], each deps project's deps path
+     * ([depsPathOf]), there or not, to the deps projects that keep their deps there; and [leftovers], the `deps` beside
+     * each of those folders and deps projects whose deps are kept elsewhere, there or not, to that folder. A leftover
+     * holds what Mix fetched there before the project became an umbrella's app or its `deps_path:` changed.
+     */
+    data class DepsFolders(val depsPaths: Map<String, List<VirtualFile>>, val leftovers: Map<String, VirtualFile>) {
+        /** Each of [depsPaths] and [leftovers] to the projects whose deps it holds: a leftover's, the one beside it. */
+        val all: Map<String, List<VirtualFile>> get() = depsPaths + leftovers.mapValues { (_, folder) -> listOf(folder) }
+    }
+
+    /** The [DepsFolders] of the Mix projects at [folders]. */
+    @RequiresReadLock
+    internal fun depsFoldersOf(project: Project, folders: Collection<VirtualFile>): DepsFolders =
+        depsFoldersOf(project, folders.associateWith { depsProjectOf(project, it) })
+
+    /**
+     * Whether a folder made or removed at [path] makes or removes [depsPath] for the deps project at [depsProject], which
+     * keeps its deps there: [path] is above [depsPath], and not at or above [depsProject], whose own coming and going is
+     * heard as the project's ([isAtOrUnder]).
+     */
+    fun makesDepsPath(path: String, depsPath: String, depsProject: String): Boolean =
+        isAtOrUnder(depsPath, path, strict = true) && !isAtOrUnder(depsProject, path)
+
+    /** Whether [path] is the `mix.exs` of one of [folders] ([folderKey]). */
+    fun isMixExsOf(folders: Collection<String>, path: String): Boolean =
+        // The name first: every save and every file a checkout rewrites comes here, under the write lock.
+        path.endsWith("/$MIX_EXS", ignoreCase = true) && folderKey(path).let { key -> folders.any { folder -> folderKey("$folder/$MIX_EXS") == key } }
+
+    /**
+     * What a scan publishes of the folders Mix reads for the Mix projects at some folders, as paths, for listeners that
+     * read no model and no `mix.exs`: [depsPaths] and [leftovers] as [DepsFolders] has them, each folder to the paths of
+     * the folders it is for; [mixExsFolders], each folder whose `mix.exs` Mix reads for those projects' deps projects
+     * ([projectFoldersOf]), as an edit of one may move a deps path; and [appsPaths], the apps paths of the umbrellas among
+     * them, there or not, as a folder made or removed in one changes their apps.
+     */
+    data class MixFolders(
+        val depsPaths: Map<String, List<String>>,
+        val leftovers: Map<String, String>,
+        val mixExsFolders: Set<String>,
+        val appsPaths: Set<String>,
+    ) {
+        private val depsPathKeys: Set<String> by lazy { depsPaths.keys.mapTo(HashSet(), ::folderKey) }
+        private val leftoverKeys: Set<String> by lazy { leftovers.keys.mapTo(HashSet(), ::folderKey) }
+
+        /** Whether [path] is one of [depsPaths] ([folderKey]). */
+        fun isDepsPath(path: String?): Boolean = path != null && folderKey(path) in depsPathKeys
+
+        /** Whether [path] is one of [depsPaths] or [leftovers], whose libraries go when it does. */
+        fun holdsDeps(path: String): Boolean = isDepsPath(path) || folderKey(path) in leftoverKeys
+
+        /**
+         * Whether a folder both this and [previous] read keeps its deps, or has its leftover, somewhere else now, which a
+         * whole sync takes the libraries from. A folder only one of them reads, as a content root added or removed is,
+         * moves no deps.
+         */
+        fun depsMovedSince(previous: MixFolders): Boolean {
+            val both = folders intersect previous.folders
+            return depsFoldersOf(both) != previous.depsFoldersOf(both)
+        }
+
+        private val folders: Set<String> get() = depsPaths.values.flatten().toSet() + leftovers.values
+
+        // As sets, so the order the content roots come in moves nothing, and by key, so the case a scan spells one in does not.
+        private fun depsFoldersOf(folders: Set<String>): Pair<Map<String, Set<String>>, Map<String, String>> =
+            depsPaths.entries.associate { (depsPath, depsProjects) -> folderKey(depsPath) to depsProjects.filterTo(HashSet(), folders::contains) }
+                .filterValues { it.isNotEmpty() } to
+                leftovers.entries.associate { (leftover, folder) -> folderKey(leftover) to folder }.filterValues(folders::contains)
+    }
+
+    /** The [MixFolders] of the Mix projects at [folders]. */
+    @RequiresReadLock
+    internal fun mixFoldersOf(project: Project, folders: Collection<VirtualFile>): MixFolders {
+        val depsProjects = folders.associateWith { depsProjectOf(project, it) }
+        val depsFolders = depsFoldersOf(project, depsProjects)
+        val projectFolders = depsProjects.values.distinct().flatMapTo(LinkedHashSet()) { projectFoldersOf(project, it) }
+        return MixFolders(
+            depsFolders.depsPaths.mapValues { (_, depsProjects) -> depsProjects.map(VirtualFile::getPath) },
+            depsFolders.leftovers.mapValues { (_, folder) -> folder.path },
+            projectFolders.mapTo(HashSet(), VirtualFile::getPath),
+            projectFolders.mapNotNullTo(HashSet()) { appsPathOf(project, it) },
+        )
+    }
+
+    /** The [DepsFolders] of each folder to its deps project in [depsProjects]. */
+    @RequiresReadLock
+    private fun depsFoldersOf(project: Project, depsProjects: Map<VirtualFile, VirtualFile>): DepsFolders {
+        val depsPaths = byDepsPath(project, depsProjects.values)
+        val depsPathKeys = depsPaths.keys.mapTo(HashSet(), ::folderKey)
+        // A deps project too, as an umbrella imported one module per app is no folder asked about.
+        val pairs = (depsProjects.entries.map { it.toPair() } + depsProjects.values.map { it to it }).distinct()
+        val leftovers = pairs.mapNotNull { (folder, depsProject) ->
+            ProgressManager.checkCanceled()
+            leftoverOf(folder, depsPathOf(project, depsProject))?.takeUnless { folderKey(it) in depsPathKeys }?.let { it to folder }
+        }
+        return DepsFolders(depsPaths, leftovers.toMap())
+    }
+
+    /**
+     * A dependency's [folder], a child of a folder holding deps, with the [depsProjects] that keep their deps there: for a
+     * leftover `deps`, the project beside it.
+     */
+    data class Dependency(val folder: VirtualFile, val depsProjects: List<VirtualFile>)
+
+    /**
+     * The [Dependency] holding [file]: under the nearest of the folders holding the deps ([depsFoldersOf]) of the Mix
+     * projects at [folders]; null where none holds it.
+     */
+    @RequiresReadLock
+    internal fun dependencyOf(project: Project, file: VirtualFile, folders: Collection<VirtualFile>): Dependency? =
+        dependencyHolding(file, holdersOf(project, file, folders)::get)
+
+    /**
+     * Each folder holding the deps ([depsFoldersOf]) of the Mix projects at [folders] that is there, on [near]'s file
+     * system, to the projects whose deps it holds, as [dependencyHolding] reads them.
+     */
+    @RequiresReadLock
+    internal fun holdersOf(project: Project, near: VirtualFile, folders: Collection<VirtualFile>): Map<VirtualFile, List<VirtualFile>> =
+        depsFoldersOf(project, folders).all.entries
+            .mapNotNull { (depsPath, depsProjects) -> folderAt(near, depsPath)?.let { it to depsProjects } }
+            .toMap()
+
+    /**
+     * The [Dependency] holding [file]: [file] or the nearest folder above it whose parent is a folder holding deps, which
+     * [holders] gives the projects of; null where none is.
+     */
+    internal fun dependencyHolding(file: VirtualFile, holders: (VirtualFile) -> List<VirtualFile>?): Dependency? =
+        generateSequence(file, VirtualFile::getParent).firstNotNullOfOrNull { folder ->
+            folder.parent?.let(holders)?.let { Dependency(folder, it) }
+        }
+
+    /** The `deps` beside the project at [folder], unless it is [depsPath], where the project's deps are kept. */
+    private fun leftoverOf(folder: VirtualFile, depsPath: String?): String? =
+        asOnDisk(folder, FileUtil.toCanonicalPath("${folder.path}/$DEPS", '/')).takeUnless { depsPath != null && isFolderAt(depsPath, it) }
+
+    /** Whether [path] is the folder at [published] ([folderKey]). */
+    private fun isFolderAt(published: String, path: String): Boolean = folderKey(published) == folderKey(path)
+
+    /** The key of the folder at [path], equal for every spelling of it ([foldedCase]). */
+    fun folderKey(path: String): String = foldedCase(path)
+
+    /** Whether [path] is the folder at [folder] or in it, only in it if [strict], by their [folderKey]s. */
+    fun isAtOrUnder(path: String, folder: String, strict: Boolean = false): Boolean =
+        FileUtil.startsWith(folderKey(path), folderKey(folder), true, strict)
+
+    /** The key of the folder at [url], its path's [folderKey], equal for every spelling of it. */
+    fun folderUrlKey(url: String): String =
+        VirtualFileManager.extractProtocol(url)?.let { VirtualFileManager.constructUrl(it, folderKey(VirtualFileManager.extractPath(url))) } ?: url
+
+    /**
+     * The folder at [path], where one is: only under its [folderKey], as the VFS, where case folds, finds `İ` for `i`,
+     * which NTFS keeps apart.
+     */
     private fun folderAt(near: VirtualFile, path: String): VirtualFile? =
-        near.fileSystem.findFileByPath(path)?.takeIf { it.isDirectory }
+        near.fileSystem.findFileByPath(path)?.takeIf { it.isDirectory && isFolderAt(it.path.removeSuffix("/"), path.removeSuffix("/")) }
 }
 
-private const val DEPS = "deps"
+private const val BUILD = "_build"

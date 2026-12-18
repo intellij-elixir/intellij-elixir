@@ -45,14 +45,16 @@ import org.elixir_lang.facet.FacetModels
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
+import org.elixir_lang.mix.Dep
+import org.elixir_lang.mix.MixExs
 import org.elixir_lang.mix.Project.MIX_EXS
-import org.elixir_lang.mix.Project.depFolder
-import org.elixir_lang.mix.Project.isDepsOfAMixProject
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.Reading
 import org.elixir_lang.mix.buildEnv
+import org.elixir_lang.mix.buildEnvFolder
 import org.elixir_lang.mix.defaultBuildEnv
 import org.elixir_lang.mix.library.Kind as MixLibraryKind
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.sync.scopedDepLibraryName
 import org.elixir_lang.mix.sync.scopedLibraryNameToken
 import org.elixir_lang.model.psi.config.ConfigFiles
@@ -946,7 +948,7 @@ internal class ProjectModules(private val project: Project) {
             directories = { path ->
                 // A `mix.exs` created or deleted above the file moves its answer.
                 stamps.track(names.above(path))
-                written?.fileSystem?.findFileByPath(path)?.let(::compileDirectory)
+                written?.fileSystem?.findFileByPath(path)?.let { compileDirectory(it, stamps) }
             },
             clauses = { atom ->
                 val seen = seenFromRead(atom, true)
@@ -1026,6 +1028,11 @@ internal class ProjectModules(private val project: Project) {
             }
         }
         val declarations = HashMap<String, AppDeclaration>()
+        // Read once for every app this expansion asks about.
+        val depsFolders by lazy {
+            val contentRoots = ProjectRootManager.getInstance(project).contentRoots.toList()
+            contentRoots.firstOrNull()?.let { Umbrellas.holdersOf(project, it, contentRoots).keys }.orEmpty()
+        }
 
         // Whether this file is expanded within a config file's expansion.
         fun configRunning(): Boolean {
@@ -1039,7 +1046,7 @@ internal class ProjectModules(private val project: Project) {
             if (app == compiling) {
                 AppDeclaration.Absent
             } else {
-                declarations.getOrPut(app) { appFile(app, level, asker, stamps) { trackedMixExs; mayHave(app) } }
+                declarations.getOrPut(app) { appFile(app, level, asker, stamps) { trackedMixExs; mayHave(app, depsFolders) } }
             }
         }
         val env = AppEnv.of(
@@ -1068,13 +1075,13 @@ internal class ProjectModules(private val project: Project) {
     }
 
     /**
-     * The config table [file]'s build reads under [env], from the config path of the innermost content `mix.exs` above
-     * it, `null` where that path isn't known.
+     * The config table [file]'s build reads under [env], from the config path of the project that builds it
+     * ([BuildTarget.mixExs]), `null` where that path isn't known.
      */
     @TestOnly
     @RequiresReadLock
     fun configTable(file: VirtualFile, inputs: Inputs, env: String): ConfigTable? =
-        buildRead(file, env, BuildTarget.HOST, inputs, Stamps()) {}?.table
+        buildTarget(file, null, Stamps())?.mixExs?.let { buildRead(it, env, BuildTarget.HOST, inputs, Stamps()) {} }?.table
 
     /**
      * The config files the `:dev`, `:test` and `:prod` reads of each content `mix.exs` import, its config file included.
@@ -1101,26 +1108,20 @@ internal class ProjectModules(private val project: Project) {
                 .mapNotNull(mixExs.fileSystem::findFileByPath)
         }
 
-    /** The config read [file]'s build makes under [env], from the innermost content `mix.exs` above it. */
+    /** The config read the build of the project at [mixExs] makes under [env], from its `config_path:`. */
     private fun buildRead(
-        file: VirtualFile,
+        mixExs: VirtualFile,
         env: String,
         target: String,
         inputs: Inputs,
         stamps: Stamps,
         transient: (Transient) -> Unit,
     ): BuildRead? {
-        // A `mix.exs` created or deleted above the file moves which project's config it reads.
-        stamps.track(names.above(file.path))
-        val (mixExs, configPath) = mixExsAbove(file)
-            .firstNotNullOfOrNull { mixExs -> ConfigFiles.configPath(project, mixExs)?.let { mixExs to it } }
-            ?: return null
-
         stamps.source(mixExs)
 
-        return when (configPath) {
+        return when (val configPath = read(mixExs)?.let(ProjectKeywords::configPath)) {
             is Reading.Written -> buildRead(mixExs, configPath.value, env, target, inputs, stamps) { evaluated(it, stamps, transient) }
-            Reading.Absent, Reading.Unknown, is Reading.Ambiguous -> null
+            null, Reading.Absent, Reading.Unknown, is Reading.Ambiguous -> null
         }
     }
 
@@ -1245,7 +1246,7 @@ internal class ProjectModules(private val project: Project) {
     private fun parserOptionsOf(file: VirtualFile, script: Boolean, inputs: Inputs, stamps: Stamps): Reading<OtpErlangObject> {
         // A `mix.exs` created or deleted above the file moves which project compiles it.
         stamps.track(names.above(file.path))
-        val mixExs = compilingMixExs(file) ?: return Reading.Absent
+        val mixExs = compilingMixExs(file) { dependencyOf(file, stamps) } ?: return Reading.Absent
         stamps.source(mixExs)
         val psi = read(mixExs) ?: return Reading.Unknown
 
@@ -1263,11 +1264,15 @@ internal class ProjectModules(private val project: Project) {
         }
     }
 
-    /** What the config read of [build], the build [file] is in, left, for a file outside a read. An unknown env has no read. */
+    /**
+     * What the config read of [build], the build [file] is in, left, for a file outside a read. An unknown env or project
+     * has no read.
+     */
     private fun readOf(file: VirtualFile?, build: BuildTarget?, inputs: Inputs, stamps: Stamps, transient: (Transient) -> Unit): BuildRead? {
+        file ?: return null
         val env = build?.configEnv ?: return null
 
-        return file?.let { buildRead(it, env, build.target, inputs, stamps, transient) }
+        return build.mixExs?.let { buildRead(it, env, build.target, inputs, stamps, transient) }
     }
 
     /**
@@ -1400,7 +1405,8 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * The build [file] is compiled in, `null` where it isn't known: a file a config [read] evaluates is built as the read
-     * is; a project file in [defaultBuildEnv]; a dependency's reads the config of the one `_build` env holding it.
+     * is; a project file in [defaultBuildEnv], by the project [compilingMixExs] names; a dependency's in the one `_build`
+     * env holding it, by the deps project whose `_build` that is.
      */
     private fun buildTarget(file: VirtualFile?, read: ConfigRead?, stamps: Stamps): BuildTarget? {
         read?.let { return BuildTarget(it.env, it.env, it.target, script = true) }
@@ -1409,27 +1415,58 @@ internal class ProjectModules(private val project: Project) {
         stamps.track(names.above(file.path))
         // Mix compiles only `.ex` files.
         val script = file.extension == "exs"
-        buildEnv(file)?.let { return BuildTarget(it, null, script = script) }
-        val folder = dependencyFolder(file)
+        buildEnv(file)?.let { return BuildTarget(it, null, script = script, mixExs = builderOf(file, stamps)) }
+        val dependency = dependencyOf(file, stamps)
+        if (dependency != null) {
+            // Mix builds it as its app, which a written `path:` need not name its folder for.
+            val name = Dep.builtAppOf(builtFolderOf(file, dependency)) { stamps.source(it); appOf(it) }
+            val built = dependency.depsProjects.flatMap { depsProject ->
+                val build = Umbrellas.buildPathOf(project, depsProject)
+                // An env, or the dependency in one, created or deleted moves the build.
+                stamps.track(names.listing(build))
+                file.fileSystem.findFileByPath(build)?.children.orEmpty().mapNotNull { env ->
+                    stamps.track(names.path("${env.path}/lib/$name"))
+                    env.takeIf { it.findFileByRelativePath("lib/$name") != null }?.let { depsProject to it.name }
+                }
+            }
+            val env = built.map { it.second }.distinct().singleOrNull()
+            val builder = built.map { it.first }.distinct().singleOrNull()?.takeIf { env != null }
 
-        if (folder != null) {
-            val deps = folder.parent
-            val dependency = folder.name
-            val build = deps.parent.findChild("_build")?.children.orEmpty()
-            // An env, or the dependency in one, created or deleted moves the build.
-            stamps.track(names.listing("${deps.parent.path}/_build"))
-            build.forEach { env -> stamps.track(names.path("${env.path}/lib/$dependency")) }
-            val envs = build.filter { it.findFileByRelativePath("lib/$dependency") != null }
-
-            return BuildTarget(envs.singleOrNull()?.name, null, script = script, app = compiledApp(file, script, stamps))
+            return BuildTarget(env, null, script = script, app = name.takeUnless { script }, mixExs = builder?.findChild(MIX_EXS))
         }
-        if (!ProjectFileIndex.getInstance(project).isInContent(file)) return BuildTarget(null, null, script = script)
+        val fileIndex = ProjectFileIndex.getInstance(project)
+        if (!fileIndex.isInContent(file)) return BuildTarget(null, null, script = script)
         // Marking a folder as test sources moves the build.
         stamps.track(ProjectRootManager.getInstance(project))
         val env = defaultBuildEnv(project, file)
+        val mixExs = compilingMixExs(file) { null }?.also(stamps::source)
 
-        return BuildTarget(env, env, script = script, app = compiledApp(file, script, stamps))
+        return BuildTarget(env, env, script = script, app = mixExs?.takeUnless { script }?.let(::appOf), mixExs = mixExs)
     }
+
+    /**
+     * The `mix.exs` of the project whose build in a `_build` holds [file]: of the projects whose [Umbrellas.buildPathOf] is
+     * that `_build`, as an umbrella's apps share one, the one whose app the `lib/<app>` under its env names, else the deps
+     * project the `_build` is of, as for a dependency's; `null` where it is no project's. Each `mix.exs` read for it moves
+     * the answer.
+     */
+    private fun builderOf(file: VirtualFile, stamps: Stamps): VirtualFile? {
+        val env = buildEnvFolder(file) ?: return null
+        val build = env.parent
+        val owner = build.parent ?: return null
+        stampWalks(listOf(owner), stamps)
+        // Mix reads its apps'.
+        Umbrellas.projectFoldersOf(project, owner).mapNotNull { it.findChild(MIX_EXS) }.forEach(stamps::source)
+        val builders = Umbrellas.projectsBuildingIn(project, owner).ifEmpty { return null }
+        val app = VfsUtilCore.getRelativePath(file, env)?.split('/')?.takeIf { it.size > 1 && it[0] == "lib" }?.get(1)
+        val builder = builders.singleOrNull { builder -> app != null && builder.findChild(MIX_EXS)?.let(::appOf) == app }
+            ?: owner
+
+        return builder.findChild(MIX_EXS)
+    }
+
+    /** The `app:` [mixExs] writes, `null` where it writes none. */
+    private fun appOf(mixExs: VirtualFile): String? = (read(mixExs)?.let(ProjectKeywords::app) as? Reading.Written)?.value
 
     /**
      * Whether nothing is registered under [atom] while an app's `mix compile` compiles [asker]: [atom] names a module of
@@ -1448,21 +1485,33 @@ internal class ProjectModules(private val project: Project) {
         return loaded.all { it?.let(inSdk) == false }
     }
 
-    /** The folder of a Mix project's `deps` that holds [file], `null` outside a dependency. */
-    private fun dependencyFolder(file: VirtualFile): VirtualFile? =
-        generateSequence(file) { it.parent }.firstOrNull { it.parent?.let(::isDepsOfAMixProject) == true }
+    /**
+     * The dependency holding [file], `null` outside one: under the nearest folder holding the deps of a content root or of
+     * a Mix project above [file] ([Umbrellas.dependencyOf]). Each `mix.exs` that lookup reads, the umbrellas' it walks
+     * through included, moves the answer.
+     */
+    private fun dependencyOf(file: VirtualFile, stamps: Stamps): Umbrellas.Dependency? {
+        val candidates = (ProjectRootManager.getInstance(project).contentRoots.asSequence() + mixExsAbove(file).map(VirtualFile::getParent))
+            .distinct()
+            .toList()
+        stampWalks(candidates, stamps)
 
-    /** The app compiling [file], where it isn't a [script] and `app:` is written. */
-    private fun compiledApp(file: VirtualFile, script: Boolean, stamps: Stamps): String? {
-        if (script) return null
-        val mixExs = compilingMixExs(file) ?: return null
-        stamps.source(mixExs)
-        val psi = read(mixExs) ?: return null
+        return Umbrellas.dependencyOf(project, file, candidates)
+    }
 
-        return when (val app = ProjectKeywords.app(psi)) {
-            is Reading.Written -> app.value
-            Reading.Absent, Reading.Unknown, is Reading.Ambiguous -> null
+    /**
+     * Stamps each `mix.exs` the walks from [folders] to their deps projects read, matched or not: each content root's, and
+     * each at or above a folder a walk goes through.
+     */
+    private fun stampWalks(folders: Collection<VirtualFile>, stamps: Stamps) {
+        val read = ProjectRootManager.getInstance(project).contentRoots.mapNotNullTo(HashSet()) { it.findChild(MIX_EXS) }
+        for (folder in folders) {
+            for (walked in listOf(folder) + Umbrellas.umbrellasWalked(project, folder)) {
+                walked.findChild(MIX_EXS)?.let(read::add)
+                read += mixExsAbove(walked)
+            }
         }
+        read.forEach(stamps::source)
     }
 
     /**
@@ -1519,11 +1568,12 @@ internal class ProjectModules(private val project: Project) {
     }
 
     /**
-     * Whether the project may have [app] though no `.app` of it is on the code path: a `deps/[app]` folder directly under
-     * a content root, a library Mix sync made for it, or a content `mix.exs` that may name it ([ConfigFiles.mayHave]).
+     * Whether the project may have [app] though no `.app` of it is on the code path: an [app] folder in one of
+     * [depsFolders], the folders holding the deps of the content roots ([Umbrellas.holdersOf]), a library Mix sync
+     * made for it, or a content `mix.exs` that may name it ([ConfigFiles.mayHave]).
      */
-    private fun mayHave(app: String): Boolean =
-        ProjectRootManager.getInstance(project).contentRoots.any { depFolder(it, app) != null } ||
+    private fun mayHave(app: String, depsFolders: Collection<VirtualFile>): Boolean =
+        depsFolders.any { it.findChild(app)?.isDirectory == true } ||
             hasMixLibrary(app) ||
             ConfigFiles.mayHave(project, app)
 
@@ -1560,18 +1610,28 @@ internal class ProjectModules(private val project: Project) {
             }
 
     /** The directory Elixir compiled [file] in: its [compilingMixExs]' project's. */
-    private fun compileDirectory(file: VirtualFile): String? = compilingMixExs(file)?.parent?.path
+    private fun compileDirectory(file: VirtualFile, stamps: Stamps): String? =
+        compilingMixExs(file) { dependencyOf(file, stamps) }?.parent?.path
 
     /**
-     * The `mix.exs` of the project that compiles [file]: the innermost above it, as Mix compiles a dependency and each
-     * umbrella app in its own; for a dependency's file, only one inside the dependency's folder.
+     * The `mix.exs` of the project that compiles [file]: the innermost above it, as Mix compiles each umbrella app in its
+     * own; for a dependency's file, that of the project Mix builds it in ([builtFolderOf]).
      */
-    private fun compilingMixExs(file: VirtualFile): VirtualFile? {
-        val mixExs = mixExsAbove(file).firstOrNull() ?: return null
-        val folder = dependencyFolder(file) ?: return mixExs
+    private fun compilingMixExs(file: VirtualFile, dependency: () -> Umbrellas.Dependency?): VirtualFile? {
+        val mixExs = MixExs.nearest(file) ?: return null
+        val held = dependency() ?: return mixExs
 
-        return mixExs.takeIf { VfsUtilCore.isAncestor(folder, it, true) }
+        return builtFolderOf(file, held).findChild(MIX_EXS)
     }
+
+    /**
+     * The folder of the project Mix builds [file], held by [dependency], in: the nearest above [file] with a `mix.exs`
+     * ([MixExs.nearest]) inside the dependency's folder, as a git dep's `subdir:` or `sparse:` and an umbrella dependency's
+     * app give, else the checkout.
+     */
+    private fun builtFolderOf(file: VirtualFile, dependency: Umbrellas.Dependency): VirtualFile =
+        MixExs.nearest(file)?.takeIf { VfsUtilCore.isAncestor(dependency.folder, it, true) }?.parent
+            ?: dependency.folder
 
     /** Each `mix.exs` in the directories above [file], innermost first. */
     private fun mixExsAbove(file: VirtualFile): Sequence<VirtualFile> =

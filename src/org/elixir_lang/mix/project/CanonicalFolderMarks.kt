@@ -33,7 +33,6 @@ data class CanonicalFolder(
     val folderMark: FolderMark,
 )
 
-/** The single authoritative list of folder marks for an Elixir Mix project. */
 val CANONICAL_FOLDER_MARKS: List<CanonicalFolder> = listOf(
     // --- Source roots ---
     CanonicalFolder("lib", FolderMark.SOURCES),
@@ -49,7 +48,6 @@ val CANONICAL_FOLDER_MARKS: List<CanonicalFolder> = listOf(
     CanonicalFolder("assets/node_modules/phoenix", FolderMark.EXCLUDED),
     CanonicalFolder("assets/node_modules/phoenix_html", FolderMark.EXCLUDED),
     CanonicalFolder("cover", FolderMark.EXCLUDED),
-    CanonicalFolder("deps", FolderMark.EXCLUDED),
     CanonicalFolder("doc", FolderMark.EXCLUDED),
     CanonicalFolder("logs", FolderMark.EXCLUDED),
 )

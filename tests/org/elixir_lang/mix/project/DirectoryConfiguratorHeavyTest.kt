@@ -115,6 +115,36 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
         assertTrue("${module.name}'s entry marks lib: $marked", "${root.url}/lib" in marked)
     }
 
+    /** A deps path an app below keeps in the root's tree is excluded by the root module, which is marked before that app's. */
+    fun testADepsPathAnAppBelowKeepsInTheRootsTreeIsExcludedByTheRootModule() {
+        val dir = createTempDir("mix_nested_deps_path")
+        FileUtil.writeToFile(File(dir, "mix.exs"), mixExs("hub"))
+        FileUtil.writeToFile(File(dir, "inner/mix.exs"), mixExsReturning("""[app: :inner, deps_path: "../shared"]"""))
+        File(dir, "shared").mkdirs()
+        val root = getVirtualFile(dir)
+
+        configureDirectory(dir)
+
+        val excluded = read { ModuleRootManager.getInstance(module).contentEntries }.single { it.file == root }.excludeFolderUrls
+        assertTrue("${module.name}'s entry excludes shared/: $excluded", "${root.url}/shared" in excluded)
+        assertEmpty("the validator's folder-mark issues", read { ProjectModuleSetupValidator.detectFolderMarkIssues(project) })
+    }
+
+    /** A deps path one imported app keeps in another's tree is excluded by that app's new module. */
+    fun testADepsPathOneAppBelowKeepsInAnothersTreeIsExcludedByItsNewModule() {
+        val dir = createTempDir("mix_nested_deps_path_below")
+        FileUtil.writeToFile(File(dir, "hub/mix.exs"), mixExs("hub"))
+        FileUtil.writeToFile(File(dir, "hub/inner/mix.exs"), mixExsReturning("""[app: :inner, deps_path: "../shared"]"""))
+        File(dir, "hub/shared").mkdirs()
+        val hub = getVirtualFile(File(dir, "hub"))
+
+        configureDirectory(dir)
+
+        val excluded = read { ModuleRootManager.getInstance(moduleNamed("hub")).contentEntries }.single { it.file == hub }.excludeFolderUrls
+        assertTrue("hub's entry excludes shared/: $excluded", "${hub.url}/shared" in excluded)
+        assertEmpty("the validator's folder-mark issues", read { ProjectModuleSetupValidator.detectFolderMarkIssues(project) })
+    }
+
     fun testTheRootModulesFacetIsOnDiskOnceConfigured() {
         val appDir = createTempDir("mix_app")
         stage(appDir, "mix.exs" to "test_app")

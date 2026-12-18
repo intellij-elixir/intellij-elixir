@@ -13,14 +13,14 @@ import org.elixir_lang.psi.impl.writtenAtomText
 import org.elixir_lang.sdk.wsl.wslCompat
 
 /**
- * `Mix.Dep`
+ * `Mix.Dep`. A [fetched] dep is checked out into its project's deps path, at [path] under `deps/`; any other is at
+ * [path] as written, from the folder of the `mix.exs` declaring it.
  */
-data class Dep(val application: String, val path: String, val type: Type = Type.LIBRARY) {
+data class Dep(val application: String, val path: String, val fetched: Boolean, val type: Type = Type.LIBRARY) {
     /**
      * Resolves the virtual file for this dependency relative to [moduleRoot].
      *
-     * [path] is typically "deps/<name>" (relative) or an absolute path from a `path:` option.
-     * Relative paths (including ones with `../` traversal like `"../../../exc1"`) are first
+     * [path] is relative, or absolute from a `path:` option. Relative paths (including ones with `../` traversal like `"../../../exc1"`) are first
      * resolved via [VirtualFile.findFileByRelativePath]; if that fails (e.g. because parent
      * directories above the content root are not yet in the VFS), the path is resolved against
      * [moduleRoot]'s filesystem path using [java.nio.file.Path] before attempting a
@@ -58,6 +58,13 @@ data class Dep(val application: String, val path: String, val type: Type = Type.
     }
 
     companion object {
+        /**
+         * The app Mix builds the dependency checked out at [folder] as: the `app:` its `mix.exs` writes, as [writtenApp]
+         * reads it, else, as for a fetched one, the folder's name.
+         */
+        fun builtAppOf(folder: VirtualFile, writtenApp: (mixExs: VirtualFile) -> String?): String =
+            folder.findChild(Project.MIX_EXS)?.let(writtenApp) ?: folder.name
+
         @RequiresReadLock
         fun from(depsListElement: ElixirTuple): Dep? = from(depsListElement, isDependency = false)
 
@@ -138,12 +145,12 @@ data class Dep(val application: String, val path: String, val type: Type = Type.
             if (isDependency && (optional || (only != null && PROD_ENVIRONMENT !in only))) return null
 
             return when {
-                hasGitScm -> Dep(application, listOfNotNull("deps/$application", sparse, subdir).joinToString("/"))
+                hasGitScm -> Dep(application, listOfNotNull("deps/$application", sparse, subdir).joinToString("/"), fetched = true)
                 // An `in_umbrella:` dep of a dependency is an app of *that* umbrella, never a module
                 // of this project, so only a written `path:` wires it here.
-                inUmbrella && isDependency -> path?.let { Dep(application, it) }
-                inUmbrella -> Dep(application, path ?: "../$application", Type.MODULE)
-                else -> Dep(application, path ?: "deps/$application")
+                inUmbrella && isDependency -> path?.let { Dep(application, it, fetched = false) }
+                inUmbrella -> Dep(application, path ?: "../$application", fetched = false, Type.MODULE)
+                else -> Dep(application, path ?: "deps/$application", fetched = path == null)
             }
         }
 

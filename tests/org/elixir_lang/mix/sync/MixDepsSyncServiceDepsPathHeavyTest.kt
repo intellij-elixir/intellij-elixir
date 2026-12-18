@@ -1,0 +1,477 @@
+package org.elixir_lang.mix.sync
+
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.service
+import com.intellij.openapi.module.Module
+import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.OrderRootType
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.SystemInfoRt
+import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiDocumentManager
+import com.intellij.psi.PsiManager
+import com.intellij.testFramework.PsiTestUtil
+import com.intellij.testFramework.registerOrReplaceServiceInstance
+import com.intellij.workspaceModel.ide.JpsProjectLoadingManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import org.elixir_lang.mix.library.Kind as MixLibraryKind
+import org.elixir_lang.junit.writtenFolder
+import org.elixir_lang.reference.resolver.narrowedScope
+import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.condition.HeldJpsLoad
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
+import org.elixir_lang.sdk.condition.rescan
+import org.elixir_lang.util.ElixirCoroutineService
+import java.io.File
+
+/**
+ * A project whose `deps_path:` names `vendor`, or comes to, as each scan of the project publishes it. Each row on `vendor`
+ * has a twin on the `deps` a project with no `deps_path:` keeps its deps in.
+ */
+class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
+    /**
+     * The old `deps` is left beside the new deps path, and what Mix fetched only there is no dependency now. The umbrella
+     * is no module's, as one imported one module per app, so its `mix.exs` edit syncs nothing itself.
+     */
+    fun testADepsPathEditRemovesTheLibrariesOnlyTheOldDepsGave() {
+        val umbrellaDir = createTempDir("umbrella")
+        FileUtil.writeToFile(File(umbrellaDir, "mix.exs"), umbrellaMixExs("[apps_path: \"apps\"]"))
+        File(umbrellaDir, "deps/phoenix/lib").mkdirs()
+        File(umbrellaDir, "deps/stale/lib").mkdirs()
+        File(umbrellaDir, "vendor/phoenix/lib").mkdirs()
+        FileUtil.writeToFile(
+            File(umbrellaDir, "apps/alpha/mix.exs"),
+            "defmodule Alpha.MixProject do\n  use Mix.Project\n\n  def project do\n" +
+                "    [app: :alpha, version: \"0.1.0\", deps: [{:phoenix, \">= 0.0.0\"}]]\n  end\nend\n",
+        )
+        val umbrella = writtenFolder(umbrellaDir)
+        PsiTestUtil.addContentRoot(createModule("alpha"), umbrella.findFileByRelativePath("apps/alpha")!!)
+        synced()
+        val stale = libraryNames().filter { it.startsWith("stale [") }
+        assertNotEmpty(stale)
+
+        WriteAction.runAndWait<Throwable> {
+            VfsUtil.saveText(umbrella.findChild("mix.exs")!!, umbrellaMixExs("[apps_path: \"apps\", deps_path: \"vendor\"]"))
+        }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        SdkFixtures.waitUntil("the libraries only the old deps gave go") { libraryNames().none(stale::contains) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        assertEquals(
+            listOf("${umbrella.url}/vendor/phoenix/lib"),
+            libraryNames().filter { it.startsWith("phoenix [") }.flatMap(::sourcesOf).filter { it.startsWith("${umbrella.url}/") },
+        )
+    }
+
+    /** A written `path:` to a project below a checkout in `deps`, as one app of a fetched umbrella, gives its library its sources. */
+    fun testAWrittenPathBelowACheckoutInDepsGivesItsLibraryItsSources() = aWrittenPathBelowACheckout(null)
+
+    fun testAWrittenPathBelowACheckoutInTheDepsPathGivesItsLibraryItsSources() = aWrittenPathBelowACheckout("vendor")
+
+    /** `solo`, keeping its deps in [depsPath] (`deps` if null), with `{:local, path: "<deps>/mono/apps/local"}`. */
+    private fun aWrittenPathBelowACheckout(depsPath: String?) {
+        val deps = depsPath ?: "deps"
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", depsPath?.let { "deps_path: \"$it\", " }.orEmpty() + "deps: deps()")
+                .replace("\nend\n", "\n\n  defp deps, do: [{:local, path: \"$deps/mono/apps/local\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(soloDir, "$deps/mono/mix.exs"), umbrellaMixExs("[apps_path: \"apps\"]"))
+        FileUtil.writeToFile(File(soloDir, "$deps/mono/apps/local/mix.exs"), appMixExs("local", ""))
+        FileUtil.writeToFile(File(soloDir, "$deps/mono/apps/local/lib/local.ex"), "defmodule Local do\nend\n")
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+
+        synced()
+
+        assertEquals(
+            listOf("${solo.url}/$deps/mono/apps/local/lib"),
+            sourcesOf(scopedDepLibraryName(contentRootToken(project, solo.url), "local")),
+        )
+    }
+
+    /** Projects sharing a deps folder each read a `subdir:` dep from the subdirectory their own `mix.exs` names. */
+    fun testProjectsSharingADepsPathEachReadASubdirDepFromTheirOwnSubdir() {
+        val dir = createTempDir("w")
+        for ((app, subdir) in listOf("p1" to "a", "p2" to "b")) {
+            FileUtil.writeToFile(
+                File(dir, "$app/mix.exs"),
+                appMixExs(app, "deps_path: \"../vendor\", deps: deps()").replace(
+                    "\nend\n",
+                    "\n\n  defp deps, do: [{:foo, git: \"https://example.invalid/foo.git\", subdir: \"$subdir\"}]\nend\n",
+                ),
+            )
+            FileUtil.writeToFile(File(dir, "vendor/foo/$subdir/mix.exs"), appMixExs("foo", ""))
+            File(dir, "vendor/foo/$subdir/lib").mkdirs()
+        }
+        val folder = writtenFolder(dir)
+        for (app in listOf("p1", "p2")) PsiTestUtil.addContentRoot(createModule(app), folder.findChild(app)!!)
+
+        synced()
+
+        assertEquals(
+            listOf(listOf("${folder.url}/vendor/foo/a/lib"), listOf("${folder.url}/vendor/foo/b/lib")),
+            listOf("p1", "p2").map { sourcesOf(scopedDepLibraryName(contentRootToken(project, folder.findChild(it)!!.url), "foo")) },
+        )
+    }
+
+    /**
+     * Open's own sync runs only where the libraries need it, so the first scan, with no set before it, asks for none. The
+     * project's own conditions have scanned by now, so the first scan is a new one's.
+     */
+    fun testTheFirstScanSyncsNothing() {
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        // A library a whole sync sweeps, as an older version named it with no scope.
+        val gone = "gone"
+        WriteAction.runAndWait<Throwable> {
+            val model = libraryTable().modifiableModel
+            model.createLibrary(gone, MixLibraryKind).modifiableModel.let {
+                it.addRoot("${umbrellaAVf.url}/deps/gone/lib", OrderRootType.SOURCES)
+                it.commit()
+            }
+            model.commit()
+        }
+
+        val conditions = conditions(scope())
+
+        runSuspendOnPooledThread { conditions.rescan() }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertContainsElements(libraryNames(), gone)
+    }
+
+    /** A content root with no `mix.exs`, added after the first scan, moves no project's deps, so it syncs nothing. */
+    fun testAContentRootAddedAfterTheFirstScanSyncsNothing() {
+        solo("vendor")
+        synced()
+        rescan()
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        // A library a whole sync sweeps, as an older version named it with no scope.
+        seedLibrary("gone", "${umbrellaAVf.url}/deps/gone/lib")
+
+        PsiTestUtil.addContentRoot(createModule("plain"), writtenFolder(createTempDir("plain")))
+        rescan()
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertContainsElements(libraryNames(), "gone")
+    }
+
+    /** A folder made above the deps path, as a fetch makes `vendor` for `vendor/deps`, gives the deps in it their libraries. */
+    fun testAFolderMadeAboveTheDepsPathAddsItsDepsLibraries() {
+        val solo = solo("vendor/deps", made = false)
+        synced()
+
+        File(solo.path, "vendor/deps/jason/lib").mkdirs()
+        VfsUtil.markDirtyAndRefresh(false, true, true, solo)
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertEquals(listOf("${solo.url}/vendor/deps/jason/lib"), jasonSources())
+    }
+
+    fun testDeletingAFolderAboveTheDepsPathRemovesItsLibraries() = deletingFromTheDepsPath("vendor/deps", "vendor")
+
+    /**
+     * A `deps_path:` written in a case the disk doesn't use is the folder the disk has where the file system folds case, so
+     * a dep fetched into it gets its library; where case is kept, that folder is another one, whose deps are no project's.
+     */
+    fun testADepsPathWrittenInAnotherCaseIsTheFolderTheDiskHasWhereCaseFolds() = writtenInAnotherCase("Vendor")
+
+    /** Below a folder written in another case, before Mix makes the rest of the deps path. */
+    fun testADepsPathBelowAFolderWrittenInAnotherCaseIsInTheFolderTheDiskHasWhereCaseFolds() =
+        writtenInAnotherCase("Vendor/deps")
+
+    /** A dep fetched into [depsPath], which starts with a `Vendor` the disk has as `vendor`. */
+    private fun writtenInAnotherCase(depsPath: String) {
+        val solo = solo(depsPath, made = false)
+        File(solo.path, "vendor").mkdirs()
+        VfsUtil.markDirtyAndRefresh(false, true, true, solo)
+        synced()
+        val onDisk = depsPath.replaceFirst("Vendor", "vendor")
+
+        WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(solo, "$onDisk/jason/lib") }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertEquals(if (SystemInfoRt.isFileSystemCaseSensitive) emptyList() else listOf("${solo.url}/$onDisk/jason/lib"), jasonSources())
+    }
+
+    /**
+     * A folder removed above a deps path two projects share, and above only one of them, removes the libraries the other
+     * took from it, as its `deps_path:` still names it.
+     */
+    fun testDeletingAFolderAboveASharedDepsPathAndOneOfItsProjectsRemovesTheOthersLibraries() {
+        val dir = createTempDir("w")
+        FileUtil.writeToFile(File(dir, "inner/p1/mix.exs"), appMixExs("p1", "deps_path: \"../deps\", deps: [{:jason, \">= 0.0.0\"}]"))
+        FileUtil.writeToFile(File(dir, "p2/mix.exs"), appMixExs("p2", "deps_path: \"../inner/deps\", deps: [{:jason, \">= 0.0.0\"}]"))
+        File(dir, "inner/deps/jason/lib").mkdirs()
+        val folder = writtenFolder(dir)
+        PsiTestUtil.addContentRoot(createModule("p1"), folder.findFileByRelativePath("inner/p1")!!)
+        PsiTestUtil.addContentRoot(createModule("p2"), folder.findChild("p2")!!)
+        synced()
+        assertContainsElements(jasonSources(), "${folder.url}/inner/deps/jason/lib")
+
+        WriteAction.runAndWait<Throwable> { folder.findChild("inner")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertEmpty(libraryNames().filter { it.startsWith("jason [") && it.endsWith("/p2]") })
+    }
+
+    /** A written `path:` into the `deps` left beside the deps path, excluded as the import marks it, reaches its sources. */
+    fun testAWrittenPathIntoTheDepsLeftBesideTheDepsPathReachesItsSources() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps_path: \"vendor\", deps: deps()")
+                .replace("\nend\n", "\n\n  defp deps, do: [{:local, path: \"deps/local\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/local/mix.exs"), appMixExs("local", ""))
+        FileUtil.writeToFile(File(soloDir, "deps/local/lib/local.ex"), "defmodule Local do\nend\n")
+        File(soloDir, "vendor").mkdirs()
+        val solo = writtenFolder(soloDir)
+        val module = createModule("solo")
+        PsiTestUtil.addContentRoot(module, solo)
+        PsiTestUtil.addExcludedRoot(module, solo.findChild("deps")!!)
+
+        synced()
+
+        assertReaches(module, solo.findChild("mix.exs")!!, solo.findFileByRelativePath("deps/local/lib/local.ex")!!)
+    }
+
+    fun testDeletingTheDepsPathRemovesItsLibraries() = deletingFromTheDepsPath("vendor", "vendor")
+
+    fun testDeletingDepsRemovesItsLibraries() = deletingFromTheDepsPath(null, "deps")
+
+    /** A written `path:` into `deps`, to a folder not named for its app, gives its sources to the library named for its app, as Mix names it. */
+    fun testAWrittenPathIntoDepsToAFolderNotNamedForItsAppGivesItsLibraryItsSources() {
+        val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
+
+        synced()
+
+        assertEquals(listOf("${solo.url}/deps/local_src/lib"), sourcesOf(scopedDepLibraryName(contentRootToken(project, solo.url), "local")))
+    }
+
+    /** Deleting a folder in `deps` not named for its app takes the library named for its app, which its sources gave. */
+    fun testDeletingADepFolderNotNamedForItsAppRemovesItsLibrary() {
+        val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
+        synced()
+        val local = scopedDepLibraryName(contentRootToken(project, solo.url), "local")
+        assertEquals(listOf("${solo.url}/deps/local_src/lib"), sourcesOf(local))
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/local_src")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertFalse(local in libraryNames())
+    }
+
+    /** A deletion spelt in another case than its library's roots takes that library where case folds. */
+    fun testADeletionSpeltInAnotherCaseTakesTheLibraryNamedForItsAppWhereCaseFolds() {
+        val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
+        synced()
+        val deletion = SyncRequest.DeleteOne("Local_src", "${solo.url}/deps", solo.url)
+
+        val plan = MixSyncTestHelpers.runSuspendOnPooledThread { buildSyncPlan(project, coalesceRequests(listOf(deletion))) }
+
+        assertEquals(listOf(if (SystemInfoRt.isFileSystemCaseSensitive) "Local_src" else "local"), plan.deleteOnes.map { it.depName })
+    }
+
+    /** `solo`, whose `{:local, path: "deps/local_src"}` names a folder in `deps` whose `mix.exs` writes `app: :local`. */
+    private fun aWrittenPathIntoDepsToAFolderNotNamedForItsApp(): VirtualFile {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace("\nend\n", "\n\n  defp deps, do: [{:local, path: \"deps/local_src\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/mix.exs"), appMixExs("local", ""))
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/lib/local.ex"), "defmodule Local do\nend\n")
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        return solo
+    }
+
+    fun testDeletingADepFromTheDepsPathRemovesItsLibrary() = deletingFromTheDepsPath("vendor", "vendor/jason")
+
+    fun testDeletingADepFromDepsRemovesItsLibrary() = deletingFromTheDepsPath(null, "deps/jason")
+
+    fun testCreatingADepInTheDepsPathAddsItsLibrary() = creatingInTheDepsPath("vendor", "jason/lib")
+
+    fun testCreatingADepInDepsAddsItsLibrary() = creatingInTheDepsPath(null, "jason/lib")
+
+    fun testASourceFolderMadeInADepInTheDepsPathResyncsIt() = creatingInTheDepsPath("vendor", "jason/src", "jason/lib")
+
+    fun testASourceFolderMadeInADepInDepsResyncsIt() = creatingInTheDepsPath(null, "jason/src", "jason/lib")
+
+    fun testADepFetchedIntoTheDepsPathBeforeTheFirstScanGetsItsLibraryOnceItPublishes() = fetchedBeforeTheFirstScan("vendor")
+
+    fun testADepFetchedIntoDepsBeforeTheFirstScanGetsItsLibraryOnceItPublishes() = fetchedBeforeTheFirstScan(null)
+
+    /** An umbrella app's own `deps` is a leftover, as Mix keeps the app's deps in the umbrella's. */
+    fun testDeletingAnUmbrellaAppsLeftoverDepsRemovesItsLibraries() {
+        val umbrellaDir = createTempDir("umbrella")
+        FileUtil.writeToFile(File(umbrellaDir, "mix.exs"), umbrellaMixExs("[apps_path: \"apps\"]"))
+        FileUtil.writeToFile(File(umbrellaDir, "apps/alpha/mix.exs"), appMixExs("alpha", ""))
+        File(umbrellaDir, "apps/alpha/deps/old/lib").mkdirs()
+        val umbrella = writtenFolder(umbrellaDir)
+        val alpha = umbrella.findFileByRelativePath("apps/alpha")!!
+        PsiTestUtil.addContentRoot(createModule("alpha"), alpha)
+        synced()
+        val old = scopedDepLibraryName(contentRootToken(project, alpha.url), "old")
+        seedLibrary(old, "${alpha.url}/deps/old/lib")
+
+        WriteAction.runAndWait<Throwable> { alpha.findChild("deps")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), old)
+    }
+
+    /** A `path:` dep on a Mix project imported as a module of its own, in a folder not named for its app. */
+    fun testAPathDepOnAnotherModulesProjectInASubfolderReachesItsSources() = pathDepOnAnotherModule("shared/checkout/sd")
+
+    /** A `path:` dep on a Mix project beside the caller, imported as a module of its own. */
+    fun testAPathDepOnAnotherModulesProjectReachesItsSources() = pathDepOnAnotherModule("slicedep")
+
+    /** A `path:` dep on a Mix project outside every content root, through its library. */
+    fun testAPathDepOutsideEveryContentRootReachesItsSources() = pathDepOnAnotherModule("slicedep", imported = false)
+
+    /** One batch of changes the listener hears raises a request for each change it matches. */
+    fun testTheListenerEnqueuesARequestPerMatchingChangeInABatch() {
+        val solo = solo("vendor", "jason/lib")
+        synced()
+        File(solo.path, "vendor/jason/src").mkdirs()
+        File(solo.path, "mix.exs").appendText("\n")
+        val batch = MixSyncTestHelpers.heardVfsEvents(testRootDisposable) { VfsUtil.markDirtyAndRefresh(false, true, true, solo) }
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+
+        MixDepsBulkFileListener(project).after(batch.toMutableList())
+
+        assertEquals(2, service.pendingCount)
+    }
+
+    /** [deleted], under a project keeping its deps in [depsPath] (`deps` if null), takes the libraries it gave. */
+    private fun deletingFromTheDepsPath(depsPath: String?, deleted: String) {
+        val solo = solo(depsPath, "jason/lib")
+        synced()
+        assertEquals(listOf("${solo.url}/${depsPath ?: "deps"}/jason/lib"), jasonSources())
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath(deleted)!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertEmpty(libraryNames().filter { it.startsWith("jason [") })
+    }
+
+    /** [created] in the folder a project keeps its deps in, [depsPath] (`deps` if null), gives its library its sources. */
+    private fun creatingInTheDepsPath(depsPath: String?, created: String, vararg existing: String) {
+        val solo = solo(depsPath, *existing)
+        synced()
+        val deps = "${solo.url}/${depsPath ?: "deps"}"
+
+        WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(solo, "${depsPath ?: "deps"}/$created") }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertSameElements(jasonSources(), (existing.toList() + created).map { "$deps/$it" })
+    }
+
+    /**
+     * A dep fetched while nothing has published where the project keeps its deps, as at open, waits for that, and the
+     * deps sync is not idle meanwhile. The project's own deps sync and conditions have published by now, so, once those
+     * have nothing left to publish, new ones stand in for them, whose first scan waits for a JPS load held until after
+     * the fetch.
+     */
+    private fun fetchedBeforeTheFirstScan(depsPath: String?) {
+        val solo = solo(depsPath)
+        rescan()
+        val jps = HeldJpsLoad()
+        project.registerOrReplaceServiceInstance(JpsProjectLoadingManager::class.java, jps, testRootDisposable)
+        val scope = scope()
+        project.registerOrReplaceServiceInstance(MixDepsSyncService::class.java, MixDepsSyncService(project, scope), testRootDisposable)
+        val conditions = conditions(scope)
+        project.registerOrReplaceServiceInstance(ProjectSdkConditions::class.java, conditions, testRootDisposable)
+        WriteAction.runAndWait<Throwable> { VfsUtil.createDirectoryIfMissing(solo, "${depsPath ?: "deps"}/jason/lib") }
+
+        jps.release()
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertEquals(listOf("${solo.url}/${depsPath ?: "deps"}/jason/lib"), jasonSources())
+    }
+
+    /**
+     * A project, its own module, declaring `jason`, keeping its deps in [depsPath] (`deps` if null), which exists and holds
+     * [depFolders] unless not [made].
+     */
+    private fun solo(depsPath: String?, vararg depFolders: String, made: Boolean = true): VirtualFile {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", depsPath?.let { "deps_path: \"$it\", " }.orEmpty() + "deps: [{:jason, \">= 0.0.0\"}]"),
+        )
+        if (made) {
+            val deps = File(soloDir, depsPath ?: "deps").apply { mkdirs() }
+            depFolders.forEach { File(deps, it).mkdirs() }
+        }
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        return solo
+    }
+
+    /**
+     * `caller_app` with a `path:` dep on the Mix project at [folder], each imported as its own module, as File > Open does,
+     * unless not [imported].
+     */
+    private fun pathDepOnAnotherModule(folder: String, imported: Boolean = true) {
+        val dir = createTempDir("poncho")
+        FileUtil.writeToFile(
+            File(dir, "caller_app/mix.exs"),
+            appMixExs("caller_app", "deps: deps()").replace("\nend\n", "\n\n  defp deps, do: [{:slicedep, path: \"../$folder\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(dir, "$folder/mix.exs"), appMixExs("slicedep", ""))
+        FileUtil.writeToFile(File(dir, "$folder/lib/slicedep.ex"), "defmodule SliceDep do\nend\n")
+        val root = writtenFolder(dir)
+        val caller = createModule("caller_app")
+        PsiTestUtil.addContentRoot(caller, root.findChild("caller_app")!!)
+        if (imported) {
+            createModule("slicedep").also {
+                PsiTestUtil.addContentRoot(it, root.findFileByRelativePath(folder)!!)
+                PsiTestUtil.addSourceRoot(it, root.findFileByRelativePath("$folder/lib")!!)
+            }
+        }
+
+        synced()
+
+        assertReaches(caller, root.findFileByRelativePath("caller_app/mix.exs")!!, root.findFileByRelativePath("$folder/lib/slicedep.ex")!!)
+    }
+
+    /** [source] is in the scope a file of [module], its [mixExs], resolves in. */
+    private fun assertReaches(module: Module, mixExs: VirtualFile, source: VirtualFile) =
+        ReadAction.runBlocking<Throwable> {
+            assertTrue(
+                "${module.name} reaches ${source.path}: ${ModuleRootManager.getInstance(module).orderEntries.map { it.presentableName }}",
+                narrowedScope(PsiManager.getInstance(project).findFile(mixExs)!!, project).contains(source),
+            )
+        }
+
+    private fun seedLibrary(name: String, source: String) =
+        WriteAction.runAndWait<Throwable> {
+            val model = libraryTable().modifiableModel
+            model.createLibrary(name, MixLibraryKind).modifiableModel.let {
+                it.addRoot(source, OrderRootType.SOURCES)
+                it.commit()
+            }
+            model.commit()
+        }
+
+    private fun jasonSources(): List<String> = libraryNames().filter { it.startsWith("jason [") }.flatMap(::sourcesOf)
+
+    /** A scope for services standing in for the project's own, ended with the test. */
+    private fun scope(): CoroutineScope =
+        project.service<ElixirCoroutineService>().supervisedChildScope("MixDepsSyncServiceDepsPathHeavyTest").also { scope ->
+            Disposer.register(testRootDisposable) { scope.cancel() }
+        }
+
+    /** New conditions for the project, as at open: nothing published until their first scan. */
+    private fun conditions(scope: CoroutineScope): ProjectSdkConditions =
+        ProjectSdkConditions(project, scope).also { Disposer.register(testRootDisposable, it) }
+}

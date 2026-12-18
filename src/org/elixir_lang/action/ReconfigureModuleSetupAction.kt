@@ -11,7 +11,6 @@ import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.*
 import com.intellij.openapi.util.text.StringUtil
-import org.elixir_lang.mix.project.CANONICAL_FOLDER_MARKS
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.isElixirMixModule
@@ -22,8 +21,7 @@ import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 private val LOG = logger<ReconfigureModuleSetupAction>()
 
 /**
- * Applies canonical folder marks from [CANONICAL_FOLDER_MARKS] for all Elixir Mix modules in the
- * project.
+ * Applies canonical folder marks for all Elixir Mix modules in the project.
  *
  * Registered as `Elixir.ReconfigureModuleSetup` in `plugin.xml`.
  *

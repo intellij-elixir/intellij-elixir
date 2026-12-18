@@ -2,6 +2,7 @@ package org.elixir_lang.mix
 import com.intellij.openapi.application.UI
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.serviceIfCreated
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.Project
@@ -9,6 +10,7 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootEvent
 import com.intellij.openapi.roots.ModuleRootListener
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
@@ -21,10 +23,13 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.mix.sync.HeldUntilPublished
 import org.elixir_lang.mix.sync.MixEventClassifier
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.DepsStatusResult
 import org.elixir_lang.package_manager.virtualFile
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.elixir.findElixirSdkForRoot
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.sdk.isElixirOrErlangSdk
@@ -57,6 +62,8 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
     private val checkMutex = Mutex()
     /** Roots whose deps files changed during the current debounce window. */
     private val pendingRoots: AtomicReference<Set<VirtualFile>> = AtomicReference(emptySet())
+    /** The paths the listener heard before the SDK conditions scan first published what it reads them against. */
+    private val held = HeldUntilPublished<String>()
     /** If set, an empty pending set uses cached-only recompute (plus uncached roots) instead of full re-query. */
     private val useCachedOnlyWhenNoPending = AtomicBoolean()
     private val lastSnapshotByRootUrlRef: AtomicReference<Map<String, ElixirSdkSnapshot?>> = AtomicReference(emptyMap())
@@ -128,16 +135,15 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
             VirtualFileManager.VFS_CHANGES,
             object : BulkFileListener {
                 override fun after(events: List<VFileEvent>) {
-                    if (!mixDepsCheckOn()) return
-                    val affectedRoots = MixEventClassifier.findAffectedMixRoots(project, events)
-                    if (affectedRoots.isNotEmpty()) {
-                        pendingRoots.getAndUpdate { it + affectedRoots }
-                        requestDebouncedCheck("deps change")
-                    } else if (events.any { it.path.endsWith("/$MIX_EXS") }) {
-                        // An umbrella's `mix.exs`, one inside another's included, can change which apps it has, and so
-                        // which projects are deps projects, without being one of theirs. The debounce lets the edit reach
-                        // its PSI before the check reads which projects there are.
-                        requestDebouncedCheck("deps change", cachedOnlyWhenNoPending = true)
+                    if (!mixDepsCheckOn() || project.isDisposed) return
+                    val paths = events.map { FileUtil.toSystemIndependentName(it.path) }
+                    // Before the first scan, the paths wait for it: the listener runs under the write lock, where reading
+                    // each project's `mix.exs` for its folders would hold up every write.
+                    val checked = project.serviceIfCreated<ProjectSdkConditions>()?.depsChecked
+                    if (checked != null) {
+                        heard(checked, paths)
+                    } else if (!paths.all(held::hold)) {
+                        project.serviceIfCreated<ProjectSdkConditions>()?.depsChecked?.let { heard(it, paths) }
                     }
                 }
             }
@@ -212,6 +218,40 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
     }
 
     private fun launchCheck(reason: String, full: Boolean = false): Job = cs.launch { runCheck(reason, full) }
+
+    /** Asks for a check of the deps projects of [checked] that [paths], system-independent, change. */
+    private fun heard(checked: List<MixEventClassifier.DepsChecked>, paths: List<String>) {
+        val touched = MixEventClassifier.touched(checked, paths)
+        if (touched.isNotEmpty()) {
+            pendingRoots.getAndUpdate { it + touched }
+            requestDebouncedCheck("deps change")
+        } else if (paths.any { it.endsWith("/$MIX_EXS") }) {
+            // An umbrella's `mix.exs`, one inside another's included, can change which apps it has, and so
+            // which projects are deps projects, without being one of theirs. The debounce lets the edit reach
+            // its PSI before the check reads which projects there are.
+            requestDebouncedCheck("deps change", cachedOnlyWhenNoPending = true)
+        }
+    }
+
+    /**
+     * Reads the paths heard before the first scan against [now], what a scan published, and checks again each deps
+     * project whose folders moved since [previous]: a change heard in between was read against the old ones.
+     */
+    internal fun published(now: List<MixEventClassifier.DepsChecked>, previous: List<MixEventClassifier.DepsChecked>?) {
+        val heldPaths = held.take()
+        if (!mixDepsCheckOn()) return
+        heldPaths?.let { heard(now, it) }
+        if (previous == null) return
+        val previousFolders = previous.mapTo(HashSet(), ::foldersOf)
+        val moved = now.filterNot { foldersOf(it) in previousFolders }.map { it.depsProject }
+        if (moved.isNotEmpty()) {
+            pendingRoots.getAndUpdate { it + moved }
+            requestDebouncedCheck("deps change")
+        }
+    }
+
+    /** [checked] with its deps path's [Umbrellas.folderKey], equal for every spelling of the folders it reads. */
+    private fun foldersOf(checked: MixEventClassifier.DepsChecked) = checked.copy(depsPath = checked.depsPath?.let(Umbrellas::folderKey))
 
     private fun requestDebouncedCheck(reason: String, cachedOnlyWhenNoPending: Boolean = false) {
         if (cachedOnlyWhenNoPending) {

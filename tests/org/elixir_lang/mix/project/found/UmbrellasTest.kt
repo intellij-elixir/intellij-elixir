@@ -5,6 +5,7 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
@@ -46,7 +47,8 @@ class UmbrellasTest : HeavyTestCase() {
         hub = moduleAt("hub", hubFolder)
     }
 
-    private fun umbrella(body: String = UMBRELLA) = writeMixExs(hubFolder, body)
+    private fun umbrella(body: String = UMBRELLA) =
+        writeMixExs(hubFolder, body).also { PsiDocumentManager.getInstance(project).commitAllDocuments() }
 
     /** A module [name] whose folder is [folder]. */
     private fun moduleAt(name: String, folder: VirtualFile): Module = elixirModule(name).also { PsiTestUtil.addContentRoot(it, folder) }
@@ -236,6 +238,179 @@ class UmbrellasTest : HeavyTestCase() {
 
         assertEquals("${hubFolder.path}/vendor", depsPathOfHub())
     }
+
+    /** A `deps` beside a project whose `deps_path:` names another folder is no longer Mix's, but may hold old checkouts. */
+    fun testADepsBesideADeclaredDepsPathIsALeftover() {
+        umbrella("[app: :hub, deps_path: \"vendor\"]")
+
+        assertEquals(
+            Umbrellas.DepsFolders(mapOf("${hubFolder.path}/vendor" to listOf(hubFolder)), mapOf("${hubFolder.path}/deps" to hubFolder)),
+            depsFoldersOf(hubFolder),
+        )
+    }
+
+    fun testAnUmbrellaAppsOwnDepsIsALeftover() {
+        umbrella()
+        val alpha = folderOf(app("alpha"))
+
+        assertEquals(
+            Umbrellas.DepsFolders(mapOf("${hubFolder.path}/deps" to listOf(hubFolder)), mapOf("${alpha.path}/deps" to alpha)),
+            depsFoldersOf(hubFolder, alpha),
+        )
+    }
+
+    /** An umbrella imported one module per app is no folder asked about, but it made libraries from its old `deps`. */
+    fun testADepsBesideAnUmbrellasDeclaredDepsPathIsALeftoverWhenOnlyItsAppIsAskedAbout() {
+        umbrella("[apps_path: \"apps\", deps_path: \"vendor\"]")
+        val alpha = folderOf(app("alpha"))
+
+        assertEquals(
+            Umbrellas.DepsFolders(
+                mapOf("${hubFolder.path}/vendor" to listOf(hubFolder)),
+                mapOf("${alpha.path}/deps" to alpha, "${hubFolder.path}/deps" to hubFolder),
+            ),
+            depsFoldersOf(alpha),
+        )
+    }
+
+    fun testAProjectKeepingItsDepsInDepsHasNoLeftover() {
+        umbrella("[app: :hub]")
+
+        assertEquals(Umbrellas.DepsFolders(mapOf("${hubFolder.path}/deps" to listOf(hubFolder)), emptyMap()), depsFoldersOf(hubFolder))
+    }
+
+    /** A `deps` another project keeps its deps in is Mix's, whatever the project beside it declares. */
+    fun testADepsAnotherProjectKeepsItsDepsInIsNoLeftover() {
+        umbrella("[app: :hub, deps_path: \"vendor\"]")
+        val other = folderOf(otherUmbrella("[app: :other, deps_path: \"../hub/deps\"]"))
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertEquals(
+            Umbrellas.DepsFolders(
+                mapOf("${hubFolder.path}/vendor" to listOf(hubFolder), "${hubFolder.path}/deps" to listOf(other)),
+                mapOf("${other.path}/deps" to other),
+            ),
+            depsFoldersOf(hubFolder, other),
+        )
+    }
+
+    /** An absolute `deps_path:` names a folder on the machine Mix runs on, so only the `deps` beside the project is known. */
+    fun testADepsBesideAnAbsoluteDepsPathIsALeftover() {
+        umbrella("[app: :hub, deps_path: \"/vendor\"]")
+
+        assertEquals(Umbrellas.DepsFolders(emptyMap(), mapOf("${hubFolder.path}/deps" to hubFolder)), depsFoldersOf(hubFolder))
+    }
+
+    /** Mix builds an umbrella's apps in the umbrella's `build_path`, which it gives them as their `deps_build_path`. */
+    fun testAnUmbrellaAppBuildsInTheUmbrellasBuild() {
+        umbrella()
+        val alpha = folderOf(app("alpha"))
+
+        assertEquals("${hubFolder.path}/_build", buildPathOf(alpha))
+    }
+
+    fun testAnAppOfAnUmbrellaThatIsAnAppBuildsInTheOutermostUmbrellasBuild() {
+        umbrella()
+        val innerFolder = stageApp(hubFolder, "inner", mixExs = false)
+        writeMixExs(innerFolder, "[app: :inner, apps_path: \"apps\"]")
+        moduleAt("inner", innerFolder)
+        val leaf = folderOf(app("leaf", parent = innerFolder))
+
+        assertEquals("${hubFolder.path}/_build", buildPathOf(leaf))
+        assertEquals("${hubFolder.path}/_build", buildPathOf(innerFolder))
+    }
+
+    fun testAProjectOnItsOwnBuildsInItsOwnBuild() {
+        umbrella("[app: :hub]")
+
+        assertEquals("${hubFolder.path}/_build", buildPathOf(hubFolder))
+    }
+
+    /** A folder above a deps path makes it, unless it is also at or above the project keeping its deps there. */
+    fun testAFolderAboveADepsPathMakesItForTheProjectsItIsNotAbove() {
+        assertTrue(Umbrellas.makesDepsPath("/w/inner", "/w/inner/deps", "/w/p2"))
+        assertFalse(Umbrellas.makesDepsPath("/w/inner", "/w/inner/deps", "/w/inner/p1"))
+        assertFalse(Umbrellas.makesDepsPath("/w/inner/deps", "/w/inner/deps", "/w/p2"))
+    }
+
+    /**
+     * A `deps_path:` below a folder written in another case than the disk's is in the folder the disk has where the file
+     * system folds case, before Mix makes the rest of it.
+     */
+    fun testADepsPathBelowAFolderWrittenInAnotherCaseIsInTheFolderTheDiskHasWhereCaseFolds() {
+        umbrella("[app: :hub, deps_path: \"Vendor/deps\"]")
+        VfsTestUtil.createDir(hubFolder, "vendor")
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) "${hubFolder.path}/Vendor/deps" else "${hubFolder.path}/vendor/deps",
+            depsPathOfHub(),
+        )
+    }
+
+    /** The `deps` beside a `deps_path: "Deps"` is that folder where the file system folds case, so no leftover. */
+    fun testADepsBesideADepsPathDifferingOnlyInCaseIsNoLeftoverWhereCaseFolds() {
+        umbrella("[app: :hub, deps_path: \"Deps\"]")
+
+        assertEquals(
+            Umbrellas.DepsFolders(
+                mapOf("${hubFolder.path}/Deps" to listOf(hubFolder)),
+                if (SystemInfoRt.isFileSystemCaseSensitive) mapOf("${hubFolder.path}/deps" to hubFolder) else emptyMap(),
+            ),
+            depsFoldersOf(hubFolder),
+        )
+    }
+
+    /** Two `deps_path:`s naming one folder in two cases, before it is there, are one deps path where case folds. */
+    fun testDepsPathsNamingOneFolderInTwoCasesAreOneWhereCaseFolds() {
+        umbrella("[app: :hub, deps_path: \"../Shared\"]")
+        val other = folderOf(otherUmbrella("[app: :other, deps_path: \"../shared\"]"))
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertEquals(
+            if (SystemInfoRt.isFileSystemCaseSensitive) {
+                mapOf("${workspace.path}/Shared" to listOf(hubFolder), "${workspace.path}/shared" to listOf(other))
+            } else {
+                mapOf("${workspace.path}/Shared" to listOf(hubFolder, other))
+            },
+            depsFoldersOf(hubFolder, other).depsPaths,
+        )
+    }
+
+    /** A deps path one scan spells as the disk has it and the next as written is not moved where case folds. */
+    fun testADepsPathSpeltInAnotherCaseIsNoMoveWhereCaseFolds() {
+        fun scan(depsPath: String) = Umbrellas.MixFolders(mapOf(depsPath to listOf("/w/solo")), emptyMap(), setOf("/w/solo"), emptySet())
+
+        assertEquals(SystemInfoRt.isFileSystemCaseSensitive, scan("/w/solo/Vendor/deps").depsMovedSince(scan("/w/solo/vendor/deps")))
+    }
+
+    /**
+     * A `mix.exs` in a folder spelt in another case is that folder's where case folds, and in `i` is never one in `İ`,
+     * which NTFS keeps apart.
+     */
+    fun testAMixExsInAFolderSpeltInAnotherCaseIsItsWhereCaseFolds() {
+        assertEquals(SystemInfoRt.isFileSystemCaseSensitive, !Umbrellas.isMixExsOf(listOf("/w/Solo"), "/w/solo/$MIX_EXS"))
+        assertFalse(Umbrellas.isMixExsOf(listOf("/w/\u0130"), "/w/i/$MIX_EXS"))
+    }
+
+    /** In a WSL distribution, whose file system tells case apart even on a Windows host, `Vendor` is not `vendor`. */
+    fun testAFolderDifferingOnlyInCaseMakesNoDepsPathInAWslDistribution() {
+        val solo = "//wsl.localhost/Ubuntu/home/u/solo"
+
+        assertTrue(Umbrellas.makesDepsPath("$solo/vendor", "$solo/vendor/deps", solo))
+        assertFalse(Umbrellas.makesDepsPath("$solo/Vendor", "$solo/vendor/deps", solo))
+    }
+
+    /** A folder in another case makes a deps path where case folds, and `i` never makes one in `İ`, which NTFS keeps apart. */
+    fun testAFolderInAnotherCaseMakesADepsPathWhereCaseFolds() {
+        assertEquals(SystemInfoRt.isFileSystemCaseSensitive, !Umbrellas.makesDepsPath("/w/I", "/w/i/deps", "/w/app"))
+        assertFalse(Umbrellas.makesDepsPath("/w/i", "/w/\u0130/deps", "/w/app"))
+    }
+
+    private fun buildPathOf(folder: VirtualFile): String =
+        ReadAction.computeBlocking<String, Throwable> { Umbrellas.buildPathOf(project, folder) }
+
+    private fun depsFoldersOf(vararg folders: VirtualFile): Umbrellas.DepsFolders =
+        ReadAction.computeBlocking<Umbrellas.DepsFolders, Throwable> { Umbrellas.depsFoldersOf(project, folders.asList()) }
 
     private fun depsPathOfHub(): String? =
         ReadAction.computeBlocking<String?, Throwable> { Umbrellas.depsPathOf(project, hubFolder) }

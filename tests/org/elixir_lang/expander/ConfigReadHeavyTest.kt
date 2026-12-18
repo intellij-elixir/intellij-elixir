@@ -1,6 +1,7 @@
 package org.elixir_lang.expander
 
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.util.system.OS
 import org.elixir_lang.model.psi.config.ConfigFiles
@@ -64,6 +65,36 @@ class ConfigReadHeavyTest : ConfigHeavyTestCase() {
             read(root, reader = "apps/a/lib/reader.ex"),
         )
     }
+
+    /** A file in the project's build reads the config of the project whose build it is. */
+    fun testAFileInTheProjectsBuildReadsItsConfig() {
+        val root = project(CONFIG to "import Config\n\nconfig :app, k: 1\n", "_build/test/lib/app/priv/seeds.exs" to "")
+
+        assertEquals("[{app,[{k,1}]}] [config/config.exs]", read(root, reader = "_build/test/lib/app/priv/seeds.exs"))
+    }
+
+    /** An umbrella's apps share its `_build`, so a file under `lib/<app>` reads the config of the app it names. */
+    fun testAFileInAnUmbrellasBuildReadsTheConfigOfTheAppItIsUnder() {
+        val root = umbrellaWithAnApp("_build/test/lib/a/priv/seeds.exs")
+
+        assertEquals("[{a,[{k,2}]}] [apps/a/config/config.exs]", read(root, reader = "_build/test/lib/a/priv/seeds.exs"))
+    }
+
+    /** A dependency's build in an umbrella's `_build` reads the umbrella's config, which Mix compiles it with. */
+    fun testADependencysFileInAnUmbrellasBuildReadsTheUmbrellasConfig() {
+        val root = umbrellaWithAnApp("_build/test/lib/jason/priv/seeds.exs")
+
+        assertEquals("[{a,[{k,1}]}] [config/config.exs]", read(root, reader = "_build/test/lib/jason/priv/seeds.exs"))
+    }
+
+    /** An umbrella whose config sets `:a`'s `k` to 1 and its app `a`, whose own config sets it to 2, with [built] in its `_build`. */
+    private fun umbrellaWithAnApp(built: String): VirtualFile = project(
+        "mix.exs" to "defmodule Umbrella.MixProject do\n  use Mix.Project\n\n  def project, do: [apps_path: \"apps\"]\nend\n",
+        CONFIG to "import Config\n\nconfig :a, k: 1\n",
+        "apps/a/mix.exs" to "defmodule A.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :a, version: \"0.1.0\"]\nend\n",
+        "apps/a/config/config.exs" to "import Config\n\nconfig :a, k: 2\n",
+        built to "",
+    )
 
     /** Mix doesn't change directory for `import_config`: an imported file's relative paths are from the reading project. */
     fun testAnImportedFilesRelativePathsAreFromTheReadingProject() {

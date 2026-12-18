@@ -3,6 +3,7 @@ package org.elixir_lang.inspection
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
@@ -11,6 +12,7 @@ import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
 import org.elixir_lang.Module
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.model.psi.config.ConfigFiles
 import org.elixir_lang.model.psi.config.ConfigReads
 import org.elixir_lang.model.psi.config.Keys
@@ -60,15 +62,28 @@ internal class UnreadConfigKey : LocalInspectionTool() {
         }
     }
 
-    /** The own apps whose Mix project folders, less their `deps/` and `_build/`, hold no `.erl` file. */
+    /**
+     * The own apps whose Mix project folders, less the folders holding their deps ([Umbrellas.depsFoldersOf]) and their
+     * `_build/`, hold no `.erl` file.
+     */
     private fun judgedApps(project: Project): kotlin.collections.Set<String> {
         val erlangSources = FilenameIndex.getAllFilesByExt(project, "erl", GlobalSearchScope.projectScope(project))
+        val contentRoots by lazy(LazyThreadSafetyMode.NONE) { ProjectRootManager.getInstance(project).contentRoots.toList() }
 
         return ConfigFiles.ownAppFolders(project)
-            .filterValues { folders -> folders.none { folder -> erlangSources.any { holds(folder, it) } } }
+            .filterValues { folders ->
+                folders.none { folder ->
+                    // Read only where there is an `.erl` file to place: every content root's, as the deps sync reads them.
+                    val depsFolders = lazy(LazyThreadSafetyMode.NONE) { Umbrellas.holdersOf(project, folder, contentRoots + folder) }
+                    erlangSources.any { holds(folder, depsFolders, it) }
+                }
+            }
             .keys
     }
 
-    private fun holds(folder: VirtualFile, file: VirtualFile): Boolean =
-        VfsUtilCore.getRelativePath(file, folder)?.substringBefore('/')?.let { it != "deps" && it != "_build" } ?: false
+    private fun holds(folder: VirtualFile, depsFolders: Lazy<Map<VirtualFile, List<VirtualFile>>>, file: VirtualFile): Boolean {
+        val top = VfsUtilCore.getRelativePath(file, folder)?.substringBefore('/') ?: return false
+
+        return top != "_build" && Umbrellas.dependencyHolding(file) { depsFolders.value[it] } == null
+    }
 }

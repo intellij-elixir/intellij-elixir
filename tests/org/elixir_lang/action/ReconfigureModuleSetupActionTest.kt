@@ -34,6 +34,7 @@ import org.elixir_lang.junit.onPooledThread
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import java.io.File
+import java.util.concurrent.Callable
 
 /** Runs Reconfigure Elixir Module Setup on [project], as the Tools menu does. */
 internal fun runReconfigure(project: Project) {
@@ -446,7 +447,7 @@ class ReconfigureModuleSetupActionTest : PlatformTestCase() {
         runReconfigure(project)
 
         // The module SDK should still be the Elixir SDK, not the Java project SDK
-        val moduleSdkAfter = ReadAction.nonBlocking(java.util.concurrent.Callable {
+        val moduleSdkAfter = ReadAction.nonBlocking(Callable {
             ModuleRootManager.getInstance(module).sdk
         }).executeSynchronously()
         assertEquals(
@@ -508,6 +509,39 @@ class ReconfigureModuleSetupActionNestedRootTest : HeavyTestCase() {
         val marked = ModuleRootManager.getInstance(hub).contentEntries.single().sourceFolders.map { it.url }
         assertFalse("hub's entry marks nothing at web/: $marked", web.url in marked)
         assertTrue("hub's entry marks lib/: $marked", "${base.url}/hub/lib" in marked)
+    }
+
+    fun testADepsPathAndTheLeftoverDepsBesideItAreExcluded() {
+        val base = getOrCreateProjectBaseDir()
+        VfsTestUtil.createFile(base, "hub/mix.exs", mixExsReturning("""[app: :hub, deps_path: "vendor"]"""))
+        VfsTestUtil.createDir(base, "hub/vendor")
+        VfsTestUtil.createDir(base, "hub/deps")
+        val hub = elixirModule("hub").also { PsiTestUtil.addContentRoot(it, base.findChild("hub")!!) }
+
+        runReconfigure(project)
+
+        val excluded = ModuleRootManager.getInstance(hub).contentEntries.single().excludeFolderUrls
+        assertTrue("hub's entry excludes vendor/: $excluded", "${base.url}/hub/vendor" in excluded)
+        assertTrue("hub's entry excludes deps/: $excluded", "${base.url}/hub/deps" in excluded)
+    }
+
+    /** A deps path a nested root keeps in its parent's tree is excluded by the parent's entry, as the deps sync reads it. */
+    fun testADepsPathANestedRootKeepsInItsParentsTreeIsExcludedByTheParent() {
+        val base = getOrCreateProjectBaseDir()
+        VfsTestUtil.createFile(base, "hub/mix.exs", mixExsReturning("[app: :hub]"))
+        VfsTestUtil.createFile(base, "hub/inner/mix.exs", mixExsReturning("""[app: :inner, deps_path: "../shared"]"""))
+        VfsTestUtil.createDir(base, "hub/shared")
+        val hub = elixirModule("hub").also { PsiTestUtil.addContentRoot(it, base.findChild("hub")!!) }
+        PsiTestUtil.addContentRoot(elixirModule("inner"), base.findFileByRelativePath("hub/inner")!!)
+
+        runReconfigure(project)
+
+        val excluded = ModuleRootManager.getInstance(hub).contentEntries.single().excludeFolderUrls
+        assertTrue("hub's entry excludes shared/: $excluded", "${base.url}/hub/shared" in excluded)
+        val issues = onPooledThread<List<ProjectModuleSetupValidator.FolderMarkIssue>> {
+            ReadAction.nonBlocking(Callable { ProjectModuleSetupValidator.detectFolderMarkIssues(project) }).executeSynchronously()
+        }
+        assertEquals(emptyList<ProjectModuleSetupValidator.FolderMarkIssue>(), issues)
     }
 
     fun testAnAppWrittenOutsideTheIdeIntoAnUmbrellaThatIsAnAppIsMarked() {
