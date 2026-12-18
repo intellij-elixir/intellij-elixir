@@ -58,6 +58,8 @@ import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
+import org.elixir_lang.sdk.condition.rescan
+import org.elixir_lang.sdk.condition.rescan as scanAndTell
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
@@ -72,6 +74,7 @@ import org.elixir_lang.tool_manager.ToolManagerSettings
 import java.io.File
 import java.nio.file.Path
 import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.TimeUnit
 import javax.swing.JLabel
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
@@ -108,12 +111,20 @@ class SdkNoticesTest : HeavyTestCase() {
         { super.tearDown() },
     )
 
-    /** The service's notices, live or not, in the order posted. */
-    private fun posted(from: List<Notification> = notices): List<Notification> =
-        synchronized(from) { from.filter { it.title in TITLES } }
+    private val fresh = FreshRescans(TITLES + TOOL_MANAGER)
+
+    /** Scans [project] again; the first time, as [FreshRescans.rescan] does. */
+    private fun rescan(project: Project = this.project) =
+        fresh.rescan(this, project, if (project === this.project) notices else openedNotices)
+
+    /** The service's notices, live or not, in the order posted, from the first [rescan]'s re-tell on. */
+    private fun posted(from: List<Notification> = notices): List<Notification> = fresh.after(from).filter { it.title in TITLES }
 
     /** The service's notices not expired, as their title, lines and links. */
     private fun shown(from: List<Notification> = notices): List<Shown> = posted(from).filterNot(Notification::isExpired).map(::Shown)
+
+    /** A scan between fixture steps, returning once its answer is told: by this scan, or by one the steps asked for. */
+    private fun scanToldEarly() = scanAndTell(project)
 
     /** Puts [notification]'s balloon on screen, as showing it does; hiding the balloon closes it. */
     private fun onScreen(notification: Notification): Balloon = runInEdtAndGet {
@@ -133,9 +144,16 @@ class SdkNoticesTest : HeavyTestCase() {
         }
     }
 
-    fun testOneNoticePerCauseNamesEveryModuleAndSdkWithALineEach() {
+    fun testOneNoticePerCauseNamesEveryModuleAndSdkWithALineEach() = assertOneNoticePerCause(earlyScan = false)
+
+    /** A scan between fixture steps, as on a slow runner, tells a partial answer the final one tells again. */
+    fun testAnEarlierScanLeavesOneNoticePerGroup() = assertOneNoticePerCause(earlyScan = true)
+
+    /** Every cause's notice with a line each, after a scan told once `hub` and `alpha` are made when [earlyScan]. */
+    private fun assertOneNoticePerCause(earlyScan: Boolean) {
         elixirModule("hub")
         elixirModule("alpha")
+        if (earlyScan) scanToldEarly()
         namingMissing(elixirModule("beta"), "Elixir 1.19.5")
         val (gone, _) = paired("Gone")
         on(elixirModule("gamma"), gone)
@@ -180,11 +198,19 @@ class SdkNoticesTest : HeavyTestCase() {
         assertTrue("each group is registered", groups.all(NotificationGroupManager.getInstance()::isGroupRegistered))
     }
 
-    fun testModulesSharingAReasonAndANameShareALine() {
+    fun testModulesSharingAReasonAndANameShareALine() = assertModulesSharingAReasonShareALine(earlyScan = false)
+
+    /** A scan told while `on A` has no SDK yet leaves no line of it once it has one. */
+    fun testAnEarlierScanLeavesNoStaleLine() = assertModulesSharingAReasonShareALine(earlyScan = true)
+
+    /** Modules sharing a reason share a line, after a scan told once `on A` is made, before its SDK, when [earlyScan]. */
+    private fun assertModulesSharingAReasonShareALine(earlyScan: Boolean) {
         for (module in listOf("hub", "alpha", "beta")) namingMissing(elixirModule(module), "Elixir 1.19.5")
         namingMissing(elixirModule("gamma"), "Elixir 1.17.3")
         for (sdk in listOf("A", "B")) {
-            on(elixirModule("on $sdk"), unpaired(sdk))
+            val module = elixirModule("on $sdk")
+            if (earlyScan && sdk == "A") scanToldEarly()
+            on(module, unpaired(sdk))
         }
 
         rescan()
@@ -407,7 +433,7 @@ class SdkNoticesTest : HeavyTestCase() {
         var opened = openProject(root)
         newElixirModule(opened, root, "hub")
         rescan(opened)
-        val first = openedNotices.single()
+        val first = posted(openedNotices).single()
         assertEquals("hub has no Elixir SDK.", first.content)
         first.expire()
         PlatformTestUtil.saveProject(opened)
@@ -1471,7 +1497,7 @@ class SdkNoticesTest : HeavyTestCase() {
     }
 
     /** The tool manager's notices, live or not, in the order posted. */
-    private fun pins(): List<Notification> = synchronized(notices) { notices.filter { it.groupId == TOOL_MANAGER } }
+    private fun pins(): List<Notification> = fresh.after(notices).filter { it.groupId == TOOL_MANAGER }
 
     /** The tool manager's notices not expired, as their title shown, body and links. */
     private fun pinNotices(): List<PinShown> =
@@ -1551,7 +1577,7 @@ class SdkNoticesTest : HeavyTestCase() {
         )
     }
 
-    private companion object {
+    internal companion object {
         const val ELIXIR_SDK_NOT_VALID = "Elixir SDK not valid"
         const val ERLANG_SDK_MISSING = "Erlang SDK missing"
         const val OTP_VERSION_MISMATCH = "OTP version mismatch"
@@ -1575,6 +1601,35 @@ class SdkNoticesTest : HeavyTestCase() {
 
         fun use(sdk: Sdk): String = "Use ${sdk.name}"
     }
+}
+
+/**
+ * Each project's first [rescan] settles, tells every live notice of [groups] afresh and scans again, so the notices read
+ * [after] it are those its own scan tells: a scan between fixture steps further apart than the service's debounce tells
+ * a partial answer, which the final one tells again, or leaves its lines in.
+ */
+private class FreshRescans(private val groups: Set<String>) {
+    /** Each project's notices, by how many it held at its re-tell. */
+    private val retoldAt = IdentityHashMap<List<Notification>, Int>()
+
+    /** Scans [project], whose notices are [notices], again. */
+    fun rescan(test: HeavyTestCase, project: Project, notices: List<Notification>) {
+        if (notices !in retoldAt) {
+            test.rescan(project)
+            val conditions = project.service<ProjectSdkConditions>()
+            runInEdtAndWait {
+                val live = synchronized(notices) {
+                    retoldAt[notices] = notices.size
+                    notices.filter { !it.isExpired && it.groupId in groups }
+                }
+                live.forEach(conditions::tellAgain)
+            }
+        }
+        test.rescan(project)
+    }
+
+    /** [notices] from their project's re-tell on, all of them before it. */
+    fun after(notices: List<Notification>): List<Notification> = synchronized(notices) { notices.drop(retoldAt[notices] ?: 0) }
 }
 
 /** WSL as the IDE sees it: one distribution, its homes found in [root] while [installed], then not installed. */
@@ -1607,7 +1662,11 @@ class SdkNoticesSmallIdeTest : SmallIdeFacetHeavyTestCase() {
         notices = notifiedOn(project.messageBus, testRootDisposable) { it }
     }
 
-    private fun notValid(): Notification = synchronized(notices) { notices.single { it.title == "Elixir SDK not valid" } }
+    private val fresh = FreshRescans(SdkNoticesTest.TITLES + SdkNoticesTest.TOOL_MANAGER)
+
+    private fun rescan() = fresh.rescan(this, project, notices)
+
+    private fun notValid(): Notification = fresh.after(notices).single { it.title == SdkNoticesTest.ELIXIR_SDK_NOT_VALID }
 
     fun testUseSetsEachNamedModulesFacet() {
         val (working, _) = paired("Working")
