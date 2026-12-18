@@ -42,6 +42,10 @@ object NoScreen {
     val privateHome: Path
         get() = sinkLog.resolveSibling("home")
 
+    /** The folder a test copies or makes its projects in. */
+    val projects: Path
+        get() = privateHome.resolve("projects").createDirectories()
+
     /** The thread dump tool in the IDE's own JBR, under Starter's builds, and no other process of that name. */
     internal fun isStartersJstack(comm: String, executable: String): Boolean =
         comm == "jstack" && "/ide-tests/cache/builds/" in executable && executable.endsWith("/jbr/bin/jstack")

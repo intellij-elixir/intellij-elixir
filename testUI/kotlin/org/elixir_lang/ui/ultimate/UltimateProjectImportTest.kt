@@ -9,6 +9,7 @@ import com.intellij.driver.sdk.ui.components.elements.popupMenu
 import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import org.elixir_lang.notification.setup_sdk.Notifier.MIX_DEPS_OUTDATED_TITLE
 import org.elixir_lang.ui.code_intelligence.addSdks
+import org.elixir_lang.ui.framework.clickLink
 import org.elixir_lang.ui.framework.core.*
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
@@ -21,7 +22,6 @@ import org.elixir_lang.ui.sdk_settings.stored
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.io.path.Path
-import kotlin.io.path.createDirectories
 import kotlin.io.path.name
 import kotlin.time.Duration.Companion.minutes
 
@@ -40,8 +40,7 @@ class UltimateProjectImportTest {
             val ctx = IdeTestContext.setupTestContext("UltimateProjectImportTest")
             IdeTestContext.installHexInPrivateHome()
             // A copy, as `openProjectAt` deletes `deps` and `_build`, and the unit tests' quoter is built in the original.
-            val projects = NoScreen.privateHome.resolve("projects").createDirectories()
-            val project = Homes.copy(Path(IdeTestContext.projectPath), projects.resolve("quoter"))
+            val project = Homes.copy(Path(IdeTestContext.projectPath), NoScreen.projects.resolve("quoter"))
             // The notification names the project's root.
             val depsOutdated = "$MIX_DEPS_OUTDATED_TITLE (${project.name})"
 
@@ -52,10 +51,7 @@ class UltimateProjectImportTest {
                     assignElixirSdk()
                     step("Install Mix deps") {
                         ideFrame {
-                            val notificationBalloon = balloon(depsOutdated)
-                            // Notification actions appear as ActionLink components in the balloon
-                            val installButton = notificationBalloon.x { byVisibleText("Install deps") }
-                            installButton.click()
+                            balloon(depsOutdated).clickLink("Install deps")
                             waitUntilReady()
                         }
                     }

@@ -3,6 +3,7 @@ package org.elixir_lang.ui.smoke
 import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.center
+import com.intellij.driver.sdk.ui.components.common.GutterUiComponent
 import com.intellij.driver.sdk.ui.components.common.JEditorUiComponent
 import com.intellij.driver.sdk.ui.components.common.gutter
 import com.intellij.driver.sdk.ui.components.common.ideFrame
@@ -13,14 +14,21 @@ import java.awt.event.KeyEvent
 
 /** The gutter icon on [marker]'s line in [file], clicked; where the caret lands, or the chooser it opens unless [firstTaken]. */
 internal fun FeatureProbes.gutterClicked(file: String, marker: String, firstTaken: Boolean = false): Reading = probe {
-    val editor = editor(file, marker, 0)
-    val line = editor.getCaretLine()
+    val icon = gutterIcon(file, marker)
     val before = location()
-    driver.ideFrame {
-        val icon = gutter().icons.firstOrNull { it.line == line - 1 } ?: throw GestureNotStarted("no gutter icon on line $line of $file")
-        icon.click()
-    }
+    icon.click()
     landed(before, firstTaken)
+}
+
+/**
+ * The gutter icon on [marker]'s line in [file]. The file's gutter is the one in the editor tabs: a run's console
+ * has a gutter too.
+ */
+internal fun FeatureProbes.gutterIcon(file: String, marker: String): GutterUiComponent.GutterIcon {
+    val line = editor(file, marker, 0).getCaretLine()
+    lateinit var gutter: GutterUiComponent
+    driver.ideFrame { gutter = gutter("//div[@class='EditorTabs']//div[@class='EditorGutterComponentImpl']") }
+    return gutter.icons.firstOrNull { it.line == line - 1 } ?: throw GestureNotStarted("no gutter icon on line $line of $file")
 }
 
 /** The trimmed lines of [file] that carry a method separator while the box [box] on Settings > [page] is ticked. */

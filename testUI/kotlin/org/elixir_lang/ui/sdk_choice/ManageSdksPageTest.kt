@@ -10,6 +10,7 @@ import com.intellij.driver.sdk.ui.components.elements.balloon
 import com.intellij.driver.sdk.ui.ui
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
+import org.elixir_lang.ui.framework.clickLink
 import org.elixir_lang.ui.framework.core.ADD_NEW_SDK
 import org.elixir_lang.ui.framework.core.CHOOSER_TITLE
 import org.elixir_lang.ui.framework.core.chooser
@@ -68,7 +69,7 @@ class ManageSdksPageTest {
                 runCatching {
                     val notice = balloon(STRUCTURE_SUBOPTIMAL)
                     rows.check(MARKS, "the folder marks notice shows", appears("the folder marks notice", 2.minutes) { notice.present() })
-                    notice.x { byVisibleText(RECONFIGURE_NOW) }.click()
+                    notice.clickLink(RECONFIGURE_NOW)
                     rows.check(MARKS, "the folder marks notice goes", appears("the notice to go", 1.minutes) { !notice.present() })
                 }.onFailure { failure -> driver.failed(rows, MARKS, failure) }
             }
@@ -88,7 +89,7 @@ class ManageSdksPageTest {
                 ideFrame {
                     val notice = balloon(SDK_WARNING)
                     rows.check(CLASSPATH, "the classpath notice shows", appears("the classpath notice", 2.minutes) { notice.present() })
-                    notice.x { byVisibleText(REFRESH) }.click()
+                    notice.clickLink(REFRESH)
                     rows.check(CLASSPATH, "the classpath notice goes", appears("the notice to go", 1.minutes) { !notice.present() })
                 }
                 rows.check(CLASSPATH, "the banner goes", appears("the banner to go", 1.minutes) { !bannerLabel(REFRESH).present() })

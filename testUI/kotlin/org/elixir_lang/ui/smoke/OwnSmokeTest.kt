@@ -17,7 +17,6 @@ import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
-import kotlin.io.path.createDirectories
 
 /**
  * The editor's features on a copy of the generated subject, each reached the user's way and judged by [verdict]. Every
@@ -33,7 +32,7 @@ class OwnSmokeTest {
     fun `each editor feature answers as the user should see it`() {
         val rows = Rows()
         launchIdea("OwnSmokeTest", { withEnv("PATH", stubbedPath()) }) {
-            val own = Homes.copy(Subject.root, NoScreen.privateHome.resolve("projects").createDirectories().resolve("own"))
+            val own = Homes.copy(Subject.root, NoScreen.projects.resolve("own"))
             stubMise(own, "echo '{}'", emptyList())
             addSdks()
             openSubject(own)

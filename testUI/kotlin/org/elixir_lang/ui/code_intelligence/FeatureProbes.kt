@@ -22,6 +22,7 @@ import org.elixir_lang.ui.framework.core.IdeTestContext
 import org.elixir_lang.ui.framework.core.openProjectFile
 import java.awt.event.KeyEvent
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -73,8 +74,8 @@ class FeatureProbes(internal val driver: Driver) {
     private fun frame(block: IdeaFrameUI.() -> Unit) = driver.ideFrame(block)
 
     /** What's read after it is the answer, so running out of time isn't itself a failure; whether [condition] held. */
-    internal fun until(condition: () -> Boolean): Boolean =
-        runCatching { waitFor("the gesture's effect", WAIT, POLL) { condition() } }.isSuccess
+    internal fun until(wait: Duration = WAIT, condition: () -> Boolean): Boolean =
+        runCatching { waitFor("the gesture's effect", wait, POLL) { condition() } }.isSuccess
 
     /**
      * Presses `actionId`'s shortcut in the IDE's keymap, which differs by platform, and sees the platform run it, as a key
@@ -99,7 +100,14 @@ class FeatureProbes(internal val driver: Driver) {
     internal fun probe(gesture: () -> String): Reading {
         val reading = runCatching(gesture).fold(
             { Reading.Read(it) },
-            { if (it is GestureNotStarted) Reading.NotStarted(it.message.orEmpty()) else Reading.Read("${it::class.simpleName}: ${it.message}") },
+            {
+                if (it is GestureNotStarted) {
+                    Reading.NotStarted(it.message.orEmpty())
+                } else {
+                    // A driver call's exception says only that the call failed; its cause says what failed.
+                    Reading.Read(generateSequence(it) { e -> e.cause }.joinToString(", caused by ") { e -> "${e::class.simpleName}: ${e.message}" })
+                }
+            },
         )
         runCatching { frame { keyboard { key(KeyEvent.VK_ESCAPE) } } }
         return reading
@@ -159,12 +167,14 @@ class FeatureProbes(internal val driver: Driver) {
             codeEditor().let { editor ->
                 val path = editor.editor.getVirtualFile().getPath()
                 val line = editor.getCaretLine()
-                val text = editor.text.lines().getOrElse(line - 1) { "" }.trim()
-                at = "${shown(path)}: $text"
+                at = locationOf(path, editor.text.lines().getOrElse(line - 1) { "" })
             }
         }
         return at
     }
+
+    /** [path] shown relative to the project or the Elixir SDK, and [line] trimmed: how a reading names a place. */
+    internal fun locationOf(path: String, line: String): String = "${shown(path)}: ${line.trim()}"
 
     private fun shown(path: String): String {
         // A virtual file's path separates with `/` on every platform.
