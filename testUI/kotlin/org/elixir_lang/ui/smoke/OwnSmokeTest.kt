@@ -17,6 +17,7 @@ import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
+import kotlin.io.path.writeText
 
 /**
  * The editor's features on a copy of the generated subject, each reached the user's way and judged by [verdict]. Every
@@ -34,6 +35,7 @@ class OwnSmokeTest {
         launchIdea("OwnSmokeTest", { withEnv("PATH", stubbedPath()) }) {
             val own = Homes.copy(Subject.root, NoScreen.projects.resolve("own"))
             stubMise(own, "echo '{}'", emptyList())
+            own.resolve(FORMAT_ME).writeText(UNFORMATTED)
             addSdks()
             openSubject(own)
             val probes = FeatureProbes(this)
@@ -49,6 +51,11 @@ class OwnSmokeTest {
         const val WORDS_BEAM = "_build/dev/lib/own/ebin/Elixir.Own.Text.Words.beam"
         const val LIVE_VIEW = "deps/phoenix_live_view/lib/phoenix_live_view.ex"
         const val ITEM_INDEX = "lib/own_web/live/item_live/index.ex"
+        const val FORMAT_ME = "lib/own/text/format_me.ex"
+
+        /** What the Reformat row formats, and `mix format`'s output for it. */
+        const val UNFORMATTED = "defmodule Own.Text.FormatMe do\ndef  shout( text ),do: String.upcase( text )\nend\n"
+        const val FORMATTED = "defmodule Own.Text.FormatMe do\n  def shout(text), do: String.upcase(text)\nend\n"
 
         /** The `defimpl`'s `size`, whose line carries the module attribute and parameter name hints. */
         const val SIZE = "def size(text), do: {"
@@ -163,6 +170,7 @@ class OwnSmokeTest {
                     MEASURE,
                 )
             },
+            SmokeRow("mix format", Answer.Is(FORMATTED)) { reformatted(FORMAT_ME) },
         )
     }
 }

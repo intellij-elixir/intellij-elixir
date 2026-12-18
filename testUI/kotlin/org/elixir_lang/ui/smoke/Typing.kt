@@ -51,6 +51,14 @@ internal fun FeatureProbes.caretMovedBy(file: String, marker: String, inset: Int
     "$path:${editor.getCaretLine()}: $line"
 }
 
+/** Reformat Code on [file]; its text after. The formatting service runs outside the action, so the change comes later. */
+internal fun FeatureProbes.reformatted(file: String): Reading = edited(file, "", 0) { editor ->
+    val before = editor.text
+    started("ReformatCode", editor)
+    until(RUN) { editor.text != before }
+    editor.text
+}
+
 /** [typed] at the start of the empty line after [marker] in [file]; the caret's line after. */
 internal fun FeatureProbes.typedLine(file: String, marker: String, typed: String): Reading = edited(file, marker, marker.length) { editor ->
     type(editor, typed)
