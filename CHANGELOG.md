@@ -1210,6 +1210,8 @@
 
 ### Threading / Platform Hygiene
 
+- [#5112](https://github.com/intellij-elixir/intellij-elixir/pull/5112) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, the expander keeps, for each route of a Phoenix router, the call in the router that wrote it and the nodes its module and action were written in, so that a later release can make Ctrl-Click on a route's controller, LiveView or action go to what it names.** Refs [#5048](https://github.com/intellij-elixir/intellij-elixir/issues/5048).
 - [#5081](https://github.com/intellij-elixir/intellij-elixir/pull/5081) [@sh41](https://github.com/sh41)
   - **Unused classes, functions and settings fields that Qodana reported are deleted.**
 - [#5076](https://github.com/intellij-elixir/intellij-elixir/pull/5076) [@sh41](https://github.com/sh41)
