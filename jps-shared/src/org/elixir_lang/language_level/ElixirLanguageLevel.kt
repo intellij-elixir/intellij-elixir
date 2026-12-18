@@ -34,6 +34,9 @@ class ElixirLanguageLevel private constructor(
     }
 
     companion object {
+        /** Orders language levels by their Elixir release, a pre-release below its release. */
+        val ELIXIR_ORDER: Comparator<ElixirLanguageLevel> = compareBy { it.elixir }
+
         /**
          * The language level to assume when the Elixir version behind an element cannot be determined - no module, no
          * Elixir SDK, or no version recorded for it. The newest rather than the oldest, as most users are on a recent

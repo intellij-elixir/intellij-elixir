@@ -1061,6 +1061,24 @@ class SdkHomeScanTest : PlatformTestCase() {
         }
     }
 
+    fun `test the elixir scan ranks a release ahead of its release candidate`() {
+        withTempRoot { home ->
+            val installs = File(home, "${SdkPaths.MISE_POSIX_PATH_FROM_HOME}/elixir")
+            val candidate = File(installs, "1.20.0-rc.0-otp-28")
+            val release = File(installs, "1.20.0-otp-28")
+            assertTrue(candidate.mkdirs())
+            assertTrue(release.mkdirs())
+
+            val found = withUserHome(home.path) { SdkHomeScan.homePathByVersion(null, createElixirConfig()) }
+
+            val root = FileUtil.toSystemIndependentName(home.absolutePath)
+            assertEquals(
+                listOf(release, candidate).map { FileUtil.toSystemIndependentName(it.absolutePath) },
+                found.values.map { FileUtil.toSystemIndependentName(it) }.filter { it.startsWith("$root/") },
+            )
+        }
+    }
+
     private fun installWslCompatService(service: WslCompatService) {
         ApplicationManager.getApplication().registerOrReplaceServiceInstance(
             WslCompatService::class.java,
