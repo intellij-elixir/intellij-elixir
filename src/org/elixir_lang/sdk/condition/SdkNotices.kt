@@ -13,6 +13,8 @@ import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
@@ -25,6 +27,7 @@ import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.action.refreshElixirSdks
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.RowPick
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.choice.SdkRowsAnswer
@@ -37,6 +40,7 @@ import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
+import org.elixir_lang.sdk.erlang.ErlangMoveRenames
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerVersions
@@ -528,6 +532,22 @@ internal class SdkNotices(private val project: Project) {
         notification.setRemoveWhenExpired(true).addLinks(linksOf(project, notice, now = { told[notice.cause]?.notice ?: notice }))
         told[notice.cause] = Told(notice, notification)
         notification.notify(project)
+    }
+
+    companion object {
+        /**
+         * Tells [moves], each of an Erlang SDK of intellij-erlang's type and the Elixir SDKs it renamed, in one information
+         * notice with no project, once any dialog has closed.
+         */
+        fun tellMoved(moves: List<ErlangMoveRenames.Moved>) {
+            val lines = moves.map { move ->
+                val to = SdkVersionsStore.getInstance().otpVersion(move.home) ?: move.home
+                val renames = move.renames.map { (old, new) -> "'$old' is now '$new'" }.inSentence()
+                "Erlang SDK '${move.erlangSdk}' moved to $to, so $renames."
+            }
+            val notification = renamedNotice(lines)
+            ApplicationManager.getApplication().invokeLater({ notification.notify(null) }, ModalityState.nonModal())
+        }
     }
 }
 
