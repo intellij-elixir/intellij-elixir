@@ -39,10 +39,10 @@ class OwnSmokeTest {
             val own = Homes.copy(Subject.root, NoScreen.projects.resolve("own"))
             stubMise(own, "echo '{}'", emptyList())
             own.resolve(FORMAT_ME).writeText(UNFORMATTED)
-            addSdks()
+            val elixir = addSdks()
             openSubject(own)
             val probes = FeatureProbes(this)
-            ROWS.forEach { row -> rows.check(row.name, verdict(row.answer, row.known, probes.(row.gesture)())) }
+            smokeRows(elixir).forEach { row -> rows.check(row.name, verdict(row.answer, row.known, probes.(row.gesture)())) }
         }
         rows.assertAllHeld()
     }
@@ -69,7 +69,8 @@ class OwnSmokeTest {
         /** The line before the empty line in `Own.Text.Report` the typing rows write on. */
         const val EMPTY_LINE = "# TODO: name the unit.\n"
 
-        val ROWS = listOf(
+        /** The rows, on the project's Elixir SDK, named [elixir]. */
+        fun smokeRows(elixir: String) = listOf(
             SmokeRow("structure popup", Answer.Includes("defmodule Own.Text.Words", "words/1", "count/1", "count/2")) { structurePopup(WORDS) },
             SmokeRow(
                 "structure tool window",
@@ -202,6 +203,11 @@ class OwnSmokeTest {
             },
             SmokeRow("Code Style page", Answer.Is("unticked")) {
                 optionReopened(listOf("Editor", "Code Style", "Elixir"), "mix format", listOf("General", "Format files with `mix format`"))
+            },
+            SmokeRow("Experimental Settings page", Answer.Is(elixir)) { sdkWidgetShown(MEASURE) },
+            SmokeRow("Tool Managers page", Answer.Is("mise selected")) { miseChosen() },
+            SmokeRow("Elixir Compiler page", Answer.Is("unticked")) {
+                boxReopened(listOf("Build, Execution, Deployment", "Compiler", "Elixir Compiler"), "Attach docs")
             },
         )
     }
