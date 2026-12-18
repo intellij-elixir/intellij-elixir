@@ -29,6 +29,7 @@ import org.elixir_lang.psi.call.name.Function.WITH
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.*
 import org.elixir_lang.psi.impl.call.body
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.bodyIsOwnScope
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.runsInOwnScope
@@ -140,6 +141,28 @@ object ProjectKeywords {
                 else -> null
             }
         }
+
+    /**
+     * The folders and files `elixirc_paths:` names in any env, in the order first written: `lib` where the project
+     * names none, as Mix does, and [Reading.Unknown] where a list it may be ([lists]) can't be read or holds anything but
+     * a string. Mix up to 1.19 compiles a charlist path and 1.20 raises on it, so a charlist is Unknown too.
+     */
+    @RequiresReadLock
+    fun elixircPaths(mixExs: ElixirFile): Reading<List<ElixircPath>> =
+        keyword(mixExs, "elixirc_paths", Reading.Written(listOf(ElixircPath("lib", testOnly = false)))) { value ->
+            lists(value)
+                ?.map { listed ->
+                    listed?.elements?.map { element -> (stringText(element) ?: return@keyword null) to listed.testOnly }
+                        ?: return@keyword null
+                }
+                ?.flatten()
+                ?.groupBy({ it.first }, { it.second })
+                ?.map { (path, testOnly) -> ElixircPath(path, testOnly.all { it }) }
+                ?.let { Reading.Written(it) }
+        }
+
+    /** A [path] `elixirc_paths:` names, as written, and whether only the `:test` clause of `elixirc_paths(Mix.env())` names it. */
+    data class ElixircPath(val path: String, val testOnly: Boolean)
 
     /**
      * What `project/0` says of [name]: the reading of each value it may return ([returnedValues]), one of them where they
@@ -310,39 +333,68 @@ object ProjectKeywords {
 }
 
 /**
- * Each list [value] may be, as its elements, `null` for one that may be something else: a literal list is itself, a call
- * of one of its module's own functions each list the clauses it may run ([definers]) may return, and `a ++ b` each list
- * `a` may be followed by each `b` may be. `null` where [value] is none of these. A clause that reaches itself gives none.
+ * Each list [value] may be, `null` for one that may be something else: a literal list is itself, a call of one of its
+ * module's own functions each list the clauses it may run ([definers]) may return, and `a ++ b` each list `a` may be
+ * followed by each `b` may be. `null` where [value] is none of these. A clause that reaches itself gives none.
  */
 @RequiresReadLock
-internal fun lists(value: PsiElement): List<List<PsiElement>?>? = lists(value, emptySet())
+internal fun lists(value: PsiElement): List<Listed?>? = lists(value, emptySet(), testOnly = false)
+
+/** A list's [elements], and whether only the `:test` clause of a function called with `Mix.env()` reaches it. */
+internal class Listed(val elements: List<PsiElement>, val testOnly: Boolean)
 
 @RequiresReadLock
-private fun lists(value: PsiElement?, running: Set<Call>): List<List<PsiElement>?>? {
+private fun lists(value: PsiElement?, running: Set<Call>, testOnly: Boolean): List<Listed?>? {
     ProgressManager.checkCanceled()
 
     return when (val stripped = value?.stripAccessExpressionAndParentheses()) {
-        is ElixirList -> listOf(stripped.elements())
-        is Two -> if (stripped.functionName() == "++") joined(stripped, running) else null
-        is Call -> definers(stripped).ifEmpty { null }?.flatMap { clause ->
-            if (clause in running) {
-                listOf(null)
-            } else {
-                ProjectKeywords.returnedValues(clause).flatMap { lists(it, running + clause) ?: listOf(null) }
+        is ElixirList -> listOf(Listed(stripped.elements(), testOnly))
+        is Two -> if (stripped.functionName() == "++") joined(stripped, running, testOnly) else null
+        is Call -> {
+            val inTest = isMixEnv(stripped.finalArguments()?.singleOrNull())
+
+            definers(stripped).ifEmpty { null }?.flatMap { clause ->
+                if (clause in running) {
+                    listOf(null)
+                } else {
+                    val clauseTestOnly = testOnly || (inTest && isTestClause(clause))
+
+                    ProjectKeywords.returnedValues(clause).flatMap { lists(it, running + clause, clauseTestOnly) ?: listOf(null) }
+                }
             }
         }
         else -> null
     }
 }
 
-/** Each list `a ++ b` may be: each list `a` may be followed by each `b` may be. */
+/**
+ * Each list `a ++ b` may be: each list `a` may be followed by each `b` may be, reached only through a `:test` clause
+ * where either side is.
+ */
 @RequiresReadLock
-private fun joined(join: Two, running: Set<Call>): List<List<PsiElement>?> {
-    val left = lists(join.leftOperand(), running) ?: return listOf(null)
-    val right = lists(join.rightOperand(), running) ?: return listOf(null)
+private fun joined(join: Two, running: Set<Call>, testOnly: Boolean): List<Listed?> {
+    val left = lists(join.leftOperand(), running, testOnly) ?: return listOf(null)
+    val right = lists(join.rightOperand(), running, testOnly) ?: return listOf(null)
 
-    return left.flatMap { before -> right.map { after -> if (before == null || after == null) null else before + after } }
+    return left.flatMap { before ->
+        right.map { after ->
+            if (before == null || after == null) null else Listed(before.elements + after.elements, before.testOnly || after.testOnly)
+        }
+    }
 }
+
+/** Whether [argument] is `Mix.env()`. */
+@RequiresReadLock
+private fun isMixEnv(argument: PsiElement?): Boolean =
+    (argument?.stripAccessExpressionAndParentheses() as? Call)?.let { call ->
+        call.isCalling("Mix", "env", 0) && confirms(call, "Mix", "env", 0)
+    } == true
+
+/** Whether the one pattern of [clause] is `:test`, so that, called with `Mix.env()`, it runs only in the test env. */
+@RequiresReadLock
+private fun isTestClause(clause: Call): Boolean =
+    parameters(CallDefinitionClause.head(clause)?.stripAccessExpressionAndParentheses()).singleOrNull()?.let(::literal) ==
+        OtpErlangAtom("test")
 
 /** The values [call] may give: each that the clauses it reaches ([definers]) may return, `null` where it reaches none. */
 @RequiresReadLock

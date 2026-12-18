@@ -65,7 +65,7 @@ class DepGatherer(private val isDependency: Boolean = false) : DepGatherer() {
  */
 @RequiresReadLock
 private fun depsTuples(value: PsiElement): List<ElixirTuple?>? =
-    (value as? Call)?.let(::lists)?.flatMap { list -> list?.flatMap(::tuples) ?: listOf(null) }
+    (value as? Call)?.let(::lists)?.flatMap { list -> list?.elements?.flatMap(::tuples) ?: listOf(null) }
 
 /**
  * The tuples a deps-list [element] may be: a tuple is itself, and a call each value the clauses it reaches
