@@ -5,6 +5,8 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFileSystemItem
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.project.found.Umbrellas
 
 /** Where a file's Mix project is. */
@@ -18,14 +20,25 @@ object MixExs {
             .firstNotNullOfOrNull { it.findChild(Project.MIX_EXS) }
 
     /**
-     * The `mix.exs` of the project that compiles [file]: the innermost above it, as Mix compiles each umbrella app in its
-     * own; for a dependency's file, that of the project Mix builds it in ([builtFolder]).
+     * The `mix.exs` of the project that compiles [file]: of those above it, innermost first, the first whose paths don't
+     * leave it out ([CompiledFiles]), else the innermost, as Mix compiles every `.ex` under a project's paths, one under a
+     * nested `mix.exs` too, and each umbrella app in its own folder. For a dependency's file, that of the project Mix
+     * builds it in ([builtFolder]). [read] is given each `mix.exs` the answer rests on.
      */
-    fun compiling(file: VirtualFile, dependency: () -> Umbrellas.Dependency?): VirtualFile? {
-        val mixExs = nearest(file) ?: return null
-        val held = dependency() ?: return mixExs
+    @RequiresReadLock
+    @RequiresBackgroundThread(generateAssertion = false)
+    fun compiling(
+        file: VirtualFile,
+        project: com.intellij.openapi.project.Project,
+        read: (VirtualFile) -> Unit = {},
+        dependency: () -> Umbrellas.Dependency?,
+    ): VirtualFile? {
+        val innermost = nearest(file) ?: return null
+        dependency()?.let { return builtFolder(file, it).findChild(Project.MIX_EXS)?.also(read) }
 
-        return builtFolder(file, held).findChild(Project.MIX_EXS)
+        return (sequenceOf(innermost) + above(innermost.parent))
+            .firstOrNull { read(it); CompiledFiles.of(file, it, project) != CompiledFiles.Compilation.NOT_COMPILED }
+            ?: innermost
     }
 
     /**
