@@ -298,7 +298,7 @@ internal fun linksOf(
 
 /** A link opening the settings page where each module's SDK is picked when clicked. */
 private fun openModuleSdks() =
-    SdkLink("Open ${SdkSettingsOpener.getInstance().targetName()}") { SdkSettingsOpener.getInstance().open(it, SettingsPage.MODULE_SDKS) }
+    SdkLink("Open ${SdkSettingsOpener.getInstance().targetName()}...") { SdkSettingsOpener.getInstance().open(it, SettingsPage.MODULE_SDKS) }
 
 /** An event at [place] in [project], from the context [parent]. */
 internal fun eventIn(project: Project, parent: DataContext, place: String): AnActionEvent {

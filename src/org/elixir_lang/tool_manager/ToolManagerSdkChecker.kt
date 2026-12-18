@@ -2,6 +2,7 @@ package org.elixir_lang.tool_manager
 
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.edtWriteAction
+import com.intellij.openapi.application.readAction
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
@@ -22,6 +23,9 @@ import kotlinx.coroutines.withContext
 import org.elixir_lang.isElixirModule
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.SdkChoice
+import org.elixir_lang.sdk.condition.SdkCondition
+import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.SdkRefusals
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkAssignment.Target
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
@@ -346,7 +350,8 @@ internal class ToolManagerSdkChecker(private val project: Project) {
      * 2. Module assignment **last**, inside a single [edtWriteAction]. A module whose SDK can't be told is not assigned
      *    there, and the chooser asks afterwards, once for all of them: the modules that share the project SDK but are
      *    pinned to different installs, and each install's modules when it has several Elixir SDKs and no Erlang pin
-     *    that registers.
+     *    that registers. An install's SDK that [SdkConditions] refuses is assigned to no module there, and why is
+     *    reported.
      *
      * Uses [runWithModalProgressBlocking] internally, so this must be called from a blocking
      * context on the EDT (e.g. an `AnAction.actionPerformed` handler).
@@ -372,6 +377,13 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                     PinsModel.None -> {}
                 }
             }
+
+            val refusedByInstallPath = readAction {
+                elixirSdkByInstallPath.mapNotNull { (installPath, sdk) ->
+                    (SdkConditions.of(sdk) as? SdkCondition.Refused)?.let { installPath to it.refusal }
+                }.toMap()
+            }
+            SdkRefusals.report(project, "Configure from $toolName", refusedByInstallPath.values.toList())
 
             if (elixirSdkByInstallPath.isEmpty() && severalOnInstall.isEmpty()) {
                 LOG.info("configureSdks: no SDKs registered, skipping module assignment")
@@ -404,7 +416,8 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                     (sharingDisagrees && shares(module)) || installPath in severalOnInstall
                 }
 
-                for ((module, installPath) in decided) {
+                // Dropped only here, so a refused install still counts towards the pins disagreeing.
+                for ((module, installPath) in decided.filterNot { it.second in refusedByInstallPath }) {
                     val elixirSdk = elixirSdkByInstallPath.getValue(installPath)
                     try {
                         assignElixirSdk(module, elixirSdk)

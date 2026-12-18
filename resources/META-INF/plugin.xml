@@ -722,7 +722,7 @@
                     description="Choose the Elixir SDK of the current module, or of every Elixir module"/>
             <action id="Elixir.OpenElixirSdkSettings"
                     class="org.elixir_lang.action.OpenElixirSdkSettingsAction"
-                    text="Configure Elixir SDKs"
+                    text="Configure Elixir SDKs..."
                     icon="AllIcons.General.Settings"
                     description="Open Settings to configure Elixir SDKs"/>
             <action id="Elixir.RefreshActiveElixirSdk" class="org.elixir_lang.action.RefreshActiveElixirSdkAction"
@@ -734,7 +734,7 @@
                     icon="AllIcons.General.Refresh"
                     description="Refreshes classpath and documentation paths for all configured Elixir/Erlang SDKs"/>
             <action id="Elixir.DeleteAllSdks" class="org.elixir_lang.action.DeleteAllSdksAction"
-                    text="Delete All Elixir/Erlang SDKs"
+                    text="Delete All Elixir/Erlang SDKs..."
                     icon="AllIcons.General.Remove"
                     description="Removes all Elixir and Erlang SDKs from the IDE (useful in Small IDEs where SDKs can become corrupted)"/>
             <separator/>

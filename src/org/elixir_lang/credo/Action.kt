@@ -11,7 +11,9 @@ import org.elixir_lang.settings.SettingsPageId
  * Created by zyuyou on 15/7/8.
  * https://github.com/ignatov/intellij-erlang/blob/master/src/org/intellij/erlang/utils/ErlangExternalToolsNotificationListener.java
  */
-class Action(private val project: Project) : NotificationAction("Configure credo") {
+// Credo is the tool's name.
+@Suppress("DialogTitleCapitalization")
+class Action(private val project: Project) : NotificationAction("Configure Credo...") {
     override fun actionPerformed(e: AnActionEvent, notification: Notification) {
         if (project.isDisposed) return
 

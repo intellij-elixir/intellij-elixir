@@ -33,9 +33,12 @@ import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.EditorNotifications
 import com.intellij.util.Function
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -129,6 +132,13 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     @Volatile
     internal var depsChecked: List<MixEventClassifier.DepsChecked>? = null
         private set
+
+    /**
+     * [mixFolders] and [depsChecked] as the latest scan that got as far as publishing them left them, which the next scan
+     * compares against: a scan a cancellation ended after reading them published nothing, so what it read moves nothing yet.
+     */
+    private var publishedMixFolders: Umbrellas.MixFolders? = null
+    private var publishedDepsChecked: List<MixEventClassifier.DepsChecked>? = null
 
     private val notices = SdkNotices(project)
 
@@ -250,73 +260,92 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     }
 
     @OptIn(FlowPreview::class)
-    @Suppress("UnstableApiUsage") // `Notification.isDoNotAskFor` is `@Experimental`
     private suspend fun scans() {
         // Before the JPS sync, a scan would read the model the sync then overwrites.
         awaitJpsProjectLoaded(project)
-        requested.debounce(DEBOUNCE).collect { request ->
-            val foldersAsked = !Notification.isDoNotAskFor(project, NoticeCause.ProjectStructureSuboptimal.title)
-            // Watched sets are set before the reads they guard, so a change during a scan asks for another.
-            val mixRoots =
-                if (foldersAsked) {
-                    readAction {
-                        val elixirModules = ModuleManager.getInstance(project).modules.filter { it.isElixirModule() }
-                        contentRoots = elixirModules.flatMap { ModuleRootManager.getInstance(it).contentRoots.map(VirtualFile::getPath) }.toSet()
-                        elixirModules.flatMap { it.mixContentRoots() }.map { it.root }
-                    }
-                } else {
-                    contentRoots = emptySet()
-                    appFolders = emptySet()
-                    emptyList()
-                }
-            // `mix new` writes umbrella apps outside the VFS.
-            withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
-            val previousMixFolders = mixFolders
-            val previousDepsChecked = depsChecked
-            val (modules, folderMarks, onlyWorkingElixirSdk) = readAction {
-                // Whatever folder marks are asked: the deps sync reads it.
-                mixFolders = Umbrellas.mixFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.asList())
-                depsChecked = MixEventClassifier.depsCheckedOf(project)
-                if (foldersAsked) {
-                    val umbrellas = mixRoots.flatMap { Umbrellas.umbrellasOf(project, it).keys }
-                    appFolders = umbrellas.flatMapTo(HashSet()) { umbrella -> Umbrellas.appFolders(project, umbrella).map(VirtualFile::getPath) } -
-                        contentRoots
-                }
-                val modules = conditions()
-                // No home can change the answer of a project that covers no module.
-                homes = if (modules.isEmpty()) emptySet() else tableHomes()
-                Triple(
-                    modules,
-                    if (foldersAsked) ProjectModuleSetupValidator.detectFolderMarkIssues(project) else emptyList(),
-                    // Only the notice that offers it reads it, so no other answer moves with the table.
-                    if (!offersUse(modules.values.filterIsInstance<SdkCondition.Refused>().map { it.refusal })) null
-                    else SdkConditions.onlyWorkingElixirSdk(project),
-                )
+        requested.debounce(DEBOUNCE).collect { asked ->
+            try {
+                scan(asked)
+            } catch (
+                @Suppress("IncorrectCancellationExceptionHandling")
+                _: CancellationException
+            ) {
+                // The platform ends a read of a module disposed meanwhile with one of its own, which must not end every
+                // later scan: a file the deps sync held for the first scan would stay held, and no notice would follow.
+                currentCoroutineContext().ensureActive()
+                request()
             }
-            val now = ProjectSdkAnswer(
-                modules,
-                brokenClasspaths(modules.values.filterIsInstance<SdkCondition.Runs>()),
-                folderMarks,
-                onlyWorkingElixirSdk,
-            )
-            // A project disposed meanwhile, as a light test's is between tests, has no editors to update.
-            if (project.isDisposed) return@collect
-            // A folder both scans read keeps its deps, or its leftover, somewhere else: a whole sync takes the libraries
-            // from where the deps are now. Open's own sync decides whether the first scan's folders need one.
-            val nowMixFolders = mixFolders
-            if (nowMixFolders != null) {
-                val sync = project.service<MixDepsSyncService>()
-                // The files changed before the first scan, which the deps sync's listener held for it.
-                sync.published(nowMixFolders)
-                if (previousMixFolders != null && nowMixFolders.depsMovedSince(previousMixFolders)) sync.enqueue(SyncRequest.All)
-            }
-            depsChecked?.let { project.serviceIfCreated<DepsCheckerService>()?.published(it, previousDepsChecked) }
-            val changed = answer.value != now
-            answer.value = now
-            // The banners read the reader, so they are already right when its answer hasn't moved.
-            if (changed) EditorNotifications.getInstance(project).updateAllNotifications()
-            scanned.value = request to now
         }
+    }
+
+    /** One scan, answering the requests up to [request]. */
+    @Suppress("UnstableApiUsage") // `Notification.isDoNotAskFor` is `@Experimental`
+    private suspend fun scan(request: Long) {
+        val foldersAsked = !Notification.isDoNotAskFor(project, NoticeCause.ProjectStructureSuboptimal.title)
+        // Watched sets are set before the reads they guard, so a change during a scan asks for another.
+        val mixRoots =
+            if (foldersAsked) {
+                readAction {
+                    val elixirModules = ModuleManager.getInstance(project).modules.filter { it.isElixirModule() }
+                    contentRoots = elixirModules.flatMap { ModuleRootManager.getInstance(it).contentRoots.map(VirtualFile::getPath) }.toSet()
+                    elixirModules.flatMap { it.mixContentRoots() }.map { it.root }
+                }
+            } else {
+                contentRoots = emptySet()
+                appFolders = emptySet()
+                emptyList()
+            }
+        // `mix new` writes umbrella apps outside the VFS.
+        withContext(Dispatchers.IO) { MixProject.refreshUmbrellaApps(project, mixRoots) }
+        val previousMixFolders = publishedMixFolders
+        val previousDepsChecked = publishedDepsChecked
+        val (modules, folderMarks, onlyWorkingElixirSdk) = readAction {
+            // Whatever folder marks are asked: the deps sync reads it.
+            mixFolders = Umbrellas.mixFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.asList())
+            depsChecked = MixEventClassifier.depsCheckedOf(project)
+            if (foldersAsked) {
+                val umbrellas = mixRoots.flatMap { Umbrellas.umbrellasOf(project, it).keys }
+                appFolders = umbrellas.flatMapTo(HashSet()) { umbrella -> Umbrellas.appFolders(project, umbrella).map(VirtualFile::getPath) } -
+                    contentRoots
+            }
+            val modules = conditions()
+            // No home can change the answer of a project that covers no module.
+            homes = if (modules.isEmpty()) emptySet() else tableHomes()
+            Triple(
+                modules,
+                if (foldersAsked) ProjectModuleSetupValidator.detectFolderMarkIssues(project) else emptyList(),
+                // Only the notice that offers it reads it, so no other answer moves with the table.
+                if (!offersUse(modules.values.filterIsInstance<SdkCondition.Refused>().map { it.refusal })) null
+                else SdkConditions.onlyWorkingElixirSdk(project),
+            )
+        }
+        val now = ProjectSdkAnswer(
+            modules,
+            brokenClasspaths(modules.values.filterIsInstance<SdkCondition.Runs>()),
+            folderMarks,
+            onlyWorkingElixirSdk,
+        )
+        // A project disposed meanwhile, as a light test's is between tests, has no editors to update.
+        if (project.isDisposed) return
+        // A folder both scans read keeps its deps, or its leftover, somewhere else: a whole sync takes the libraries
+        // from where the deps are now. Open's own sync decides whether the first scan's folders need one.
+        val nowMixFolders = mixFolders
+        if (nowMixFolders != null) {
+            val sync = project.service<MixDepsSyncService>()
+            // The files changed before the first scan, which the deps sync's listener held for it.
+            sync.published(nowMixFolders)
+            if (previousMixFolders != null && nowMixFolders.depsMovedSince(previousMixFolders)) sync.enqueue(SyncRequest.All)
+            publishedMixFolders = nowMixFolders
+        }
+        depsChecked?.let {
+            project.serviceIfCreated<DepsCheckerService>()?.published(it, previousDepsChecked)
+            publishedDepsChecked = it
+        }
+        val changed = answer.value != now
+        answer.value = now
+        // The banners read the reader, so they are already right when its answer hasn't moved.
+        if (changed) EditorNotifications.getInstance(project).updateAllNotifications()
+        scanned.value = request to now
     }
 
     /** Posts the notices of each scan's answer, the newest if several wait; the first scan's once indexing ends. */

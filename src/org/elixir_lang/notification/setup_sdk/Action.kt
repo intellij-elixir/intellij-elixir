@@ -11,7 +11,7 @@ import org.elixir_lang.sdk.choice.SdkChoice
  * Created by zyuyou on 15/7/8.
  * https://github.com/ignatov/intellij-erlang/blob/master/src/org/intellij/erlang/utils/ErlangExternalToolsNotificationListener.java
  */
-class Action(private val project: Project, private val module: Module) : NotificationAction("Configure Elixir SDK") {
+class Action(private val project: Project, private val module: Module) : NotificationAction("Choose Elixir SDK...") {
     override fun actionPerformed(e: AnActionEvent, notification: Notification) {
         SdkChoice.getInstance().ask(project, listOf(module))
     }

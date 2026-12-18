@@ -12,17 +12,17 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * On PyCharm the chooser has a row per module with the Elixir facet and no Project SDK row. Each row opens on its facet's
- * SDK and lists every Elixir SDK, and OK writes only the changed rows' facets. File > Open's chooser stays until it is
- * answered. Go to Declaration in each module goes only to its facet's SDK.
+ * SDK and lists every Elixir SDK, and OK writes only the changed rows' facets. File > Open asks nothing; its notice asks
+ * the chooser. Go to Declaration in each module goes only to its facet's SDK.
  */
 class RowsChooserSmallIdeTest {
     private val rows = Rows()
 
     @Test
-    fun `File Open's chooser stays open, and each row writes its own facet`() {
+    fun `File Open's notice asks the chooser, and each row writes its own facet`() {
         val modules = facetHubModules()
         launchPyCharm("RowsChooserSmallIdeTest", configure = { RowsTable.seed(it) }) { _ ->
-            row(rows, OPEN) { fileOpenStaysOpen(rows, OPEN, "open_cancel", close = "Cancel") }
+            row(rows, OPEN) { chooseAfterFileOpen(rows, OPEN, "open_cancel", close = "Cancel") }
 
             val project = stageModules(HUB, modules)
             val frame = openStaged(project)
@@ -51,7 +51,7 @@ class RowsChooserSmallIdeTest {
     }
 
     private companion object {
-        const val OPEN = "File > Open's chooser"
+        const val OPEN = "File > Open's notice"
         const val FACETS = "each row writes its own facet"
 
         /** The SDK each module's facet names once the row has written beta's. */

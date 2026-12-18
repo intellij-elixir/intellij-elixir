@@ -1,7 +1,6 @@
 package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
-import com.intellij.driver.client.Remote
 import org.elixir_lang.jps.shared.ErlangSdkTypeId.ERLANG_SDK_TYPE_ID
 import org.elixir_lang.ui.framework.core.SDK_FIELD
 import org.elixir_lang.ui.framework.core.chooser
@@ -266,20 +265,11 @@ class RowsSdkPageTest {
         return opens(sdkDialog())
     }
 
-    /** The name of the window that owns the chooser. */
-    private fun Driver.chooserOwner(): String? = cast(chooser().component, WindowRef::class).getOwner()?.getName()
-
     /** The chooser, after a dialog over it closed, is showing and enabled, with the owner [owner] it had before. */
     private fun Driver.checkChooserUnchanged(row: String, owner: String?) {
         checkChooserShows(rows, row)
         val now = chooserOwner()
         rows.check(row, "its owner is unchanged: '$now'", owner != null && now == owner)
-    }
-
-    @Remote("java.awt.Window")
-    private interface WindowRef {
-        fun getOwner(): WindowRef?
-        fun getName(): String?
     }
 
     private companion object {

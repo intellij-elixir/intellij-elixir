@@ -1,6 +1,8 @@
 package org.elixir_lang.tool_manager
 
 import com.intellij.facet.FacetManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.projectRoots.ProjectJdkTable
@@ -8,16 +10,21 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.testFramework.common.runAll
 import junit.framework.TestCase.assertTrue
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.junit.HeavyTestCase
+import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangHome
 import org.elixir_lang.sdk.SdkRegistrar
 import org.elixir_lang.sdk.choice.RecordedChooser
+import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.sdk.condition.deleteOnDisk
+import org.elixir_lang.sdk.condition.otpMismatch
 import org.elixir_lang.sdk.erlang_dependent.elixirInstall
 import org.elixir_lang.sdk.erlang_dependent.install
 import org.elixir_lang.sdk.wsl.wslCompat
@@ -169,6 +176,107 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         checker.configureSdks(pins + (elixirModule.name to versions(elixir = ToolEntry("pinned", severalHome, true))))
 
         assertEquals(listOf(listOf(module, other, elixirModule)), recorded.chooserAsked)
+    }
+
+    fun testAnUnpairedSdkOnThePinnedInstallIsNotAssigned() {
+        val home = unpairedInstall()
+
+        assertNotAssigned(home, "Elixir SDK 'Tool manager unpaired' has no Erlang SDK.")
+    }
+
+    fun testAnSdkWhoseErlangSdkIsGoneFromTheTableIsNotAssigned() {
+        val home = elixirInstall("1.18.4", "27")
+        val orphan = SdkFixtures.register(SdkFixtures.elixirSdk("Tool manager orphan", home))
+        SdkFixtures.commitPairing(orphan, "Tool manager removed Erlang")
+
+        assertNotAssigned(home, "Elixir SDK 'Tool manager orphan' has no Erlang SDK.")
+    }
+
+    fun testAnSdkWhoseErlangHomeIsGoneIsNotAssigned() {
+        val home = elixirInstall("1.18.4", "27")
+        val erlangHome = install("27", "27.3.4")
+        pairedElixir("Tool manager stale", home, registeredErlang("Tool manager deleted Erlang", erlangHome))
+        deleteOnDisk(erlangHome)
+
+        assertNotAssigned(
+            home,
+            "Elixir SDK 'Tool manager stale': its Erlang SDK 'Tool manager deleted Erlang' has no files.",
+        )
+    }
+
+    fun testARefusedInstallLeavesTheOtherInstallAssigned() {
+        val refused = elixirModule("Tool manager refused pin")
+        val working = elixirModule("Tool manager working pin")
+        val before = sdk("before")
+        ModuleRootModificationUtil.setModuleSdk(refused, before)
+        val refusedHome = unpairedInstall()
+        val (workingHome, pick) = pairedInstall()
+
+        val told = cantRunWhenConfiguring(refused.name to elixirPin(refusedHome), working.name to elixirPin(workingHome))
+
+        assertSame(before, ModuleRootManager.getInstance(refused).sdk)
+        assertSame(pick, ModuleRootManager.getInstance(working).sdk)
+        assertEquals(listOf(cantRun("Elixir SDK 'Tool manager unpaired' has no Erlang SDK.")), told)
+    }
+
+    /** A mismatch warns and never refuses. */
+    fun testAnSdkWithAnOtpMismatchIsAssigned() {
+        val home = elixirInstall("1.18.4", "27")
+        val erlang = registeredErlang("Tool manager OTP 26", install("26", "26.2.5"))
+        val mismatched = pairedElixir("Tool manager mismatched", home, erlang)
+        assertNotNull(ReadAction.computeBlocking<Any?, Throwable> { SdkConditions.of(mismatched).otpMismatch })
+
+        val told = cantRunWhenConfiguring(module.name to elixirPin(home))
+
+        assertProjectSdkInherited(mismatched)
+        assertEmpty(told)
+    }
+
+    /** The refused install still counts towards the pins disagreeing. */
+    fun testModulesSharingTheProjectSdkPinnedApartStillAskWhenOneInstallIsRefused() {
+        val recorded = RecordedChooser(testRootDisposable)
+        val other = createModule("Tool manager other pin")
+        val refusedHome = unpairedInstall()
+        val (workingHome, _) = pairedInstall()
+
+        checker.configureSdks(linkedMapOf(module.name to elixirPin(refusedHome), other.name to elixirPin(workingHome)))
+
+        assertEquals(listOf(listOf(module, other)), recorded.chooserAsked)
+        assertNull(ProjectRootManager.getInstance(project).projectSdk)
+    }
+
+    /** A new install with the Elixir SDK "Tool manager unpaired" on it, paired with no Erlang SDK. */
+    private fun unpairedInstall(): String =
+        elixirInstall("1.18.4", "27").also { SdkFixtures.register(SdkFixtures.elixirSdk("Tool manager unpaired", it)) }
+
+    /** A new install, and the working Elixir SDK on it. */
+    private fun pairedInstall(): Pair<String, Sdk> {
+        val home = elixirInstall("1.17.3", "26")
+        val erlang = registeredErlang("Tool manager Erlang", install("26", "26.2.5"))
+
+        return home to pairedElixir("Tool manager paired", home, erlang)
+    }
+
+    /** A pin of the Elixir install at [home] alone, so the SDK already on it is the one configured. */
+    private fun elixirPin(home: String): ToolManagerVersions = versions(elixir = ToolEntry("pinned", home, true))
+
+    private fun cantRun(why: String) = NotificationType.ERROR to "Can't run 'Configure from mise': $why"
+
+    /** Configures from [pins], and gives each "Can't run" notice it posts, as its type and text. */
+    private fun cantRunWhenConfiguring(vararg pins: Pair<String, ToolManagerVersions>): List<Pair<NotificationType, String>> =
+        capturedNotifications(project) { checker.configureSdks(linkedMapOf(*pins)) }
+            .map { it.type to StringUtil.unescapeXmlEntities(it.content) }
+            .filter { (_, text) -> text.startsWith("Can't run") }
+
+    /** Configures [module] from a pin of the install at [home], and asserts it keeps its SDK and is told [why]. */
+    private fun assertNotAssigned(home: String, why: String) {
+        val before = sdk("before")
+        assign(before)
+
+        val told = cantRunWhenConfiguring(module.name to elixirPin(home))
+
+        assertProjectSdkInherited(before)
+        assertEquals(listOf(cantRun(why)), told)
     }
 
     /** Two installs' homes, and [module] and [other] each pinned to one of them. */

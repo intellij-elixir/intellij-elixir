@@ -25,6 +25,7 @@ import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.SdkFixtures
@@ -43,6 +44,7 @@ import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ElixirCoroutineService
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -617,6 +619,28 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         assertEquals(mapOf("hub" to Refused(NoElixirSdk("hub"))), held.latest.value!!.modules)
     }
 
+    /**
+     * A file the deps sync's listener held for the first scan is published by the scan that follows one a module disposed
+     * meanwhile ended, which the platform ends with a [CancellationException] of its own.
+     */
+    fun testAFirstScanEndedByADisposedModuleLeavesTheNextToPublishWhatWasHeld() {
+        val (elixir, _) = paired("Disposed")
+        on(elixirModule("hub"), elixir)
+        rescan()
+        val scope = project.service<ElixirCoroutineService>().supervisedChildScope("ProjectSdkConditionsTest")
+        Disposer.register(testRootDisposable) { scope.cancel() }
+        val sync = MixDepsSyncService(project, scope)
+        project.registerOrReplaceServiceInstance(MixDepsSyncService::class.java, sync, testRootDisposable)
+        assertTrue("held before the first scan", sync.hold("file:///held/mix.exs"))
+        val disposed = DisposedMidScan(wslCompat, elixir.homePath!!)
+        ApplicationManager.getApplication().registerOrReplaceServiceInstance(WslCompatService::class.java, disposed, testRootDisposable)
+
+        ProjectSdkConditions(project, scope).also { Disposer.register(testRootDisposable, it) }
+
+        SdkFixtures.waitUntil("the first scan's classpath read ended it") { disposed.thrown.get() }
+        SdkFixtures.waitUntil("the held file was published by a later scan, ${sync.counts}", 30_000) { sync.isIdle }
+    }
+
     fun testRescanReturnsOnceTheBannersAreUpdated() {
         val updates = RecordedUpdates(EditorNotifications.getInstance(project)) { modules() }
         project.registerOrReplaceServiceInstance(EditorNotifications::class.java, updates, testRootDisposable)
@@ -669,9 +693,26 @@ private class HeldClasspathRead(private val real: WslCompatService, private val 
     fun awaitEntered() = SdkFixtures.waitUntil("a scan reads $home's classpath") { entered.count == 0L }
 
     fun release() = released.countDown()
+}
 
-    private companion object {
-        const val CLASSPATH_READ = "org.elixir_lang.sdk.condition.BrokenClasspathsKt"
+/** The class of the scan's classpath read. */
+private const val CLASSPATH_READ = "org.elixir_lang.sdk.condition.BrokenClasspathsKt"
+
+/**
+ * The real [WslCompatService], but the first time a scan's classpath read asks whether [home] is reachable, it ends in a
+ * [CancellationException] that is not its coroutine's own, as the platform's read of a module disposed meanwhile does.
+ */
+internal class DisposedMidScan(private val real: WslCompatService, private val home: String) : WslCompatService by real {
+    val thrown = AtomicBoolean()
+
+    override fun isReachable(path: String): Boolean {
+        if (path == home &&
+            Thread.currentThread().stackTrace.any { it.className.startsWith(CLASSPATH_READ) } &&
+            thrown.compareAndSet(false, true)
+        ) {
+            throw CancellationException("module already disposed")
+        }
+        return real.isReachable(path)
     }
 }
 

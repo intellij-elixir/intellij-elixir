@@ -20,6 +20,7 @@ import com.intellij.driver.sdk.ui.remote.Component
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
 import com.intellij.driver.sdk.waitFor
+import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.driver.sdk.waitNotNull
 import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import com.intellij.ide.starter.ide.IDETestContext
@@ -52,7 +53,6 @@ import org.elixir_lang.ui.framework.core.popupRows
 import org.elixir_lang.ui.framework.core.projectStructure
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemFromList
-import org.elixir_lang.ui.framework.core.waitForIndicatorsOrChooser
 import org.elixir_lang.ui.sdk_choice.askTheChooser
 import org.elixir_lang.ui.sdk_choice.mixExs
 import org.elixir_lang.ui.sdk_choice.moduleIml
@@ -566,6 +566,11 @@ fun Driver.settingsTab(frame: IdeaFrameUI, page: SdkPage): SettingsDialogUiCompo
 
 /** File > Open of [project] from the project frame PyCharm starts in, into this window. */
 fun Driver.openInThisWindow(project: Path): Unit = step("File > Open $project") {
+    waitForIndicators(fileOpenInThisWindow(project), 5.minutes)
+}
+
+/** [openInThisWindow] without the wait for indicators, so a balloon the open raises is still up. */
+internal fun Driver.fileOpenInThisWindow(project: Path): Project {
     // PyCharm's start project joins the open projects seconds after its frame shows, and an open before then asks no
     // This Window question and takes a second frame. IntelliJ IDEA opens from the welcome screen, with no project.
     waitFor("a project or the welcome screen", 2.minutes) { getOpenProjects().isNotEmpty() || welcomeScreen().present() }
@@ -574,11 +579,10 @@ fun Driver.openInThisWindow(project: Path): Unit = step("File > Open $project") 
     utility(LocalFileSystemRef::class).getInstance().refreshAndFindFileByPath(project.toString())
     invokeAction("OpenFile", now = false)
     choosePath("Open File or Project", project.toString())
-    val opened = waitNotNull("$project to open", 2.minutes) {
+    return waitNotNull("$project to open", 2.minutes) {
         answerWhereToOpen()
         projectAt(project)
     }
-    waitForIndicatorsOrChooser(opened, 5.minutes)
 }
 
 /**
