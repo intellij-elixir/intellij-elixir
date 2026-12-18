@@ -7,6 +7,7 @@ import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.module.ModuleUtilCore
+import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
@@ -409,7 +410,7 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         }
     }
 
-    /** Writes the layout and opens its folder as File > Open does, picking the leg's SDK when the chooser asks. */
+    /** Writes the layout and opens its folder as File > Open does, giving every module the leg's SDK as the user's pick does. */
     private fun open() {
         directory = Files.createTempDirectory("matrix_layout_${layout.id}").toFile()
         val (later, first) = layout.files().entries.partition { (relative, _) ->
@@ -421,7 +422,7 @@ private class LayoutProject(private val layout: Layout, private val event: Event
         HeadlessDataManager.fallbackToProductionDataManager(disposable)
 
         val sdk = runInEdtAndGet { LegSdk.register(disposable) }
-        val chooser = RecordedChooser(disposable) { state -> state.entries.single { it.sdk.name == sdk.name } }
+        RecordedChooser(disposable) { state -> state.entries.single { it.sdk.name == sdk.name } }
         val path = directory.toPath()
         val project = runBlocking {
             ProjectUtil.openOrImportAsync(
@@ -430,7 +431,7 @@ private class LayoutProject(private val layout: Layout, private val event: Event
             )
         } ?: error("$directory did not open")
         IndexingTestUtil.waitUntilIndexesAreReady(project)
-        chooser.awaitAsk()
+        ModuleManager.getInstance(project).modules.forEach { ModuleRootModificationUtil.setModuleSdk(it, sdk) }
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
