@@ -8,6 +8,7 @@ import org.elixir_lang.ui.code_intelligence.addSdks
 import org.elixir_lang.ui.code_intelligence.check
 import org.elixir_lang.ui.code_intelligence.openSubject
 import org.elixir_lang.ui.code_intelligence.verdict
+import org.elixir_lang.ui.framework.core.IdeTestContext
 import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.sdk_choice.stubMise
 import org.elixir_lang.ui.sdk_choice.stubbedPath
@@ -33,6 +34,7 @@ class OwnSmokeTest {
     @EnabledOnOs(OS.LINUX)
     fun `each editor feature answers as the user should see it`() {
         val rows = Rows()
+        IdeTestContext.installHexInPrivateHome()
         launchIdea("OwnSmokeTest", { withEnv("PATH", stubbedPath()) }) {
             val own = Homes.copy(Subject.root, NoScreen.projects.resolve("own"))
             stubMise(own, "echo '{}'", emptyList())
