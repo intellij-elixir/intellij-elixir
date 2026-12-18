@@ -186,19 +186,14 @@ internal typealias StepAnswer = (entries: List<ErlangStepEntry>, chooseAnotherIn
 
 /**
  * The Erlang step with its dialog and its install scan replaced: [answers] answer the dialog in turn, from the entries it
- * was offered. [beforeAnswer] runs first, handed what holds the homes the step read.
+ * was offered.
  */
-internal class ScriptedErlangStep(
-    private val asked: Asked,
-    vararg answers: StepAnswer,
-    private val beforeAnswer: (stepHolds: Disposable) -> Unit = {},
-) {
+internal class ScriptedErlangStep(private val asked: Asked, vararg answers: StepAnswer) {
     private val answers = ArrayDeque(answers.toList())
 
     /** Replaces the IDE's step, until [disposable] is disposed, with one built on this script. */
     fun install(disposable: Disposable): ScriptedErlangStep = also {
-        val step = ErlangStep({ emptyList() }) { _, state, _, _, chooseAnotherInstall, stepHolds ->
-            beforeAnswer(stepHolds)
+        val step = ErlangStep({ emptyList() }) { _, state, _, _, chooseAnotherInstall, _ ->
             asked.events += "erlang"
             answers.removeFirst()(state.entries, chooseAnotherInstall)
         }
@@ -208,12 +203,6 @@ internal class ScriptedErlangStep(
     companion object {
         fun pick(sdkName: String): StepAnswer =
             { entries, _ -> ErlangStepAnswer.Picked(entries.single { it.sdk?.name == sdkName }) }
-
-        /** The link to choose another Elixir install, which the dialog shows only when it offers one. */
-        fun back(otpMajor: Int?): StepAnswer = { _, chooseAnotherInstall ->
-            checkNotNull(chooseAnotherInstall) { "the step offers no other Elixir install" }(otpMajor)
-            ErlangStepAnswer.Cancelled
-        }
 
         val cancel: StepAnswer = { _, _ -> ErlangStepAnswer.Cancelled }
     }
