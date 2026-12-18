@@ -1,0 +1,123 @@
+package org.elixir_lang.reference.resolver
+
+/**
+ * Code in a file Mix compiles reaches only modules defined in files Mix compiles, whatever the folder marks say; a file
+ * Mix doesn't compile, a dependency's, and one under paths that can't be read keep the source folders' scope.
+ */
+class CompiledScopeTest : CompiledScopeTestCase() {
+    fun testCompiledCodeDoesNotResolveAModuleInPriv() {
+        shop(MIX_EXS, sources = listOf("lib", "priv"))
+        add(SHOP, "defmodule Shop do\n  def migrate, do: Shop.Repo.Migrations.CreateX.change()\nend\n")
+
+        assertEquals("none", destinations(SHOP, "Shop.Repo.Migrations.Create<caret>X"))
+    }
+
+    fun testCompiledCodeIsNotOfferedAModuleInPriv() {
+        shop(MIX_EXS, sources = listOf("lib", "priv"))
+
+        val offered = offeredAfterShop()
+        assertContainsElements(offered, "Order", "Cart")
+        assertEmpty(offered.filter { it.startsWith("Repo") })
+    }
+
+    fun testCompiledCodeReportsAModuleInPrivUnresolved() {
+        shop(MIX_EXS, sources = listOf("lib", "priv"))
+        add(SHOP, "defmodule Shop do\n  def migrate, do: Shop.Repo.Migrations.CreateX.change()\nend\n")
+
+        assertEquals(listOf("Shop.Repo.Migrations.CreateX"), reports(SHOP))
+    }
+
+    /** `dev` is no source folder, but Mix compiles it. */
+    fun testCompiledCodeResolvesAModuleInAFolderElixircPathsNames() {
+        shop(mixExs("[\"lib\", \"dev\"]"))
+        add("dev/dev.ex", "defmodule Shop.Dev do\n  def hello, do: 1\nend\n")
+        add(SHOP, "defmodule Shop do\n  def dev, do: Shop.Dev.hello()\nend\n")
+
+        assertEquals("dev/dev.ex:1", destinations(SHOP, "Shop.D<caret>ev.hello"))
+    }
+
+    /** `test/support` is under the test source folder, but Mix compiles it for the test env. */
+    fun testCompiledCodeResolvesAndIsOfferedAModuleInTestSupport() {
+        shop(MIX_EXS)
+        add("test/support/fixtures.ex", "defmodule Shop.Fixtures do\n  def order, do: 1\nend\n")
+        add(SHOP, "defmodule Shop do\n  def fixture, do: Shop.Fixtures.order()\nend\n")
+
+        assertEquals("test/support/fixtures.ex:1", destinations(SHOP, "Shop.Fix<caret>tures.order"))
+        assertContainsElements(offeredAfterShop(), "Fixtures", "Order")
+    }
+
+    /** Mix compiles only `.ex` files under a folder it names. */
+    fun testCompiledCodeDoesNotResolveAModuleInAnExsUnderLib() {
+        shop(MIX_EXS)
+        add("lib/seeds.exs", "defmodule Shop.Seeds do\n  def run, do: 1\nend\n")
+        add(SHOP, "defmodule Shop do\n  def seed, do: Shop.Seeds.run()\nend\n")
+
+        assertEquals("none", destinations(SHOP, "Shop.See<caret>ds.run"))
+    }
+
+    /** A project nested in the app's tree, outside its `elixirc_paths`, is compiled only by its own `mix compile`. */
+    fun testCompiledCodeDoesNotReachAModuleANestedProjectCompiles() {
+        shop(MIX_EXS)
+        add("test/fixtures/other/mix.exs", "defmodule Other.MixProject do\n  use Mix.Project\n  def project, do: [app: :other]\nend\n")
+        add("test/fixtures/other/lib/other.ex", "defmodule Shop.Other do\n  def new, do: 1\nend\n")
+        add(SHOP, "defmodule Shop do\n  def other, do: Shop.Other.new()\nend\n")
+
+        assertEquals("none", destinations(SHOP, "Shop.Oth<caret>er.new"))
+        assertDoesntContain(offeredAfterShop(), "Other")
+    }
+
+    /** Mix compiles every `.ex` under `lib`, one under a nested `mix.exs` whose own paths don't name it too. */
+    fun testCompiledCodeResolvesAModuleUnderANestedMixExsInLib() {
+        shop(MIX_EXS)
+        add("lib/nested/mix.exs", "defmodule Nested.MixProject do\n  use Mix.Project\n  def project, do: [app: :nested]\nend\n")
+        add("lib/nested/r.ex", "defmodule Shop.Nested do\n  def new, do: 1\nend\n")
+        add(SHOP, "defmodule Shop do\n  def nested, do: Shop.Nested.new()\nend\n")
+
+        assertEquals("lib/nested/r.ex:1", destinations(SHOP, "Shop.Nes<caret>ted.new"))
+    }
+
+    // Guards: each keeps the scope it has today.
+
+    fun testAPrivScriptResolvesAModuleInLib() {
+        shop(MIX_EXS, sources = listOf("lib", "priv"))
+        add(SEEDS, "Shop.Order.new()\n")
+
+        assertEquals("lib/shop/order.ex:1", destinations(SEEDS, "Shop.Or<caret>der.new"))
+    }
+
+    fun testATestFileResolvesAModuleInLib() {
+        shop(MIX_EXS)
+        add(TEST, "defmodule ShopTest do\n  def order, do: Shop.Order.new()\nend\n")
+
+        assertEquals("lib/shop/order.ex:1", destinations(TEST, "Shop.Or<caret>der.new"))
+    }
+
+    fun testCompiledCodeUnderUnknownPathsKeepsTodaysScope() {
+        shop(
+            "defmodule Shop.MixProject do\n  use Mix.Project\n  def project, do: [app: :shop, elixirc_paths: Paths.all()]\nend\n",
+            sources = listOf("lib", "priv"),
+        )
+        add(SHOP, "defmodule Shop do\n  def migrate, do: Shop.Repo.Migrations.CreateX.change()\nend\n")
+
+        assertEquals("$MIGRATION:1", destinations(SHOP, "Shop.Repo.Migrations.Create<caret>X"))
+    }
+
+    /** A dependency's file is compiled by its own project, whose compiled files the app's scope doesn't hold. */
+    fun testADependencysSourceKeepsTodaysScope() {
+        shop(MIX_EXS)
+        add("test/support/fixtures.ex", "defmodule Shop.Fixtures do\n  def order, do: 1\nend\n")
+        add("deps/dep/mix.exs", "defmodule Dep.MixProject do\n  use Mix.Project\n  def project, do: [app: :dep]\nend\n")
+        add(DEP, "defmodule Dep do\n  def fixture, do: Shop.Fixtures.order()\nend\n")
+
+        assertEquals("none", destinations(DEP, "Shop.Fix<caret>tures.order"))
+    }
+
+    /** A dependency's file is compiled by its own project, as a dependency, so it keeps today's scope of the app's files. */
+    fun testADependencysSourceReachesAModuleInPrivAsToday() {
+        shop(MIX_EXS, sources = listOf("lib", "priv"))
+        add("deps/dep/mix.exs", "defmodule Dep.MixProject do\n  use Mix.Project\n  def project, do: [app: :dep]\nend\n")
+        add(DEP, "defmodule Dep do\n  def migrate, do: Shop.Repo.Migrations.CreateX.change()\nend\n")
+
+        assertEquals("$MIGRATION:1", destinations(DEP, "Shop.Repo.Migrations.Create<caret>X"))
+    }
+}

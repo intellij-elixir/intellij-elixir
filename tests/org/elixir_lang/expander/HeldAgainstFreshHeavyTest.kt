@@ -740,8 +740,9 @@ class HeldAgainstFreshHeavyTest : HeavyTestCase() {
                 disk { File(dir, folder).resolve("a.ex").writeText(mod("A")) }
             }
         }
+        // A script's scope, as code Mix compiles reaches no `.exs`.
         row("created", "exs-in-scope", "`.exs` created in the index's scope") {
-            aScene() to { src("a.exs", mod("A")) }
+            scene(listOf(asker("$p.A.f()", "asker.exs")), listOf(atom("A"))) to { src("a.exs", mod("A")) }
         }
         row("created", "exs-out-of-scope", "`.exs` created out of the index's scope", changes = false) {
             aScene() to { src("a.exs", mod("A"), under = "outside/s$n") }
@@ -963,7 +964,8 @@ class HeldAgainstFreshHeavyTest : HeavyTestCase() {
             scene to { noPsi(m); rename(m, "mod.txt") }
         }
         row("chain", "chain-reading","a config file reads a module: the reading branch", changes = false) {
-            val (m, scene) = modReadScene("sub$n/lib/mod.ex")
+            // In no folder `sub<n>` compiles, so outside the reader's scope.
+            val (m, scene) = modReadScene("sub$n/priv/mod.ex")
             scene to { route(Route.PSI, m, "defmodule $p.Mod do\n  def w, do: 1\nend\n") }
         }
     }

@@ -15,9 +15,15 @@ import com.intellij.openapi.roots.impl.LibraryScopeCache
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.search.DelegatingGlobalSearchScope
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.facet.FacetModels
+import org.elixir_lang.mix.CompiledFiles
+import org.elixir_lang.mix.CompiledFiles.Compilation
+import org.elixir_lang.mix.MixExs
+import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.project.found.Umbrellas
 import org.jetbrains.annotations.VisibleForTesting
 
 /**
@@ -120,5 +126,42 @@ fun narrowedScope(element: PsiElement, project: Project): GlobalSearchScope {
 
     val facetSdkScope = FacetModels.getInstance(project).scope(module) ?: GlobalSearchScope.EMPTY_SCOPE
 
-    return moduleScope.uniteWith(sdkSourceScope).uniteWith(librarySourceScope).uniteWith(facetSdkScope)
+    val scope = moduleScope.uniteWith(sdkSourceScope).uniteWith(librarySourceScope).uniteWith(facetSdkScope)
+
+    return virtualFile?.let { compilingIn(module, it) }?.let { compiledScope(module, scope, it) } ?: scope
+}
+
+/**
+ * The `mix.exs` that compiles [file] in the project of [module], `null` where Mix doesn't compile it there: it is no
+ * dependency's, that `mix.exs` is in [module]'s content, and it is one of the files that `mix.exs` compiles
+ * ([CompiledFiles]).
+ */
+@RequiresReadLock
+private fun compilingIn(module: Module, file: VirtualFile): VirtualFile? {
+    val project = module.project
+    val mixExs = MixExs.compiling(file, project) { null } ?: return null
+
+    return mixExs.takeIf {
+        ModuleRootManager.getInstance(module).fileIndex.isInContent(it) &&
+            CompiledFiles.of(file, it, project) == Compilation.COMPILED &&
+            Umbrellas.dependencyOf(project, file, MixExs.dependencyFolders(project, file)) == null
+    }
+}
+
+/**
+ * What code [mixExs] compiles reaches: [scope] without the project's files Mix doesn't compile, and every file [mixExs]
+ * compiles in [module]'s content and its dependencies', whatever its folder's mark. A `mix.exs` stays: Mix loads it
+ * before it compiles, so its modules are there to call.
+ */
+private fun compiledScope(module: Module, scope: GlobalSearchScope, mixExs: VirtualFile): GlobalSearchScope {
+    val project = module.project
+    val fileIndex = ProjectRootManager.getInstance(project).fileIndex
+    val moduleContent = module.moduleContentWithDependenciesScope
+
+    return object : DelegatingGlobalSearchScope(scope.uniteWith(moduleContent)) {
+        override fun contains(file: VirtualFile): Boolean =
+            moduleContent.contains(file) && CompiledFiles.of(file, mixExs, project) == Compilation.COMPILED ||
+                scope.contains(file) &&
+                !(file.name != MIX_EXS && fileIndex.isInContent(file) && CompiledFiles.of(file, project) == Compilation.NOT_COMPILED)
+    }
 }
