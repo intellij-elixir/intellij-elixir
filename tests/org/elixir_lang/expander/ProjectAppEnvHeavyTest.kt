@@ -231,7 +231,7 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
 
     fun testDepsTheIndexCantReadKeepEveryAppUnknown() {
         val root = project(
-            "mix.exs" to projectMixExs("[app: :app, deps: deps() ++ extra()]", "defp deps, do: []\n\ndefp extra, do: []"),
+            "mix.exs" to projectMixExs("[app: :app, deps: deps() ++ extra()]", "defp deps, do: []"),
             "lib/engines.ex" to templateEngines(),
         )
 

@@ -328,7 +328,22 @@ class DepsTest : PlatformTestCase() {
         assertUnread(projectWith("deps()", "defp deps, do: [{name(), \"~> 1.0\"}]"))
     }
 
-    fun testDepsJoinedByAnOperatorAreUnread() {
+    /** A definer may return `++` of two lists it can read, and declares both lists' deps. */
+    fun testADepsFunctionJoiningTwoListsHasBothListsDeps() {
+        assertDeclaredAndGathered(
+            setOf("foo", "bar"),
+            projectWith("deps()", "defp deps, do: base() ++ [{:bar, \"~> 1.0\"}]\n\ndefp base, do: [{:foo, \"~> 1.0\"}]"),
+        )
+    }
+
+    fun testDepsJoiningTwoDefinedListsHaveBothListsDeps() {
+        assertDeclaredAndGathered(
+            setOf("foo", "bar"),
+            projectWith("deps() ++ extra()", "defp deps, do: [{:foo, \"~> 1.0\"}]\n\ndefp extra, do: [{:bar, \"~> 1.0\"}]"),
+        )
+    }
+
+    fun testDepsJoiningAnUndefinedFunctionAreUnread() {
         assertUnread(projectWith("deps() ++ extra()", "defp deps, do: [{:foo, \"~> 1.0\"}]"))
     }
 

@@ -29,12 +29,14 @@ import org.elixir_lang.psi.call.name.Function.WITH
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.*
 import org.elixir_lang.psi.impl.call.body
+import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.bodyIsOwnScope
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl.runsInOwnScope
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
+import org.elixir_lang.psi.operation.Two
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.structure_view.element.CallDefinitionHead
@@ -306,6 +308,82 @@ object ProjectKeywords {
 
         return last?.let(::branchCandidates)?.flatMap(::lastValues) ?: listOf(last)
     }
+}
+
+/**
+ * The lists [value] may be made of, as their elements, `null` for one that may be something else: a literal list is
+ * itself, a call of one of its module's own functions each list the clauses it may run ([definers]) may return, and
+ * `a ++ b` the lists of each side ([joined]). `null` where [value] is none of these. A clause that reaches itself gives
+ * none. A clause is read once for each set of the clauses running that its reading meets, as only those decide its
+ * lists, however many calls reach it.
+ */
+@RequiresReadLock
+internal fun lists(value: PsiElement): List<List<PsiElement>?>? = lists(value, emptySet(), ClauseReads())
+
+/** Each clause's readings ([read]), and the clauses the reading in progress has [met]. */
+private class ClauseReads {
+    val read = mutableMapOf<Call, MutableList<ClauseRead>>()
+    var met = mutableSetOf<Call>()
+}
+
+/**
+ * A clause's [lists], read meeting the clauses [met], of which those [running] were running. Read again with the same of
+ * [met] running, it meets the same clauses the same way, so it gives the same lists.
+ */
+private class ClauseRead(val met: Set<Call>, val running: Set<Call>, val lists: List<List<PsiElement>?>)
+
+@RequiresReadLock
+private fun lists(value: PsiElement?, running: Set<Call>, reads: ClauseReads): List<List<PsiElement>?>? {
+    ProgressManager.checkCanceled()
+
+    return when (val stripped = value?.stripAccessExpressionAndParentheses()) {
+        is ElixirList -> listOf(stripped.elements())
+        is Two -> if (stripped.functionName() == "++" && confirms(stripped, "Kernel", "++", 2)) joined(stripped, running, reads) else null
+        is Call -> definers(stripped).ifEmpty { null }?.flatMap { clause ->
+            if (clause in running) {
+                reads.met += clause
+                listOf(null)
+            } else {
+                val read = reads.read.getOrPut(clause) { mutableListOf() }
+                val kept = read.firstOrNull { it.met.filterTo(mutableSetOf()) { met -> met in running } == it.running }
+
+                if (kept != null) {
+                    reads.met += kept.met
+                    kept.lists
+                } else {
+                    val outer = reads.met
+                    reads.met = mutableSetOf(clause)
+                    val clauseLists = ProjectKeywords.returnedValues(clause).flatMap { lists(it, running + clause, reads) ?: listOf(null) }
+                    val met = reads.met
+                    read += ClauseRead(met, met.filterTo(mutableSetOf()) { it in running }, clauseLists)
+                    reads.met = outer.apply { addAll(met) }
+                    clauseLists
+                }
+            }
+        }?.distinct()
+        else -> null
+    }
+}
+
+/**
+ * What `a ++ b` may be, read as its two sides' lists rather than every pair of them, which grows as the product of each
+ * side's: each list either side may be, and `null` where either side may be something other than a list. Each side's
+ * lists are its elements wherever the other side has a list to join, as no reader asks for a whole joined list.
+ */
+@RequiresReadLock
+private fun joined(join: Two, running: Set<Call>, reads: ClauseReads): List<List<PsiElement>?> {
+    val left = lists(join.leftOperand(), running, reads) ?: return listOf(null)
+    val right = lists(join.rightOperand(), running, reads) ?: return listOf(null)
+    if (left.isEmpty() || right.isEmpty()) return emptyList()
+
+    return (beside(left, right) + beside(right, left)).distinct()
+}
+
+/** Each of [lists] as joined to one of [others]: `null` where there is none to join it to. */
+private fun beside(lists: List<List<PsiElement>?>, others: List<List<PsiElement>?>): List<List<PsiElement>?> {
+    val joinable = others.any { it != null }
+
+    return lists.map { it?.takeIf { joinable } }
 }
 
 /** The values [call] may give: each that the clauses it reaches ([definers]) may return, `null` where it reaches none. */
