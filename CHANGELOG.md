@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5122](https://github.com/intellij-elixir/intellij-elixir/pull/5122) [@sh41](https://github.com/sh41)
+  - **With Run the expander on, a link in a compiled (`.beam`) module's documentation opens that module's private functions, and a call of one from another module is reported as only resolving to invalid results, as the compiler reports it, instead of as resolving to nothing.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
 - [#5108](https://github.com/intellij-elixir/intellij-elixir/pull/5108) [@sh41](https://github.com/sh41)
   - **A project whose `deps_path:` names another folder, or whose umbrella builds its apps' `_build`, has its dependencies found, synced and marked where Mix keeps them, each dependency's library named for its app.** A file in a content root with no `mix.exs` of its own reads the config of the project above it, which compiles it. Fixes [#5075](https://github.com/intellij-elixir/intellij-elixir/issues/5075).
 - [#5118](https://github.com/intellij-elixir/intellij-elixir/pull/5118) [@sh41](https://github.com/sh41)
