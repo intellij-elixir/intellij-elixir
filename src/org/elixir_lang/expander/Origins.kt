@@ -33,13 +33,16 @@ internal class Origins : Aligner {
     private val byKey = HashMap<Key, MutableList<OtpErlangTuple>>()
 
     fun record(node: ElixirAst, term: OtpErlangObject) {
-        if (node.meta.built || node.meta.origin in expanded) return
+        if (node.meta.built || isExpanded(node.meta.origin)) return
 
         if (nodeOf.put(term, node) == null && term is OtpErlangTuple && term.arity() == 3) {
             byTerm.getOrPut(term) { ArrayList(1) } += term
             keyOf(term)?.let { key -> byKey.getOrPut(key) { ArrayList(1) } += term }
         }
     }
+
+    /** Whether a call run as a macro has [origin], so a node with it was built, not written. */
+    fun isExpanded(origin: TextRange): Boolean = origin in expanded
 
     fun expanded(call: ElixirAst) {
         expanded += call.meta.origin

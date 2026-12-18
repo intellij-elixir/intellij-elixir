@@ -34,6 +34,7 @@ import org.elixir_lang.expander.ModuleExports
 import org.elixir_lang.expander.NESTS_TOO_DEEPLY
 import org.elixir_lang.expander.Place
 import org.elixir_lang.expander.ReachedAs
+import org.elixir_lang.expander.Reaching
 import org.elixir_lang.expander.RescueHead
 import org.elixir_lang.expander.Run
 import org.elixir_lang.expander.RunState
@@ -488,6 +489,9 @@ internal class Evaluation(
 
     /** The `{M, F, Arity, []}` of each call being evaluated, innermost first. */
     private val stack = ArrayDeque<OtpErlangTuple>()
+
+    /** The calls being evaluated, innermost last: a unit reached in one is reached in the last ([Run.reachedBy]). */
+    private val evaluating = ArrayDeque<ElixirAst.Call>()
 
     val natives = Natives(this)
 
@@ -1100,31 +1104,38 @@ internal class Evaluation(
 
         // A unit of the statement being run, which the walk runs where the evaluator reaches it.
         run.reached[node]?.let { unit ->
-            val outer = run.reachedAs
-            run.reachedAs = ReachedAs(use, wentOnPastDecline)
+            run.reachedBy += Reaching(call, evaluating.lastOrNull(), ReachedAs(use, wentOnPastDecline))
 
             return try {
                 unit(frame.vars)
             } finally {
-                run.reachedAs = outer
+                run.reachedBy.removeLast()
             }
         }
 
         return when (node) {
-            is ElixirAst.Literal.Atom -> atom(node.name).also { run.atoms += node.name }
+            is ElixirAst.Literal.Atom -> atom(node.name).also {
+                run.atoms += node.name
+                made(it, node, frame)
+            }
             is ElixirAst.Literal.Integer -> integer(node.value)
             is ElixirAst.Literal.Float -> OtpErlangDouble(node.value)
-            is ElixirAst.Literal.Binary -> OtpErlangBinary(node.bytes)
+            is ElixirAst.Literal.Binary -> OtpErlangBinary(node.bytes).also { made(it, node, frame) }
             is ElixirAst.ListNode -> using(use.ofPartsOf(node)) { evalList(node.elements, frame) }
             is ElixirAst.Tuple ->
                 using(use.ofPartsOf(node)) { placed(OtpErlangTuple(parts(node.elements, frame).toTypedArray()), node, frame) }
             is ElixirAst.Block -> block(node.expressions, frame, tail)
-            is ElixirAst.Alias -> if (frame.source) value(node, frame) else decline("an alias in debug info")
+            is ElixirAst.Alias -> if (frame.source) value(node, frame).also { made(it, node, frame) } else decline("an alias in debug info")
             is ElixirAst.Placeholder -> decline("a placeholder")
             // A function's arguments are read wherever it is called ([operands]).
             is ElixirAst.Call -> using(use.ofPartsOf(node)) { evalCall(node, frame, tail) }
             is ElixirAst.Value -> node.term
         }
+    }
+
+    /** [term], made from [node], marked only where [frame]'s code is in the run's file: another file's nodes have its offsets. */
+    private fun made(term: OtpErlangObject, node: ElixirAst, frame: Frame) {
+        if (frame.module.file == run.virtualFile) run.marks.made(term, node)
     }
 
     /**
@@ -1265,6 +1276,16 @@ internal class Evaluation(
         }
 
     private fun evalCall(node: ElixirAst.Call, frame: Frame, tail: Boolean): OtpErlangObject {
+        evaluating.addLast(node)
+
+        return try {
+            evaluated(node, frame, tail)
+        } finally {
+            evaluating.removeLast()
+        }
+    }
+
+    private fun evaluated(node: ElixirAst.Call, frame: Frame, tail: Boolean): OtpErlangObject {
         val callee = node.callee
         val args = node.arguments
 
@@ -2507,7 +2528,7 @@ internal class Evaluation(
         return when (val result = native(module, function, args, marks, tail, guard)) {
             is Answered ->
                 if (result.value !== Unknown) {
-                    result
+                    run.marks.answered(result.value, args).let { if (it === result.value) result else Answered(it) }
                 } else {
                     Answered(
                         when {

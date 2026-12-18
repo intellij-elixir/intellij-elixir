@@ -120,14 +120,20 @@ internal sealed interface EffectOutcome {
 /** One module's attributes as `Module`'s data tables hold them while its body runs (`Mo:426–463`). */
 internal class AttributeTable(private val level: ElixirLanguageLevel) {
     private sealed interface Entry {
-        /** @property evaluated what the evaluator gave for a write held as [AttributeValue.Unknown]; only `valueOf` reads it */
+        /**
+         * @property evaluated what the evaluator gave for the write, where [value] is [AttributeValue.Unknown] or the term as
+         *   written; only `valueOf` reads it
+         */
         data class Set(val value: AttributeValue, val evaluated: OtpErlangObject? = null) : Entry
 
         /** Registered without `accumulate:` and never written. */
         data object Unset : Entry
 
-        /** @property values oldest first */
-        data class Accumulate(val values: List<AttributeValue>) : Entry
+        /**
+         * @property values oldest first
+         * @property evaluated beside each of [values], what the evaluator gave for its write where [Set.evaluated] would keep it
+         */
+        data class Accumulate(val values: List<AttributeValue>, val evaluated: List<OtpErlangObject?> = values.map { null }) : Entry
     }
 
     private val entries: MutableMap<String, Entry> = mutableMapOf()
@@ -230,7 +236,7 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
 
         /**
          * @property value an accumulating attribute's values, newest first
-         * @property evaluated [Entry.Set.evaluated]
+         * @property evaluated [Entry.Set.evaluated], or an accumulating attribute's list of [Entry.Accumulate.evaluated]
          */
         data class Holds(val value: AttributeValue, val evaluated: OtpErlangObject? = null) : Lookup
     }
@@ -243,7 +249,7 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
             null -> Lookup.Absent
             Entry.Unset -> Lookup.Unset
             is Entry.Set -> Lookup.Holds(entry.value, entry.evaluated)
-            is Entry.Accumulate -> Lookup.Holds(value(name))
+            is Entry.Accumulate -> Lookup.Holds(value(name), evaluated(entry))
         }
     }
 
@@ -375,26 +381,42 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
         return when (val entry = entries[name]) {
             null, Entry.Unset -> AttributeValue.Known(NIL)
             is Entry.Set -> entry.value
-            is Entry.Accumulate -> accumulated(entry.values.asReversed())
+            is Entry.Accumulate -> accumulated(entry.values)
         }
     }
 
-    /** The list of [values]: held where one of them is ([AttributeValue.Held]), unknown where one is. */
-    private fun accumulated(values: List<AttributeValue>): AttributeValue {
+    /**
+     * The list of [entry]'s evaluated terms, newest first, each value's term where none was kept, or `null` where none was
+     * or a value is unknown.
+     */
+    private fun evaluated(entry: Entry.Accumulate): OtpErlangObject? {
+        if (entry.evaluated.all { it == null }) return null
+
+        val values = entry.values.indices.map { index -> entry.evaluated[index]?.let(AttributeValue::Held) ?: entry.values[index] }
+
+        return (accumulated(values) as? AttributeValue.Held)?.value
+    }
+
+    /** The list of [written], newest first: held where one of them is ([AttributeValue.Held]), unknown where one is. */
+    private fun accumulated(written: List<AttributeValue>): AttributeValue {
+        val values = written.asReversed()
+
         if (values.all { it is AttributeValue.Known }) {
             return AttributeValue.Known(Term.List(values.map { (it as AttributeValue.Known).term }))
         }
 
-        val elements = values.map {
-            when (it) {
-                is AttributeValue.Known -> otpOf(it.term)
-                is AttributeValue.Held -> it.value
-                AttributeValue.Unknown -> return AttributeValue.Unknown
-            }
-        }
+        val elements = values.map { elementOf(it) ?: return AttributeValue.Unknown }
 
         return AttributeValue.Held(OtpErlangList(elements.toTypedArray()))
     }
+
+    /** [value] as an element of an accumulating attribute's list, `null` where it is unknown. */
+    private fun elementOf(value: AttributeValue): OtpErlangObject? =
+        when (value) {
+            is AttributeValue.Known -> otpOf(value.term)
+            is AttributeValue.Held -> value.value
+            AttributeValue.Unknown -> null
+        }
 
     private fun applyElsewhere(effect: Effect): EffectOutcome =
         when (effect) {
@@ -452,7 +474,10 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
         when (val prepared = prepare(name, term, held, statement = true)) {
             Prepared.Raise -> EffectOutcome.Raises(INVALID_ATTRIBUTE_VALUE)
             is Prepared.Metadata -> prepared.outcome
-            is Prepared.Store -> prepared.outcome.also { store(name, prepared.value, held) }
+            is Prepared.Store -> prepared.outcome.also {
+                val value = prepared.value
+                store(name, value, held.takeIf { value == AttributeValue.Unknown || value is AttributeValue.Known && value.term === term })
+            }
         }
 
     private sealed interface Prepared {
@@ -601,8 +626,8 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
         val entry = entries[name]
 
         entries[name] =
-            if (entry is Entry.Accumulate && name !in SET_DIRECTLY) Entry.Accumulate(entry.values + value)
-            else Entry.Set(value, held.takeIf { value == AttributeValue.Unknown })
+            if (entry is Entry.Accumulate && name !in SET_DIRECTLY) Entry.Accumulate(entry.values + value, entry.evaluated + held)
+            else Entry.Set(value, held)
     }
 
     /** `Mod:1782–1799`: accumulating keeps no earlier value, and registering an attribute already there changes nothing else. */

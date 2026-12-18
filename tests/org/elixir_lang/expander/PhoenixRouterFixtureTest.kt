@@ -10,11 +10,13 @@ import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.declaringModuleName
 import org.elixir_lang.expander.PhoenixRouterFixture.Compiled
 import org.elixir_lang.expander.PhoenixRouterFixture.FIXTURE
+import org.elixir_lang.expander.PhoenixRouterFixture.ROUTE_FIELDS
 import org.elixir_lang.expander.PhoenixRouterFixture.SHAPES
 import org.elixir_lang.expander.PhoenixRouterFixture.compile
 import org.elixir_lang.expander.PhoenixRouterFixture.demo
 import org.elixir_lang.expander.PhoenixRouterFixture.entry
 import org.elixir_lang.expander.PhoenixRouterFixture.field
+import org.elixir_lang.expander.PhoenixRouterFixture.router
 import org.elixir_lang.expander.PhoenixRouterFixture.routesOf
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.lowering.inspect
@@ -169,12 +171,6 @@ class PhoenixRouterFixtureTest : HeavyTestCase() {
         /** The file a router written here is in, in `lib/`. */
         fun fileName(router: String): String = router.substringAfter('.').replace(Regex("([a-z])([A-Z0-9])"), "$1_$2").lowercase()
 
-        /** A router of [routes] `get` routes, each with a dynamic segment, with helpers on or off. */
-        fun router(name: String, helpers: Boolean, routes: Int): String =
-            "defmodule $name do\n  use Phoenix.Router, helpers: $helpers\n" +
-                (0 until routes).joinToString("") { "  get \"/p$it/:id\", RouterFixture.C$it, :index\n" } +
-                "end\n"
-
         /** The shapes, `null` on a leg the `Phoenix.Component` fixture has no lock for, kept with a failure for the class. */
         val shapes: Result<Compiled?> by lazy {
             runCatching {
@@ -212,7 +208,5 @@ class PhoenixRouterFixtureTest : HeavyTestCase() {
                 }
                 else -> "$value"
             }
-
-        val ROUTE_FIELDS = listOf("verb", "path", "plug", "plug_opts")
     }
 }

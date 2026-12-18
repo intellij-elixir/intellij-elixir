@@ -443,7 +443,7 @@ class EctoFixtureTest : HeavyTestCase() {
             }
             val charlist = keyword.getValue("file")
             val file = if (isUnknown(charlist)) UNKNOWN_FILE else charlistText(charlist)!!
-            val name = (module as OtpErlangAtom).atomValue().let { if (it.startsWith("Elixir.")) it.removePrefix("Elixir.") else ":$it" }
+            val name = inspect(module)
 
             return "$file:${keyword.getValue("line")}: $name.${(function as OtpErlangAtom).atomValue()}/$arity"
         }

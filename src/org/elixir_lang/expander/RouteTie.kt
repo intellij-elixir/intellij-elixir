@@ -1,0 +1,214 @@
+package org.elixir_lang.expander
+
+import com.ericsson.otp.erlang.OtpErlangAtom
+import com.ericsson.otp.erlang.OtpErlangBinary
+import com.ericsson.otp.erlang.OtpErlangList
+import com.ericsson.otp.erlang.OtpErlangMap
+import com.ericsson.otp.erlang.OtpErlangObject
+import com.ericsson.otp.erlang.OtpErlangTuple
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.util.TextRange
+import org.elixir_lang.expander.interpreter.NIL
+import org.elixir_lang.expander.interpreter.forEachPart
+import org.elixir_lang.lowering.ElixirAst
+import java.util.Collections
+import java.util.IdentityHashMap
+
+/**
+ * Where an attribute write came from.
+ *
+ * @property call the origin of the call written in the module's file whose expansion made the write
+ * @property madeFrom each atom or binary the written value holds that a written node made, by identity, to that node's
+ *   origin; one a macro built has none
+ */
+internal class Tie(val call: TextRange, val madeFrom: Map<OtpErlangObject, TextRange>)
+
+/** An evaluation that reached a walked unit: the code it evaluates, the call it was in, if any, and how it had the unit. */
+internal class Reaching(val code: ElixirAst, val inCall: ElixirAst?, val reachedAs: ReachedAs)
+
+/**
+ * The tie of a write at [at] of [held]: its call is the call the outermost evaluation reaching the unit was in, then each
+ * call an inner one was in while that one evaluates code the call before built; with none, [at]'s own.
+ */
+internal fun tie(at: ElixirAst, held: OtpErlangObject, run: Run): Tie {
+    val reachedBy = run.reachedBy
+    var call = reachedBy.firstOrNull()?.inCall ?: at
+
+    for (index in 1 until reachedBy.size) {
+        val frame = reachedBy[index]
+        if (!builtBy(frame.code, call)) break
+        call = frame.inCall ?: break
+    }
+
+    // The log keeps each write's tie as long as the result: no map is kept for a write that marks nothing.
+    var madeFrom: IdentityHashMap<OtpErlangObject, TextRange>? = null
+    run.marks.marked(held) { term, origin ->
+        if (!run.origins.isExpanded(origin)) {
+            (madeFrom ?: IdentityHashMap<OtpErlangObject, TextRange>().also { madeFrom = it })[term] = origin
+        }
+    }
+
+    return Tie(call.meta.origin, madeFrom ?: emptyMap())
+}
+
+/**
+ * The origin of the node each atom and binary of a run was made from: a literal atom, binary or alias node, or, for one
+ * a native answers that isn't held in its arguments, the last of their marks.
+ */
+internal class Marks {
+    private val madeFrom = IdentityHashMap<OtpErlangObject, TextRange>()
+
+    /** Each term walked that holds parts, to the last mark it holds, or [NONE], so that each shared part is read once a run. */
+    private val lastMarks = IdentityHashMap<OtpErlangObject, Any>()
+
+    /** The atoms and binaries met in walked terms: a native answering one may have taken it from its arguments. */
+    private val met: MutableSet<OtpErlangObject> = Collections.newSetFromMap(IdentityHashMap())
+
+    /** [term], made from [node]: the first node a term is made from marks it. */
+    fun made(term: OtpErlangObject, node: ElixirAst) {
+        if (!node.meta.origin.isEmpty) madeFrom.putIfAbsent(term, node.meta.origin)
+    }
+
+    /**
+     * [answer], a native's to [args], as a copy marked with the last of their marks where it is an atom or binary they
+     * don't hold. The copy keeps the mark to this answer: the evaluator answers one shared term for the same atom.
+     */
+    fun answered(answer: OtpErlangObject, args: List<OtpErlangObject>): OtpErlangObject {
+        if (!isLeaf(answer) || answer in madeFrom) return answer
+
+        var mark: TextRange? = null
+        for (arg in args) markOf(arg)?.let { mark = it }
+
+        if (mark == null || answer in met) return answer
+
+        val copy = answer.clone() as OtpErlangObject
+        madeFrom[copy] = mark
+
+        return copy
+    }
+
+    /** Each marked atom or binary [term] holds, with its mark. */
+    fun marked(term: OtpErlangObject, each: (OtpErlangObject, TextRange) -> Unit) {
+        if (markOf(term) == null) return
+        if (isLeaf(term)) return each(term, madeFrom.getValue(term))
+
+        val pending = ArrayDeque<OtpErlangObject>().apply { addLast(term) }
+        val walked: MutableSet<OtpErlangObject> = Collections.newSetFromMap(IdentityHashMap())
+
+        while (pending.isNotEmpty()) {
+            ProgressManager.checkCanceled()
+
+            val part = pending.removeLast()
+
+            if (!walked.add(part)) continue
+
+            madeFrom[part]?.let { each(part, it) }
+            if (lastMarks[part] is TextRange) forEachPart(part) { pending.addLast(it) }
+        }
+    }
+
+    /** The last mark [root] holds, its parts read after each other in order, each part shared with a walked term read once. */
+    private fun markOf(root: OtpErlangObject): TextRange? {
+        if (isLeaf(root)) return leafMark(root)
+        lastMarks[root]?.let { return it as? TextRange }
+
+        // A term to read, or a [Read] whose parts have been.
+        val pending = ArrayDeque<Any>().apply { addLast(root) }
+
+        while (pending.isNotEmpty()) {
+            ProgressManager.checkCanceled()
+
+            when (val next = pending.removeLast()) {
+                is Read -> {
+                    var last: TextRange? = null
+                    for (part in next.parts) (if (isLeaf(part)) leafMark(part) else lastMarks[part] as? TextRange)?.let { last = it }
+                    lastMarks[next.term] = last ?: NONE
+                }
+                else -> {
+                    val term = next as OtpErlangObject
+                    if (term in lastMarks) continue
+
+                    val parts = ArrayList<OtpErlangObject>()
+                    forEachPart(term) { parts += it }
+                    if (parts.isEmpty()) continue
+
+                    pending.addLast(Read(term, parts))
+                    for (part in parts) if (!isLeaf(part) && part !in lastMarks) pending.addLast(part)
+                }
+            }
+        }
+
+        return lastMarks[root] as? TextRange
+    }
+
+    private fun leafMark(leaf: OtpErlangObject): TextRange? {
+        met += leaf
+
+        return madeFrom[leaf]
+    }
+
+    private class Read(val term: OtpErlangObject, val parts: List<OtpErlangObject>)
+
+    private companion object {
+        val NONE = Any()
+
+        fun isLeaf(term: OtpErlangObject) = term is OtpErlangAtom || term is OtpErlangBinary
+    }
+}
+
+/** The one reader of a Phoenix router's `@phoenix_routes`. */
+internal object RouteReader {
+    /**
+     * @property term the route as `@phoenix_routes` holds it
+     * @property path its path, `null` where it isn't a known binary
+     * @property tie the tie of the logged write that holds it, `null` where none does
+     * @property module the module it routes to: its plug, or a `live` route's LiveView
+     * @property action its action, where it is an atom other than `nil`
+     */
+    class Route(val term: OtpErlangObject, val path: String?, val tie: Tie?, val module: Argument?, val action: Argument?) {
+        /** The origin of the call whose expansion wrote it, `null` where no logged write holds it. */
+        val call: TextRange? get() = tie?.call
+    }
+
+    /** @property origin the origin of the node a written argument made it from */
+    class Argument(val name: OtpErlangAtom, val origin: TextRange?)
+
+    /** The routes [result]'s `@phoenix_routes` holds when its body ends, newest first, `null` where it isn't known. */
+    fun routes(result: ExpansionResult): List<Route>? {
+        val routes = (result.attributes.final[ROUTES] as? AttributeValue.Held)?.value as? OtpErlangList ?: return null
+        val ties = IdentityHashMap<OtpErlangObject, Tie>()
+        for (logged in result.attributes.effects) {
+            val held = (logged.effect as? Effect.Write)?.takeIf { it.name == ROUTES }?.held ?: continue
+            logged.tie?.let { ties[held] = it }
+        }
+
+        return routes.elements().map { route ->
+            val map = route as? OtpErlangMap
+            val tie = ties[route]
+            val argument = { term: OtpErlangObject? ->
+                (term as? OtpErlangAtom)?.takeIf { it != NIL }?.let { atom ->
+                    Argument(atom, tie?.madeFrom?.get(atom))
+                }
+            }
+
+            Route(
+                route,
+                (map?.get(PATH) as? OtpErlangBinary)?.binaryValue()?.let(::decodeUtf8),
+                tie,
+                argument(liveView(map) ?: map?.get(PLUG)),
+                argument(map?.get(PLUG_OPTS)),
+            )
+        }
+    }
+
+    /** A `live` route's LiveView, the first element of its `metadata.phoenix_live_view`. */
+    private fun liveView(route: OtpErlangMap?): OtpErlangObject? =
+        ((route?.get(METADATA) as? OtpErlangMap)?.get(PHOENIX_LIVE_VIEW) as? OtpErlangTuple)?.takeIf { it.arity() > 0 }?.elementAt(0)
+
+    private const val ROUTES = "phoenix_routes"
+    private val PATH = OtpErlangAtom("path")
+    private val PLUG = OtpErlangAtom("plug")
+    private val PLUG_OPTS = OtpErlangAtom("plug_opts")
+    private val METADATA = OtpErlangAtom("metadata")
+    private val PHOENIX_LIVE_VIEW = OtpErlangAtom("phoenix_live_view")
+}

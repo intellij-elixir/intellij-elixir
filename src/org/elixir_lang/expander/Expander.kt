@@ -461,8 +461,14 @@ internal class Run(
      */
     var catching = 0
 
+    /** The evaluations reaching the unit being run ([reached]), outermost first, which [tie] reads. */
+    val reachedBy = ArrayList<Reaching>()
+
     /** How the evaluator had the unit it runs where it reaches it ([reached]), `null` outside one. */
-    var reachedAs: ReachedAs? = null
+    val reachedAs: ReachedAs? get() = reachedBy.lastOrNull()?.reachedAs
+
+    /** The node each atom and binary the run made was made from. */
+    val marks = Marks()
 
     /** The atoms the run's code has seen, which `binary_to_existing_atom` finds: the VM's, whichever unit's code made one. */
     val atoms = HashSet<String>()
