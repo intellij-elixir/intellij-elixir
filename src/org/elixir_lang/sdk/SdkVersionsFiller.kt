@@ -262,7 +262,7 @@ internal object SdkVersionsFiller {
     private fun beamAbsence(canonicalHome: String): OtpMajor =
         if (!wslCompat.isReachable(canonicalHome)) OtpMajor.Unread else try {
             Files.readAttributes(
-                Paths.get(canonicalHome, SdkHomePaths.ELIXIR_EBIN, "Elixir.System.beam"),
+                Paths.get(canonicalHome, ElixirBuildInfo.SYSTEM_BEAM),
                 BasicFileAttributes::class.java,
             )
             OtpMajor.Unread
