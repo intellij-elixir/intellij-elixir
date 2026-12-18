@@ -17,6 +17,8 @@ import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
+import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * The editor's features on a copy of the generated subject, each reached the user's way and judged by [verdict]. Every
@@ -34,6 +36,7 @@ class OwnSmokeTest {
         launchIdea("OwnSmokeTest", { withEnv("PATH", stubbedPath()) }) {
             val own = Homes.copy(Subject.root, NoScreen.projects.resolve("own"))
             stubMise(own, "echo '{}'", emptyList())
+            own.resolve(FORMAT_ME).writeText(UNFORMATTED)
             addSdks()
             openSubject(own)
             val probes = FeatureProbes(this)
@@ -49,6 +52,14 @@ class OwnSmokeTest {
         const val WORDS_BEAM = "_build/dev/lib/own/ebin/Elixir.Own.Text.Words.beam"
         const val LIVE_VIEW = "deps/phoenix_live_view/lib/phoenix_live_view.ex"
         const val ITEM_INDEX = "lib/own_web/live/item_live/index.ex"
+        const val FORMAT_ME = "lib/own/text/format_me.ex"
+
+        /** What the Reformat row formats, and `mix format`'s output for it. */
+        const val UNFORMATTED = "defmodule Own.Text.FormatMe do\ndef  shout( text ),do: String.upcase( text )\nend\n"
+        const val FORMATTED = "defmodule Own.Text.FormatMe do\n  def shout(text), do: String.upcase(text)\nend\n"
+
+        /** A cold Dialyzer run builds its PLTs first. */
+        val DIALYZER = 10.minutes
 
         /** The `defimpl`'s `size`, whose line carries the module attribute and parameter name hints. */
         const val SIZE = "def size(text), do: {"
@@ -162,6 +173,33 @@ class OwnSmokeTest {
                     "Elixir Module directive (`alias`, `import`, `require` or `use`) groups",
                     MEASURE,
                 )
+            },
+            SmokeRow("mix format", Answer.Is(FORMATTED)) { reformatted(FORMAT_ME) },
+            SmokeRow(
+                "Credo",
+                Answer.Includes(
+                    "measure.ex  3 warnings / There should be no calls to `IO.inspect/1`.",
+                    "measure.ex  3 warnings / Found a TODO tag in a comment: # TODO: name the unit.",
+                ),
+            ) {
+                inspected(MEASURE, "Credo", RUN)
+            },
+            SmokeRow(
+                "Dialyzer",
+                Answer.Includes(
+                    "measure.ex  1 error / 12:1: The @spec for the function does not match the success typing of the function.  Function: Own.Text.Measure.BitString.size/1  Success typing: (binary()) :: {:words, non_neg_integer(), Own.Text.Measure}  But the spec is: (String.t()) :: integer()",
+                ),
+            ) {
+                inspected(MEASURE, "Dialyzer based inspections (Elixir)", DIALYZER)
+            },
+            SmokeRow("Credo page", Answer.Is("+sbwt none")) {
+                fieldReopened(listOf("Languages & Frameworks", "Elixir", "Credo"), "erl arguments:", "+sbwt none")
+            },
+            SmokeRow("Dialyzer page", Answer.Is("+sbwt none")) {
+                fieldReopened(listOf("Languages & Frameworks", "Elixir", "Dialyzer"), "erl arguments", "+sbwt none")
+            },
+            SmokeRow("Code Style page", Answer.Is("unticked")) {
+                optionReopened(listOf("Editor", "Code Style", "Elixir"), "mix format", listOf("General", "Format files with `mix format`"))
             },
         )
     }

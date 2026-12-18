@@ -2,10 +2,14 @@ package org.elixir_lang.ui.smoke
 
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.ui.components.common.ideFrame
+import com.intellij.driver.sdk.ui.Finder
 import com.intellij.driver.sdk.ui.components.elements.DialogUiComponent
+import com.intellij.driver.sdk.ui.components.elements.JCheckboxTreeFixture
 import com.intellij.driver.sdk.ui.components.elements.checkBox
 import com.intellij.driver.sdk.ui.components.elements.checkBoxTree
 import com.intellij.driver.sdk.ui.components.elements.table
+import com.intellij.driver.sdk.ui.components.elements.textField
+import com.intellij.driver.sdk.ui.components.settings.SettingsDialogUiComponent
 import com.intellij.driver.sdk.ui.components.settings.settingsDialog
 import org.elixir_lang.ui.code_intelligence.FeatureProbes
 import org.elixir_lang.ui.code_intelligence.Reading
@@ -41,35 +45,19 @@ internal fun <T> whileOn(set: (Boolean) -> Unit, read: () -> T): T {
 }
 
 /** Settings > [page] with the box [box] set to [ticked], applied and closed. */
-private fun FeatureProbes.boxSet(page: List<String>, box: String, ticked: Boolean) {
-    driver.openSettings()
-    driver.ideFrame {
-        settingsDialog {
-            closedAfter {
-                openTreeSettingsSection(*page.toTypedArray())
-                val tick = checkBox { byAccessibleName(box) }
-                if (ticked) tick.check() else tick.uncheck()
-                clickApply()
-            }
-        }
-    }
+private fun FeatureProbes.boxSet(page: List<String>, box: String, ticked: Boolean) = onPage(page) {
+    val tick = checkBox { byAccessibleName(box) }
+    if (ticked) tick.check() else tick.uncheck()
+    clickApply()
 }
 
 /** Settings > Editor > Inlay Hints with the hint at [path] in its tree set to [ticked], applied and closed. */
-private fun FeatureProbes.hintSet(path: List<String>, ticked: Boolean) {
-    driver.openSettings()
-    driver.ideFrame {
-        settingsDialog {
-            closedAfter {
-                openTreeSettingsSection("Editor", "Inlay Hints")
-                val tree = checkBoxTree()
-                // Only the groups start expanded.
-                tree.expandPath(*path.dropLast(1).toTypedArray())
-                tree.switchCheckBoxByPath(path, ticked)
-                clickApply()
-            }
-        }
-    }
+private fun FeatureProbes.hintSet(path: List<String>, ticked: Boolean) = onPage(listOf("Editor", "Inlay Hints")) {
+    val tree = checkBoxTree()
+    // Only the groups start expanded.
+    tree.expandPath(*path.dropLast(1).toTypedArray())
+    tree.switchCheckBoxByPath(path, ticked)
+    clickApply()
 }
 
 /**
@@ -78,53 +66,79 @@ private fun FeatureProbes.hintSet(path: List<String>, ticked: Boolean) {
  */
 internal fun FeatureProbes.moduleFilters(pattern: String): Reading = probe {
     whileOn({ on -> moduleFilterSet(pattern, on) }) {
-        lateinit var filters: String
-        driver.openSettings()
-        driver.ideFrame {
-            settingsDialog {
-                closedAfter {
-                    openTreeSettingsSection(*STEPPING)
-                    filters = table(MODULE_FILTERS).content().values.mapNotNull { it[1] }.joinToString("\n")
-                }
-            }
-        }
-        filters
+        onPage(STEPPING) { table(MODULE_FILTERS).content().values.mapNotNull { it[1] }.joinToString("\n") }
     }
 }
 
 /** [pattern] added to the module filters on Settings > ... > Stepping or, unless [on], removed; applied and closed. */
-private fun FeatureProbes.moduleFilterSet(pattern: String, on: Boolean) {
-    driver.openSettings()
-    driver.ideFrame {
-        settingsDialog {
-            closedAfter {
-                openTreeSettingsSection(*STEPPING)
-                val filters = table(MODULE_FILTERS)
-                if (on) {
-                    x(MODULE_FILTER_ADD).click()
-                    // The page scrolls, and a click on a cell scrolls only the list, so the page is scrolled to the list's pane,
-                    // leaving the list on the row Add scrolled it to.
-                    x(MODULE_FILTER_LIST).moveMouse()
-                    filters.doubleClickCell(filters.rowCount() - 1, 1)
-                    // The double-click opens the cell's editor with the focus in it. Enter would reach the dialog's OK and
-                    // close it.
-                    keyboard {
-                        hotKey(KeyEvent.VK_CONTROL, KeyEvent.VK_A)
-                        typeText(pattern)
-                        key(KeyEvent.VK_TAB)
-                    }
-                } else {
-                    x(MODULE_FILTER_LIST).moveMouse()
-                    filters.clickCell { it == pattern }
-                    x(MODULE_FILTER_REMOVE).click()
-                }
-                clickApply()
-            }
+private fun FeatureProbes.moduleFilterSet(pattern: String, on: Boolean) = onPage(STEPPING) {
+    val filters = table(MODULE_FILTERS)
+    if (on) {
+        x(MODULE_FILTER_ADD).click()
+        // The page scrolls, and a click on a cell scrolls only the list, so the page is scrolled to the list's pane,
+        // leaving the list on the row Add scrolled it to.
+        x(MODULE_FILTER_LIST).moveMouse()
+        filters.doubleClickCell(filters.rowCount() - 1, 1)
+        // The double-click opens the cell's editor with the focus in it. Enter would reach the dialog's OK and
+        // close it.
+        keyboard {
+            hotKey(KeyEvent.VK_CONTROL, KeyEvent.VK_A)
+            typeText(pattern)
+            key(KeyEvent.VK_TAB)
         }
+    } else {
+        x(MODULE_FILTER_LIST).moveMouse()
+        filters.clickCell { it == pattern }
+        x(MODULE_FILTER_REMOVE).click()
+    }
+    clickApply()
+}
+
+/**
+ * The field labelled [label] on Settings > [page], read on the page reopened while it holds [value]. Every field a row sets
+ * is empty by default, and it is emptied again after.
+ */
+internal fun FeatureProbes.fieldReopened(page: List<String>, label: String, value: String): Reading = probe {
+    whileOn({ on -> fieldSet(page, label, if (on) value else "") }) { onPage(page) { textField(labelled(label)).text } }
+}
+
+/** The field labelled [label] on Settings > [page] typed over with [text], applied and closed. */
+private fun FeatureProbes.fieldSet(page: List<String>, label: String, text: String) = onPage(page) {
+    textField(labelled(label)).click()
+    keyboard {
+        hotKey(KeyEvent.VK_CONTROL, KeyEvent.VK_A)
+        key(KeyEvent.VK_BACK_SPACE)
+        typeText(text)
+    }
+    clickApply()
+}
+
+/** A text field follows its label in the page's panel; not every page's label names its field. */
+private fun labelled(label: String) = "//div[@visible_text='$label']/following-sibling::div[@class='JTextField'][1]"
+
+/**
+ * Whether the option at [path] in the tree on Settings > [page]'s tab [tab] is ticked, read on the page reopened while it
+ * is unticked. It is ticked by default, and ticked again after.
+ */
+internal fun FeatureProbes.optionReopened(page: List<String>, tab: String, path: List<String>): Reading = probe {
+    whileOn({ unticked -> optionSet(page, tab, path, !unticked) }) {
+        if (onPage(page) { optionTree(tab).collectCheckboxes().getCheckboxStateByPath(path) }) "ticked" else "unticked"
     }
 }
 
-private val STEPPING = arrayOf("Build, Execution, Deployment", "Debugger", "Stepping")
+/** The option at [path] in the tree on Settings > [page]'s tab [tab] set to [ticked], applied and closed. */
+private fun FeatureProbes.optionSet(page: List<String>, tab: String, path: List<String>, ticked: Boolean) = onPage(page) {
+    optionTree(tab).switchCheckBoxByPath(path, ticked)
+    clickApply()
+}
+
+/** The options tree on the tab [tab] of a code style page, its tab first selected. */
+private fun Finder.optionTree(tab: String): JCheckboxTreeFixture {
+    x("//div[@class='TabLabel' and @accessiblename='$tab']").click()
+    return checkBoxTree { byJavaClass("com.intellij.ui.treeStructure.Tree") }
+}
+
+private val STEPPING = listOf("Build, Execution, Deployment", "Debugger", "Stepping")
 
 /** The Elixir section's list, which follows its label; the page holds other languages' sections too. */
 private const val MODULE_FILTER_SECTION = "//div[@visible_text='Do not step into the Modules:']/following-sibling::div[1]"
@@ -132,6 +146,21 @@ private const val MODULE_FILTERS = "$MODULE_FILTER_SECTION//div[@class='JBTable'
 private const val MODULE_FILTER_LIST = "$MODULE_FILTER_SECTION//div[contains(@classhierarchy, 'javax.swing.JScrollPane ')]"
 private const val MODULE_FILTER_ADD = "$MODULE_FILTER_SECTION//div[@accessiblename='Add']"
 private const val MODULE_FILTER_REMOVE = "$MODULE_FILTER_SECTION//div[@accessiblename='Remove']"
+
+/** [action] on Settings > [page], opened for it and closed after through [closedAfter]; what [action] gives. */
+private fun <T> FeatureProbes.onPage(page: List<String>, action: SettingsDialogUiComponent.() -> T): T {
+    val value = mutableListOf<T>()
+    driver.openSettings()
+    driver.ideFrame {
+        settingsDialog {
+            closedAfter {
+                openTreeSettingsSection(*page.toTypedArray())
+                value += action()
+            }
+        }
+    }
+    return value.single()
+}
 
 /** [change] on the dialog, then OK; cancelled if it throws, as a dialog left open blocks every gesture after it. */
 internal fun DialogUiComponent.closedAfter(change: () -> Unit) {
