@@ -66,6 +66,7 @@ import org.elixir_lang.sdk.SdkRegistrar
 import org.elixir_lang.sdk.SdkTableChanges
 import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.sdk.installationKey
+import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.settings.ElixirExperimentalSettings
@@ -284,6 +285,9 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         notices.dontAskAgain()
         request()
     }
+
+    /** Tells [repairs], the references to renamed Elixir SDKs updated as the project opened, in one notice. */
+    internal fun tellRenamed(repairs: List<SdkRenamesRepair.Repair>) = notices.tellRenamed(repairs)
 
     /**
      * Scans again, telling the cause of [notification], one of the notices posted, afresh with its links now. Called on

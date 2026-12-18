@@ -34,6 +34,7 @@ import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SdkRenames
+import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
@@ -501,6 +502,18 @@ internal class SdkNotices(private val project: Project) {
         notification.expire()
     }
 
+    /**
+     * Tells [repairs] in one information notice, apart from the scan's: a line per rename, by its old name, naming each
+     * holder once.
+     */
+    fun tellRenamed(repairs: List<SdkRenamesRepair.Repair>) {
+        val lines = repairs.groupBy { it.old to it.new }.entries.sortedWith(byName { it.key.first }).map { (names, renames) ->
+            val holders = renames.map { it.holder }.distinct().sortedWith(byName { it }).inSentence()
+            "$holders's Elixir SDK '${names.first}' was renamed to '${names.second}'; updated."
+        }
+        renamedNotice(lines).notify(project)
+    }
+
     private fun tell(notice: Notice, old: Told?) {
         old?.notification?.expire()
         val group = notice.cause.title
@@ -517,3 +530,10 @@ internal class SdkNotices(private val project: Project) {
         notification.notify(project)
     }
 }
+
+/** The group, and title, of the notices telling Elixir SDKs renamed. */
+private const val RENAMED = "Elixir SDK renamed"
+
+/** An information notice of Elixir SDKs renamed, telling [lines], with no links. */
+private fun renamedNotice(lines: List<String>) =
+    Notification(RENAMED, RENAMED, lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities), NotificationType.INFORMATION)
