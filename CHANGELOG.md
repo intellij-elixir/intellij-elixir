@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5125](https://github.com/intellij-elixir/intellij-elixir/pull/5125) [@sh41](https://github.com/sh41)
+  - **Quick Documentation at a module's name, at the atom a `defmodule` names it by, or inside an infix operator such as `<>` now documents that module or operator, not `Kernel.defmodule` or nothing.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
 - [#5122](https://github.com/intellij-elixir/intellij-elixir/pull/5122) [@sh41](https://github.com/sh41)
   - **With Run the expander on, a link in a compiled (`.beam`) module's documentation opens that module's private functions, and a call of one from another module is reported as only resolving to invalid results, as the compiler reports it, instead of as resolving to nothing.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
 - [#5108](https://github.com/intellij-elixir/intellij-elixir/pull/5108) [@sh41](https://github.com/sh41)
