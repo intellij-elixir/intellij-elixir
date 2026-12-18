@@ -73,11 +73,17 @@ internal class Callable : Annotator, DumbAware {
                  */
 
                 private fun visitCallDefinitionHead(head: PsiElement, clause: Call) {
-                    val stripped = org.elixir_lang.structure_view.element.CallDefinitionHead.strip(head)
+                    org.elixir_lang.structure_view.element.CallDefinitionHead.nameIdentifier(head)
+                        ?.takeIf { CallDefinitionClause.writtenNameArityInterval(clause, ResolveState.initial()) != null }
+                        ?.let { nameIdentifier ->
+                            val textAttributeKey = ElixirSyntaxHighlighter.declarationKey(
+                                CallDefinitionClause.capabilities(clause)?.presentation
+                            )
 
-                    if (stripped is Call) {
-                        visitStrippedCallDefinitionHead(stripped, clause)
-                    }
+                            if (textAttributeKey != null) {
+                                highlight(nameIdentifier, holder, textAttributeKey)
+                            }
+                        }
                 }
 
                 override fun visitElement(element: PsiElement) {
@@ -141,18 +147,6 @@ internal class Callable : Annotator, DumbAware {
 
                         if (name != null && BIT_STRING_TYPES.contains(name)) {
                             highlight(call, holder, ElixirSyntaxHighlighter.TYPE)
-                        }
-                    }
-                }
-
-                private fun visitStrippedCallDefinitionHead(stripped: Call, clause: Call) {
-                    stripped.functionNameElement()?.let { functionNameElement ->
-                        val textAttributeKey = ElixirSyntaxHighlighter.declarationKey(
-                            CallDefinitionClause.capabilities(clause)?.presentation
-                        )
-
-                        if (textAttributeKey != null) {
-                            highlight(functionNameElement, holder, textAttributeKey)
                         }
                     }
                 }

@@ -180,12 +180,6 @@ public class ElixirUnmatchedDotCallImpl extends NamedStubbedPsiElementBase<Unmat
   }
 
   @Override
-  @RequiresReadLock
-  public @NotNull ArityInterval resolvedFinalArityInterval() {
-    return ElixirPsiImplUtil.resolvedFinalArityInterval(this);
-  }
-
-  @Override
   public @Nullable String resolvedModuleName() {
     return ElixirPsiImplUtil.resolvedModuleName(this);
   }

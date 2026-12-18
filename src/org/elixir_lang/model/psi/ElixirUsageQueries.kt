@@ -367,8 +367,7 @@ internal object ElixirUsageQueries {
     /** Whether the definition clause [leaf] is in sits directly in a `defprotocol`, which is the target's own declaration. */
     @RequiresReadLock
     private fun isProtocolDeclaration(leaf: PsiElement): Boolean =
-        leaf.enclosingCalls().firstOrNull { CallDefinitionClause.`is`(it) }
-            ?.let { ProtocolFunction.fromClause(it).isNotEmpty() } == true
+        CallDefinitionClause.namedAt(leaf)?.let { ProtocolFunction.fromClause(it).isNotEmpty() } == true
 
     /** The functions one implementing definition defines, and what tells it from the other definitions. */
     private class ImplementedFunctions(val key: Any?, val functions: List<FunctionSymbol>)
@@ -554,36 +553,24 @@ internal object ElixirUsageQueries {
 
     /** The definition `leaf` is the head name of, when it implements [callback]. */
     @RequiresReadLock
-    private fun callbackImplementer(leaf: PsiElement, callback: Callback): Implementer? {
-        // Nearest enclosing definition (def/defp/defmacro/..., defdelegate).
-        val definition = leaf.enclosingCalls().firstOrNull { DefinitionDeclaration.`is`(it) } ?: return null
-
-        // The occurrence must be the definition's own name, not a call in its body.
-        val head = DefinitionDeclaration.head(definition) ?: return null
-        if (!CallDefinitionHead.isOnName(head, leaf)) return null
-        val nameIdentifier = CallDefinitionHead.nameElement(head) ?: return null
-
-        if (!CallbackImplementation.implements(definition, callback)) return null
-
-        return Implementer(definition, nameIdentifier)
-    }
+    private fun callbackImplementer(leaf: PsiElement, callback: Callback): Implementer? =
+        namedDefinition(leaf)?.takeIf { CallbackImplementation.implements(it.definition, callback) }
 
     /**
      * The definition `leaf` is the head name of, when it implements, in a `defimpl` of its protocol, a `def` that
      * declares [protocolFunction].
      */
     @RequiresReadLock
-    private fun protocolImplementer(leaf: PsiElement, protocolFunction: ProtocolFunction): Implementer? {
-        // Nearest enclosing definition: a clause or a `defdelegate`.
-        val definition = leaf.enclosingCalls().firstOrNull { DefinitionDeclaration.`is`(it) } ?: return null
-
-        // The occurrence must be the definition's own name, not a call in its body.
-        val head = DefinitionDeclaration.head(definition) ?: return null
-        if (!CallDefinitionHead.isOnName(head, leaf)) return null
-        val nameIdentifier = CallDefinitionHead.nameElement(head) ?: return null
-
+    private fun protocolImplementer(leaf: PsiElement, protocolFunction: ProtocolFunction): Implementer? =
         // Directly inside a `defimpl` for this protocol, as every other test of "implements" says.
-        if (protocolFunction !in ProtocolImplementation.membersOfImplementedDefs(definition)) return null
+        namedDefinition(leaf)?.takeIf { protocolFunction in ProtocolImplementation.membersOfImplementedDefs(it.definition) }
+
+    /** The clause or `defdelegate` whose head's name [leaf] is, not a call in its body. */
+    @RequiresReadLock
+    private fun namedDefinition(leaf: PsiElement): Implementer? {
+        val (definition, form) = DeclaringForm.named(leaf)?.takeIf { it.form == Form.CLAUSE || it.form == Form.DELEGATION }
+            ?: return null
+        val nameIdentifier = DeclaringForm.names(definition, form).singleOrNull() ?: return null
 
         return Implementer(definition, nameIdentifier)
     }
@@ -883,9 +870,8 @@ internal object ElixirUsageQueries {
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
 
-            val defClause = leaf.enclosingCalls().firstOrNull { CallDefinitionClause.`is`(it) } ?: return emptyList()
+            val defClause = CallDefinitionClause.namedAt(leaf) ?: return emptyList()
             val head = CallDefinitionClause.head(defClause) ?: return emptyList()
-            if (!CallDefinitionHead.isOnName(head, leaf)) return emptyList()
             val nameIdentifier = CallDefinitionHead.nameElement(head) ?: return emptyList()
             if (!FunctionSymbol.isFamilyMember(defClause, symbol)) return emptyList()
 

@@ -35,7 +35,6 @@
     processDeclarations
     quote
     resolvedFinalArity
-    resolvedFinalArityInterval
     resolvedModuleName
     resolvedPrimaryArity
     resolvedSecondaryArity
@@ -68,7 +67,6 @@
     qualifier
     quote
     resolvedFinalArity
-    resolvedFinalArityInterval
     resolvedModuleName
     resolvedPrimaryArity
     resolvedSecondaryArity
@@ -103,7 +101,6 @@
     processDeclarations
     quote
     resolvedFinalArity
-    resolvedFinalArityInterval
     resolvedModuleName
     resolvedPrimaryArity
     resolvedSecondaryArity
@@ -137,7 +134,6 @@
     processDeclarations
     quote
     resolvedFinalArity
-    resolvedFinalArityInterval
     resolvedModuleName
     resolvedPrimaryArity
     resolvedSecondaryArity
@@ -257,7 +253,6 @@
     secondaryArguments
     secondaryArity
     resolvedFinalArity
-    resolvedFinalArityInterval
     resolvedModuleName
     resolvedPrimaryArity
     resolvedSecondaryArity
@@ -300,7 +295,6 @@
     secondaryArguments
     secondaryArity
     resolvedFinalArity
-    resolvedFinalArityInterval
     resolvedModuleName
     resolvedPrimaryArity
     resolvedSecondaryArity
@@ -1523,7 +1517,6 @@ matchedUnqualifiedNoParenthesesCall ::= identifier noParenthesesCallArgumentsSta
                                             implementedProtocolName
                                             quote
                                             resolvedFinalArity
-                                            resolvedFinalArityInterval
                                             resolvedModuleName
                                             resolvedPrimaryArity
                                             resolvedSecondaryArity
@@ -2381,7 +2374,6 @@ unmatchedUnqualifiedNoParenthesesCall ::= identifier noParenthesesCallArgumentsS
                                               implementedProtocolName
                                               quote
                                               resolvedFinalArity
-                                              resolvedFinalArityInterval
                                               resolvedModuleName
                                               resolvedPrimaryArity
                                               resolvedSecondaryArity

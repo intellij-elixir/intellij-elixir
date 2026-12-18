@@ -5,9 +5,12 @@ import com.intellij.model.psi.PsiSymbolReferenceService
 import org.elixir_lang.code_insight.assertGotoDeclarationChosenAtCaret
 import org.elixir_lang.code_insight.assertGotoDeclarationLandsIn
 import org.elixir_lang.code_insight.assertNoNavigationAtCaret
+import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.language_level.ElixirLanguageFeature.STEP_OPERATOR
+import org.elixir_lang.expander.legLevel
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.psi.CallDefinitionClause
 
@@ -475,6 +478,35 @@ class FunctionGotoDeclarationTest : ExpanderSettingTestCase() {
                 "  def run, do: Queue.sn<caret>oc([], 1)\nend\n\n" +
                 "defmodule Second do\n  defprotocol Queue do\n    def snoc(queue, item)\n  end\n\n" +
                 "  def run, do: Queue.snoc([], 1)\nend\n"
+        )
+    }
+
+    /**
+     * As `Enum.to_list(1..arity//1)` (Elixir v1.20.4 `exception.ex:2696`): Elixir parses `first..last//step` as one call
+     * of `Kernel`'s `..//`, so Go To Declaration at its `//` lands on `defmacro first..last//step`.
+     */
+    fun testGoToDeclarationFromASteppedRangesStepLandsOnTheRangeStepMacro() =
+        assertSteppedRangesStepLandsOn(listOf("kernel.ex:2: defmacro first..last//step do"))
+
+    /** "Run the expander" reads the leg's Elixir, which parses `first..last//step` only from 1.12, so before it no `..//`. */
+    fun testWithTheExpanderOnGoToDeclarationFromASteppedRangesStepLandsOnTheRangeStepMacro() = withTheExpanderOn {
+        if (STEP_OPERATOR.isSufficient(legLevel())) {
+            testGoToDeclarationFromASteppedRangesStepLandsOnTheRangeStepMacro()
+        } else {
+            assertSteppedRangesStepLandsOn(null)
+        }
+    }
+
+    private fun assertSteppedRangesStepLandsOn(expected: List<String>?) {
+        myFixture.addFileToProject(
+            "kernel.ex",
+            "defmodule Kernel do\n  defmacro first..last//step do\n    {first, last, step}\n  end\nend\n"
+        )
+        myFixture.configureByText("exception.ex", "defmodule E do\n  def args(arity), do: Enum.to_list(1..arity/<caret>/1)\nend\n")
+
+        assertEquals(
+            expected,
+            myFixture.gotoDeclarationTargetsAtCaret()?.map { it.destinationLine().let { line -> "${line.file}:${line.number}: ${line.text}" } }
         )
     }
 

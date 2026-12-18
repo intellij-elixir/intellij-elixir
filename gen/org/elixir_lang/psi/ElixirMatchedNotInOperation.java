@@ -63,9 +63,6 @@ public interface ElixirMatchedNotInOperation extends ElixirMatchedExpression, Ca
   @RequiresReadLock
   int resolvedFinalArity();
 
-  @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
   @NotNull String resolvedModuleName();
 
   @RequiresReadLock

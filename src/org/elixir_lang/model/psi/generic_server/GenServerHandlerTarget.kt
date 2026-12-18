@@ -11,7 +11,6 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.SmartPointerManager
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.CallDefinitionClause
-import org.elixir_lang.psi.call.Call
 import java.util.Objects
 
 /**
@@ -39,9 +38,9 @@ class GenServerHandlerTarget(
         // Anchor to the enclosing call-definition clause (a stable ancestor) rather than to the
         // name-identifier element or a bare file range, so the name-identifier range is recomputed
         // correctly on restore even if the clause is edited.
-        val clause = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
-            .filterIsInstance<Call>()
-            .firstOrNull { CallDefinitionClause.`is`(it) && CallDefinitionClause.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
+        val clause = file.findElementAt(range.startOffset)
+            ?.let(CallDefinitionClause::namedAt)
+            ?.takeIf { CallDefinitionClause.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
         if (clause != null) {
             val clausePointer = SmartPointerManager.getInstance(file.project)
                 .createSmartPsiElementPointer(clause, file)

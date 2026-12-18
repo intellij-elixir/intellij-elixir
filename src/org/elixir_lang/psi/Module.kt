@@ -40,18 +40,12 @@ object Module {
 
     /**
      * Whether [call], a `defmodule/2`, `defprotocol/2` or `defimpl`, defines its module: it has a `do`, as Elixir's one
-     * clause of `defmodule` and of `defprotocol` takes, and [call] is no argument its caller quotes.
+     * clause of `defmodule` and of `defprotocol` takes, and [call] is no [CallDefinitionClause.isWrittenHead], as the
+     * head of distillery's `defmacro defmodule` is (https://github.com/intellij-elixir/intellij-elixir/issues/1301).
      */
     @RequiresReadLock
-    fun isDefiningClause(call: SyntacticCall): Boolean = call.hasDoBlockOrKeyword() && !isQuotedArgument(call)
-
-    /**
-     * Whether [call] is an argument its caller quotes, as the head of distillery's `defmacro defmodule` is, and so no
-     * call (https://github.com/intellij-elixir/intellij-elixir/issues/1301).
-     */
-    @RequiresReadLock
-    private fun isQuotedArgument(call: SyntacticCall): Boolean =
-        call.argumentOf()?.let { CallDefinitionClause.capabilities(it)?.quotesArguments } == true
+    fun isDefiningClause(call: SyntacticCall): Boolean =
+        call.hasDoBlockOrKeyword() && !CallDefinitionClause.isWrittenHead(call)
 
     /** The innermost of [is]'s calls holding [element], [element] itself included. */
     @RequiresReadLock

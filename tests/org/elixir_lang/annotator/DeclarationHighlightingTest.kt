@@ -95,6 +95,52 @@ class DeclarationHighlightingTest : PlatformTestCase() {
         }
     }
 
+    /** `Kernel`'s `defmacro @expr` and `defmacro (..)` (Elixir v1.20.4 `kernel.ex:3711`, `:4347`) name their macro by an operator. */
+    fun testAnOperatorMacroHeadsOperatorHighlightsAsADeclarationWithTheExpanderOff() {
+        disableExpander(testRootDisposable)
+
+        assertEquals(OPERATOR_HEAD_KEYS, operatorHeadDeclarationKeys())
+    }
+
+    fun testAnOperatorMacroHeadsOperatorHighlightsAsADeclarationWithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+
+        assertEquals(OPERATOR_HEAD_KEYS, operatorHeadDeclarationKeys())
+    }
+
+    /**
+     * Elixir's own test of a malformed guard (v1.20.4 `lib/elixir/test/elixir/kernel/guard_test.exs:195`) writes a string
+     * for its head, which names nothing, so nothing in it is a declaration.
+     */
+    fun testALiteralHeadHighlightsNoDeclarationWithTheExpanderOff() {
+        disableExpander(testRootDisposable)
+
+        assertEquals(emptySet<TextAttributesKey>(), literalHeadDeclarationKeys())
+    }
+
+    fun testALiteralHeadHighlightsNoDeclarationWithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+
+        assertEquals(emptySet<TextAttributesKey>(), literalHeadDeclarationKeys())
+    }
+
+    private fun literalHeadDeclarationKeys(): Set<TextAttributesKey> {
+        val code = """defmodule(LiteralUsage, do: defguard("literal is bad"))"""
+        myFixture.configureByText(ElixirFileType.INSTANCE, code)
+
+        return keysAt(code.indexOf("\"literal"), "\"literal is bad\"".length).intersect(DECLARATION_KEYS)
+    }
+
+    /** The declaration keys on each operator [OPERATOR_HEADS] names a macro by. */
+    private fun operatorHeadDeclarationKeys(): kotlin.collections.Map<String, Set<TextAttributesKey>> {
+        myFixture.configureByText(ElixirFileType.INSTANCE, OPERATOR_HEADS)
+
+        return mapOf(
+            "@" to keysAt(OPERATOR_HEADS.indexOf("@expr"), 1),
+            ".." to keysAt(OPERATOR_HEADS.indexOf("(..)") + 1, 2)
+        ).mapValues { (_, keys) -> keys.intersect(DECLARATION_KEYS) }
+    }
+
     fun testAGuardsKeysFallBackToTheMacroKeys() {
         assertEquals(
             listOf(MACRO_CALL, MACRO_DECLARATION),
@@ -124,6 +170,18 @@ class DeclarationHighlightingTest : PlatformTestCase() {
 
     companion object {
         private val DECLARATION_KEYS = setOf(FUNCTION_DECLARATION, MACRO_DECLARATION, GUARD_DECLARATION)
+
+        private val OPERATOR_HEAD_KEYS = mapOf("@" to setOf(MACRO_DECLARATION), ".." to setOf(MACRO_DECLARATION))
+
+        private val OPERATOR_HEADS = """
+            defmodule Kernel do
+              defmacro @expr
+
+              defmacro (..) do
+                range(__CALLER__.context, 0, -1, 1)
+              end
+            end
+        """.trimIndent() + "\n"
 
         private val CLAUSE_KEYS = mapOf(
             "function_clause" to setOf(FUNCTION_DECLARATION),

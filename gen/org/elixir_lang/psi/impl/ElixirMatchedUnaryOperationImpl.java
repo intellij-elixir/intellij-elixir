@@ -151,12 +151,6 @@ public class ElixirMatchedUnaryOperationImpl extends ElixirMatchedExpressionImpl
   }
 
   @Override
-  @RequiresReadLock
-  public @NotNull ArityInterval resolvedFinalArityInterval() {
-    return ElixirPsiImplUtil.resolvedFinalArityInterval(this);
-  }
-
-  @Override
   public @NotNull String resolvedModuleName() {
     return ElixirPsiImplUtil.resolvedModuleName(this);
   }

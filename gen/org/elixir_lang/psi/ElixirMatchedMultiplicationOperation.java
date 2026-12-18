@@ -69,9 +69,6 @@ public interface ElixirMatchedMultiplicationOperation extends ElixirMatchedExpre
   @RequiresReadLock
   int resolvedFinalArity();
 
-  @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
   @NotNull String resolvedModuleName();
 
   @RequiresReadLock

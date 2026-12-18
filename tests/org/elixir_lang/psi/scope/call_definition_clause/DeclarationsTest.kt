@@ -41,6 +41,12 @@ class DeclarationsTest : PlatformTestCase() {
 
     fun testAtOperatorHead() = assertDeclares("defmacro @expr", "@/1 public macro clause")
 
+    /** As `Kernel`'s `defmacro first..last//step` (Elixir v1.20.4 `kernel.ex:4282`), which completion after `Kernel.` offers. */
+    fun testRangeStepHead() = assertDeclares("defmacro first..last//step", "..///3 public macro clause")
+
+    /** As `Kernel`'s `defmacro (..)` (Elixir v1.20.4 `kernel.ex:4347`), which completion after `Kernel.` offers. */
+    fun testNullaryRangeHead() = assertDeclares("defmacro (..)", "../0 public macro clause")
+
     fun testCallbackIsAFunction() = assertDeclares("@callback cb(", "cb/1 public function callback")
 
     fun testMacrocallbackIsAMacro() = assertDeclares("@macrocallback mcb(", "mcb/1 public macro callback")

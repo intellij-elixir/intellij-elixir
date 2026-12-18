@@ -507,6 +507,19 @@ class FunctionFindUsagesTest : ExpanderSettingTestCase() {
         assertTrue("the local call: $lines", "def run, do: log_template(a: 1)" in lines)
     }
 
+    /**
+     * As `Enum.to_list(1..arity//1)` (Elixir v1.20.4 `exception.ex:2696`): a stepped range is one call of `Kernel`'s
+     * `..//` (`kernel.ex:4282`), so Find Usages at that macro's head lists it.
+     */
+    fun testASteppedRangeIsAUseOfTheRangeStepMacro() {
+        myFixture.addFileToProject("exception.ex", "defmodule E do\n  def args(arity), do: Enum.to_list(1..arity//1)\nend\n")
+        myFixture.configureByText("kernel.ex", "defmodule Kernel do\n  defmacro first..last/<caret>/step do\n    {first, last, step}\n  end\nend\n")
+
+        val lines = usageLinesAtCaret()
+
+        assertTrue("the stepped range: $lines", lines.any { it.startsWith("exception.ex:") })
+    }
+
     private fun defaults() {
         myFixture.addFileToProject("m.ex", "defmodule M do\n  def f(q, x \\\\ nil), do: {q, x}\nend\n")
         myFixture.configureByText(

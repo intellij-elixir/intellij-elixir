@@ -787,12 +787,6 @@ object CallImpl {
     @RequiresReadLock
     @Contract(pure = true)
     @JvmStatic
-    fun resolvedFinalArityInterval(call: Call): ArityInterval =
-        call.finalArguments().let { ArityInterval.fromArguments(it) }
-
-    @RequiresReadLock
-    @Contract(pure = true)
-    @JvmStatic
     fun resolvedSecondaryArity(call: Call): Int? =
         call.secondaryArity()?.let { secondaryArity ->
             if (call.doBlock != null) {

@@ -38,7 +38,6 @@ import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
 import org.elixir_lang.navigation.DeclarationHead
 import org.elixir_lang.psi.CallDefinitionClause
-import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.arityInterval
@@ -178,7 +177,9 @@ class FunctionSymbol(
      */
     @RequiresReadLock
     fun implementedMembers(): List<ElixirSymbolWithUsages> =
-        madeFromDefinition(file, range)
+        anchor()
+            ?.takeIf { it.form == Form.CLAUSE || it.form == Form.DELEGATION }
+            ?.call
             ?.let { CallbackImplementation.implementedCallbacks(it) + ProtocolImplementation.membersOfImplementedDefs(it) }
             .orEmpty()
 
@@ -575,13 +576,6 @@ class FunctionSymbol(
         @RequiresReadLock
         private fun implements(definition: Call, symbol: FunctionSymbol): Boolean =
             ProtocolImplementation.implementsMember(definition, symbol.name, symbol.arity, symbol.macro)
-
-        /** The clause or `defdelegate` whose name identifier is [range] in [file]. */
-        @RequiresReadLock
-        private fun madeFromDefinition(file: PsiFile, range: TextRange): Call? =
-            generateSequence(file.findElementAt(range.startOffset)) { it.parent }
-                .filterIsInstance<Call>()
-                .firstOrNull { DefinitionDeclaration.`is`(it) && DefinitionDeclaration.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
 
         private fun isMadeFrom(symbol: FunctionSymbol, definition: Call, head: PsiElement): Boolean =
             definition.containingFile.originalFile.virtualFile == symbol.file.virtualFile &&

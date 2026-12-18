@@ -69,9 +69,6 @@ public interface ElixirUnmatchedInMatchOperation extends ElixirUnmatchedExpressi
   @RequiresReadLock
   int resolvedFinalArity();
 
-  @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
   @NotNull String resolvedModuleName();
 
   @RequiresReadLock

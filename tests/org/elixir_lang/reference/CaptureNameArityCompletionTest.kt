@@ -243,12 +243,21 @@ class CaptureNameArityCompletionTest : ExpanderSettingTestCase() {
         assertEquals(listOf("splat"), capturesOffered(capture(definitions, "spla", 2)))
     }
 
-    fun testAnUnquotedNameHeadIsOffered() {
+    fun testAnUnquotedNameHeadIsNotOfferedAsUnquote() {
         val unquoted =
             "defmodule Test do\n  for name <- [:alpha] do\n    def unquote(name)(a), do: a\n  end\n\n" +
                 "  def run do\n    &unquot<caret>/1\n  end\nend"
 
-        assertEquals(listOf("unquote"), capturesOffered(unquoted))
+        assertEquals(emptyList<String>(), capturesOffered(unquoted))
+    }
+
+    /** pbkdf2_elixir 2.3.1 `lib/pbkdf2/base64.ex:16-18`. */
+    fun testAnUnquotedAtomHeadIsOfferedAtAnyArity() {
+        val definitions =
+            "for {encoding, value} <- [{?A, 0}] do\n    defp unquote(:enc64)(unquote(value)), do: unquote(encoding)\n  end"
+
+        assertEquals(listOf("enc64"), capturesOffered(capture(definitions, "enc6", 1)))
+        assertEquals(listOf("enc64"), capturesOffered(capture(definitions, "enc6", 3)))
     }
 
     fun testACallbackIsOfferedAtAnyArity() {
