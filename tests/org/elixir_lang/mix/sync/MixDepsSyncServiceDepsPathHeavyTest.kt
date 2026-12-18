@@ -1,10 +1,12 @@
 package org.elixir_lang.mix.sync
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.SystemInfoRt
@@ -22,11 +24,15 @@ import org.elixir_lang.mix.library.Kind as MixLibraryKind
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.reference.resolver.narrowedScope
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.condition.DisposedMidScan
 import org.elixir_lang.sdk.condition.HeldJpsLoad
 import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.sdk.condition.rescan
+import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.sdk.wsl.wslCompat
 import org.elixir_lang.util.ElixirCoroutineService
 import java.io.File
+import java.util.concurrent.CancellationException
 
 /**
  * A project whose `deps_path:` names `vendor`, or comes to, as each scan of the project publishes it. Each row on `vendor`
@@ -37,7 +43,29 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
      * The old `deps` is left beside the new deps path, and what Mix fetched only there is no dependency now. The umbrella
      * is no module's, as one imported one module per app, so its `mix.exs` edit syncs nothing itself.
      */
-    fun testADepsPathEditRemovesTheLibrariesOnlyTheOldDepsGave() {
+    fun testADepsPathEditRemovesTheLibrariesOnlyTheOldDepsGave() = aDepsPathEdit({ createModule(it) }) {}
+
+    /**
+     * The scan that reads the edit ends in a [CancellationException] after reading the folders and before publishing them,
+     * as the platform's read of a module disposed meanwhile does, so the scan it asks for must still see the deps path move.
+     */
+    fun testADepsPathEditAScanWasCancelledAfterReadingStillRemovesTheLibrariesOnlyTheOldDepsGave() =
+        aDepsPathEdit({ elixirModule(it) }) { alpha ->
+            val (elixir, _) = SdkFixtures.registerPaired(
+                "Cancelled",
+                SdkFixtures.erlangHomeWithEbin("27", "27.3.4"),
+                SdkFixtures.elixirHome("1.18.4"),
+                testRootDisposable,
+            )
+            ModuleRootModificationUtil.setModuleSdk(alpha, elixir)
+            rescan()
+            MixSyncTestHelpers.awaitMixDepsSyncs(project)
+            val cancelled = DisposedMidScan(wslCompat, elixir.homePath!!)
+            ApplicationManager.getApplication().registerOrReplaceServiceInstance(WslCompatService::class.java, cancelled, testRootDisposable)
+        }
+
+    /** [afterSynced] runs once the first sync is done, with the umbrella's one app's module, before `mix.exs` is edited. */
+    private fun aDepsPathEdit(alphaModule: (String) -> Module, afterSynced: (Module) -> Unit) {
         val umbrellaDir = createTempDir("umbrella")
         FileUtil.writeToFile(File(umbrellaDir, "mix.exs"), umbrellaMixExs("[apps_path: \"apps\"]"))
         File(umbrellaDir, "deps/phoenix/lib").mkdirs()
@@ -49,10 +77,11 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
                 "    [app: :alpha, version: \"0.1.0\", deps: [{:phoenix, \">= 0.0.0\"}]]\n  end\nend\n",
         )
         val umbrella = writtenFolder(umbrellaDir)
-        PsiTestUtil.addContentRoot(createModule("alpha"), umbrella.findFileByRelativePath("apps/alpha")!!)
+        val alpha = alphaModule("alpha").also { PsiTestUtil.addContentRoot(it, umbrella.findFileByRelativePath("apps/alpha")!!) }
         synced()
         val stale = libraryNames().filter { it.startsWith("stale [") }
         assertNotEmpty(stale)
+        afterSynced(alpha)
 
         WriteAction.runAndWait<Throwable> {
             VfsUtil.saveText(umbrella.findChild("mix.exs")!!, umbrellaMixExs("[apps_path: \"apps\", deps_path: \"vendor\"]"))
