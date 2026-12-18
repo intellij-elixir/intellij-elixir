@@ -46,6 +46,7 @@ import org.elixir_lang.facet.FacetModels
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Lowering
+import org.elixir_lang.mix.CompiledFiles
 import org.elixir_lang.mix.Dep
 import org.elixir_lang.mix.MixExs
 import org.elixir_lang.mix.Project.MIX_EXS
@@ -1430,10 +1431,15 @@ internal class ProjectModules(private val project: Project) {
         file ?: return null
         // A `deps`, `_build` or `mix.exs` created or deleted moves the build.
         stamps.track(names.above(file.path))
-        // Mix compiles only `.ex` files.
-        val script = file.extension == "exs"
-        buildEnv(file)?.let { return BuildTarget(it, null, script = script, mixExs = builderOf(file, stamps)) }
+        buildEnv(file)?.let { env ->
+            val builder = builderOf(file, stamps)
+
+            return BuildTarget(env, null, script = isScript(file, builder), mixExs = builder)
+        }
         val dependency = dependencyOf(file, stamps)
+        // An edit of a `mix.exs` that decides which project compiles it moves whether it is a script, and its app.
+        val compiling = MixExs.compiling(file, project, stamps::source) { dependency }
+        val script = isScript(file, compiling)
         if (dependency != null) {
             // Mix builds it as its app, which a written `path:` need not name its folder for.
             val name = Dep.builtAppOf(MixExs.builtFolder(file, dependency)) { stamps.source(it); appOf(it) }
@@ -1456,10 +1462,21 @@ internal class ProjectModules(private val project: Project) {
         // Marking a folder as test sources moves the build.
         stamps.track(ProjectRootManager.getInstance(project))
         val env = defaultBuildEnv(project, file)
-        val mixExs = MixExs.compiling(file, project, stamps::source) { null }
 
-        return BuildTarget(env, env, script = script, app = mixExs?.takeUnless { script }?.let(::appOf), mixExs = mixExs)
+        return BuildTarget(env, env, script = script, app = compiling?.takeUnless { script }?.let(::appOf), mixExs = compiling)
     }
+
+    /**
+     * Whether [file] is a script rather than a file the build compiles: one [mixExs], the `mix.exs` that compiles it
+     * ([MixExs.compiling]), doesn't compile ([CompiledFiles]), or, where that isn't known, an `.exs`, as Mix compiles
+     * `.ex` files under the folders it names.
+     */
+    private fun isScript(file: VirtualFile, mixExs: VirtualFile?): Boolean =
+        when (mixExs?.let { CompiledFiles.of(file, it, project) }) {
+            CompiledFiles.Compilation.COMPILED -> false
+            CompiledFiles.Compilation.NOT_COMPILED -> true
+            CompiledFiles.Compilation.UNKNOWN, null -> file.extension == "exs"
+        }
 
     /**
      * The `mix.exs` of the project whose build in a `_build` holds [file]: of the projects whose [Umbrellas.buildPathOf] is
