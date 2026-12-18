@@ -11,6 +11,7 @@ import com.intellij.driver.sdk.ui.components.common.popups.searchEverywherePopup
 import com.intellij.driver.sdk.ui.components.common.toolwindows.projectView
 import com.intellij.driver.sdk.ui.components.elements.balloon
 import com.intellij.driver.sdk.ui.components.elements.dialog
+import com.intellij.driver.sdk.ui.components.settings.settingsDialog
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
 import org.elixir_lang.ui.code_intelligence.FeatureProbes
@@ -26,6 +27,7 @@ import org.elixir_lang.ui.sdk_choice.chooserShows
 import org.elixir_lang.ui.sdk_choice.moduleSdk
 import org.elixir_lang.ui.sdk_choice.pickInRow
 import org.elixir_lang.ui.sdk_proof.sdkBannerTexts
+import org.elixir_lang.ui.sdk_settings.cancelSettings
 import org.elixir_lang.ui.sdk_settings.closeProjectStructure
 import kotlin.time.Duration.Companion.seconds
 
@@ -86,6 +88,16 @@ internal fun FeatureProbes.foundAction(file: String, typed: String): Reading = p
     page ?: "no Project Structure page"
 }
 
+/** Tools > Elixir > Configure Elixir SDKs..., a small IDE's: the Settings page it opens, its path in the tree. */
+internal fun FeatureProbes.settingsOpened(): Reading = probe {
+    toolsElixir("Configure Elixir SDKs...")
+    var page: List<String>? = null
+    // A node's text is empty until the tree has drawn it.
+    until { settingsPage().also { page = it }?.all(String::isNotEmpty) == true }
+    driver.cancelSettings()
+    page?.joinToString(" > ") ?: "no Settings page"
+}
+
 /**
  * Tools > Elixir > Delete All Elixir/Erlang SDKs..., Yes: its notification, then the banner of the Elixir file [file] once
  * opened.
@@ -138,6 +150,14 @@ private fun FeatureProbes.externalLibraries(): List<String> = runCatching {
     }
     libraries
 }.getOrDefault(emptyList())
+
+/** The page selected in the Settings tree, from its top, or null while Settings isn't open. */
+private fun FeatureProbes.settingsPage(): List<String>? = runCatching {
+    var page: List<String>? = null
+    // The tree's root is hidden.
+    driver.ideFrame { settingsDialog { page = settingsTree.collectSelectedPaths().singleOrNull()?.path?.drop(1) } }
+    page
+}.getOrNull()
 
 private const val SYNC_TITLE = "Syncing Elixir dependency libraries"
 private const val EXTERNAL_LIBRARIES = "External Libraries"
