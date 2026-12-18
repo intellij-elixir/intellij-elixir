@@ -118,9 +118,13 @@ internal object DocumentedAt {
         }
     }
 
-    /** The module an atom no MFA holds names, as `:lists` in `:lists.map(...)`: its first valid result, source first. */
+    /**
+     * The module an atom no MFA holds names, as `:lists` in `:lists.map(...)`: the `defmodule` that declares it, else its
+     * first valid result, source first.
+     */
     private fun moduleOf(atom: ElixirAtom): PsiElement? =
-        Resolver.preferSource(validTargets(atom.reference).filterIsInstance<PsiNamedElement>()).firstOrNull()
+        declaringModuleCall(atom)
+            ?: Resolver.preferSource(validTargets(atom.reference).filterIsInstance<PsiNamedElement>()).firstOrNull()
 
     /** The elements [reference] validly resolves to; none where it is not poly-variant. */
     private fun validTargets(reference: PsiReference?): List<PsiElement> =
