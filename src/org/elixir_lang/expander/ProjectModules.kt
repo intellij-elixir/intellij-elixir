@@ -1247,8 +1247,7 @@ internal class ProjectModules(private val project: Project) {
     private fun parserOptionsOf(file: VirtualFile, script: Boolean, inputs: Inputs, stamps: Stamps): Reading<OtpErlangObject> {
         // A `mix.exs` created or deleted above the file moves which project compiles it.
         stamps.track(names.above(file.path))
-        val mixExs = MixExs.compiling(file) { dependencyOf(file, stamps) } ?: return Reading.Absent
-        stamps.source(mixExs)
+        val mixExs = MixExs.compiling(file, project, stamps::source) { dependencyOf(file, stamps) } ?: return Reading.Absent
         val psi = read(mixExs) ?: return Reading.Unknown
 
         if (script) {
@@ -1440,7 +1439,7 @@ internal class ProjectModules(private val project: Project) {
         // Marking a folder as test sources moves the build.
         stamps.track(ProjectRootManager.getInstance(project))
         val env = defaultBuildEnv(project, file)
-        val mixExs = MixExs.compiling(file) { null }?.also(stamps::source)
+        val mixExs = MixExs.compiling(file, project, stamps::source) { null }
 
         return BuildTarget(env, env, script = script, app = mixExs?.takeUnless { script }?.let(::appOf), mixExs = mixExs)
     }
@@ -1610,7 +1609,7 @@ internal class ProjectModules(private val project: Project) {
 
     /** The directory Elixir compiled [file] in: its [MixExs.compiling]' project's. */
     private fun compileDirectory(file: VirtualFile, stamps: Stamps): String? =
-        MixExs.compiling(file) { dependencyOf(file, stamps) }?.parent?.path
+        MixExs.compiling(file, project, stamps::source) { dependencyOf(file, stamps) }?.parent?.path
 
     /**
      * A [Copy] as held: its file, whether it is a `.beam`, and for a `.beam`, the source its library or SDK attaches
