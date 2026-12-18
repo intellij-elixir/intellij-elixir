@@ -35,6 +35,7 @@ import org.elixir_lang.psi.impl.declarations.UseScopeImpl.runsInOwnScope
 import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
+import org.elixir_lang.psi.operation.Two
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.structure_view.element.CallDefinitionHead
@@ -306,6 +307,41 @@ object ProjectKeywords {
 
         return last?.let(::branchCandidates)?.flatMap(::lastValues) ?: listOf(last)
     }
+}
+
+/**
+ * Each list [value] may be, as its elements, `null` for one that may be something else: a literal list is itself, a call
+ * of one of its module's own functions each list the clauses it may run ([definers]) may return, and `a ++ b` each list
+ * `a` may be followed by each `b` may be. `null` where [value] is none of these. A clause that reaches itself gives none.
+ */
+@RequiresReadLock
+internal fun lists(value: PsiElement): List<List<PsiElement>?>? = lists(value, emptySet())
+
+@RequiresReadLock
+private fun lists(value: PsiElement?, running: Set<Call>): List<List<PsiElement>?>? {
+    ProgressManager.checkCanceled()
+
+    return when (val stripped = value?.stripAccessExpressionAndParentheses()) {
+        is ElixirList -> listOf(stripped.elements())
+        is Two -> if (stripped.functionName() == "++") joined(stripped, running) else null
+        is Call -> definers(stripped).ifEmpty { null }?.flatMap { clause ->
+            if (clause in running) {
+                listOf(null)
+            } else {
+                ProjectKeywords.returnedValues(clause).flatMap { lists(it, running + clause) ?: listOf(null) }
+            }
+        }
+        else -> null
+    }
+}
+
+/** Each list `a ++ b` may be: each list `a` may be followed by each `b` may be. */
+@RequiresReadLock
+private fun joined(join: Two, running: Set<Call>): List<List<PsiElement>?> {
+    val left = lists(join.leftOperand(), running) ?: return listOf(null)
+    val right = lists(join.rightOperand(), running) ?: return listOf(null)
+
+    return left.flatMap { before -> right.map { after -> if (before == null || after == null) null else before + after } }
 }
 
 /** The values [call] may give: each that the clauses it reaches ([definers]) may return, `null` where it reaches none. */

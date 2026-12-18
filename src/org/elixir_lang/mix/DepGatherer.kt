@@ -8,10 +8,8 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.package_manager.DepGatherer
 import org.elixir_lang.psi.ElixirFile
-import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.ElixirTuple
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.elements
 
 /**
  * @param isDependency whether the `mix.exs` being visited belongs to a dependency; see [Dep.from].
@@ -62,13 +60,12 @@ class DepGatherer(private val isDependency: Boolean = false) : DepGatherer() {
 }
 
 /**
- * The tuples ([tuples]) the elements of each list a `deps:` [value] may give may be, each list one its [definers] may
- * return: `null` for an element that may be no tuple, and for a list that isn't a list as written. `null` where [value]
- * is no call of a function the module holding it defines.
+ * The tuples ([tuples]) the elements of each list a `deps:` [value] may be ([lists]) may be: `null` for an element that
+ * may be no tuple, and for a list that can't be read. `null` where [value] is no call, as a literal list is.
  */
 @RequiresReadLock
 private fun depsTuples(value: PsiElement): List<ElixirTuple?>? =
-    (value as? Call)?.let(::calledValues)?.flatMap { list -> (list as? ElixirList)?.elements()?.flatMap(::tuples) ?: listOf(null) }
+    (value as? Call)?.let(::lists)?.flatMap { list -> list?.flatMap(::tuples) ?: listOf(null) }
 
 /**
  * The tuples a deps-list [element] may be: a tuple is itself, and a call each value the clauses it reaches
