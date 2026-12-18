@@ -1,6 +1,11 @@
 package org.elixir_lang.documentation
 
 import com.intellij.openapi.util.text.StringUtil
+import org.elixir_lang.code_insight.destinationLine
+import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.code_insight.location
+import org.elixir_lang.code_insight.renameTargetsAtCaret
+import org.elixir_lang.code_insight.searchTargetsAtCaret
 
 /**
  * With Run the expander on, Quick Documentation shows a definition the expander cannot confirm with one plain line
@@ -73,18 +78,45 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
     }
 
     /**
-     * The walk documents a function the `quote` defines at a local call of it in the quote, where the expander, which
-     * reads no quote's definitions, documents nothing.
+     * No module uses `U`, so nothing places the quote's code, yet the quote writes `k/1`: a local call of it is documented,
+     * as the walk documents it, with the line.
      */
-    fun testALocalCallOfAFunctionTheQuoteDefinesIsDocumentedOnlyByTheWalk() {
-        val quote = "quote do\n      @doc \"Ks.\"\n      def k(x), do: x\n      def f(y), do: <caret>k(y)\n    end"
-        val walked = documentationInUsing(quote, expander = false)
+    fun testALocalCallOfAFunctionTheQuoteDefinesIsDocumentedWithTheLine() {
+        val walked = documentationInUsing(QUOTE_DEFINING_K, expander = false)
 
         assertTrue("Expected k's docs, got: $walked", "Ks." in walked)
 
-        val expanded = documentationInUsing(quote)
+        val expanded = documentationInUsing(QUOTE_DEFINING_K)
 
-        assertEquals("Expected no docs, got: $expanded", "", expanded)
+        assertTrue("Expected k's docs, got: $expanded", "Ks." in expanded)
+        assertPlainLineOnce(expanded)
+    }
+
+    /** Go To at a local call of a function the quote defines lands on it, and the call is no usage of it to rename or find. */
+    fun testALocalCallOfAFunctionTheQuoteDefinesIsNavigableOnly() {
+        val documentation = documentationInUsing(QUOTE_DEFINING_K)
+
+        assertEquals(
+            "go to [u.ex:10] | rename [] | find usages [] | could not confirm true",
+            navigableOnly(documentation),
+        )
+    }
+
+    /** Elixir raises at the `defimpl` of a protocol that doesn't exist, before its body is expanded. */
+    fun testACallOnTheModuleOfAnImplementationOfAMissingProtocolIsDocumentedWithTheLine() {
+        val documentation = documentationInMissingProtocolImplementation()
+
+        assertTrue("Expected own_snoc's head, got: $documentation", "own_snoc(q, x)" in documentation)
+        assertPlainLineOnce(documentation)
+    }
+
+    fun testACallOnTheModuleOfAnImplementationOfAMissingProtocolIsNavigableOnly() {
+        val documentation = documentationInMissingProtocolImplementation()
+
+        assertEquals(
+            "go to [written.ex:2] | rename [] | find usages [] | could not confirm true",
+            navigableOnly(documentation),
+        )
     }
 
     /** `__MODULE__` in a `quote` is the module the code is injected into, and no module injects it here. */
@@ -245,6 +277,23 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
         )
     }
 
+    /** Quick Documentation at `__MODULE__.own_snoc(1, 2)` in a `defimpl` of `Proto`, which no module defines. */
+    private fun documentationInMissingProtocolImplementation(): String {
+        expanderOn()
+        return quickDocumentationIn(
+            "written.ex",
+            "defimpl Proto, for: Written do\n  def own_snoc(q, x), do: {q, x}\n  def run, do: __MODULE__.own_<caret>snoc(1, 2)\nend\n"
+        )
+    }
+
+    /** Go To's targets at the caret, rename's, Find Usages' and whether [documentation] carries the line, in one string. */
+    private fun navigableOnly(documentation: String): String {
+        val goTo = myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine().location }.sorted()
+
+        return "go to $goTo | rename ${myFixture.renameTargetsAtCaret()} | " +
+            "find usages ${myFixture.searchTargetsAtCaret(project)} | could not confirm ${PLAIN_LINE in documentation}"
+    }
+
     /** Quick Documentation at a call of `Twice.g(1)`. */
     private fun documentationAtTwiceG(): String =
         quickDocumentationIn("caller.ex", "defmodule Caller do\n  def f, do: Twice.g<caret>(1)\nend\n")
@@ -262,6 +311,9 @@ class UncertainEntryQuickDocumentationTest : QuickDocumentationTestCase() {
 
         /** A `quote` whose `f/1` calls `helper/1` locally, the caret on it. */
         const val LOCAL_HELPER_QUOTE = "quote do\n      def f(y), do: hel<caret>per(y)\n    end"
+
+        /** A `quote` that defines and documents `k/1`, and whose `f/1` calls it locally, the caret on the call. */
+        const val QUOTE_DEFINING_K = "quote do\n      @doc \"Ks.\"\n      def k(x), do: x\n      def f(y), do: <caret>k(y)\n    end"
 
         /** A `quote` whose `f/1` calls `__MODULE__.helper/1`, the caret on it. */
         const val MODULE_HELPER_QUOTE = "quote do\n      def f(y), do: __MODULE__.hel<caret>per(y)\n    end"

@@ -49,6 +49,89 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
         assertContainsElements(offered(ALIAS_AT_LINE_END), "trim_it", "trim_too")
     }
 
+    /** The file doesn't parse at `L.` before `end`, so no module the quote is injected into is expanded. */
+    fun testAnAliasInTheQuoteAtALinesEndIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(ALIAS_AT_LINE_END), "trim_it", "trim_too")
+    }
+
+    /** `__MODULE__` in a `quote` is the module the code is injected into, which nothing places here. */
+    fun testAModuleUnderTheQuotesOwnModuleInAQuoteNoModuleUsesIsNotOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertDoesntContain(offered(UNDER_OWN_MODULE_IN_UNUSED_QUOTE), "sub_fun")
+    }
+
+    fun testAModuleUnderTheQuotesOwnModuleInAQuoteNoModuleUsesIsNotOfferedOnTheWalk() = onTheWalk {
+        assertDoesntContain(offered(UNDER_OWN_MODULE_IN_UNUSED_QUOTE), "sub_fun")
+    }
+
+    /** An `alias` through `__MODULE__` in a `quote` aliases under the module the code is injected into. */
+    fun testAnAliasUnderTheQuotesOwnModuleInAQuoteNoModuleUsesIsNotOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertDoesntContain(offered(ALIASED_UNDER_OWN_MODULE_IN_UNUSED_QUOTE), "sub_fun")
+    }
+
+    fun testAnAliasUnderTheQuotesOwnModuleInAQuoteNoModuleUsesIsNotOfferedOnTheWalk() = onTheWalk {
+        assertDoesntContain(offered(ALIASED_UNDER_OWN_MODULE_IN_UNUSED_QUOTE), "sub_fun")
+    }
+
+    /** A `defmodule` in a `quote` nests under the module the code is injected into, and aliases its name there. */
+    fun testAModuleTheQuoteDefinesInAQuoteNoModuleUsesIsNotTheOneUnderItsOwnModuleWithTheExpanderOn() = withTheExpanderOn {
+        assertDoesntContain(offered(DEFINED_UNDER_OWN_MODULE_IN_UNUSED_QUOTE), "sub_fun")
+    }
+
+    fun testAModuleTheQuoteDefinesInAQuoteNoModuleUsesIsNotTheOneUnderItsOwnModuleOnTheWalk() = onTheWalk {
+        assertDoesntContain(offered(DEFINED_UNDER_OWN_MODULE_IN_UNUSED_QUOTE), "sub_fun")
+    }
+
+    /** In a module a `quote` defines, `__MODULE__` is under the module the code is injected into. */
+    fun testAModuleUnderTheOwnModuleOfAModuleTheQuoteDefinesIsNotOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertDoesntContain(offered(UNDER_OWN_MODULE_OF_A_QUOTED_MODULE), "sub_fun")
+    }
+
+    fun testAModuleUnderTheOwnModuleOfAModuleTheQuoteDefinesIsNotOfferedOnTheWalk() = onTheWalk {
+        assertDoesntContain(offered(UNDER_OWN_MODULE_OF_A_QUOTED_MODULE), "sub_fun")
+    }
+
+    /** A `defmodule` in a `quote` with an `Elixir.`-rooted name isn't nested, so `__MODULE__` in it is that module. */
+    fun testAModuleUnderTheOwnModuleOfARootedModuleTheQuoteDefinesIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(UNDER_OWN_MODULE_OF_A_ROOTED_QUOTED_MODULE), "sub_fun", "sub_too")
+    }
+
+    /** `__MODULE__` in a module with an `Elixir.`-rooted name reads no alias, so a module before it not read doesn't matter. */
+    fun testAModuleUnderTheOwnModuleOfARootedModuleTheQuoteDefinesAfterAModuleNotReadIsOfferedWithTheExpanderOn() =
+        withTheExpanderOn {
+            assertContainsElements(offered(UNDER_OWN_MODULE_OF_A_ROOTED_QUOTED_MODULE_AFTER_ONE_NOT_READ), "sub_fun", "sub_too")
+        }
+
+    fun testASigilTheQuoteDefinesWhileItsFileDoesntParseIsOfferedOnTheWalk() = onTheWalk {
+        configure(SIGIL_IN_UNPARSED_QUOTE)
+
+        assertContainsElements(myFixture.lookupStringsWithPattern(""), "q")
+    }
+
+    /** `~)` doesn't parse, so no module the quote is injected into is expanded, yet the quote's own `sigil_q` is written. */
+    fun testASigilTheQuoteDefinesWhileItsFileDoesntParseIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        configure(SIGIL_IN_UNPARSED_QUOTE)
+
+        assertContainsElements(myFixture.lookupStringsWithPattern(""), "q")
+    }
+
+    fun testASigilFunctionTheQuoteDefinesBeforeAnUnclosedCallIsOfferedOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(SIGIL_FUNCTION_IN_UNCLOSED_CALL), "sigil_q")
+    }
+
+    fun testASigilFunctionTheQuoteDefinesBeforeAnUnclosedCallIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(SIGIL_FUNCTION_IN_UNCLOSED_CALL), "sigil_q")
+    }
+
+    /** The walk offers what `Provider` defines around the quote too. */
+    fun testAFunctionOutsideTheQuoteIsOfferedInItWhileItsFileDoesntParseOnTheWalk() = onTheWalk {
+        assertContainsElements(offered(OWN_BODY_IN_UNCLOSED_CALL), "own_inside", "own_outside")
+    }
+
+    /** What the quote's own body defines is offered, and what `Provider` defines around it is not the injected module's. */
+    fun testAFunctionOutsideTheQuoteIsNotOfferedInItWhileItsFileDoesntParseWithTheExpanderOn() = withTheExpanderOn {
+        assertOwnBodyOnly(offered(OWN_BODY_IN_UNCLOSED_CALL))
+    }
+
     fun testAnAliasOfAModuleWhoseFunctionIsInlinedIsOfferedOnTheWalk() = onTheWalk {
         assertContainsElements(offeredPerArity(ALIAS_INLINED), "to_tuple")
     }
@@ -113,6 +196,7 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
         assertEquals("def run(a, b), do: __MODULE__.own_snoc(q, x)", insertedInQuotedModule(IN_QUOTED_IMPLEMENTATION))
     }
 
+    /** The walk doesn't follow `use Provider` to the `__using__` that `use Maker`'s quote defines. */
     fun testAFunctionAQuoteInAQuoteDefinesIsNotOfferedOnTheWalk() = onTheWalk {
         assertDoesntContain(offered(IN_QUOTE_IN_QUOTE), "own_snoc", "own_snox")
     }
@@ -127,6 +211,12 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
         myFixture.chooseItem(null, "own_snoc")
 
         return myFixture.file.text.lines().first { "def run" in it }.trim()
+    }
+
+    /** That [offered] holds the quote's own `own_inside` and not `own_outside`, which `Provider` defines outside it. */
+    private fun assertOwnBodyOnly(offered: List<String>) {
+        assertContainsElements(offered, "own_inside")
+        assertDoesntContain(offered, "own_outside")
     }
 
     /** That [offered] holds the `trim_it/1` an `import Lib, only: [trim_it: 1]` brings in, and not the `trim_too` it leaves out. */
@@ -259,6 +349,114 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
             end
         """
 
+        /** `__MODULE__.Sub.|(x)` in a `quote` no module uses, written in `Provider`, beside a `Provider.Sub`. */
+        const val UNDER_OWN_MODULE_IN_UNUSED_QUOTE = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  def run(x), do: __MODULE__.Sub.<caret>(x)
+                end
+              end
+            end
+
+            defmodule Provider.Sub do
+              def sub_fun(x), do: x
+            end
+        """
+
+        /** `Sub.|(x)` after `alias __MODULE__.Sub` in a `quote` no module uses, written in `Provider`, beside a `Provider.Sub`. */
+        const val ALIASED_UNDER_OWN_MODULE_IN_UNUSED_QUOTE = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  alias __MODULE__.Sub
+                  def run(x), do: Sub.<caret>(x)
+                end
+              end
+            end
+
+            defmodule Provider.Sub do
+              def sub_fun(x), do: x
+            end
+        """
+
+        /** [UNDER_OWN_MODULE_OF_A_ROOTED_QUOTED_MODULE] after a nested `defmodule Inner`, which isn't read. */
+        const val UNDER_OWN_MODULE_OF_A_ROOTED_QUOTED_MODULE_AFTER_ONE_NOT_READ = """
+            defmodule L do
+              defmacro m do
+                quote do
+                  defmodule Inner do
+                  end
+
+                  defmodule Elixir.Generated do
+                    def helper, do: 1
+                    def run, do: __MODULE__.Sub.<caret>
+                  end
+                end
+              end
+            end
+
+            defmodule Generated.Sub do
+              def sub_fun, do: 1
+              def sub_too, do: 2
+            end
+        """
+
+        /** `__MODULE__.Sub.|` in `defmodule Elixir.Generated` in a `quote` no module uses, beside `Generated.Sub`. */
+        const val UNDER_OWN_MODULE_OF_A_ROOTED_QUOTED_MODULE = """
+            defmodule L do
+              defmacro m do
+                quote do
+                  defmodule Elixir.Generated do
+                    def helper, do: 1
+                    def run, do: __MODULE__.Sub.<caret>
+                  end
+                end
+              end
+            end
+
+            defmodule Generated.Sub do
+              def sub_fun, do: 1
+              def sub_too, do: 2
+            end
+        """
+
+        /** `__MODULE__.Sub.|(x)` in `defmodule __MODULE__.Inner` in a `quote` no module uses, beside `Provider.Inner.Sub`. */
+        const val UNDER_OWN_MODULE_OF_A_QUOTED_MODULE = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  defmodule __MODULE__.Inner do
+                    def run(x), do: __MODULE__.Sub.<caret>(x)
+                  end
+                end
+              end
+            end
+
+            defmodule Provider.Inner.Sub do
+              def sub_fun(x), do: x
+            end
+        """
+
+        /** `Sub.|(x)` after `defmodule Sub` in a `quote` no module uses, written in `Provider`, beside a `Provider.Sub`. */
+        const val DEFINED_UNDER_OWN_MODULE_IN_UNUSED_QUOTE = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  defmodule Sub do
+                    def inner_fun(x), do: x
+                  end
+
+                  def run(x), do: Sub.<caret>(x)
+                end
+              end
+            end
+
+            defmodule Provider.Sub do
+              def sub_fun(x), do: x
+            end
+        """
+
         /** `L.to_|tuple(xs)` in a `quote` after its own `alias List, as: L`: `List.to_tuple/1` is inlined to `:erlang`. */
         const val ALIAS_INLINED = """
             defmodule Provider do
@@ -379,6 +577,59 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
               use Provider
 
               def run(a, b), do: own_sn<caret>
+            end
+        """
+
+        /** `~|)` in a `quote` that defines `sigil_q/2`, where `~)` doesn't parse. */
+        const val SIGIL_IN_UNPARSED_QUOTE = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  def sigil_q(text, _modifiers), do: text
+
+                  def run, do: inspect(~<caret>)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `inspect(sigil_|`, unclosed, in a `quote` that defines `sigil_q/2`. */
+        const val SIGIL_FUNCTION_IN_UNCLOSED_CALL = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  def sigil_q(text, _modifiers), do: text
+
+                  def run, do: inspect(sigil_<caret>
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `inspect(own_|`, unclosed, in a `quote` that defines `own_inside/1`, in `Provider`, which defines `own_outside/1`. */
+        const val OWN_BODY_IN_UNCLOSED_CALL = """
+            defmodule Provider do
+              def own_outside(x), do: x
+
+              defmacro __using__(_) do
+                quote do
+                  def own_inside(x), do: x
+
+                  def run, do: inspect(own_<caret>
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
             end
         """
 

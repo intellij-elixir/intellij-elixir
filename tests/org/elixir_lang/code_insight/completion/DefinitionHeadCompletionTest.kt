@@ -205,6 +205,74 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(myFixture.shownLookupStrings(), "size")
     }
 
+    fun testACallbackOfABehaviourWhoseBodyRaisedTheWalkOffersNone() {
+        configureRaisedBehaviour(CALLBACK_HEAD, "  def raised_c<caret>")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "raised_callback")
+    }
+
+    /** Elixir loads no module whose body raised, yet the callbacks it declared before the raise are what it held. */
+    fun testACallbackOfABehaviourWhoseBodyRaisedIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        configureRaisedBehaviour(CALLBACK_HEAD, "  def raised_c<caret>")
+
+        assertEquals(listOf("raised_callback"), myFixture.shownLookupStrings())
+    }
+
+    fun testAMacroCallbackOfABehaviourWhoseBodyRaisedTheWalkOffersNone() {
+        configureRaisedBehaviour(MACRO_CALLBACK_HEAD, "  defmacro raised_m<caret>")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "raised_macro")
+    }
+
+    fun testAMacroCallbackOfABehaviourWhoseBodyRaisedIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        configureRaisedBehaviour(MACRO_CALLBACK_HEAD, "  defmacro raised_m<caret>")
+
+        assertEquals(listOf("raised_macro"), myFixture.shownLookupStrings())
+    }
+
+    /**
+     * [typed] in place of [head] in a module whose `@behaviour` is `Raised`, whose body raises after its callbacks. The
+     * struct literal that raises in `RaisedReader` is in a file of its own, so the expansion reaches the head.
+     */
+    private fun configureRaisedBehaviour(head: String, typed: String) {
+        myFixture.addFileToProject(
+            "lib/raised.ex",
+            """
+            defmodule Raised do
+              @moduledoc "The raised module."
+              defstruct [:raised_field]
+
+              @doc "The raised callback."
+              @callback raised_callback(term) :: term
+              @macrocallback raised_macro(term) :: term
+
+              @doc "The raised function."
+              def raised_function(x), do: x
+
+              def go, do: su
+            end
+            """.trimIndent() + "\n"
+        )
+        myFixture.addFileToProject(
+            "lib/raised_reader.ex",
+            """
+            defmodule RaisedReader do
+              def field, do: %Raised{raised_field: 1}
+            end
+            """.trimIndent() + "\n"
+        )
+        myFixture.configureByText(
+            "raised_behaviour.ex",
+            """
+            defmodule RaisedBehaviour do
+              @behaviour Raised
+            $CALLBACK_HEAD
+            $MACRO_CALLBACK_HEAD
+            end
+            """.trimIndent().replace(head, typed) + "\n"
+        )
+    }
+
     private fun assertNoneOffered(head: String) {
         configure(head)
 
@@ -236,6 +304,12 @@ class DefinitionHeadCompletionTest : ExpanderSettingTestCase() {
     private companion object {
         val NAMES = listOf("ping", "pong", "helper", "mac", "secret", "own_macro")
         val SERVER_CALLBACKS = listOf("handle_call", "handle_cast", "handle_info", "handle_continue")
+
+        /** `RaisedBehaviour`'s implementation of `Raised`'s callback. */
+        const val CALLBACK_HEAD = "  def raised_callback(x), do: x"
+
+        /** `RaisedBehaviour`'s implementation of `Raised`'s macro callback. */
+        const val MACRO_CALLBACK_HEAD = "  defmacro raised_macro(x), do: x"
 
         /** A caret before a guarded head's name, and a function written after it. */
         const val GUARDED = "def <caret>zz(x) when x > 1 do\n    x\n  end\n\n  def later(y), do: y"

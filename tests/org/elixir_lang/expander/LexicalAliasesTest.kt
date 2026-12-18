@@ -1,11 +1,13 @@
 package org.elixir_lang.expander
 
+import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.UsesMixProject
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.QualifiedAlias
 
 class LexicalAliasesTest : PlatformTestCase() {
     /** phx_new runs this before its `defmodule`: a scope-opening form adds no alias around it. */
@@ -327,6 +329,159 @@ class LexicalAliasesTest : PlatformTestCase() {
     /** An `import` a `quote` unquotes runs where the `quote` is, so a local call after it may be a macro it brings. */
     fun testALocalCallAfterAQuoteThatUnquotesAnImportBeforeTheUseMakesItUnknown() {
         assertModule(UsesMixProject.UNKNOWN, module("_ = quote do\n  unquote(import Foo)\nend\nbar()\nuse Mix.Project"))
+    }
+
+    /** In a `quote`, `__MODULE__` is the module the code is injected into, so what `__MODULE__.Sub` names isn't known. */
+    fun testAnAliasUnderTheModuleInAQuoteIsNotKnown() {
+        val name = qualifiedAliasAtCaret(
+            "defmodule Provider do\n  defmacro __using__(_) do\n    quote do\n      __MODULE__.S<caret>ub\n    end\n  end\nend\n"
+        )
+
+        assertEquals("Elixir.Provider.Sub", LexicalAliases.named(name)?.module)
+        assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** What a `quote` unquotes runs where the `quote` is, so `__MODULE__` there is the module around the `quote`. */
+    fun testAnAliasUnderTheModuleThatAQuoteUnquotesIsKnown() {
+        val name = qualifiedAliasAtCaret(
+            "defmodule Provider do\n  defmacro __using__(_) do\n    quote do\n      unquote(__MODULE__.S<caret>ub)\n    end\n  end\nend\n"
+        )
+
+        assertEquals("Elixir.Provider.Sub", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** A `quote` aliases `__MODULE__.Sub` in the module the code is injected into, so what `Sub` names isn't known. */
+    fun testAnAliasOfAModuleUnderTheModuleInAQuoteIsNotKnown() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defmodule Provider do\n  defmacro __using__(_) do\n    quote do\n      alias __MODULE__.Sub\n      S<caret>ub\n    end\n  end\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** A `defmodule` in a `quote` is nested in the module the code is injected into, so what its alias names isn't known. */
+    fun testAModuleAQuoteDefinesIsNotKnown() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defmodule Provider do\n  defmacro __using__(_) do\n    quote do\n      defmodule Inner do\n      end\n\n      In<caret>ner\n    end\n  end\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** In a module a `quote` defines, `__MODULE__` is under the module the code is injected into, so it isn't known. */
+    fun testAnAliasUnderTheModuleOfAModuleAQuoteDefinesIsNotKnown() {
+        val name = qualifiedAliasAtCaret(
+            "defmodule Provider do\n  defmacro __using__(_) do\n    quote do\n      defmodule __MODULE__.Inner do\n        __MODULE__.S<caret>ub\n      end\n    end\n  end\nend\n"
+        )
+
+        assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** A `defmodule` in a `quote` with an `Elixir.`-rooted name isn't nested, so `__MODULE__` in it is that module. */
+    fun testAnAliasUnderTheModuleOfARootedModuleAQuoteDefinesIsKnown() {
+        val name = qualifiedAliasAtCaret(
+            "defmodule L do\n  defmacro m do\n    quote do\n      defmodule Elixir.Generated do\n        __MODULE__.S<caret>ub\n      end\n    end\n  end\nend\n"
+        )
+
+        assertEquals("Elixir.Generated.Sub", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** `__MODULE__` in a module with an `Elixir.`-rooted name reads no alias, so a form before it not known doesn't matter. */
+    fun testAnAliasUnderTheModuleOfARootedModuleAQuoteDefinesAfterAModuleNotReadIsKnown() {
+        val name = qualifiedAliasAtCaret(
+            "defmodule L do\n  defmacro m do\n    quote do\n      defmodule Inner do\n      end\n\n      defmodule Elixir.Generated do\n        __MODULE__.S<caret>ub\n      end\n    end\n  end\nend\n"
+        )
+
+        assertEquals("Elixir.Generated.Sub", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** `__MODULE__` in a module with an `Elixir.`-rooted name reads no alias, so a `use` before it doesn't matter. */
+    fun testAnAliasUnderTheModuleOfARootedModuleAQuoteDefinesAfterAUseIsKnown() {
+        val name = qualifiedAliasAtCaret(
+            "defmodule L do\n  defmacro m do\n    quote do\n      use Foo\n\n      defmodule Elixir.Generated do\n        __MODULE__.S<caret>ub\n      end\n    end\n  end\nend\n"
+        )
+
+        assertEquals("Elixir.Generated.Sub", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** `__MODULE__` in a module with an `Elixir.`-rooted name reads no alias, so a `use` before the module doesn't matter. */
+    fun testAnAliasUnderTheModuleOfARootedModuleAfterAUseIsKnown() {
+        val name = qualifiedAliasAtCaret("use Foo\n\ndefmodule Elixir.Generated do\n  __MODULE__.S<caret>ub\nend\n")
+
+        assertEquals("Elixir.Generated.Sub", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** `__MODULE__` in a module named through an alias a form before it may have bound isn't known. */
+    fun testAnAliasUnderTheModuleOfAModuleAfterAUseIsNotKnown() {
+        val name = qualifiedAliasAtCaret("use Foo\n\ndefmodule Generated do\n  __MODULE__.S<caret>ub\nend\n")
+
+        assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** A nested module is named under the module around it, whatever the aliases, so it is known where that one is. */
+    fun testAnAliasUnderTheModuleOfANestedModuleInARootedModuleAfterAUseIsKnown() {
+        val name = qualifiedAliasAtCaret(
+            "defmodule Elixir.G do\n  use Foo\n\n  defmodule Inner do\n    __MODULE__.S<caret>ub\n  end\nend\n"
+        )
+
+        assertEquals("Elixir.G.Inner.Sub", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** A nested module in a module that isn't known isn't known either. */
+    fun testAnAliasUnderTheModuleOfANestedModuleInAModuleAfterAUseIsNotKnown() {
+        val name = qualifiedAliasAtCaret(
+            "use Foo\n\ndefmodule Generated do\n  defmodule Inner do\n    __MODULE__.S<caret>ub\n  end\nend\n"
+        )
+
+        assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** A module named through an alias bound certainly after a form not known is that alias's module. */
+    fun testAnAliasUnderTheModuleOfAModuleNamedThroughACertainAliasAfterAUseIsKnown() {
+        val name = qualifiedAliasAtCaret(
+            "use X\nalias Elixir.X.Gen\n\ndefmodule Gen do\n  __MODULE__.S<caret>ub\nend\n"
+        )
+
+        assertEquals("Elixir.X.Gen.Sub", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** A module named through `__MODULE__` reads no alias either, so it is known where the module around it is. */
+    fun testAnAliasUnderTheModuleOfAModuleNamedThroughTheModuleInARootedModuleAfterAUseIsKnown() {
+        val name = qualifiedAliasAtCaret(
+            "defmodule Elixir.G do\n  use Foo\n\n  defmodule __MODULE__.Inner do\n    __MODULE__.S<caret>ub\n  end\nend\n"
+        )
+
+        assertEquals("Elixir.G.Inner.Sub", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** [testAnAliasUnderTheModuleOfAModuleNamedThroughTheModuleInARootedModuleAfterAUseIsKnown] in a `quote`. */
+    fun testAnAliasUnderTheModuleOfAModuleNamedThroughTheModuleInARootedModuleAQuoteDefinesAfterAUseIsKnown() {
+        val name = qualifiedAliasAtCaret(
+            "defmodule L do\n  defmacro m do\n    quote do\n      defmodule Elixir.G do\n        use Foo\n\n" +
+                "        defmodule __MODULE__.Inner do\n          __MODULE__.S<caret>ub\n        end\n      end\n    end\n  end\nend\n"
+        )
+
+        assertEquals("Elixir.G.Inner.Sub", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** A module named through `__MODULE__` in a module that isn't known isn't known either. */
+    fun testAnAliasUnderTheModuleOfAModuleNamedThroughTheModuleInAModuleAfterAUseIsNotKnown() {
+        val name = qualifiedAliasAtCaret(
+            "use Foo\n\ndefmodule Generated do\n  defmodule __MODULE__.Inner do\n    __MODULE__.S<caret>ub\n  end\nend\n"
+        )
+
+        assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** The qualified alias around the caret in the file [text]. */
+    private fun qualifiedAliasAtCaret(text: String): QualifiedAlias {
+        val file = myFixture.configureByText("m.ex", text)
+
+        return PsiTreeUtil.getParentOfType(file.findElementAt(myFixture.caretOffset), QualifiedAlias::class.java)!!
     }
 
     private fun assertProject(text: String) {

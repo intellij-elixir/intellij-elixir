@@ -11,7 +11,11 @@ import org.elixir_lang.lowering.ElixirAst
  * @param top the env the file's expansion started from
  */
 internal class EnvIndex(private val top: Env) {
-    private class Entry(val start: Int, val end: Int, val env: Env) {
+    /** @property body where the call's `do` body ([doBody]) is written, `null` where it has none */
+    private class Entry(val start: Int, val end: Int, val env: Env, val body: TextRange?) {
+        /** How the node dispatched first, where it has a [body], or `null`. */
+        var dispatch: Dispatch? = null
+
         /** Where its expansion stopped, at an error or at what isn't ported: that node's start, or `null`. */
         var stop: Int? = null
 
@@ -51,8 +55,15 @@ internal class EnvIndex(private val top: Env) {
 
     fun entering(node: ElixirAst, env: Env) {
         val origin = node.meta.origin
-        byRange.putIfAbsent(key(origin.startOffset, origin.endOffset), Entry(origin.startOffset, origin.endOffset, env))
+        byRange.computeIfAbsent(key(origin.startOffset, origin.endOffset)) {
+            Entry(origin.startOffset, origin.endOffset, env, (node as? ElixirAst.Call)?.let(::doBody)?.meta?.origin)
+        }
         sorted = null
+    }
+
+    fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+        val origin = node.meta.origin
+        byRange[key(origin.startOffset, origin.endOffset)]?.takeIf { it.body != null && it.dispatch == null }?.dispatch = dispatch
     }
 
     fun left(node: ElixirAst, expansion: Expansion) {
@@ -95,7 +106,9 @@ internal class EnvIndex(private val top: Env) {
      * compiles directly, the [top] env, [Uncertain.UNREACHED]. A node after a stop in that node takes the env as it stood
      * at the stop, or, where the stop held none when the stopped node was left, the env that node was entered in, and is
      * [Uncertain.STOP]; past a stop at a node starting before it, or an opaque call, in a node containing it, it is
-     * [Uncertain.STOP] or [Uncertain.OPAQUE].
+     * [Uncertain.STOP] or [Uncertain.OPAQUE]. Otherwise, in the body of a call that defines a module ([definesModule]),
+     * where the run never entered that body, as at a `defimpl` of a protocol that isn't available, no module's: the [top]
+     * env, [Uncertain.UNREACHED].
      */
     fun placed(range: TextRange): Placed {
         byRange[key(range.startOffset, range.endOffset)]?.let { return Placed(it.env, null) }
@@ -109,8 +122,17 @@ internal class EnvIndex(private val top: Env) {
             }
         }
 
+        if (uncertain == null && neverEntered(enclosing.entry, range)) return Placed(top, Uncertain.UNREACHED)
+
         return Placed(enclosing.entry.env, uncertain)
     }
+
+    /**
+     * Whether [range] is in the body of [entry], a call that defines a module ([definesModule]), and the run never entered
+     * it: [entry] is the innermost node entered holding [range], so a body entered would be found in its place.
+     */
+    private fun neverEntered(entry: Entry, range: TextRange): Boolean =
+        entry.body?.contains(range) == true && definesModule(entry.dispatch)
 
     /**
      * Whether the expansion finished [range]: [placed] it with nothing uncertain and [atReached] it, and where it entered
@@ -122,13 +144,14 @@ internal class EnvIndex(private val top: Env) {
 
     /**
      * [at]'s env, except `null` where the expansion did not reach [range]: [range] was never entered, and no node
-     * containing it was, or one that was stopped, or whose module was left uncompiled, before [range] ends.
+     * containing it was, or one that was stopped, or whose module was left uncompiled, before [range] ends, or whose body
+     * holding [range] was never entered.
      */
     fun atReached(range: TextRange): Env? {
         byRange[key(range.startOffset, range.endOffset)]?.let { return it.env }
         val enclosing = enclosing(range) ?: return null
 
-        if (enclosing.chain().any { it.stopsBefore(range) }) return null
+        if (enclosing.chain().any { it.stopsBefore(range) } || neverEntered(enclosing.entry, range)) return null
 
         return enclosing.entry.env
     }

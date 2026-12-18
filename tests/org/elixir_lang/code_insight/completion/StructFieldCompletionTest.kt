@@ -68,6 +68,90 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         myFixture.checkResult(text("%Geo.Point{alpha: <caret>}"))
     }
 
+    fun testAtANameTypedAfterAGivenKeyTheWalkOffersNoField() = assertNoField("%Geo.Point{alpha: 1, b<caret>}")
+
+    /** The braces don't parse while a bare name follows a pair, yet IEx offers the fields starting with it. */
+    fun testANameTypedAfterAGivenKeyOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered("%Geo.Point{alpha: 1, b<caret>}", "beta")
+    }
+
+    fun testAnUnderscoreTypedAfterAGivenKeyTheWalkOffersNoField() = assertNoField("%Geo.Point{alpha: 1, _<caret>}")
+
+    fun testAnUnderscoreTypedAfterAGivenKeyOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered("%Geo.Point{alpha: 1, _<caret>}", "_hidden")
+    }
+
+    fun testInADoBlockANameTypedAfterAGivenKeyTheWalkOffersNoField() {
+        configure("%Geo.Point{alpha: 1, b<caret>}", doBlock = true)
+
+        assertNoField()
+    }
+
+    fun testInADoBlockANameTypedAfterAGivenKeyOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
+        configure("%Geo.Point{alpha: 1, b<caret>}", doBlock = true)
+
+        assertSameElements(myFixture.shownLookupStrings(), "beta")
+    }
+
+    fun testInADoBlockAnUnderscoreTypedAfterAGivenKeyTheWalkOffersNoField() {
+        configure("%Geo.Point{alpha: 1, _<caret>}", doBlock = true)
+
+        assertNoField()
+    }
+
+    fun testInADoBlockAnUnderscoreTypedAfterAGivenKeyOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
+        configure("%Geo.Point{alpha: 1, _<caret>}", doBlock = true)
+
+        assertSameElements(myFixture.shownLookupStrings(), "_hidden")
+    }
+
+    fun testAtANameTypedAfterAWithsValueAndALaterPairTheWalkOffersNoField() = assertNoField(TYPED_AFTER_WITH_VALUE)
+
+    fun testANameTypedAfterAWithsValueAndALaterPairOffersTheFieldsNotGivenWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered(TYPED_AFTER_WITH_VALUE, "_hidden")
+    }
+
+    fun testAtANameTypedAfterAKeywordCallsValueTheWalkOffersNoField() = assertNoField(TYPED_AFTER_KEYWORD_CALL_VALUE)
+
+    /** The call without parentheses takes `beta: 2` as its own keyword, so the typed name is no pair of the struct's. */
+    fun testAtANameTypedAfterAKeywordCallsValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(TYPED_AFTER_KEYWORD_CALL_VALUE)
+    }
+
+    fun testAtANameTypedAfterALaterPairsKeywordCallValueTheWalkOffersNoField() =
+        assertNoField(TYPED_AFTER_PAIR_THEN_KEYWORD_CALL_VALUE)
+
+    fun testAtANameTypedAfterALaterPairsKeywordCallValueNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(TYPED_AFTER_PAIR_THEN_KEYWORD_CALL_VALUE)
+    }
+
+    fun testAfterANameThatIsNotAKeyTheWalkOffersNoField() = assertNoField(AFTER_A_NAME)
+
+    /** `b` is no keyword, so IEx offers no field after it. */
+    fun testAfterANameThatIsNotAKeyNoFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertNoField(AFTER_A_NAME)
+    }
+
+    fun testARaisedModulesFieldTheWalkOffersNone() {
+        configureRaised("%Raised{rais<caret>}")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "raised_field")
+    }
+
+    /** Elixir loads no module whose body raised, yet the fields it defined before the raise are what it held. */
+    fun testARaisedModulesFieldIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        configureRaised("%Raised{rais<caret>}")
+
+        assertSameElements(myFixture.shownLookupStrings(), "raised_field")
+    }
+
+    fun testARaisedModulesFieldIsInsertedAsAKeywordKeyWithTheExpanderOn() = withTheExpanderOn {
+        configureRaised("%Raised{raised_f<caret>}")
+        myFixture.completeBasic()
+
+        myFixture.checkResult("defmodule User do\n  def f, do: %Raised{raised_field: <caret>}\nend\n")
+    }
+
     fun testAtAnAliasedStructTheWalkOffersNoField() = assertNoField("%Point{<caret>}", "alias Geo.Point\n\n  ")
 
     fun testAnAliasedStructsFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
@@ -335,9 +419,15 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(myFixture.shownLookupStrings(), FIELDS)
     }
 
-    private fun configure(body: String, before: String = "") {
+    private fun configure(body: String, before: String = "", doBlock: Boolean = false) {
         addStructs()
-        myFixture.configureByText("user.ex", text(body, before))
+        myFixture.configureByText("user.ex", if (doBlock) "defmodule User do\n  def f(point) do\n    $body\n  end\nend\n" else text(body, before))
+    }
+
+    /** [body] in `User`, beside `Raised`, whose body raises after its `defstruct`. */
+    private fun configureRaised(body: String) {
+        myFixture.addFileToProject("lib/raised.ex", RAISED)
+        myFixture.configureByText("user.ex", "defmodule User do\n  def f, do: $body\nend\n")
     }
 
     private fun addStructs() {
@@ -373,5 +463,12 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         const val UPDATE_KEYWORD_CALL_VALUE = "%Geo.Point{point | alpha: foo a: 1, <caret>}"
         const val KEYWORD_CALL_VALUE_THEN_KEY = "%Geo.Point{_hidden: foo a: 1, alpha: 2, <caret>}"
         const val PAIR_THEN_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: 1, _hidden: foo a: 1, <caret>}"
+        const val TYPED_AFTER_WITH_VALUE = "%Geo.Point{alpha: with a <- 1, b <- 2 do a end, beta: 1, _<caret>}"
+        const val TYPED_AFTER_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: foo a: 1, beta: 2, _<caret>}"
+        const val TYPED_AFTER_PAIR_THEN_KEYWORD_CALL_VALUE = "%Geo.Point{alpha: 1, beta: foo a: 1, _<caret>}"
+        const val AFTER_A_NAME = "%Geo.Point{alpha: 1, b, <caret>}"
+
+        /** A module whose body raises, on an undefined variable, after its `defstruct`. */
+        const val RAISED = "defmodule Raised do\n  defstruct [:raised_field]\n\n  def go, do: su\nend\n"
     }
 }

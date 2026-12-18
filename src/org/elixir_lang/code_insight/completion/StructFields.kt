@@ -33,10 +33,12 @@ import org.elixir_lang.psi.scope.module.firstSegment
 /**
  * The struct whose `{` is the nearest bracket open before the caret, and what is written in its braces before the caret.
  *
+ * @property struct the struct; `null` where its braces don't parse, as with a name after a pair, and only the `%`, the
+ *   alias and the `{` before them name it
  * @property written the code outside any bracket in the braces, last first: each leaf, a string, a sigil or a call with a
  *   `do` block whole
  */
-internal class StructBraces(val struct: ElixirStructOperation, val written: List<PsiElement>) {
+internal class StructBraces(val struct: ElixirStructOperation?, val written: List<PsiElement>) {
     companion object {
         /**
          * The [StructBraces] the caret is in, just after [before]; `null` where the nearest bracket open before it is
@@ -62,9 +64,10 @@ internal class StructBraces(val struct: ElixirStructOperation, val written: List
                 val type = bracket(leaf)
                 if (depth == 0) {
                     if (type in GROUP_OPENERS) {
+                        if (type != ElixirTypes.OPENING_CURLY) return null
                         val struct = leaf.parent?.parent as? ElixirStructOperation
 
-                        return if (type == ElixirTypes.OPENING_CURLY && struct != null) StructBraces(struct, written) else null
+                        return if (struct != null || aliasStructOpening(leaf)) StructBraces(struct, written) else null
                     }
                     if (endsLine(leaf) && !continuesLine(leaf)) return null
                     if (isCode(leaf)) written.add(leaf)
@@ -92,7 +95,7 @@ internal class FieldPoint private constructor(val struct: QualifiableAlias, val 
         @RequiresReadLock
         fun at(file: PsiFile, start: Int): FieldPoint? {
             val braces = StructBraces.at(CaretContext.leafBefore(file, start)) ?: return null
-            val struct = aliasHeaded(braces.struct) ?: return null
+            val struct = braces.struct?.let(::aliasHeaded) ?: return null
             // An update's `|` is the first of the braces' operators, before any `,` or key; its pairs are those after it.
             val update = braces.written
                 .lastOrNull { it.elementType in UPDATE_OR_PAIR }
@@ -191,6 +194,11 @@ private fun bracket(leaf: PsiElement): IElementType? =
     }
 
 private val BLOCK_BRACKETS = TokenSet.create(ElixirTypes.FN, ElixirTypes.DO, ElixirTypes.END)
+
+/** Whether the code before [opening], a `{`, is a `%` and an alias whose head is an alias, as `%Geo.Point`. */
+private fun aliasStructOpening(opening: PsiElement): Boolean =
+    ((CaretContext.at(opening.containingFile, opening.textRange.startOffset) as? CaretContext.Struct)?.inside
+        as? CaretContext.StructName)?.name?.isNotEmpty() == true
 
 /** The call whose `do` block [leaf] ends. */
 private fun doCall(leaf: PsiElement): PsiElement? =

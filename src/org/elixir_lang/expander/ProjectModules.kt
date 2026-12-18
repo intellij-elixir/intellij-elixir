@@ -884,9 +884,9 @@ internal class ProjectModules(private val project: Project) {
                     observer.entering(node, state, env)
                 }
 
-                override fun placed(node: ElixirAst.Call, place: Place.Written, env: Env) {
-                    quoted?.placed(node, place, env)
-                    observer.placed(node, place, env)
+                override fun placed(node: ElixirAst.Call, place: Place.Written, body: Place.Written?, env: Env) {
+                    quoted?.placed(node, place, body, env)
+                    observer.placed(node, place, body, env)
                 }
 
                 override fun capturing(capture: ElixirAst) {
@@ -895,6 +895,7 @@ internal class ProjectModules(private val project: Project) {
                 }
 
                 override fun dispatched(node: ElixirAst, dispatch: Dispatch) {
+                    envs?.dispatched(node, dispatch)
                     quoted?.dispatched(node, dispatch)
                     observer.dispatched(node, dispatch)
                 }
