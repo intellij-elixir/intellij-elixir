@@ -933,6 +933,29 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
         assertEquals("config setting the key", "Elixir.Own compiled equal/0", ended(own))
     }
 
+    /** A file in an app's `_build` that Mix may compile is compiled as that app, as one in the app's own folder is. */
+    fun testAFileInAnUmbrellaAppsBuildCompilesAsThatApp() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[apps_path: \"apps\"]"),
+            "apps/a/mix.exs" to projectMixExs("[app: :a, build_path: \"../../_build\", deps_path: \"../../deps\", elixirc_paths: Paths.all()]"),
+            "_build/dev/lib/a/priv/x.ex" to module("X", read, ":a"),
+        )
+
+        assertEquals("Elixir.X compiled equal/0", ended(psi(root, "_build/dev/lib/a/priv/x.ex")))
+    }
+
+    /** A file in a dependency's build is compiled as the dependency, whose app names the build, not as the project. */
+    fun testAFileInADependencysBuildCompilesAsTheDependency() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[app: :app, elixirc_paths: Paths.all()]"),
+            "_build/dev/lib/jason/priv/x.ex" to module("X", read, ":jason"),
+        )
+
+        assertEquals("Elixir.X compiled equal/0", ended(psi(root, "_build/dev/lib/jason/priv/x.ex")))
+    }
+
     /** Mix builds each app of an umbrella checked out as a dependency as a dependency of its own, under its app. */
     fun testAnAppOfAnUmbrellaDependencyCompilesAsItsApp() {
         val read = "Application.get_env(:logger, :compile_time_application)"

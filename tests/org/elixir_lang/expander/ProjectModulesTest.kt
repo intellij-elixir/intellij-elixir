@@ -2501,6 +2501,29 @@ class ProjectModulesTest : PlatformTestCase() {
         assertEquals("compiled [yes/0]", defines(a))
     }
 
+    /** A script in a `_build` runs with the options of the app whose build holds it, which may name any `parser_options:`. */
+    fun testAScriptInAnUmbrellaAppsBuildReadsThatAppsTestElixircOptions() {
+        addLegElixir()
+        add("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\"]\nend\n")
+        add(
+            "apps/a/mix.exs",
+            mixProject("build_path: \"../../_build\", deps_path: \"../../deps\", test_elixirc_options: [parser_options: [token_metadata: true]]"),
+        )
+        val a = add("_build/dev/lib/a/priv/x.exs", parserOptionsNamed("A"))
+
+        assertEquals("stopped []", defines(a))
+    }
+
+    /** A file in a `_build` is compiled in the folder of the app whose build holds it. */
+    fun testAFileInAnUmbrellaAppsBuildIsCompiledInThatAppsFolder() {
+        addLegElixir()
+        add("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\"]\nend\n")
+        add("apps/a/mix.exs", mixProject("build_path: \"../../_build\", deps_path: \"../../deps\""))
+        val a = add("_build/dev/lib/a/priv/x.exs", named("A", "Path.basename(List.to_string(elem(:file.get_cwd(), 1)))"))
+
+        assertEquals("compiled [a/0]", defines(a))
+    }
+
     /** A dependency in the folder the project's `deps_path:` names is compiled as one, not with the project's options. */
     fun testADependencyInADeclaredDepsPathCompilesWithTheLegsParserOptions() {
         addLegElixir()

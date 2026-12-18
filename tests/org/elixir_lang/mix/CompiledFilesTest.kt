@@ -63,6 +63,18 @@ class CompiledFilesTest : PlatformTestCase() {
         assertEquals(Compilation.COMPILED, of(add("apps/a/lib/a.ex")))
     }
 
+    /** A file in a `_build` is read by the paths of the app whose build holds it, not by the umbrella root's. */
+    fun testAFileInAnUmbrellaAppsBuildIsReadByThatAppsPaths() {
+        add("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\"]\nend\n")
+        add(
+            "apps/a/mix.exs",
+            "defmodule A.MixProject do\n  use Mix.Project\n" +
+                "  def project, do: [app: :a, build_path: \"../../_build\", deps_path: \"../../deps\", elixirc_paths: Paths.all()]\nend\n",
+        )
+
+        assertEquals(Compilation.UNKNOWN, of(add("_build/dev/lib/a/priv/x.ex")))
+    }
+
     /** Mix compiles a template with the module that embeds it, and an Erlang file or a `.beam` with other compilers. */
     fun testAFileOtherThanElixirSourceIsUnknown() {
         add("mix.exs", MIX_EXS)
