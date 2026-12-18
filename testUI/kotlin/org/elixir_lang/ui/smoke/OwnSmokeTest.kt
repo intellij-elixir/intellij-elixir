@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * The editor's features on a copy of the generated subject, each reached the user's way and judged by [verdict]. Every
@@ -56,6 +57,9 @@ class OwnSmokeTest {
         /** What the Reformat row formats, and `mix format`'s output for it. */
         const val UNFORMATTED = "defmodule Own.Text.FormatMe do\ndef  shout( text ),do: String.upcase( text )\nend\n"
         const val FORMATTED = "defmodule Own.Text.FormatMe do\n  def shout(text), do: String.upcase(text)\nend\n"
+
+        /** A cold Dialyzer run builds its PLTs first. */
+        val DIALYZER = 10.minutes
 
         /** The `defimpl`'s `size`, whose line carries the module attribute and parameter name hints. */
         const val SIZE = "def size(text), do: {"
@@ -171,6 +175,23 @@ class OwnSmokeTest {
                 )
             },
             SmokeRow("mix format", Answer.Is(FORMATTED)) { reformatted(FORMAT_ME) },
+            SmokeRow(
+                "Credo",
+                Answer.Includes(
+                    "measure.ex  3 warnings / There should be no calls to `IO.inspect/1`.",
+                    "measure.ex  3 warnings / Found a TODO tag in a comment: # TODO: name the unit.",
+                ),
+            ) {
+                inspected(MEASURE, "Credo", RUN)
+            },
+            SmokeRow(
+                "Dialyzer",
+                Answer.Includes(
+                    "measure.ex  1 error / 12:1: The @spec for the function does not match the success typing of the function.  Function: Own.Text.Measure.BitString.size/1  Success typing: (binary()) :: {:words, non_neg_integer(), Own.Text.Measure}  But the spec is: (String.t()) :: integer()",
+                ),
+            ) {
+                inspected(MEASURE, "Dialyzer based inspections (Elixir)", DIALYZER)
+            },
         )
     }
 }
