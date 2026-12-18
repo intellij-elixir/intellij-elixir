@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5121](https://github.com/intellij-elixir/intellij-elixir/pull/5121) [@sh41](https://github.com/sh41)
+  - **Completion no longer offers the name being typed as a variable, and with Run the expander on it offers a struct's fields at a name typed after other pairs and the fields a module's struct held before its body raised; and where the expansion places no module, as in a `quote` whose file doesn't parse, a `quote` no module uses, or a `defimpl` of a protocol that doesn't exist, completion, Quick Documentation and Go To read the definitions written in that body, and completion offers an alias's functions after its dot.** Refs [#5101](https://github.com/intellij-elixir/intellij-elixir/issues/5101).
 - [#5125](https://github.com/intellij-elixir/intellij-elixir/pull/5125) [@sh41](https://github.com/sh41)
   - **Quick Documentation at a module's name, at the atom a `defmodule` names it by, or inside an infix operator such as `<>` now documents that module or operator, not `Kernel.defmodule` or nothing.** Refs [#5014](https://github.com/intellij-elixir/intellij-elixir/issues/5014).
 - [#5122](https://github.com/intellij-elixir/intellij-elixir/pull/5122) [@sh41](https://github.com/sh41)
