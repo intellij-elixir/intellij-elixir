@@ -56,6 +56,9 @@ import org.elixir_lang.notification.setup_sdk.elixirFile
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.erlang_dependent.Asked
+import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
@@ -315,6 +318,135 @@ class SdkNoticesTest : HeavyTestCase() {
         rescan()
 
         assertEquals("nothing told", emptyList<Notification>(), posted())
+    }
+
+    fun testDeletingAPairedErlangSdkTellsItWasDeletedNamingEveryElixirSdkLeftWithoutIt() {
+        val asked = noAsk()
+        val (a, erlang) = paired("A")
+        val b = pairedWith("B Elixir", erlang)
+        val hub = elixirModule("hub").also { on(it, b) }
+        on(elixirModule("alpha"), a)
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+        rescan()
+
+        delete(erlang)
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals(
+            listOf(
+                Shown(
+                    ERLANG_SDK_MISSING,
+                    listOf("Erlang SDK 'A Erlang' was deleted. A Elixir and B Elixir have no Erlang SDK."),
+                    listOf(CHOOSE_ERLANG_SDK),
+                ),
+            ),
+            shown(),
+        )
+        assertEquals("today's banner", "Elixir SDK 'B Elixir' has no Erlang SDK.", banner(project, file).text)
+        click(posted().single(), CHOOSE_ERLANG_SDK, project)
+        assertEquals("the first SDK's page", listOf(ScriptedSdkDialog.Opened(a.name, made = false)), dialog.opened)
+    }
+
+    fun testAnErlangRenamedThenDeletedBeforeThePassTellsItWasDeleted() {
+        val asked = noAsk()
+        val (elixir, erlang) = paired("Renamed")
+        on(elixirModule("hub"), elixir)
+        rescan()
+
+        // The pass that repairs the Elixir SDK's pairing waits for the EDT, so it hasn't run when the SDK goes.
+        delete(SdkFixtures.renameInTable(erlang.name, "Renamed Erlang renamed"))
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals(
+            listOf(listOf("Erlang SDK 'Renamed Erlang renamed' was deleted. Renamed Elixir has no Erlang SDK.")),
+            shown().map(Shown::lines),
+        )
+    }
+
+    fun testAStaleNamedPairingAtTheDeletedHomeTellsItWasDeleted() {
+        val asked = noAsk()
+        val home = SdkFixtures.erlangHomeWithEbin("27", "27.3.4")
+        val erlang = erlangAt("Stale Erlang", home)
+        val elixir = elixirPairedBy("Stale Elixir") {
+            SdkFixtures.commitPairing(it, "Stale name", home)
+            ElixirSdkPathConfigurator.configure(it)
+        }
+        on(elixirModule("hub"), elixir)
+        rescan()
+        assertTrue("precondition: it runs on the SDK at its home", SdkConditions.of(elixir) is SdkCondition.Runs)
+
+        delete(erlang)
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals(
+            listOf(listOf("Erlang SDK 'Stale Erlang' was deleted. Stale Elixir has no Erlang SDK.")),
+            shown().map(Shown::lines),
+        )
+    }
+
+    fun testDeletingAnErlangSdkTellsEachRefusedElixirSdkOnIt() {
+        val asked = noAsk()
+        val (filesGone, filesGoneErlang) = paired("Files gone")
+        on(elixirModule("alpha"), filesGone)
+        val (homeGone, working) = paired("Home gone")
+        on(elixirModule("hub"), homeGone)
+        // Last: a home made after it would take its folder name again.
+        deleteOnDisk(filesGoneErlang.homePath!!)
+        deleteOnDisk(homeGone.homePath!!)
+        rescan()
+
+        delete(filesGoneErlang)
+        delete(working)
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals(
+            listOf(
+                Shown(
+                    ERLANG_SDK_MISSING,
+                    listOf(
+                        "Erlang SDK 'Files gone Erlang' was deleted. Files gone Elixir has no Erlang SDK.",
+                        "Erlang SDK 'Home gone Erlang' was deleted. Home gone Elixir has no Erlang SDK.",
+                    ),
+                    listOf(CHOOSE_ERLANG_SDK),
+                ),
+            ),
+            shown(),
+        )
+    }
+
+    fun testDeletingAnErlangSdkWithASecondAtItsHomeTellsNothing() {
+        val asked = noAsk()
+        val (elixir, erlang) = paired("Twin")
+        erlangAt("Twin second Erlang", erlang.homePath!!)
+        on(elixirModule("hub"), elixir)
+        rescan()
+
+        delete(erlang)
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals("no notice", emptyList<Shown>(), shown())
+        assertTrue("still runs", SdkConditions.of(elixir) is SdkCondition.Runs)
+    }
+
+    fun testAnElixirSdkThenRefusedForAnotherErlangSdksFilesIsToldThat() {
+        val (elixir, erlang) = paired("Twin gone")
+        val second = erlangAt("Twin gone second Erlang", erlang.homePath!!)
+        on(elixirModule("hub"), elixir)
+        deleteOnDisk(erlang.homePath!!)
+        rescan()
+
+        delete(erlang)
+        rescan()
+
+        assertEquals(
+            listOf(listOf("Twin gone Elixir's Erlang SDK '${second.name}' has no files: its home ${second.homePath} doesn't exist.")),
+            shown().map(Shown::lines),
+        )
     }
 
     fun testAReferenceMissingAtOpenKeepsItsLine() {
@@ -1578,6 +1710,24 @@ class SdkNoticesTest : HeavyTestCase() {
         assertSame("the project SDK alpha inherits", working, ProjectRootManager.getInstance(project).projectSdk)
         assertNamesNoSdkOfItsOwn(alpha)
     }
+
+    /** Records any Erlang step or question asked until the test ends, each answered by cancelling. */
+    private fun noAsk(): Asked =
+        Asked().also { asked ->
+            asked.recordMessages(testRootDisposable)
+            ScriptedErlangStep(asked, ScriptedErlangStep.cancel, ScriptedErlangStep.cancel).install(testRootDisposable)
+        }
+
+    /** A working Elixir SDK [name] on a home on disk, paired with [erlang]. */
+    private fun pairedWith(name: String, erlang: Sdk): Sdk =
+        elixirPairedBy(name) {
+            SdkFixtures.commitPairing(it, erlang)
+            ElixirSdkPathConfigurator.configure(it)
+        }
+
+    /** An Erlang SDK [name] at [home], with its code paths. */
+    private fun erlangAt(name: String, home: String): Sdk =
+        SdkFixtures.withCodePaths(erlang(name, home))
 
     /** Sets the project SDK back to none when the test ends, before its SDKs leave the table. */
     private fun clearProjectSdkAfterTheTest() =

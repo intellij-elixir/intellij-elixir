@@ -4,12 +4,14 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
+import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.junit.logs.expectReadAccessErrorOffLock
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
+import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.junit.Assume
 
 class ErlangSdkResolverTest : PlatformTestCase() {
@@ -256,6 +258,31 @@ class ErlangSdkResolverTest : PlatformTestCase() {
             erlangSdk,
             resolver.resolveErlangSdk(elixirSdk, ListedSdkModel(erlangSdk)),
         )
+    }
+
+    /** A rename repair keeps the home, so nothing it writes is left for a later set-up to pair with once the SDK is gone. */
+    fun testARefreshAfterARenamedErlangIsDeletedDoesNotPairWithIt() {
+        val table = SdkFixtures.TableSnapshot()
+        try {
+            val deleted = SdkFixtures.register(SdkFixtures.erlangSdk("Resolver key deleted Erlang", install("27", "27.3.4")))
+            SdkFixtures.register(SdkFixtures.erlangSdk("Resolver key other Erlang", install("26", "26.2.5")))
+            val elixirSdk = SdkFixtures.commitPairing(
+                SdkFixtures.register(SdkFixtures.elixirSdk("Resolver key Elixir", elixirInstall("1.18.4", "26"))),
+                deleted.name,
+                deleted.homePath,
+            )
+            val renamed = SdkFixtures.renameInTable(deleted.name, "Resolver key deleted Erlang renamed")
+            SdkFixtures.settle()
+            assertEquals("precondition: the rename is repaired", renamed.name, SdkFixtures.storedErlangName(elixirSdk))
+
+            SdkConfigurationUtil.removeSdk(renamed)
+            SdkFixtures.settle()
+            ElixirSdkType.instance.setupSdkPaths(elixirSdk)
+
+            assertEquals("the set-up pairs nothing the user did not pick", renamed.name, SdkFixtures.storedErlangName(elixirSdk))
+        } finally {
+            table.restore()
+        }
     }
 
     /** An Elixir SDK with the additional data [additionalDataProvider] gives it committed, if any. */

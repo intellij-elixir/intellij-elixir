@@ -7,7 +7,6 @@ import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
 import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.erlang.PairingRepairs
-import org.elixir_lang.sdk.erlang_dependent.ErlangDeletionAsk
 import org.elixir_lang.sdk.erlang_dependent.ErlangSdkResolver
 import org.elixir_lang.sdk.erlang_dependent.Type.Companion.staticIsValidDependency
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
@@ -43,8 +42,5 @@ internal class SdkTableListener : ProjectJdkTable.Listener {
 
     override fun jdkRemoved(jdk: Sdk) {
         if (jdk.sdkType is ElixirSdkType) SdkRenames.getInstance().forget(jdk.name)
-        if (staticIsValidDependency(jdk)) {
-            ErlangDeletionAsk.getInstance().erlangRemoved(jdk)
-        }
     }
 }

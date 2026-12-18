@@ -23,8 +23,6 @@ import org.elixir_lang.sdk.SdkFixtures.erlangPrefixHome
 import org.elixir_lang.sdk.SdkFixtures.otpVersionFile
 import org.elixir_lang.sdk.SdkFixtures.otpVersionOnDisk
 import org.elixir_lang.sdk.elixir.OtpMajor
-import org.elixir_lang.sdk.erlang_dependent.Asked
-import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import java.io.File
@@ -63,8 +61,6 @@ class SdkVersionWatchServiceTest : PlatformTestCase() {
     @RequiresEdt
     fun testRemovingTheOnlySdkOnAHomeForgetsIt() {
         SdkFixtures.installWatch(testRootDisposable)
-        // Removing a paired Erlang SDK asks what to do with the Elixir SDKs paired with it.
-        ScriptedErlangStep(Asked(), ScriptedErlangStep.cancel).install(testRootDisposable)
         val home = erlangHome("27", "27.3.4")
         val erlangSdk = pointModuleAtPair("Removed", home)
         SdkFixtures.waitUntil("precondition: the module's SDK reads its Erlang home") {

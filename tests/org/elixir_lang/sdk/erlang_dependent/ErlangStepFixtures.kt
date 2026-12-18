@@ -167,7 +167,7 @@ internal class ListedSdkModel(vararg sdks: Sdk) : SdkModel {
 }
 
 /**
- * What the add and the deletion ask asked, in order: `"home"` for a home chooser, `"erlang"` for the Erlang step,
+ * What was asked, in order: `"home"` for a home chooser, `"erlang"` for the Erlang step,
  * `"messages"` for a `Messages` question.
  */
 internal class Asked {
@@ -191,18 +191,15 @@ internal typealias StepAnswer = (entries: List<ErlangStepEntry>, chooseAnotherIn
 internal class ScriptedErlangStep(
     private val asked: Asked,
     vararg answers: StepAnswer,
-    private val installs: List<String> = emptyList(),
     private val beforeAnswer: (stepHolds: Disposable) -> Unit = {},
 ) {
     private val answers = ArrayDeque(answers.toList())
-    val offered = mutableListOf<List<ErlangStepEntry>>()
 
     /** Replaces the IDE's step, until [disposable] is disposed, with one built on this script. */
     fun install(disposable: Disposable): ScriptedErlangStep = also {
-        val step = ErlangStep({ installs }) { _, state, _, _, chooseAnotherInstall, stepHolds ->
+        val step = ErlangStep({ emptyList() }) { _, state, _, _, chooseAnotherInstall, stepHolds ->
             beforeAnswer(stepHolds)
             asked.events += "erlang"
-            offered += state.entries
             answers.removeFirst()(state.entries, chooseAnotherInstall)
         }
         ApplicationManager.getApplication().replaceService(ErlangStep::class.java, step, disposable)
@@ -211,9 +208,6 @@ internal class ScriptedErlangStep(
     companion object {
         fun pick(sdkName: String): StepAnswer =
             { entries, _ -> ErlangStepAnswer.Picked(entries.single { it.sdk?.name == sdkName }) }
-
-        fun pickInstall(home: String): StepAnswer =
-            { entries, _ -> ErlangStepAnswer.Picked(entries.single { it.sdk == null && it.home == home }) }
 
         /** The link to choose another Elixir install, which the dialog shows only when it offers one. */
         fun back(otpMajor: Int?): StepAnswer = { _, chooseAnotherInstall ->

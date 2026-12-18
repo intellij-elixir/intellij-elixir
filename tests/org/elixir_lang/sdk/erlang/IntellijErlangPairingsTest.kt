@@ -115,7 +115,7 @@ class IntellijErlangPairingsTest : PlatformTestCase() {
         }
     }
 
-    fun testARenameAndAMoveThenADeleteInTheDialogAsks() {
+    fun testARenameAndAMoveThenADeleteInTheDialogAsksNothing() {
         val (erlang, elixir) = paired("Dialog rehomes and deletes")
         ScriptedErlangStep(asked, ScriptedErlangStep.cancel).install(testRootDisposable)
 
@@ -133,7 +133,7 @@ class IntellijErlangPairingsTest : PlatformTestCase() {
         }
         settle()
 
-        assertEquals("the Elixir SDK paired with the deleted one is asked once", listOf("erlang"), asked.events)
+        assertEmpty("nothing is asked once it closes", asked.events)
         assertEquals("Dialog rehomes and deletes Erlang renamed", storedErlangName(elixir))
     }
 
@@ -155,7 +155,7 @@ class IntellijErlangPairingsTest : PlatformTestCase() {
         }
     }
 
-    fun testARenameThenADeleteAsks() {
+    fun testARenameThenADeleteAsksNothing() {
         val (erlang, elixir) = paired("Dialog deletes")
         rename(erlang, "Dialog deletes Erlang renamed")
         model.apply()
@@ -165,7 +165,7 @@ class IntellijErlangPairingsTest : PlatformTestCase() {
         SdkConfigurationUtil.removeSdk(ProjectJdkTable.getInstance().findJdk("Dialog deletes Erlang renamed")!!)
         settle()
 
-        assertEquals("the Elixir SDK paired with the deleted one is asked", listOf("erlang"), asked.events)
+        assertEmpty("nothing is asked", asked.events)
         assertEquals("Dialog deletes Erlang renamed", storedErlangName(elixir))
     }
 
