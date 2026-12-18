@@ -2,6 +2,8 @@ package org.elixir_lang.sdk.erlang_dependent
 
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.util.system.OS
+import org.elixir_lang.sdk.SdkVersionsFiller
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.condition.SdkCondition.Runs
 import org.elixir_lang.sdk.condition.SdkConditions
@@ -33,13 +35,25 @@ data class ElixirSdkSnapshot(
     }
 
     companion object {
-        fun of(elixirSdk: Sdk): ElixirSdkSnapshot =
+        /** Under a lock the fill does nothing, and an unread home's version is null. */
+        fun of(elixirSdk: Sdk): ElixirSdkSnapshot {
+            while (true) {
+                val home = elixirSdk.homePath
+                home?.let { SdkVersionsFiller.fillIfUnreadBlocking(it) }
+
+                // The SDK may have been given another home, not read yet, during the fill.
+                val snapshot = read(elixirSdk)
+                if (snapshot.elixirHome == home) return snapshot
+            }
+        }
+
+        private fun read(elixirSdk: Sdk): ElixirSdkSnapshot =
             ReadActions.compute {
                 val condition = SdkConditions.of(elixirSdk)
                 ElixirSdkSnapshot(
                     elixirSdk.name,
                     elixirSdk.homePath,
-                    elixirSdk.versionString,
+                    SdkVersionsStore.getInstance().elixirVersions(elixirSdk.homePath)?.elixirVersion,
                     (condition as? Runs)?.erlang?.homePath,
                     (condition as? Refused)?.refusal,
                 )

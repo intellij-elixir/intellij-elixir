@@ -66,7 +66,7 @@ internal object SdkFixtures {
     /** Writes [home]'s `elixir.app`, giving [vsn]. */
     fun writeElixirApp(home: File, vsn: String) {
         val app = File(home, "lib/elixir/ebin/elixir.app")
-        check(app.parentFile.mkdirs()) { "Failed to create ${app.parentFile}" }
+        check(app.parentFile.isDirectory || app.parentFile.mkdirs()) { "Failed to create ${app.parentFile}" }
         app.writeText("{application,elixir,\n [{description,\"elixir\"},\n  {vsn,\"$vsn\"}]}.\n")
     }
 

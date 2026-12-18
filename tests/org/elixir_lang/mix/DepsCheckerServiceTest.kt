@@ -9,6 +9,7 @@ import com.intellij.openapi.projectRoots.SimpleJavaSdkType
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.SystemInfoRt
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.junit.capturedNotifications
 import org.elixir_lang.mix.sync.MixEventClassifier
@@ -17,8 +18,10 @@ import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.package_manager.DepsStatusResult
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.trust.untrusted
+import java.io.File
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 import org.elixir_lang.sdk.erlang.Type as ErlangSdkType
 
@@ -57,7 +60,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
             val nonOkRoot = (result as DepsCheckResult.NonOk).root
             assertTrue(
                 "Expected sibling root ${rootB.path} to be reported, got ${nonOkRoot.path}",
-                com.intellij.openapi.util.io.FileUtil.pathsEqual(rootB.path, nonOkRoot.path),
+                FileUtil.pathsEqual(rootB.path, nonOkRoot.path),
             )
         }
     }
@@ -529,10 +532,7 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         resetDepsStatusCallCounts()
 
         withMixDepsCheckEnabled {
-            SdkFixtures.commit(elixirSdk) {
-                homePath = SdkFixtures.fakeHome("elixir/1.14.5")
-                versionString = "1.14.5"
-            }
+            SdkFixtures.commit(elixirSdk) { homePath = SdkFixtures.fakeHome("elixir/1.14.5") }
         }
 
         waitUntil("expected moving the Elixir SDK to queue its root") {
@@ -540,6 +540,40 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         }
         runSuspendOnPooledThread { service.checkDepsStatus("elixir-moved") }
         assertEquals(1, depsStatusCallCount(root))
+    }
+
+    fun testCheckDepsStatus_readsTheVersionOfAnUnreadElixirHome() {
+        val (home, _) = moduleSdkAtAnUnreadHome("Deps Unread Elixir")
+        val root = MixTestFixtures.createMixRoot(myFixture, "project_a")
+        SdkFixtures.writeElixirApp(home, "1.14.5")
+
+        val service = project.service<DepsCheckerService>()
+        runSuspendOnPooledThread { service.checkDepsStatus("unread-home") }
+
+        assertEquals("1.14.5", service.lastSnapshotByRootUrl.getValue(root.url)!!.elixirVersion)
+    }
+
+    fun testJdkTopic_anUnreadElixirHomeIsNoSdkDelta() {
+        val (home, elixirSdk) = moduleSdkAtAnUnreadHome("Deps Unread Unchanged Elixir")
+        val root = MixTestFixtures.createMixRoot(myFixture, "project_a")
+        val changedRoot = MixTestFixtures.createMixRoot(myFixture, "project_b")
+        val unread = runSuspendOnPooledThread { ElixirSdkSnapshot.of(elixirSdk) }
+        val service = project.service<DepsCheckerService>()
+        service.lastSnapshotByRootUrl = mapOf(
+            root.url to unread.copy(elixirVersion = "1.14.5"),
+            changedRoot.url to named("stale-sdk-name"),
+        )
+        // The watch reads the home on the same event.
+        SdkFixtures.uninstallWatch(testRootDisposable)
+        SdkFixtures.writeElixirApp(home, "1.14.5")
+
+        withMixDepsCheckEnabled {
+            publishJdkTableEvent { it.jdkAdded(ProjectJdkImpl("Elixir trigger", ElixirSdkType.instance)) }
+        }
+
+        // Both roots are compared in one pass.
+        waitUntil("expected the changed root to be queued") { service.pendingRootUrls.isNotEmpty() }
+        assertEquals(setOf(changedRoot.url), service.pendingRootUrls)
     }
 
     // ── Disabled-setting gating: listeners do no work when the feature is off ──
@@ -646,6 +680,21 @@ class DepsCheckerServiceTest : DepsCheckerServiceTestBase() {
         WriteAction.run<Throwable> {
             event(ApplicationManager.getApplication().messageBus.syncPublisher(ProjectJdkTable.JDK_TABLE_TOPIC))
         }
+    }
+
+    /** The module's Elixir SDK, at a home giving no version until its `elixir.app` is written. */
+    private fun moduleSdkAtAnUnreadHome(name: String): Pair<File, Sdk> {
+        val home = FileUtil.createTempDirectory("elixir_home", null, true)
+        check(File(home, "lib/elixir/ebin").mkdirs())
+        val (_, elixirSdk) = SdkFixtures.pairedInTable(
+            name,
+            elixirHomePath = home.path,
+            add = { SdkFixtures.register(it, testRootDisposable) },
+        )
+        ModuleRootModificationUtil.setModuleSdk(module, elixirSdk)
+        runSuspendOnPooledThread { SdkVersionsFiller.fillUsedBy(project) }
+        SdkFixtures.waitForRegistrationFills()
+        return home to elixirSdk
     }
 
     private fun createAndRegisterElixirSdk(): Sdk {
