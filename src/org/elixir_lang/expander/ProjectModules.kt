@@ -27,6 +27,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
@@ -62,6 +63,7 @@ import org.elixir_lang.model.psi.config.ConfigSettings
 import org.elixir_lang.navigation.isDecompiled
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Import.Term
+import org.elixir_lang.psi.stub.index.ModularName
 import org.elixir_lang.reference.Resolver
 import org.elixir_lang.reference.resolver.Module
 import org.elixir_lang.sdk.SdkVersionsStore
@@ -634,7 +636,9 @@ internal class ProjectModules(private val project: Project) {
         val stamps = Stamps()
         stamps.track(names.name(atom))
         stamps.track(ProjectRootManager.getInstance(project))
-        val loadable = Module.resolveLoadable(asker, org.elixir_lang.Module.indexName(atom))
+        val indexName = org.elixir_lang.Module.indexName(atom)
+        trackCompiling(asker, indexName, stamps)
+        val loadable = Module.resolveLoadable(asker, indexName)
         val loaded = loadable.loaded.map { copy(it.element) }
         val chosen = Resolver.preferred(asker, false, loadable.loaded).mapNotNull { copy(it.element) }.distinctBy { it.virtualFile }
         val chosenFiles = chosen.mapTo(HashSet()) { it.virtualFile }
@@ -651,6 +655,19 @@ internal class ProjectModules(private val project: Project) {
         byAtom[atom] = copies
 
         return copies
+    }
+
+    /**
+     * What moves which project files defining [indexName] [asker]'s scope holds, as an asker Mix compiles reaches only the
+     * files Mix compiles: a `mix.exs` coming or going above the asker or one of those files, or a content `mix.exs` changing.
+     */
+    private fun trackCompiling(asker: PsiFile, indexName: String, stamps: Stamps) {
+        val projectScope = GlobalSearchScope.projectScope(project)
+        fileOf(asker)?.let { stamps.track(names.above(it.path)) }
+        StubIndex.getInstance().getContainingFilesIterator(ModularName.KEY, indexName, project, projectScope).forEach {
+            stamps.track(names.above(it.path))
+        }
+        FilenameIndex.getVirtualFilesByName(MIX_EXS, projectScope).forEach(stamps::source)
     }
 
     private fun compiled(beam: VirtualFile): Answer {
