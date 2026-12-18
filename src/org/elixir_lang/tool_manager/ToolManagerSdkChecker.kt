@@ -59,16 +59,12 @@ internal class ToolManagerSdkChecker(private val project: Project) {
     data class ModuleCheckData(
         val moduleName: String,
         val elixirSdkHomePath: String?,
-        /** The recorded Elixir version, compared with the tool manager's; null until it has been recorded. */
+        /** The recorded Elixir version, compared with and shown beside the tool manager's; null until it has been recorded. */
         val elixirSdkVersion: String?,
-        /** What the SDK reports, shown beside the tool manager's version. Never compared: it is not a bare version. */
-        val elixirSdkVersionString: String?,
         /** Home of the Internal Erlang SDK paired with the module's Elixir SDK (if any). */
         val erlangSdkHomePath: String?,
-        /** The recorded OTP version, compared with the tool manager's; null until it has been recorded. */
+        /** The recorded OTP version, compared with and shown beside the tool manager's; null until it has been recorded. */
         val erlangSdkVersion: String?,
-        /** What the SDK reports, shown beside the tool manager's version. Never compared. */
-        val erlangSdkVersionString: String?,
         /** First content root of the module; used as the working directory for tool-manager queries. */
         val contentRoot: Path?,
     )
@@ -112,10 +108,8 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                     elixirSdkHomePath = elixirSdk?.homePath,
                     elixirSdkVersion = store.elixirVersions(elixirSdk?.homePath)
                         ?.let { versions -> versions.elixirOtpMajor.knownOrNull?.let { "${versions.elixirVersion}-otp-$it" } ?: versions.elixirVersion },
-                    elixirSdkVersionString = elixirSdk?.versionString,
                     erlangSdkHomePath = erlangSdk?.homePath,
                     erlangSdkVersion = store.otpVersion(erlangSdk?.homePath),
-                    erlangSdkVersionString = erlangSdk?.versionString,
                     contentRoot = contentRoot,
                 )
             }
@@ -199,7 +193,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                 canonicalPathByPath[entry.installPath] ?: entry.installPath,
             )
 
-        for ((moduleName, elixirHome, elixirSdkVersion, elixirSdkVersionString, erlangHome, erlangSdkVersion, erlangSdkVersionString, moduleContentRoot) in moduleCheckData) {
+        for ((moduleName, elixirHome, elixirSdkVersion, erlangHome, erlangSdkVersion, moduleContentRoot) in moduleCheckData) {
             val contentRoot = moduleContentRoot ?: run {
                 LOG.trace("detectMismatchIssues: '$moduleName' skipped - no content root")
                 continue
@@ -250,7 +244,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                     rows.add(
                         SdkVersionRow(
                             "Elixir",
-                            elixirSdkVersionString ?: elixirSdkVersion,
+                            elixirSdkVersion,
                             tmElixir.version,
                             isMismatch,
                             tmElixir.installed,
@@ -292,7 +286,7 @@ internal class ToolManagerSdkChecker(private val project: Project) {
                     rows.add(
                         SdkVersionRow(
                             "Erlang",
-                            erlangSdkVersionString ?: erlangSdkVersion,
+                            erlangSdkVersion,
                             tmErlang.version,
                             isMismatch,
                             tmErlang.installed,

@@ -94,19 +94,15 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         moduleName: String,
         elixirHome: String? = null,
         elixirVersion: String? = null,
-        elixirVersionString: String? = elixirVersion,
         erlangHome: String? = null,
         erlangVersion: String? = null,
-        erlangVersionString: String? = erlangVersion,
         contentRoot: Path? = Paths.get("/project"),
     ) = ToolManagerSdkChecker.ModuleCheckData(
         moduleName = moduleName,
         elixirSdkHomePath = elixirHome,
         elixirSdkVersion = elixirVersion,
-        elixirSdkVersionString = elixirVersionString,
         erlangSdkHomePath = erlangHome,
         erlangSdkVersion = erlangVersion,
-        erlangSdkVersionString = erlangVersionString,
         contentRoot = contentRoot,
     )
 
@@ -115,9 +111,8 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
         val data = moduleData(
             moduleName = "app",
             elixirHome = "/home/user/.elixir/1.20.5",
-            // Not recorded yet, so only the SDK's version string is known.
+            // Not recorded yet.
             elixirVersion = null,
-            elixirVersionString = "mise Elixir 1.20.5 (OTP 27)",
             contentRoot = contentRoot,
         )
 
@@ -133,11 +128,7 @@ class ToolManagerSdkCheckerTest : PlatformTestCase() {
             issues.single().issue.contains("/home/user/.elixir/1.20.5") &&
                 issues.single().issue.contains("/mise/installs/elixir/1.20.5-otp-28"),
         )
-        assertEquals(
-            "the table still shows what the SDK reports",
-            "mise Elixir 1.20.5 (OTP 27)",
-            tables.values.single().rows.single().configuredVersion,
-        )
+        assertNull("the table shows no version it hasn't read", tables.values.single().rows.single().configuredVersion)
     }
 
     private fun success(versions: ToolManagerVersions): ToolManagerResult.Success =

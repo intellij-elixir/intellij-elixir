@@ -42,6 +42,7 @@ import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.elixir.ElixirVersions
 import org.elixir_lang.sdk.elixir.OtpMajor
@@ -177,10 +178,10 @@ internal fun UsefulTestCase.widgetScope(): CoroutineScope =
 /** Empties [sdk]'s class roots, as a classpath lost from the SDK table. */
 internal fun breakClasspath(sdk: Sdk) = SdkFixtures.commit(sdk) { removeRoots(OrderRootType.CLASSES) }
 
-/** The Elixir SDK of [paired] [name], at 1.18.4, with its class roots emptied. */
+/** The Elixir SDK of [paired] [name], its home at 1.18.4 and read, with its class roots emptied. */
 internal fun UsefulTestCase.pairedWithABrokenClasspath(name: String): Sdk =
     paired(name).first.also {
-        SdkFixtures.commit(it) { versionString = "1.18.4" }
+        SdkVersionsFiller.fillIfUnreadBlocking(it.homePath!!, heldBy = testRootDisposable)
         breakClasspath(it)
     }
 

@@ -11,6 +11,7 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.common.runAll
 import junit.framework.TestCase.assertTrue
 import org.elixir_lang.Facet
@@ -21,6 +22,7 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkFixtures.storedErlangHome
 import org.elixir_lang.sdk.SdkRegistrar
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.condition.SdkConditions
 import org.elixir_lang.sdk.condition.deleteOnDisk
@@ -255,6 +257,27 @@ class ToolManagerSdkAssignmentTest : HeavyTestCase() {
         val erlang = registeredErlang("Tool manager Erlang", install("26", "26.2.5"))
 
         return home to pairedElixir("Tool manager paired", home, erlang)
+    }
+
+    /** Each row shows the version its mismatch was decided on, not the one the SDK was saved with. */
+    fun testARowShowsTheVersionItsDecisionRead() {
+        val erlangHome = install("27", "27.3.4")
+        val elixirHome = elixirInstall("1.18.4", "27")
+        val erlang = registeredErlang("Tool manager upgraded Erlang", erlangHome)
+        val elixir = pairedElixir("Tool manager upgraded Elixir", elixirHome, erlang)
+        SdkVersionsFiller.fillIfUnreadBlocking(listOf(elixirHome, erlangHome), heldBy = testRootDisposable)
+        // As saved before each home was upgraded in place.
+        SdkFixtures.commit(elixir) { versionString = "mise Elixir 1.14.5 (OTP 26)" }
+        SdkFixtures.commit(erlang) { versionString = "mise Erlang 26.2.5" }
+        val upgraded = elixirModule("Tool manager upgraded")
+        PsiTestUtil.addContentRoot(upgraded, tempDir.createVirtualDir())
+        ModuleRootModificationUtil.setModuleSdk(upgraded, elixir)
+        val data = ReadAction.computeBlocking<List<ToolManagerSdkChecker.ModuleCheckData>, Throwable> { checker.collectModuleCheckData() }.single { it.moduleName == upgraded.name }
+        val pins = versions(elixir = ToolEntry("1.19.0", fakeHome("mise/elixir/1.19.0"), true), erlang = ToolEntry("28.0", fakeHome("mise/erlang/28.0"), true))
+
+        val (_, tables) = checker.detectMismatchIssues(listOf(data), mapOf(data.contentRoot!! to ToolManagerResult.Success(pins)), emptyMap())
+
+        assertEquals(listOf("1.18.4-otp-27", "27.3.4"), tables.getValue(upgraded.name).rows.map { it.configuredVersion })
     }
 
     /** A pin of the Elixir install at [home] alone, so the SDK already on it is the one configured. */

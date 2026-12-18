@@ -1,5 +1,6 @@
 package org.elixir_lang.tool_manager
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.Disposable
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.elixir_lang.sdk.SdkVersionsListener
 import org.elixir_lang.util.ElixirCoroutineService
 import com.intellij.util.messages.Topic
 import java.nio.file.Path
@@ -31,8 +33,9 @@ private val LOG = logger<ToolManagerSdkAnalyser>()
  *
  * Responsibilities:
  * - Subscribes to [ToolManagerSdkCheckerService.SCAN_TOPIC] and caches the latest scan results.
- * - Re-runs analysis whenever new scan results arrive **or** when module SDKs change
- *   ([ModuleRootListener], [ProjectJdkTable.JDK_TABLE_TOPIC]).
+ * - Re-runs analysis whenever new scan results arrive, when module SDKs change
+ *   ([ModuleRootListener], [ProjectJdkTable.JDK_TABLE_TOPIC]), or when an SDK home's versions are read
+ *   ([SdkVersionsListener]).
  * - Produces a [ToolManagerAnalysisResult] and publishes it on [ANALYSIS_TOPIC].
  *
  * This service has **no knowledge of the UI** - it only produces analysis results.
@@ -94,6 +97,10 @@ internal class ToolManagerSdkAnalyser(private val project: Project) : Disposable
             override fun jdkRemoved(jdk: Sdk) = analysisRequests.tryEmit(Unit).let {}
             override fun jdkNameChanged(jdk: Sdk, previousName: String) = analysisRequests.tryEmit(Unit).let {}
         })
+
+        // Re-analyse when a home's versions are read, which the rows show.
+        ApplicationManager.getApplication().messageBus.connect(this)
+            .subscribe(SdkVersionsListener.TOPIC, SdkVersionsListener { _, _ -> analysisRequests.tryEmit(Unit) })
 
         // Analysis collector - debounced so rapid SDK/module changes produce one analysis pass.
         scope.launch {

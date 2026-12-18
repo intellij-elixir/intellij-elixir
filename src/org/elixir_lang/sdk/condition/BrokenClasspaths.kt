@@ -8,6 +8,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.elixir_lang.sdk.SdkEbinPaths
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.Type
 import org.elixir_lang.sdk.elixir.ElixirSdkValidation
 
@@ -25,10 +26,12 @@ internal suspend fun brokenClasspaths(runs: Collection<SdkCondition.Runs>): Map<
         }
     }
 
+    val store = SdkVersionsStore.getInstance()
+
     return readAction {
         distinct.mapNotNull { (elixir, erlang) ->
             val issues = issues(elixir, erlang, withEbin).ifEmpty { return@mapNotNull null }
-            val version = Type.appendWslSuffix(elixir.versionString ?: "Unknown", elixir.homePath)
+            val version = Type.appendWslSuffix(store.elixirVersions(elixir.homePath)?.elixirVersion ?: "Unknown", elixir.homePath)
             elixir.name to BrokenClasspath(version, issues)
         }.toMap()
     }
