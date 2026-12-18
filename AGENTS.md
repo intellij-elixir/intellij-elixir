@@ -27,4 +27,4 @@ Read the [Architecture Decision Records](docs/adr/README.md). They record how th
 ## Commits and pull requests
 
 - Commit messages stand on their own, with no references to plans or internal documents. Put code, identifiers and class names in backticks.
-- Every pull request adds an entry to `CHANGELOG.md` under `## [Unreleased]`, unless `CONTRIBUTING.md` exempts it ([CONTRIBUTING.md](CONTRIBUTING.md#changelog)). Users read it as the release's "What's New".
+- Every pull request adds a fragment under `changelog.d/`, not an edit to `CHANGELOG.md`, unless `CONTRIBUTING.md` exempts it ([CONTRIBUTING.md](CONTRIBUTING.md#changelog), format in [changelog.d/README.md](changelog.d/README.md)). The fold writes it into `## [Unreleased]`, where users read it as the release's "What's New".

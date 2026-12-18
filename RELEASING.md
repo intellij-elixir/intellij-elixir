@@ -11,9 +11,9 @@ repository, so documenting `main` features in the README leads to just more supp
 `CHANGELOG.md` is in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format and is the single
 source of the plugin's change notes: the Gradle Changelog Plugin renders it into `changeNotes`, which is
 the "What's New" on the [Marketplace page](https://plugins.jetbrains.com/plugin/7522-elixir) and in the
-IDE's Plugins settings dialog. Contributors add entries under `## [Unreleased]` as they go (see the
-Changelog section of [`CONTRIBUTING.md`](CONTRIBUTING.md)), so there is nothing to write at release -
-only to promote.
+IDE's Plugins settings dialog. Entries reach `## [Unreleased]` as pull requests merge: each adds a
+fragment under `changelog.d/` and the Fold changelog workflow folds it in (see the Changelog section of
+[`CONTRIBUTING.md`](CONTRIBUTING.md)), so there is nothing to write at release - only to promote.
 
 The panel shows the version being built plus the five before it, and publishes only the
 `### Breaking changes`, `### Enhancements` and `### Bug Fixes` groups; `### Threading / Platform
@@ -27,6 +27,9 @@ Only a release is promoted. A pre-release is cut before promotion: set `pluginVe
 version being worked toward, leave `## [Unreleased]` where it is, and both the canary's
 `changeNotes` and the GitHub release body come from it.
 
+Check first that `changelog.d/` holds only `README.md`. A fragment still there has not been folded
+(look at the latest Fold changelog run on `main`), and `patchChangelog` would promote without it.
+
 1. Set `pluginVersion` in `gradle.properties` to the release version.
 2. Promote `## [Unreleased]` into a dated section for it:
 
@@ -39,7 +42,13 @@ version being worked toward, leave `## [Unreleased]` where it is, and both the c
    release would be recorded as `## [24.1.1]`.
 
 3. Review and commit the result. The task adds the dated release heading and opens a fresh
-   `## [Unreleased]` scaffolded with the five group headings.
+   `## [Unreleased]` scaffolded with the five group headings. Open the pull request with the
+   `no-changelog` label: it edits `CHANGELOG.md` directly, which the Changelog check otherwise refuses.
+
+Merge no other pull request between checking `changelog.d/` and the promotion's merge. Before
+dispatching Tag Release, check that `changelog.d/` still holds only `README.md` and the new
+`## [Unreleased]` on `main` has no entries. A fragment folded after the promotion lands in the new
+`## [Unreleased]`, so a release built from `main` would contain the change without its note.
 
 If `## [Unreleased]` is empty the task skips with `missing release note in the 'Unreleased'` and
 changes nothing - which means the release has no notes, so check why before continuing.
