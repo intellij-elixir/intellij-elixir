@@ -297,7 +297,7 @@ private fun ProjectStructureUI.openNewSdk(sdkType: String) {
 
 @Remote("com.intellij.openapi.roots.ModuleRootModificationUtil")
 private interface ModuleSdk {
-    fun setModuleSdk(module: Module, sdk: TableSdk)
+    fun setModuleSdk(module: Module, sdk: TableSdk?)
 }
 
 /**
@@ -308,6 +308,11 @@ private interface ModuleSdk {
 fun Driver.assignElixirSdk() = step("Assign the Elixir SDK") {
     val sdk = utility(SdkTable::class).getInstance().getAllJdks().single { it.getSdkType().getName() == ELIXIR_SDK_TYPE_ID }
     getModules().forEach { utility(ModuleSdk::class).setModuleSdk(it, sdk) }
+}
+
+/** Clears every module's SDK, as a project opens: setup for a gesture that sets it. */
+fun Driver.clearElixirSdk() = step("Clear the Elixir SDK") {
+    getModules().forEach { utility(ModuleSdk::class).setModuleSdk(it, null) }
 }
 
 /** The Erlang step's title for an Elixir SDK add; the deletion ask's adds the name of the Elixir SDK it asks for. */

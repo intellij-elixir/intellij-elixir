@@ -3,17 +3,24 @@ package org.elixir_lang.ui.smoke
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.Finder
+import com.intellij.driver.sdk.ui.components.UiComponent.Companion.waitFound
 import com.intellij.driver.sdk.ui.components.elements.DialogUiComponent
 import com.intellij.driver.sdk.ui.components.elements.JCheckboxTreeFixture
 import com.intellij.driver.sdk.ui.components.elements.checkBox
 import com.intellij.driver.sdk.ui.components.elements.checkBoxTree
+import com.intellij.driver.sdk.ui.components.elements.comboBox
+import com.intellij.driver.sdk.ui.components.elements.list
+import com.intellij.driver.sdk.ui.components.elements.popup
+import com.intellij.driver.sdk.ui.components.elements.radioButton
 import com.intellij.driver.sdk.ui.components.elements.table
 import com.intellij.driver.sdk.ui.components.elements.textField
 import com.intellij.driver.sdk.ui.components.settings.SettingsDialogUiComponent
 import com.intellij.driver.sdk.ui.components.settings.settingsDialog
+import com.intellij.driver.sdk.ui.ui
 import org.elixir_lang.ui.code_intelligence.FeatureProbes
 import org.elixir_lang.ui.code_intelligence.Reading
 import org.elixir_lang.ui.framework.core.clickButtonText
+import org.elixir_lang.ui.sdk_choice.toolManagersShowMiseOn
 import org.elixir_lang.ui.sdk_settings.clickApply
 import org.elixir_lang.ui.sdk_settings.openSettings
 import java.awt.event.KeyEvent
@@ -48,6 +55,40 @@ internal fun <T> whileOn(set: (Boolean) -> Unit, read: () -> T): T {
 private fun FeatureProbes.boxSet(page: List<String>, box: String, ticked: Boolean) = onPage(page) {
     val tick = checkBox { byAccessibleName(box) }
     if (ticked) tick.check() else tick.uncheck()
+    clickApply()
+}
+
+/**
+ * Whether the box [box] on Settings > [page] is ticked, read on the page reopened while it is unticked. It is ticked by
+ * default, and ticked again after.
+ */
+internal fun FeatureProbes.boxReopened(page: List<String>, box: String): Reading = probe {
+    whileOn({ unticked -> boxSet(page, box, !unticked) }) {
+        if (onPage(page) { checkBox { byAccessibleName(box) }.isSelected() }) "ticked" else "unticked"
+    }
+}
+
+/**
+ * Whether Settings > Languages & Frameworks > Elixir > Tool Managers has mise chosen, read while mise is chosen there.
+ * None is chosen again after.
+ */
+internal fun FeatureProbes.miseChosen(): Reading = probe {
+    whileOn({ mise -> toolManagerSet(if (mise) "mise" else "None") }) {
+        if (driver.toolManagersShowMiseOn()) "mise selected" else "mise not selected"
+    }
+}
+
+/** Settings > Languages & Frameworks > Elixir, a small IDE's, with [sdk] picked for the project's one module, applied and closed. */
+internal fun FeatureProbes.moduleSdkSet(sdk: String) = onPage(listOf("Languages & Frameworks", "Elixir")) {
+    // Clicked, as Settings enables Apply only after a click or key press; the driver's selectItem sets the field without one.
+    comboBox { byType("org.elixir_lang.facet.sdk.ComboBox") }.click()
+    driver.ui.popup("//div[@class='CustomComboPopup']").waitFound().list().clickItem(sdk, fullMatch = true)
+    clickApply()
+}
+
+/** Settings > ... > Tool Managers with the radio [choice] chosen, applied and closed. */
+private fun FeatureProbes.toolManagerSet(choice: String) = onPage(listOf("Languages & Frameworks", "Elixir", "Tool Managers")) {
+    radioButton { byAccessibleName(choice) }.click()
     clickApply()
 }
 

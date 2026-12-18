@@ -8,6 +8,7 @@ import org.elixir_lang.ui.code_intelligence.addSdks
 import org.elixir_lang.ui.code_intelligence.check
 import org.elixir_lang.ui.code_intelligence.openSubject
 import org.elixir_lang.ui.code_intelligence.verdict
+import org.elixir_lang.ui.framework.core.IdeTestContext
 import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.sdk_choice.stubMise
 import org.elixir_lang.ui.sdk_choice.stubbedPath
@@ -17,6 +18,11 @@ import org.elixir_lang.ui.sdk_settings.launchIdea
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
+import java.nio.file.Path
+import kotlin.io.path.deleteIfExists
+import kotlin.io.path.isDirectory
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
 import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
 
@@ -33,19 +39,28 @@ class OwnSmokeTest {
     @EnabledOnOs(OS.LINUX)
     fun `each editor feature answers as the user should see it`() {
         val rows = Rows()
+        IdeTestContext.installHexInPrivateHome()
         launchIdea("OwnSmokeTest", { withEnv("PATH", stubbedPath()) }) {
+            val beams = erlangBeams(Subject.root)
             val own = Homes.copy(Subject.root, NoScreen.projects.resolve("own"))
+            // Mix names each beam it compiles from Erlang source by its absolute path, in the subject, so a recompile in
+            // the copy would delete the subject's.
+            own.libs().forEach { it.resolve(".mix/compile.erlang").deleteIfExists() }
             stubMise(own, "echo '{}'", emptyList())
             own.resolve(FORMAT_ME).writeText(UNFORMATTED)
-            addSdks()
+            val elixir = addSdks()
             openSubject(own)
             val probes = FeatureProbes(this)
-            ROWS.forEach { row -> rows.check(row.name, verdict(row.answer, row.known, probes.(row.gesture)())) }
+            smokeRows(elixir).forEach { row -> rows.check(row.name, verdict(row.answer, row.known, probes.(row.gesture)())) }
+            val missing = beams - erlangBeams(Subject.root)
+            rows.check(SUBJECT_BEAMS, "the subject still has its beams compiled from Erlang source, missing $missing", missing.isEmpty())
         }
         rows.assertAllHeld()
     }
 
     private companion object {
+        const val SUBJECT_BEAMS = "the subject's Erlang beams"
+
         const val WORDS = "lib/own/text/words.ex"
         const val MEASURE = "lib/own/text/measure.ex"
         const val CATALOG = "lib/own/catalog.ex"
@@ -67,7 +82,19 @@ class OwnSmokeTest {
         /** The line before the empty line in `Own.Text.Report` the typing rows write on. */
         const val EMPTY_LINE = "# TODO: name the unit.\n"
 
-        val ROWS = listOf(
+        const val REFRESHED_TITLE = "Elixir SDK paths refreshed"
+        const val REFRESHED = "$REFRESHED_TITLE: Successfully refreshed 1 Elixir SDK and 1 Erlang SDK."
+
+        /** Each compiled application under the project's `_build`. */
+        fun Path.libs(): List<Path> = resolve("_build").listDirectoryEntries().flatMap { it.resolve("lib").listDirectoryEntries() }
+
+        /** [project]'s beams compiled from Erlang source. A dependency Mix doesn't compile has no `ebin`. */
+        fun erlangBeams(project: Path): Set<Path> =
+            project.libs().map { it.resolve("ebin") }.filter { it.isDirectory() }.flatMap { it.listDirectoryEntries("*.beam") }
+                .filterNot { it.name.startsWith("Elixir.") }.toSet()
+
+        /** The rows, on the project's Elixir SDK, named [elixir]. */
+        fun smokeRows(elixir: String) = listOf(
             SmokeRow("structure popup", Answer.Includes("defmodule Own.Text.Words", "words/1", "count/1", "count/2")) { structurePopup(WORDS) },
             SmokeRow(
                 "structure tool window",
@@ -200,6 +227,37 @@ class OwnSmokeTest {
             },
             SmokeRow("Code Style page", Answer.Is("unticked")) {
                 optionReopened(listOf("Editor", "Code Style", "Elixir"), "mix format", listOf("General", "Format files with `mix format`"))
+            },
+            SmokeRow("Experimental Settings page", Answer.Is(elixir)) { sdkWidgetShown(MEASURE) },
+            SmokeRow("Tool Managers page", Answer.Is("mise selected")) { miseChosen() },
+            SmokeRow("Elixir Compiler page", Answer.Is("unticked")) {
+                boxReopened(listOf("Build, Execution, Deployment", "Compiler", "Elixir Compiler"), "Attach docs")
+            },
+            SmokeRow("Choose Elixir SDK", Answer.Is(elixir)) { sdkChosen("own", elixir) },
+            SmokeRow("Refresh Active Elixir SDK", Answer.Is(REFRESHED)) {
+                toolsElixirNoticed("Refresh Active Elixir SDK", REFRESHED_TITLE)
+            },
+            SmokeRow("Refresh All Elixir SDKs", Answer.Is(REFRESHED)) { toolsElixirNoticed("Refresh All Elixir SDKs", REFRESHED_TITLE) },
+            SmokeRow("Install Mix Deps", Answer.Is("Mix deps installed (own): Successfully installed hex, rebar, fetched deps, and compiled")) {
+                depsInstalledFromMenu("Mix deps installed (own)")
+            },
+            SmokeRow(
+                "Sync Dependency Libraries",
+                Answer.Is("Syncing Elixir dependency libraries: Rescanning every content root's deps and _build\nphoenix listed"),
+            ) { librarySynced("phoenix [.]", "phoenix") },
+            SmokeRow("Reconfigure Elixir Module Setup", Answer.Is("Elixir Module setup: All modules are configured correctly.")) {
+                toolsElixirNoticed("Reconfigure Elixir Module Setup", "Elixir Module setup")
+            },
+            SmokeRow("Configure Elixir SDKs", Answer.Is("Platform Settings SDKs")) { foundAction(MEASURE, "Configure Elixir SDKs") },
+            // Last: the rows before it need the SDKs it deletes.
+            SmokeRow(
+                "Delete All Elixir/Erlang SDKs",
+                Answer.Is(
+                    "Elixir SDKs removed successfully: Successfully removed 2 SDKs (1 Elixir, 1 Erlang) from the IDE.\n" +
+                        "Choose Elixir SDK... own's Elixir SDK '$elixir' doesn't exist.",
+                ),
+            ) {
+                sdksDeleted("Elixir SDKs removed successfully", MEASURE)
             },
         )
     }

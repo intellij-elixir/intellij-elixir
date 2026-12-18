@@ -36,6 +36,7 @@ import org.elixir_lang.ui.sdk_settings.addElixirOnPage
 import org.elixir_lang.ui.sdk_settings.addErlangOnPage
 import org.elixir_lang.ui.sdk_settings.appears
 import org.elixir_lang.ui.sdk_settings.appearsReading
+import org.elixir_lang.ui.sdk_settings.cancelSettings
 import org.elixir_lang.ui.sdk_settings.closeInternalErrors
 import org.elixir_lang.ui.sdk_settings.dialogShown
 import org.elixir_lang.ui.sdk_settings.elixirVersion
@@ -341,13 +342,17 @@ internal fun Driver.toolManagersShowMiseOn(): Boolean = toolManagersShowMise().f
 internal fun Driver.toolManagersShowMise(): Pair<Boolean, Boolean> {
     openSettings()
     var shown = false to false
-    ideFrame {
-        settingsDialog {
-            openTreeSettingsSection("Languages & Frameworks", "Elixir", "Tool Managers")
-            val on = appearsReading("mise selected", 10.seconds) { radioButton { byAccessibleName("mise") }.isSelected }
-            shown = on to environmentBox().isSelected()
-            clickButtonText("Cancel")
+    try {
+        ideFrame {
+            settingsDialog {
+                openTreeSettingsSection("Languages & Frameworks", "Elixir", "Tool Managers")
+                val on = appearsReading("mise selected", 10.seconds) { radioButton { byAccessibleName("mise") }.isSelected }
+                shown = on to environmentBox().isSelected()
+            }
         }
+    } finally {
+        // A dialog left open blocks every gesture after it.
+        cancelSettings()
     }
     return shown
 }

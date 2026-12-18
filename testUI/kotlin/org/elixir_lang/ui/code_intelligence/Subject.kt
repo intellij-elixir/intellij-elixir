@@ -2,16 +2,13 @@ package org.elixir_lang.ui.code_intelligence
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.sdk.step
-import com.intellij.driver.sdk.ui.components.common.welcomeScreen
 import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.ide.starter.ide.IDETestContext
 import org.elixir_lang.ui.framework.core.IdeTestContext
-import org.elixir_lang.ui.framework.core.addElixirSdkFromDisk
-import org.elixir_lang.ui.framework.core.addErlangSdkFromDisk
 import org.elixir_lang.ui.framework.core.assignElixirSdk
 import org.elixir_lang.ui.framework.core.ensureIdeInForeground
-import org.elixir_lang.ui.framework.core.ensureWelcomeScreenInForeground
 import org.elixir_lang.ui.framework.core.openProjectAt
+import org.elixir_lang.ui.sdk_choice.addSdksOnWelcomeScreen
 import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.io.path.isDirectory
@@ -35,13 +32,12 @@ fun IDETestContext.withDeclarationSource(source: DeclarationSource): IDETestCont
     DeclarationSource.EXPANDER -> applyVMOptionsPatch { addSystemProperty("org.elixir_lang.declaration.source", "expander") }
 }
 
-/** From the welcome screen, which `addErlangSdkFromDisk` and `addElixirSdkFromDisk` need, so before [openSubject]. */
-fun Driver.addSdks() = step("Add the Erlang and Elixir SDKs") {
-    ensureWelcomeScreenInForeground()
-    welcomeScreen {
-        val erlang = addErlangSdkFromDisk(IdeTestContext.erlangSdkPath)
-        addElixirSdkFromDisk(IdeTestContext.elixirSdkPath, erlang)
-    }
+/**
+ * From the welcome screen, which `addErlangSdkFromDisk` and `addElixirSdkFromDisk` need, so before [openSubject]. The
+ * Elixir SDK's name.
+ */
+fun Driver.addSdks(): String = step("Add the Erlang and Elixir SDKs") {
+    addSdksOnWelcomeScreen(IdeTestContext.erlangSdkPath, IdeTestContext.elixirSdkPath).second
 }
 
 /** Opens [root], the subject or a copy of it, and waits for its indexing. Its compiled output stays: the expander reads it. */
