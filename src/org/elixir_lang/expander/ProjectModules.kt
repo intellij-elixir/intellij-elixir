@@ -1239,7 +1239,7 @@ internal class ProjectModules(private val project: Project) {
     private class BuildRead(val table: ConfigTable, val source: ReadSource? = null, val clauses: Map<String, ModuleClauses>? = null)
 
     /**
-     * The `parser_options` the [compilingMixExs] of [file] gives its compile: the term its
+     * The `parser_options` the [MixExs.compiling] of [file] gives its compile: the term its
      * `elixirc_options` write, where that is a literal; [Reading.Absent] where they write none or there is no `mix.exs`.
      * Mix gives those options only to the files it compiles: an `.exs` runs with the leg's, or from 1.14 a test with
      * `test_elixirc_options`, so it is [Reading.Absent] only where `mix.exs` is known to leave that out.
@@ -1247,7 +1247,7 @@ internal class ProjectModules(private val project: Project) {
     private fun parserOptionsOf(file: VirtualFile, script: Boolean, inputs: Inputs, stamps: Stamps): Reading<OtpErlangObject> {
         // A `mix.exs` created or deleted above the file moves which project compiles it.
         stamps.track(names.above(file.path))
-        val mixExs = compilingMixExs(file) { dependencyOf(file, stamps) } ?: return Reading.Absent
+        val mixExs = MixExs.compiling(file) { dependencyOf(file, stamps) } ?: return Reading.Absent
         stamps.source(mixExs)
         val psi = read(mixExs) ?: return Reading.Unknown
 
@@ -1406,7 +1406,7 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * The build [file] is compiled in, `null` where it isn't known: a file a config [read] evaluates is built as the read
-     * is; a project file in [defaultBuildEnv], by the project [compilingMixExs] names; a dependency's in the one `_build`
+     * is; a project file in [defaultBuildEnv], by the project [MixExs.compiling] names; a dependency's in the one `_build`
      * env holding it, by the deps project whose `_build` that is.
      */
     private fun buildTarget(file: VirtualFile?, read: ConfigRead?, stamps: Stamps): BuildTarget? {
@@ -1420,7 +1420,7 @@ internal class ProjectModules(private val project: Project) {
         val dependency = dependencyOf(file, stamps)
         if (dependency != null) {
             // Mix builds it as its app, which a written `path:` need not name its folder for.
-            val name = Dep.builtAppOf(builtFolderOf(file, dependency)) { stamps.source(it); appOf(it) }
+            val name = Dep.builtAppOf(MixExs.builtFolder(file, dependency)) { stamps.source(it); appOf(it) }
             val built = dependency.depsProjects.flatMap { depsProject ->
                 val build = Umbrellas.buildPathOf(project, depsProject)
                 // An env, or the dependency in one, created or deleted moves the build.
@@ -1440,7 +1440,7 @@ internal class ProjectModules(private val project: Project) {
         // Marking a folder as test sources moves the build.
         stamps.track(ProjectRootManager.getInstance(project))
         val env = defaultBuildEnv(project, file)
-        val mixExs = compilingMixExs(file) { null }?.also(stamps::source)
+        val mixExs = MixExs.compiling(file) { null }?.also(stamps::source)
 
         return BuildTarget(env, env, script = script, app = mixExs?.takeUnless { script }?.let(::appOf), mixExs = mixExs)
     }
@@ -1492,9 +1492,7 @@ internal class ProjectModules(private val project: Project) {
      * through included, moves the answer.
      */
     private fun dependencyOf(file: VirtualFile, stamps: Stamps): Umbrellas.Dependency? {
-        val candidates = (ProjectRootManager.getInstance(project).contentRoots.asSequence() + mixExsAbove(file).map(VirtualFile::getParent))
-            .distinct()
-            .toList()
+        val candidates = MixExs.dependencyFolders(project, file)
         stampWalks(candidates, stamps)
 
         return Umbrellas.dependencyOf(project, file, candidates)
@@ -1509,7 +1507,7 @@ internal class ProjectModules(private val project: Project) {
         for (folder in folders) {
             for (walked in listOf(folder) + Umbrellas.umbrellasWalked(project, folder)) {
                 walked.findChild(MIX_EXS)?.let(read::add)
-                read += mixExsAbove(walked)
+                read += MixExs.above(walked)
             }
         }
         read.forEach(stamps::source)
@@ -1610,33 +1608,9 @@ internal class ProjectModules(private val project: Project) {
                 }
             }
 
-    /** The directory Elixir compiled [file] in: its [compilingMixExs]' project's. */
+    /** The directory Elixir compiled [file] in: its [MixExs.compiling]' project's. */
     private fun compileDirectory(file: VirtualFile, stamps: Stamps): String? =
-        compilingMixExs(file) { dependencyOf(file, stamps) }?.parent?.path
-
-    /**
-     * The `mix.exs` of the project that compiles [file]: the innermost above it, as Mix compiles each umbrella app in its
-     * own; for a dependency's file, that of the project Mix builds it in ([builtFolderOf]).
-     */
-    private fun compilingMixExs(file: VirtualFile, dependency: () -> Umbrellas.Dependency?): VirtualFile? {
-        val mixExs = MixExs.nearest(file) ?: return null
-        val held = dependency() ?: return mixExs
-
-        return builtFolderOf(file, held).findChild(MIX_EXS)
-    }
-
-    /**
-     * The folder of the project Mix builds [file], held by [dependency], in: the nearest above [file] with a `mix.exs`
-     * ([MixExs.nearest]) inside the dependency's folder, as a git dep's `subdir:` or `sparse:` and an umbrella dependency's
-     * app give, else the checkout.
-     */
-    private fun builtFolderOf(file: VirtualFile, dependency: Umbrellas.Dependency): VirtualFile =
-        MixExs.nearest(file)?.takeIf { VfsUtilCore.isAncestor(dependency.folder, it, true) }?.parent
-            ?: dependency.folder
-
-    /** Each `mix.exs` in the directories above [file], innermost first. */
-    private fun mixExsAbove(file: VirtualFile): Sequence<VirtualFile> =
-        generateSequence(file.parent) { it.parent }.mapNotNull { it.findChild(MIX_EXS) }
+        MixExs.compiling(file) { dependencyOf(file, stamps) }?.parent?.path
 
     /**
      * A [Copy] as held: its file, whether it is a `.beam`, and for a `.beam`, the source its library or SDK attaches
