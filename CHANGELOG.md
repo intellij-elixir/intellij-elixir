@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5123](https://github.com/intellij-elixir/intellij-elixir/pull/5123) [@sh41](https://github.com/sh41)
+  - **Configuring an SDK from a tool manager no longer assigns an Elixir SDK that can't run and says why instead, and controls that open a dialog end in "...".** Fixes [#5011](https://github.com/intellij-elixir/intellij-elixir/issues/5011).
 - [#5121](https://github.com/intellij-elixir/intellij-elixir/pull/5121) [@sh41](https://github.com/sh41)
   - **Completion no longer offers the name being typed as a variable, and with Run the expander on it offers a struct's fields at a name typed after other pairs and the fields a module's struct held before its body raised; and where the expansion places no module, as in a `quote` whose file doesn't parse, a `quote` no module uses, or a `defimpl` of a protocol that doesn't exist, completion, Quick Documentation and Go To read the definitions written in that body, and completion offers an alias's functions after its dot.** Refs [#5101](https://github.com/intellij-elixir/intellij-elixir/issues/5101).
 - [#5125](https://github.com/intellij-elixir/intellij-elixir/pull/5125) [@sh41](https://github.com/sh41)
