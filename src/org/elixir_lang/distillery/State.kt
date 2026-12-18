@@ -9,7 +9,6 @@ import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.execution.runners.ProgramRunner
 import com.intellij.terminal.TerminalExecutionConsoleBuilder
-import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.run.ElixirProcessHandler
 import org.elixir_lang.run.WslSafeCommandLineState
 
@@ -40,9 +39,5 @@ class State(environment: ExecutionEnvironment, configuration: Configuration) :
             // Non-PTY mode uses standard Elixir handler with double-SIGINT logic
             ElixirProcessHandler(process, commandLine.commandLineString)
         }
-    }
-
-    override fun handleExecutionException(e: ExecutionException) {
-        Notifier.mixSettings(configuration.ensureModule(), e)
     }
 }

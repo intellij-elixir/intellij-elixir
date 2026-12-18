@@ -8,7 +8,7 @@ import org.elixir_lang.junit.notifiedOn
 
 /** A run configuration in an untrusted project asks first, and starts nothing on Stay in Safe Mode. */
 class RunConfigurationTrustTest : HeavyTestCase() {
-    fun testStayingInSafeModeStartsNothingAndPostsNoMixSettingsNotice() {
+    fun testStayingInSafeModeStartsNothingAndPostsNothing() {
         val question = TrustQuestion(TrustQuestion.STAY, testRootDisposable)
         val titles = notifiedOn(project.messageBus, testRootDisposable) { it.title }
         val configuration = org.elixir_lang.mix.Configuration("trust", project, org.elixir_lang.mix.configuration.Factory)

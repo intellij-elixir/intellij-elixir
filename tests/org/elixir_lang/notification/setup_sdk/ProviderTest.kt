@@ -1,10 +1,7 @@
 package org.elixir_lang.notification.setup_sdk
 
 import com.intellij.ide.impl.HeadlessDataManager
-import com.intellij.notification.Notification
-import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
-import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
@@ -14,7 +11,6 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PsiTestUtil
-import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.VfsTestUtil
 import com.intellij.ui.EditorNotificationPanel
 import com.intellij.ui.EditorNotifications
@@ -147,18 +143,6 @@ class ProviderTest : HeavyTestCase() {
         recorded.assertChooserAskedFor(module)
     }
 
-    fun testTheNotificationsActionAsksTheChooserForItsModule() {
-        val notification = Notification("Elixir", "Mix settings", "", NotificationType.ERROR)
-        val event = TestActionEvent.createTestEvent(SimpleDataContext.getProjectContext(project))
-
-        val action = Action(project, module)
-
-        action.actionPerformed(event, notification)
-
-        assertEquals(CHOOSE, action.templateText)
-        recorded.assertChooserAskedFor(module)
-    }
-
     fun testTheModulePanelFocusesTheFilesModule() {
         val elixirModule = elixirModule("elixir")
 
@@ -171,15 +155,6 @@ class ProviderTest : HeavyTestCase() {
         clickBannersLink(project, faceted(module), tempDir.createVirtualDir())
 
         assertEquals(listOf(module), recorded.chooserFocused)
-    }
-
-    fun testTheNotificationsActionFocusesNothing() {
-        val notification = Notification("Elixir", "Mix settings", "", NotificationType.ERROR)
-        val event = TestActionEvent.createTestEvent(SimpleDataContext.getProjectContext(project))
-
-        Action(project, module).actionPerformed(event, notification)
-
-        assertEquals(listOf<Module?>(null), recorded.chooserFocused)
     }
 
     fun testAnElixirModuleWithNoSdkSaysSo() {

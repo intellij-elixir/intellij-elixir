@@ -8,7 +8,6 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.execution.runners.ProgramRunner
 import com.intellij.terminal.TerminalExecutionConsoleBuilder
-import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.run.WslSafeCommandLineState
 
 class State(environment: ExecutionEnvironment, configuration: Configuration) :
@@ -27,8 +26,4 @@ class State(environment: ExecutionEnvironment, configuration: Configuration) :
 
     override fun createProcessHandler(process: Process, commandLine: GeneralCommandLine): org.elixir_lang.iex.ProcessHandler =
         org.elixir_lang.iex.ProcessHandler(process, commandLine.commandLineString, commandLine)
-
-    override fun handleExecutionException(e: ExecutionException) {
-        Notifier.mixSettings(configuration.ensureModule(), e)
-    }
 }
