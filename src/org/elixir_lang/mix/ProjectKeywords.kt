@@ -143,6 +143,28 @@ object ProjectKeywords {
         }
 
     /**
+     * The folders and files `elixirc_paths:` names in any env, in the order first written: `lib` where the project
+     * names none, as Mix does, and [Reading.Unknown] where a list it may be made of ([lists]) can't be read or holds
+     * anything but a string. Mix up to 1.19 compiles a charlist path and 1.20 raises on it, so a charlist is Unknown too.
+     */
+    @RequiresReadLock
+    fun elixircPaths(mixExs: ElixirFile): Reading<List<ElixircPath>> =
+        keyword(mixExs, "elixirc_paths", Reading.Written(listOf(ElixircPath("lib", testOnly = false)))) { value ->
+            lists(value)
+                ?.map { listed ->
+                    listed?.elements?.map { element -> (stringText(element) ?: return@keyword null) to listed.testOnly }
+                        ?: return@keyword null
+                }
+                ?.flatten()
+                ?.groupBy({ it.first }, { it.second })
+                ?.map { (path, testOnly) -> ElixircPath(path, testOnly.all { it }) }
+                ?.let { Reading.Written(it) }
+        }
+
+    /** A [path] `elixirc_paths:` names, as written, and whether only the `:test` clause of `elixirc_paths(Mix.env())` names it. */
+    data class ElixircPath(val path: String, val testOnly: Boolean)
+
+    /**
      * What `project/0` says of [name]: the reading of each value it may return ([returnedValues]), one of them where they
      * differ ([Reading.of]).
      */
@@ -311,18 +333,18 @@ object ProjectKeywords {
 }
 
 /**
- * The lists [value] may be made of, as their elements, `null` for one that may be something else: a literal list is
- * itself, a call of one of its module's own functions each list the clauses it may run ([definers]) may return, and
- * `a ++ b` the lists of each side ([joined]). `null` where [value] is none of these. A clause that reaches itself gives
- * none. A clause is read once for each set of the clauses running that its reading meets, as only those decide its
- * lists, however many calls reach it.
+ * The lists [value] may be made of, `null` for one that may be something else: a literal list is itself, a call of one
+ * of its module's own functions each list the clauses it may run ([definers]) may return, and `a ++ b` the lists of
+ * each side ([joined]). `null` where [value] is none of these. A clause that reaches itself gives none. A clause is
+ * read once for each [Listed.testOnly] and each set of the clauses running that its reading meets, as only those decide
+ * its lists, however many calls reach it.
  */
 @RequiresReadLock
-internal fun lists(value: PsiElement): List<List<PsiElement>?>? = lists(value, emptySet(), ClauseReads())
+internal fun lists(value: PsiElement): List<Listed?>? = lists(value, emptySet(), testOnly = false, ClauseReads())
 
-/** Each clause's readings ([read]), and the clauses the reading in progress has [met]. */
+/** Each clause's readings with a [Listed.testOnly] ([read]), and the clauses the reading in progress has [met]. */
 private class ClauseReads {
-    val read = mutableMapOf<Call, MutableList<ClauseRead>>()
+    val read = mutableMapOf<Pair<Call, Boolean>, MutableList<ClauseRead>>()
     var met = mutableSetOf<Call>()
 }
 
@@ -330,61 +352,86 @@ private class ClauseReads {
  * A clause's [lists], read meeting the clauses [met], of which those [running] were running. Read again with the same of
  * [met] running, it meets the same clauses the same way, so it gives the same lists.
  */
-private class ClauseRead(val met: Set<Call>, val running: Set<Call>, val lists: List<List<PsiElement>?>)
+private class ClauseRead(val met: Set<Call>, val running: Set<Call>, val lists: List<Listed?>)
+
+/** A list's [elements], and whether only the `:test` clause of a function called with `Mix.env()` reaches it. */
+internal data class Listed(val elements: List<PsiElement>, val testOnly: Boolean)
 
 @RequiresReadLock
-private fun lists(value: PsiElement?, running: Set<Call>, reads: ClauseReads): List<List<PsiElement>?>? {
+private fun lists(value: PsiElement?, running: Set<Call>, testOnly: Boolean, reads: ClauseReads): List<Listed?>? {
     ProgressManager.checkCanceled()
 
     return when (val stripped = value?.stripAccessExpressionAndParentheses()) {
-        is ElixirList -> listOf(stripped.elements())
-        is Two -> if (stripped.functionName() == "++" && confirms(stripped, "Kernel", "++", 2)) joined(stripped, running, reads) else null
-        is Call -> definers(stripped).ifEmpty { null }?.flatMap { clause ->
-            if (clause in running) {
-                reads.met += clause
-                listOf(null)
-            } else {
-                val read = reads.read.getOrPut(clause) { mutableListOf() }
-                val kept = read.firstOrNull { it.met.filterTo(mutableSetOf()) { met -> met in running } == it.running }
+        is ElixirList -> listOf(Listed(stripped.elements(), testOnly))
+        is Two ->
+            if (stripped.functionName() == "++" && confirms(stripped, "Kernel", "++", 2)) joined(stripped, running, testOnly, reads) else null
+        is Call -> {
+            val inTest = isMixEnv(stripped.finalArguments()?.singleOrNull())
 
-                if (kept != null) {
-                    reads.met += kept.met
-                    kept.lists
+            definers(stripped).ifEmpty { null }?.flatMap { clause ->
+                if (clause in running) {
+                    reads.met += clause
+                    listOf(null)
                 } else {
-                    val outer = reads.met
-                    reads.met = mutableSetOf(clause)
-                    val clauseLists = ProjectKeywords.returnedValues(clause).flatMap { lists(it, running + clause, reads) ?: listOf(null) }
-                    val met = reads.met
-                    read += ClauseRead(met, met.filterTo(mutableSetOf()) { it in running }, clauseLists)
-                    reads.met = outer.apply { addAll(met) }
-                    clauseLists
+                    val clauseTestOnly = testOnly || (inTest && isTestClause(clause))
+                    val read = reads.read.getOrPut(clause to clauseTestOnly) { mutableListOf() }
+                    val kept = read.firstOrNull { it.met.filterTo(mutableSetOf()) { met -> met in running } == it.running }
+
+                    if (kept != null) {
+                        reads.met += kept.met
+                        kept.lists
+                    } else {
+                        val outer = reads.met
+                        reads.met = mutableSetOf(clause)
+                        val clauseLists =
+                            ProjectKeywords.returnedValues(clause).flatMap { lists(it, running + clause, clauseTestOnly, reads) ?: listOf(null) }
+                        val met = reads.met
+                        read += ClauseRead(met, met.filterTo(mutableSetOf()) { it in running }, clauseLists)
+                        reads.met = outer.apply { addAll(met) }
+                        clauseLists
+                    }
                 }
-            }
-        }?.distinct()
+            }?.distinct()
+        }
         else -> null
     }
 }
 
 /**
  * What `a ++ b` may be, read as its two sides' lists rather than every pair of them, which grows as the product of each
- * side's: each list either side may be, and `null` where either side may be something other than a list. Each side's
- * lists are its elements wherever the other side has a list to join, as no reader asks for a whole joined list.
+ * side's: an element of each list either side may be, compiled outside the test env where both a list holding it and
+ * one the other side may be are, and `null` where either side may be something other than a list. Each side's lists
+ * are its elements wherever the other side has a list to join, as no reader asks for a whole joined list.
  */
 @RequiresReadLock
-private fun joined(join: Two, running: Set<Call>, reads: ClauseReads): List<List<PsiElement>?> {
-    val left = lists(join.leftOperand(), running, reads) ?: return listOf(null)
-    val right = lists(join.rightOperand(), running, reads) ?: return listOf(null)
+private fun joined(join: Two, running: Set<Call>, testOnly: Boolean, reads: ClauseReads): List<Listed?> {
+    val left = lists(join.leftOperand(), running, testOnly, reads) ?: return listOf(null)
+    val right = lists(join.rightOperand(), running, testOnly, reads) ?: return listOf(null)
     if (left.isEmpty() || right.isEmpty()) return emptyList()
 
     return (beside(left, right) + beside(right, left)).distinct()
 }
 
-/** Each of [lists] as joined to one of [others]: `null` where there is none to join it to. */
-private fun beside(lists: List<List<PsiElement>?>, others: List<List<PsiElement>?>): List<List<PsiElement>?> {
+/** Each of [lists] as joined to one of [others]: `null` where there is none to join it to, test-only where only those are. */
+private fun beside(lists: List<Listed?>, others: List<Listed?>): List<Listed?> {
     val joinable = others.any { it != null }
+    val outsideTest = others.any { it != null && !it.testOnly }
 
-    return lists.map { it?.takeIf { joinable } }
+    return lists.map { listed -> listed?.takeIf { joinable }?.let { Listed(it.elements, it.testOnly || !outsideTest) } }
 }
+
+/** Whether [argument] is `Mix.env()`. */
+@RequiresReadLock
+private fun isMixEnv(argument: PsiElement?): Boolean =
+    (argument?.stripAccessExpressionAndParentheses() as? Call)?.let { call ->
+        call.isCalling("Mix", "env", 0) && confirms(call, "Mix", "env", 0)
+    } == true
+
+/** Whether the one pattern of [clause] is `:test`, so that, called with `Mix.env()`, it runs only in the test env. */
+@RequiresReadLock
+private fun isTestClause(clause: Call): Boolean =
+    parameters(CallDefinitionClause.head(clause)?.stripAccessExpressionAndParentheses()).singleOrNull()?.let(::literal) ==
+        OtpErlangAtom("test")
 
 /** The values [call] may give: each that the clauses it reaches ([definers]) may return, `null` where it reaches none. */
 @RequiresReadLock
@@ -409,12 +456,14 @@ private fun definers(call: Call): List<Call> {
 /**
  * The [clauses] a call with [argument] may run, in order, as Elixir runs the first whose pattern matches. Where
  * [argument] is a literal, a clause whose pattern is a literal of another value or type is skipped, and one whose
- * pattern surely matches ends the search unless it has a guard. A guarded clause, or one whose pattern isn't read here,
- * may run, so it is kept and the search goes on. Any other argument keeps every clause.
+ * pattern surely matches ends the search unless it has a guard. Where it is `Mix.env()`, an atom, a clause whose
+ * pattern is a literal other than an atom is skipped. A guarded clause, or one whose pattern isn't read here, may run,
+ * so it is kept and the search goes on. Any other argument keeps every clause.
  */
 @RequiresReadLock
 private fun reached(clauses: List<Call>, argument: PsiElement?): List<Call> {
-    val literal = argument?.let(::literal) ?: return clauses
+    val literal = argument?.let(::literal)
+    if (literal == null && !isMixEnv(argument)) return clauses
     val reached = mutableListOf<Call>()
 
     for (clause in clauses) {
@@ -429,13 +478,16 @@ private fun reached(clauses: List<Call>, argument: PsiElement?): List<Call> {
     return reached
 }
 
-/** Whether the one pattern of [head] matches [literal]: `null` where that depends on what the pattern is bound to. */
+/**
+ * Whether the one pattern of [head] matches [literal], or, where it is `null`, an atom of a name not known: `null` where
+ * that depends on what the pattern is bound to.
+ */
 @RequiresReadLock
-private fun matches(head: PsiElement, literal: OtpErlangObject): Boolean? {
+private fun matches(head: PsiElement, literal: OtpErlangObject?): Boolean? {
     val pattern = parameters(head).singleOrNull()?.let(::quoted) ?: return null
 
     return when {
-        isLiteral(pattern) -> pattern == literal
+        isLiteral(pattern) -> if (literal != null) pattern == literal else if (pattern is OtpErlangAtom) null else false
         isVariable(pattern, ElixirLanguageLevelResolver.languageLevelFor(head)) -> true
         else -> null
     }
