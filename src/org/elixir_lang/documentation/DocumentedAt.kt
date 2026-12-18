@@ -1,9 +1,11 @@
 package org.elixir_lang.documentation
 
+import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.PsiReference
+import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.impl.source.tree.LeafPsiElement
 import com.intellij.psi.util.PsiTreeUtil
@@ -16,12 +18,15 @@ import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirIdentifier
 import org.elixir_lang.psi.ElixirRelativeIdentifier
 import org.elixir_lang.psi.ElixirVariable
+import org.elixir_lang.psi.Operator
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.currentModularAt
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.declaringModuleCall
+import org.elixir_lang.psi.impl.call.computeReference
 import org.elixir_lang.psi.impl.isInterpolatedWithin
+import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
 import org.elixir_lang.reference.CaptureNameArity
 import org.elixir_lang.reference.Resolver
@@ -80,8 +85,11 @@ internal object DocumentedAt {
     private inline fun <reified T : PsiElement> enclosing(element: PsiElement?): T? =
         PsiTreeUtil.getParentOfType(element, T::class.java, false)?.takeUnless { element?.isInterpolatedWithin(it) == true }
 
+    // Space and comments name nothing: climbing from one reaches whatever call surrounds it, as `defmodule` from `defmodule <caret>P`.
     private tailrec fun namedCall(element: PsiElement?): Call? = when (element) {
+        is PsiWhiteSpace, is PsiComment -> null
         is LeafPsiElement, is ElixirIdentifier, is ElixirRelativeIdentifier -> namedCall(element.parent)
+        is Operator -> element.parent as? Infix
         is Call -> element
         else -> null
     }
@@ -97,7 +105,8 @@ internal object DocumentedAt {
         return if (capture != null) {
             Use.capture(call, capture.arity)
         } else {
-            when (val reference = call.reference) {
+            // GrammarKit generates no `getReference` for an infix operation, so its reference is computed.
+            when (val reference = if (call is Infix) call.computeReference() else call.reference) {
                 is org.elixir_lang.reference.Callable,
                 is org.elixir_lang.psi.__module__.Reference -> Use.of(call)
 
@@ -109,9 +118,13 @@ internal object DocumentedAt {
         }
     }
 
-    /** The module an atom no MFA holds names, as `:lists` in `:lists.map(...)`: its first valid result, source first. */
+    /**
+     * The module an atom no MFA holds names, as `:lists` in `:lists.map(...)`: the `defmodule` that declares it, else its
+     * first valid result, source first.
+     */
     private fun moduleOf(atom: ElixirAtom): PsiElement? =
-        Resolver.preferSource(validTargets(atom.reference).filterIsInstance<PsiNamedElement>()).firstOrNull()
+        declaringModuleCall(atom)
+            ?: Resolver.preferSource(validTargets(atom.reference).filterIsInstance<PsiNamedElement>()).firstOrNull()
 
     /** The elements [reference] validly resolves to; none where it is not poly-variant. */
     private fun validTargets(reference: PsiReference?): List<PsiElement> =

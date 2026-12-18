@@ -66,6 +66,9 @@ class UnresolvedLinkQuickDocumentationTest : QuickDocumentationTestCase() {
         assertTrue(myFixture.followedLinkAtCaret(project, "psi_element://P.priv/2")?.contains("defp priv(a, b)") == true)
     }
 
+    fun testALinkInAModulesOwnDocumentationToItsPrivateFunctionOpensItWithTheExpanderOn() =
+        withTheExpanderOn(::testALinkInAModulesOwnDocumentationToItsPrivateFunctionOpensIt)
+
     fun testAnArityTooBigForAnInteger() {
         assertNull(myFixture.followedLinkAtCaret(project, "psi_element://Docs.missing/99999999999"))
     }

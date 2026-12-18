@@ -1,0 +1,131 @@
+package org.elixir_lang.documentation
+
+/**
+ * Quick Documentation with the caret inside an operator documents the operator's operation, as it does at a call's name.
+ * The caret sits inside the token, so that each row reads the operator rule alone and not the space before it.
+ */
+class OperatorQuickDocumentationTest : QuickDocumentationTestCase() {
+    /** An infix operation is the call of the function its operator names, here the module's own `+++`/2. */
+    fun testAnInfixOperatorDocumentsItsOperation() =
+        assertShowsAdds("def run(a, b), do: a +<caret>++ b")
+
+    fun testAnInfixOperatorsFirstCharacterDocumentsItsOperation() =
+        assertShowsAdds("def run(a, b), do: a <caret>+++ b")
+
+    fun testAnInfixOperatorsLastCharacterDocumentsItsOperation() =
+        assertShowsAdds("def run(a, b), do: a ++<caret>+ b")
+
+    /** The operator's `@doc` is shown at the `def` that writes it, as at any `def`. */
+    fun testTheDefinitionOfAnInfixOperatorDocumentsIt() = assertShowsAdds("def left +<caret>++ right, do: left")
+
+    /** A `@spec`'s head documents the function it specifies, an infix head included. */
+    fun testAnInfixOperatorOfASpecHeadDocumentsItsFunction() =
+        assertShowsAdds("@spec left +<caret>++ right :: integer")
+
+    fun testAnInfixOperatorOfASpecHeadDocumentsItsFunctionWithTheExpanderOn() =
+        withTheExpanderOn(::testAnInfixOperatorOfASpecHeadDocumentsItsFunction)
+
+    fun testAnInfixOperatorDocumentsItsOperationWithTheExpanderOn() = withTheExpanderOn(::testAnInfixOperatorDocumentsItsOperation)
+
+    fun testAnInfixOperatorsFirstCharacterDocumentsItsOperationWithTheExpanderOn() =
+        withTheExpanderOn(::testAnInfixOperatorsFirstCharacterDocumentsItsOperation)
+
+    fun testAnInfixOperatorsLastCharacterDocumentsItsOperationWithTheExpanderOn() =
+        withTheExpanderOn(::testAnInfixOperatorsLastCharacterDocumentsItsOperation)
+
+    fun testTheDefinitionOfAnInfixOperatorDocumentsItWithTheExpanderOn() =
+        withTheExpanderOn(::testTheDefinitionOfAnInfixOperatorDocumentsIt)
+
+    /** The `/` of a capture's `name/arity` calls nothing, so a caret at it documents no division. */
+    fun testASlashOfACaptureDocumentsNoDivision() = assertSlashOfACapture(expected = null)
+
+    /** With the expander on, the target provider retries just before the `/`, at the captured function's name. */
+    fun testASlashOfACaptureDocumentsTheCapturedFunctionWithTheExpanderOn() {
+        expanderOn()
+        assertSlashOfACapture(expected = "F doc.")
+    }
+
+    /** The documentation at the `/` of `&f/1` is no division's and, where [expected] is given, holds it. */
+    private fun assertSlashOfACapture(expected: String?) {
+        myFixture.configureByText(
+            "operator_quick_doc.ex",
+            """
+            defmodule Docs do
+              @doc "Divides."
+              def left / right, do: left
+
+              @doc "F doc."
+              def f(a), do: a
+
+              def g, do: &f<caret>/1
+            end
+            """.trimIndent()
+        )
+
+        val documentation = quickDocumentationAtCaret()
+
+        assertFalse("Expected no division's @doc, got: $documentation", documentation.orEmpty().contains("Divides."))
+        if (expected != null) assertTrue("Expected \"$expected\", got: $documentation", documentation.orEmpty().contains(expected))
+    }
+
+    /** The qualified call's `.` has the call's qualifier, not an operation, so its answer is the one it has always had. */
+    fun testADotKeepsItsAnswer() = assertNothing("def g(a), do: Docs<caret>.f(a)")
+
+    fun testAStabKeepsItsAnswer() = assertNothing("def g(a), do: fn x -<caret>> x end")
+
+    fun testAMapPrefixKeepsItsAnswer() = assertNothing("def g, do: {<caret>%Docs{}}")
+
+    fun testAnAtPrefixKeepsItsAnswer() = assertNothing("<caret>@moduledoc \"Docs module.\"")
+
+    fun testACapturePrefixKeepsItsAnswer() = assertNothing("def g, do: {<caret>&f/1}")
+
+    fun testADotKeepsItsAnswerWithTheExpanderOn() = withTheExpanderOn(::testADotKeepsItsAnswer)
+
+    fun testAStabKeepsItsAnswerWithTheExpanderOn() = withTheExpanderOn(::testAStabKeepsItsAnswer)
+
+    fun testAMapPrefixKeepsItsAnswerWithTheExpanderOn() = withTheExpanderOn(::testAMapPrefixKeepsItsAnswer)
+
+    fun testAnAtPrefixKeepsItsAnswerWithTheExpanderOn() = withTheExpanderOn(::testAnAtPrefixKeepsItsAnswer)
+
+    fun testACapturePrefixKeepsItsAnswerWithTheExpanderOn() = withTheExpanderOn(::testACapturePrefixKeepsItsAnswer)
+
+    /** `Ops` defining `+++`/2 with a `@doc`, then [line] in it, which holds the caret. */
+    private fun assertShowsAdds(line: String) {
+        myFixture.configureByText(
+            "operator_quick_doc.ex",
+            """
+            defmodule Ops do
+              @doc "Adds three."
+              def left +++ right, do: left
+
+              $line
+            end
+            """.trimIndent()
+        )
+
+        val documentation = quickDocumentationAtCaret()
+
+        assertNotNull("Quick Documentation should be shown at the operator", documentation)
+        assertTrue("Expected the operator's @doc, got: $documentation", documentation!!.contains("Adds three."))
+    }
+
+    /** Documents nothing at the caret in [line], with the module `Docs` around it. */
+    private fun assertNothing(line: String) {
+        myFixture.configureByText(
+            "operator_quick_doc.ex",
+            """
+            defmodule Docs do
+              @moduledoc "Docs module."
+              defstruct [:a]
+
+              @doc "F doc."
+              def f(a), do: a
+
+              $line
+            end
+            """.trimIndent()
+        )
+
+        assertNull(quickDocumentationAtCaret())
+    }
+}
