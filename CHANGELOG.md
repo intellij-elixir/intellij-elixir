@@ -1331,6 +1331,8 @@
 
 ### Build / CI
 
+- [#5111](https://github.com/intellij-elixir/intellij-elixir/pull/5111) [@sh41](https://github.com/sh41)
+  - **The nightly UI tests run and debug a project the user's way, by its gutter, its run configurations, a breakpoint, a console link and the Debugger settings page, and check what each shows.** Refs [#4929](https://github.com/intellij-elixir/intellij-elixir/issues/4929).
 - [#5119](https://github.com/intellij-elixir/intellij-elixir/pull/5119) [@sh41](https://github.com/sh41)
   - **Changelog entries are now one file per pull request under `changelog.d/`, folded into `CHANGELOG.md` when the pull request merges, so merging one pull request no longer makes every other open branch conflict on `CHANGELOG.md`.** Refs [#5110](https://github.com/intellij-elixir/intellij-elixir/issues/5110).
 - [#5096](https://github.com/intellij-elixir/intellij-elixir/pull/5096) [@sh41](https://github.com/sh41)
