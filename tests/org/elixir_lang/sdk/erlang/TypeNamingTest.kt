@@ -68,9 +68,12 @@ class TypeNamingTest : PlatformTestCase() {
             release
         )
         assertNotNull(name)
-        // Should use directory name since it starts with the OTP major
         assertTrue("Name should contain mise", name.contains("mise"))
         assertTrue("Name should contain Erlang for Elixir", name.contains("Erlang for Elixir"))
         assertTrue("Name should contain 26.0.1", name.contains("26.0.1"))
+    }
+
+    fun testAFolderNamedForTheMajorIsNamedForTheRelease() {
+        assertEquals("Erlang for Elixir 26.2.5", Type.getDefaultSdkName("/custom/path/erlang/26", Release.parse("26.2.5")))
     }
 }
