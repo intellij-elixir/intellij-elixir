@@ -232,9 +232,6 @@ internal fun Declaration.declaresEntry(entry: NameArity, macro: Boolean): Boolea
 internal fun Declaration.writesEntry(entry: NameArity, macro: Boolean, public: Boolean): Boolean =
     capabilities.public == public && !isContract(this) && declaresEntry(entry, macro)
 
-/** Whether [this], a head, writes the `.beam` export [entry], a macro where [macro]. */
-internal fun Declaration.writesExport(entry: NameArity, macro: Boolean): Boolean = writesEntry(entry, macro, public = true)
-
 /**
  * [this], a `.beam`'s definition, at each of [written], heads that write it, in [module], declared and headed as each
  * declares it.

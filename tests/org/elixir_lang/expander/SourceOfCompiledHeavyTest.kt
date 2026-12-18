@@ -24,6 +24,7 @@ import com.intellij.testFramework.PsiTestUtil
 import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.beam.psi.impl.ModuleElementImpl
 import org.elixir_lang.code_insight.completion.shownPresentation
+import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
 import org.elixir_lang.code_insight.parameterInfoSignaturesAtCaret
 import org.elixir_lang.declaration.*
 import org.elixir_lang.documentation.MarkdownFlavourDescriptor
@@ -31,6 +32,7 @@ import org.elixir_lang.documentation.followedLinkAtCaret
 import org.elixir_lang.documentation.followedLinkOf
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.elixir_surface.LegManifest
+import org.elixir_lang.inspection.References
 import org.elixir_lang.expander.ExpanderSourceRows.callbacks
 import org.elixir_lang.expander.ExpanderSourceRows.candidates
 import org.elixir_lang.expander.ExpanderSourceRows.modulars
@@ -231,7 +233,7 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
 
     // Kept on the `.beam`.
 
-    /** What no written head declares, a `defp` and a module the source defines twice keep the `.beam`'s answer. */
+    /** What no written head declares and a module the source defines twice keep the `.beam`'s answer. */
     fun testWhatNoSingleWrittenHeadDeclaresKeepsTheBeam() {
         dependency()
         val file = caller(
@@ -239,7 +241,6 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
             defmodule Caller do
               def generated, do: Phoenix.Component.generated()
               def info, do: Phoenix.Component.__info__(:functions)
-              def hidden(x), do: Phoenix.Component.hidden(x)
               def twice(x), do: SourceOfCompiled.Twice.g(x)
               def erlang(l), do: :lists.reverse(l)
             end
@@ -250,18 +251,71 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
             rows(
                 "generated" to "Phoenix.Component.generated/0 OWN VALID via []",
                 "info" to "Phoenix.Component.__info__/1 OWN VALID via []",
-                "hidden" to "",
                 "twice" to "SourceOfCompiled.Twice.g/1 OWN VALID via []",
                 "erlang" to ":lists.reverse/1 OWN VALID via []\n:lists.reverse/2 OWN WRONG_ARITY via []",
             ),
             rows(
                 "generated" to candidates(file, "Phoenix.Component.generated()"),
                 "info" to candidates(file, "Phoenix.Component.__info__(:functions)"),
-                "hidden" to candidates(file, "Phoenix.Component.hidden(x)"),
                 "twice" to candidates(file, "SourceOfCompiled.Twice.g(x)"),
                 "erlang" to candidates(file, ":lists.reverse(l)"),
             ),
         )
+    }
+
+    /** A `defp` the `.beam` holds is private at the head its source writes for it. */
+    fun testARemoteCallToACompiledDefpIsPrivateAtItsSourceHead() {
+        dependency()
+        val file = caller("defmodule Caller do\n  def hidden(x), do: Phoenix.Component.hidden(x)\nend\n")
+
+        assertEquals("Phoenix.Component.hidden/1 OWN PRIVATE via [] line 15", candidates(file, "Phoenix.Component.hidden(x)"))
+    }
+
+    /** What the `.beam` holds that its module's own code reaches is not offered after the module's name, a nameless read. */
+    fun testCompletionAfterACompiledModulesNameOffersNoLocal() {
+        dependency()
+        caller("defmodule Caller do\n  def f, do: Phoenix.Component.\nend\n")
+        val offered = withExpanderSwitch {
+            myFixture.caret(CALLER, "Phoenix.Component.<caret>")
+            myFixture.completeBasic().orEmpty().map { it.lookupString }
+        }
+
+        assertTrue("visible in $offered", "visible" in offered)
+        assertEquals(emptyList<String>(), offered.filter { it == "hidden" || it.startsWith("-") })
+    }
+
+    /** From another module a `defp` the expander finds is a call that cannot be made, as the compiler reports it. */
+    fun testAnotherModulesCallOfACompiledDefpIsReportedAsInvalidWithTheExpanderOn() {
+        dependency()
+        caller("defmodule Caller do\n  def run, do: Phoenix.Component.hidden(1)\nend\n")
+        myFixture.enableInspections(References::class.java)
+        myFixture.configureFromTempProjectFile(CALLER)
+
+        assertEquals(
+            "Phoenix.Component.hidden(1): Only resolves to invalid results",
+            withExpanderSwitch {
+                myFixture.doHighlighting()
+                    .filter { it.inspectionToolId == "ElixirReferences" }
+                    .joinToString("\n") { "${it.text}: ${it.description}" }
+            },
+        )
+    }
+
+    /** From another module, Go To Declaration at a call of a compiled `defp` reaches nothing, as a link does. */
+    fun testAnotherModulesCallOfACompiledDefpHasNoGoToTargetWithTheExpanderOn() {
+        dependency()
+        caller("defmodule Caller do\n  def run, do: Phoenix.Component.hidden(1)\nend\n")
+        myFixture.caret(CALLER, "Phoenix.Component.hid<caret>den(1)")
+
+        assertEquals(emptyList<String>(), withExpanderSwitch { myFixture.gotoDeclarationLinesAtCaret() })
+    }
+
+    /** In a compiled module's decompiled source, with no source attached, a call of its own `defp` reaches the `defp`. */
+    fun testGoToAtACompiledModulesCallOfItsOwnDefpReachesTheDefpWithTheExpanderOn() {
+        beamsWithoutSource()
+        myFixture.caret("classes_only/ebin/Elixir.Phoenix.Component.beam", "def visible(x) do\n    hid<caret>den(x)")
+
+        assertEquals(listOf("defp hidden(x) do"), withExpanderSwitch { myFixture.gotoDeclarationLinesAtCaret() })
     }
 
     /** A head written as another kind than the `.beam` exports its name and arity as, or private, declares none of it. */
@@ -671,8 +725,9 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
         disableExpander(testRootDisposable)
         dependency()
         openAtPhoenixComponent(MIRRORED_BEAM)
+        val hidden = { opened("hidden/1", "defp hidden(x)") }
 
-        assertEquals("defp hidden(x)", opened("hidden/1", "defp hidden(x)"))
+        assertEquals(onBothPaths("defp hidden(x)"), onEachPath(hidden))
     }
 
     fun testALinkInACompiledModulesOwnDocumentationOpensItsPublicFunction() {
@@ -697,7 +752,9 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
             rows("the walk" to "def visible(x)", "the expander" to "def visible(x)"),
             rows("the walk" to public(), "the expander" to withExpanderSwitch(public)),
         )
-        assertEquals("defp hidden(x)", opened("hidden/1", "defp hidden(x)"))
+        val hidden = { opened("hidden/1", "defp hidden(x)") }
+
+        assertEquals(onBothPaths("defp hidden(x)"), onEachPath(hidden))
     }
 
     fun testALinkToACompiledModulesPrivateFunctionFromAnotherModuleOpensNothing() {
@@ -725,13 +782,7 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
             rows("the walk" to "def visible(x)", "the expander" to "def visible(x)"),
             rows("the walk" to public(), "the expander" to withExpanderSwitch(public)),
         )
-        assertEquals(
-            rows("module-less" to "defp hidden(x)", "named" to "defp hidden(x)"),
-            rows(
-                "module-less" to opened("hidden/1", "defp hidden(x)"),
-                "named" to opened("Phoenix.Component.hidden/1", "defp hidden(x)"),
-            ),
-        )
+        assertHiddenLinksOpenOnEachPath()
     }
 
     fun testALinkInACompiledModulesMirrorWithNoSourceOpensItsPrivateFunction() {
@@ -739,13 +790,7 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
         beamsWithoutSource()
         openAtPhoenixComponent("classes_only/ebin/Elixir.Phoenix.Component.beam")
 
-        assertEquals(
-            rows("module-less" to "defp hidden(x)", "named" to "defp hidden(x)"),
-            rows(
-                "module-less" to opened("hidden/1", "defp hidden(x)"),
-                "named" to opened("Phoenix.Component.hidden/1", "defp hidden(x)"),
-            ),
-        )
+        assertHiddenLinksOpenOnEachPath()
     }
 
     fun testALinkInACompiledFunctionsCompletionDocumentationOpensItsModulesFunctions() {
@@ -761,7 +806,9 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
             rows("the walk" to "def visible(x)", "the expander" to "def visible(x)"),
             rows("the walk" to public(), "the expander" to withExpanderSwitch(public)),
         )
-        assertEquals("defp hidden(x)", fromPopup("hidden/1", "defp hidden(x)"))
+        val hidden = { fromPopup("hidden/1", "defp hidden(x)") }
+
+        assertEquals(onBothPaths("defp hidden(x)"), onEachPath(hidden))
     }
 
     fun testALinkInACompiledTypesDocumentationOpensItsModulesFunctions() {
@@ -778,8 +825,31 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
             rows("the walk" to "def visible(x)", "the expander" to "def visible(x)"),
             rows("the walk" to public(), "the expander" to withExpanderSwitch(public)),
         )
-        assertEquals("defp hidden(x)", fromType("hidden/1", "defp hidden(x)"))
+        val hidden = { fromType("hidden/1", "defp hidden(x)") }
+
+        assertEquals(onBothPaths("defp hidden(x)"), onEachPath(hidden))
     }
+
+    /** The links to `hidden/1`, module-less and named, open `defp hidden(x)` from the documentation at the caret, on each path. */
+    private fun assertHiddenLinksOpenOnEachPath() {
+        val expected = rows("module-less" to "defp hidden(x)", "named" to "defp hidden(x)")
+
+        assertEquals(
+            onBothPaths(expected),
+            onEachPath {
+                rows(
+                    "module-less" to opened("hidden/1", "defp hidden(x)"),
+                    "named" to opened("Phoenix.Component.hidden/1", "defp hidden(x)"),
+                )
+            },
+        )
+    }
+
+    /** What [read] answers as the walk and as the expander, one row each. */
+    private fun onEachPath(read: () -> String): String = rows("the walk" to read(), "the expander" to withExpanderSwitch(read))
+
+    /** What [onEachPath] shows where both paths answer [expected]. */
+    private fun onBothPaths(expected: String): String = rows("the walk" to expected, "the expander" to expected)
 
     /** The fixture's `.beam`s alone, in a library with no sources. */
     private fun beamsWithoutSource() {
