@@ -203,19 +203,7 @@ class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, scope:
 
         waitingMatchers.add(waitingMatcher)
 
-        return if (timeout != null) {
-            try {
-                waitingMatcher.get(timeout.toLong(), TimeUnit.MILLISECONDS)!!
-            } catch (_: TimeoutException) {
-                throw OtpErlangExit(TIMEOUT)
-            }
-        } else {
-            try {
-                waitingMatcher.get()
-            } catch (executionException: ExecutionException) {
-                throw executionException.cause!!
-            }
-        }
+        return awaitWaitingMatcher(waitingMatcher, timeout)
     }
 
     private val waitingMatchers = ConcurrentLinkedQueue<WaitingMatcher>()
@@ -278,6 +266,19 @@ class MailBox(private val otpNode: OtpNode, private val otpMbox: OtpMbox, scope:
         otpMbox.send(otpMbox.self(), CLOSE)
     }
 }
+
+internal fun awaitWaitingMatcher(waitingMatcher: WaitingMatcher, timeout: Int?): Any =
+        try {
+            if (timeout != null) {
+                waitingMatcher.get(timeout.toLong(), TimeUnit.MILLISECONDS)!!
+            } else {
+                waitingMatcher.get()
+            }
+        } catch (_: TimeoutException) {
+            throw OtpErlangExit(TIMEOUT)
+        } catch (executionException: ExecutionException) {
+            throw executionException.cause ?: executionException
+        }
 
 private val CLOSE = OtpErlangAtom("CLOSE")
 private val TIMEOUT = OtpErlangAtom("timeout")
