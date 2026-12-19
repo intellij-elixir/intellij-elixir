@@ -4,14 +4,18 @@ import com.intellij.codeInsight.hints.declarative.InlayHintsProvider
 import com.intellij.codeInsight.hints.declarative.PsiPointerInlayActionNavigationHandler
 import com.intellij.codeInsight.hints.declarative.PsiPointerInlayActionPayload
 import com.intellij.codeInsight.hints.declarative.SymbolPointerInlayActionPayload
+import com.intellij.codeInsight.hints.declarative.impl.DeclarativeInlayHintsPassFactory
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.expanderAnswersChanged
 import org.elixir_lang.declaration.expanderFlagOn
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import java.util.concurrent.Callable
+import java.util.concurrent.TimeUnit
 
 @Suppress("UnstableApiUsage")
 class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
@@ -441,6 +445,25 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
                 """
             )
         )
+    }
+
+    /** Once the expander's answers change, an open editor's hints are collected again, though no PSI changed. */
+    fun testAChangeOfTheExpandersAnswersCollectsHintsAgain() {
+        enableExpander(module, testRootDisposable)
+        myFixture.configureByText("test.ex", "defmodule Sums do\n  @sum 1 + 2\n\n  def sum, do: @sum\nend\n")
+        myFixture.doHighlighting()
+
+        val factory = DeclarativeInlayHintsPassFactory()
+        // The factory asserts a background thread.
+        fun collects(): Boolean =
+            ApplicationManager.getApplication().executeOnPooledThread(Callable {
+                ReadAction.nonBlocking(Callable { factory.createHighlightingPass(myFixture.file, myFixture.editor) != null })
+                    .executeSynchronously()
+            }).get(30, TimeUnit.SECONDS)
+
+        assertFalse("collected again with nothing changed", collects())
+        expanderAnswersChanged(project, "a test")
+        assertTrue("not collected again once the expander's answers changed", collects())
     }
 
     fun testForOpensItsModule() = assertOpensModule(
