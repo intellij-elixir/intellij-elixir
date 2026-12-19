@@ -1,5 +1,6 @@
 package org.elixir_lang.expander
 
+import org.elixir_lang.language_level.ElixirLanguageFeature.ATTRIBUTES_EXPANDED_LAZILY
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
@@ -361,6 +362,65 @@ class AttributeExpanderTest : ExpanderTestCase() {
               final f: held 1.5
               final m: held #{a => 1}
               final u: unknown
+            """.trimIndent(),
+        )
+
+    /** A read in the module body logs what its `Module.__get_attribute__` read as the body ran. */
+    fun testAModuleBodyReadLogsWhatItsGetAttributeRead() =
+        assertEvery(
+            """
+            defmodule A do
+              @x 1
+              @y @x
+            end
+            """.trimIndent(),
+            """
+            top expanded {} next 0
+            module Elixir.A compiled
+              write x 1 `@x 1`
+              write y 1 `@y @x`
+              read x in body: held 1
+              final x: 1
+              final y: 1
+            """.trimIndent(),
+        )
+
+    /** A `Module.__get_attribute__` the module body writes is no `@`, so it logs no read. */
+    fun testAWrittenGetAttributeLogsNoRead() =
+        assertLevels(LEVELS) { version ->
+            val trace = if (ATTRIBUTES_EXPANDED_LAZILY.isSufficient(ElixirLanguageLevel.of(version))) ", true" else ""
+
+            """
+            defmodule A do
+              @x 1
+              Module.__get_attribute__(__MODULE__, :x, 3$trace)
+            end
+            """.trimIndent() to
+                """
+                top expanded {} next 0
+                module Elixir.A compiled
+                  write x 1 `@x 1`
+                  final x: 1
+                """.trimIndent()
+        }
+
+    /**
+     * A doc attribute's read in the module body logs nothing: its `Module.__get_attribute__` reads the stored
+     * `{line, doc}`, and the `case` around it takes the doc from that.
+     */
+    fun testAModuleBodyReadOfADocAttributeLogsNoRead() =
+        assertEvery(
+            """
+            defmodule A do
+              @moduledoc "m"
+              IO.inspect(@moduledoc)
+            end
+            """.trimIndent(),
+            """
+            top expanded {} next 0
+            module Elixir.A compiled
+              write moduledoc {2, "m"} `@moduledoc "m"`
+              final moduledoc: {2, "m"}
             """.trimIndent(),
         )
 
@@ -2057,6 +2117,13 @@ class AttributeExpanderTest : ExpanderTestCase() {
             "@k",
             "k",
             "def f/0",
+        )
+
+    /** Each of [versions] expands the code [case] gives it to what [case] says. */
+    private fun assertLevels(versions: List<String>, case: (String) -> Pair<String, String>) =
+        assertEquals(
+            versions.joinToString("\n") { "$it: ${case(it).second}" },
+            versions.joinToString("\n") { "$it: ${expandAndRender(case(it).first, it)}" },
         )
 
     /** [h], an `H` whose `a/0` writes `@x` of `C` and then declines, leaves `C`'s later read of `@x` unknown. */

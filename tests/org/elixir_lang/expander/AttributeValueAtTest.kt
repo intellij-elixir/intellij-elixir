@@ -178,16 +178,19 @@ class AttributeValueAtTest : LegSdkFixtureTestCase() {
         "10 `@x` 1",
     )
 
-    fun testAReadInTheModuleBodyIsNotLogged() = assertValues(
+    fun testAReadInTheModuleBodyTakesTheValueItsGetAttributeRead() = assertValues(
         """
         defmodule A do
           @x 1
           @y @x
+          @x 2
+          IO.inspect(@x)
           def y, do: @y
         end
         """,
-        "3 `@x` none",
-        "4 `@y` 1",
+        "3 `@x` 1",
+        "5 `@x` 2",
+        "6 `@y` 1",
     )
 
     fun testAnAccumulatingAttributeTakesItsValuesNewestFirst() = assertValues(

@@ -1500,7 +1500,9 @@ internal class Evaluation(
 
         if (frame.source) {
             when (val dispatched = frame.module.dispatches.of(node)) {
-                is Dispatched.Remote -> return remoteCall(atom(dispatched.module), dispatched.name, args, frame, marks, tail)
+                is Dispatched.Remote ->
+                    return remoteCall(atom(dispatched.module), dispatched.name, args, frame, marks, tail)
+                        .also { value -> module?.let(run.compiling::get)?.bodyRead(node, value) }
                 is Dispatched.Macro -> return once(dispatched.output, frame, tail)
                 is Dispatched.Value -> return otpOf(dispatched.value)
                 Dispatched.Apply -> {}

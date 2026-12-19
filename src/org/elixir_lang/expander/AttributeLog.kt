@@ -7,7 +7,8 @@ import org.elixir_lang.lowering.ElixirAst
  * What one module's body did to its attributes.
  *
  * @property effects each effect of the module body, in the order the body runs them
- * @property reads each read in a definition, in the order the definitions are expanded
+ * @property reads each `@` that read its attribute: one in a definition as the definition is stored, one in the module body
+ *   as its `Module.__get_attribute__` ran; a doc attribute's read in the module body is not logged
  * @property final the attributes when the module body ends, which is what `@before_compile` sees
  * @property definitions what each definition took from the attributes, keyed as [DefinitionTable] keys it
  * @property unnamed what each definition whose name isn't known took, in order

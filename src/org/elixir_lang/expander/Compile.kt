@@ -214,6 +214,22 @@ internal class Compiling(
     /** Where [call] is in the source: what it is in the code an `@` built ([built]), or itself. */
     fun site(call: ElixirAst): ElixirAst = built[call] ?: call
 
+    /** Each `@` of the module body that reads its attribute through the `Module.__get_attribute__` it built, by name. */
+    private val bodyReads = IdentityHashMap<ElixirAst, String>()
+
+    /** `@`[name] at [at], in the module body, reads [name] through the `Module.__get_attribute__` it built. */
+    fun readsInBody(at: ElixirAst, name: String) {
+        bodyReads[at] = name
+    }
+
+    /** [call] gave [value]: where it is the `Module.__get_attribute__` an `@` of [readsInBody] built, that `@` read it. */
+    fun bodyRead(call: ElixirAst, value: OtpErlangObject) {
+        val at = site(call)
+        val name = bodyReads[at] ?: return
+
+        reads += AttributeLog.Read(name, at, Owner.ModuleBody, AttributeValue.of(Term.Unexpanded, value))
+    }
+
     /** `@name` at [at], in the definition being stored, read [value] from the table. */
     fun read(name: String, at: ElixirAst, value: AttributeValue) {
         definitionReads += name to (at to value)
