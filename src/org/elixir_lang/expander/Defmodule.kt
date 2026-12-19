@@ -203,12 +203,9 @@ private fun moduleState(state: ExState, level: ElixirLanguageLevel): ExState? {
 
     if (!MACRO_ENV_VERSIONED_VARS.isSufficient(level)) return empty.copy(read = state.read, version = state.version)
 
-    if (state.read.size > FLATMAP_KEYS) return null
+    if (state.read.size > MAP_SMALL_MAP_LIMIT) return null
 
     val sorted = state.read.keys.sortedWith(VARIABLE_ORDER)
 
     return empty.copy(read = sorted.withIndex().associate { (i, variable) -> variable to i }, version = sorted.size)
 }
-
-/** The most keys an Erlang map lists in term order. */
-private const val FLATMAP_KEYS = 32
