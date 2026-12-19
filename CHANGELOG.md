@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5131](https://github.com/intellij-elixir/intellij-elixir/pull/5131) [@Beehtrix](https://github.com/Beehtrix)
+  - **Debugger calls now report the underlying `OtpErlangExit` when the debug server process dies during a timed mailbox wait, instead of a raw `ExecutionException`.** Refs [#3939](https://github.com/intellij-elixir/intellij-elixir/issues/3939).
 - [#5123](https://github.com/intellij-elixir/intellij-elixir/pull/5123) [@sh41](https://github.com/sh41)
   - **Configuring an SDK from a tool manager no longer assigns an Elixir SDK that can't run and says why instead, and controls that open a dialog end in "...".** Fixes [#5011](https://github.com/intellij-elixir/intellij-elixir/issues/5011).
 - [#5121](https://github.com/intellij-elixir/intellij-elixir/pull/5121) [@sh41](https://github.com/sh41)
