@@ -27,7 +27,10 @@ enum class Feature {
     IMPLEMENTATIONS,
 
     /** Which calls ExUnit registers tests at, for the run gutter and the test check. */
-    EX_UNIT_TESTS;
+    EX_UNIT_TESTS,
+
+    /** The value a module attribute's read shows, where it is no literal ([CandidateSource.attributeValue]). */
+    INLAY_HINTS;
 
     /** Whether the feature's rule takes a definition that may not be Elixir's; one that states no rule takes none. */
     val takesUncertain: Boolean
@@ -45,7 +48,8 @@ enum class Feature {
             FIND_USAGES_AND_RENAME,
             STRUCTURE_VIEW,
             HEEX_COMPONENTS,
-            EX_UNIT_TESTS -> false
+            EX_UNIT_TESTS,
+            INLAY_HINTS -> false
         }
 
     /** Whether the feature reads a definition where it is written, so a `.beam`'s is read at its clauses ([CandidateSource.located]). */
@@ -62,7 +66,8 @@ enum class Feature {
             FIND_USAGES_AND_RENAME,
             STRUCTURE_VIEW,
             HEEX_COMPONENTS,
-            EX_UNIT_TESTS -> false
+            EX_UNIT_TESTS,
+            INLAY_HINTS -> false
         }
 }
 
@@ -95,7 +100,8 @@ fun sourceFor(feature: Feature): CandidateSource =
             Feature.IMPORT_INSPECTION,
             Feature.IMPLEMENTATIONS,
             Feature.EX_UNIT_TESTS,
-            Feature.COMPLETION -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
+            Feature.COMPLETION,
+            Feature.INLAY_HINTS -> if (expanderFlagOn()) expanderFor(feature) else LegacyWalkSource
             Feature.FIND_USAGES_AND_RENAME,
             Feature.STRUCTURE_VIEW,
             Feature.HEEX_COMPONENTS -> LegacyWalkSource
