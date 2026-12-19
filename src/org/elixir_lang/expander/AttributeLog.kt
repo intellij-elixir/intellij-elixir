@@ -2,7 +2,6 @@ package org.elixir_lang.expander
 
 import org.elixir_lang.NameArity
 import org.elixir_lang.lowering.ElixirAst
-import org.elixir_lang.psi.Import.Term
 
 /**
  * What one module's body did to its attributes.
@@ -43,8 +42,8 @@ internal data class AttributeLog(
      */
     data class Logged(val effect: Effect, val at: ElixirAst, val statement: Boolean, val tie: Tie?)
 
-    /** @property value what `@` injected */
-    data class Read(val name: String, val at: ElixirAst, val owner: ExpansionResult.Owner, val value: Term)
+    /** @property value what the table held for [name] where `@` read it */
+    data class Read(val name: String, val at: ElixirAst, val owner: ExpansionResult.Owner, val value: AttributeValue)
 
     /** One clause's `@impl`. */
     data class Impl(val kind: DefinitionTable.Kind, val line: Int, val value: AttributeValue)

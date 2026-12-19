@@ -100,7 +100,7 @@ internal class Compiling(
     val reads = mutableListOf<AttributeLog.Read>()
 
     /** The reads of the definition being stored, which take its owner once it is. */
-    private val definitionReads = mutableListOf<Pair<String, Pair<ElixirAst, Term>>>()
+    private val definitionReads = mutableListOf<Pair<String, Pair<ElixirAst, AttributeValue>>>()
 
     /**
      * The file other than the run's that the definition being expanded is in, as `retrieve_location/2` gives it where it
@@ -214,8 +214,8 @@ internal class Compiling(
     /** Where [call] is in the source: what it is in the code an `@` built ([built]), or itself. */
     fun site(call: ElixirAst): ElixirAst = built[call] ?: call
 
-    /** `@name` at [at], in the definition being stored, injected [value]. */
-    fun read(name: String, at: ElixirAst, value: Term) {
+    /** `@name` at [at], in the definition being stored, read [value] from the table. */
+    fun read(name: String, at: ElixirAst, value: AttributeValue) {
         definitionReads += name to (at to value)
     }
 

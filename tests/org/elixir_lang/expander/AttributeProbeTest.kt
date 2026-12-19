@@ -140,8 +140,6 @@ class AttributeProbeTest : ProbeTestCase() {
                 end
                 """.trimIndent(),
                 attributes = listOf("x", "acc", "p", "behaviour"),
-                // A map has no Term.
-                unknown = setOf("r_map"),
             ),
             preamble = "\ndefmodule {token}.Beh do\n  @callback cb() :: any\nend\n",
         )

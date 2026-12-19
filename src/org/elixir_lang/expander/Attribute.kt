@@ -193,7 +193,7 @@ private fun read(name: String, node: ElixirAst.Call, env: Env, run: Run): Return
         val term = (value as? AttributeValue.Known)?.term ?: Term.Unexpanded
 
         if (compiling.attributes.mayHaveChanged(name)) compiling.readChanged = true
-        compiling.read(name, node, term)
+        compiling.read(name, node, value)
 
         if (value !is AttributeValue.Held) return Returned.Value(term)
 
