@@ -403,7 +403,7 @@ private class Group(val scenario: Scenario) {
             .flatMap { definition ->
                 (definition.minArity..definition.maxArity)
                     .filter { arity -> site.visible?.let { "${definition.name}/$arity" in it } ?: true }
-                    .map { arity -> Expected.headAt(scenario.backing, module, definition, arity).parameters }
+                    .map { arity -> Expected.headAt(scenario.backing, module, definition, arity).shown }
                     .distinct()
             }
             .map { parameters -> parameters.joinToString(", ").ifEmpty { "<no parameters>" } }
@@ -1791,7 +1791,7 @@ private class Group(val scenario: Scenario) {
         val signatures = module.definitions
             .filter { it.name == name }
             .sortedBy { it.maxArity }
-            .map { Expected.heads(module, it.name, it.maxArity).first().signature }
+            .map { Expected.heads(module, it.name, it.maxArity).first().titled }
 
         assertNotNull("Quick Documentation at ${place.id} showed nothing", html)
         assertEquals(

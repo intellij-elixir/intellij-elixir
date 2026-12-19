@@ -3846,7 +3846,16 @@ defmodule Matrix do
     binary = File.read!(beam)
 
     if debug_info?(binary) do
-      heads
+      recorded = recorded_signatures(binary)
+
+      # An embedded Erlang `Docs` chunk records the signature Quick Documentation and Parameter Info show, as IEx's `h`
+      # does; completion still inserts the source's names.
+      Enum.map(heads, fn head ->
+        case Map.fetch(recorded, {head["name"], length(head["parameters"])}) do
+          {:ok, text} -> Map.put(head, "recorded", text)
+          :error -> head
+        end
+      end)
     else
       documented = documented_names(binary)
       {signatured, unnamed} = Enum.split_with(heads, &MapSet.member?(documented, &1["name"]))
@@ -3868,6 +3877,25 @@ defmodule Matrix do
 
       _ ->
         false
+    end
+  end
+
+  # The first signature of each function entry in an Erlang `Docs` chunk held by the beam itself.
+  defp recorded_signatures(binary) do
+    case :beam_lib.chunks(binary, [~c"Docs"], [:allow_missing_chunks]) do
+      {:ok, {_module, [{~c"Docs", docs}]}} when is_binary(docs) ->
+        case :erlang.binary_to_term(docs) do
+          {_tag, _anno, :erlang, _format, _module_doc, _metadata, entries} ->
+            for {{:function, name, arity}, _anno, [signature | _], _doc, _metadata} <- entries, into: %{} do
+              {{nfc(to_string(name)), arity}, signature}
+            end
+
+          _ ->
+            %{}
+        end
+
+      _ ->
+        %{}
     end
   end
 

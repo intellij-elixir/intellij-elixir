@@ -4,9 +4,17 @@ package org.elixir_lang.code_insight.matrix
  * One clause head as a user reads it: `def snoc(q, x) when is_list(q)`. [arity] counts every parameter, defaulted or
  * not.
  */
-data class Head(val definer: String, val name: String, val parameters: List<String>, val defaults: Int, val guard: String?) {
+data class Head(val definer: String, val name: String, val parameters: List<String>, val defaults: Int, val guard: String?, val recorded: String? = null) {
     val arity: Int get() = parameters.size
     val signature: String get() = "$name(${parameters.joinToString(", ")})"
+
+    /** What Quick Documentation titles it: the `Docs` chunk's signature where the beam records one, as IEx's `h` does. */
+    val titled: String get() = recorded ?: signature
+
+    /** The parameters Parameter Info names: the recorded signature's, where it names any; `name/arity` names none. */
+    val shown: List<String> get() =
+        recorded?.takeIf { it.endsWith(")") }?.substringAfter("(")?.dropLast(1)?.split(", ")?.filter(String::isNotEmpty) ?: parameters
+
     val label: String get() = "$definer $signature" + (guard?.let { " when $it" } ?: "")
 
     /**
@@ -54,7 +62,7 @@ object Expected {
      */
     fun heads(module: DeclaringModule, name: String, arity: Int): List<Head> =
         module.heads
-            .map { Head(it.definer, it.name, it.parameters, it.defaults, it.guard) }
+            .map { Head(it.definer, it.name, it.parameters, it.defaults, it.guard, it.recorded) }
             .filter { it.name == name && it.covers(arity) }
 
     /**

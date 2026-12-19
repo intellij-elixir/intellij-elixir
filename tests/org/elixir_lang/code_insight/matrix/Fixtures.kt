@@ -137,6 +137,8 @@ class CommittedHead(
     val parameters: List<String>,
     val defaults: Int,
     val guard: String?,
+    /** The signature an Erlang beam's own `Docs` chunk records for this arity, as written: `snoc(Q, X)` or `snoc/2`. */
+    val recorded: String? = null,
 )
 
 /** A definition spans [minArity] to [maxArity] when it has default arguments. */

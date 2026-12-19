@@ -810107,7 +810107,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_w1_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_w1",
@@ -810431,7 +810432,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_w2_snoc/2"
             },
             {
               "defaults": 0,
@@ -810441,7 +810443,8 @@
               "parameters": [
                 "queue",
                 "item"
-              ]
+              ],
+              "recorded": "erl_docs_def_w2_snoc/2"
             },
             {
               "defaults": 0,
@@ -810450,7 +810453,8 @@
               "name": "erl_docs_def_w2_snoc",
               "parameters": [
                 "q"
-              ]
+              ],
+              "recorded": "erl_docs_def_w2_snoc(Q)"
             },
             {
               "defaults": 0,
@@ -810461,7 +810465,8 @@
                 "q",
                 "x",
                 "y"
-              ]
+              ],
+              "recorded": "erl_docs_def_w2_snoc(Q, X, Y)"
             }
           ],
           "module": ":erl_docs_def_w2",
@@ -811154,7 +811159,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_w3_snoc(Q, X)"
             },
             {
               "defaults": 0,
@@ -811164,7 +811170,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_w3_xsnoc(Q, X)"
             },
             {
               "defaults": 0,
@@ -811174,7 +811181,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_w3_snoc_x(Q, X)"
             },
             {
               "defaults": 0,
@@ -811184,7 +811192,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "'erl_docs_def_w3_snoc?'(Q, X)"
             },
             {
               "defaults": 0,
@@ -811194,7 +811203,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "'erl_docs_def_w3_snoc!'(Q, X)"
             },
             {
               "defaults": 0,
@@ -811619,7 +811629,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_w4_snoc/2"
             },
             {
               "defaults": 0,
@@ -811629,7 +811640,8 @@
               "parameters": [
                 "queue",
                 "item"
-              ]
+              ],
+              "recorded": "erl_docs_def_w4_snoc/2"
             },
             {
               "defaults": 0,
@@ -811638,7 +811650,8 @@
               "name": "erl_docs_def_w4_snoc",
               "parameters": [
                 "q"
-              ]
+              ],
+              "recorded": "erl_docs_def_w4_snoc(Q)"
             },
             {
               "defaults": 0,
@@ -811649,7 +811662,8 @@
                 "q",
                 "x",
                 "y"
-              ]
+              ],
+              "recorded": "erl_docs_def_w4_snoc(Q, X, Y)"
             },
             {
               "defaults": 0,
@@ -811659,7 +811673,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_w4_xsnoc(Q, X)"
             },
             {
               "defaults": 0,
@@ -811669,7 +811684,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_w4_snoc_x(Q, X)"
             },
             {
               "defaults": 0,
@@ -811679,7 +811695,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "'erl_docs_def_w4_snoc?'(Q, X)"
             },
             {
               "defaults": 0,
@@ -811689,7 +811706,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "'erl_docs_def_w4_snoc!'(Q, X)"
             },
             {
               "defaults": 0,
@@ -812120,7 +812138,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_arity_snoc(Q, X)"
             },
             {
               "defaults": 0,
@@ -812131,7 +812150,8 @@
                 "q",
                 "x",
                 "y"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_arity_snoc(Q, X, Y)"
             }
           ],
           "module": ":erl_docs_def_x_arity",
@@ -812465,7 +812485,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_arity_absent_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_x_arity_absent",
@@ -812893,7 +812914,8 @@
               "definer": "def",
               "guard": null,
               "name": "erl_docs_def_x_arity_separate_snoc",
-              "parameters": []
+              "parameters": [],
+              "recorded": "erl_docs_def_x_arity_separate_snoc()"
             },
             {
               "defaults": 0,
@@ -812902,7 +812924,8 @@
               "name": "erl_docs_def_x_arity_separate_snoc",
               "parameters": [
                 "a"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_arity_separate_snoc(A)"
             },
             {
               "defaults": 0,
@@ -812912,7 +812935,8 @@
               "parameters": [
                 "a",
                 "b"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_arity_separate_snoc(A, B)"
             }
           ],
           "module": ":erl_docs_def_x_arity_separate",
@@ -813593,7 +813617,8 @@
               "definer": "def",
               "guard": null,
               "name": "erl_docs_def_x_arity_zero_snoc",
-              "parameters": []
+              "parameters": [],
+              "recorded": "erl_docs_def_x_arity_zero_snoc()"
             },
             {
               "defaults": 0,
@@ -813603,7 +813628,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_arity_zero_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_x_arity_zero",
@@ -813979,7 +814005,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_lookalike_absent_snoc(Q, X)"
             },
             {
               "defaults": 0,
@@ -813989,7 +814016,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_lookalike_absent_xsnoc(Q, X)"
             },
             {
               "defaults": 0,
@@ -813999,7 +814027,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_lookalike_absent_snoc_x(Q, X)"
             },
             {
               "defaults": 0,
@@ -814009,7 +814038,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "'erl_docs_def_x_lookalike_absent_snoc?'(Q, X)"
             },
             {
               "defaults": 0,
@@ -814019,7 +814049,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "'erl_docs_def_x_lookalike_absent_snoc!'(Q, X)"
             },
             {
               "defaults": 0,
@@ -814454,7 +814485,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_lookalike_module_atom_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_x_lookalike_module_atom",
@@ -814531,7 +814563,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_not_a_call_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_x_not_a_call",
@@ -814861,7 +814894,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_other_module_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_x_other_module",
@@ -814892,7 +814926,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_other_module_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_x_other_module_other",
@@ -815209,7 +815244,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_quote_body_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_x_quote_body",
@@ -815566,7 +815602,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_quote_module_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_x_quote_module",
@@ -815923,7 +815960,8 @@
               "parameters": [
                 "q",
                 "x"
-              ]
+              ],
+              "recorded": "erl_docs_def_x_small_int_list_snoc(Q, X)"
             }
           ],
           "module": ":erl_docs_def_x_small_int_list",
