@@ -152,6 +152,24 @@ class AttributeProbeTest : ProbeTestCase() {
         )
     }
 
+    /** A `::utf8` segment matches only a well-formed code point: an overlong, a surrogate and a truncated one fail. */
+    fun testAUtf8SegmentMatchesOnlyAWellFormedCodePoint() {
+        assertAttributesMatch(
+            AttributeCase(
+                """
+                @u (for b <- [<<0xC0, 0x80>>, <<0xED, 0xA0, 0x80>>, <<0xE2, 0x82>>, <<0xE2, 0x82, 0xAC>>] do
+                      case b do
+                        <<c::utf8, _::binary>> -> c
+                        _ -> :none
+                      end
+                    end)
+                def r_u, do: @u
+                """.trimIndent(),
+                attributes = listOf("u"),
+            )
+        )
+    }
+
     /** `@after_verify` accumulates from 1.14 (A1), and `@nifs` from 1.19 (A3); before, a read gives the last write. */
     fun testAfterVerifyAndNifsWrittenTwice() {
         assertAttributesMatch(

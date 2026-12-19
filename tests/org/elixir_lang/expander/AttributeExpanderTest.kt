@@ -332,6 +332,33 @@ class AttributeExpanderTest : ExpanderTestCase() {
             """.trimIndent(),
         )
 
+    /**
+     * A comprehension takes a range with no `step` field by 1 toward its last, except from 1.12.0 until 1.12.3, whose
+     * `Enumerable` matches only a range with a step.
+     */
+    fun testAComprehensionOverARangeWithNoStep() =
+        assertLevels(
+            """
+            defmodule A do
+              @r (for x <- %{__struct__: Range, first: 3, last: 1}, do: x)
+              def r, do: @r
+            end
+            """.trimIndent(),
+            listOf("1.11.4", "1.12.0", "1.12.2", "1.12.3", "1.20.4"),
+        ) { version ->
+            val taken = !isBefore(version, "1.12.3") || isBefore(version, "1.12.0")
+            val written = if (taken) "[3, 2, 1]" else "node"
+            val value = if (taken) "[3, 2, 1]" else "unknown"
+
+            """
+            top expanded {} next 0
+            module Elixir.A compiled
+              write r $written `@r (for x <- %{__struct__: Range, first: 3, last: 1}, do: x)`
+              read r in def r/0: $value
+              final r: $value
+            """.trimIndent()
+        }
+
     /** A read logs the value the table holds, which a map, a float and a fun only the evaluator's value can. */
     fun testAReadLogsTheValueTheTableHolds() =
         assertEvery(
