@@ -20,6 +20,7 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.capture.NonNumeric
+import org.elixir_lang.psi.operation.capture.strippedOperand
 
 /**
  * Mix-level detection of test files and test sources.
@@ -124,7 +125,7 @@ object Test {
     /** The suffix of a single `&String.ends_with?(&1, "<suffix>")` filter [entry], or `null` if not that shape. */
     private fun interpretLoadFilter(entry: PsiElement): String? {
         val capture = entry as? NonNumeric ?: return null
-        val call = capture.operand()?.stripAccessExpressionAndParentheses() as? Call ?: return null
+        val call = capture.strippedOperand() as? Call ?: return null
 
         if (!(call.isCalling("String", "ends_with?") && confirms(call, "String", "ends_with?"))) return null
 

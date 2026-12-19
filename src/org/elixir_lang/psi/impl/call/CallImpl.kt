@@ -26,7 +26,7 @@ import org.elixir_lang.psi.impl.moduleName as quotedModuleName
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ARROW_OPERATOR_TOKEN_SET
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.operation.*
-import org.elixir_lang.psi.operation.capture.NonNumeric
+import org.elixir_lang.psi.operation.capture.arityCapture
 import org.elixir_lang.psi.qualification.Qualified
 import org.elixir_lang.psi.qualification.Unqualified
 import org.elixir_lang.psi.scope.WhileIn.whileIn
@@ -75,7 +75,7 @@ private fun Call.isPseudoCall(): Boolean =
 private fun Call.isTypespecType(): Boolean = ancestorTypeSpec() != null && !Unquote.`is`(this)
 
 private fun PsiElement.isSlashInCaptureNameSlashArity(): Boolean =
-    this is Multiplication && parent is NonNumeric && writesArity()
+    this is Multiplication && arityCapture() != null
 
 
 private fun Call.computeCallableReference(): PsiReference? =
