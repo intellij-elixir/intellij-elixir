@@ -306,15 +306,20 @@ object InspectTerm {
         for ((index, element) in elements.withIndex()) {
             if (index == PRINTABLE_LIMIT) return text.toString() to true
 
-            val char = (element as? OtpErlangLong)?.takeIf { it.isLong }?.longValue() ?: return null
-
-            if (!asciiPrintable(char)) return null
+            val char = asciiChar(element) ?: return null
 
             text.append(char.toInt().toChar())
         }
 
         return text.toString() to false
     }
+
+    /** `List.ascii_printable?/1`: each of [elements] an integer `\a` to `\r`, `\e`, or space to `~`. */
+    internal fun asciiPrintable(elements: Array<OtpErlangObject>): Boolean = elements.all { asciiChar(it) != null }
+
+    /** [element] where `List.ascii_printable?/1` takes it as a character, else `null`. */
+    private fun asciiChar(element: OtpErlangObject): Long? =
+        (element as? OtpErlangLong)?.takeIf { it.isLong }?.longValue()?.takeIf(::asciiPrintable)
 
     /** `List.ascii_printable?/1`'s characters: `\a` to `\r`, `\e`, and space to `~`. */
     private fun asciiPrintable(char: Long): Boolean = char in 7..13 || char == 27L || char in 32..126
