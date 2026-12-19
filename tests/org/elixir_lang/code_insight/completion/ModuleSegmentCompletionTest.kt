@@ -171,6 +171,10 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
 
     fun testAfterANestedModulesAliasNoModuleUnderItsNameAsWrittenIsOfferedWithTheExpanderOn() = withTheExpanderOn(::assertAfterANestedModulesAliasNoModuleUnderItsNameAsWrittenIsOffered)
 
+    fun testAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOffered() = assertAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOffered()
+
+    fun testAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOfferedWithTheExpanderOn() = withTheExpanderOn(::assertAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOffered)
+
     fun testAfterModuleInANestedModuleTheModulesUnderItsFullNameAreOffered() =
         assertAfterModuleInANestedModuleTheModulesUnderItsFullNameAreOffered()
 
@@ -610,6 +614,20 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
         )
 
         assertSameElements(myFixture.shownLookupStrings(), "Leaf")
+    }
+
+    /**
+     * A nested `defmodule Short` after `alias Target, as: Short` aliases `Short` to `Outer.Short` from there on, so
+     * after `Short.` the modules under `Outer.Short` are offered, not those under `Target`.
+     */
+    private fun assertAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOffered() {
+        myFixture.addFileToProject("lib/target.ex", "defmodule Target do\nend\n\ndefmodule Target.Sub do\nend\n")
+        myFixture.configureByText(
+            "outer.ex",
+            "defmodule Outer do\n  alias Target, as: Short\n\n  defmodule Short do\n    defmodule Inner do\n    end\n  end\n\n  def f, do: Short.<caret>\nend\n"
+        )
+
+        assertSameElements(myFixture.shownLookupStrings(), "Inner")
     }
 
     /** The files of what the reference before the caret resolves to validly. */

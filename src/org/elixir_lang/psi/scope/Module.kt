@@ -121,7 +121,8 @@ abstract class Module : PsiScopeProcessor {
         val qualifier = qualifiedMultipleAliases.qualifier() as? PsiNamedElement
         val membersState = if (qualifier != null) state.put(MULTIPLE_ALIASES_QUALIFIER, qualifier) else state
 
-        return whileIn(members) { member ->
+        // Elixir reads the group as one alias per member in order, so the walk up meets the last member first
+        return whileIn(members.asReversed()) { member ->
             when (member) {
                 is QualifiableAlias, is ElixirAtom -> executeOnMaybeAliasedName(member, Alias.memberName(member), membersState)
                 else -> true

@@ -40,6 +40,9 @@ class MultiResolve internal constructor(
     override fun executeOnAliasedName(match: PsiNamedElement,
                                       aliasedName: String,
                                       state: ResolveState): Boolean {
+        // An alias nearer the entrance gave the name its module, replacing this one.
+        if (aliased) return false
+
         if (aliasedName == name) {
             // `require Foo, as: M` serves `M` as `alias Foo, as: M` does, as well as the `require` call itself
             state.get(REQUIRE_CALL)?.let {
@@ -58,7 +61,8 @@ class MultiResolve internal constructor(
             }
         }
 
-        return resolveResultOrderedSet.keepProcessing(incompleteCode)
+        // Once an alias gives the name, a farther one adds nothing (the guard above), so the walk ends here
+        return !aliased && resolveResultOrderedSet.keepProcessing(incompleteCode)
     }
 
     override fun executeOnModularName(modular: Named, modularName: String, state: ResolveState): Boolean {
@@ -96,7 +100,7 @@ class MultiResolve internal constructor(
             }
         }
 
-        return resolveResultOrderedSet.keepProcessing(incompleteCode)
+        return !aliased && resolveResultOrderedSet.keepProcessing(incompleteCode)
     }
 
     fun resolveResults(): List<VisitedElementSetResolveResult> = resolveResultOrderedSet.toList()
@@ -149,28 +153,25 @@ class MultiResolve internal constructor(
     ) {
         if (!resolves) return
 
-        // An alias read through one that gives the same name, as `alias Foo.Bar` under `alias Foo`, re-enters this lookup:
-        // the name is then the project's
-        val results =
-            RECURSION_GUARD.doPreventingRecursion(unaliasedName, false) {
-                ModuleResolver.resolveAll(entrance, unaliasedName, incompleteCode, inScope)
-            } ?: ModuleResolver.resolveAll(entrance, unaliasedName, incompleteCode, inScope = false)
+        // Keyed on where the lookup starts, not the name: `alias Foo.Bar` under `alias Foo` asks for `Foo.Bar` twice, from
+        // two places, and each reads the aliases before it
+        RECURSION_GUARD.doPreventingRecursion(entrance, false) {
+            for (result in ModuleResolver.resolveAll(entrance, unaliasedName, incompleteCode, inScope)) {
+                val resolvedElement = result.element
 
-        for (result in results) {
-            val resolvedElement = result.element
-
-            resolveResultOrderedSet.add(
-                resolvedElement,
-                (resolvedElement as? NamedElement)?.name ?: unaliasedName,
-                result.isValidResult,
-                visitedElementSet + result.visitedElementSet
-            )
+                resolveResultOrderedSet.add(
+                    resolvedElement,
+                    (resolvedElement as? NamedElement)?.name ?: unaliasedName,
+                    result.isValidResult,
+                    visitedElementSet + result.visitedElementSet
+                )
+            }
         }
     }
 
     companion object {
         private val RECURSION_GUARD =
-                RecursionManager.createGuard<String>("org.elixir_lang.psi.scope.module.MultiResolve")
+                RecursionManager.createGuard<PsiElement>("org.elixir_lang.psi.scope.module.MultiResolve")
 
         /**
          * The module the alias [match] stands for: an `as:` directive's first argument where [state] carries the

@@ -34,6 +34,24 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
     fun testANameUnderTheAliasLandsNowhereBesideAModuleOfItsNameInTheSameFileWithTheExpanderOn() =
         withTheExpanderOn { assertLandsNowhere("_ = Short.S<caret>ub", decoyInTheSameFile = true) }
 
+    fun testTheAliasLandsNowhereBeforeANearerAliasItPrefixes() =
+        assertLandsNowhere("_ = Sho<caret>rt", nearerAliasItPrefixes = true)
+
+    fun testTheAliasLandsNowhereBeforeANearerAliasItPrefixesWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsNowhere("_ = Sho<caret>rt", nearerAliasItPrefixes = true) }
+
+    fun testTheAliasLandsNowhereAfterAnAliasOfAModuleOfItsName() =
+        assertLandsNowhere("_ = Sho<caret>rt", fartherAlias = true)
+
+    fun testTheAliasLandsNowhereAfterAnAliasOfAModuleOfItsNameWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsNowhere("_ = Sho<caret>rt", fartherAlias = true) }
+
+    fun testANameUnderTheAliasLandsNowhereAfterAnAliasOfAModuleOfItsName() =
+        assertLandsNowhere("_ = Short.S<caret>ub", fartherAlias = true)
+
+    fun testANameUnderTheAliasLandsNowhereAfterAnAliasOfAModuleOfItsNameWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsNowhere("_ = Short.S<caret>ub", fartherAlias = true) }
+
     fun testANameUnderANestedModulesAliasLandsNowhere() = assertNestedLandsNowhere()
 
     fun testANameUnderANestedModulesAliasLandsNowhereWithTheExpanderOn() = withTheExpanderOn { assertNestedLandsNowhere() }
@@ -69,6 +87,27 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
     fun testARepeatedAliasLandsAtItsModuleWithTheExpanderOn() =
         withTheExpanderOn { assertLandsThroughAnAliasOfItsHead(repeated = true) }
 
+    fun testAnAliasReadThroughTwoEarlierAliasesLandsAtTheirModule() = assertReadsThroughEveryEarlierAlias()
+
+    fun testAnAliasReadThroughTwoEarlierAliasesLandsAtTheirModuleWithTheExpanderOn() =
+        withTheExpanderOn { assertReadsThroughEveryEarlierAlias() }
+
+    fun testAnAliasReadThroughTwoEarlierAliasesCompletesTheirModulesNames() =
+        assertReadsThroughEveryEarlierAlias(completes = true)
+
+    fun testAnAliasReadThroughTwoEarlierAliasesCompletesTheirModulesNamesWithTheExpanderOn() =
+        withTheExpanderOn { assertReadsThroughEveryEarlierAlias(completes = true) }
+
+    fun testAGroupedAliasLandsAtItsLaterMembersModule() = assertLandsAtTheLaterMember()
+
+    fun testAGroupedAliasLandsAtItsLaterMembersModuleWithTheExpanderOn() = withTheExpanderOn { assertLandsAtTheLaterMember() }
+
+    fun testAGroupedAliasLandsAtItsLaterMembersModuleThoughTheEarliersExists() =
+        assertLandsAtTheLaterMember(earlierExists = true)
+
+    fun testAGroupedAliasLandsAtItsLaterMembersModuleThoughTheEarliersExistsWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsAtTheLaterMember(earlierExists = true) }
+
     /**
      * Go To Declaration at the use in `Outer` of a name a nested module aliases, which is under `Outer`, defined nowhere,
      * finds nothing, though the module of its name as written exists: by default `Inner.Missing`, where
@@ -96,8 +135,19 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
         assertEquals(emptyList<String>(), myFixture.gotoDeclarationLinesAtCaret())
     }
 
-    /** Go To Declaration at [use], in `Reader.run`, under the alias, finds nothing. */
-    private fun assertLandsNowhere(use: String, decoyInTheSameFile: Boolean = false) {
+    /**
+     * Go To Declaration at [use], in `Reader.run`, under the alias, finds nothing; with [fartherAlias], also under an
+     * earlier `alias Real.Short`, which the later alias replaces.
+     */
+    private fun assertLandsNowhere(
+        use: String,
+        decoyInTheSameFile: Boolean = false,
+        fartherAlias: Boolean = false,
+        nearerAliasItPrefixes: Boolean = false,
+    ) {
+        if (fartherAlias) myFixture.addFileToProject("real.ex", "defmodule Real.Short do\n  defmodule Sub do\n  end\nend")
+        if (nearerAliasItPrefixes) myFixture.addFileToProject("shorter.ex", "defmodule Existing.Shorter do\nend")
+
         val reader =
             """
             defmodule Reader do
@@ -108,6 +158,8 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
               end
             end
             """.trimIndent()
+                .let { if (fartherAlias) it.replace("  alias Src", "  alias Real.Short\n  alias Src") else it }
+                .let { if (nearerAliasItPrefixes) it.replace("as: Short\n", "as: Short\n  alias Existing.Shorter\n") else it }
 
         if (decoyInTheSameFile) {
             myFixture.configureByText("reader.ex", "$DECOY\n\n$reader")
@@ -117,6 +169,30 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
         }
 
         assertEquals(emptyList<String>(), myFixture.gotoDeclarationLinesAtCaret())
+    }
+
+    /**
+     * Under `alias Foo.{Short, Other.Short}`, the later member gives `Short`, as Elixir reads the group as two aliases in
+     * order: Go To Declaration at `Short` lands at `defmodule Foo.Other.Short`, whether or not a `Foo.Short` exists
+     * ([earlierExists]).
+     */
+    private fun assertLandsAtTheLaterMember(earlierExists: Boolean = false) {
+        myFixture.addFileToProject(
+            "modules.ex",
+            (if (earlierExists) "defmodule Foo.Short do\nend\n\n" else "") + "defmodule Foo.Other.Short do\nend"
+        )
+        myFixture.configureByText(
+            "reader.ex",
+            """
+            defmodule Reader do
+              alias Foo.{Short, Other.Short}
+
+              def run, do: Sho<caret>rt
+            end
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("defmodule Foo.Other.Short do"), myFixture.gotoDeclarationLinesAtCaret())
     }
 
     /**
@@ -138,6 +214,61 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
         )
 
         assertEquals(listOf(if (repeated) "defmodule Foo do" else "defmodule Foo.Bar do"), myFixture.gotoDeclarationLinesAtCaret())
+    }
+
+    /**
+     * Under `alias X.Foo`, `alias Foo` stands for `X.Foo`, so a later `alias Foo.Bar` stands for `X.Foo.Bar`, as Elixir
+     * reads it, though a `Foo.Bar` is defined too: Go To Declaration at `Bar` lands there, and completion after `Bar.`
+     * offers what is under it.
+     */
+    private fun assertReadsThroughEveryEarlierAlias(completes: Boolean = false) {
+        myFixture.addFileToProject(
+            "modules.ex",
+            """
+            defmodule X.Foo do
+            end
+
+            defmodule X.Foo.Bar do
+            end
+
+            defmodule X.Foo.Bar.Inner do
+            end
+
+            defmodule X.Foo.Bar.Outer do
+            end
+
+            defmodule Foo do
+            end
+
+            defmodule Foo.Bar do
+            end
+
+            defmodule Foo.Bar.Other do
+            end
+            """.trimIndent()
+        )
+        myFixture.configureByText(
+            "reader.ex",
+            """
+            defmodule Reader do
+              alias X.Foo
+              alias Foo
+              alias Foo.Bar
+
+              def run, do: ${if (completes) "Bar.<caret>" else "B<caret>ar"}
+            end
+            """.trimIndent()
+        )
+
+        if (completes) {
+            myFixture.completeBasic()
+            val offered = checkNotNull(myFixture.lookupElementStrings) { "one item, inserted: ${myFixture.editor.document.text}" }
+
+            assertTrue("$offered", offered.containsAll(listOf("Inner", "Outer")))
+            assertFalse("$offered", "Other" in offered)
+        } else {
+            assertEquals(listOf("defmodule X.Foo.Bar do"), myFixture.gotoDeclarationLinesAtCaret())
+        }
     }
 
     /**
