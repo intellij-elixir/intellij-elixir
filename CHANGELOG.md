@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5127](https://github.com/intellij-elixir/intellij-elixir/pull/5127) [@sh41](https://github.com/sh41)
+  - **Go To Implementation at a call of a protocol's function, or at a compiled protocol's decompiled `def`, finds its implementations; completion and Go to Symbol offer `Kernel`'s `..//`, where completion after `Kernel.` offered `//`, and Go To Declaration at the `//` of `first..last//step` lands on it, the structure view lists a computed `@spec` with the function it specifies, and `defmacro @expr`'s `@` and `defmacro (..)`'s `..` are highlighted as the macro's name.** Fixes [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#5131](https://github.com/intellij-elixir/intellij-elixir/pull/5131) [@Beehtrix](https://github.com/Beehtrix)
   - **Debugger calls now report the underlying `OtpErlangExit` when the debug server process dies during a timed mailbox wait, instead of a raw `ExecutionException`.** Refs [#3939](https://github.com/intellij-elixir/intellij-elixir/issues/3939).
 - [#5123](https://github.com/intellij-elixir/intellij-elixir/pull/5123) [@sh41](https://github.com/sh41)
