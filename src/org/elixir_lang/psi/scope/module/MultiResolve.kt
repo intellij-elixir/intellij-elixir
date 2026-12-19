@@ -62,6 +62,9 @@ class MultiResolve internal constructor(
     }
 
     override fun executeOnModularName(modular: Named, modularName: String, state: ResolveState): Boolean {
+        // An alias nearer the entrance gave the name its module, so a module written with that name is another.
+        if (aliased) return false
+
         // `defmodule Ns.Leaf` in `Outer` aliases `Ns` to `Outer.Ns`, so `Ns` is `Outer.Ns` and `Ns.Other` is
         // `Outer.Ns.Other`; a nested `defmodule Short` aliases `Short` to `Outer.Short`, itself
         val head =

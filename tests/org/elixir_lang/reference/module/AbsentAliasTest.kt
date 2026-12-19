@@ -6,7 +6,7 @@ import org.elixir_lang.declaration.ExpanderSettingTestCase
 /**
  * Under `alias Src.Absent.Target, as: Short`, where no module `Src.Absent.Target` exists, `Short` is `Src.Absent.Target`
  * and `Short.Sub` is `Src.Absent.Target.Sub`, so Go To Declaration lands nowhere, though modules named `Short` and
- * `Short.Sub` exist in another file.
+ * `Short.Sub` exist, in another file or in the same one.
  */
 class AbsentAliasTest : ExpanderSettingTestCase() {
     fun testTheAliasLandsNowhere() = assertLandsNowhere("_ = Sho<caret>rt")
@@ -22,14 +22,38 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
     fun testANameUnderTheAliasLandsNowhereWithTheExpanderOn() =
         withTheExpanderOn { assertLandsNowhere("_ = [Short.S<caret>ub]") }
 
+    fun testTheAliasLandsNowhereBesideAModuleOfItsNameInTheSameFile() =
+        assertLandsNowhere("_ = Sho<caret>rt", decoyInTheSameFile = true)
+
+    fun testTheAliasLandsNowhereBesideAModuleOfItsNameInTheSameFileWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsNowhere("_ = Sho<caret>rt", decoyInTheSameFile = true) }
+
+    fun testANameUnderTheAliasLandsNowhereBesideAModuleOfItsNameInTheSameFile() =
+        assertLandsNowhere("_ = Short.S<caret>ub", decoyInTheSameFile = true)
+
+    fun testANameUnderTheAliasLandsNowhereBesideAModuleOfItsNameInTheSameFileWithTheExpanderOn() =
+        withTheExpanderOn { assertLandsNowhere("_ = Short.S<caret>ub", decoyInTheSameFile = true) }
+
     fun testANameUnderANestedModulesAliasLandsNowhere() = assertNestedLandsNowhere()
 
     fun testANameUnderANestedModulesAliasLandsNowhereWithTheExpanderOn() = withTheExpanderOn { assertNestedLandsNowhere() }
+
+    fun testANameUnderANestedModulesAliasLandsNowhereBesideAModuleOfItsNameInTheSameFile() =
+        assertNestedLandsNowhere(decoyInTheSameFile = true)
+
+    fun testANameUnderANestedModulesAliasLandsNowhereBesideAModuleOfItsNameInTheSameFileWithTheExpanderOn() =
+        withTheExpanderOn { assertNestedLandsNowhere(decoyInTheSameFile = true) }
 
     fun testTheHeadANestedModuleAliasesLandsNowhere() = assertNestedLandsNowhere(NESTED_HEAD)
 
     fun testTheHeadANestedModuleAliasesLandsNowhereWithTheExpanderOn() =
         withTheExpanderOn { assertNestedLandsNowhere(NESTED_HEAD) }
+
+    fun testTheHeadANestedModuleAliasesLandsNowhereBesideAModuleOfItsNameInTheSameFile() =
+        assertNestedLandsNowhere(NESTED_HEAD, decoyInTheSameFile = true)
+
+    fun testTheHeadANestedModuleAliasesLandsNowhereBesideAModuleOfItsNameInTheSameFileWithTheExpanderOn() =
+        withTheExpanderOn { assertNestedLandsNowhere(NESTED_HEAD, decoyInTheSameFile = true) }
 
     fun testAnAliasOfNoModuleLandsNowhere() = assertAnAliasOfNoModuleLandsNowhere()
 
@@ -73,7 +97,7 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
     }
 
     /** Go To Declaration at [use], in `Reader.run`, under the alias, finds nothing. */
-    private fun assertLandsNowhere(use: String) {
+    private fun assertLandsNowhere(use: String, decoyInTheSameFile: Boolean = false) {
         val reader =
             """
             defmodule Reader do
@@ -85,8 +109,12 @@ class AbsentAliasTest : ExpanderSettingTestCase() {
             end
             """.trimIndent()
 
-        myFixture.addFileToProject("short.ex", DECOY)
-        myFixture.configureByText("reader.ex", reader)
+        if (decoyInTheSameFile) {
+            myFixture.configureByText("reader.ex", "$DECOY\n\n$reader")
+        } else {
+            myFixture.addFileToProject("short.ex", DECOY)
+            myFixture.configureByText("reader.ex", reader)
+        }
 
         assertEquals(emptyList<String>(), myFixture.gotoDeclarationLinesAtCaret())
     }
