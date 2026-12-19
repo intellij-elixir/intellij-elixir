@@ -227,15 +227,24 @@ class UncertainCompletionHeavyTest : LegSdkFixtureTestCase() {
     )
 
     /**
-     * `&(uniq|)` raises on the capture, before the name, so the name is past a stop, as in any node whose stop starts
-     * before it: the index's `uniq` names are offered beside the module's own.
+     * `&(uniq|)` raises on the capture before it expands its operand, so the name is read where the capture is, not
+     * past a stop: the module's own `unique_name` is the one name offered, as Elixir offers it.
      */
-    fun testACaptureOfABareNameIsPastAStopWithTheExpanderOn() {
-        enableExpander(testRootDisposable)
-        myFixture.configureByText("go.ex", inGo("&(uniq<caret>)"))
-        val offered = myFixture.completionAttemptAtCaret().candidates.orEmpty()
+    fun testACaptureOfABareNameInsertsTheOneNameInScopeWithTheExpanderOn() =
+        assertInserts("&(uniq<caret>)", "&(unique_name)")
 
-        assertContainsElements(offered, "unique_name", "uniq", "uniq_by")
+    /**
+     * A bare `&messag|` in a module defining `message/1`, as an exception does, inserts that `message` alone, as IEx
+     * offers it, and none of the other modules' `message` functions.
+     */
+    fun testABareCaptureOfAnOwnNameInsertsItWithTheExpanderOn() {
+        enableExpander(testRootDisposable)
+        val module = { capture: String ->
+            "defmodule Failure do\n  def message(exception), do: exception\n\n  def go do\n    $capture\n  end\nend"
+        }
+        myFixture.configureByText("failure.ex", module("&messag<caret>"))
+
+        assertEquals(CompletionAttempt(null, module("&message")), myFixture.completionAttemptAtCaret())
     }
 
     /**

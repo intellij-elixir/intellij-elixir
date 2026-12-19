@@ -188,6 +188,51 @@ class CaptureExpanderTest : ExpanderTestCase() {
         )
     }
 
+    /*
+     * Where a capture raises before it expands any of its operands, what it holds was read in the env the capture was
+     * entered in; once a remote capture's module part is expanded, it was not.
+     */
+
+    fun testABlockRaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&(1; 2)")
+
+    fun testAnArgumentOutsideACaptureRaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&1")
+
+    fun testALiteralRaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&:a")
+
+    fun testAnArityAbove255RaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&foo/256")
+
+    fun testARemoteArityAbove255RaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&m.reverse/256")
+
+    fun testANestedCaptureRaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&[&1, &(&2)]")
+
+    fun testANonPositiveArgumentRaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&[&0]")
+
+    fun testACallWithoutCaptureArgumentsRaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&foo(1)")
+
+    fun testAnArgumentWithoutItsPredecessorRaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&foo(&2)")
+
+    fun testACaptureOfALocalOutsideAFunctionRaisesBeforeItsOperands() = assertRaisesBeforeItsOperands("&foo/1")
+
+    fun testANestedCaptureInARemoteCapturesModuleRaisesBeforeItsOperands() =
+        assertRaisesBeforeItsOperands("&(&:lists.reverse/1).f(&1)")
+
+    fun testARemoteCaptureRaisesAfterItsModuleIsExpanded() =
+        assertRaisesBeforeItsOperands("&:lists.reverse(&2)", before = false)
+
+    fun testARemoteCaptureOnAVariableRaisesAfterItsModuleIsExpanded() =
+        assertRaisesBeforeItsOperands("m = :lists\n&m.reverse(&2)", before = false)
+
+    /** [code] raises at every level in [LEVELS], [before] any of its capture's operands is expanded or not. */
+    private fun assertRaisesBeforeItsOperands(code: String, before: Boolean = true) =
+        assertEquals(
+            LEVELS.joinToString("\n") { "$it: $before" },
+            LEVELS.joinToString("\n") { version ->
+                val expansion = expand(code, version)
+
+                "$version: " + ((expansion as? Expansion.Error)?.beforeOperands ?: render(code, expansion))
+            }
+        )
+
     /** [code] expands to `expanded [before]` before 1.20.0-rc.5, and to `expanded [from]` from it. */
     private fun assertVersioned(code: String, before: String, from: String) =
         assertSplit(code, "1.20.0-rc.5", "expanded $before", "expanded $from")

@@ -131,11 +131,7 @@ internal fun expandDirective(
     env: Env,
     run: Run,
 ): Expansion {
-    when (env.context) {
-        Env.Context.MATCH -> return Expansion.Error("invalid_pattern_in_match", call)
-        Env.Context.GUARD -> return noGuardScope(call, state)
-        Env.Context.NONE -> {}
-    }
+    noMatchOrGuardScope(call, state, env)?.let { return it }
 
     val defined = when (val value = metaValue(call.meta, "defined")) {
         null -> null

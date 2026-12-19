@@ -155,9 +155,12 @@ internal fun expandTry(node: ElixirAst.Call, state: ExState, env: Env, run: Run)
 internal fun noMatchOrGuardScope(node: ElixirAst, state: ExState, env: Env): Expansion.Error? =
     noMatchScope(node, env) ?: if (env.context == Env.Context.GUARD) noGuardScope(node, state) else null
 
-/** `elixir_expand:assert_no_match_scope/3`: the error [node] gives in a pattern, if [env] is in one. */
+/**
+ * `elixir_expand:assert_no_match_scope/3`: the error [node] gives in a pattern, if [env] is in one, raised before any
+ * of its operands is expanded.
+ */
 internal fun noMatchScope(node: ElixirAst, env: Env): Expansion.Error? =
-    if (env.context == Env.Context.MATCH) Expansion.Error("invalid_pattern_in_match", node) else null
+    if (env.context == Env.Context.MATCH) Expansion.Error("invalid_pattern_in_match", node, beforeOperands = true) else null
 
 /**
  * `elixir_clauses:clause/6`: [clause]'s head expanded by [head], and then its body.
