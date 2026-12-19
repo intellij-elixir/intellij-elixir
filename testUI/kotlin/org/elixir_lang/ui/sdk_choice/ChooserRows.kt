@@ -148,10 +148,18 @@ internal fun UiComponent.editPicked(rows: Rows, label: String, row: String, sdk:
 internal fun opens(dialog: UiComponent, timeout: Duration = 30.seconds): Boolean = appears("the dialog", timeout) { dialog.present() }
 
 /**
- * Edit SDK...'s [dialog] opens at [sdk]'s page, where [mend] makes it work, and its OK saves [sdk] paired with [erlang];
- * checked under [label].
+ * Edit SDK...'s [dialog] opens at [sdk]'s page, where [mend] makes it work, and its OK saves the SDK [savedAs] names,
+ * read once the dialog closes, paired with [erlang]; checked under [label]. Gives the saved SDK's name.
  */
-internal fun Driver.mendAtPage(rows: Rows, label: String, dialog: DialogUiComponent, sdk: String, erlang: String, mend: UiComponent.() -> Unit) {
+internal fun Driver.mendAtPage(
+    rows: Rows,
+    label: String,
+    dialog: DialogUiComponent,
+    sdk: String,
+    erlang: String,
+    savedAs: Driver.() -> String = { sdk },
+    mend: UiComponent.() -> Unit,
+): String {
     rows.check(label, "Edit SDK... opens the dialog", opens(dialog))
     dialog.apply {
         rows.check(label, "at '$sdk''s page: '${nameField().text}'", appears("$sdk's page", 10.seconds) { nameField().text == sdk })
@@ -159,7 +167,7 @@ internal fun Driver.mendAtPage(rows: Rows, label: String, dialog: DialogUiCompon
         clickButtonText("OK")
     }
     rows.check(label, "the dialog closes", closes(dialog))
-    checkPaired(rows, label, sdk, erlang)
+    return savedAs().also { checkPaired(rows, label, it, erlang) }
 }
 
 /**

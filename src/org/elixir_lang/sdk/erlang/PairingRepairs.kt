@@ -85,10 +85,6 @@ internal class PairingRepairs(private val scope: CoroutineScope) : Disposable {
         synchronized(lock) { open.computeIfPresent(model) { _, holders -> (holders - 1).takeIf { it > 0 } } }
     }
 
-    /** The pairings [erlangSdk]'s Elixir SDKs may store: its own, and the one before a rename or move not yet repaired. */
-    fun pairingsOf(erlangSdk: Sdk): List<Pairing> =
-        listOfNotNull(Pairing(erlangSdk), synchronized(lock) { pending[erlangSdk] })
-
     private fun touched(sdk: Sdk, kind: Kind) {
         synchronized(lock) {
             when (kind) {
@@ -98,7 +94,6 @@ internal class PairingRepairs(private val scope: CoroutineScope) : Disposable {
                 }
 
                 Kind.REMOVED -> {
-                    // Its pending pairing stays for the deletion ask until the pass, which skips an SDK the table lacks.
                     known.remove(sdk)
                     return
                 }

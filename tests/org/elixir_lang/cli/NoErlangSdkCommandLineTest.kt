@@ -1,5 +1,7 @@
 package org.elixir_lang.cli
 
+import com.intellij.execution.ExecutionException
+import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.openapi.application.ApplicationManager
@@ -91,6 +93,24 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
             listOf("Can't run 'Home gone': ${module.name}'s Elixir SDK '${elixir.name}': its home doesn't exist." to listOf("Choose Elixir SDK...", "Edit SDK...")),
             refusalsRunning(mixConfiguration("Home gone")),
         )
+    }
+
+    /** A pair the conditions pass whose `bin/erl` is missing fails only to start, which the platform's error names. */
+    fun testAMixRunWhoseErlangCantStartPostsNothing() {
+        val (elixir, _) = paired("Cant start")
+        ModuleRootModificationUtil.setModuleSdk(module, elixir)
+
+        assertEquals("nothing posted", emptyList<String>(), postedRunning(mixConfiguration("Cant start")))
+    }
+
+    fun testADistilleryRunWhoseReleaseIsMissingPostsNothing() {
+        val release = org.elixir_lang.distillery.Configuration("Release", project, org.elixir_lang.distillery.configuration.Factory).apply {
+            configurationModule.module = module
+            workingDirectory = workingDirectory()
+            releaseCLIPath = "$workingDirectory/_build/prod/rel/app/bin/app"
+        }
+
+        assertEquals("nothing posted", emptyList<String>(), postedRunning(release))
     }
 
     /** The import, which has no project, can still open the page of an Elixir SDK whose home is gone. */
@@ -222,6 +242,16 @@ class NoErlangSdkCommandLineTest : PlatformTestCase() {
         assertThrows(SdkRefused::class.java) { configuration.getState(executor, environment).execute(executor, environment.runner) }
 
         return refusals()
+    }
+
+    /** Runs [configuration], whose program doesn't start, and returns the titles posted on the project bus. */
+    private fun postedRunning(configuration: RunConfiguration): List<String> {
+        val executor = DefaultRunExecutor.getRunExecutorInstance()
+        val environment = ExecutionEnvironmentBuilder.create(project, executor, configuration).build()
+
+        return capturedNotifications(project) {
+            assertThrows(ExecutionException::class.java) { configuration.getState(executor, environment)!!.execute(executor, environment.runner) }
+        }.map { it.title }
     }
 
     private fun workingDirectory(): String = FileUtil.createTempDirectory("no-erlang", null, true).path

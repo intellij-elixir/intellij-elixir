@@ -1,12 +1,23 @@
 package org.elixir_lang.sdk.elixir
 
+import com.intellij.notification.Notification
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.projectRoots.impl.SdkConfigurationUtil
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.testFramework.PlatformTestUtil
+import kotlinx.coroutines.job
+import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.condition.namingMissing
+import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
 /**
@@ -131,7 +142,66 @@ class SdkRenamesRepairHeavyTest : SdkRenamesHeavyTestCase() {
         assertReferences("X", resolved = false)
     }
 
+    fun testARepairAtOpenTellsOnceNamingEachHolderAndBothNames() {
+        // Before the references are set, as when the project was closed: a repair reading them later would take them.
+        waitingOutTheWorkStartedBy {
+            elixir("X")
+            rename("X", "Y")
+            elixir("V")
+            rename("V", "W")
+        }
+        val namedAsTheProject = elixirModule(project.name)
+        namingMissing(two, "V")
+        namingMissing(namedAsTheProject, "X")
+        WriteAction.run<Throwable> { ProjectRootManager.getInstance(project).setProjectSdkName("X", ElixirSdkType.instance.name) }
+        val renamed = renamedNotices()
+
+        runSuspendOnPooledThread { SdkRenamesRepairAtOpen().execute(project) }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        val notice = renamed().single()
+        assertEquals(
+            listOf(
+                "two's Elixir SDK 'V' was renamed to 'W'; updated.",
+                "${project.name}'s Elixir SDK 'X' was renamed to 'Y'; updated.",
+            ),
+            StringUtil.unescapeXmlEntities(notice.content).split("<br>"),
+        )
+        assertEquals(NotificationType.INFORMATION, notice.type)
+        assertEquals("no links", emptyList<AnAction>(), notice.actions)
+        assertNotNull("its group is registered", NotificationGroupManager.getInstance().getNotificationGroup(RENAMED))
+    }
+
+    /** Renamed with the project open, unlike this class's other rows: the open project follows the rename itself. */
+    fun testARenameInAnOpenProjectTellsNothing() {
+        val x = elixir("X")
+        ModuleRootModificationUtil.setModuleSdk(two, x)
+        WriteAction.run<Throwable> { ProjectRootManager.getInstance(project).projectSdk = x }
+        val renamed = renamedNotices()
+
+        waitingOutTheWorkStartedBy { withThePlatformsRenameErrors { rename("X", "Y") } }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        assertEquals("two's module SDK name", "Y", moduleSdkName())
+        assertEquals("the project SDK name", "Y", ProjectRootManager.getInstance(project).projectSdkName)
+        assertEquals(emptyList<Notification>(), renamed())
+    }
+
     private fun rename(old: String, new: String) = SdkFixtures.renameInTable(old, new)
+
+    /** Runs [block], then waits until the work it started in the open project, such as a rename's repair, is done. */
+    private fun waitingOutTheWorkStartedBy(block: () -> Unit) {
+        val jobs = project.service<ElixirCoroutineService>().scope.coroutineContext.job
+        val before = jobs.children.toSet()
+        block()
+        SdkFixtures.waitUntil("the work it started done") { jobs.children.none { it !in before } }
+    }
+
+    /** The "Elixir SDK renamed" notices the project's bus publishes from now on, as they stand when called. */
+    private fun renamedNotices(): () -> List<Notification> {
+        val notified = notifiedOn(project.messageBus, testRootDisposable) { it }
+        return { synchronized(notified) { notified.filter { it.groupId == RENAMED } } }
+    }
 
     private fun repair() = runSuspendOnPooledThread { SdkRenamesRepair.repair(project) }
 
@@ -148,5 +218,9 @@ class SdkRenamesRepairHeavyTest : SdkRenamesHeavyTestCase() {
         val roots = ProjectRootManager.getInstance(project)
         assertEquals("the project SDK name", name, roots.projectSdkName)
         assertEquals("the project SDK resolves", resolved, roots.projectSdk != null)
+    }
+
+    private companion object {
+        const val RENAMED = "Elixir SDK renamed"
     }
 }

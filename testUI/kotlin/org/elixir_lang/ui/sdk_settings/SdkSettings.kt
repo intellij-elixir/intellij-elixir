@@ -11,7 +11,9 @@ import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.welcomeScreen
+import com.intellij.driver.sdk.ui.components.elements.DialogUiComponent
 import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
+import com.intellij.driver.sdk.ui.components.elements.balloon
 import com.intellij.driver.sdk.ui.components.elements.JTextFieldUI
 import com.intellij.driver.sdk.ui.components.elements.textField
 import com.intellij.driver.sdk.ui.components.settings.SettingsDialogUiComponent
@@ -44,22 +46,26 @@ import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.fieldText
 import org.elixir_lang.ui.framework.core.isHome
-import org.elixir_lang.ui.framework.core.pickInErlangStep
 import org.elixir_lang.ui.framework.core.pickInField
 import org.elixir_lang.ui.framework.core.indexOfRow
 import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.popupList
 import org.elixir_lang.ui.framework.core.popupRows
+import org.elixir_lang.ui.framework.core.projectFile
 import org.elixir_lang.ui.framework.core.projectStructure
 import org.elixir_lang.ui.framework.core.sdksAt
 import org.elixir_lang.ui.framework.core.selectItemFromList
+import org.elixir_lang.ui.framework.clickLink
 import org.elixir_lang.ui.sdk_choice.askTheChooser
+import org.elixir_lang.ui.sdk_choice.mendAtPage
 import org.elixir_lang.ui.sdk_choice.mixExs
 import org.elixir_lang.ui.sdk_choice.moduleIml
 import org.elixir_lang.ui.sdk_choice.pickInChooser
 import org.elixir_lang.ui.sdk_choice.stageProject
+import org.elixir_lang.ui.sdk_choice.texts
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
+import org.elixir_lang.ui.sdk_proof.sdkBannerTexts
 import org.junit.jupiter.api.Assertions.fail
 import java.awt.event.KeyEvent
 import java.nio.file.Files
@@ -253,8 +259,8 @@ class Rows {
 
 /**
  * Applies a removal of [deleted], an SDK at [home], and checks that it reached the table while the dialog is still
- * open, and that the deletion ask titled [askTitle] is not shown while it is. Then clicks OK and checks the dialog
- * closed, which it can't while an ask or its progress is modal over it.
+ * open, and that no dialog titled [askTitle] shows while it is. Then clicks OK and checks the dialog closed, which it
+ * can't while an ask or its progress is modal over it.
  */
 fun UiComponent.applyRemovalAskingNothing(rows: Rows, row: String, deleted: String, home: String, askTitle: String) {
     clickApply()
@@ -265,14 +271,45 @@ fun UiComponent.applyRemovalAskingNothing(rows: Rows, row: String, deleted: Stri
     rows.check(row, "OK closes the dialog with nothing asked over it", appears("the dialog to close", 10.seconds) { !present() })
 }
 
-/** The deletion ask titled [askTitle], once the dialog has closed: it lists [pick], with nothing selected; [pick] is stored. */
-fun Driver.checkDeletionAsk(rows: Rows, row: String, elixir: String, askTitle: String, pick: String) {
-    val shown = pickInErlangStep(pick, title = askTitle, confirm = "OK")
-    rows.check(row, "the ask lists '$pick': ${shown.entries}", shown.lists(pick))
-    rows.check(row, "nothing is selected: ${shown.selected}", shown.selected.isEmpty())
-    appears("the pick stored", 10.seconds) { stored(elixir).pairedErlang == pick }
-    checkPaired(rows, row, elixir, pick)
+/**
+ * Once the dialog that deleted [deleted], the Erlang SDK [elixir] was paired with, has closed: the project [project]'s
+ * "Erlang SDK missing" balloon says it was deleted, and the banner of [STAGED_SOURCE], open since before, says [elixir]
+ * has no Erlang SDK. The balloon's "Choose Erlang SDK..." opens [elixir]'s page in [dialog], where [pick] is
+ * picked and OK stores it on the one SDK at [elixirHome]. Gives the saved SDK's name.
+ */
+fun Driver.checkDeletionNotice(
+    rows: Rows,
+    row: String,
+    project: String,
+    elixir: String,
+    elixirHome: String,
+    deleted: String,
+    pick: String,
+    dialog: DialogUiComponent,
+): String {
+    val notice = frameOf(project).balloon(ERLANG_SDK_MISSING)
+    rows.check(row, "the notice shows", appears("the notice", 2.minutes) { notice.present() })
+    val line = "Erlang SDK '$deleted' was deleted. $elixir has no Erlang SDK."
+    val told = notice.texts()
+    rows.check(row, "the notice says '$line': '$told'", line in told)
+    val banner = "Elixir SDK '$elixir' has no Erlang SDK."
+    val says = appears("the banner", 1.minutes) {
+        projectFile(STAGED_SOURCE)?.let { sdkBannerTexts(it) }.orEmpty().any { banner in it }
+    }
+    rows.check(row, "the banner says '$banner'", says)
+    notice.clickLink(CHOOSE_ERLANG_SDK)
+    return mendAtPage(rows, row, dialog, elixir, pick, savedAs = { checkOneSdkAt(rows, row, elixirHome) }) {
+        pickInField(pick)
+    }
 }
+
+/** The notice of an Elixir SDK whose Erlang SDK is missing, and its link that opens the Elixir SDK's page. */
+const val ERLANG_SDK_MISSING = "Erlang SDK missing"
+private const val CHOOSE_ERLANG_SDK = "Choose Erlang SDK..."
+
+/** A one-module project whose module is on [elixir], as [elixirModuleIml] writes it, with [STAGED_SOURCE]; its folder. */
+internal fun stageProjectOn(name: String, elixir: String, pyCharm: Boolean): Path =
+    stageProject(name, elixirModuleIml(elixir, pyCharm), mapOf("mix.exs" to mixExs(name), STAGED_SOURCE to SOURCE_TEXT))
 
 /**
  * A failed Erlang step row recorded, and what it left open closed by [closeDialog] after the step, each on its own so

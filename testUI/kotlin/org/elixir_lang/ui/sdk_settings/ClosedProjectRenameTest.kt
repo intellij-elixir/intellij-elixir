@@ -3,6 +3,7 @@ package org.elixir_lang.ui.sdk_settings
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
 import com.intellij.driver.sdk.openFile
+import com.intellij.driver.sdk.ui.components.elements.balloon
 import com.intellij.driver.sdk.ui.ui
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
 import org.elixir_lang.ui.framework.core.inProjectStructureSdks
@@ -12,6 +13,7 @@ import org.elixir_lang.ui.sdk_choice.moduleSdk
 import org.elixir_lang.ui.sdk_choice.projectSdk
 import org.elixir_lang.ui.sdk_choice.projectSdkXml
 import org.elixir_lang.ui.sdk_choice.stageProject
+import org.elixir_lang.ui.sdk_choice.texts
 import org.elixir_lang.ui.sdk_proof.ExpectedSdk
 import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.junit.jupiter.api.Test
@@ -51,6 +53,7 @@ class ClosedProjectRenameTest {
             }
             pageRow(rows, "open") {
                 openInThisWindow(two)
+                checkRenamedNotice(rows, elixir)
                 val names: () -> List<String?> = { if (pyCharm) listOf(facetSdkName()) else listOf(moduleSdk(), projectSdk()) }
                 val named = appears("two to name '$RENAMED'", 1.minutes) { names().all { it == RENAMED } }
                 rows.check("open", "two names '$RENAMED': ${names()}", named)
@@ -74,6 +77,15 @@ class ClosedProjectRenameTest {
             ok()
         }
 
+    /** `two`'s "Elixir SDK renamed" balloon says its reference to [old] was updated to [RENAMED]. */
+    private fun Driver.checkRenamedNotice(rows: Rows, old: String) {
+        val notice = frameOf("two").balloon(ELIXIR_SDK_RENAMED)
+        rows.check("open", "the '$ELIXIR_SDK_RENAMED' notice shows", appears("the notice", 1.minutes) { notice.present() })
+        val line = "two's Elixir SDK '$old' was renamed to '$RENAMED'; updated."
+        val told = notice.texts()
+        rows.check("open", "the notice says '$line': '$told'", line in told)
+    }
+
     /** The platform's notice over an editor whose project names an SDK the table doesn't have. */
     private fun Driver.unknownSdkNotice(): Boolean = ui.x("//div[@class='UnknownSdkEditorPanel']").present()
 
@@ -92,6 +104,7 @@ class ClosedProjectRenameTest {
 
     private companion object {
         const val RENAMED = "Renamed Elixir"
+        const val ELIXIR_SDK_RENAMED = "Elixir SDK renamed"
         const val SOURCE = "lib/two.ex"
         const val ERROR_PANE = "com.intellij.openapi.roots.ui.configuration.ErrorPaneConfigurable"
 

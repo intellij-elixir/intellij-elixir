@@ -7,9 +7,11 @@ import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.projectRoots.ProjectJdkTable
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
@@ -22,6 +24,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.registerOrReplaceServiceInstance
@@ -56,9 +59,17 @@ internal const val DISTRIBUTION = "Ubuntu-22.04"
 internal const val WSL_ELIXIR_HOME = "//wsl.localhost/$DISTRIBUTION/usr/lib/elixir"
 internal const val WSL_ERLANG_HOME = "//wsl.localhost/$DISTRIBUTION/usr/lib/erlang"
 
-/** Scans [project] again, and returns once its answer is held, its notices posted and its banners updated. */
-internal fun HeavyTestCase.rescan(project: Project = this.project) =
+/**
+ * Scans [project] again, and returns once its answer is held, its notices posted, those a deletion holds too unless a
+ * modal dialog is open, and its banners updated.
+ */
+internal fun HeavyTestCase.rescan(project: Project = this.project) {
     MixSyncTestHelpers.runSuspendOnPooledThread { project.service<ProjectSdkConditions>().rescan() }
+    PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+}
+
+/** Deletes [sdk] from the SDK table, as Apply on a removal does. */
+internal fun delete(sdk: Sdk) = WriteAction.runAndWait<Throwable> { ProjectJdkTable.getInstance().removeJdk(sdk) }
 
 /** Waits, with no [rescan], until [project]'s latest answer meets [condition]. */
 internal fun awaitAnswer(project: Project, message: String, condition: (ProjectSdkAnswer) -> Boolean) =

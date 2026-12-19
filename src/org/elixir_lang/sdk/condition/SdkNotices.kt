@@ -13,6 +13,8 @@ import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
@@ -25,6 +27,7 @@ import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.action.refreshElixirSdks
 import org.elixir_lang.mix.project.ProjectModuleSetupValidator.FolderMarkIssue
+import org.elixir_lang.sdk.SdkVersionsStore
 import org.elixir_lang.sdk.choice.RowPick
 import org.elixir_lang.sdk.choice.SdkChoice
 import org.elixir_lang.sdk.choice.SdkRowsAnswer
@@ -34,8 +37,10 @@ import org.elixir_lang.sdk.elixir.ElixirSdkAssignment
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.sdk.elixir.SdkRenames
+import org.elixir_lang.sdk.elixir.SdkRenamesRepair
 import org.elixir_lang.sdk.elixir.SdkSettingsOpener
 import org.elixir_lang.sdk.elixir.SettingsPage
+import org.elixir_lang.sdk.erlang.ErlangMoveRenames
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.tool_manager.ToolManagerSdkCheckerService
 import org.elixir_lang.tool_manager.ToolManagerVersions
@@ -94,27 +99,37 @@ internal fun noticesOf(answer: ProjectSdkAnswer, offers: Map<String, ToolManager
     val refusals = answer.modules.values.filterIsInstance<Refused>().map(Refused::refusal)
 
     return buildList {
-        addAll(noticesOf(refusals, offers, answer.onlyWorkingElixirSdk))
+        addAll(noticesOf(refusals, offers, answer.onlyWorkingElixirSdk, answer.deletions))
         addAll(otpVersionMismatches(answer))
         elixirSdkWarning(answer)?.let(::add)
         projectStructureSuboptimal(answer)?.let(::add)
     }
 }
 
-/** The notices [refusals] give, one per cause, an Elixir SDK not valid offering [use]. */
+/** The notices [refusals] give, one per cause, an Elixir SDK not valid offering [use], each telling [deletions]. */
 internal fun noticesOf(
     refusals: List<SdkRefusal>,
     offers: Map<String, ToolManagerVersions>,
     use: String? = null,
+    deletions: Deletions = Deletions(),
 ): List<Notice> =
-    listOfNotNull(elixirSdkNotValid(refusals, offers, use), erlangSdkMissing(refusals))
+    listOfNotNull(elixirSdkNotValid(refusals, offers, use, deletions), erlangSdkMissing(refusals, deletions))
+
+/** Whether this notice tells an SDK's deletion. */
+internal val Notice.tellsADeletion: Boolean
+    get() = members.any { (it as? ElixirMember)?.reason is ElixirReason.Deleted || (it as? ErlangMember)?.reason is ErlangReason.Deleted }
 
 /** Whether [refusals] give the Elixir SDK not valid notice, the one notice that offers "Use <name>". */
 internal fun offersUse(refusals: List<SdkRefusal>): Boolean = elixirSdkNotValid(refusals, emptyMap(), null) != null
 
-private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, ToolManagerVersions>, use: String?): Notice? {
+private fun elixirSdkNotValid(
+    refusals: List<SdkRefusal>,
+    offers: Map<String, ToolManagerVersions>,
+    use: String?,
+    deletions: Deletions = Deletions(),
+): Notice? {
     val members = refusals
-        .mapNotNull(ElixirMember::of)
+        .mapNotNull { ElixirMember.of(it, deletions) }
         .sortedWith(compareBy<ElixirMember> { it.reason.order }.then(byName { it.module }))
     // An Elixir SDK's home read through the SDK alone names no module, so it gets no line, only its page.
     val page = members.firstNotNullOfOrNull { (it.reason as? ElixirReason.HomeGone)?.sdk }
@@ -138,6 +153,8 @@ private fun elixirSdkNotValid(refusals: List<SdkRefusal>, offers: Map<String, To
 
 /** Why modules have no working Elixir SDK, apart from which modules: those with one reason share a line, in [order]. */
 private sealed class ElixirReason(val order: Int) {
+    data class Deleted(val name: String) : ElixirReason(-1)
+
     data object None : ElixirReason(0)
 
     data class NotFound(val name: String) : ElixirReason(1)
@@ -148,11 +165,15 @@ private sealed class ElixirReason(val order: Int) {
 /** A [module] the "Elixir SDK not valid" notice names, for [reason]. */
 private data class ElixirMember(val reason: ElixirReason, val module: String) {
     companion object {
-        /** [refusal]'s member, or null for one this notice doesn't tell. */
-        fun of(refusal: SdkRefusal): ElixirMember? =
+        /** [refusal]'s member, or null for one this notice doesn't tell; a module [deletions] holds names its deletion. */
+        fun of(refusal: SdkRefusal, deletions: Deletions = Deletions()): ElixirMember? =
             when (refusal) {
                 is NoElixirSdk -> ElixirMember(ElixirReason.None, refusal.module)
-                is ElixirSdkNotFound -> ElixirMember(ElixirReason.NotFound(refusal.name), refusal.module)
+                is ElixirSdkNotFound -> ElixirMember(
+                    if (deletions.modules[refusal.module] == refusal.name) ElixirReason.Deleted(refusal.name)
+                    else ElixirReason.NotFound(refusal.name),
+                    refusal.module,
+                )
                 is ElixirSdkHomeGone -> refusal.module?.let { module ->
                     ElixirMember(ElixirReason.HomeGone(refusal.sdk, refusal.home, refusal.distribution), module)
                 }
@@ -166,7 +187,8 @@ private fun elixirLine(reason: ElixirReason, modules: List<String>): String {
     val uses = if (modules.size == 1) "uses" else "use"
 
     return when (reason) {
-        ElixirReason.None -> "$subject ${if (modules.size == 1) "has" else "have"} no Elixir SDK."
+        is ElixirReason.Deleted -> "Elixir SDK '${reason.name}' was deleted. ${noSdk(modules, "Elixir")}"
+        ElixirReason.None -> noSdk(modules, "Elixir")
         is ElixirReason.NotFound -> "$subject $uses Elixir SDK '${reason.name}', which doesn't exist on this machine."
         is ElixirReason.HomeGone -> "$subject $uses Elixir SDK '${reason.sdk}', " +
             when {
@@ -177,32 +199,55 @@ private fun elixirLine(reason: ElixirReason, modules: List<String>): String {
     }
 }
 
-private fun erlangSdkMissing(refusals: List<SdkRefusal>): Notice? {
+private fun erlangSdkMissing(refusals: List<SdkRefusal>, deletions: Deletions): Notice? {
     val members = refusals
         .filterIsInstance<NoErlangSdk>()
+        .map { refusal ->
+            // Files gone name an Erlang SDK still in the table, which the deletion doesn't explain.
+            val deleted = deletions.elixirSdks[refusal.elixirSdk]?.takeIf { refusal.reason !is NoErlangSdk.Reason.FilesGone }
+            ErlangMember(if (deleted != null) ErlangReason.Deleted(deleted) else ErlangReason.Refused(refusal.reason), refusal.elixirSdk)
+        }
         .distinct()
-        .sortedWith(compareBy<NoErlangSdk> { it.reason.order }.then(byName { it.elixirSdk }))
+        .sortedWith(compareBy<ErlangMember> { it.reason.order }.then(byName { it.elixirSdk }))
         .ifEmpty { return null }
     val lines = members
-        .groupBy(NoErlangSdk::reason, NoErlangSdk::elixirSdk)
+        .groupBy(ErlangMember::reason, ErlangMember::elixirSdk)
         .map { (reason, sdks) -> erlangLine(reason, sdks) }
 
     return Notice(NoticeCause.ErlangSdkMissing, members.toSet(), lines, page = members.first().elixirSdk)
 }
 
-/** Where [erlangSdkMissing] puts this reason's line, as [ElixirReason.order] does for its notice. */
-private val NoErlangSdk.Reason.order: Int
-    get() = when (this) {
-        NoErlangSdk.Reason.Unpaired -> 0
-        is NoErlangSdk.Reason.NotFound -> 1
-        is NoErlangSdk.Reason.FilesGone -> 2
+/** Why Elixir SDKs have no working Erlang SDK, apart from which: those with one reason share a line, in [order]. */
+private sealed class ErlangReason(val order: Int) {
+    data class Deleted(val name: String) : ErlangReason(-1)
+
+    data class Refused(val reason: NoErlangSdk.Reason) : ErlangReason(
+        when (reason) {
+            NoErlangSdk.Reason.Unpaired -> 0
+            is NoErlangSdk.Reason.NotFound -> 1
+            is NoErlangSdk.Reason.FilesGone -> 2
+        },
+    )
+}
+
+/** An [elixirSdk] the "Erlang SDK missing" notice names, for [reason]. */
+private data class ErlangMember(val reason: ErlangReason, val elixirSdk: String)
+
+/** "[holders] has no <[language]> SDK.", or "have" for several. */
+private fun noSdk(holders: List<String>, language: String): String =
+    "${holders.inSentence()} ${if (holders.size == 1) "has" else "have"} no $language SDK."
+
+private fun erlangLine(reason: ErlangReason, elixirSdks: List<String>): String =
+    when (reason) {
+        is ErlangReason.Deleted -> "Erlang SDK '${reason.name}' was deleted. ${noSdk(elixirSdks, "Erlang")}"
+        is ErlangReason.Refused -> erlangLine(reason.reason, elixirSdks)
     }
 
 private fun erlangLine(reason: NoErlangSdk.Reason, elixirSdks: List<String>): String {
     val subject = elixirSdks.inSentence()
 
     return when (reason) {
-        NoErlangSdk.Reason.Unpaired -> "$subject ${if (elixirSdks.size == 1) "has" else "have"} no Erlang SDK."
+        NoErlangSdk.Reason.Unpaired -> noSdk(elixirSdks, "Erlang")
         is NoErlangSdk.Reason.NotFound -> "$subject's Erlang SDK '${reason.erlang}' doesn't exist."
         is NoErlangSdk.Reason.FilesGone -> "$subject's Erlang SDK '${reason.erlang}' has no files" +
             when {
@@ -419,11 +464,14 @@ internal class SdkNotices(private val project: Project) {
 
     private val told = mutableMapOf<NoticeCause, Told>()
 
-    /** Posts and expires notices for [notices], the causes the latest scan found. Called on the EDT, from one coroutine. */
-    fun post(notices: List<Notice>) {
+    /**
+     * Posts and expires notices for [notices], the causes the latest scan found, neither telling nor expiring those
+     * [held]. Called on the EDT.
+     */
+    fun post(notices: List<Notice>, held: Set<NoticeCause> = emptySet()) {
         ThreadingAssertions.assertEventDispatchThread()
-        val now = notices.associateBy(Notice::cause)
-        (told.keys - now.keys).forEach { cause -> told.remove(cause)!!.notification.expire() }
+        val now = notices.associateBy(Notice::cause) - held
+        (told.keys - now.keys - held).forEach { cause -> told.remove(cause)!!.notification.expire() }
         for ((cause, notice) in now) {
             val old = told[cause]
             when {
@@ -458,6 +506,18 @@ internal class SdkNotices(private val project: Project) {
         notification.expire()
     }
 
+    /**
+     * Tells [repairs] in one information notice, apart from the scan's: a line per rename, by its old name, naming each
+     * holder once.
+     */
+    fun tellRenamed(repairs: List<SdkRenamesRepair.Repair>) {
+        val lines = repairs.groupBy { it.old to it.new }.entries.sortedWith(byName { it.key.first }).map { (names, renames) ->
+            val holders = renames.map { it.holder }.distinct().sortedWith(byName { it }).inSentence()
+            "$holders's Elixir SDK '${names.first}' was renamed to '${names.second}'; updated."
+        }
+        renamedNotice(lines).notify(project)
+    }
+
     private fun tell(notice: Notice, old: Told?) {
         old?.notification?.expire()
         val group = notice.cause.title
@@ -473,4 +533,27 @@ internal class SdkNotices(private val project: Project) {
         told[notice.cause] = Told(notice, notification)
         notification.notify(project)
     }
+
+    companion object {
+        /**
+         * Tells [moves], each of an Erlang SDK of intellij-erlang's type and the Elixir SDKs it renamed, in one information
+         * notice with no project, once any dialog has closed.
+         */
+        fun tellMoved(moves: List<ErlangMoveRenames.Moved>) {
+            val lines = moves.map { move ->
+                val to = SdkVersionsStore.getInstance().otpVersion(move.home) ?: move.home
+                val renames = move.renames.map { (old, new) -> "'$old' is now '$new'" }.inSentence()
+                "Erlang SDK '${move.erlangSdk}' moved to $to, so $renames."
+            }
+            val notification = renamedNotice(lines)
+            ApplicationManager.getApplication().invokeLater({ notification.notify(null) }, ModalityState.nonModal())
+        }
+    }
 }
+
+/** The group, and title, of the notices telling Elixir SDKs renamed. */
+private const val RENAMED = "Elixir SDK renamed"
+
+/** An information notice of Elixir SDKs renamed, telling [lines], with no links. */
+private fun renamedNotice(lines: List<String>) =
+    Notification(RENAMED, RENAMED, lines.joinToString("<br>", transform = StringUtil::escapeXmlEntities), NotificationType.INFORMATION)

@@ -13,13 +13,19 @@ import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.logs.expectReadAccessErrorOffLock
 import org.elixir_lang.junit.read
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.notification.setup_sdk.Provider
+import org.elixir_lang.sdk.PushedVersions
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.condition.NoErlangSdk.Reason.FilesGone
 import org.elixir_lang.sdk.condition.NoErlangSdk.Reason.NotFound
 import org.elixir_lang.sdk.condition.NoErlangSdk.Reason.Unpaired
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
 import org.elixir_lang.sdk.condition.SdkCondition.Runs
 import org.elixir_lang.sdk.elixir.ElixirSdkMutation
+import org.elixir_lang.sdk.elixir.SdkRenames
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
 
 private fun of(module: Module): SdkCondition = read { SdkConditions.of(module) }
@@ -191,6 +197,77 @@ class SdkConditionsTest : HeavyTestCase() {
         val psiFile = read { PsiManager.getInstance(project).findFile(file)!! }
 
         assertEquals(Refused(NoElixirSdk("hub")), read { SdkConditions.of(psiFile) })
+    }
+
+    fun testADanglingNameTheRenameRecordFollowsRunsOnTheSdkItFollowsTo() {
+        val hub = elixirModule("hub")
+        val (followed, erlang) = paired("Followed")
+        namingMissing(hub, "Old Elixir")
+
+        renamedTo("Old Elixir", followed) {
+            assertEquals(Runs(followed, erlang, emptyList()), of(hub))
+        }
+    }
+
+    fun testADanglingProjectSdkNameTheRenameRecordFollowsRunsOnTheSdkItFollowsTo() {
+        val hub = elixirModule("hub")
+        val (followed, erlang) = paired("Followed")
+        WriteAction.run<Throwable> {
+            ProjectRootManager.getInstance(project).setProjectSdkName("Old Elixir", ElixirSdkType.instance.name)
+        }
+
+        renamedTo("Old Elixir", followed) {
+            assertEquals(Runs(followed, erlang, emptyList()), of(hub))
+        }
+    }
+
+    fun testAFollowedNameRunsForEveryReaderBeforeTheRepair() {
+        val hub = elixirModule("hub")
+        val (followed, _) = paired("Followed")
+        namingMissing(hub, "Old Elixir")
+        val root = tempDir.createVirtualDir()
+        PsiTestUtil.addContentRoot(hub, root)
+        val file = VfsTestUtil.createFile(root, "hub.ex", "")
+        val psiFile = read { PsiManager.getInstance(project).findFile(file)!! }
+        val cantRun = cantRunNotices(project.messageBus, testRootDisposable)
+
+        renamedTo("Old Elixir", followed) {
+            assertNull("no banner", read { Provider().collectNotificationData(project, file) })
+            assertEquals(mapOf(hub to followed), SdkRefusals.elixirSdksOrReport(project, "Credo") { listOf(hub) })
+            assertEquals("nothing reported", emptyList<Pair<String, List<String>>>(), cantRun())
+            // The formatter's read.
+            assertEquals(followed, (read { SdkConditions.of(psiFile) } as? Runs)?.elixir)
+        }
+    }
+
+    /** The name is renamed before the module names it, as a project closed through the rename opens. */
+    fun testAFollowedNameParsesAtTheLanguageLevelOfTheSdkItFollowsTo() {
+        val hub = elixirModule("hub")
+        val (followed, erlang) = paired("Followed")
+        SdkVersionsFiller.fillIfUnreadBlocking(listOf(followed.homePath!!, erlang.homePath!!), heldBy = testRootDisposable)
+        val level = PushedVersions.languageLevel(followed)
+        assertNotNull("precondition: the followed SDK's versions read", level)
+        assertFalse("precondition: the followed SDK's level is not the fallback", level == ElixirLanguageLevel.FALLBACK)
+
+        renamedTo("Old Elixir", followed) {
+            namingMissing(hub, "Old Elixir")
+            val root = tempDir.createVirtualDir()
+            PsiTestUtil.addContentRoot(hub, root)
+            val file = VfsTestUtil.createFile(root, "hub.ex", "")
+            val psiFile = read { PsiManager.getInstance(project).findFile(file)!! }
+
+            assertEquals(level, read { ElixirLanguageLevelResolver.languageLevelFor(psiFile) })
+        }
+    }
+
+    /** Runs [block] while the rename record follows [old] to [sdk]'s name. */
+    private fun renamedTo(old: String, sdk: Sdk, block: () -> Unit) {
+        SdkRenames.getInstance().record(old, sdk.name)
+        try {
+            block()
+        } finally {
+            SdkFixtures.clearRenames()
+        }
     }
 
     fun testOnlyWorkingElixirSdkNamesTheOneSdkThatWorks() {

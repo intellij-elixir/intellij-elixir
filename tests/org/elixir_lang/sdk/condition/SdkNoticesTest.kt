@@ -51,13 +51,21 @@ import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExsReturning
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
+import org.elixir_lang.notification.setup_sdk.banner
+import org.elixir_lang.notification.setup_sdk.elixirFile
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.package_manager.DepState
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.elixir.ElixirSdkPathConfigurator
+import org.elixir_lang.sdk.erlang_dependent.Asked
+import org.elixir_lang.sdk.erlang_dependent.ScriptedErlangStep
 import org.elixir_lang.sdk.choice.FakeToolManager
 import org.elixir_lang.sdk.choice.RecordedChooser
 import org.elixir_lang.sdk.choice.ScriptedSdkDialog
 import org.elixir_lang.sdk.choice.dispatchForAWhile
+import org.elixir_lang.sdk.choice.takenInFor
+import org.elixir_lang.sdk.condition.rescan
+import org.elixir_lang.sdk.condition.rescan as scanAndTell
 import org.elixir_lang.sdk.elixir.SettingsPage
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
@@ -72,6 +80,7 @@ import org.elixir_lang.tool_manager.ToolManagerSettings
 import java.io.File
 import java.nio.file.Path
 import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.TimeUnit
 import javax.swing.JLabel
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
@@ -108,12 +117,20 @@ class SdkNoticesTest : HeavyTestCase() {
         { super.tearDown() },
     )
 
-    /** The service's notices, live or not, in the order posted. */
-    private fun posted(from: List<Notification> = notices): List<Notification> =
-        synchronized(from) { from.filter { it.title in TITLES } }
+    private val fresh = FreshRescans(TITLES + TOOL_MANAGER)
+
+    /** Scans [project] again; the first time, as [FreshRescans.rescan] does. */
+    private fun rescan(project: Project = this.project) =
+        fresh.rescan(this, project, if (project === this.project) notices else openedNotices)
+
+    /** The service's notices, live or not, in the order posted, from the first [rescan]'s re-tell on. */
+    private fun posted(from: List<Notification> = notices): List<Notification> = fresh.after(from).filter { it.title in TITLES }
 
     /** The service's notices not expired, as their title, lines and links. */
     private fun shown(from: List<Notification> = notices): List<Shown> = posted(from).filterNot(Notification::isExpired).map(::Shown)
+
+    /** A scan between fixture steps, returning once its answer is told: by this scan, or by one the steps asked for. */
+    private fun scanToldEarly() = scanAndTell(project)
 
     /** Puts [notification]'s balloon on screen, as showing it does; hiding the balloon closes it. */
     private fun onScreen(notification: Notification): Balloon = runInEdtAndGet {
@@ -133,9 +150,16 @@ class SdkNoticesTest : HeavyTestCase() {
         }
     }
 
-    fun testOneNoticePerCauseNamesEveryModuleAndSdkWithALineEach() {
+    fun testOneNoticePerCauseNamesEveryModuleAndSdkWithALineEach() = assertOneNoticePerCause(earlyScan = false)
+
+    /** A scan between fixture steps, as on a slow runner, tells a partial answer the final one tells again. */
+    fun testAnEarlierScanLeavesOneNoticePerGroup() = assertOneNoticePerCause(earlyScan = true)
+
+    /** Every cause's notice with a line each, after a scan told once `hub` and `alpha` are made when [earlyScan]. */
+    private fun assertOneNoticePerCause(earlyScan: Boolean) {
         elixirModule("hub")
         elixirModule("alpha")
+        if (earlyScan) scanToldEarly()
         namingMissing(elixirModule("beta"), "Elixir 1.19.5")
         val (gone, _) = paired("Gone")
         on(elixirModule("gamma"), gone)
@@ -180,11 +204,19 @@ class SdkNoticesTest : HeavyTestCase() {
         assertTrue("each group is registered", groups.all(NotificationGroupManager.getInstance()::isGroupRegistered))
     }
 
-    fun testModulesSharingAReasonAndANameShareALine() {
+    fun testModulesSharingAReasonAndANameShareALine() = assertModulesSharingAReasonShareALine(earlyScan = false)
+
+    /** A scan told while `on A` has no SDK yet leaves no line of it once it has one. */
+    fun testAnEarlierScanLeavesNoStaleLine() = assertModulesSharingAReasonShareALine(earlyScan = true)
+
+    /** Modules sharing a reason share a line, after a scan told once `on A` is made, before its SDK, when [earlyScan]. */
+    private fun assertModulesSharingAReasonShareALine(earlyScan: Boolean) {
         for (module in listOf("hub", "alpha", "beta")) namingMissing(elixirModule(module), "Elixir 1.19.5")
         namingMissing(elixirModule("gamma"), "Elixir 1.17.3")
         for (sdk in listOf("A", "B")) {
-            on(elixirModule("on $sdk"), unpaired(sdk))
+            val module = elixirModule("on $sdk")
+            if (earlyScan && sdk == "A") scanToldEarly()
+            on(module, unpaired(sdk))
         }
 
         rescan()
@@ -200,6 +232,273 @@ class SdkNoticesTest : HeavyTestCase() {
             shown().map(Shown::lines),
         )
         assertEquals("no home gone, so nothing to edit", listOf(CHOOSE_ELIXIR_SDK), shown().first().links)
+    }
+
+    fun testDeletingAnElixirSdkInUseTellsItWasDeletedNamingItsModules() {
+        val (deleted, _) = paired("Deleted")
+        val hub = elixirModule("hub").also { on(it, deleted) }
+        on(elixirModule("alpha"), deleted)
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+        rescan()
+
+        delete(deleted)
+        rescan()
+
+        assertEquals(
+            listOf(
+                Shown(
+                    ELIXIR_SDK_NOT_VALID,
+                    listOf("Elixir SDK 'Deleted Elixir' was deleted. alpha and hub have no Elixir SDK."),
+                    listOf(CHOOSE_ELIXIR_SDK),
+                ),
+            ),
+            shown(),
+        )
+        assertEquals("today's banner", "hub's Elixir SDK 'Deleted Elixir' doesn't exist.", banner(project, file).text)
+    }
+
+    fun testDeletingAnElixirSdkWhoseHomeIsGoneTellsItWasDeleted() {
+        val (gone, _) = paired("Gone")
+        on(elixirModule("hub"), gone)
+        deleteOnDisk(gone.homePath!!)
+        rescan()
+
+        delete(gone)
+        rescan()
+
+        assertEquals(listOf(listOf("Elixir SDK 'Gone Elixir' was deleted. hub has no Elixir SDK.")), shown().map(Shown::lines))
+    }
+
+    fun testADeletionNoticeWaitsForTheModalDialogToClose() {
+        val (deleted, _) = paired("Deleted")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        SdkFixtures.inADialog {
+            delete(deleted)
+            rescan()
+            SdkFixtures.settle()
+
+            assertEquals("nothing told while the dialog is open", emptyList<Notification>(), posted())
+        }
+        SdkFixtures.settle()
+
+        assertEquals(listOf(listOf("Elixir SDK 'Deleted Elixir' was deleted. hub has no Elixir SDK.")), shown().map(Shown::lines))
+        assertEquals("told once", 1, posted().size)
+    }
+
+    fun testACauseDroppedWhileHeldIsNeverTold() {
+        val (deleted, _) = paired("Back")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        SdkFixtures.inADialog {
+            delete(deleted)
+            rescan()
+            SdkFixtures.pairedInTable(deleted.name, erlangName = "Back again Erlang", add = { SdkFixtures.register(it, testRootDisposable) })
+            rescan()
+        }
+        SdkFixtures.settle()
+
+        assertEquals("nothing told", emptyList<Notification>(), posted())
+    }
+
+    /** Added back by the OK that closes the dialog, so before a scan answers it: the deletion is never told. */
+    fun testACauseDroppedAsTheDialogClosesIsNeverTold() {
+        val (deleted, _) = paired("Back")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        SdkFixtures.inADialog {
+            delete(deleted)
+            rescan()
+            SdkFixtures.pairedInTable(deleted.name, erlangName = "Back again Erlang", add = { SdkFixtures.register(it, testRootDisposable) })
+        }
+        SdkFixtures.settle()
+        rescan()
+
+        assertEquals("nothing told", emptyList<Notification>(), posted())
+    }
+
+    fun testDeletingAPairedErlangSdkTellsItWasDeletedNamingEveryElixirSdkLeftWithoutIt() {
+        val asked = noAsk()
+        val (a, erlang) = paired("A")
+        val b = pairedWith("B Elixir", erlang)
+        val hub = elixirModule("hub").also { on(it, b) }
+        on(elixirModule("alpha"), a)
+        val file = elixirFile(hub, tempDir.createVirtualDir())
+        rescan()
+
+        delete(erlang)
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals(
+            listOf(
+                Shown(
+                    ERLANG_SDK_MISSING,
+                    listOf("Erlang SDK 'A Erlang' was deleted. A Elixir and B Elixir have no Erlang SDK."),
+                    listOf(CHOOSE_ERLANG_SDK),
+                ),
+            ),
+            shown(),
+        )
+        assertEquals("today's banner", "Elixir SDK 'B Elixir' has no Erlang SDK.", banner(project, file).text)
+        click(posted().single(), CHOOSE_ERLANG_SDK, project)
+        assertEquals("the first SDK's page", listOf(ScriptedSdkDialog.Opened(a.name, made = false)), dialog.opened)
+    }
+
+    fun testAnErlangRenamedThenDeletedBeforeThePassTellsItWasDeleted() {
+        val asked = noAsk()
+        val (elixir, erlang) = paired("Renamed")
+        on(elixirModule("hub"), elixir)
+        rescan()
+
+        // The pass that repairs the Elixir SDK's pairing waits for the EDT, so it hasn't run when the SDK goes.
+        delete(SdkFixtures.renameInTable(erlang.name, "Renamed Erlang renamed"))
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals(
+            listOf(listOf("Erlang SDK 'Renamed Erlang renamed' was deleted. Renamed Elixir has no Erlang SDK.")),
+            shown().map(Shown::lines),
+        )
+    }
+
+    fun testAStaleNamedPairingAtTheDeletedHomeTellsItWasDeleted() {
+        val asked = noAsk()
+        val home = SdkFixtures.erlangHomeWithEbin("27", "27.3.4")
+        val erlang = erlangAt("Stale Erlang", home)
+        val elixir = elixirPairedBy("Stale Elixir") {
+            SdkFixtures.commitPairing(it, "Stale name", home)
+            ElixirSdkPathConfigurator.configure(it)
+        }
+        on(elixirModule("hub"), elixir)
+        rescan()
+        assertTrue("precondition: it runs on the SDK at its home", SdkConditions.of(elixir) is SdkCondition.Runs)
+
+        delete(erlang)
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals(
+            listOf(listOf("Erlang SDK 'Stale Erlang' was deleted. Stale Elixir has no Erlang SDK.")),
+            shown().map(Shown::lines),
+        )
+    }
+
+    fun testDeletingAnErlangSdkTellsEachRefusedElixirSdkOnIt() {
+        val asked = noAsk()
+        val (filesGone, filesGoneErlang) = paired("Files gone")
+        on(elixirModule("alpha"), filesGone)
+        val (homeGone, working) = paired("Home gone")
+        on(elixirModule("hub"), homeGone)
+        // Last: a home made after it would take its folder name again.
+        deleteOnDisk(filesGoneErlang.homePath!!)
+        deleteOnDisk(homeGone.homePath!!)
+        rescan()
+
+        delete(filesGoneErlang)
+        delete(working)
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals(
+            listOf(
+                Shown(
+                    ERLANG_SDK_MISSING,
+                    listOf(
+                        "Erlang SDK 'Files gone Erlang' was deleted. Files gone Elixir has no Erlang SDK.",
+                        "Erlang SDK 'Home gone Erlang' was deleted. Home gone Elixir has no Erlang SDK.",
+                    ),
+                    listOf(CHOOSE_ERLANG_SDK),
+                ),
+            ),
+            shown(),
+        )
+    }
+
+    fun testDeletingAnErlangSdkWithASecondAtItsHomeTellsNothing() {
+        val asked = noAsk()
+        val (elixir, erlang) = paired("Twin")
+        erlangAt("Twin second Erlang", erlang.homePath!!)
+        on(elixirModule("hub"), elixir)
+        rescan()
+
+        delete(erlang)
+        rescan()
+
+        assertEquals("no dialog", emptyList<String>(), asked.events)
+        assertEquals("no notice", emptyList<Shown>(), shown())
+        assertTrue("still runs", SdkConditions.of(elixir) is SdkCondition.Runs)
+    }
+
+    fun testAnElixirSdkThenRefusedForAnotherErlangSdksFilesIsToldThat() {
+        val (elixir, erlang) = paired("Twin gone")
+        val second = erlangAt("Twin gone second Erlang", erlang.homePath!!)
+        on(elixirModule("hub"), elixir)
+        deleteOnDisk(erlang.homePath!!)
+        rescan()
+
+        delete(erlang)
+        rescan()
+
+        assertEquals(
+            listOf(listOf("Twin gone Elixir's Erlang SDK '${second.name}' has no files: its home ${second.homePath} doesn't exist.")),
+            shown().map(Shown::lines),
+        )
+    }
+
+    fun testAReferenceMissingAtOpenKeepsItsLine() {
+        namingMissing(elixirModule("beta"), "Elixir 1.19.5")
+        val (deleted, _) = paired("Deleted")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        delete(deleted)
+        rescan()
+
+        assertTrue(
+            "beta's line: ${shown()}",
+            "beta uses Elixir SDK 'Elixir 1.19.5', which doesn't exist on this machine." in shown().single().lines,
+        )
+    }
+
+    fun testAnSdkCancelledInItsDialogIsNotADeletion() {
+        val (_, erlang) = paired("Working")
+        val hub = elixirModule("hub")
+        namingMissing(hub, "Cancelled Elixir")
+        rescan()
+        val cancelled = SdkFixtures.commitPairing(SdkFixtures.elixirSdk("Cancelled Elixir", SdkFixtures.elixirHome("1.18.4")), erlang)
+
+        takenInFor(cancelled, made = true) {
+            rescan()
+            assertTrue(
+                "precondition: hub runs on it",
+                project.service<ProjectSdkConditions>().latest.value?.modules?.get("hub") is SdkCondition.Runs,
+            )
+            false
+        }
+        rescan()
+
+        assertEquals(
+            listOf(listOf("hub uses Elixir SDK 'Cancelled Elixir', which doesn't exist on this machine.")),
+            shown().map(Shown::lines),
+        )
+    }
+
+    /** With the SDK status widget on, a deletion is told by its notice alone. */
+    fun testEachConditionIsToldOnce() {
+        widgetSetting(on = true)
+        val appTitles = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it.title }
+        val (deleted, _) = paired("Deleted")
+        on(elixirModule("hub"), deleted)
+        rescan()
+
+        delete(deleted)
+        rescan()
+
+        assertEquals(listOf(ELIXIR_SDK_NOT_VALID), fresh.after(notices).map(Notification::getTitle) + synchronized(appTitles) { appTitles.toList() })
     }
 
     fun testANullOrUnreachableHomeSaysSo() {
@@ -407,7 +706,7 @@ class SdkNoticesTest : HeavyTestCase() {
         var opened = openProject(root)
         newElixirModule(opened, root, "hub")
         rescan(opened)
-        val first = openedNotices.single()
+        val first = posted(openedNotices).single()
         assertEquals("hub has no Elixir SDK.", first.content)
         first.expire()
         PlatformTestUtil.saveProject(opened)
@@ -1375,13 +1674,13 @@ class SdkNoticesTest : HeavyTestCase() {
         rescan()
         assertEquals("precondition: nothing to tell", emptyList<Shown>(), shown())
 
-        WriteAction.runAndWait<Throwable> { ProjectJdkTable.getInstance().removeJdk(deleted) }
+        delete(deleted)
         rescan()
         val notice = posted().single { !it.isExpired }
         assertEquals(
             Shown(
                 ELIXIR_SDK_NOT_VALID,
-                listOf("alpha and hub use Elixir SDK '${deleted.name}', which doesn't exist on this machine."),
+                listOf("Elixir SDK '${deleted.name}' was deleted. alpha and hub have no Elixir SDK."),
                 listOf(use(other), CHOOSE_ELIXIR_SDK),
             ),
             Shown(notice),
@@ -1411,6 +1710,24 @@ class SdkNoticesTest : HeavyTestCase() {
         assertSame("the project SDK alpha inherits", working, ProjectRootManager.getInstance(project).projectSdk)
         assertNamesNoSdkOfItsOwn(alpha)
     }
+
+    /** Records any Erlang step or question asked until the test ends, each answered by cancelling. */
+    private fun noAsk(): Asked =
+        Asked().also { asked ->
+            asked.recordMessages(testRootDisposable)
+            ScriptedErlangStep(asked, ScriptedErlangStep.cancel, ScriptedErlangStep.cancel).install(testRootDisposable)
+        }
+
+    /** A working Elixir SDK [name] on a home on disk, paired with [erlang]. */
+    private fun pairedWith(name: String, erlang: Sdk): Sdk =
+        elixirPairedBy(name) {
+            SdkFixtures.commitPairing(it, erlang)
+            ElixirSdkPathConfigurator.configure(it)
+        }
+
+    /** An Erlang SDK [name] at [home], with its code paths. */
+    private fun erlangAt(name: String, home: String): Sdk =
+        SdkFixtures.withCodePaths(erlang(name, home))
 
     /** Sets the project SDK back to none when the test ends, before its SDKs leave the table. */
     private fun clearProjectSdkAfterTheTest() =
@@ -1471,7 +1788,7 @@ class SdkNoticesTest : HeavyTestCase() {
     }
 
     /** The tool manager's notices, live or not, in the order posted. */
-    private fun pins(): List<Notification> = synchronized(notices) { notices.filter { it.groupId == TOOL_MANAGER } }
+    private fun pins(): List<Notification> = fresh.after(notices).filter { it.groupId == TOOL_MANAGER }
 
     /** The tool manager's notices not expired, as their title shown, body and links. */
     private fun pinNotices(): List<PinShown> =
@@ -1551,7 +1868,7 @@ class SdkNoticesTest : HeavyTestCase() {
         )
     }
 
-    private companion object {
+    internal companion object {
         const val ELIXIR_SDK_NOT_VALID = "Elixir SDK not valid"
         const val ERLANG_SDK_MISSING = "Erlang SDK missing"
         const val OTP_VERSION_MISMATCH = "OTP version mismatch"
@@ -1575,6 +1892,35 @@ class SdkNoticesTest : HeavyTestCase() {
 
         fun use(sdk: Sdk): String = "Use ${sdk.name}"
     }
+}
+
+/**
+ * Each project's first [rescan] settles, tells every live notice of [groups] afresh and scans again, so the notices read
+ * [after] it are those its own scan tells: a scan between fixture steps further apart than the service's debounce tells
+ * a partial answer, which the final one tells again, or leaves its lines in.
+ */
+private class FreshRescans(private val groups: Set<String>) {
+    /** Each project's notices, by how many it held at its re-tell. */
+    private val retoldAt = IdentityHashMap<List<Notification>, Int>()
+
+    /** Scans [project], whose notices are [notices], again. */
+    fun rescan(test: HeavyTestCase, project: Project, notices: List<Notification>) {
+        if (notices !in retoldAt) {
+            test.rescan(project)
+            val conditions = project.service<ProjectSdkConditions>()
+            runInEdtAndWait {
+                val live = synchronized(notices) {
+                    retoldAt[notices] = notices.size
+                    notices.filter { !it.isExpired && it.groupId in groups }
+                }
+                live.forEach(conditions::tellAgain)
+            }
+        }
+        test.rescan(project)
+    }
+
+    /** [notices] from their project's re-tell on, all of them before it. */
+    fun after(notices: List<Notification>): List<Notification> = synchronized(notices) { notices.drop(retoldAt[notices] ?: 0) }
 }
 
 /** WSL as the IDE sees it: one distribution, its homes found in [root] while [installed], then not installed. */
@@ -1607,7 +1953,11 @@ class SdkNoticesSmallIdeTest : SmallIdeFacetHeavyTestCase() {
         notices = notifiedOn(project.messageBus, testRootDisposable) { it }
     }
 
-    private fun notValid(): Notification = synchronized(notices) { notices.single { it.title == "Elixir SDK not valid" } }
+    private val fresh = FreshRescans(SdkNoticesTest.TITLES + SdkNoticesTest.TOOL_MANAGER)
+
+    private fun rescan() = fresh.rescan(this, project, notices)
+
+    private fun notValid(): Notification = fresh.after(notices).single { it.title == SdkNoticesTest.ELIXIR_SDK_NOT_VALID }
 
     fun testUseSetsEachNamedModulesFacet() {
         val (working, _) = paired("Working")

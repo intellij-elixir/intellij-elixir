@@ -1,5 +1,8 @@
 package org.elixir_lang.sdk.erlang
 
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.actionSystem.AnAction
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SdkType
 import com.intellij.openapi.projectRoots.ui.SdkEditor
@@ -7,12 +10,15 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.Splitter
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.common.runAll
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.concurrency.AppExecutorUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.facet.SdksService
 import org.elixir_lang.facet.sdks.SdksPage
+import org.elixir_lang.junit.notifiedOn
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.inADialog
 import org.elixir_lang.sdk.SdkFixtures.settle
@@ -80,6 +86,42 @@ class ErlangMoveRenameTest : PlatformTestCase() {
 
     /** (b): as (a), with E of intellij-erlang's type. */
     fun testAMoveOfIntellijErlangsTypeRenamesThePluginsElixirSdks() = assertAMoveRenames(stage(intellijErlang))
+
+    fun testAMoveOfIntellijErlangsTypeTellsOnceAfterTheDialogClosesNamingEachElixirSdkRenamed() {
+        val staged = stage(intellijErlang)
+        val newHome = asStored(install("26", "26.2.5"))
+        val pNew = pluginsName(newHome)
+        val (eName, oldP, oldP2) = Triple(staged.e.name, staged.p.name, staged.p2!!.name)
+        val renamed = renamedNotices()
+
+        inADialog {
+            moveAndApply(staged.e, newHome)
+            awaitRename(staged.p, pNew)
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+            assertEquals("nothing while the dialog is open", emptyList<String>(), renamed())
+        }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        assertEquals(
+            listOf("Erlang SDK '$eName' moved to 26.2.5, so '$oldP' is now '$pNew' and '$oldP2' is now '$pNew (2)'."),
+            renamed(),
+        )
+    }
+
+    fun testAMoveOfThePluginsOwnTypeTellsNothing() {
+        val staged = stage()
+        val newHome = asStored(install("26", "26.2.5"))
+        val renamed = renamedNotices()
+
+        inADialog {
+            moveAndApply(staged.e, newHome)
+            awaitRename(staged.p, pluginsName(newHome))
+        }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        assertEquals(emptyList<String>(), renamed())
+    }
 
     fun testAMoveRenameReachesTheRecord() {
         val staged = stage()
@@ -588,6 +630,21 @@ class ErlangMoveRenameTest : PlatformTestCase() {
             assertEquals("R, paired with F, keeps its name", staged.oldR, staged.r.name)
             assertEquals("P is paired at the new home", newHome, storedErlangHome(staged.p))
             assertMarked(staged.p)
+        }
+    }
+
+    /**
+     * The text of each "Elixir SDK renamed" notice published with no project from now on, as they stand when called, an
+     * information notice with no links.
+     */
+    private fun renamedNotices(): () -> List<String> {
+        val notified = notifiedOn(ApplicationManager.getApplication().messageBus, testRootDisposable) { it }
+        return {
+            synchronized(notified) { notified.filter { it.groupId == "Elixir SDK renamed" } }.map { notice ->
+                assertEquals(NotificationType.INFORMATION, notice.type)
+                assertEquals("no links", emptyList<AnAction>(), notice.actions)
+                StringUtil.unescapeXmlEntities(notice.content)
+            }
         }
     }
 

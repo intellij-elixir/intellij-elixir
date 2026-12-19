@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.elixir_lang.sdk.SdkHomeHolds
 import org.elixir_lang.sdk.SdkVersionsFiller
+import org.elixir_lang.sdk.condition.SdkNotices
 import org.elixir_lang.sdk.erlang.PairingRepairs.Pairing
 
 /**
@@ -27,6 +28,9 @@ internal object ErlangMoveRenames {
      * [homes] their names read. No page: a deferred rename would keep it alive.
      */
     class Move(val erlangSdk: Sdk, val was: Pairing, val keys: List<Sdk>, val homes: List<String>)
+
+    /** The Erlang SDK [erlangSdk], moved to [home], and each Elixir SDK it renamed in the table, old name to new. */
+    class Moved(val erlangSdk: String, val home: String, val renames: List<Pair<String, String>>)
 
     fun before(changed: Map<Sdk, Pairing>, table: List<Sdk>, models: List<ProjectSdksModel>): List<Move> =
         changed.mapNotNull { (erlangSdk, was) ->
@@ -87,8 +91,10 @@ internal object ErlangMoveRenames {
     private fun again(move: Move, models: List<ProjectSdksModel>): Move =
         move(move.erlangSdk, move.was, stillChosen(move, ProjectJdkTable.getInstance().allJdks.asList(), models))
 
+    /** Renames in the table, then tells the moves of intellij-erlang's type, whose pages don't show the renames. */
     private fun renameNow(moves: List<Move>, models: List<ProjectSdksModel>) {
         val renamedCopies = mutableListOf<Triple<ProjectSdksModel, Sdk, String>>()
+        val told = mutableListOf<Moved>()
         val jdkTable = ProjectJdkTable.getInstance()
         for (move in moves) {
             val table = jdkTable.allJdks.asList()
@@ -101,14 +107,15 @@ internal object ErlangMoveRenames {
             for ((sdk, name) in onPages) sdk.page!!.followTo(name)
             if (inTable.isEmpty()) continue
 
+            val renamed = mutableListOf<Pair<String, String>>()
             WriteAction.run<Throwable> {
                 for ((sdk, name) in inTable) {
                     val key = sdk.key
                     val old = key.name
                     // As a model's Apply writes it: a commit of the table SDK's own modificator fires `jdkNameChanged`
                     // while the SDK still reads its old name.
-                    val renamed = key.clone().also { commitOntoCopy(it) { this.name = name } }
-                    jdkTable.updateJdk(key, renamed)
+                    jdkTable.updateJdk(key, key.clone().also { commitOntoCopy(it) { this.name = name } })
+                    renamed += old to name
                     for (model in models) {
                         val copy = model.projectSdks[key]?.takeIf { it.name == old } ?: continue
                         commitOntoCopy(copy) { this.name = name }
@@ -116,7 +123,10 @@ internal object ErlangMoveRenames {
                     }
                 }
             }
+            val home = move.erlangSdk.homePath
+            if (move.erlangSdk.sdkType !is Type && home != null) told += Moved(move.erlangSdk.name, home, renamed)
         }
         for ((model, copy, old) in renamedCopies) model.multicaster.sdkChanged(copy, old)
+        if (told.isNotEmpty()) SdkNotices.tellMoved(told)
     }
 }

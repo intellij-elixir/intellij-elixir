@@ -1,13 +1,11 @@
 package org.elixir_lang.mix
 
-import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.openapi.module.Module
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.run.ElixirProcessHandler
 import org.elixir_lang.run.WslSafeCommandLineState
 import org.elixir_lang.sdk.condition.SdkCondition.Refused
@@ -31,8 +29,4 @@ class State(environment: ExecutionEnvironment, configuration: Configuration) :
 
     override fun createProcessHandler(process: Process, commandLine: GeneralCommandLine): ProcessHandler =
         ElixirProcessHandler(process, commandLine.commandLineString)
-
-    override fun handleExecutionException(e: ExecutionException) {
-        Notifier.mixSettings(configuration.ensureModule(), e)
-    }
 }

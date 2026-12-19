@@ -26,7 +26,8 @@ import org.elixir_lang.sdk.ProcessOutput.isSmallIde
 /**
  * The result of resolving an Elixir SDK for a module, project, or PSI element.
  *
- * [Ready] carries the Elixir [Sdk]. [MissingElixirSdk] means none is set, or the one named isn't in the table.
+ * [Ready] carries the Elixir [Sdk]. [MissingElixirSdk] means none is set, or the one named isn't in the table and isn't
+ * renamed to one that is.
  *
  * Use the [sdk] extension property to extract the [Sdk] or null without a `when` expression.
  */
@@ -58,7 +59,7 @@ object ElixirSdkLookup {
     fun resolve(module: Module): ElixirSdkResolution {
         ownSdk(module)?.let { own ->
             LOG.trace { "ElixirSdkLookup.resolve(module='${module.name}'): own SDK '${own.name}' -> '${own.sdk?.name}'" }
-            return own.sdk?.let(ElixirSdkResolution::Ready) ?: ElixirSdkResolution.MissingElixirSdk(own.name)
+            return own.sdk?.let(ElixirSdkResolution::Ready) ?: named(own.name)
         }
         if (isSmallIde) return ElixirSdkResolution.MissingElixirSdk("")
 
@@ -143,10 +144,15 @@ object ElixirSdkLookup {
             sdk?.sdkType === Type.instance -> ElixirSdkResolution.Ready(sdk)
             // An Elixir project SDK the table doesn't hold.
             sdk == null && rootManager.projectSdkTypeName == Type.instance.name ->
-                ElixirSdkResolution.MissingElixirSdk(rootManager.projectSdkName.orEmpty())
+                named(rootManager.projectSdkName.orEmpty())
             else -> ElixirSdkResolution.MissingElixirSdk("")
         }
     }
+
+    /** The SDK a stored [name] the table doesn't hold is renamed to, as the repair will write it. */
+    private fun named(name: String): ElixirSdkResolution =
+        name.takeIf(String::isNotEmpty)?.let(SdkRenames.getInstance()::sdkNamed)?.let(ElixirSdkResolution::Ready)
+            ?: ElixirSdkResolution.MissingElixirSdk(name)
 
     /**
      * Resolves the Elixir SDK for the module that owns [root], falling back to the first module

@@ -315,32 +315,21 @@ fun Driver.clearElixirSdk() = step("Clear the Elixir SDK") {
     getModules().forEach { utility(ModuleSdk::class).setModuleSdk(it, null) }
 }
 
-/** The Erlang step's title for an Elixir SDK add; the deletion ask's adds the name of the Elixir SDK it asks for. */
+/** The Erlang step's title. */
 const val ERLANG_STEP_TITLE = "Erlang for Elixir SDK"
 
-/** What the Erlang step showed before the pick: its entries and the selected ones. */
-class ErlangStepShown(val entries: List<String>, val selected: List<String>) {
-    fun lists(name: String): Boolean = entryIndex(entries, name) >= 0
-}
-
-/**
- * In the Erlang step titled [title], picks the entry named [erlang] (an Erlang SDK's name, or an install's home) and
- * clicks [confirm]: "Create" for an Elixir SDK add, "OK" for the deletion ask.
- */
-fun Driver.pickInErlangStep(erlang: String, title: String = ERLANG_STEP_TITLE, confirm: String = "Create"): ErlangStepShown =
-    step("Erlang step '$title': pick $erlang") {
-        lateinit var shown: ErlangStepShown
-        ui.dialog(xQuery { byTitle(title) }) {
+/** In the Erlang step, picks the entry named [erlang] (an Erlang SDK's name, or an install's home) and clicks "Create". */
+fun Driver.pickInErlangStep(erlang: String): Unit =
+    step("Erlang step '$ERLANG_STEP_TITLE': pick $erlang") {
+        ui.dialog(xQuery { byTitle(ERLANG_STEP_TITLE) }) {
             waitUntilReady()
             val list = jBlist()
             val entries = list.items
-            shown = ErlangStepShown(entries, list.selectedItems)
             val index = entryIndex(entries, erlang)
             check(index >= 0) { "no entry '$erlang' in the Erlang step: $entries" }
             list.clickItemAtIndex(index)
-            clickButtonText(confirm)
+            clickButtonText("Create")
         }
-        shown
     }
 
 /** Cancels an Erlang step a failed row left open. */

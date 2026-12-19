@@ -19,7 +19,6 @@ abstract class WslSafeCommandLineState<T>(
 
     @Throws(ExecutionException::class)
     override fun startProcess(): ProcessHandler {
-        // Before the `try`s, so that a decline is neither reported by `handleExecutionException` nor starts anything.
         ProjectProcesses.askOrThrow(configuration.project)
 
         val commandLine =
@@ -28,22 +27,14 @@ abstract class WslSafeCommandLineState<T>(
             } catch (e: SdkRefused) {
                 SdkRefusals.report(configuration.project, configuration.name, listOf(e.refusal))
                 throw e
-            } catch (e: ExecutionException) {
-                handleExecutionException(e)
-                throw e
             }
 
-        try {
-            // Create process in background thread to avoid EDT violations with WSL command line patching
-            val process = runWithModalProgressBlocking(configuration.project, modalProgressMessage) {
-                commandLine.createProcess()
-            }
-
-            return createProcessHandler(process, commandLine)
-        } catch (e: ExecutionException) {
-            handleExecutionException(e)
-            throw e
+        // Create process in background thread to avoid EDT violations with WSL command line patching
+        val process = runWithModalProgressBlocking(configuration.project, modalProgressMessage) {
+            commandLine.createProcess()
         }
+
+        return createProcessHandler(process, commandLine)
     }
 
     /**
@@ -54,12 +45,4 @@ abstract class WslSafeCommandLineState<T>(
         process: Process,
         commandLine: GeneralCommandLine
     ): ProcessHandler
-
-    /**
-     * Handle execution exceptions. Default implementation does nothing.
-     * Subclasses can override to add custom error notification.
-     */
-    protected open fun handleExecutionException(e: ExecutionException) {
-        // Default: do nothing
-    }
 }

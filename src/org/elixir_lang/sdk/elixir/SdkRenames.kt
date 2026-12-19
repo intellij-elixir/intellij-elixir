@@ -22,6 +22,7 @@ import com.intellij.util.xmlb.annotations.Tag
 import com.intellij.util.xmlb.annotations.XCollection
 import kotlinx.coroutines.launch
 import org.elixir_lang.Facet
+import org.elixir_lang.sdk.condition.ProjectSdkConditions
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.util.awaitJpsProjectLoaded
 
@@ -102,13 +103,21 @@ class SdkRenames : PersistentStateComponent<SdkRenames.State> {
  * name to: a module's own Elixir SDK, an Elixir project SDK and an Elixir facet's SDK.
  */
 internal object SdkRenamesRepair {
-    suspend fun repair(project: Project) {
+    /** A reference [holder], a module or the project by name, made to the Elixir SDK [old], now pointed at [new]. */
+    data class Repair(val holder: String, val old: String, val new: String)
+
+    /** Repairs [project]'s references, giving each repair written. */
+    suspend fun repair(project: Project): List<Repair> {
         // With no rename recorded, no name follows, so the walk finds nothing.
-        if (SdkRenames.getInstance().isEmpty()) return
+        if (SdkRenames.getInstance().isEmpty()) return emptyList()
         // With no modality given, after any dialog has closed; the read is redone if anything was written since.
-        readAndEdtWriteAction {
-            val writes = if (project.isDisposed) emptyList() else repairs(project)
-            if (writes.isEmpty()) value(Unit) else writeAction { if (!project.isDisposed) writes.forEach { it() } }
+        return readAndEdtWriteAction {
+            val repairs = if (project.isDisposed) emptyList() else repairs(project)
+            if (repairs.isEmpty()) {
+                value(emptyList())
+            } else {
+                writeAction { if (project.isDisposed) emptyList() else repairs.map { (repair, write) -> write(); repair } }
+            }
         }
     }
 
@@ -130,40 +139,41 @@ internal object SdkRenamesRepair {
         project.service<ElixirCoroutineService>().scope.launch { repair(project) }
     }
 
-    /** A write for each reference whose name names no SDK but follows to an Elixir SDK. */
+    /** Each reference whose name names no SDK but follows to an Elixir SDK, with its write. */
     @RequiresReadLock
-    private fun repairs(project: Project): List<() -> Unit> = buildList {
-        fun addRepair(name: String?, write: (Sdk) -> Unit) {
+    private fun repairs(project: Project): List<Pair<Repair, () -> Unit>> = buildList {
+        fun addRepair(holder: String, name: String?, write: (Sdk) -> Unit) {
             val sdk = name?.let(SdkRenames.getInstance()::sdkNamed) ?: return
-            add { write(sdk) }
+            add(Repair(holder, name, sdk.name) to { write(sdk) })
         }
 
         for (module in ModuleManager.getInstance(project).modules) {
             ProgressManager.checkCanceled()
             ElixirSdkLookup.ownElixirEntry(module)?.takeIf { it.jdk == null }?.let { entry ->
-                addRepair(entry.jdkName) { ModuleRootModificationUtil.setModuleSdk(module, it) }
+                addRepair(module.name, entry.jdkName) { ModuleRootModificationUtil.setModuleSdk(module, it) }
             }
         }
 
         val projectRoots = ProjectRootManager.getInstance(project)
         if (projectRoots.projectSdk == null && projectRoots.projectSdkTypeName == Type.instance.name) {
-            addRepair(projectRoots.projectSdkName) { projectRoots.projectSdk = it }
+            addRepair(project.name, projectRoots.projectSdkName) { projectRoots.projectSdk = it }
         }
 
         for (facet in ProjectFacetManager.getInstance(project).getFacets(Facet.ID)) {
             ProgressManager.checkCanceled()
-            if (facet.sdk == null) addRepair(facet.configuration.sdkName) { facet.sdk = it }
+            if (facet.sdk == null) addRepair(facet.module.name, facet.configuration.sdkName) { facet.sdk = it }
         }
     }
 }
 
 /**
  * [SdkRenamesRepair] at open, once the JPS model has loaded: the `.iml` state applied over the cached model would discard
- * a write.
+ * a write. The project's SDK conditions tell the repairs.
  */
 internal class SdkRenamesRepairAtOpen : ProjectActivity, DumbAware {
     override suspend fun execute(project: Project) {
         awaitJpsProjectLoaded(project)
-        SdkRenamesRepair.repair(project)
+        val repairs = SdkRenamesRepair.repair(project)
+        if (repairs.isNotEmpty()) project.service<ProjectSdkConditions>().tellRenamed(repairs)
     }
 }

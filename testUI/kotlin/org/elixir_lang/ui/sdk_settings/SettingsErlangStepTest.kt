@@ -1,55 +1,58 @@
 package org.elixir_lang.ui.sdk_settings
 
 import com.intellij.driver.client.Driver
+import com.intellij.driver.sdk.openFile
+import com.intellij.driver.sdk.ui.ui
+import com.intellij.driver.sdk.ui.components.elements.dialog
+import com.intellij.driver.sdk.ui.xQuery
 import org.elixir_lang.ui.framework.core.ERLANG_STEP_TITLE
+import org.elixir_lang.ui.framework.core.sdksAt
+import org.elixir_lang.ui.sdk_proof.ExpectedSdk
+import org.elixir_lang.ui.sdk_proof.proveSdk
 import org.junit.jupiter.api.Test
 
 /**
- * On PyCharm's Settings > Elixir pages, in modal Settings: deleting the Erlang SDK an Elixir SDK is paired with asks
- * for another once Settings closes.
+ * On PyCharm's Settings > Elixir pages, in modal Settings, with a project open: deleting the Erlang SDK an Elixir SDK is
+ * paired with asks nothing and is told once Settings closes, in a notice whose "Choose Erlang SDK..." opens the Elixir
+ * SDK's page.
  */
 class SettingsErlangStepTest {
     @Test
-    fun `the Erlang step asks after a delete`() {
+    fun `a delete is told after Settings closes`() {
         val rows = Rows()
         launchPyCharm("SettingsErlangStepTest") { homes ->
             closeInternalErrors("setup")
-            val erlangA = addErlangOnPage(homes.erlang.a)
-            addErlangOnPage(homes.erlang.b)
-            val saved = deleteWithASecondAtItsHome(rows, homes, erlangA)
-            if (saved != null) {
-                val (elixir, erlang) = saved
-                val row = DELETE
-                pageRow(rows, row) {
-                    openInThisWindow(stagePyCharmProject("settings_erlang_step"))
-                    checkWorksInAnEditor(rows, row, STAGED_SOURCE, "settings_erlang_step", homes.elixir.b, elixir, homes.erlang.a, erlang)
-                }
+            pageRow(rows, DELETE) {
+                val erlangA = addErlangOnPage(homes.erlang.a)
+                val pick = addErlangOnPage(homes.erlang.b)
+                val elixir = addElixirOnPage(homes.elixir.b, erlangA)
+                deleteThePairedErlang(rows, homes, elixir, erlangA, pick)
             }
         }
         rows.assertAllHeld()
     }
 
     /**
-     * An Elixir SDK paired with an Erlang SDK that shares [erlangA]'s home: deleting it and applying asks nothing while
-     * Settings is open; once it closes, the ask lists [erlangA], where the lookup by home would pair it without a word,
-     * and the pick is stored. The Elixir SDK and its pick, or null if the row threw.
+     * With the project on [elixir] open and its source too: [erlangA], [elixir]'s Erlang SDK and alone at its home, deleted
+     * on Settings > Elixir > Erlang SDKs asks nothing while Settings is open; once it closes, the notice and the banner tell
+     * it, and the notice's "Choose Erlang SDK..." opens [elixir]'s page, where [pick] is picked and works.
      */
-    private fun Driver.deleteWithASecondAtItsHome(rows: Rows, homes: Homes, erlangA: String): Pair<String, String>? {
+    private fun Driver.deleteThePairedErlang(rows: Rows, homes: Homes, elixir: String, erlangA: String, pick: String) {
         val row = DELETE
-        return runCatching {
-            val doomed = addErlangOnPage(homes.erlang.a)
-            val elixir = addElixirOnPage(homes.elixir.b, doomed)
-            val askTitle = "$ERLANG_STEP_TITLE '$elixir'"
-            inSettings(SdkPage.ERLANG) {
-                removeRow(doomed)
-                applyRemovalAskingNothing(rows, row, doomed, homes.erlang.a, askTitle)
-            }
-            checkDeletionAsk(rows, row, elixir, askTitle, pick = erlangA)
-            elixir to erlangA
-        }.onFailure { failure -> failedErlangStepRow(rows, row, failure, Driver::cancelSettings) }.getOrNull()
+        openInThisWindow(stageProjectOn(NAME, elixir, pyCharm = true))
+        openFile(STAGED_SOURCE, waitForCodeAnalysis = false)
+        check(sdksAt(homes.erlang.a) == listOf(erlangA)) { "precondition: '$erlangA' is alone at its home" }
+        inSettings(SdkPage.ERLANG) {
+            removeRow(erlangA)
+            applyRemovalAskingNothing(rows, row, erlangA, homes.erlang.a, ERLANG_STEP_TITLE)
+        }
+        val dialog = ui.dialog(xQuery { byTitle(SdkPage.ELIXIR.label) })
+        val saved = checkDeletionNotice(rows, row, NAME, elixir, homes.elixir.b, erlangA, pick, dialog)
+        proveSdk(rows, row, NAME, "", ExpectedSdk(saved, homes.elixir.b), ExpectedSdk(pick, homes.erlang.b))
     }
 
     private companion object {
-        const val DELETE = "delete with a second Erlang SDK at its home"
+        const val DELETE = "delete the paired Erlang SDK"
+        const val NAME = "settings_erlang_step"
     }
 }
