@@ -295,6 +295,38 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
         }
     }
 
+    /** A `.beam` with neither `Dbgi` nor `Docs` shows each arity's tail, with the names its decompiler generates. */
+    fun testACompiledDefinitionWithoutDocsOrDebugInfoShowsATailPerArity() {
+        WalkTestSupport.addLibrary(project, myFixture.module, testRootDisposable, "stripped", File("testData/org/elixir_lang/goto_decompiled/ebin"))
+
+        assertEquals(
+            listOf("(arg1)", "(arg1, arg2)"),
+            tails("defmodule User do\n  def go, do: GotoRelated.Stripped.Defaults.sn<caret>\nend\n", "snoc"),
+        )
+    }
+
+    fun testACompiledDefinitionWithoutDocsOrDebugInfoShowsATailPerArityWithTheExpanderOn() =
+        withTheExpanderOn { testACompiledDefinitionWithoutDocsOrDebugInfoShowsATailPerArity() }
+
+    /**
+     * An Erlang module whose `.beam` holds no `Docs` chunk shows each arity's tail, with the names its spec gives as Elixir
+     * variables.
+     */
+    fun testAnErlangDefinitionWithoutDocsShowsATailPerArityWithTheExpanderOn() = withTheExpanderOn {
+        WalkTestSupport.addLibrary(
+            project,
+            myFixture.module,
+            testRootDisposable,
+            "external-chunks",
+            File("testData/org/elixir_lang/code_insight/completion/erlang_encode/external/ebin"),
+        )
+
+        assertEquals(
+            listOf("(data)", "(data, options)"),
+            tails("defmodule User do\n  def go, do: :erlang_encode.en<caret>\nend\n", "encode"),
+        )
+    }
+
     /** The parameter tails of the items named [name] completion shows at `<caret>` in [text], sorted. */
     private fun tails(text: String, name: String): List<String> {
         myFixture.configureByText("completion.ex", text)
