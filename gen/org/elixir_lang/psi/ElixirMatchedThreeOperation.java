@@ -69,9 +69,6 @@ public interface ElixirMatchedThreeOperation extends ElixirMatchedExpression, Na
   @RequiresReadLock
   int resolvedFinalArity();
 
-  @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
   @NotNull String resolvedModuleName();
 
   @RequiresReadLock

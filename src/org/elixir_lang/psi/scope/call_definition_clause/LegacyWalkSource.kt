@@ -289,7 +289,7 @@ object LegacyWalkSource : CandidateSource {
             resolveResultList.addAll(variableResolveList)
         }
 
-        val atom = functionNameAtomValue(element)
+        val atom = (Use.of(element) as? Use.Named)?.name
         val callDefinitionClauseResolveResultList =
             resolveResults(atom ?: name, resolvedPrimaryArity, incompleteCode, element, atom != null)
 

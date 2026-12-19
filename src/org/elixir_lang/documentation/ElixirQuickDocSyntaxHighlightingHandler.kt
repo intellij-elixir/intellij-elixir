@@ -12,13 +12,13 @@ import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.ElixirLexer
 import org.elixir_lang.ElixirSyntaxHighlighter
+import org.elixir_lang.annotator.declaredName
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
-import org.elixir_lang.structure_view.element.CallDefinitionHead
 
 /**
  * Produces semantic highlighting ranges for Elixir code blocks in rendered documentation.
@@ -133,22 +133,14 @@ internal object ElixirRenderedDocSemanticHighlighter {
 
 	private fun addDefinitionRange(call: Call, ranges: MutableList<SemanticRange>) {
 		val head = CallDefinitionClause.head(call) ?: return
-		val stripped = CallDefinitionHead.strip(head)
 
-		if (stripped is Call) {
-			stripped.functionNameElement()?.let { functionNameElement ->
-				val textAttributesKey =
-					ElixirSyntaxHighlighter.declarationKey(CallDefinitionClause.capabilities(call)?.presentation)
-
-				if (textAttributesKey != null) {
-					addRange(
-						ranges,
-						functionNameElement.textRange.startOffset,
-						functionNameElement.textRange.endOffset,
-						arrayOf(textAttributesKey)
-					)
-				}
-			}
+		declaredName(head, call)?.let { (nameIdentifier, textAttributesKey) ->
+			addRange(
+				ranges,
+				nameIdentifier.textRange.startOffset,
+				nameIdentifier.textRange.endOffset,
+				arrayOf(textAttributesKey)
+			)
 		}
 	}
 

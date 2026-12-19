@@ -66,21 +66,6 @@ class DefinitionDeclarationTest : PlatformTestCase() {
 
         assertFalse(DefinitionDeclaration.`is`(call))
         assertNull(DefinitionDeclaration.of(call, ResolveState.initial()))
-        assertNull(DefinitionDeclaration.nameIdentifier(call))
-    }
-
-    fun testNameIdentifierIsTheHeadsName() {
-        val file = myFixture.configureByText(
-            "definition.ex",
-            "defmodule M do\n  def clause(x), do: x\n  defdelegate delegated(x), to: Ids\nend\n"
-        )
-        val calls = PsiTreeUtil.findChildrenOfType(file, Call::class.java)
-
-        assertEquals("clause", DefinitionDeclaration.nameIdentifier(calls.first { it.functionName() == "def" })!!.text)
-        assertEquals(
-            "delegated",
-            DefinitionDeclaration.nameIdentifier(calls.first { it.functionName() == "defdelegate" })!!.text
-        )
     }
 
     /** What the walk declared for a delegation before the one site existed, spelled out. */

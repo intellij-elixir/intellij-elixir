@@ -91,9 +91,6 @@ public interface ElixirMatchedDotCall extends ElixirMatchedExpression, DotCall<M
   @RequiresReadLock
   int resolvedFinalArity();
 
-  @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
   @Nullable String resolvedModuleName();
 
   @RequiresReadLock

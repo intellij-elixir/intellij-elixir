@@ -10,7 +10,6 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.ResolveState
-import com.intellij.psi.StubBasedPsiElement
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.CachedValue
@@ -24,7 +23,6 @@ import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.system.OS
 import org.elixir_lang.beam.psi.CallDefinition
-import org.elixir_lang.beam.psi.stubs.ModuleStub
 import org.elixir_lang.code_insight.Beside
 import org.elixir_lang.code_insight.completion.captured
 import org.elixir_lang.code_insight.completion.inOriginalFile
@@ -60,6 +58,7 @@ import org.elixir_lang.declaration.atWritten
 import org.elixir_lang.declaration.writesEntry
 import org.elixir_lang.declaration.writtenBy
 import org.elixir_lang.declaration.implementationsNamed
+import org.elixir_lang.declaration.indexName
 import org.elixir_lang.declaration.canHaveRunMarker
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.declaration.testModule
@@ -95,6 +94,7 @@ import org.elixir_lang.psi.impl.MultipleAliasesMember
 import org.elixir_lang.psi.impl.indexName
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.impl.nameQualifier
+import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.moduleRoot
 import org.elixir_lang.psi.impl.call.rootward
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
@@ -2250,9 +2250,17 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun protocols(defimpl: Call, consumer: Processor<in PsiElement>): Boolean =
         Implementation.processProtocols(defimpl, consumer)
 
-    /** Whether [protocols] gives [protocol] for [defimpl]. */
+    /**
+     * Whether [protocols] gives [protocol] for [defimpl]: [protocol] itself, or, for a compiled [protocol], a source
+     * declaration of its module, which [protocols] prefers to the `.beam`.
+     */
     @RequiresReadLock
-    private fun implements(defimpl: Call, protocol: PsiElement): Boolean = !protocols(defimpl) { it != protocol }
+    private fun implements(defimpl: Call, protocol: PsiElement): Boolean =
+        !protocols(defimpl) { declared ->
+            declared != protocol &&
+                (protocol !is BeamModule || declared !is Call ||
+                    CanonicallyNamedImpl.identity(declared)?.let { it != indexName(protocol) } ?: true)
+        }
 
     @RequiresReadLock
     override fun exUnitPart(call: Call): ExUnitPart = registeredPart(call) ?: super.exUnitPart(call)
@@ -2380,10 +2388,6 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             declaration.copy(arity = ArityKnowledge.Exact(arity))
         }
     }
-
-    /** The name the module index keys [module] under, from its stub. */
-    private fun indexName(module: BeamModule): String? =
-        ((module as? StubBasedPsiElement<*>)?.stub as? ModuleStub<*>)?.canonicalNameSet()?.singleOrNull()
 
     /** Whether an `import` of [arities] brings in [defined] at any of its arities. */
     private fun bringsIn(defined: Defined, arities: List<Int>): Boolean = arities.any(defined.declaration.arity::admits)

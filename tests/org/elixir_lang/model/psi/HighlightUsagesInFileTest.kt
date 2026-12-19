@@ -71,6 +71,53 @@ class HighlightUsagesInFileTest : ExpanderSettingTestCase() {
         assertEquals(listOf("far"), myFixture.highlightUsagesInFileByAction())
     }
 
+    /** As `Enum.to_list(1..arity//1)` (Elixir v1.20.4 `exception.ex:2696`), a call of `Kernel`'s `..//` written at its `//`. */
+    fun testASteppedRangesStepMarksTheStep() {
+        myFixture.addFileToProject("lib/kernel.ex", "defmodule Kernel do\n  defmacro first..last//step do\n    {first, last, step}\n  end\nend\n")
+        myFixture.configureByText("a.ex", "defmodule E do\n  def args(arity), do: Enum.to_list(1..arity/<caret>/1)\nend\n")
+
+        assertEquals(listOf("//"), myFixture.highlightUsagesInFileByAction())
+    }
+
+    /**
+     * Kernel's `defmacro defguard(guard)` (Elixir v1.20.4 `kernel.ex:5917`): its head `defguard(guard)` is named like a
+     * definer but declares nothing, so `guard` is a parameter, used in the body.
+     */
+    fun testAParameterOfAMacroNamedLikeADefinerMarksItsUse() {
+        myFixture.configureByText(
+            "kernel.ex",
+            "defmodule Kernel do\n  defmacro defguard(gu<caret>ard) do\n    define_guard(:defmacro, guard, __CALLER__)\n  end\nend\n"
+        )
+
+        assertEquals(listOf("guard", "guard"), myFixture.highlightUsagesInFileByAction())
+    }
+
+    /**
+     * Kernel's `defmacro defdelegate(funs, opts)` (Elixir v1.20.4 `kernel.ex:6204`): its head `defdelegate(funs, opts)`
+     * is named like a delegation but declares nothing, so `funs` is a parameter, used in the body.
+     */
+    fun testAParameterOfAMacroNamedLikeADelegationMarksItsUse() {
+        myFixture.configureByText(
+            "kernel.ex",
+            "defmodule Kernel do\n  defmacro defdelegate(fu<caret>ns, opts) do\n    Macro.escape(funs, unquote: true)\n  end\nend\n"
+        )
+
+        assertEquals(listOf("funs", "funs"), myFixture.highlightUsagesInFileByAction())
+    }
+
+    /**
+     * Kernel's `defmacro defexception(fields)` (Elixir v1.20.4 `kernel.ex:5692`): its head `defexception(fields)` is
+     * named like an exception but declares nothing, so `fields` is a parameter, used in the body.
+     */
+    fun testAParameterOfAMacroNamedLikeAnExceptionMarksItsUse() {
+        myFixture.configureByText(
+            "kernel.ex",
+            "defmodule Kernel do\n  defmacro defexception(fi<caret>elds) do\n    quote bind_quoted: [fields: fields] do\n    end\n  end\nend\n"
+        )
+
+        assertEquals(listOf("fields", "fields"), myFixture.highlightUsagesInFileByAction())
+    }
+
     fun testFindUsagesInTheCallersFileFindsNothingElsewhere() {
         callIntoAnotherFile()
         val file = myFixture.file

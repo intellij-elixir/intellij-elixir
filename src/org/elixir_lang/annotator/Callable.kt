@@ -8,6 +8,7 @@ import com.intellij.openapi.editor.markup.TextAttributes
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.*
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.ElixirSyntaxHighlighter
 import org.elixir_lang.declaration.Feature
@@ -73,10 +74,8 @@ internal class Callable : Annotator, DumbAware {
                  */
 
                 private fun visitCallDefinitionHead(head: PsiElement, clause: Call) {
-                    val stripped = org.elixir_lang.structure_view.element.CallDefinitionHead.strip(head)
-
-                    if (stripped is Call) {
-                        visitStrippedCallDefinitionHead(stripped, clause)
+                    declaredName(head, clause)?.let { (nameIdentifier, textAttributeKey) ->
+                        highlight(nameIdentifier, holder, textAttributeKey)
                     }
                 }
 
@@ -141,18 +140,6 @@ internal class Callable : Annotator, DumbAware {
 
                         if (name != null && BIT_STRING_TYPES.contains(name)) {
                             highlight(call, holder, ElixirSyntaxHighlighter.TYPE)
-                        }
-                    }
-                }
-
-                private fun visitStrippedCallDefinitionHead(stripped: Call, clause: Call) {
-                    stripped.functionNameElement()?.let { functionNameElement ->
-                        val textAttributeKey = ElixirSyntaxHighlighter.declarationKey(
-                            CallDefinitionClause.capabilities(clause)?.presentation
-                        )
-
-                        if (textAttributeKey != null) {
-                            highlight(functionNameElement, holder, textAttributeKey)
                         }
                     }
                 }
@@ -358,6 +345,20 @@ internal class Callable : Annotator, DumbAware {
         } else {
             arrayOf(key)
         }
+}
+
+/**
+ * The element [clause]'s [head] writes its name as, and the key it is highlighted with as a declaration, in the editor
+ * and in rendered docs alike; `null` where the head names nothing.
+ */
+@RequiresReadLock
+internal fun declaredName(head: PsiElement, clause: Call): Pair<PsiElement, TextAttributesKey>? {
+    CallDefinitionClause.writtenNameArityInterval(clause, ResolveState.initial()) ?: return null
+    val nameIdentifier = org.elixir_lang.structure_view.element.CallDefinitionHead.nameIdentifier(head) ?: return null
+    val key = ElixirSyntaxHighlighter.declarationKey(CallDefinitionClause.capabilities(clause)?.presentation)
+        ?: return null
+
+    return nameIdentifier to key
 }
 
 private val IGNORED_VARIABLE_TEXT_ATTRIBUTE_KEYS = arrayOf(ElixirSyntaxHighlighter.IGNORED_VARIABLE)

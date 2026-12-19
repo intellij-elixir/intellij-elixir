@@ -7,6 +7,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.sourceFor
+import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
@@ -30,9 +31,6 @@ object Protocol {
         }
 
     /**
-     * `true` if [element] is (within) the name/head of a definition clause inside a `defprotocol`,
-     * e.g. `foo` or `foo()` in `def foo(); ... end` inside `defprotocol MyProtocol do ... end`.
-     *
      * Used so the Symbol model (the `ProtocolFunction` symbol) owns Find Usages / navigation for protocol
      * function names instead of the legacy `PsiReference`-based find-usages, which otherwise contributes a
      * redundant second target.
@@ -40,7 +38,11 @@ object Protocol {
     @RequiresReadLock
     @Contract(pure = true)
     fun isHead(element: PsiElement): Boolean =
-        CallDefinitionClause.namedAt(element)?.let(CallDefinitionClause::enclosingModularMacroCall)?.let(::`is`) == true
+        when (val module = CallDefinitionClause.namedAt(element)?.let(UseSymbols::linkModule)) {
+            is Call -> `is`(module)
+            is BeamModule -> `is`(module)
+            else -> false
+        }
 
     /**
      * Each `defimpl` that implements [defprotocol], a `defprotocol` or a protocol's `.beam` module, as the source for

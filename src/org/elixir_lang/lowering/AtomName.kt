@@ -7,6 +7,7 @@ import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiUtilCore
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.declaration.MacroKey
 import org.elixir_lang.language_level.ElixirLanguageFeature.EMPTY_LEADING_HEREDOC_SEGMENT
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_NEWLINE_KEPT_IN_EXTRACTED_BUFFER
 import org.elixir_lang.language_level.ElixirLanguageFeature.HEXADECIMAL_ESCAPE_NEEDS_TWO_DIGITS
@@ -32,7 +33,9 @@ import org.elixir_lang.psi.Sigil
 import org.elixir_lang.psi.SigilHeredocLiteral
 import org.elixir_lang.psi.SigilLine
 import org.elixir_lang.psi.impl.identifierName
+import org.elixir_lang.psi.impl.isRangeStep
 import org.elixir_lang.psi.impl.operatorTokenNode
+import org.elixir_lang.psi.operation.Ternary
 import org.elixir_lang.unicode_util.isScalarValue
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -71,7 +74,7 @@ object AtomName {
      * Bumped when any [occurrence] answer changes, its element included, as the spellings indexes, config index and
      * persisted PSI file stubs depend on it.
      */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** An arm of [NAMES] whose name is spelled by the element itself. */
     private fun named(name: (PsiElement, ElixirLanguageLevel) -> String?): (PsiElement, ElixirLanguageLevel) -> Occurrence? =
@@ -123,7 +126,14 @@ object AtomName {
         ElixirTypes.POWER_INFIX_OPERATOR to OPERATOR_NAME,
         ElixirTypes.RELATIONAL_INFIX_OPERATOR to OPERATOR_NAME,
         ElixirTypes.STAB_INFIX_OPERATOR to OPERATOR_NAME,
-        ElixirTypes.TERNARY_INFIX_OPERATOR to OPERATOR_NAME,
+        // `first..last//step` quotes to one `..//` call, which its `//` names.
+        ElixirTypes.TERNARY_INFIX_OPERATOR to { element: PsiElement, languageLevel: ElixirLanguageLevel ->
+            if ((element.parent as? Ternary)?.isRangeStep() == true) {
+                Occurrence(element, MacroKey.STEP_RANGE.macroName)
+            } else {
+                OPERATOR_NAME(element, languageLevel)
+            }
+        },
         ElixirTypes.THREE_INFIX_OPERATOR to OPERATOR_NAME,
         ElixirTypes.TWO_INFIX_OPERATOR to OPERATOR_NAME,
         ElixirTypes.TYPE_INFIX_OPERATOR to OPERATOR_NAME,

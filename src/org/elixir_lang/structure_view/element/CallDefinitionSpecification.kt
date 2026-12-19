@@ -4,13 +4,13 @@ import com.intellij.ide.util.treeView.smartTree.TreeElement
 import com.intellij.navigation.ItemPresentation
 import com.intellij.psi.ElementDescriptionLocation
 import com.intellij.psi.PsiElement
+import com.intellij.psi.ResolveState
 import com.intellij.usageView.UsageViewTypeLocation
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.navigation.item_presentation.Parent
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
-import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.structure_view.element.modular.Modular
@@ -101,13 +101,14 @@ class CallDefinitionSpecification(
         /**
          * `null` when [type] has no function name, as for the `foo.()` and `bar not in baz` heads
          * the parser produces from a malformed `@spec`: [Call.functionName] is `@Nullable` and
-         * every caller here already treats a missing name as "not a specification".
+         * every caller here already treats a missing name as "not a specification". `null` too where the arity is open, as
+         * an `unquote_splicing` head's, which pairs with no function.
          */
         @RequiresReadLock
         @JvmStatic
         fun typeNameArity(type: Call): org.elixir_lang.NameArity? {
-            val name = headAtomValue(type) ?: type.functionName() ?: return null
-            val arity = type.resolvedFinalArity()
+            val (name, arityInterval) = CallDefinitionHead.nameArityInterval(type, ResolveState.initial()) ?: return null
+            val arity = arityInterval.singleOrNull() ?: return null
 
             return org.elixir_lang.NameArity(name, arity)
         }

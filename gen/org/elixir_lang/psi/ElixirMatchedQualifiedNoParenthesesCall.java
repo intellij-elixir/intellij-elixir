@@ -99,9 +99,6 @@ public interface ElixirMatchedQualifiedNoParenthesesCall extends ElixirMatchedEx
   int resolvedFinalArity();
 
   @RequiresReadLock
-  @NotNull ArityInterval resolvedFinalArityInterval();
-
-  @RequiresReadLock
   @NotNull String resolvedModuleName();
 
   @RequiresReadLock

@@ -8,6 +8,8 @@ import com.intellij.openapi.editor.EditorModificationUtil
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.declaration.underTheAssertionKey
+import org.elixir_lang.language_level.ElixirLanguageFeature.STEP_OPERATOR
+import org.elixir_lang.expander.legLevel
 import org.elixir_lang.psi.scope.WalkTestSupport
 import java.io.File
 
@@ -40,6 +42,25 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
 
     fun testAfterTheModuleANameShowsItsPreferredDefinitionsRecordedSignatureWithTheExpanderOn() =
         withTheExpanderOn { testAfterTheModuleANameShowsItsPreferredDefinitionsRecordedSignature() }
+
+    /**
+     * `Kernel`'s `defmacro first..last//step` (Elixir v1.20.4 `kernel.ex:4282`), offered after `Kernel.` as in
+     * `code_fragment/cases/calls.ex` at 229, shows the three parameters of `..//`/3.
+     */
+    fun testARangeStepMacroShowsItsThreeParameters() =
+        assertEquals(listOf("(first, last, step)"), tails(RANGE_STEP, "..//"))
+
+    /** "Run the expander" reads the leg's Elixir, which parses `first..last//step` only from 1.12, so before it no `..//`. */
+    fun testARangeStepMacroShowsItsThreeParametersWithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(
+            if (STEP_OPERATOR.isSufficient(legLevel())) listOf("(first, last, step)") else emptyList(),
+            tails(RANGE_STEP, "..//")
+        )
+    }
+
+    /** The same head typed as far as `first..last//`, before its step, still leaves `..//` offered after `Kernel.`. */
+    fun testARangeStepMacroTypedBeforeItsStepIsOffered() =
+        assertEquals(1, tails(RANGE_STEP.replace("last//step", "last//"), "..//").size)
 
     fun testAfterTheModuleANameInsertsItsPreferredDefinitionsRecordedSignature() =
         assertEquals("  def go, do: Sums.sum(list, acc)", inserted("$SUMS\nend\n\n$USER", "sum", "(list, acc)"))
@@ -338,6 +359,10 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
             "  def sum(a, b, c), do: a + b + c\n"
 
         const val USER = "defmodule User do\n  def go, do: Sums.su<caret>\nend\n"
+
+        /** `Kernel`'s `..//`/3, completed after `Kernel.`. */
+        const val RANGE_STEP = "defmodule Kernel do\n  defmacro first..last//step do\n  end\nend\n\n" +
+            "defmodule User do\n  def go, do: Kernel.<caret>\nend\n"
 
         /**
          * [SUMS] with 20 functions before `sum`, in the module and by name, so `sum` is past the rows the lookup draws as

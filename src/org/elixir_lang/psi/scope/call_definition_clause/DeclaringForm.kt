@@ -87,24 +87,15 @@ object DeclaringForm {
         macroModule(form)?.let { resolvesToModularName(call, state, it) } == true
 
     /**
-     * [syntacticForm], or the shape of a [resolvingForm] without resolving whose call it is. A head a clause or
-     * delegation writes declares nothing, even when named like a definer, as Kernel's `defmacro defdelegate(funs, opts)`.
+     * [syntacticForm], or the shape of a [resolvingForm] without resolving whose call it is, but none for a
+     * [CallDefinitionClause.isWrittenHead].
      */
     @RequiresReadLock
     fun shapedForm(call: Call): Form? = shapedForm(SyntacticCall.of(call))
 
     @RequiresReadLock
     fun shapedForm(call: SyntacticCall): Form? =
-        when {
-            isWrittenHead(call) -> null
-            else -> syntacticForm(call) ?: macroShapedForm(call)
-        }
-
-    private fun isWrittenHead(call: SyntacticCall): Boolean =
-        listOfNotNull(call, call.guardOf()).any { head ->
-            head.argumentOf()?.let { syntacticForm(it) == Form.CLAUSE } == true ||
-                head.headListOf()?.let { syntacticForm(it) == Form.DELEGATION } == true
-        }
+        syntacticForm(call) ?: macroShapedForm(call)?.takeUnless { CallDefinitionClause.isWrittenHead(call) }
 
     /** A call that declares, and the form it declares with. */
     data class Declaring(val call: Call, val form: Form)

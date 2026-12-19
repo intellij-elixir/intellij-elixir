@@ -22,7 +22,7 @@ public class File extends IStubFileElementType<org.elixir_lang.psi.stub.File> {
      * {@link AtomName#VERSION}, because stored stub values such as {@code canonicalNameSet} and
      * {@code injectorTargets} depend on {@link AtomName}.
      */
-    public static final int VERSION = 32;
+    public static final int VERSION = 33;
     public static final IStubFileElementType<org.elixir_lang.psi.stub.File> INSTANCE = new File();
 
     public File() {

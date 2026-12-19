@@ -173,12 +173,6 @@ public class ElixirMatchedUnqualifiedNoArgumentsCallImpl extends NamedStubbedPsi
   }
 
   @Override
-  @RequiresReadLock
-  public @NotNull ArityInterval resolvedFinalArityInterval() {
-    return ElixirPsiImplUtil.resolvedFinalArityInterval(this);
-  }
-
-  @Override
   public @NotNull String resolvedModuleName() {
     return ElixirPsiImplUtil.resolvedModuleName(this);
   }

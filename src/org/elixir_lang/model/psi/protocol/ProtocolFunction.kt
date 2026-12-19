@@ -65,9 +65,9 @@ class ProtocolFunction(
         // it) and collapses a plain range marker to an empty range - either way the subsequent
         // programmatic commit edits the wrong range and applies nothing. The clause survives the
         // identifier replacement, so its name-identifier range is recomputed correctly on restore.
-        val clause = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
-            .filterIsInstance<Call>()
-            .firstOrNull { CallDefinitionClause.`is`(it) && CallDefinitionClause.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
+        val clause = file.findElementAt(range.startOffset)
+            ?.let(CallDefinitionClause::namedAt)
+            ?.takeIf { CallDefinitionClause.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
         if (clause != null) {
             val clausePointer = SmartPointerManager.getInstance(file.project)
                 .createSmartPsiElementPointer(clause, file)

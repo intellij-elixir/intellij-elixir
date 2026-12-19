@@ -148,12 +148,6 @@ public class ElixirUnmatchedMultiplicationOperationImpl extends ElixirUnmatchedE
   }
 
   @Override
-  @RequiresReadLock
-  public @NotNull ArityInterval resolvedFinalArityInterval() {
-    return ElixirPsiImplUtil.resolvedFinalArityInterval(this);
-  }
-
-  @Override
   public @NotNull String resolvedModuleName() {
     return ElixirPsiImplUtil.resolvedModuleName(this);
   }
