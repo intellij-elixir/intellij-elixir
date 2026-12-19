@@ -28,15 +28,15 @@ ref	remote_function	matched	eex_function_from	2
 ref	remote_function	matched	exception	1
 ref	remote_function	no use	none	502
 ref	remote_function	arity	none	1
-ref	remote_function	other	none	99
-ref	remote_function	nothing	none	587
+ref	remote_function	other	none	98
+ref	remote_function	nothing	none	588
 ref	remote_macro	matched	clause	86
 ref	remote_macro	no use	none	420
 ref	remote_macro	nothing	none	74
 alias	-	matched	none	14230
 alias	-	no use	none	36
-alias	-	other	none	11
-alias	-	nothing	none	430
+alias	-	other	none	9
+alias	-	nothing	none	432
 def	def	matched	clause	217
 def	def	nothing	none	7472
 def	defmacro	matched	clause	79

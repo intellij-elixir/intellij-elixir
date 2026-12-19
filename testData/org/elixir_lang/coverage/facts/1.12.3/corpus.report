@@ -24,15 +24,15 @@ ref	remote_function	matched	delegation	96
 ref	remote_function	matched	eex_function_from	2
 ref	remote_function	matched	exception	1
 ref	remote_function	no use	none	414
-ref	remote_function	other	none	87
-ref	remote_function	nothing	none	560
+ref	remote_function	other	none	86
+ref	remote_function	nothing	none	561
 ref	remote_macro	matched	clause	86
 ref	remote_macro	no use	none	323
 ref	remote_macro	nothing	none	55
 alias	-	matched	none	13017
 alias	-	no use	none	30
-alias	-	other	none	308
-alias	-	nothing	none	394
+alias	-	other	none	306
+alias	-	nothing	none	396
 def	def	matched	clause	192
 def	def	nothing	none	6794
 def	defmacro	matched	clause	69

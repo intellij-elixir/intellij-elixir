@@ -1,11 +1,11 @@
 ref	matched	1802
 ref	no use	184
-ref	other	7
-ref	nothing	82
+ref	other	6
+ref	nothing	83
 alias	matched	597
 alias	no use	1
-alias	other	9
-alias	nothing	33
+alias	other	7
+alias	nothing	35
 def	matched	44
 def	nothing	657
 declaration	matched	52
@@ -17,14 +17,13 @@ nothing	ref	:io_lib	format	2	1	elixir/config/provider_test.exs:188:59
 nothing	alias	Repo	14	elixir/config_test.exs:48:18
 no use	ref	Kernel	sigil_r	2	10	elixir/config_test.exs:98:18
 nothing	ref	:rand	uniform	1	2	elixir/integer_test.exs:252:19
-other	alias	Kernel.AliasTest.Nested	3	elixir/kernel/alias_test.exs:5:11
+other	alias	Kernel.AliasTest.Nested	2	elixir/kernel/alias_test.exs:5:11
 nothing	ref	:lists	flatten	1	1	elixir/kernel/alias_test.exs:14:18
 nothing	alias	MyList.Bar	1	elixir/kernel/alias_test.exs:15:12
 nothing	alias	:"Elixir.lists.Bar"	1	elixir/kernel/alias_test.exs:16:12
-other	ref	Kernel.AliasTest.Nested	value	0	1	elixir/kernel/alias_test.exs:21:18
-nothing	alias	Kernel.AliasTest.Nested	1	elixir/kernel/alias_test.exs:22:12
-nothing	ref	Kernel.AliasTest.Nested	value	0	1	elixir/kernel/alias_test.exs:22:19
-other	alias	List	1	elixir/kernel/alias_test.exs:27:12
+nothing	alias	Kernel.AliasTest.Nested	2	elixir/kernel/alias_test.exs:21:12
+nothing	ref	Kernel.AliasTest.Nested	value	0	2	elixir/kernel/alias_test.exs:21:18
+nothing	alias	List	1	elixir/kernel/alias_test.exs:27:12
 nothing	ref	List	flatten	1	1	elixir/kernel/alias_test.exs:27:18
 other	alias	Elixir	1	elixir/kernel/alias_test.exs:42:13
 nothing	alias	Kernel.AliasTest.Foo	1	elixir/kernel/alias_test.exs:59:12

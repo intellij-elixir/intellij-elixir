@@ -272,15 +272,18 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
         }
 
     /**
-     * The modulars named [name]: those the aliases in scope at [element] find, when one of them is valid, else the
-     * project's. [inScope] is false for a name no alias applies to. The one place that order is written.
+     * The modulars named [name]: those the aliases in scope at [element] find, when an alias gives [name] or one of them
+     * is valid, else the project's. [inScope] is false for a name no alias applies to. The one place that order is written.
      */
     @RequiresReadLock
     internal fun resolveAll(element: PsiElement, name: String, incompleteCode: Boolean, inScope: Boolean) =
         try {
             if (inScope) {
-                resolveInScope(element, name, incompleteCode)
-                    .takeIf { set -> set.any(ResolveResult::isValidResult) }
+                val resolved = MultiResolve.inScope(name, incompleteCode, element)
+
+                // An alias gives the name its module even where that module is defined nowhere, as Elixir reads it.
+                resolved.resolveResults()
+                    .takeIf { set -> resolved.aliased || set.any(ResolveResult::isValidResult) }
                     ?: multiResolveProject(element, name)
             } else {
                 multiResolveProject(element, name)
@@ -309,9 +312,6 @@ object Module : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Modul
 
             emptyList()
         }
-
-    private fun resolveInScope(element: PsiElement, name: String, incompleteCode: Boolean) =
-        MultiResolve.resolveResults(name, incompleteCode, element)
 
     @RequiresReadLock
     private fun multiResolveProject(
