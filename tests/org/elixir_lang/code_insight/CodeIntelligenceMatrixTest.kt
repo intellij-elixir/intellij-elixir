@@ -403,7 +403,9 @@ private class Group(val scenario: Scenario) {
             .flatMap { definition ->
                 (definition.minArity..definition.maxArity)
                     .filter { arity -> site.visible?.let { "${definition.name}/$arity" in it } ?: true }
-                    .map { arity -> Expected.headAt(scenario.backing, module, definition, arity).shown }
+                    .map { arity ->
+                        Expected.headAt(scenario.backing, module, definition, arity).let { if (place.id == LOCAL) it.parameters else it.shown }
+                    }
                     .distinct()
             }
             .map { parameters -> parameters.joinToString(", ").ifEmpty { "<no parameters>" } }
@@ -1794,10 +1796,11 @@ private class Group(val scenario: Scenario) {
             .map { Expected.heads(module, it.name, it.maxArity).first().titled }
 
         assertNotNull("Quick Documentation at ${place.id} showed nothing", html)
+        val plain = html!!.replace("&#39;", "'").replace("&#x27;", "'")
         assertEquals(
             "Quick Documentation at ${place.id} does not show every arity in ascending order: $html",
             signatures,
-            signatures.filter { html!!.contains(it) }.sortedBy { html!!.indexOf(it) }
+            signatures.filter { plain.contains(it) }.sortedBy { plain.indexOf(it) }
         )
         assertTrue("Quick Documentation does not show `${module.module}`: $html", html!!.contains(module.module))
         ownDoc(documented)?.let { doc ->
