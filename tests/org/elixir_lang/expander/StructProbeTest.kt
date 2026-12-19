@@ -104,6 +104,7 @@ class StructProbeTest : ProbeTestCase() {
             Case("def f(u) do\n  %URI{nope: x, nah: y} = u\n  {x, y}\nend"),
             Case("def f(u) do\n  %URI{nope: x} = u\n  h(x)\nend"),
             Case("def f(u) do\n  %URI{\"host\" => x} = u\n  x\nend"),
+            Case("def f(u) do\n  %URI{\"a\\\"b\" => x} = u\n  x\nend"),
             Case("def f(u) do\n  %URI{u | \"host\" => 1}\nend"),
             Case("def f do\n  %URI{\"host\" => 1}\nend"),
             Case("def f(u) do\n  %NoSuchStruct{} = u\nend"),
