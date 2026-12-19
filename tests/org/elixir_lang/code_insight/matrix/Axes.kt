@@ -24,7 +24,13 @@ enum class Backing(
      * decompiler and answers exactly as [EX_GEN] does - measured over 1,090 comparable cells with no
      * disagreement, which the code explains rather than coincidence.
      */
-    ERL_GEN("erl_gen", compiled = true, hasBodies = false, keepsEveryClause = false, guardOnly = true);
+    ERL_GEN("erl_gen", compiled = true, hasBodies = false, keepsEveryClause = false, guardOnly = true),
+
+    /** An Erlang beam with its Docs chunk embedded, as OTP 27 and later write it. */
+    ERL_DOCS("erl_docs", compiled = true, hasBodies = true, keepsEveryClause = true),
+
+    /** An Erlang beam whose Docs chunk is `<app>/doc/chunks/<module>.chunk` beside `ebin`, as OTP 24 to 26 ship it. */
+    ERL_EXT_DOCS("erl_ext_docs", compiled = true, hasBodies = true, keepsEveryClause = true);
 
     companion object {
         fun of(scenario: Scenario): Backing = entries.single { it.id == scenario.backing }

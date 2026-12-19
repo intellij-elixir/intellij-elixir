@@ -52,7 +52,10 @@ defmodule Matrix do
       %{id: "ex_docs", language: :elixir, prefix: "ExDocs", compiled: true, strip: [~c"Dbgi"], clause_source: "DocsSignatures"},
       %{id: "ex_gen", language: :elixir, prefix: "ExGen", compiled: true, strip: [~c"Dbgi", ~c"Docs"], clause_source: "Generated"},
       %{id: "erl_abst", language: :erlang, prefix: "erl_abst", compiled: true, debug_info: true, strip: [~c"Docs"], clause_source: "ErlangAbstractCode"},
-      %{id: "erl_gen", language: :erlang, prefix: "erl_gen", compiled: true, debug_info: false, strip: [~c"Docs"], clause_source: "Generated"}
+      %{id: "erl_gen", language: :erlang, prefix: "erl_gen", compiled: true, debug_info: false, strip: [~c"Docs"], clause_source: "Generated"},
+      # OTP 27+ embeds the Docs chunk in the beam; OTP 24-26 ships it as `<app>/doc/chunks/<module>.chunk` beside `ebin`.
+      %{id: "erl_docs", language: :erlang, prefix: "erl_docs", compiled: true, debug_info: true, docs: true, strip: [], clause_source: "ErlangAbstractCode"},
+      %{id: "erl_ext_docs", language: :erlang, prefix: "erl_ext_docs", compiled: true, debug_info: true, docs: true, external_docs: true, strip: [~c"Docs"], clause_source: "ErlangAbstractCode"}
     ]
   end
 
@@ -3980,7 +3983,7 @@ defmodule Matrix do
   defp render_source(%{language: :elixir}, form, module, definitions, primary, target),
     do: render_elixir(form, module, definitions, primary, target)
 
-  defp render_source(%{language: :erlang}, form, module, definitions, primary, _target) do
+  defp render_source(%{language: :erlang} = backing, form, module, definitions, primary, _target) do
     uses = if form[:private], do: private_uses(definitions, primary, :erlang), else: nil
 
     exports =
@@ -4019,7 +4022,7 @@ defmodule Matrix do
 
     """
     %% #{@header}
-    -module(#{module}).
+    -module(#{module}).#{if backing[:docs], do: "\n-moduledoc \"\".", else: ""}
     -export([#{exports}]).
 
     #{functions}#{local}#{uses}
@@ -4524,6 +4527,14 @@ defmodule Matrix do
     path = Path.join(["_build", "dev", "lib", backing.id, "ebin", file])
     File.mkdir_p!(Path.dirname(path))
     File.write!(path, stripped)
+
+    # An external chunk is the Docs chunk's term as a file of its own, where OTP puts it beside `ebin`.
+    with true <- backing[:external_docs] == true, {~c"Docs", docs} <- List.keyfind(chunks, ~c"Docs", 0) do
+      chunk = Path.join(["_build", "dev", "lib", backing.id, "doc", "chunks", module <> ".chunk"])
+      File.mkdir_p!(Path.dirname(chunk))
+      File.write!(chunk, docs)
+    end
+
     path
   end
 
