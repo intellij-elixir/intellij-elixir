@@ -14,6 +14,7 @@ import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Multiplication
 import org.elixir_lang.psi.operation.Prefix
 import org.elixir_lang.psi.operation.prefix.Normalized
+import org.elixir_lang.psi.operation.statement
 import org.elixir_lang.psi.operation.writesArity
 import org.elixir_lang.psi.operation.infix.Normalized as InfixNormalized
 
@@ -39,7 +40,8 @@ fun capturing(operand: PsiElement): NonNumeric? =
 
 /**
  * The capture [this] `/` writes the arity of, as in `&name/1` or `&(name/1)`, or, where [unfinished], an arity still to
- * be typed, as in `&name/`.
+ * be typed, as in `&name/`. Such a `/` takes the next line as its right operand, and that line's operators then hold it
+ * as their leftmost operand, as `&name/` above `_ = x` is `&((name / _) = x)`, so the capture is past them.
  */
 @RequiresReadLock
 fun Multiplication.arityCapture(unfinished: Boolean = false): NonNumeric? {
@@ -52,5 +54,5 @@ fun Multiplication.arityCapture(unfinished: Boolean = false): NonNumeric? {
             if (name is Qualified) (name.primaryArity() ?: 0) == 0 else name is UnqualifiedNoArgumentsCall<*>
     if (!namesAFunction) return null
 
-    return capturing(this)
+    return capturing(if (!unfinished || writesArity()) this else statement())
 }
