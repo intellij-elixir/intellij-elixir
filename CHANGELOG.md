@@ -414,6 +414,8 @@
 
 ### Bug Fixes
 
+- [#5133](https://github.com/intellij-elixir/intellij-elixir/pull/5133) [@sh41](https://github.com/sh41)
+  - **Deleting or renaming an Elixir or Erlang SDK is told in one notice once the dialog closes: a deleted SDK in use is named as deleted, deleting a paired Erlang SDK opens no dialog, references updated to a renamed SDK at open or after an intellij-erlang SDK moves are named, and a run whose program can't start no longer also blames "Mix settings".** Refs [#5089](https://github.com/intellij-elixir/intellij-elixir/issues/5089), [#5029](https://github.com/intellij-elixir/intellij-elixir/issues/5029).
 - [#5127](https://github.com/intellij-elixir/intellij-elixir/pull/5127) [@sh41](https://github.com/sh41)
   - **Go To Implementation at a call of a protocol's function, or at a compiled protocol's decompiled `def`, finds its implementations; completion and Go to Symbol offer `Kernel`'s `..//`, where completion after `Kernel.` offered `//`, and Go To Declaration at the `//` of `first..last//step` lands on it, the structure view lists a computed `@spec` with the function it specifies, and `defmacro @expr`'s `@` and `defmacro (..)`'s `..` are highlighted as the macro's name.** Fixes [#4835](https://github.com/intellij-elixir/intellij-elixir/issues/4835).
 - [#5131](https://github.com/intellij-elixir/intellij-elixir/pull/5131) [@Beehtrix](https://github.com/Beehtrix)
