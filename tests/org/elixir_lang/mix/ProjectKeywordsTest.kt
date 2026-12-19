@@ -845,6 +845,77 @@ class ProjectKeywordsTest : PlatformTestCase() {
         assertEquals(UsesMixProject.UNKNOWN, ProjectKeywords.projectModules(mixExs).first().usesMixProject)
     }
 
+    /** Mix compiles `lib` where the project names no `elixirc_paths:`. */
+    fun testElixircPathsAbsentIsLib() {
+        assertEquals(paths(compiled("lib")), ProjectKeywords.elixircPaths(keywordsProject("[app: :my_app]")))
+    }
+
+    /** Each clause `Mix.env()` may reach names its paths; a path only the `:test` clause names is compiled only there. */
+    fun testElixircPathsAreEachEnvClausesPaths() {
+        assertEquals(
+            paths(compiled("lib"), testOnly("test/support")),
+            ProjectKeywords.elixircPaths(elixircPathsProject("defp elixirc_paths(:test), do: [\"lib\", \"test/support\"]\ndefp elixirc_paths(_), do: [\"lib\"]")),
+        )
+    }
+
+    /** `++` joins the lists each side gives, and a path reached only through the `:test` clause is compiled only there. */
+    fun testElixircPathsJoinedWithPlusPlusAreBothLists() {
+        assertEquals(
+            paths(compiled("lib"), testOnly("test/support")),
+            ProjectKeywords.elixircPaths(
+                elixircPathsProject("defp elixirc_paths(:test), do: elixirc_paths(:dev) ++ [\"test/support\"]\ndefp elixirc_paths(_), do: [\"lib\"]")
+            ),
+        )
+    }
+
+    /** A list joined with `++` to the `:test` clause's is reached only through that clause, as each side keeps its own env. */
+    fun testElixircPathsJoinedToAnEnvClausesPathsKeepTheirTestOnly() {
+        assertEquals(
+            paths(compiled("lib"), testOnly("test/support"), compiled("x")),
+            ProjectKeywords.elixircPaths(
+                mixExs(
+                    "defmodule MyApp.MixProject do\n  use Mix.Project\n\n" +
+                        "  def project, do: [app: :my_app, elixirc_paths: elixirc_paths(Mix.env()) ++ [\"x\"]]\n\n" +
+                        "  defp elixirc_paths(:test), do: [\"lib\", \"test/support\"]\n  defp elixirc_paths(_), do: [\"lib\"]\nend\n"
+                )
+            ),
+        )
+    }
+
+    /** `nil` is merged over Mix's default, and `mix compile` raises on it, so it names no paths. */
+    fun testElixircPathsNilIsUnknown() {
+        assertEquals(ProjectKeywords.Reading.Unknown, ProjectKeywords.elixircPaths(keywordsProject("[app: :my_app, elixirc_paths: nil]")))
+    }
+
+    /** Mix up to 1.19 compiles a charlist path, and 1.20 raises on it, so which it is depends on the leg. */
+    fun testElixircPathsWithACharlistIsUnknown() {
+        assertEquals(
+            ProjectKeywords.Reading.Unknown,
+            ProjectKeywords.elixircPaths(elixircPathsProject("defp elixirc_paths(_), do: ['lib']")),
+        )
+    }
+
+    /** A clause that calls itself never returns a list. */
+    fun testElixircPathsThatCallThemselvesAreUnknown() {
+        assertEquals(
+            ProjectKeywords.Reading.Unknown,
+            ProjectKeywords.elixircPaths(elixircPathsProject("defp elixirc_paths(:test), do: elixirc_paths(:test) ++ [\"test/support\"]\ndefp elixirc_paths(_), do: [\"lib\"]")),
+        )
+    }
+
+    /** A project whose `elixirc_paths:` is `elixirc_paths(Mix.env())`, defined by [clauses]. */
+    private fun elixircPathsProject(clauses: String): ElixirFile =
+        mixExs(
+            "defmodule MyApp.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :my_app, elixirc_paths: elixirc_paths(Mix.env())]\n\n" +
+                "${clauses.prependIndent("  ")}\nend\n"
+        )
+
+    private fun paths(vararg paths: ProjectKeywords.ElixircPath) = ProjectKeywords.Reading.Written(paths.toList())
+
+    private fun compiled(path: String) = ProjectKeywords.ElixircPath(path, testOnly = false)
+
+    private fun testOnly(path: String) = ProjectKeywords.ElixircPath(path, testOnly = true)
+
     /** A `project/0` that returns [body], or [handled] where its `rescue` block runs. */
     private fun handlerProject(body: String, handled: String): ElixirFile = blockProject(body, "rescue\n    _ -> $handled")
 

@@ -231,7 +231,7 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
 
     fun testDepsTheIndexCantReadKeepEveryAppUnknown() {
         val root = project(
-            "mix.exs" to projectMixExs("[app: :app, deps: deps() ++ extra()]", "defp deps, do: []\n\ndefp extra, do: []"),
+            "mix.exs" to projectMixExs("[app: :app, deps: deps() ++ extra()]", "defp deps, do: []"),
             "lib/engines.ex" to templateEngines(),
         )
 
@@ -961,6 +961,23 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
 
         assertEquals("Elixir.R compiled equal/0", ended(psi(lib, "r.ex")))
         assertEquals("the compiling app", "Elixir.A compiled equal/0", ended(psi(lib, "a.ex")))
+    }
+
+    /**
+     * Mix compiles every `.ex` under the project's `elixirc_paths`, so a file under a nested `mix.exs` there, whose own
+     * paths don't name it, compiles under the project's app and config.
+     */
+    fun testAFileUnderANestedMixExsInTheProjectsPathsCompilesAsTheProject() {
+        val root = project(
+            "config/config.exs" to "import Config\n\nconfig :app, key: :outer\n",
+            "lib/nested/mix.exs" to "defmodule Nested.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :nested]\nend\n",
+            "lib/nested/config/config.exs" to "import Config\n\nconfig :app, key: :nested\n",
+            "lib/nested/r.ex" to module("R", "Application.get_env(:logger, :compile_time_application)", ":app"),
+            "lib/nested/k.ex" to module("K", "Application.compile_env(:app, :key)", ":outer"),
+        )
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(root, "lib/nested/r.ex")))
+        assertEquals("the project's config", "Elixir.K compiled equal/0", ended(psi(root, "lib/nested/k.ex")))
     }
 
     /** `Logger`'s `application:` branch asks for the working directory, which a decline the walk went past leaves unknown. */

@@ -3780,13 +3780,13 @@ internal class Natives(private val evaluation: Evaluation) {
     }
 
     /**
-     * `Code.can_await_module_compilation?/0`, which is true only in a process Elixir's parallel compiler spawned: an `.ex`
-     * file's, not a config read's. Where neither is known, as for an `.exs` file, `Code`'s clause runs.
+     * `Code.can_await_module_compilation?/0`, which is true only in a process Elixir's parallel compiler spawned: a file
+     * the build compiles, not a config read's. Where neither is known, as for a script, `Code`'s clause runs.
      */
     private fun canAwaitModuleCompilation(): RowResult =
         when {
             evaluation.run.config != null -> Answered(bool(false))
-            evaluation.run.file()?.endsWith(".ex") == true -> Answered(bool(true))
+            evaluation.run.buildTarget?.script == false -> Answered(bool(true))
             else -> RunsClauses
         }
 
