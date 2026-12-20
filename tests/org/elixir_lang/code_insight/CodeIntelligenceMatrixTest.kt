@@ -1358,7 +1358,12 @@ private class Group(val scenario: Scenario) {
             siteIdAt(usage.file, usage.range.startOffset)
         }.distinct().sorted()
         // A delegation without `as:` is a use of the function it delegates to.
-        val expected = scenario.sites.filter { (it.impl!!.role == "call" && it.impl.family == family) || it.impl.delegatesTo == family }.map { it.id }.sorted()
+        // Every implementing head is listed as an implementation usage, the one asked from included (DEC-1404); the target's
+        // own declaration (the `@callback`) is dropped by the view (`buildUsageViewQuery`, impl.kt:78-84).
+        val expected = scenario.sites.filter {
+            (it.impl!!.role == "call" && it.impl.family == family) || it.impl.delegatesTo == family ||
+                (it.impl.role == "head" && it.impl.family == family)
+        }.map { it.id }.sorted()
 
         assertEquals("Find Usages from ${place.id} found the wrong calls from $targets search targets at the caret", expected, found)
     }
