@@ -34,9 +34,7 @@ import org.elixir_lang.code_insight.completion.startsWithTyped
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.declaration.CompletionPosition
-import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Visible
-import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.GeneralAtomReference
 import org.elixir_lang.model.psi.atom.contentTextRange
@@ -192,7 +190,7 @@ private fun structFields(parameters: CompletionParameters, result: CompletionRes
     // The copy's dummy completes a struct the original leaves unparsed, as an update's `|` with nothing after it.
     val point = (FieldPoint.at(parameters.originalFile, start) ?: FieldPoint.at(parameters.position.containingFile, start))
         ?: return
-    val fields = sourceFor(Feature.COMPLETION).structFields(point.struct) ?: return
+    val fields = point.fields() ?: return
 
     result.withPrefixMatcher(hint).addAllElements(fieldLookupElements(fields, point.given, hint))
     result.stopHere()

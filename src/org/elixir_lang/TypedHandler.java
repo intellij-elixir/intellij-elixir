@@ -7,6 +7,7 @@ import com.intellij.openapi.editor.highlighter.HighlighterIterator;
 import com.intellij.openapi.project.Project;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.tree.IElementType;
+import org.elixir_lang.code_insight.completion.StructFieldsKt;
 import org.elixir_lang.psi.ElixirFile;
 import org.elixir_lang.psi.ElixirTypes;
 import org.jetbrains.annotations.NotNull;
@@ -98,5 +99,19 @@ public class TypedHandler extends TypedHandlerDelegate {
         }
 
         return result;
+    }
+
+    /**
+     * Called before the specified character typed by the user is inserted in the editor: after a struct's name, a
+     * `{` opens completion of its fields where they are known.
+     */
+    @Override
+    @NotNull
+    public Result checkAutoPopup(char charTyped, @NotNull Project project, @NotNull Editor editor, @NotNull PsiFile file) {
+        if (charTyped == '{' && file instanceof ElixirFile) {
+            StructFieldsKt.scheduleFieldsPopup(project, editor);
+        }
+
+        return Result.CONTINUE;
     }
 }

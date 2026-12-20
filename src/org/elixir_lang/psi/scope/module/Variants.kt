@@ -1,5 +1,6 @@
 package org.elixir_lang.psi.scope.module
 
+import com.intellij.codeInsight.completion.InsertHandler
 import com.intellij.codeInsight.completion.PrefixMatcher
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementWeigher
@@ -10,6 +11,7 @@ import com.intellij.psi.search.ProjectScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.contextOfType
+import org.elixir_lang.code_insight.completion.insert_handler.StructName
 import org.elixir_lang.declaration.DefinedStruct
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.sourceFor
@@ -73,15 +75,17 @@ class Variants private constructor(
     /** Puts [element] under the alias [name]; at a struct's name, only where [structs] offers the module [name] names. */
     private fun put(name: String, element: () -> PsiElement) {
         if (structs == null) {
-            put(name, element())
+            put(name, element(), null)
         } else {
             val module by aliases.getOrPut(name) { lazy(LazyThreadSafetyMode.NONE) { unaliased(name, entrance) } }
-            if (structs.matches(name) && module?.let(structs::offers) == true) put(name, element())
+            if (!structs.matches(name)) return
+            val target = module ?: return
+            if (structs.offers(target)) put(name, element(), structs.insertHandler(target))
         }
     }
 
-    private fun put(name: String, element: PsiElement) {
-        if (!excluded(element)) lookupElementByLookupName.put(name, element)
+    private fun put(name: String, element: PsiElement, insertHandler: InsertHandler<LookupElement>?) {
+        if (!excluded(element)) lookupElementByLookupName.put(name, element, insertHandler)
     }
 
     /** Puts all `aliases` in scope from `entrance` in `lookupElementByLookupName`. */
@@ -151,6 +155,7 @@ class Variants private constructor(
      */
     private class Structs(private val entrance: PsiElement, private val matcher: PrefixMatcher) {
         private val source = sourceFor(Feature.COMPLETION)
+        private val answers = HashMap<String, DefinedStruct>()
         private val scope by lazy { GlobalSearchScope.allScope(entrance.project) }
 
         /** Whether completion shows [lookupName] for what is typed. */
@@ -162,7 +167,7 @@ class Variants private constructor(
          */
         fun put(into: LookupElementByLookupName, lookupName: String, name: String) {
             if (matches(lookupName) && isAlias(lookupName) && !into.contains(lookupName) && defined(name) && offers(name)) {
-                into.put(lookupName, OfferedModule(name))
+                into.put(lookupName, OfferedModule(name), insertHandler(name))
             }
         }
 
@@ -176,9 +181,14 @@ class Variants private constructor(
                 is DefinedStruct.Exception, DefinedStruct.NotStruct -> false
             }
 
+        /** How the module whose index name is [name] is inserted: with its braces where its struct's fields are known. */
+        fun insertHandler(name: String): InsertHandler<LookupElement>? = StructName.takeIf { answer(name) is DefinedStruct.Struct }
+
         private fun answer(name: String): DefinedStruct =
-            // a name with no value can't be asked about
-            ElixirModule.atom(name)?.let { source.definedStruct(it, entrance) } ?: DefinedStruct.Unknown
+            answers.getOrPut(name) {
+                // a name with no value can't be asked about
+                ElixirModule.atom(name)?.let { source.definedStruct(it, entrance) } ?: DefinedStruct.Unknown
+            }
     }
 
     companion object {

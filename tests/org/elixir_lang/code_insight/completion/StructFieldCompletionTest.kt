@@ -40,6 +40,10 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertOffered("%Geo.Point{al<caret>}", "alpha")
     }
 
+    fun testInUnclosedBracesATypedNameOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered("%Geo.Point{al<caret>", "alpha")
+    }
+
     fun testAtATypedUnderscoreTheWalkOffersNoField() = assertNoField("%Geo.Point{_<caret>}")
 
     fun testATypedUnderscoreOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
@@ -373,6 +377,13 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         myFixture.configureByText("user.ex", text("%URI{sch<caret>}"))
 
         assertSameElements(myFixture.shownLookupStrings(), "scheme")
+    }
+
+    fun testUnderModuleTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        addStructs()
+        myFixture.configureByText("geo.ex", "defmodule Geo do\n  def f, do: %__MODULE__.Point{<caret>}\nend\n")
+
+        assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
     }
 
     private fun configureDefining() {

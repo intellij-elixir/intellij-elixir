@@ -1,21 +1,27 @@
 package org.elixir_lang.code_insight.completion
 
+import com.intellij.codeInsight.AutoPopupController
 import com.intellij.codeInsight.completion.InsertHandler
 import com.intellij.codeInsight.completion.InsertionContext
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
+import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.elementType
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.annotator.endsLine
 import org.elixir_lang.annotator.isCode
 import org.elixir_lang.annotator.nextCodeLeaf
 import org.elixir_lang.annotator.previousCodeLeaf
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.parser.ElixirParserUtil.GROUP_CLOSERS
 import org.elixir_lang.parser.ElixirParserUtil.GROUP_OPENERS
 import org.elixir_lang.psi.ElixirAlias
@@ -28,6 +34,7 @@ import org.elixir_lang.psi.Operator
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Quote
 import org.elixir_lang.psi.Sigil
+import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.structName
 import org.elixir_lang.psi.scope.module.firstSegment
 
@@ -66,7 +73,7 @@ internal class StructBraces(val struct: ElixirStructOperation?, val written: Lis
                 if (depth == 0) {
                     if (type in GROUP_OPENERS) {
                         if (type != ElixirTypes.OPENING_CURLY) return null
-                        val struct = leaf.parent?.parent as? ElixirStructOperation
+                        val struct = openedStruct(leaf)
 
                         return if (struct != null || aliasStructOpening(leaf)) StructBraces(struct, written) else null
                     }
@@ -87,10 +94,14 @@ internal class StructBraces(val struct: ElixirStructOperation?, val written: Lis
  * Where IEx offers a struct's fields: the caret is the last pair of `%Alias{...}`, or of `%Alias{s | ...}`, the pairs before
  * it keywords.
  *
- * @property struct the alias naming the struct, its head an alias, as Elixir's `__aliases__` with an atom head
+ * @property struct the alias naming the struct, its head an alias or `__MODULE__`, as Elixir's `__aliases__`
  * @property given the keys the pairs before the caret give
  */
 internal class FieldPoint private constructor(val struct: QualifiableAlias, val given: Set<String>) {
+    /** The fields of [struct], where the source completion reads knows them. */
+    @RequiresReadLock
+    fun fields(): Set<String>? = sourceFor(Feature.COMPLETION).structFields(struct)
+
     companion object {
         /** The [FieldPoint] at [start], where the name being typed starts; `null` where IEx offers no fields there. */
         @RequiresReadLock
@@ -115,11 +126,11 @@ internal class FieldPoint private constructor(val struct: QualifiableAlias, val 
             return FieldPoint(struct, given.toSet())
         }
 
-        /** The alias [struct] names, where its head is an alias, not `__MODULE__`, a variable or an attribute. */
+        /** The alias [struct] names, where its head is an alias or `__MODULE__`, not a variable or an attribute. */
         private fun aliasHeaded(struct: ElixirStructOperation): QualifiableAlias? {
             val name = structName(struct) as? QualifiableAlias ?: return null
 
-            return name.takeIf { firstSegment(it) is ElixirAlias }
+            return name.takeIf { firstSegment(it).let { head -> head is ElixirAlias || __MODULE__.isUse(head) } }
         }
 
         /** The name of the keyword key [first], a pair's first code, starts; `null` where it starts none. */
@@ -139,6 +150,16 @@ internal class FieldPoint private constructor(val struct: QualifiableAlias, val 
             return parts
         }
     }
+}
+
+/** Whether completion at [offset] in [file] offers a struct's fields: it is in the struct's braces, and its fields are known. */
+@RequiresReadLock
+private fun offersFieldsAt(file: PsiFile, offset: Int): Boolean = FieldPoint.at(file, offset)?.fields() != null
+
+/** Opens completion at [editor]'s caret, once its document is committed, where it offers a struct's fields. */
+@RequiresEdt
+fun scheduleFieldsPopup(project: Project, editor: Editor) {
+    AutoPopupController.getInstance(project).scheduleAutoPopup(editor) { file -> offersFieldsAt(file, editor.caretModel.offset) }
 }
 
 /**
@@ -193,6 +214,17 @@ private fun bracket(leaf: PsiElement): IElementType? =
     }
 
 private val BLOCK_BRACKETS = TokenSet.create(ElixirTypes.FN, ElixirTypes.DO, ElixirTypes.END)
+
+/**
+ * The struct whose braces [opening], a `{`, opens, as Elixir reads them: the struct they parse in, or, where no `}` closes
+ * them yet, the struct whose name is the code before [opening], past spaces, comments and newlines.
+ */
+private fun openedStruct(opening: PsiElement): ElixirStructOperation? =
+    opening.parent?.parent as? ElixirStructOperation
+        ?: previousCodeLeaf(opening)?.let { last ->
+            PsiTreeUtil.getParentOfType(last, ElixirStructOperation::class.java)
+                ?.takeIf { structName(it)?.textRange?.endOffset == last.textRange.endOffset }
+        }
 
 /** Whether the code before [opening], a `{`, is a `%` and an alias whose head is an alias, as `%Geo.Point`. */
 private fun aliasStructOpening(opening: PsiElement): Boolean =
