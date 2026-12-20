@@ -2,7 +2,7 @@ ref	matched	1996
 ref	no use	246
 ref	nothing	25
 alias	matched	618
-alias	no use	1
+alias	other	1
 alias	nothing	43
 def	matched	66
 def	nothing	742
@@ -26,7 +26,7 @@ nothing	ref	List	flatten	1	1	elixir/kernel/alias_test.exs:27:19
 nothing	alias	Billing	1	elixir/kernel/alias_test.exs:33:12
 nothing	alias	MyApp.Billing	1	elixir/kernel/alias_test.exs:34:12
 nothing	alias	Kernel.AliasTest.Foo	1	elixir/kernel/alias_test.exs:66:12
-no use	alias	Kernel.AliasTest.Foo	1	elixir/kernel/alias_test.exs:66:29
+other	alias	Kernel.AliasTest.Foo	1	elixir/kernel/alias_test.exs:66:29
 nothing	alias	Foo	2	elixir/kernel/alias_test.exs:68:12
 nothing	alias	Kernel.AliasNestingTest.Parent	1	elixir/kernel/alias_test.exs:94:12
 nothing	ref	Kernel.AliasNestingTest.Parent	a	0	1	elixir/kernel/alias_test.exs:94:19

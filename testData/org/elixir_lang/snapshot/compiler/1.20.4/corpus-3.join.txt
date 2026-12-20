@@ -4,7 +4,8 @@ ref	arity	1
 ref	other	54
 ref	nothing	46
 alias	matched	2015
-alias	no use	6
+alias	no use	2
+alias	other	4
 alias	nothing	66
 def	matched	108
 def	nothing	1569
@@ -28,7 +29,7 @@ other	ref	:elixir_quote	unquote	1	28	elixir/macro_test.exs:18:15
 nothing	ref	:elixir_quote	unquote	1	1	elixir/macro_test.exs:120:51
 nothing	alias	Foo	15	elixir/macro_test.exs:120:60
 no use	alias	Elixir	2	elixir/macro_test.exs:226:63
-no use	alias	MacroTest.Foo	4	elixir/macro_test.exs:234:81
+other	alias	MacroTest.Foo	4	elixir/macro_test.exs:234:81
 nothing	alias	Foo.Baz	1	elixir/macro_test.exs:243:64
 nothing	alias	Bar.Baz	2	elixir/macro_test.exs:248:71
 nothing	alias	Other	2	elixir/macro_test.exs:451:28

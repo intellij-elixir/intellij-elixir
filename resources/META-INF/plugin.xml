@@ -439,6 +439,15 @@
                                      hostLanguage="Elixir"
                                      implementationClass="org.elixir_lang.model.psi.module.ModuleReferenceProvider"
                                      targetClass="org.elixir_lang.model.psi.module.ModuleSymbol"/>
+        <!-- `__MODULE__` refers to the module it names where it is written. -->
+        <psi.symbolReferenceProvider hostElementClass="org.elixir_lang.psi.call.Call"
+                                     hostLanguage="Elixir"
+                                     implementationClass="org.elixir_lang.model.psi.module.CurrentModuleReferenceProvider"
+                                     targetClass="org.elixir_lang.model.psi.module.ModuleSymbol"/>
+        <psi.symbolReferenceProvider hostElementClass="org.elixir_lang.psi.ElixirVariable"
+                                     hostLanguage="Elixir"
+                                     implementationClass="org.elixir_lang.model.psi.module.CurrentModuleReferenceProvider"
+                                     targetClass="org.elixir_lang.model.psi.module.ModuleSymbol"/>
         <!-- Symbol-API: @type/@typep/@opaque declarations and references in type specs. -->
         <psi.declarationProvider
                 implementation="org.elixir_lang.model.psi.type.TypeSymbolDeclarationProvider"/>

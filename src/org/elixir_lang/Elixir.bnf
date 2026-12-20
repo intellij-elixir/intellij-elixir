@@ -648,6 +648,7 @@ variable ::= IDENTIFIER_TOKEN notKeywordPairColon
                implements = [
                  "org.elixir_lang.psi.NamedElement"
                  "org.elixir_lang.psi.Quotable"
+                 "com.intellij.model.psi.PsiExternalReferenceHost"
                ]
                methods = [
                  getName

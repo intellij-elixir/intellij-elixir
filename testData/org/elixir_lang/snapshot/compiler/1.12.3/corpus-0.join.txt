@@ -3,8 +3,8 @@ ref	no use	326
 ref	other	1
 ref	nothing	22
 alias	matched	663
-alias	no use	20
-alias	other	70
+alias	no use	3
+alias	other	87
 alias	nothing	35
 def	matched	41
 def	nothing	369
@@ -22,7 +22,7 @@ no use	ref	Kernel	sigil_r	2	76	elixir/exception_test.exs:144:75
 nothing	ref	:unicode	characters_to_nfd_binary	1	1	elixir/exception_test.exs:179:19
 other	alias	Sup	1	elixir/exception_test.exs:214:15
 nothing	ref	:supervisor	start_link	2	1	elixir/exception_test.exs:215:43
-no use	alias	ExceptionTest.Sup	17	elixir/exception_test.exs:223:36
+other	alias	ExceptionTest.Sup	17	elixir/exception_test.exs:223:36
 nothing	ref	:gen_server	call	2	3	elixir/exception_test.exs:339:22
 nothing	ref	:gen_event	call	3	2	elixir/exception_test.exs:361:25
 other	alias	Behaviour	1	elixir/exception_test.exs:489:17

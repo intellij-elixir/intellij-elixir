@@ -22,7 +22,8 @@ ref	remote_function	nothing	none	46
 ref	remote_macro	matched	clause	2
 ref	remote_macro	no use	none	40
 alias	-	matched	none	2015
-alias	-	no use	none	6
+alias	-	no use	none	2
+alias	-	other	none	4
 alias	-	nothing	none	66
 def	def	matched	clause	34
 def	def	nothing	none	1566

@@ -41,6 +41,7 @@ import org.elixir_lang.psi.operation.Multiplication;
 import org.elixir_lang.psi.stub.UnmatchedQualifiedNoArgumentsCall;
 import org.elixir_lang.psi.stub.MatchedUnqualifiedNoArgumentsCall;
 import org.elixir_lang.psi.operation.Prefix;
+import com.intellij.model.psi.PsiExternalReferenceHost;
 import org.elixir_lang.psi.call.StubBased;
 import org.elixir_lang.psi.stub.UnqualifiedNoParenthesesManyArgumentsCall;
 import org.elixir_lang.psi.call.arguments.star.NoParentheses;
@@ -962,6 +963,7 @@ public class ElixirVisitor extends PsiElementVisitor {
   public void visitVariable(@NotNull ElixirVariable o) {
     visitNamedElement(o);
     // visitQuotable(o);
+    // visitPsiExternalReferenceHost(o);
   }
 
   public void visitWhenInfixOperator(@NotNull ElixirWhenInfixOperator o) {

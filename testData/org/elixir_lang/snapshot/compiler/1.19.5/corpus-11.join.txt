@@ -3,7 +3,7 @@ ref	no use	215
 ref	other	4
 ref	nothing	55
 alias	matched	1060
-alias	no use	1
+alias	other	1
 alias	nothing	21
 def	matched	42
 def	nothing	555
@@ -12,7 +12,7 @@ declaration	nothing	20
 no use	ref	Kernel	@	1	87	elixir/application_test.exs:13:3
 no use	ref	Kernel	sigil_r	2	16	elixir/application_test.exs:16:33
 no use	ref	Kernel	sigil_c	2	22	elixir/application_test.exs:151:22
-no use	alias	ApplicationTest.Unknown	1	elixir/application_test.exs:174:50
+other	alias	ApplicationTest.Unknown	1	elixir/application_test.exs:174:50
 no use	ref	Kernel	sigil_U	2	34	elixir/calendar/datetime_test.exs:14:12
 no use	ref	Kernel	sigil_s	2	11	elixir/calendar/datetime_test.exs:75:18
 no use	ref	Kernel	sigil_N	2	15	elixir/calendar/datetime_test.exs:835:16

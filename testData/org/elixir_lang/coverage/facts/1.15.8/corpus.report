@@ -34,8 +34,8 @@ ref	remote_macro	matched	clause	81
 ref	remote_macro	no use	none	454
 ref	remote_macro	nothing	none	81
 alias	-	matched	none	14287
-alias	-	no use	none	36
-alias	-	other	none	9
+alias	-	no use	none	13
+alias	-	other	none	32
 alias	-	nothing	none	436
 def	def	matched	clause	229
 def	def	nothing	none	7723
