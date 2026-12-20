@@ -34,10 +34,7 @@ private fun callIsValidAt(qualifiedAlias: PsiElement): Boolean =
             }
         }
 
-/**
- * `structOperation ::= mapPrefixOperator mapExpression eolStar mapArguments`, so a field value has the
- * struct operation as an ancestor too and only the name part must be refused.
- */
+/** A field value has the struct operation as an ancestor too, so only the name part must be refused. */
 private fun isInsideStructArguments(
     structOperation: ElixirStructOperation,
     qualifiedAlias: PsiElement

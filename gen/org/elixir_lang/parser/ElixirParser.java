@@ -4192,17 +4192,28 @@ public class ElixirParser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // mapPrefixOperator mapExpression eolStar mapArguments
+  // mapPrefixOperator mapExpression (eolStar mapArguments)
   public static boolean structOperation(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "structOperation")) return false;
     if (!nextTokenIs(b, STRUCT_OPERATOR)) return false;
-    boolean r;
-    Marker m = enter_section_(b);
+    boolean r, p;
+    Marker m = enter_section_(b, l, _NONE_, STRUCT_OPERATION, null);
     r = mapPrefixOperator(b, l + 1);
     r = r && mapExpression(b, l + 1);
-    r = r && eolStar(b, l + 1);
+    p = r; // pin = 2
+    r = r && structOperation_2(b, l + 1);
+    exit_section_(b, l, m, r, p, null);
+    return r || p;
+  }
+
+  // eolStar mapArguments
+  private static boolean structOperation_2(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "structOperation_2")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = eolStar(b, l + 1);
     r = r && mapArguments(b, l + 1);
-    exit_section_(b, m, STRUCT_OPERATION, r);
+    exit_section_(b, m, null, r);
     return r;
   }
 

@@ -309,7 +309,7 @@ abstract class Variable : PsiScopeProcessor {
 
     private fun execute(match: ElixirStructOperation, state: ResolveState): Boolean =
             (match.variable?.let { execute(it, state) } ?: true) &&
-                    execute(match.mapArguments, state)
+                    (match.mapArguments?.let { execute(it, state) } ?: true)
 
     /**
      * `in` can declare variable for `rescue` clauses like `rescue e in RuntimeException ->`

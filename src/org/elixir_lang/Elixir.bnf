@@ -1879,8 +1879,10 @@ mapArguments ::= OPENING_CURLY
 mapOperation ::= mapPrefixOperator mapArguments
                  { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
 
-structOperation ::= mapPrefixOperator mapExpression eolStar mapArguments
-                    { implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
+// Pinned so a name typed before its `{` is a struct, its alias resolvable. The group gives back the end of line before
+// the next expression when no `{` follows.
+structOperation ::= mapPrefixOperator mapExpression (eolStar mapArguments)
+                    { pin = 2 implements = "org.elixir_lang.psi.Quotable" methods = [quote] }
 
 private map ::= mapOperation |
                 structOperation
