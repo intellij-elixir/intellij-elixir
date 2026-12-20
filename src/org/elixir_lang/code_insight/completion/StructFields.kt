@@ -28,6 +28,7 @@ import org.elixir_lang.psi.Operator
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.Quote
 import org.elixir_lang.psi.Sigil
+import org.elixir_lang.psi.structName
 import org.elixir_lang.psi.scope.module.firstSegment
 
 /**
@@ -116,9 +117,7 @@ internal class FieldPoint private constructor(val struct: QualifiableAlias, val 
 
         /** The alias [struct] names, where its head is an alias, not `__MODULE__`, a variable or an attribute. */
         private fun aliasHeaded(struct: ElixirStructOperation): QualifiableAlias? {
-            val name = struct.alias
-                ?: PsiTreeUtil.skipWhitespacesAndCommentsForward(struct.mapPrefixOperator) as? QualifiableAlias
-                ?: return null
+            val name = structName(struct) as? QualifiableAlias ?: return null
 
             return name.takeIf { firstSegment(it) is ElixirAlias }
         }

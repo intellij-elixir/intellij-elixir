@@ -26,7 +26,7 @@ object __MODULE__ {
     @RequiresReadLock
     fun isUse(element: PsiElement): Boolean = when (element) {
         is Call -> `is`(element)
-        is ElixirVariable -> element.name == Function.__MODULE__ && element.parent is ElixirStructOperation
+        is ElixirVariable -> element.name == Function.__MODULE__ && namedStruct(element) != null
         else -> false
     }
 

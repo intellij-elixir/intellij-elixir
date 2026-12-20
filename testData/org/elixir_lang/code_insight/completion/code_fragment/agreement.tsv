@@ -718,7 +718,7 @@ blocks.ex@0280	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	1
 blocks.ex@0281	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	180 call:180 ~c""	281-281	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	agree	agree	-	agree	-
 blocks.ex@0282	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	180 call:180 ~c""	282-282	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	agree	agree	-	agree	-
 blocks.ex@0283	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	180 call:180 ~c""	283-283	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	agree	agree	-	agree	-
-blocks.ex@0284	{:struct, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	89 module:89 ~c""	284-284	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 %/2@0]	agree	agree	-	agree	-
+blocks.ex@0284	{:struct, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	37 module:37 ~c""	284-284	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 %/2@0]	agree	agree	-	agree	-
 blocks.ex@0285	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 %{}/1@0]	none	_-286	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 %{}/1@0]	-	empty	-	agree	-
 blocks.ex@0286	{:local_or_var, ~c"a"}	{:key, ~c"a"} 285-286	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 %{}/1@0]	none	_-286	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 %{}/1@0 {}/2@0]	-	empty	agree	agree	-
 blocks.ex@0287	{:unquoted_atom, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 %{}/1@0]	none	_-287	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 %{}/1@0 {}/2@1]	-	-	-	agree	-
@@ -728,7 +728,7 @@ blocks.ex@0290	:none	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	n
 blocks.ex@0291	{:block_keyword_or_binary_operator, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	49 call:43,keyword:6 ~c""	291-291	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	agree	agree	-	agree	-
 blocks.ex@0292	{:operator, ~c"="}	{:operator, ~c"="} 291-292	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1]	4 call:4 ~c"="	291-292	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1]	agree	agree	agree	-	-
 blocks.ex@0293	{:operator_call, ~c"="}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1]	180 call:180 ~c""	293-293	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1]	agree	agree	-	agree	-
-blocks.ex@0294	{:struct, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1]	89 module:89 ~c""	294-294	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1 %/2@0]	agree	agree	-	agree	-
+blocks.ex@0294	{:struct, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1]	37 module:37 ~c""	294-294	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1 %/2@0]	agree	agree	-	agree	-
 blocks.ex@0295	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1 %{}/1@0]	none	_-296	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1 %{}/1@0]	-	empty	-	agree	-
 blocks.ex@0296	{:local_or_var, ~c"a"}	{:key, ~c"a"} 295-296	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1 %{}/1@0]	none	_-296	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1 %{}/1@0 {}/2@0]	-	empty	agree	agree	-
 blocks.ex@0297	{:unquoted_atom, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1 %{}/1@0]	none	_-297	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 =/2@1 %{}/1@0 {}/2@1]	-	-	-	agree	-
@@ -1340,7 +1340,7 @@ containers.ex@0028	:none	:none	-	-	[max/2@1 []@2 {}/2@1]	none	_-28	[max/2@1 []@2
 containers.ex@0029	:none	:none	-	-	[max/2@1 []@2]	none	_-29	[max/2@1 []@3]	-	-	-	-	-
 containers.ex@0030	:expr	:none	-	-	[max/2@1 []@3]	179 call:179 ~c""	30-30	[max/2@1 []@3]	agree	agree	-	agree	-
 containers.ex@0031	:expr	:none	-	-	[max/2@1 []@3]	179 call:179 ~c""	31-31	[max/2@1 []@3]	agree	agree	-	agree	-
-containers.ex@0032	{:struct, ~c""}	:none	-	-	[max/2@1 []@3]	88 module:88 ~c""	32-32	[max/2@1 []@3 %/2@0]	agree	agree	-	agree	-
+containers.ex@0032	{:struct, ~c""}	:none	-	-	[max/2@1 []@3]	36 module:36 ~c""	32-32	[max/2@1 []@3 %/2@0]	agree	agree	-	agree	-
 containers.ex@0033	:expr	:none	-	-	[max/2@1 []@3 %{}/1@0]	179 call:179 ~c""	33-34	[max/2@1 []@3 %{}/2@0]	agree	agree	-	agree	-
 containers.ex@0034	{:local_or_var, ~c"b"}	{:local_or_var, ~c"b"} 33-34	-	-	[max/2@1 []@3 %{}/1@0]	486 call:486 ~c"b"	33-34	[max/2@1 []@3 %{}/2@0]	agree	agree	agree	agree	-
 containers.ex@0035	{:local_call, ~c"b"}	:none	-	-	[max/2@1 []@3 %{}/1@0 b/1@0]	179 call:179 ~c""	35-35	[max/2@1 []@3 %{}/2@0 b/1@0]	agree	agree	-	agree	-
@@ -1464,7 +1464,7 @@ containers.ex@0152	{:local_or_var, ~c"int"}	{:key, ~c"into"} 149-153	-	-	[for/2@
 containers.ex@0153	{:local_or_var, ~c"into"}	{:key, ~c"into"} 149-153	-	-	[for/2@1]	14 call:14 ~c"into"	149-153	[for/2@1]	agree	agree	agree	agree	-
 containers.ex@0154	{:unquoted_atom, ~c""}	:none	-	-	[for/2@1]	none	_-154	[for/2@1 []@0 {}/2@1]	-	-	-	agree	-
 containers.ex@0155	:expr	:none	-	-	[for/2@1 []@0 {}/2@1]	179 call:179 ~c""	155-155	[for/2@1 []@0 {}/2@1]	agree	agree	-	agree	-
-containers.ex@0156	{:struct, ~c""}	:none	-	-	[for/2@1 []@0 {}/2@1]	88 module:88 ~c""	156-156	[for/2@1 []@0 {}/2@1 %/2@0]	agree	agree	-	agree	-
+containers.ex@0156	{:struct, ~c""}	:none	-	-	[for/2@1 []@0 {}/2@1]	36 module:36 ~c""	156-156	[for/2@1 []@0 {}/2@1 %/2@0]	agree	agree	-	agree	-
 containers.ex@0157	:expr	:none	-	-	[for/2@1 []@0 {}/2@1 %{}/1@0]	88 module:88 ~c""	157-157	[for/2@1 []@0 {}/2@1 %{}/1@0]	agree	agree	-	agree	-
 containers.ex@0158	:none	:none	-	-	[for/2@1 []@0 {}/2@1]	none	_-158	[for/2@1 []@1]	-	-	-	-	-
 containers.ex@0159	:expr	:none	-	-	[for/2@1 []@1]	none	_-159	[]	-	empty	-	differ	container
@@ -1540,12 +1540,12 @@ dots.ex@0001	{:local_or_var, ~c"x"}	{:local_or_var, ~c"x"} 0-1	-	-	[]	7 call:7 ~
 dots.ex@0002	{:local_call, ~c"x"}	:none	-	-	[x/1@0]	179 call:179 ~c""	2-2	[x/1@0]	agree	agree	-	agree	-
 dots.ex@0003	{:operator, ~c"="}	{:operator, ~c"="} 2-3	-	-	[=/2@1]	4 call:4 ~c"="	2-3	[=/2@1]	agree	agree	agree	-	-
 dots.ex@0004	{:operator_call, ~c"="}	:none	-	-	[=/2@1]	179 call:179 ~c""	4-4	[=/2@1]	agree	agree	-	agree	-
-dots.ex@0005	{:struct, ~c""}	:none	-	-	[=/2@1]	88 module:88 ~c""	5-5	[=/2@1 %/2@0]	agree	agree	-	agree	-
+dots.ex@0005	{:struct, ~c""}	:none	-	-	[=/2@1]	36 module:36 ~c""	5-5	[=/2@1 %/2@0]	agree	agree	-	agree	-
 dots.ex@0006	:expr	:none	-	-	[=/2@1 %{}/1@0]	none	_-7	[=/2@1 %{}/1@0]	-	empty	-	agree	-
 dots.ex@0007	{:local_or_var, ~c"a"}	{:key, ~c"a"} 6-7	-	-	[=/2@1 %{}/1@0]	none	_-7	[=/2@1 %{}/1@0 {}/2@0]	-	empty	agree	agree	-
 dots.ex@0008	{:unquoted_atom, ~c""}	:none	-	-	[=/2@1 %{}/1@0]	none	_-8	[=/2@1 %{}/1@0 {}/2@1]	-	-	-	agree	-
 dots.ex@0009	:expr	:none	-	-	[=/2@1 %{}/1@0 {}/2@1]	179 call:179 ~c""	9-9	[=/2@1 %{}/1@0 {}/2@1]	agree	agree	-	agree	-
-dots.ex@0010	{:struct, ~c""}	:none	-	-	[=/2@1 %{}/1@0 {}/2@1]	88 module:88 ~c""	10-10	[=/2@1 %{}/1@0 {}/2@1 %/2@0]	agree	agree	-	agree	-
+dots.ex@0010	{:struct, ~c""}	:none	-	-	[=/2@1 %{}/1@0 {}/2@1]	36 module:36 ~c""	10-10	[=/2@1 %{}/1@0 {}/2@1 %/2@0]	agree	agree	-	agree	-
 dots.ex@0011	:expr	:none	-	-	[=/2@1 %{}/1@0 {}/2@1 %{}/1@0]	none	_-12	[=/2@1 %{}/1@0 {}/2@1 %{}/1@0]	-	empty	-	agree	-
 dots.ex@0012	{:local_or_var, ~c"b"}	{:key, ~c"b"} 11-12	-	-	[=/2@1 %{}/1@0 {}/2@1 %{}/1@0]	none	_-12	[=/2@1 %{}/1@0 {}/2@1 %{}/1@0 {}/2@0]	-	empty	agree	agree	-
 dots.ex@0013	{:unquoted_atom, ~c""}	:none	-	-	[=/2@1 %{}/1@0 {}/2@1 %{}/1@0]	none	_-13	[=/2@1 %{}/1@0 {}/2@1 %{}/1@0 {}/2@1]	-	-	-	agree	-
@@ -1768,7 +1768,7 @@ keywords.ex@0030	:expr	:none	-	-	[[]@1 {}/2@1]	179 call:179 ~c""	30-31	[[]@1 {}/
 keywords.ex@0031	:none	:none	-	-	[[]@1 {}/2@1]	none	_-31	[[]@1 {}/2@1]	-	-	-	-	-
 keywords.ex@0032	:none	:none	-	-	[]	none	_-32	[]	-	-	-	-	-
 keywords.ex@0033	:expr	-	-	-	[]	179 call:179 ~c""	33-33	[]	agree	agree	-	agree	-
-keywords.ex@0034	{:struct, ~c""}	:none	-	-	[]	88 module:88 ~c""	34-34	[%/2@0]	agree	agree	-	agree	-
+keywords.ex@0034	{:struct, ~c""}	:none	-	-	[]	36 module:36 ~c""	34-34	[%/2@0]	agree	agree	-	agree	-
 keywords.ex@0035	:expr	:none	-	-	[%{}/1@0]	none	_-38	[%{}/1@0]	-	empty	-	agree	-
 keywords.ex@0036	{:local_or_var, ~c"k"}	{:key, ~c"key"} 35-38	-	-	[%{}/1@0]	none	_-38	[%{}/1@0 {}/2@0]	-	empty	agree	agree	-
 keywords.ex@0037	{:local_or_var, ~c"ke"}	{:key, ~c"key"} 35-38	-	-	[%{}/1@0]	none	_-38	[%{}/1@0 {}/2@0]	-	empty	agree	agree	-
@@ -2199,7 +2199,7 @@ operators.ex@0277	:none	:none	-	-	[=/2@1]	none	_-277	[]	-	-	-	-	-
 operators.ex@0278	:expr	-	-	-	[]	194 call:179,variable:15 ~c""	278-278	[]	agree	agree	-	agree	-
 operators.ex@errors	0
 patterns.ex@0000	:expr	-	-	-	[]	179 call:179 ~c""	0-0	[]	agree	agree	-	agree	-
-patterns.ex@0001	{:struct, ~c""}	{:struct, {:local_or_var, ~c"struct"}} 1-7	-	-	[]	88 module:88 ~c""	1-7	[%/2@0]	agree	agree	agree	agree	-
+patterns.ex@0001	{:struct, ~c""}	{:struct, {:local_or_var, ~c"struct"}} 1-7	-	-	[]	36 module:36 ~c""	1-7	[%/2@0]	agree	agree	agree	agree	-
 patterns.ex@0002	{:struct, {:local_or_var, ~c"s"}}	{:struct, {:local_or_var, ~c"struct"}} 1-7	-	-	[]	none	_-7	[%/2@0]	-	empty	agree	agree	-
 patterns.ex@0003	{:struct, {:local_or_var, ~c"st"}}	{:struct, {:local_or_var, ~c"struct"}} 1-7	-	-	[]	none	_-7	[%/2@0]	-	empty	agree	agree	-
 patterns.ex@0004	{:struct, {:local_or_var, ~c"str"}}	{:struct, {:local_or_var, ~c"struct"}} 1-7	-	-	[]	none	_-7	[%/2@0]	-	empty	agree	agree	-
@@ -2211,14 +2211,14 @@ patterns.ex@0009	:none	:none	-	-	{:error, _}	none	_-9	[]	-	-	-	-	-
 patterns.ex@0010	{:block_keyword_or_binary_operator, ~c""}	:none	-	-	{:error, _}	49 call:43,keyword:6 ~c""	10-10	[]	agree	agree	-	-	-
 patterns.ex@0011	{:operator, ~c"="}	{:operator, ~c"="} 10-11	-	-	[=/2@1]	4 call:4 ~c"="	10-11	[=/2@1]	agree	agree	agree	-	-
 patterns.ex@0012	{:operator_call, ~c"="}	:none	-	-	[=/2@1]	179 call:179 ~c""	12-12	[=/2@1]	agree	agree	-	agree	-
-patterns.ex@0013	{:struct, ~c""}	{:struct, ~c"URI"} 13-16	-	-	[=/2@1]	88 module:88 ~c""	13-16	[=/2@1 %/2@0]	agree	agree	agree	agree	-
-patterns.ex@0014	{:struct, ~c"U"}	{:struct, ~c"URI"} 13-16	-	-	[=/2@1]	22 module:22 ~c"U"	13-16	[=/2@1 %/2@0]	agree	agree	agree	agree	-
-patterns.ex@0015	{:struct, ~c"UR"}	{:struct, ~c"URI"} 13-16	-	-	[=/2@1]	3 module:3 ~c"UR"	13-16	[=/2@1 %/2@0]	agree	agree	agree	agree	-
+patterns.ex@0013	{:struct, ~c""}	{:struct, ~c"URI"} 13-16	-	-	[=/2@1]	36 module:36 ~c""	13-16	[=/2@1 %/2@0]	agree	agree	agree	agree	-
+patterns.ex@0014	{:struct, ~c"U"}	{:struct, ~c"URI"} 13-16	-	-	[=/2@1]	8 module:8 ~c"U"	13-16	[=/2@1 %/2@0]	agree	agree	agree	agree	-
+patterns.ex@0015	{:struct, ~c"UR"}	{:struct, ~c"URI"} 13-16	-	-	[=/2@1]	2 module:2 ~c"UR"	13-16	[=/2@1 %/2@0]	agree	agree	agree	agree	-
 patterns.ex@0016	{:struct, ~c"URI"}	{:struct, ~c"URI"} 13-16	-	-	[=/2@1]	1 module:1 ~c"URI"	13-16	[=/2@1 %/2@0]	agree	agree	agree	agree	-
 patterns.ex@0017	:expr	:none	-	-	[=/2@1 %/2@1 %{}/1@0]	8 field:8 ~c""	17-17	[=/2@1 %/2@1 %{}/1@0]	agree	agree	-	agree	-
 patterns.ex@0018	:none	:none	-	-	[=/2@1]	none	_-18	[]	-	-	-	-	-
 patterns.ex@0019	:expr	-	-	-	[]	179 call:179 ~c""	19-19	[]	agree	agree	-	agree	-
-patterns.ex@0020	{:struct, ~c""}	{:struct, {:alias, {:module_attribute, ~c"attr"}, ~c"Sub"}} 19-29 (no segment at the caret)	-	-	[]	none	_-20	[]	-	empty	-	agree	-
+patterns.ex@0020	{:struct, ~c""}	{:struct, {:alias, {:module_attribute, ~c"attr"}, ~c"Sub"}} 19-29 (no segment at the caret)	-	-	[]	36 module:36 ~c""	20-20	[]	agree	agree	-	agree	-
 patterns.ex@0021	{:module_attribute, ~c""}	{:struct, {:alias, {:module_attribute, ~c"attr"}, ~c"Sub"}} 21-25	-	-	{:error, _}	none	_-25	[%/2@0 @/1@0]	-	empty	agree	-	-
 patterns.ex@0022	{:struct, {:module_attribute, ~c"a"}}	{:struct, {:alias, {:module_attribute, ~c"attr"}, ~c"Sub"}} 21-25	-	-	{:error, _}	none	_-25	[%/2@0 @/1@0]	-	empty	agree	-	-
 patterns.ex@0023	{:struct, {:module_attribute, ~c"at"}}	{:struct, {:alias, {:module_attribute, ~c"attr"}, ~c"Sub"}} 21-25	-	-	{:error, _}	none	_-25	[%/2@0 @/1@0]	-	empty	agree	-	-
@@ -2677,8 +2677,8 @@ structs.ex@0049	{:local_call, ~c"t"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 
 structs.ex@0050	{:unquoted_atom, ~c""}	{:operator, ~c"::"} 49-51	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0]	none	_-51	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	-	-	agree	agree	-
 structs.ex@0051	{:operator, ~c"::"}	{:operator, ~c"::"} 49-51	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	1 call:1 ~c"::"	49-51	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	agree	agree	agree	agree	-
 structs.ex@0052	{:operator_call, ~c"::"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	none	_-52	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	-	empty	-	agree	-
-structs.ex@0053	{:struct, ~c""}	{:struct, ~c"S"} 53-54	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	89 module:89 ~c""	53-54	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@0]	agree	agree	agree	agree	-
-structs.ex@0054	{:struct, ~c"S"}	{:struct, ~c"S"} 53-54	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	35 module:35 ~c"S"	53-54	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0053	{:struct, ~c""}	{:struct, ~c"S"} 53-54	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	37 module:37 ~c""	53-54	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0054	{:struct, ~c"S"}	{:struct, ~c"S"} 53-54	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	23 module:23 ~c"S"	53-54	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@0]	agree	agree	agree	agree	-
 structs.ex@0055	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@1 %{}/1@0]	1 other:1 ~c""	55-55	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@1 %{}/1@0]	agree	differ	-	agree	kind(other)
 structs.ex@0056	:none	:none	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	none	_-56	[defmodule/2@1 []@0 {}/2@1]	-	-	-	-	-
 structs.ex@0057	:expr	-	-	-	[defmodule/2@1 []@0 {}/2@1]	179 call:179 ~c""	57-57	[defmodule/2@1 []@0 {}/2@1]	agree	agree	-	agree	-
@@ -2694,8 +2694,8 @@ structs.ex@0066	{:local_or_var, ~c"u"}	{:local_or_var, ~c"u"} 65-66	-	-	[defmodu
 structs.ex@0067	{:local_call, ~c"u"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 u/1@0]	none	_-67	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 u/1@0]	-	empty	-	agree	-
 structs.ex@0068	{:unquoted_atom, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0]	none	_-68	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	-	-	-	agree	-
 structs.ex@0069	{:operator, ~c"::"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	1 call:1 ~c"::"	67-69	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	agree	agree	-	agree	-
-structs.ex@0070	{:struct, ~c""}	{:struct, ~c"S"} 70-71	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	89 module:89 ~c""	70-71	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@0]	agree	agree	agree	agree	-
-structs.ex@0071	{:struct, ~c"S"}	{:struct, ~c"S"} 70-71	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	35 module:35 ~c"S"	70-71	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0070	{:struct, ~c""}	{:struct, ~c"S"} 70-71	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	37 module:37 ~c""	70-71	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0071	{:struct, ~c"S"}	{:struct, ~c"S"} 70-71	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	23 module:23 ~c"S"	70-71	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@0]	agree	agree	agree	agree	-
 structs.ex@0072	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@1 %{}/1@0]	1 other:1 ~c""	72-72	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1 %/2@1 %{}/1@0]	agree	differ	-	agree	kind(other)
 structs.ex@0073	:none	:none	-	-	[defmodule/2@1 []@0 {}/2@1 @/1@0 type/1@0 ::/2@1]	none	_-73	[defmodule/2@1 []@0 {}/2@1]	-	-	-	-	-
 structs.ex@0074	:expr	-	-	-	[defmodule/2@1 []@0 {}/2@1]	179 call:179 ~c""	74-74	[defmodule/2@1 []@0 {}/2@1]	agree	agree	-	agree	-
@@ -2721,14 +2721,14 @@ structs.ex@0093	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	
 structs.ex@0094	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	180 call:180 ~c""	94-94	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	agree	agree	-	agree	-
 structs.ex@0095	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	180 call:180 ~c""	95-95	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1]	agree	agree	-	agree	-
 structs.ex@0096	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0]	180 call:180 ~c""	96-96	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0]	agree	agree	-	agree	-
-structs.ex@0097	{:struct, ~c""}	{:struct, ~c"S"} 97-98	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0]	89 module:89 ~c""	97-98	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0 %/2@0]	agree	agree	agree	agree	-
-structs.ex@0098	{:struct, ~c"S"}	{:struct, ~c"S"} 97-98	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0]	35 module:35 ~c"S"	97-98	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0097	{:struct, ~c""}	{:struct, ~c"S"} 97-98	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0]	37 module:37 ~c""	97-98	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0098	{:struct, ~c"S"}	{:struct, ~c"S"} 97-98	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0]	23 module:23 ~c"S"	97-98	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0 %/2@0]	agree	agree	agree	agree	-
 structs.ex@0099	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0 %/2@1 %{}/1@0]	1 other:1 ~c""	99-99	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0 %/2@1 %{}/1@0]	agree	differ	-	agree	kind(other)
 structs.ex@0100	:none	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@0]	none	_-100	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1]	-	-	-	-	-
 structs.ex@0101	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1]	180 call:180 ~c""	101-101	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1]	agree	agree	-	agree	-
 structs.ex@0102	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1]	180 call:180 ~c""	102-102	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1]	agree	agree	-	agree	-
-structs.ex@0103	{:struct, ~c""}	{:struct, ~c"S"} 103-104	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1]	89 module:89 ~c""	103-104	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@0]	agree	agree	agree	agree	-
-structs.ex@0104	{:struct, ~c"S"}	{:struct, ~c"S"} 103-104	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1]	35 module:35 ~c"S"	103-104	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0103	{:struct, ~c""}	{:struct, ~c"S"} 103-104	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1]	37 module:37 ~c""	103-104	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0104	{:struct, ~c"S"}	{:struct, ~c"S"} 103-104	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1]	23 module:23 ~c"S"	103-104	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@0]	agree	agree	agree	agree	-
 structs.ex@0105	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@1 %{}/1@0]	1 other:1 ~c""	105-106	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@1 %{}/1@0]	agree	differ	-	agree	kind(other)
 structs.ex@0106	{:local_or_var, ~c"a"}	{:key, ~c"a"} 105-106	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@1 %{}/1@0]	1 other:1 ~c"a"	105-106	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@1 %{}/1@0 {}/2@0]	agree	differ	agree	agree	kind(other)
 structs.ex@0107	{:unquoted_atom, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@1 %{}/1@0]	none	_-107	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@1 %/2@1 %{}/1@0 {}/2@1]	-	-	-	agree	-
@@ -2744,13 +2744,13 @@ structs.ex@0116	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 [
 structs.ex@0117	:none	:none	-	-	{:error, _}	none	_-117	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3]	-	-	-	-	-
 structs.ex@0118	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3]	180 call:180 ~c""	118-118	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3]	agree	agree	-	agree	-
 structs.ex@0119	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3]	180 call:180 ~c""	119-119	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3]	agree	agree	-	agree	-
-structs.ex@0120	{:struct, ~c""}	{:local_or_var, ~c"s"} 120-121	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3]	89 module:89 ~c""	120-121	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0120	{:struct, ~c""}	{:local_or_var, ~c"s"} 120-121	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3]	37 module:37 ~c""	120-121	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3 %/2@0]	agree	agree	agree	agree	-
 structs.ex@0121	{:local_or_var, ~c"s"}	{:local_or_var, ~c"s"} 120-121	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3]	none	_-121	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3 %/2@0]	-	empty	agree	agree	-
 structs.ex@0122	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3 %/2@1 %{}/1@0]	89 module:89 ~c""	122-122	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@3 %/2@1 %{}/1@0]	agree	agree	-	agree	-
 structs.ex@0123	:none	:none	-	-	{:error, _}	none	_-123	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	-	-	-	-	-
 structs.ex@0124	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	180 call:180 ~c""	124-124	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	agree	agree	-	agree	-
 structs.ex@0125	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	180 call:180 ~c""	125-125	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	agree	agree	-	agree	-
-structs.ex@0126	{:struct, ~c""}	{:local_or_var, ~c"__MODULE__"} 126-136	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	89 module:89 ~c""	126-136	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4 %/2@0]	agree	agree	agree	agree	-
+structs.ex@0126	{:struct, ~c""}	{:local_or_var, ~c"__MODULE__"} 126-136	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	37 module:37 ~c""	126-136	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4 %/2@0]	agree	agree	agree	agree	-
 structs.ex@0127	{:local_or_var, ~c"_"}	{:local_or_var, ~c"__MODULE__"} 126-136	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	none	_-136	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4 %/2@0]	-	empty	agree	agree	-
 structs.ex@0128	{:local_or_var, ~c"__"}	{:local_or_var, ~c"__MODULE__"} 126-136	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	none	_-136	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4 %/2@0]	-	empty	agree	agree	-
 structs.ex@0129	{:local_or_var, ~c"__M"}	{:local_or_var, ~c"__MODULE__"} 126-136	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4]	none	_-136	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 []@4 %/2@0]	-	empty	agree	agree	-

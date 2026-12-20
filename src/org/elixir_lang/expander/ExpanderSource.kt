@@ -1137,6 +1137,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             ?.flatMapTo(HashSet()) { it }
     }
 
+    override fun definedStruct(module: String, position: PsiElement): DefinedStruct {
+        ThreadingAssertions.assertReadAccess()
+
+        return at(position, readsEnv = false)?.let { definedStruct(it, module) } ?: DefinedStruct.Unknown
+    }
+
     /**
      * Whether [module] defines a struct, as Elixir loads [module] for [at]'s file; for a source module whose run ended,
      * which loads nowhere, the struct its `defstruct` recorded before it ended, as [endedRead] reads it.

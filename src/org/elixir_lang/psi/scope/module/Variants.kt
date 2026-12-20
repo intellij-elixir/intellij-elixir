@@ -1,10 +1,18 @@
 package org.elixir_lang.psi.scope.module
 
+import com.intellij.codeInsight.completion.PrefixMatcher
 import com.intellij.codeInsight.lookup.LookupElement
+import com.intellij.codeInsight.lookup.LookupElementWeigher
+import com.intellij.openapi.project.Project
 import com.intellij.psi.*
+import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.search.ProjectScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.contextOfType
+import org.elixir_lang.declaration.DefinedStruct
+import org.elixir_lang.declaration.Feature
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
@@ -16,11 +24,20 @@ import org.elixir_lang.psi.scope.LookupElementByLookupName
 import org.elixir_lang.psi.scope.Module
 import org.elixir_lang.psi.stub.index.ModularName
 import org.elixir_lang.utils.ElixirModulesUtil
+import org.elixir_lang.Module as ElixirModule
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.elixir_lang.structure_view.element.modular.Module as ModuleElement
+import java.util.concurrent.ConcurrentHashMap
 
-/** The module names offered at [entrance], with no element [excluded] backing one. */
-class Variants(private val entrance: PsiElement, private val excluded: (PsiElement) -> Boolean) : Module() {
+/**
+ * The module names offered at [entrance], with no element [excluded] backing one, and, at a struct's name, only those
+ * [structs] lets through.
+ */
+class Variants private constructor(
+    private val entrance: PsiElement,
+    private val excluded: (PsiElement) -> Boolean,
+    private val structs: Structs?
+) : Module() {
     /**
      * Decides whether `match` matches the criteria being searched for.  All other [.execute] methods
      * eventually end here.
@@ -33,7 +50,7 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
     override fun executeOnAliasedName(match: PsiNamedElement, aliasedName: String, state: ResolveState): Boolean {
         // With no qualifier, Elixir offers an alias by its own name, and no module under it
         if ('.' !in aliasedName) {
-            put(aliasedName, match)
+            put(aliasedName) { match }
         }
 
         return true
@@ -42,13 +59,26 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
     override fun executeOnModularName(modular: Named, modularName: String, state: ResolveState): Boolean {
         // A nested `defmodule Ns.Leaf` aliases its first segment, `Ns`.
         if ('.' in modularName && MultiResolve.nestedAliasHead(modular, modularName) != null) {
-            put(modularName.substringBefore('.'), writtenFirstSegment(modular))
+            put(modularName.substringBefore('.')) { writtenFirstSegment(modular) }
         }
 
         return executeOnAliasedName(modular, modularName, state)
     }
 
     private val lookupElementByLookupName: LookupElementByLookupName = LookupElementByLookupName()
+
+    /** The aliases in scope at a struct's name, whatever is typed, each with the module it names, read once if asked. */
+    private val aliases = HashMap<String, Lazy<String?>>()
+
+    /** Puts [element] under the alias [name]; at a struct's name, only where [structs] offers the module [name] names. */
+    private fun put(name: String, element: () -> PsiElement) {
+        if (structs == null) {
+            put(name, element())
+        } else {
+            val module by aliases.getOrPut(name) { lazy(LazyThreadSafetyMode.NONE) { unaliased(name, entrance) } }
+            if (structs.matches(name) && module?.let(structs::offers) == true) put(name, element())
+        }
+    }
 
     private fun put(name: String, element: PsiElement) {
         if (!excluded(element)) lookupElementByLookupName.put(name, element)
@@ -71,17 +101,118 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
         return this
     }
 
+    /**
+     * Puts each project module's full name that [structs] offers, as Elixir offers a struct's name with no qualifier,
+     * but one whose first segment an alias in scope gives another module, as written it would name a module under that.
+     */
+    private fun putFullNames(structs: Structs): Variants {
+        for (name in modularNames(entrance)) {
+            val first = name.substringBefore('.')
+            val alias = aliases[first]
+
+            if (alias == null || alias.value == first) {
+                structs.put(lookupElementByLookupName, name, name)
+            }
+        }
+
+        return this
+    }
+
     private fun lookupElements(): Collection<LookupElement> = lookupElementByLookupName.lookupElements()
 
+    /**
+     * A module offered at a struct's name by its index [name], with no element, which the lookup's sorter would resolve
+     * for every item it weighs; Quick Doc finds the module through [element] when it is asked.
+     */
+    class OfferedModule(val name: String) {
+        /** The module [name] names from [context]. */
+        fun element(context: PsiElement): PsiNamedElement? = preferredNamedElement(context, name) { false }
+    }
+
+    /**
+     * Ranks an [OfferedModule] defined in [project]'s content above one defined only in a library, as proximity ranks an
+     * item with an element; every other item is left to proximity. Each module is looked up once, when first weighed,
+     * as the index's keys can't be read by scope.
+     */
+    class ProjectFirst(private val project: Project) : LookupElementWeigher("elixirProjectModuleFirst") {
+        private val content = ProjectScope.getContentScope(project)
+        private val libraryOnly = ConcurrentHashMap<String, Boolean>()
+
+        override fun weigh(element: LookupElement): Boolean =
+            (element.`object` as? OfferedModule)?.name?.let { name ->
+                libraryOnly.computeIfAbsent(name) { !indexed(it, project, content) }
+            } ?: false
+    }
+
+    /**
+     * At a struct's name, which of the modules offered define a struct, as Elixir offers only those: a module that
+     * defines no struct, or an exception's, is left out, and one whose struct can't be read is kept. Only a name
+     * [matcher] lets through is asked about, as `expand_structs` loads only the modules under what is typed.
+     */
+    private class Structs(private val entrance: PsiElement, private val matcher: PrefixMatcher) {
+        private val source = sourceFor(Feature.COMPLETION)
+        private val scope by lazy { GlobalSearchScope.allScope(entrance.project) }
+
+        /** Whether completion shows [lookupName] for what is typed. */
+        fun matches(lookupName: String): Boolean = matcher.prefixMatches(lookupName)
+
+        /**
+         * Puts the module whose index name is [name] into [into] under [lookupName], with no element, where completion
+         * shows [lookupName] for what is typed, a file still defines the module, and it is offered.
+         */
+        fun put(into: LookupElementByLookupName, lookupName: String, name: String) {
+            if (matches(lookupName) && isAlias(lookupName) && !into.contains(lookupName) && defined(name) && offers(name)) {
+                into.put(lookupName, OfferedModule(name))
+            }
+        }
+
+        /** Whether any file still defines a module named [name], as the index keeps a deleted one's name. */
+        private fun defined(name: String): Boolean = indexed(name, entrance.project, scope)
+
+        /** Whether the module whose index name is [name] is offered. */
+        fun offers(name: String): Boolean =
+            when (answer(name)) {
+                is DefinedStruct.Struct, DefinedStruct.Unknown -> true
+                is DefinedStruct.Exception, DefinedStruct.NotStruct -> false
+            }
+
+        private fun answer(name: String): DefinedStruct =
+            // a name with no value can't be asked about
+            ElixirModule.atom(name)?.let { source.definedStruct(it, entrance) } ?: DefinedStruct.Unknown
+    }
+
     companion object {
-        /** The module names offered at [entrance], with no element [excluded] backing one. */
+        /**
+         * The module names offered at [entrance], with no element [excluded] backing one; none at a struct's name, where
+         * completion asks [structLookupElements] with what is typed.
+         */
         fun lookupElements(entrance: QualifiableAlias, excluded: (PsiElement) -> Boolean = { false }): Collection<LookupElement> =
-                (entrance.contextOfType<ElixirMultipleAliases>()?.let { (it.parent as QualifiedMultipleAliases).qualifier() }
-                        ?: entrance.qualifier())
-                        // after a qualifier, only the modules under what it names, as written after its `.`
-                        ?.let { relativeLookupElements(it, excluded) }
-                        // with no qualifier, the aliases in scope and each project module's first segment
-                        ?: Variants(entrance, excluded).putAliases().putProject().lookupElements()
+            if (isStructName(entrance)) emptyList() else lookupElements(entrance, excluded, null)
+
+        /**
+         * At a struct's name, the names of the modules that define a struct, of those [matcher] lets through; `null`
+         * where [entrance] is no struct's name.
+         */
+        fun structLookupElements(entrance: QualifiableAlias, matcher: PrefixMatcher): Collection<LookupElement>? =
+            if (isStructName(entrance)) lookupElements(entrance, { false }, Structs(entrance, matcher)) else null
+
+        private fun lookupElements(
+            entrance: QualifiableAlias,
+            excluded: (PsiElement) -> Boolean,
+            structs: Structs?
+        ): Collection<LookupElement> {
+            return (entrance.contextOfType<ElixirMultipleAliases>()?.let { (it.parent as QualifiedMultipleAliases).qualifier() }
+                ?: entrance.qualifier())
+                // after a qualifier, only the modules under what it names, as written after its `.`
+                ?.let { relativeLookupElements(it, excluded, structs) }
+                ?: Variants(entrance, excluded, structs).putAliases().let { variants ->
+                    // with no qualifier, at a struct's name the full names, else each project module's first segment
+                    structs?.let(variants::putFullNames) ?: variants.putProject()
+                }.lookupElements()
+        }
+
+        /** Whether [entrance] is a struct's whole name. */
+        private fun isStructName(entrance: QualifiableAlias): Boolean = namedStruct(entrance) != null
 
         /**
          * Any modules under the namespace `qualifier` names, as Elixir expands it: as written where no alias in scope
@@ -90,10 +221,14 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
          * the namespace only where no module defines it. A call, such as `__MODULE__` or `unquote(__MODULE__)`, names the
          * namespace [QualifiableAliasImpl.callQualifierName] gives.
          */
-        private fun relativeLookupElements(qualifier: PsiElement, excluded: (PsiElement) -> Boolean): Collection<LookupElement> {
+        private fun relativeLookupElements(
+            qualifier: PsiElement,
+            excluded: (PsiElement) -> Boolean,
+            structs: Structs?
+        ): Collection<LookupElement> {
             if (qualifier is Call) {
                 return QualifiableAliasImpl.callQualifierName(qualifier)
-                    ?.let { namespacesRelativeLookupElements(qualifier, setOf(it), excluded) }
+                    ?.let { namespacesRelativeLookupElements(qualifier, setOf(it), excluded, structs) }
                     .orEmpty()
             }
 
@@ -107,8 +242,8 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
             }
 
             return when {
-                modulars.isNotEmpty() -> modularsRelativeLookupElements(qualifier, modulars, excluded)
-                namespace != null -> namespacesRelativeLookupElements(qualifier, setOf(namespace), excluded)
+                modulars.isNotEmpty() -> modularsRelativeLookupElements(qualifier, modulars, excluded, structs)
+                namespace != null -> namespacesRelativeLookupElements(qualifier, setOf(namespace), excluded, structs)
                 else -> emptyList()
             }
         }
@@ -135,14 +270,15 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
         private fun modularsRelativeLookupElements(
             entrance: PsiElement,
             modulars: Set<PsiNamedElement>,
-            excluded: (PsiElement) -> Boolean
+            excluded: (PsiElement) -> Boolean,
+            structs: Structs?
         ): Collection<LookupElement> =
                 modulars
                         .asSequence()
                         .filterIsInstance<CanonicallyNamed>()
                         .flatMap { it.canonicalNameSet().asSequence() }
                         .toSet()
-                        .let { namespacesRelativeLookupElements(entrance, it, excluded) }
+                        .let { namespacesRelativeLookupElements(entrance, it, excluded, structs) }
 
         /**
          * Any modules under the `namespace`, with the namespace stripped of the final names.
@@ -150,7 +286,8 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
         private fun namespacesRelativeLookupElements(
             entrance: PsiElement,
             namespaces: Set<String>,
-            excluded: (PsiElement) -> Boolean
+            excluded: (PsiElement) -> Boolean,
+            structs: Structs?
         ): Collection<LookupElement> {
             val splitNamespaces = namespaces.map { namespace -> org.elixir_lang.Module.split(namespace) }
             val lookupElementByLookupName = LookupElementByLookupName()
@@ -167,7 +304,9 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
                     if (splitRelativeName.isNotEmpty()) {
                         val aliasedNestedName = org.elixir_lang.Module.concat(splitRelativeName)
 
-                        if (isAlias(aliasedNestedName) && !lookupElementByLookupName.contains(aliasedNestedName)) {
+                        if (structs != null) {
+                            structs.put(lookupElementByLookupName, aliasedNestedName, name)
+                        } else if (isAlias(aliasedNestedName) && !lookupElementByLookupName.contains(aliasedNestedName)) {
                             preferredNamedElement(entrance, name, excluded)?.let { lookupElementByLookupName.put(aliasedNestedName, it) }
                         }
                     }
@@ -239,3 +378,7 @@ private fun walkInScope(processor: Module, entrance: PsiElement) {
 /** The first segment of the alias [name], itself where it has no qualifier: `Hello` of `Hello.World`. */
 internal fun firstSegment(name: PsiElement): PsiElement =
     generateSequence(name) { (it as? QualifiedAlias)?.qualifier() }.last()
+
+/** Whether a module named [name] is indexed in [scope]; reads file ids, resolving nothing. */
+private fun indexed(name: String, project: Project, scope: GlobalSearchScope): Boolean =
+    StubIndex.getInstance().getContainingFilesIterator(ModularName.KEY, name, project, scope).hasNext()

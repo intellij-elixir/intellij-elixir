@@ -7,6 +7,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.ElixirStructOperation
+import org.elixir_lang.psi.structName
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
@@ -28,17 +29,15 @@ private fun callIsValidAt(qualifiedAlias: PsiElement): Boolean =
         .takeWhile { it !is PsiFile }
         .none { ancestor ->
             when (ancestor) {
-                is ElixirStructOperation -> !isInsideStructArguments(ancestor, qualifiedAlias)
+                is ElixirStructOperation -> isInsideStructName(ancestor, qualifiedAlias)
                 is Call -> namesModuleDirective(ancestor, qualifiedAlias)
                 else -> false
             }
         }
 
 /** A field value has the struct operation as an ancestor too, so only the name part must be refused. */
-private fun isInsideStructArguments(
-    structOperation: ElixirStructOperation,
-    qualifiedAlias: PsiElement
-): Boolean = PsiTreeUtil.isAncestor(structOperation.mapArguments, qualifiedAlias, false)
+private fun isInsideStructName(structOperation: ElixirStructOperation, qualifiedAlias: PsiElement): Boolean =
+    PsiTreeUtil.isAncestor(structName(structOperation), qualifiedAlias, false)
 
 /**
  * `defmodule` and `defprotocol` need listing even though `QualifiableAliasImpl.computeReference` nulls

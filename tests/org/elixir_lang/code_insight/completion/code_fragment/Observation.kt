@@ -21,6 +21,7 @@ import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
 import org.elixir_lang.psi.call.Named
+import org.elixir_lang.psi.scope.module.Variants
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
@@ -102,17 +103,19 @@ class CompletionRecorder : CompletionContributor() {
 }
 
 /**
- * What [item] is: a call, defined where its element is, when it carries the signature completion offered it with,
- * else what its element is.
+ * What [item] is: a call, defined where its element is, when it carries the signature completion offered it with; a
+ * module, by its name, when it is offered as a module with no element; else what its element is.
  */
 @RequiresReadLock
 fun kind(item: LookupElement, expanded: Kind?): Pair<Kind, String?> {
     val builder = item.`as`(LookupElementBuilder::class.java)
+    val module = item.`object` as? Variants.OfferedModule
 
-    return if (builder?.getUserData(CallDefinitionClauseInsertHandler.SIGNATURE) != null) {
-        Kind.CALL to item.psiElement?.let(::definingModule)
-    } else {
-        kind(item.psiElement, expanded)
+    return when {
+        builder?.getUserData(CallDefinitionClauseInsertHandler.SIGNATURE) != null ->
+            Kind.CALL to item.psiElement?.let(::definingModule)
+        module != null -> Kind.MODULE to module.name
+        else -> kind(item.psiElement, expanded)
     }
 }
 

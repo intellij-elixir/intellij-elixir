@@ -16,6 +16,11 @@ class LookupElementByLookupName {
         }
     }
 
+    /** Puts an item for [lookupObject] under [lookupName], unless one is there already. */
+    fun put(lookupName: String, lookupObject: Any) {
+        lookupElementByLookupName.computeIfAbsent(lookupName) { LookupElementBuilder.create(lookupObject, it) }
+    }
+
     fun lookupElements(): Collection<LookupElement> = lookupElementByLookupName.values
 
     private val lookupElementByLookupName = mutableMapOf<String, LookupElement>()

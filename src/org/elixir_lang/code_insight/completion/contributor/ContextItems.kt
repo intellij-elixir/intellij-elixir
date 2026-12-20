@@ -3,8 +3,10 @@ package org.elixir_lang.code_insight.completion.contributor
 import com.intellij.codeInsight.completion.CompletionContributor
 import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionResultSet
+import com.intellij.codeInsight.completion.CompletionSorter
 import com.intellij.codeInsight.completion.InsertHandler
 import com.intellij.codeInsight.completion.InsertionContext
+import com.intellij.codeInsight.completion.LegacyCompletionContributor
 import com.intellij.codeInsight.completion.PrefixMatcher
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
@@ -46,10 +48,12 @@ import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.scope.atom.Variants
 import org.elixir_lang.psi.scope.module.Variants as ModuleVariants
 import org.elixir_lang.reference.Callable
+import org.elixir_lang.reference.Module as ModuleReference
 
 /**
  * Offers what IEx offers where the caret's [CaretContext] alone says what is being typed, and no reference answers;
- * and in an atom, the module atoms starting with the name typed in it.
+ * at a struct's name, the modules that define one, which its reference leaves to completion; and in an atom, the module
+ * atoms starting with the name typed in it.
  */
 @Suppress("CanBeDumbAware") // It reads indexes.
 internal class ContextItems : CompletionContributor() {
@@ -67,6 +71,8 @@ internal class ContextItems : CompletionContributor() {
 
         // Elixir's context reads a literal's content as code, which it is not.
         if (inLiteralContent(file, caret)) return
+
+        structNames(parameters, result)
 
         when (val context = CaretContext.at(file, caret)) {
             is CaretContext.BlockKeywordOrBinaryOperator -> {
@@ -143,6 +149,26 @@ internal class ContextItems : CompletionContributor() {
             is CaretContext.ModuleAttribute,
             -> {}
         }
+    }
+}
+
+/**
+ * At a struct's name, the modules that define a struct, only those whose names completion shows for what is typed asked
+ * about, with the prefix the platform reads from the name's reference, and the project's ranked above the libraries'.
+ */
+@RequiresReadLock
+private fun structNames(parameters: CompletionParameters, result: CompletionResultSet) {
+    LegacyCompletionContributor.processReferences(parameters, result) { reference, prefixed ->
+        (reference as? ModuleReference)
+            ?.let { ModuleVariants.structLookupElements(it.element, prefixed.prefixMatcher) }
+            ?.let { items ->
+                prefixed
+                    .withRelevanceSorter(
+                        CompletionSorter.defaultSorter(parameters, prefixed.prefixMatcher)
+                            .weighBefore("proximity", ModuleVariants.ProjectFirst(parameters.originalFile.project))
+                    )
+                    .addAllElements(items)
+            }
     }
 }
 
