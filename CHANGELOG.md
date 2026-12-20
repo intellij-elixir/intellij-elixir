@@ -416,6 +416,8 @@
 
 ### Bug Fixes
 
+- [#5142](https://github.com/intellij-elixir/intellij-elixir/pull/5142) [@sh41](https://github.com/sh41)
+  - **HEEx reads `{` as Phoenix does in start tags, comments, doctypes and `phx-no-curly-interpolation` bodies, so `<script src={~p"/assets/js/app.js"}>` no longer reports "Cannot resolve file".** Refs [#5138](https://github.com/intellij-elixir/intellij-elixir/issues/5138).
 - [#5136](https://github.com/intellij-elixir/intellij-elixir/pull/5136) [@sh41](https://github.com/sh41)
   - **Go To and Find Usages at `&(name/arity)` work as at `&name/arity`, completing `&name/` inserts the name alone, an alias to a module defined nowhere no longer jumps to another module of the same short name, the last of several aliases of one name wins, also in `alias Foo.{Short, Other.Short}`, reformatting keeps a capture such as `&Mod.name()/1` together, completing an Erlang function such as `:base64.encode` inserts its parameters as variables (`data, options`), not as aliases (`Data, Options`), and with Run the expander on, completion inside a capture that fails to expand still offers the names in scope.** Refs [#5101](https://github.com/intellij-elixir/intellij-elixir/issues/5101).
 - [#5130](https://github.com/intellij-elixir/intellij-elixir/pull/5130) [@sh41](https://github.com/sh41)
