@@ -15,7 +15,7 @@ import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.type.Product
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.type.bounded_fun.FunBound
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.type.`fun`.ParameterReturn
-import org.elixir_lang.code.sanitizeErlangVariableName
+import org.elixir_lang.code.erlangParameterName
 
 /**
  * An Erlang function's parameter names, chosen in the order OTP's `beam_doc` chooses them for the `Docs` chunk's
@@ -32,7 +32,7 @@ object ErlangSignature {
         val arguments = spec.definitions?.singleOrNull()?.let(::funArguments) ?: return null
 
         return arguments.map { argument ->
-            (variable(argument) ?: annotatedVariable(argument))?.let(Var::nameToString) ?: return null
+            (variable(argument) ?: annotatedVariable(argument))?.atomValue()?.let(::erlangParameterName) ?: return null
         }
     }
 
@@ -64,7 +64,7 @@ object ErlangSignature {
         return patterns.map { pattern ->
             val name = variable(pattern)?.atomValue()?.takeIf { it != "_" } ?: return null
 
-            sanitizeErlangVariableName(name.trimStart('_'))
+            erlangParameterName(name)
         }
     }
 

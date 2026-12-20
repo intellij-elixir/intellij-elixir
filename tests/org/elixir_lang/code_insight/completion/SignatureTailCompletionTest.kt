@@ -6,10 +6,12 @@ import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.EditorModificationUtil
 import com.intellij.testFramework.PlatformTestUtil
+import org.elixir_lang.beam.ReadResult
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import org.elixir_lang.declaration.underTheAssertionKey
 import org.elixir_lang.language_level.ElixirLanguageFeature.STEP_OPERATOR
 import org.elixir_lang.expander.legLevel
+import org.elixir_lang.junit.logs.expectErrors
 import org.elixir_lang.psi.scope.WalkTestSupport
 import java.io.File
 
@@ -313,18 +315,123 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
      * variables.
      */
     fun testAnErlangDefinitionWithoutDocsShowsATailPerArityWithTheExpanderOn() = withTheExpanderOn {
-        WalkTestSupport.addLibrary(
-            project,
-            myFixture.module,
-            testRootDisposable,
-            "external-chunks",
-            File("testData/org/elixir_lang/code_insight/completion/erlang_encode/external/ebin"),
-        )
+        addErlangLibrary("external-chunks", ERLANG_EXTERNAL_DOCS)
 
-        assertEquals(
-            listOf("(data)", "(data, options)"),
-            tails("defmodule User do\n  def go, do: :erlang_encode.en<caret>\nend\n", "encode"),
-        )
+        assertEquals(listOf("(data)", "(data, options)"), tails(ERLANG_USAGE, "encode"))
+    }
+
+    /**
+     * An Erlang function whose `.beam` embeds a `Docs` chunk shows the parameters as OTP records them, and inserts them
+     * as Elixir variables.
+     */
+    fun testAnErlangDefinitionWithEmbeddedDocsInsertsItsParametersAsVariablesWithTheExpanderOn() = withTheExpanderOn {
+        addErlangLibrary("embedded-docs", ERLANG_EMBEDDED_DOCS)
+
+        assertEquals(listOf("(Data)", "(Data, Options)"), tails(ERLANG_USAGE, "encode"))
+        assertEquals("  def go, do: :erlang_encode.encode(data, options)", inserted(ERLANG_USAGE, "encode", "(Data, Options)"))
+    }
+
+    /** An Erlang function whose docs are in a chunk beside its `.beam` inserts its parameters as Elixir variables too. */
+    fun testAnErlangDefinitionWithExternalDocsInsertsItsParametersAsVariablesWithTheExpanderOn() = withTheExpanderOn {
+        addErlangLibrary("external-chunks", ERLANG_EXTERNAL_DOCS)
+
+        assertEquals("  def go, do: :erlang_encode.encode(data, options)", inserted(ERLANG_USAGE, "encode", "(data, options)"))
+    }
+
+    /** With its abstract code beside its docs, an Erlang function shows its `Docs` signature with the expander off too. */
+    fun testAnErlangDefinitionWithDocsAndDebugInfoInsertsItsParametersAsVariables() {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals(listOf("(Q, X)"), tails(ERLANG_DOCS_USAGE, "snoc"))
+        assertEquals("  def go, do: :erlang_docs.snoc(q, x)", inserted(ERLANG_DOCS_USAGE, "snoc", "(Q, X)"))
+    }
+
+    fun testAnErlangDefinitionWithDocsAndDebugInfoInsertsItsParametersAsVariablesWithTheExpanderOn() = withTheExpanderOn {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals(listOf("(Q, X)"), tails(ERLANG_DOCS_USAGE, "snoc"))
+        assertEquals("  def go, do: :erlang_docs.snoc(q, x)", inserted(ERLANG_DOCS_USAGE, "snoc", "(Q, X)"))
+    }
+
+    /** The `Docs` chunk, not the module's name, says Erlang wrote the names: `-module('Elixir.ErlangWritten').` */
+    fun testAnErlangModuleWithAnElixirModulesNameInsertsItsParametersAsVariables() {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: ErlangWritten.f(data)", inserted(ERLANG_WRITTEN_USAGE, "f", "(Data)"))
+    }
+
+    fun testAnErlangModuleWithAnElixirModulesNameInsertsItsParametersAsVariablesWithTheExpanderOn() = withTheExpanderOn {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: ErlangWritten.f(data)", inserted(ERLANG_WRITTEN_USAGE, "f", "(Data)"))
+    }
+
+    /** A `Docs` signature's `_Opts` inserts as the abstract code's name for it, `opts`, as without docs. */
+    fun testAnUnderscoredErlangParameterInsertsAsItsAbstractCodeNamesIt() {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: :erlang_docs.ignore(opts)", inserted(IGNORE_USAGE, "ignore", null))
+    }
+
+    fun testAnUnderscoredErlangParameterInsertsAsItsAbstractCodeNamesItWithTheExpanderOn() = withTheExpanderOn {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: :erlang_docs.ignore(opts)", inserted(IGNORE_USAGE, "ignore", null))
+    }
+
+    /** With no `Docs` chunk, a spec's `_Opts` inserts as the `Docs` signature's `_Opts` does: `opts`. */
+    fun testAnUnderscoredErlangSpecVariableWithoutDocsInsertsAsAVariable() {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: :erlang_spec.ignore(opts)", inserted(SPEC_USAGE, "ignore", null))
+    }
+
+    fun testAnUnderscoredErlangSpecVariableWithoutDocsInsertsAsAVariableWithTheExpanderOn() = withTheExpanderOn {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: :erlang_spec.ignore(opts)", inserted(SPEC_USAGE, "ignore", null))
+    }
+
+    /** A spec variable of `_`s alone, `__`, inserts as itself: trimming its `_`s would leave the wildcard. */
+    fun testAnErlangSpecVariableOfUnderscoresAloneInsertsAsItself() {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: :erlang_spec.blank(__)", inserted(BLANK_USAGE, "blank", null))
+    }
+
+    fun testAnErlangSpecVariableOfUnderscoresAloneInsertsAsItselfWithTheExpanderOn() = withTheExpanderOn {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: :erlang_spec.blank(__)", inserted(BLANK_USAGE, "blank", null))
+    }
+
+    /** A spec variable of `_` before a digit, `_1`, inserts as itself: trimming its `_` would leave no variable. */
+    fun testAnErlangSpecVariableOfAnUnderscoreBeforeADigitInsertsAsItself() {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: :erlang_spec.digit(_1)", inserted(DIGIT_USAGE, "digit", null))
+    }
+
+    fun testAnErlangSpecVariableOfAnUnderscoreBeforeADigitInsertsAsItselfWithTheExpanderOn() = withTheExpanderOn {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        assertEquals("  def go, do: :erlang_spec.digit(_1)", inserted(DIGIT_USAGE, "digit", null))
+    }
+
+    /**
+     * A `.beam` whose `Docs` entry doesn't decode, `erlang_bad_docs`, inserts the parameters its abstract code names, as
+     * one with no `Docs` chunk does, and the reader reports the chunk.
+     */
+    fun testAnErlangDefinitionWhoseDocsDoNotDecodeInsertsAsWithoutDocs() {
+        addErlangLibrary("erlang-docs", ERLANG_DOCS)
+
+        expectErrors(ReadResult::class.java, Regex("erlang_bad_docs\\.beam: reading:")) {
+            assertEquals("  def go, do: :erlang_bad_docs.ignore(opts)", inserted(BAD_DOCS_USAGE, "ignore", null))
+        }
+    }
+
+    private fun addErlangLibrary(name: String, ebin: String) {
+        WalkTestSupport.addLibrary(project, myFixture.module, testRootDisposable, name, File(ebin))
     }
 
     /** The parameter tails of the items named [name] completion shows at `<caret>` in [text], sorted. */
@@ -380,6 +487,18 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
     }
 
     private companion object {
+        // Not a module OTP ships, whose own `.beam` the SDK would offer in its place
+        const val ERLANG_EXTERNAL_DOCS = "testData/org/elixir_lang/code_insight/completion/erlang_encode/external/ebin"
+        const val ERLANG_EMBEDDED_DOCS = "testData/org/elixir_lang/code_insight/completion/erlang_encode/embedded/ebin"
+        const val ERLANG_USAGE = "defmodule User do\n  def go, do: :erlang_encode.en<caret>\nend\n"
+        const val ERLANG_DOCS = "testData/org/elixir_lang/code_insight/completion/erlang_docs/ebin"
+        const val ERLANG_DOCS_USAGE = "defmodule User do\n  def go, do: :erlang_docs.sn<caret>\nend\n"
+        const val ERLANG_WRITTEN_USAGE = "defmodule User do\n  def go, do: ErlangWritten.f<caret>\nend\n"
+        const val IGNORE_USAGE = "defmodule User do\n  def go, do: :erlang_docs.ig<caret>\nend\n"
+        const val SPEC_USAGE = "defmodule User do\n  def go, do: :erlang_spec.ig<caret>\nend\n"
+        const val BLANK_USAGE = "defmodule User do\n  def go, do: :erlang_spec.bl<caret>\nend\n"
+        const val DIGIT_USAGE = "defmodule User do\n  def go, do: :erlang_spec.dig<caret>\nend\n"
+        const val BAD_DOCS_USAGE = "defmodule User do\n  def go, do: :erlang_bad_docs.ig<caret>\nend\n"
         const val CODE_BEAM = "testData/org/elixir_lang/code_insight/completion/contributor/call_definition_clause/beam_function/ebin"
         const val TWO_COPIES = "testData/org/elixir_lang/code_insight/completion/contributor/call_definition_clause/beam_function/two_copies"
         const val TWIN_USAGE = "defmodule Usage do\n  def go, do: Twin.pa<caret>\nend\n"
