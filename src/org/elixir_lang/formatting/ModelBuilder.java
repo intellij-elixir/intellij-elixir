@@ -25,10 +25,6 @@ public class ModelBuilder implements FormattingModelBuilder {
             ElixirTypes.ELSE,
             ElixirTypes.RESCUE
     );
-    private static final TokenSet CAPTURE_NON_NUMERIC_OPERATION_TOKEN_SET = TokenSet.create(
-            ElixirTypes.MATCHED_CAPTURE_NON_NUMERIC_OPERATION,
-            ElixirTypes.UNMATCHED_CAPTURE_NON_NUMERIC_OPERATION
-    );
     private static final boolean DUMP_FORMATTING_AST = false;
     private static final TokenSet MULTIPLICATIVE_OPERATOR_TOKEN_SET = TokenSet.create(ElixirTypes.DIVISION_OPERATOR, ElixirTypes.MULTIPLICATION_OPERATOR);
     private static final TokenSet UNARY_OPERATION_TOKEN_SET = TokenSet.create(
@@ -92,9 +88,6 @@ public class ModelBuilder implements FormattingModelBuilder {
                 .around(ElixirTypes.IN_MATCH_OPERATOR).spaceIf(elixirCustomSettings.SPACE_AROUND_IN_MATCH_OPERATORS)
                 .around(ElixirTypes.IN_OPERATOR).spaces(1)
                 .around(ElixirTypes.MATCH_OPERATOR).spaceIf(elixirCommonSettings.SPACE_AROUND_ASSIGNMENT_OPERATORS)
-                /* This isn't precisely strict enough as there's no check that there's a name or qualified name to the
-                   left of `/` and an integer to the right of `/` before no space is allowed */
-                .aroundInside(ElixirTypes.DIVISION_OPERATOR, CAPTURE_NON_NUMERIC_OPERATION_TOKEN_SET).none()
                 .around(
                         MULTIPLICATIVE_OPERATOR_TOKEN_SET
                 ).spaceIf(elixirCommonSettings.SPACE_AROUND_MULTIPLICATIVE_OPERATORS)

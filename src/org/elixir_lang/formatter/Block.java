@@ -14,6 +14,7 @@ import com.intellij.psi.impl.source.tree.CompositeElement;
 import com.intellij.psi.impl.source.tree.LeafPsiElement;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
+import com.intellij.psi.util.PsiTreeUtil;
 import org.elixir_lang.ElixirLanguage;
 import org.elixir_lang.code_style.CodeStyleSettings;
 import org.elixir_lang.injection.markdown.DocumentationLineIndentProviderKt;
@@ -23,6 +24,8 @@ import org.elixir_lang.psi.HeredocLiteral;
 import org.elixir_lang.psi.QuotableKeywordPair;
 import org.elixir_lang.psi.call.Call;
 import org.elixir_lang.psi.impl.QuotableKeywordPairImplKt;
+import org.elixir_lang.psi.operation.Multiplication;
+import org.elixir_lang.psi.operation.capture.NonNumericKt;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,10 +59,6 @@ public class Block extends AbstractBlock implements BlockEx {
     private static final TokenSet BOOLEAN_WORD_OPERATOR_TOKEN_SET = TokenSet.create(
             AND_WORD_OPERATOR,
             OR_WORD_OPERATOR
-    );
-    private static final TokenSet CAPTURE_NON_NUMERIC_OPERATION_TOKEN_SET = TokenSet.create(
-            MATCHED_CAPTURE_NON_NUMERIC_OPERATION,
-            UNMATCHED_CAPTURE_NON_NUMERIC_OPERATION
     );
     private static final TokenSet COMPARISON_OPERATION_TOKEN_SET = TokenSet.create(
             MATCHED_COMPARISON_OPERATION,
@@ -134,16 +133,6 @@ public class Block extends AbstractBlock implements BlockEx {
     private static final TokenSet ENFORCE_INDENT_TO_CHILDREN_TOKEN_SET = TokenSet.orSet(
             COMPARISON_OPERATION_TOKEN_SET,
             MATCH_OPERATION_TOKEN_SET
-    );
-    private static final TokenSet MULTIPLICATION_OPERATION_TOKEN_SET = TokenSet.create(
-            MATCHED_MULTIPLICATION_OPERATION,
-            UNMATCHED_MULTIPLICATION_OPERATION
-    );
-    private static final TokenSet NO_ARGUMENTS_CALL_TOKEN_SET = TokenSet.create(
-            MATCHED_QUALIFIED_NO_ARGUMENTS_CALL,
-            MATCHED_UNQUALIFIED_NO_ARGUMENTS_CALL,
-            UNMATCHED_QUALIFIED_NO_ARGUMENTS_CALL,
-            UNMATCHED_UNQUALIFIED_NO_ARGUMENTS_CALL
     );
     private static final TokenSet NO_PARENTHESES_KEYWORD_PAIR_TOKEN_SET = TokenSet.create(NO_PARENTHESES_KEYWORD_PAIR);
     /** The containers whose elements sit one indent in from the line the container starts on. */
@@ -709,75 +698,6 @@ public class Block extends AbstractBlock implements BlockEx {
         return blockList;
     }
 
-    /**
-     * {@link #getSpacing(com.intellij.formatting.Block, com.intellij.formatting.Block)} only has the parent block and
-     * the two direct children as context for evaluating rules, so to distinguish normal division `/` from `/` in
-     * `&NAME/ARITY`, for `&...` need to look ahead and down and if `NAME/ARITY` is detected then the `/` operation will
-     * need to flattened so that the `DIVISION_OPERATOR` itself is an immediate child of
-     * `MATCHED_CAPTURE_NON_NUMERIC_OPERATION` or `UNMATCHED_CAPTURE_NON_NUMERIC_OPERATION`.
-     *
-     * @param captureNonNumericOperation A capture operation that may be a name/arity reference.
-     */
-    @NotNull
-    private List<com.intellij.formatting.Block> buildCaptureNonNumericOperationChildren(
-            ASTNode captureNonNumericOperation
-    ) {
-        return buildChildren(
-                captureNonNumericOperation,
-                (child, childElementType, blockList) -> {
-                    if (childElementType == ACCESS_EXPRESSION) {
-                        blockList.addAll(buildAccessExpressionChildren(child));
-                    } else if (childElementType == CAPTURE_PREFIX_OPERATOR) {
-                        blockList.addAll(buildOperatorRuleChildren(child));
-                    } else if (MULTIPLICATION_OPERATION_TOKEN_SET.contains(childElementType)) {
-                        blockList.addAll(
-                                buildCapturedMultiplicationOperationChildren(child)
-                        );
-                    } else {
-                        blockList.add(buildChild(child));
-                    }
-
-                    return blockList;
-                }
-        );
-    }
-
-    @NotNull
-    private List<com.intellij.formatting.Block> buildCapturedMultiplicationOperationChildren(
-            ASTNode multiplicationOperation
-    ) {
-        List<com.intellij.formatting.Block> flattenedBlockList = buildOperationChildren(multiplicationOperation);
-        List<com.intellij.formatting.Block> blockList = null;
-
-        if (flattenedBlockList.size() == 3) {
-            ASTBlock operatorBlock = (ASTBlock) flattenedBlockList.get(1);
-
-            if (Objects.requireNonNull(operatorBlock.getNode()).getElementType() == DIVISION_OPERATOR) {
-                ASTBlock rightOperandBlock = (ASTBlock) flattenedBlockList.get(2);
-
-                // `/ARITY` confirmed
-                if (Objects.requireNonNull(rightOperandBlock.getNode()).getElementType() == DECIMAL_WHOLE_NUMBER) {
-                    ASTBlock leftOperandBlock = (ASTBlock) flattenedBlockList.getFirst();
-                    ASTNode leftOperand = Objects.requireNonNull(leftOperandBlock.getNode());
-                    IElementType leftOperandElementType = leftOperand.getElementType();
-
-                    // `NAME/ARITY` confirmed
-                    if (NO_ARGUMENTS_CALL_TOKEN_SET.contains(leftOperandElementType) &&
-                            leftOperand.findChildByType(DO_BLOCK) == null) {
-                        blockList = flattenedBlockList;
-                    }
-                }
-            }
-        }
-
-        if (blockList == null) {
-            // don't flatten
-            blockList = Collections.singletonList(buildChild(multiplicationOperation));
-        }
-
-        return blockList;
-    }
-
     @NotNull
     private Block buildChild(@NotNull ASTNode child) {
         return new Block(child, spacingBuilder, formattingRange);
@@ -863,8 +783,6 @@ public class Block extends AbstractBlock implements BlockEx {
             blocks = buildBitStringChildren(parent, null, childrenWrap, Indent.getNormalIndent(), childrenAlignment);
         } else if (parentElementType == BLOCK_ITEM) {
             blocks = buildBlockItemChildren(parent, parentAlignment);
-        } else if (CAPTURE_NON_NUMERIC_OPERATION_TOKEN_SET.contains(parentElementType)) {
-            blocks = buildCaptureNonNumericOperationChildren(parent);
         } else if (parentElementType == CONTAINER_ASSOCIATION_OPERATION) {
             blocks = buildContainerAssociationOperation(parent);
         } else if (HEREDOC_TOKEN_SET.contains(parentElementType)) {
@@ -2553,11 +2471,31 @@ public class Block extends AbstractBlock implements BlockEx {
             }
         }
 
+        // A capture's `name/arity` keeps its `/` unspaced, as in `&name/1` and `&(name/1)`; a division is spaced
+        if (spacing == null && (isArityCaptureSlash(child1) || isArityCaptureSlash(child2))) {
+            CommonCodeStyleSettings settings = commonCodeStyleSettings(myNode);
+            spacing = Spacing.createSpacing(0, 0, 0, settings.KEEP_LINE_BREAKS, settings.KEEP_BLANK_LINES_IN_CODE);
+        }
+
         if (spacing == null) {
             spacing = spacingBuilder.getSpacing(this, child1, child2);
         }
 
         return spacing;
+    }
+
+    private static boolean isArityCaptureSlash(@Nullable com.intellij.formatting.Block block) {
+        if (block instanceof ASTBlock astBlock) {
+            ASTNode node = astBlock.getNode();
+
+            if (node != null && node.getElementType() == DIVISION_OPERATOR) {
+                Multiplication multiplication = PsiTreeUtil.getParentOfType(node.getPsi(), Multiplication.class);
+
+                return multiplication != null && NonNumericKt.arityCapture(multiplication, false) != null;
+            }
+        }
+
+        return false;
     }
 
     /**
