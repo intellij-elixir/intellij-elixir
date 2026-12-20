@@ -29,10 +29,16 @@ import org.elixir_lang.psi.impl.stripAccessExpression
  */
 internal object LexicalAliases {
     /**
-     * The [module] a name names, whether every form before it was [known], and, for a one-segment alias, the [asValue]
-     * of the `alias` or `require` whose `as:` bound it.
+     * The [module] a name names, whether every form before it was [known], for a one-segment alias the [asValue] of the
+     * `alias` or `require` whose `as:` bound it, and whether it reads only the module a `defimpl` around it defines
+     * ([implementing]).
      */
-    class Named(val module: String, val known: Boolean, val asValue: PsiElement? = null)
+    class Named(
+        val module: String,
+        val known: Boolean,
+        val asValue: PsiElement? = null,
+        val implementing: Boolean = false,
+    )
 
     /**
      * The module [name], an alias or an atom, names through the aliases in scope at it; `null` where it names none, or
@@ -43,6 +49,16 @@ internal object LexicalAliases {
         name: PsiElement,
         level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(name),
     ): String? = named(name, level)?.takeIf(Named::known)?.module
+
+    /**
+     * The module `__MODULE__` [name] names, as its hint shows it: [moduleNamedBy]'s, or in a `defimpl`'s body the module
+     * [implementing] reads there, whether or not the forms before it are known.
+     */
+    @RequiresReadLock
+    fun moduleShownBy(
+        name: PsiElement,
+        level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(name),
+    ): String? = named(name, level)?.takeIf { it.known || it.implementing }?.module
 
     /**
      * The value of the `as:` that bound [name], a one-segment alias, through the aliases in scope at it, `R` of
@@ -125,7 +141,9 @@ internal object LexicalAliases {
             val asValue = (root as? ElixirAst.Alias)?.takeIf { member == null }?.atomNames()?.singleOrNull()
                 ?.let { scope.asValues["Elixir.$it"] }
 
-            return Named(module, knows(scope, root, member, level), asValue)
+            val implementing = scope.implementing && readsOnlyTheModule(root, member, scope.table, level)
+
+            return Named(module, knows(scope, root, member, level), asValue, implementing)
         }
 
         return scope.injected?.let(through)?.let { Named(it, false) }
@@ -233,7 +251,7 @@ internal object LexicalAliases {
      * [moduleKnown] is whether [module] names one module whatever the forms before it: a nested name, or one that
      * [readsOnlyTheModule], where the module around it does, and any other where every form before its `defmodule` was
      * known or its name [isCertain]. [asValues] holds, under each name an `alias` or `require` bound with `as:`, that
-     * `as:`'s value.
+     * `as:`'s value. [implementing] is whether [module] is the one a `defimpl` around it defines.
      */
     private class Scope(
         val table: AliasTable,
@@ -243,6 +261,7 @@ internal object LexicalAliases {
         val moduleKnown: Boolean,
         val injected: String?,
         val asValues: Map<String, PsiElement>,
+        val implementing: Boolean,
     )
 
     /**
@@ -287,6 +306,7 @@ internal object LexicalAliases {
         var module: String? = null
         var moduleRead = true
         var moduleKnown = true
+        var moduleImplementing = false
         var injected: String? = null
         var known = true
         var certain = emptySet<String>()
@@ -298,6 +318,7 @@ internal object LexicalAliases {
                 injected = module ?: injected
                 module = null
                 moduleRead = false
+                moduleImplementing = false
             }
         }
 
@@ -305,7 +326,7 @@ internal object LexicalAliases {
             ProgressManager.checkCanceled()
 
             if (quote != null && start >= quoteStart) {
-                Scope(table, known, certain, module, moduleKnown, injected, asValues).takeIf(quote::binds)?.let { return it }
+                Scope(table, known, certain, module, moduleKnown, injected, asValues, moduleImplementing).takeIf(quote::binds)?.let { return it }
                 quote = null
             }
             enterQuotesBefore(start)
@@ -313,7 +334,7 @@ internal object LexicalAliases {
             val store = aliasStore(form, level)
             val defined = if (store == AliasStore.DEFINES) defining(form, table, module, moduleRead, level) else null
             val implemented = if (form in implementations) {
-                implementing(form, Scope(table, known, certain, module, moduleKnown, injected, asValues), level)
+                implementing(form, Scope(table, known, certain, module, moduleKnown, injected, asValues, moduleImplementing), level)
             } else {
                 null
             }
@@ -324,7 +345,7 @@ internal object LexicalAliases {
                     moduleKnown
                 } else {
                     Alias.firstArgument(form)?.let(ElementLowering::lower)?.let { name ->
-                        knows(Scope(table, known, certain, module, moduleKnown, injected, asValues), name, null, level)
+                        knows(Scope(table, known, certain, module, moduleKnown, injected, asValues, moduleImplementing), name, null, level)
                     }
                 }
             } == true
@@ -348,12 +369,13 @@ internal object LexicalAliases {
                 moduleKnown = implemented?.second ?: definedKnown
                 module = implemented?.first ?: defined?.first?.full
                 moduleRead = implemented != null || defined != null
+                moduleImplementing = implemented != null
                 injected = null
             }
         }
         enterQuotesBefore(Int.MAX_VALUE)
 
-        return Scope(table, known, certain, module, moduleKnown, injected, asValues)
+        return Scope(table, known, certain, module, moduleKnown, injected, asValues, moduleImplementing)
     }
 
     /** The one module the `defimpl` [call] defines in [scope], as [implementations] reads it; `null` for a list of others. */
