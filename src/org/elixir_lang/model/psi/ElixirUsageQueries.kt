@@ -692,7 +692,7 @@ internal object ElixirUsageQueries {
             val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
             if (fqn != symbol.moduleName && !symbol.moduleName.endsWith(".$fqn")) return emptyList()
             // A name an `as:` binds is that `as:`'s ([AliasSymbol]), whatever module it names.
-            if (AliasSymbol.boundAt(alias) != null) return emptyList()
+            if (AliasSymbol.usedAt(alias)?.first === alias) return emptyList()
 
             // Primary: pure structural match via fullyQualifiedName(). Works for:
             //   alias MyApp.Module, use MyApp.Module, MyApp.{Module, Other}, MyApp.Module in code

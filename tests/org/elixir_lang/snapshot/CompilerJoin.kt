@@ -26,6 +26,7 @@ import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.expander.DispatchEvents
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.Tokenization
+import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.psi.ElixirDotInfixOperator
@@ -207,18 +208,21 @@ class CompilerJoin(
     }
 
     /**
-     * What the module reference to the whole alias starting at the fact's position resolves to, or, where no
-     * reference starts there, the module the IDE's symbol lookup finds there: a declaring name's. Each segment's
-     * reference covers only that segment, so the whole alias's is the last to end.
+     * What the module reference to the whole alias starting at the fact's position resolves to; for a name an `as:`
+     * gives, the module that `as:` names; or, where no reference starts there, the module the IDE's symbol lookup finds
+     * there: a declaring name's. Each segment's reference covers only that segment, so the whole alias's is the last to
+     * end.
      */
     private fun outcome(fact: Fact.Alias): Outcome {
         val (file, offset) = offset(fact.position) ?: return Outcome.NO_USE
-        val reference = ancestors(file, offset)
+        val references = ancestors(file, offset)
             .filter { it.textOffset == offset }
             .flatMap { PsiSymbolReferenceService.getService().getReferences(it).asSequence() }
-            .filterIsInstance<ModuleReference>()
-            .maxByOrNull { it.absoluteRange.endOffset }
+            .toList()
+        val reference = references.filterIsInstance<ModuleReference>().maxByOrNull { it.absoluteRange.endOffset }
         val symbols = reference?.resolveReference()?.filterIsInstance<ModuleSymbol>()
+            ?: references.flatMap { it.resolveReference() }.filterIsInstance<AliasSymbol>().ifEmpty { null }
+                ?.flatMap(::modulesNamedBy)
             ?: targetSymbols(file, offset).filterIsInstance<ModuleSymbol>().ifEmpty { return Outcome.NO_USE }
         val modules = symbols.map { it.moduleName }
 
@@ -228,6 +232,13 @@ class CompilerJoin(
             else -> Outcome.NOTHING
         }
     }
+
+    /** The modules the `as:` that gives [symbol] names, as Quick Documentation and Go to Implementation there read them. */
+    private fun modulesNamedBy(symbol: AliasSymbol): List<ModuleSymbol> =
+        symbol.file.findElementAt(symbol.range.startOffset)
+            ?.let(AliasSymbol::modulesNamedAt)
+            .orEmpty()
+            .mapNotNull(ModuleReference::symbol)
 
     private fun outcome(fact: Fact.Def, declarations: List<Listed>): Answer {
         val named = declarations.filter { it.module == fact.module && it.declaration.name == fact.name }

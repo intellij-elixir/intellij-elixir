@@ -19,10 +19,13 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.module.ModuleReference
+import org.elixir_lang.model.psi.module.chainNodes
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirAlias
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.multipleAliasesMember
+import org.elixir_lang.psi.impl.namesAModule
 import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import java.util.*
@@ -72,10 +75,16 @@ class AliasSymbol(
                 ?.takeIf { Alias.asValueOf(it)?.stripAccessExpression() === it }
                 ?.let { AliasSymbol(it.containingFile, it.textRange, it.text) }
 
-        /** The Symbol of the `as:` that binds [name], a one-segment alias, as [LexicalAliases.asValueBinding] reads it. */
+        /** The head of [alias], the outermost node of a name, where it is a use of the name an `as:` binds, and that `as:`'s Symbol. */
         @RequiresReadLock
-        fun boundAt(name: PsiElement): AliasSymbol? =
-            LexicalAliases.asValueBinding(name)?.stripAccessExpression()?.let(::declaredBy)
+        fun usedAt(alias: QualifiableAlias): Pair<QualifiableAlias, AliasSymbol>? {
+            // A member of `Base.{R.Sub}` is read under `Base`, not through the aliases in scope.
+            if (!alias.namesAModule() || alias.multipleAliasesMember() != null) return null
+
+            val head = chainNodes(alias).last()
+
+            return LexicalAliases.asValueBinding(head)?.stripAccessExpression()?.let(::declaredBy)?.let { head to it }
+        }
 
         /**
          * The declarations of the module the `alias` or `require` names whose `as:` value holds [element], read through

@@ -9,6 +9,7 @@ import com.intellij.model.search.SearchRequest
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.QualifiedAlias
 import org.elixir_lang.psi.impl.namesAModule
@@ -27,23 +28,25 @@ internal class ModuleReferenceProvider : PsiSymbolReferenceProvider {
         if (!element.namesAModule()) return emptyList()
 
         val hostStartOffset = element.textRange.startOffset
+        // The head an `as:` binds is that `as:`'s name, which `AliasReferenceProvider` refers to.
+        val local = AliasSymbol.usedAt(element)?.first
 
-        return chainNodes(element).map { node ->
+        return chainNodes(element).filter { it !== local }.map { node ->
             ModuleReference(element, node, segmentRange(node).shiftLeft(hostStartOffset))
         }
     }
 
-    /**
-     * Every [QualifiableAlias] node in the qualifier chain of [alias]: the full chain plus each prefix
-     * reachable by descending through Alias qualifiers, e.g. `MyApp.Module.SubModule` yields
-     * [`MyApp.Module.SubModule`, `MyApp.Module`, `MyApp`].
-     */
-    private fun chainNodes(alias: QualifiableAlias): List<QualifiableAlias> =
-        generateSequence(alias) { node -> (node as? QualifiedAlias)?.qualifier() as? QualifiableAlias }
-            .toList()
-
     override fun getSearchRequests(project: Project, target: Symbol): Collection<SearchRequest> = emptyList()
 }
+
+/**
+ * Every [QualifiableAlias] node in the qualifier chain of [alias]: the full chain plus each prefix
+ * reachable by descending through Alias qualifiers, e.g. `MyApp.Module.SubModule` yields
+ * [`MyApp.Module.SubModule`, `MyApp.Module`, `MyApp`].
+ */
+internal fun chainNodes(alias: QualifiableAlias): List<QualifiableAlias> =
+    generateSequence(alias) { node -> (node as? QualifiedAlias)?.qualifier() as? QualifiableAlias }
+        .toList()
 
 /**
  * The final Alias segment of [node] - `Module` in `MyApp.Module`, matching

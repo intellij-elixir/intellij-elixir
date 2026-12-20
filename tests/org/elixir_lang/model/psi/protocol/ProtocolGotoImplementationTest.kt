@@ -38,6 +38,9 @@ class ProtocolGotoImplementationTest : PlatformTestCase() {
     fun testGotoImplementationOnAnAsValueAfterAUseFindsDefimpl() =
         assertFindsOneDefimpl("goto_implementation_as_value_after_use.ex")
 
+    fun testGotoImplementationOnACallQualifierThroughAnAsFindsDefimpl() =
+        assertFindsOneDefimpl("goto_implementation_aliased_call_qualifier.ex")
+
     private fun assertFindsOneDefimpl(file: String) {
         myFixture.configureByFiles(file)
 

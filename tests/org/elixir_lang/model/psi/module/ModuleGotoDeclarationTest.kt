@@ -34,6 +34,30 @@ class ModuleGotoDeclarationTest : PlatformTestCase() {
         assertEquals("Foo", ModuleSymbol.moduleNameText(declaration))
     }
 
+    /** `BitString` is the pseudo-module of `defimpl ... for: BitString` only where no alias binds it: here it is `Foo.BitString`. */
+    fun testBitStringAnAliasBindsGoesToItsModule() {
+        myFixture.configureByText(
+            "alias.ex",
+            "defmodule Foo.BitString do\n  def f, do: 1\nend\n\ndefmodule User do\n  alias Foo.BitString\n\n  def g, do: <caret>BitString.f()\nend\n",
+        )
+
+        val declaration = myFixture.assertGotoDeclarationLandsIn("Foo", "a defmodule declaration") { Module.`is`(it) }
+
+        assertEquals("Foo.BitString", ModuleSymbol.moduleNameText(declaration))
+    }
+
+    /** A `defmodule BitString` nested in `Foo` aliases `BitString` to `Foo.BitString` after it. */
+    fun testBitStringANestedModuleBindsGoesToThatModule() {
+        myFixture.configureByText(
+            "alias.ex",
+            "defmodule Foo do\n  defmodule BitString do\n    def f, do: 1\n  end\n\n  def g, do: <caret>BitString.f()\nend\n",
+        )
+
+        val declaration = myFixture.assertGotoDeclarationLandsIn("BitString", "a defmodule declaration") { Module.`is`(it) }
+
+        assertEquals("BitString", ModuleSymbol.moduleNameText(declaration))
+    }
+
     /** The `for:` of a `defimpl` is read as written: `Elixir.Foo` after `alias NS.Foo` goes to `Foo`. */
     fun testAnElixirRootedImplementationTargetAfterAnAliasGoesToTheModuleItSays() {
         myFixture.configureByText(
@@ -176,5 +200,4 @@ class ModuleGotoDeclarationTest : PlatformTestCase() {
         val declaration = myFixture.assertGotoDeclarationLandsIn("MyApp", "a defmodule declaration") { Module.`is`(it) }
         assertEquals("MyApp.Module", ModuleSymbol.moduleNameText(declaration))
     }
-
 }

@@ -10,6 +10,7 @@ import org.elixir_lang.Module.NO_VALUE
 import org.elixir_lang.Module.nest
 import org.elixir_lang.Module.partial
 import org.elixir_lang.Module.split
+import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
@@ -130,14 +131,16 @@ internal fun PsiElement.enclosingMultipleAliases(): QualifiedMultipleAliases? =
 /**
  * Whether the whole name of this alias is one no module declares, read as the compiler does: a leading `Elixir.` is
  * absolute, so `Elixir.BitString` is `BitString`, while the `BitString` of `alias Foo.{BitString}` is `Foo.BitString`.
- * A call that qualifies the name has no name here, so such an alias is never undeclared.
+ * A call that qualifies the name has no name here, so such an alias is never undeclared. A name written so is still
+ * the module the aliases in scope bind it to, as [LexicalAliases] reads them, where they bind it.
  *
  * - `Elixir` is only the implicit shared namespace of all aliases.
  * - `BitString` is the pseudo-module for bitstrings (`<<...>>`) of `defimpl ..., for: BitString`.
  */
 @RequiresReadLock
 private fun QualifiableAlias.namesNoDeclaredModule(): Boolean =
-    partial(QualifiableAliasImpl.fullyQualifiedName(this) { NO_VALUE }) in UNDECLARED_MODULE_NAMES
+    partial(QualifiableAliasImpl.fullyQualifiedName(this) { NO_VALUE }) in UNDECLARED_MODULE_NAMES &&
+        LexicalAliases.named(this)?.module?.let { partial(it) in UNDECLARED_MODULE_NAMES } ?: true
 
 private val UNDECLARED_MODULE_NAMES = setOf("Elixir", "BitString")
 

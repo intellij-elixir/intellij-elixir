@@ -49,6 +49,9 @@ class ModuleNameQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testQuickDocOnAnAsValueAfterAUseShowsTheModulesModuledoc() =
         assertShowsModuledoc(named("use GenServer; alias Documented, as: <caret>D"))
 
+    fun testQuickDocOnAUseOfAnAsShowsTheModulesModuledoc() =
+        assertShowsModuledoc(named("alias Documented, as: D; def call, do: <caret>D"))
+
     fun testQuickDocOnDefprotocolNameShowsModuledocWithTheExpanderOn() = withTheExpanderOn(::testQuickDocOnDefprotocolNameShowsModuledoc)
 
     fun testQuickDocOnQualifiedDefprotocolNameShowsModuledocWithTheExpanderOn() =
