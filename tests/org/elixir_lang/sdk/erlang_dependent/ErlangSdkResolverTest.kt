@@ -12,7 +12,6 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.wsl.MockWslCompatService
 import org.elixir_lang.sdk.wsl.WslCompatService
 import org.elixir_lang.sdk.elixir.Type as ElixirSdkType
-import org.junit.Assume
 
 class ErlangSdkResolverTest : PlatformTestCase() {
     private val resolver = DefaultErlangSdkResolver()
@@ -69,9 +68,6 @@ class ErlangSdkResolverTest : PlatformTestCase() {
     fun testMissingHomePath() {
         val configuredName = "Erlang SDK"
         val erlangSdk = SdkFixtures.erlangSdk(configuredName, "")
-
-        Assume.assumeTrue(Type.staticIsValidDependency(erlangSdk))
-
         val elixirSdk = createElixirSdk { sdk ->
             SdkFixtures.storedPairing(sdk, configuredName)
         }
