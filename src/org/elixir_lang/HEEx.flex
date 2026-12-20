@@ -34,7 +34,8 @@ import org.elixir_lang.heex.psi.Types;
 
   // The lexical state to return to once an embedded <% %>/<%= %> tag closes. Carried as an index into
   // TAG_RETURN_STATES.
-  static final int[] TAG_RETURN_STATES = {YYINITIAL, SCRIPT_TAG, STYLE_TAG, OPEN_TAG, DQUOTED_VALUE, SQUOTED_VALUE};
+  static final int[] TAG_RETURN_STATES =
+      {YYINITIAL, SCRIPT_TAG, STYLE_TAG, OPEN_TAG, DQUOTED_VALUE, SQUOTED_VALUE, HTML_COMMENT, DOCTYPE};
   private int tagReturnIndex = 0;
 
   // Inside {...}: where the closing } goes back to (0 for YYINITIAL, else 1 + the start tag's kind) and the
@@ -160,6 +161,7 @@ ATTRIBUTE_NAME = [^<>/=\"' \t\f\r\n{] {NAME_CHAR}*
 %state STYLE_TAG,SCRIPT_TAG
 %state LONG_COMMENT_MARKER, LONG_COMMENT
 %state OPEN_TAG, DQUOTED_VALUE, SQUOTED_VALUE
+%state HTML_COMMENT, DOCTYPE
 
 %%
 
@@ -174,6 +176,17 @@ ATTRIBUTE_NAME = [^<>/=\"' \t\f\r\n{] {NAME_CHAR}*
                       return Types.DATA; }
   "<" {TAG_NAME}    { openTag(TAG_PLAIN);
                       return Types.DATA; }
+  "<!--"            { yybegin(HTML_COMMENT); return Types.DATA; }
+  "<!doctype" | "<!DOCTYPE" { yybegin(DOCTYPE); return Types.DATA; }
+}
+
+// Raw text, but an EEx tag in it is still EEx: Phoenix runs EEx before its tokenizer.
+<HTML_COMMENT> {
+  "-->"             { yybegin(YYINITIAL); return Types.DATA; }
+}
+
+<DOCTYPE> {
+  ">"               { yybegin(YYINITIAL); return Types.DATA; }
 }
 
 <SCRIPT_TAG> {
@@ -206,7 +219,7 @@ ATTRIBUTE_NAME = [^<>/=\"' \t\f\r\n{] {NAME_CHAR}*
   "'"               { yybegin(OPEN_TAG); return Types.DATA; }
 }
 
-<YYINITIAL,SCRIPT_TAG,STYLE_TAG,OPEN_TAG,DQUOTED_VALUE,SQUOTED_VALUE> {
+<YYINITIAL,SCRIPT_TAG,STYLE_TAG,OPEN_TAG,DQUOTED_VALUE,SQUOTED_VALUE,HTML_COMMENT,DOCTYPE> {
   {ESCAPED_OPENING}      { return Types.ESCAPED_OPENING; }
   {LONG_COMMENT_OPENING} { openEexTag();
                            yypushback(3);

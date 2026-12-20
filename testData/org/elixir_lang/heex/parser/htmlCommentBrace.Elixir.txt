@@ -1,0 +1,9 @@
+Elixir File
+  ElixirEexImpl(EEX)
+    PsiElement(EEx Data)('<!-- {x} -->')
+    ElixirEexTagImpl(EEX_TAG)
+      PsiElement(<%)('{')
+      UNMATCHED_UNQUALIFIED_NO_ARGUMENTS_CALL
+        ElixirIdentifierImpl(IDENTIFIER)
+          PsiElement(identifier)('y')
+      PsiElement(%>)('}')

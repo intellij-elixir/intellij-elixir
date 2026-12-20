@@ -46,6 +46,11 @@ class HeexParsingTest : HeexParsingTestCase() {
         doTest(true)
     }
 
+    /** A `{` in an HTML comment is comment text, and the `{` after the comment is Elixir. */
+    fun testHtmlCommentBrace() {
+        doTest(true)
+    }
+
     fun testLocalComponent() {
         doTest(true)
     }

@@ -1,0 +1,6 @@
+HTML Embedded Elixir File
+  PsiElement(Data)('<!-- {x} -->')
+  HEExBracesImpl(BRACES)
+    PsiElement(BRACE_OPENING)('{')
+    PsiElement(Elixir)('y')
+    PsiElement(BRACE_CLOSING)('}')

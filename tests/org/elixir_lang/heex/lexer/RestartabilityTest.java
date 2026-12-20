@@ -115,6 +115,22 @@ public class RestartabilityTest extends LexerTestCase {
         checkRestarts("{" + "{".repeat(8) + "x" + "}".repeat(8) + "}y");
     }
 
+    public void testHtmlCommentBrace() {
+        checkRestarts("<!-- {x} -->{y}");
+    }
+
+    public void testEexTagInsideHtmlComment() {
+        checkRestarts("<!-- <%= 1 %> {x} -->{y}");
+    }
+
+    public void testDoctypeBrace() {
+        checkRestarts("<!DOCTYPE {x}>{y}");
+    }
+
+    public void testEexTagInsideDoctype() {
+        checkRestarts("<!DOCTYPE <%= x %> {a}>{y}");
+    }
+
     private void checkRestarts(String text) {
         checkCorrectRestart(text);
         checkCorrectRestartUsingPosition(text);
