@@ -33,6 +33,29 @@ class HeexParsingTest : HeexParsingTestCase() {
         doTest(true)
     }
 
+    /**
+     * The report's tag: a `{...}` value in a `<script>` start tag is one `HEEx` outer element, as in
+     * [testBraceInAttribute], not HTML text.
+     */
+    fun testScriptBraceAttribute() {
+        doTest(true)
+    }
+
+    /** A `{` inside a quoted attribute value is attribute text. */
+    fun testQuotedBraceAttribute() {
+        doTest(true)
+    }
+
+    /** A `{` in an HTML comment is comment text, and the `{` after the comment is Elixir. */
+    fun testHtmlCommentBrace() {
+        doTest(true)
+    }
+
+    /** After a tag with `phx-no-curly-interpolation`, a `{` is text until its closing tag. */
+    fun testNoCurlyInterpolation() {
+        doTest(true)
+    }
+
     fun testLocalComponent() {
         doTest(true)
     }

@@ -10,16 +10,15 @@ import org.junit.runners.Parameterized;
 import java.util.Arrays;
 
 /**
- * HEEx-only: {@code <script>}/{@code <style>} enter a state where `{` is inert (only YYINITIAL
- * treats `{` as HEEx brace interpolation - see HEEx.flex), and an embedded `<% %>`/`<%= %>` tag
- * restores that state on exit via {@code tagReturnState} - closing the tag returns to SCRIPT_TAG/
- * STYLE_TAG rather than falling back to YYINITIAL, so `{` stays inert and `</script>`/`</style>`
- * still closes the tag afterward.
+ * HEEx-only: after a {@code <script>}/{@code <style>} start tag's {@code >}, raw text starts and
+ * {@code {} is inert (only YYINITIAL treats `{` as HEEx brace interpolation - see HEEx.flex), and an
+ * embedded `<% %>`/`<%= %>` tag restores that state on exit via the return state it carries -
+ * closing the tag returns to SCRIPT_TAG/STYLE_TAG rather than falling back to YYINITIAL, so `{`
+ * stays inert and `</script>`/`</style>` still closes the tag afterward.
  *
- * `<Script.component>`/`<Style.thing>` must NOT enter script/style
- * mode - START_SCRIPT_TAG/START_STYLE_TAG require the character after "script"/"style" to be
- * whitespace or `>`, so a `.` falls through to plain DATA - and a self-closing `<script .../>`/
- * `<style .../>`, which has no body, must likewise never enter script/style mode.
+ * `<Script.component>`/`<Style.thing>` must NOT enter script/style mode - only a tag named exactly
+ * `script`/`style` does - and a self-closing `<script .../>`/`<style .../>`, which has no body,
+ * must likewise never enter script/style mode.
  */
 @RunWith(Parameterized.class)
 public class ScriptStyleTest extends Test {
@@ -28,27 +27,27 @@ public class ScriptStyleTest extends Test {
             // merged away, making the entry state directly observable.
             {
                     new Lex("<script>", Types.DATA, Flex.SCRIPT_TAG),
-                    new Lex("<%", Types.OPENING, Flex.MARKER_MAYBE),
-                    new Lex("=", Types.EQUALS_MARKER, Flex.ELIXIR),
-                    new Lex("x", Types.ELIXIR, Flex.ELIXIR),
+                    new Lex("<%", Types.OPENING),
+                    new Lex("=", Types.EQUALS_MARKER),
+                    new Lex("x", Types.ELIXIR),
                     // Closing the embedded tag returns to SCRIPT_TAG, not YYINITIAL - script mode is
                     // preserved, so ";" and "</script>" both lex (and merge, both being DATA) as
                     // script content ending in the real </script> close, not as two separate DATA
                     // runs split by a spurious YYINITIAL re-entry.
-                    new Lex("%>", Types.CLOSING, Flex.WHITESPACE_MAYBE),
+                    new Lex("%>", Types.CLOSING),
                     new Lex(";</script>", Types.DATA, Flex.YYINITIAL)
             },
             // <style> is the same shape, entering STYLE_TAG instead.
             {
                     new Lex("<style>", Types.DATA, Flex.STYLE_TAG),
-                    new Lex("<%", Types.OPENING, Flex.MARKER_MAYBE),
-                    new Lex("=", Types.EQUALS_MARKER, Flex.ELIXIR),
-                    new Lex("x", Types.ELIXIR, Flex.ELIXIR),
-                    new Lex("%>", Types.CLOSING, Flex.WHITESPACE_MAYBE),
+                    new Lex("<%", Types.OPENING),
+                    new Lex("=", Types.EQUALS_MARKER),
+                    new Lex("x", Types.ELIXIR),
+                    new Lex("%>", Types.CLOSING),
                     new Lex(";</style>", Types.DATA, Flex.YYINITIAL)
             },
-            // <Script.component> - the "." after "Script" means START_SCRIPT_TAG does not match,
-            // so the whole tag is plain DATA and YYINITIAL is never left.
+            // <Script.component> - the tag is not named script, so it opens no raw text and
+            // the whole tag is plain DATA, back in YYINITIAL at its ">".
             {
                     new Lex("<Script.component></Script.component>", Types.DATA, Flex.YYINITIAL)
             },
@@ -73,10 +72,10 @@ public class ScriptStyleTest extends Test {
             // "{b}" merges with the real "</script>" close that follows it for the same reason.
             {
                     new Lex("<script>{a}", Types.DATA, Flex.SCRIPT_TAG),
-                    new Lex("<%", Types.OPENING, Flex.MARKER_MAYBE),
-                    new Lex("=", Types.EQUALS_MARKER, Flex.ELIXIR),
-                    new Lex(" x ", Types.ELIXIR, Flex.ELIXIR),
-                    new Lex("%>", Types.CLOSING, Flex.WHITESPACE_MAYBE),
+                    new Lex("<%", Types.OPENING),
+                    new Lex("=", Types.EQUALS_MARKER),
+                    new Lex(" x ", Types.ELIXIR),
+                    new Lex("%>", Types.CLOSING),
                     new Lex("{b}</script>", Types.DATA, Flex.YYINITIAL)
             }
     };

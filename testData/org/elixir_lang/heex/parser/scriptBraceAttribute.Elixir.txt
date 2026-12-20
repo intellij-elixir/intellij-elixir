@@ -1,0 +1,17 @@
+Elixir File
+  ElixirEexImpl(EEX)
+    PsiElement(EEx Data)('<script defer phx-track-static type="text/javascript" src=')
+    ElixirEexTagImpl(EEX_TAG)
+      PsiElement(<%)('{')
+      ElixirAccessExpressionImpl(ACCESS_EXPRESSION)
+        ElixirInterpolatedSigilLineImpl(INTERPOLATED_SIGIL_LINE)
+          PsiElement(~)('~')
+          PsiElement(a-z)('p')
+          PsiElement({, [, <, ", /, (, |, ')('"')
+          ElixirInterpolatedSigilLineBodyImpl(INTERPOLATED_SIGIL_LINE_BODY)
+            PsiElement(Fragment)('/assets/js/app.js')
+          PsiElement(}, ], >, ", /, ), |, ')('"')
+          ElixirSigilModifiersImpl(SIGIL_MODIFIERS)
+            <empty list>
+      PsiElement(%>)('}')
+    PsiElement(EEx Data)('></script>')

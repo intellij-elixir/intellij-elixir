@@ -61,7 +61,9 @@ public class BraceInterpolationTest extends Test {
                     new Lex("", Types.EQUALS_MARKER, Flex.MATCHED_BRACES),
                     new Lex("%{a: 1}\\}", Types.ELIXIR, Flex.MATCHED_BRACES),
                     new Lex("}", Types.BRACE_CLOSING, Flex.YYINITIAL)
-            }
+            },
+            // Seven nested pairs, the counter's bound: the eighth `}` closes the expression, as Phoenix's does.
+            lexes(curly("{{{{{{{x}}}}}}}"), data("y"))
     };
 
     public BraceInterpolationTest(@NotNull Sequence sequence) {

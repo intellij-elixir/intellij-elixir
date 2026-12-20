@@ -1,0 +1,3 @@
+Elixir File
+  ElixirEexImpl(EEX)
+    PsiElement(EEx Data)('<div x-data="{ open: false }">x</div>')

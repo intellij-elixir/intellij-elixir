@@ -1,0 +1,12 @@
+HTML Embedded Elixir File
+  PsiElement(Data)('<div phx-no-curly-interpolation>{open}')
+  HEExTagImpl(TAG)
+    PsiElement(<%)('<%')
+    PsiElement(=)('=')
+    PsiElement(Elixir)(' :eval ')
+    PsiElement(%>)('%>')
+  PsiElement(Data)('{close}</div>')
+  HEExBracesImpl(BRACES)
+    PsiElement(BRACE_OPENING)('{')
+    PsiElement(Elixir)('b')
+    PsiElement(BRACE_CLOSING)('}')
