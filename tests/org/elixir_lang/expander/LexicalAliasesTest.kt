@@ -7,6 +7,7 @@ import org.elixir_lang.mix.Project
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.UsesMixProject
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.ElixirAlias
 import org.elixir_lang.psi.QualifiedAlias
 
 class LexicalAliasesTest : PlatformTestCase() {
@@ -508,6 +509,41 @@ class LexicalAliasesTest : PlatformTestCase() {
         )
 
         assertNull(LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** `R` after `alias Foo.Bar, as: R` is bound by that `as:`. */
+    fun testANameAnAsBindsIsBoundByTheAs() = assertAsValueBinding(19, "alias Foo.Bar, as: R\nR<caret>")
+
+    /** `require` with `as:` binds as `alias` does. */
+    fun testANameARequireAsBindsIsBoundByTheAs() = assertAsValueBinding(21, "require Foo.Bar, as: R\nR<caret>")
+
+    /** The head of `R.Sub` is the name `as:` bound. */
+    fun testTheHeadOfANestedNameIsBoundByTheAs() = assertAsValueBinding(19, "alias Foo.Bar, as: R\nR<caret>.Sub")
+
+    /** A later `as:` binding the same name is the one that binds it. */
+    fun testANameReboundByALaterAsIsBoundByTheLaterAs() =
+        assertAsValueBinding(40, "alias Foo.Bar, as: R\nalias Foo.Baz, as: R\nR<caret>")
+
+    /** `alias Other.R` binds `R` with no `as:`. */
+    fun testANameAnImplicitAliasRebindsIsBoundByNoAs() =
+        assertAsValueBinding(null, "alias Foo.Bar, as: R\nalias Other.R\nR<caret>")
+
+    /** A `use` before the `alias` can't unbind what the `alias` binds after it, though the module isn't known. */
+    fun testANameAnAsBindsAfterAUseIsBoundByTheAs() = assertAsValueBinding(27, "use Foo\nalias Foo.Bar, as: R\nR<caret>")
+
+    /** A `use` after the `alias` leaves the binding the aliases hold, so `R` is still the `as:`'s, though not known. */
+    fun testANameAfterAUseIsStillBoundByTheAs() = assertAsValueBinding(19, "alias Foo.Bar, as: R\nuse Foo\nR<caret>")
+
+    /** A function's head after a `use` doesn't unbind what an `as:` before it binds. */
+    fun testANameInAKeywordBodyOfAFunctionAfterAUseIsBoundByTheAs() =
+        assertAsValueBinding(46, "defmodule U do\n  use Foo\n  alias Foo.Bar, as: R\n  def g, do: R<caret>\nend\n")
+
+    /** The `as:` value of the `alias` or `require` that binds the name at the caret of [text], by its offset. */
+    private fun assertAsValueBinding(offset: Int?, text: String) {
+        val file = myFixture.configureByText("m.ex", text)
+        val name = PsiTreeUtil.getParentOfType(file.findElementAt(myFixture.caretOffset - 1), ElixirAlias::class.java)!!
+
+        assertEquals(offset, LexicalAliases.asValueBinding(name)?.textRange?.startOffset)
     }
 
     /** The qualified alias around the caret in the file [text]. */

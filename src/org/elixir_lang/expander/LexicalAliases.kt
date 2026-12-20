@@ -31,8 +31,11 @@ import java.util.concurrent.ConcurrentHashMap
  * without an index or the expander.
  */
 internal object LexicalAliases {
-    /** The [module] a name names, and whether every form before it was [known]. */
-    class Named(val module: String, val known: Boolean)
+    /**
+     * The [module] a name names, whether every form before it was [known], and, for a one-segment alias, the [asValue]
+     * of the `alias` or `require` whose `as:` bound it.
+     */
+    class Named(val module: String, val known: Boolean, val asValue: PsiElement? = null)
 
     /**
      * The module [name], an alias or an atom, names through the aliases in scope at it; `null` where it names none, or
@@ -43,6 +46,18 @@ internal object LexicalAliases {
         name: PsiElement,
         level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(name),
     ): String? = named(name, level)?.takeIf(Named::known)?.module
+
+    /**
+     * The value of the `as:` that bound [name], a one-segment alias, through the aliases in scope at it, `R` of
+     * `alias Foo.Bar, as: R`; `null` where no `as:` bound it, or a later form bound or unbound it. It is the `as:` of
+     * the binding the aliases in scope hold, whether or not a form that may store any alias came between, as [named]'s
+     * module is; [Named.known] alone says whether one did.
+     */
+    @RequiresReadLock
+    fun asValueBinding(
+        name: PsiElement,
+        level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(name),
+    ): PsiElement? = named(name, level)?.asValue
 
     /**
      * Whether [directive] names a module [isModule] holds for, each member of its group included, each read as
@@ -95,7 +110,12 @@ internal object LexicalAliases {
         val scope = at(name, level, quoted(name, baseOf(root), level))
         val through = { enclosing: String? -> moduleOf(root, member, scope.table, level, enclosing) }
 
-        through(scope.module)?.let { return Named(it, knows(scope, root, member, level)) }
+        through(scope.module)?.let { module ->
+            val asValue = (root as? ElixirAst.Alias)?.takeIf { member == null }?.atomNames()?.singleOrNull()
+                ?.let { scope.asValues["Elixir.$it"] }
+
+            return Named(module, knows(scope, root, member, level), asValue)
+        }
 
         return scope.injected?.let(through)?.let { Named(it, false) }
     }
@@ -201,7 +221,8 @@ internal object LexicalAliases {
      * `quote`'s body, [injected] is the module around the `quote`, which a name through `__MODULE__` is read as there.
      * [moduleKnown] is whether [module] names one module whatever the forms before it: a nested name, or one that
      * [readsOnlyTheModule], where the module around it does, and any other where every form before its `defmodule` was
-     * known or its name [isCertain].
+     * known or its name [isCertain]. [asValues] holds, under each name an `alias` or `require` bound with `as:`, that
+     * `as:`'s value.
      */
     private class Scope(
         val table: AliasTable,
@@ -210,6 +231,7 @@ internal object LexicalAliases {
         val module: String?,
         val moduleKnown: Boolean,
         val injected: String?,
+        val asValues: Map<String, PsiElement>,
     )
 
     /**
@@ -256,6 +278,7 @@ internal object LexicalAliases {
         var injected: String? = null
         var known = true
         var certain = emptySet<String>()
+        var asValues = emptyMap<String, PsiElement>()
         // Each `quote` around [element] reads `__MODULE__` no more from where it starts, and keeps the module around it.
         val enterQuotesBefore = { offset: Int ->
             while (quotes.firstOrNull()?.let { it < offset } == true) {
@@ -270,7 +293,7 @@ internal object LexicalAliases {
             ProgressManager.checkCanceled()
 
             if (quote != null && start >= quoteStart) {
-                Scope(table, known, certain, module, moduleKnown, injected).takeIf(quote::binds)?.let { return it }
+                Scope(table, known, certain, module, moduleKnown, injected, asValues).takeIf(quote::binds)?.let { return it }
                 quote = null
             }
             enterQuotesBefore(start)
@@ -284,7 +307,7 @@ internal object LexicalAliases {
                     moduleKnown
                 } else {
                     Alias.firstArgument(form)?.let(ElementLowering::lower)?.let { name ->
-                        knows(Scope(table, known, certain, module, moduleKnown, injected), name, null, level)
+                        knows(Scope(table, known, certain, module, moduleKnown, injected, asValues), name, null, level)
                     }
                 }
             } == true
@@ -302,6 +325,7 @@ internal object LexicalAliases {
             } else {
                 if (!known) certain = certainAfter(form, after, certain, level)
                 table = after.table
+                asValues = asValuesAfter(form, store, after, asValues)
             }
             if (form in holders) {
                 moduleKnown = definedKnown
@@ -312,7 +336,25 @@ internal object LexicalAliases {
         }
         enterQuotesBefore(Int.MAX_VALUE)
 
-        return Scope(table, known, certain, module, moduleKnown, injected)
+        return Scope(table, known, certain, module, moduleKnown, injected, asValues)
+    }
+
+    /**
+     * [asValues] after [form] gives [after]: each name it binds or unbinds loses the `as:` that bound it, and an `alias`
+     * or `require` that aliases a name with `as:` binds it to that `as:`'s value.
+     */
+    @RequiresReadLock
+    private fun asValuesAfter(
+        form: Call,
+        store: AliasStore,
+        after: AliasStored.Stored,
+        asValues: Map<String, PsiElement>,
+    ): Map<String, PsiElement> {
+        if (after.keys.isEmpty()) return asValues
+
+        val asValue = if (store == AliasStore.STORES && after.aliased) Alias.asValue(form) else null
+
+        return asValues - after.keys + after.keys.mapNotNull { key -> asValue?.let { key to it } }
     }
 
     /**
