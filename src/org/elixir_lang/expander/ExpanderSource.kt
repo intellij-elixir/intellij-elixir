@@ -635,6 +635,13 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         return QuotedQualifier(placements(at, written.textRange), at.lowering.lower(written), at.inputs.level)
     }
 
+    /**
+     * Where each module code a `quote` returns is expanded in places the completion [position] in it. At the caret's
+     * offset alone, the innermost node holding it is read without the dispatch of the name typed.
+     */
+    private fun placementsAt(at: At, position: PsiElement): List<QuotePlacement> =
+        placements(at, TextRange.from(position.textOffset, 0))
+
     /** [reached], each [Uncertain.OPAQUE], with that gap in [at]: what may or may not be what the code runs. */
     private fun <T> opaque(at: At, reached: List<T>, marked: (T, Uncertain) -> T): List<T> {
         at.gap(Uncertain.OPAQUE)
@@ -969,8 +976,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         val at = at(position, inputs, readsEnv = true) ?: return emptyList()
         // Quoted code sees what each module it is injected into defines, as [called] reads it, and no index.
         val quoted = isQuoted(at, position)
-        // At the caret's offset alone, the innermost node holding it is read without the dispatch of the name typed.
-        val placed = if (quoted) placements(at, TextRange.from(position.textOffset, 0)) else emptyList()
+        val placed = if (quoted) placementsAt(at, position) else emptyList()
         val own = (if (quoted) definedWhereQuoted(at, placed) else ownDefined(at, null)) +
             if (placesNothing(at, quoted, placed)) ownBodyDefined(position) { startsWithTyped(it, prefix, at.file) } else emptyList()
         val isOwn = isOwn(at)
@@ -1128,13 +1134,29 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
         val at = at(struct, readsEnv = false) ?: return null
         if (!isOpenQuoted(at, struct)) return receiver(at, struct)?.let { definedStruct(at, it).fields }
-        // Each module the code is injected into may name another struct; completion offers the fields of any.
+
         val quoted = quotedQualifier(at, struct) ?: return null
 
-        return quoted.placements
-            .mapNotNull { placement -> quoted.moduleAt(placement.entry)?.let { definedStruct(placement.injector, it).fields } }
-            .ifEmpty { null }
-            ?.flatMapTo(HashSet()) { it }
+        return union(at, placedStructs(quoted.placements, quoted::moduleAt)).fields
+    }
+
+    /** What the module [moduleAt] reads at each of [placements] defines there. */
+    private fun placedStructs(placements: List<QuotePlacement>, moduleAt: (QuotedIndex.Entry) -> String?): List<DefinedStruct> =
+        placements.map { placement -> moduleAt(placement.entry)?.let { definedStruct(placement.injector, it) } ?: DefinedStruct.Unknown }
+
+    /**
+     * [structs] as one answer: each module the code is injected into may name another struct, so completion offers the
+     * fields of any. [DefinedStruct.NotStruct] only where each says so and [at]'s read left no gap, and
+     * [DefinedStruct.Unknown] where none is known.
+     */
+    private fun union(at: At, structs: List<DefinedStruct>): DefinedStruct {
+        val fields = structs.mapNotNull { it.fields }
+
+        return when {
+            fields.isNotEmpty() -> DefinedStruct.of(fields.flatMapTo(HashSet()) { it })
+            structs.isNotEmpty() && at.gaps.isEmpty() && structs.all { it == DefinedStruct.NotStruct } -> DefinedStruct.NotStruct
+            else -> DefinedStruct.Unknown
+        }
     }
 
     override fun definedStruct(module: String, position: PsiElement): DefinedStruct {
@@ -1144,8 +1166,35 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * Whether [module] defines a struct, as Elixir loads [module] for [at]'s file; for a source module whose run ended,
-     * which loads nowhere, the struct its `defstruct` recorded before it ended, as [endedRead] reads it.
+     * In code a `quote` returns, `__MODULE__` is each module that expands it, so the answer is theirs together, as
+     * [structFields] reads them, and [DefinedStruct.Unknown] where completion's unfinished struct at [position] stops the
+     * run that would place it. A module body whose env has no module is one the
+     * run never entered, as one after a call that stops it or a module that raises, so there the module is
+     * [DefinedStruct.Unknown]. Where the run reached [position], or stopped before it, in code outside any module,
+     * `__MODULE__` is `nil`, which defines no struct.
+     */
+    override fun definedStruct(position: PsiElement): DefinedStruct {
+        ThreadingAssertions.assertReadAccess()
+
+        if (enclosingQuote(position) != null) {
+            val at = at(position, readsEnv = false) ?: return DefinedStruct.Unknown
+
+            return union(at, placedStructs(placementsAt(at, position), QuotedIndex.Entry::module))
+        }
+        val at = at(position) ?: return DefinedStruct.Unknown
+
+        val module = at.env.module ?: return when {
+            currentModularAt(position) != null -> DefinedStruct.Unknown
+            at.uncertain == null || at.uncertain == Uncertain.STOP -> DefinedStruct.NotStruct
+            else -> DefinedStruct.Unknown
+        }
+
+        return definedStruct(at, module)
+    }
+
+    /**
+     * Whether [module] defines a struct, as Elixir loads [module] for [at]'s file; for a source module whose run ended or
+     * stopped at [at], the struct it held, as [heldStruct] reads it.
      */
     private fun definedStruct(at: At, module: String): DefinedStruct {
         val located = at.locate(module)
@@ -1172,9 +1221,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             ModuleStruct.Unreadable, null -> DefinedStruct.Unknown
         }
 
-    /** The struct [source]'s `defstruct` recorded where its run ended, as [endedRead] reads it at [at]. */
-    private fun heldStruct(at: At, source: ProjectModules.Located.Source): ModuleStruct.Present? {
+    /**
+     * The struct [source]'s module held, as code at [at] reads it. Where it is that code's own module and its run stopped
+     * at [at] itself, as at a struct's name with no `{` yet, all it held there, which is all that code sees; where its
+     * run ended, the struct its `defstruct` recorded, as [endedRead] reads it.
+     */
+    private fun heldStruct(at: At, source: ProjectModules.Located.Source): ModuleStruct? {
         val result = source.result ?: return null
+        val stop = (result.ended as? ExpansionResult.Ended.Stopped)?.at
+        if (stop != null && !result.assumed && isOwn(at, source, result, fromItself = false) &&
+            stop.meta.origin.contains(at.range.startOffset)
+        ) {
+            return LoadedModules.recorded(result.struct, result.table)
+        }
         if (endedRead(at, source, fromItself = false) == EndedRead.LOADS) return null
 
         return result.struct as? ModuleStruct.Present
@@ -1854,12 +1913,16 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      */
     private fun endedRead(at: At, source: ProjectModules.Located.Source, fromItself: Boolean): EndedRead {
         val result = source.result?.takeIf { it.ended.endsRun } ?: return EndedRead.LOADS
-        val own = source.file == at.file && (fromItself || at.env.module == result.module)
+        val own = isOwn(at, source, result, fromItself)
         if (own && result.ownDefinitionsKnown) return EndedRead.OWN
         if (!own) at.gap(Uncertain.STOP)
 
         return EndedRead.PAST_STOP
     }
+
+    /** Whether code at [at] is [source]'s module's own: in its file, read [fromItself] or from its env's module there. */
+    private fun isOwn(at: At, source: ProjectModules.Located.Source, result: ExpansionResult, fromItself: Boolean): Boolean =
+        source.file == at.file && (fromItself || at.env.module == result.module)
 
     /** How [endedRead] reads a source module: as it loads, its run not having ended; as its own code; or past a stop. */
     private enum class EndedRead { LOADS, OWN, PAST_STOP }

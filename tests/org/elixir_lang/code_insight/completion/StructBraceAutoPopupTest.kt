@@ -164,6 +164,18 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
         }
     }
 
+    fun testTypingABraceAfterAcceptingModuleOffersItsFieldsWithTheExpanderOn() = expanderOnOffTheEdt {
+        tester.runWithAutoPopupEnabled {
+            runInEdtAndWait {
+                myFixture.configureByText("caret.ex", "defmodule Caret do\n  defstruct [:link, :id]\n\n  def f, do: %__MO<caret>\nend\n")
+            }
+            accept("__MODULE__")
+            tester.typeWithPauses("{")
+
+            assertContainsElements(offered(), "link", "id")
+        }
+    }
+
     /** A segment before a name's last is not the struct's whole name, so nothing is written after it. */
     fun testAcceptingASegmentBeforeTheLastWritesItAloneWithTheExpanderOn() = expanderOnOffTheEdt {
         tester.runWithAutoPopupEnabled {
@@ -171,6 +183,17 @@ class StructBraceAutoPopupTest : ExpanderSettingTestCase() {
             accept("Catalog.ProductLink")
 
             myFixture.checkResult(text("%Shop.Catalog.ProductLink<caret>.Sub{}"))
+        }
+    }
+
+    fun testAcceptingItsOwnModuleWritesItsBracesWithTheExpanderOn() = expanderOnOffTheEdt {
+        tester.runWithAutoPopupEnabled {
+            val own = "defmodule Shop.Own do\n  defstruct [:a]\n\n  def f, do: %s\nend\n"
+            runInEdtAndWait { myFixture.configureByText("own.ex", own.format("%Shop.Ow<caret>")) }
+            accept("Own")
+
+            myFixture.checkResult(own.format("%Shop.Own{<caret>}"))
+            assertContainsElements(offered(), "a")
         }
     }
 

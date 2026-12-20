@@ -93,6 +93,10 @@ interface CandidateSource {
     @RequiresReadLock
     fun definedStruct(module: String, position: PsiElement): DefinedStruct = DefinedStruct.Unknown
 
+    /** Whether the module the code at [position] is in, `__MODULE__` there, defines a struct. */
+    @RequiresReadLock
+    fun definedStruct(position: PsiElement): DefinedStruct = DefinedStruct.Unknown
+
     /**
      * Each `only:` key the `import` [importCall] names that its module doesn't let it import, once, as that import
      * reported them where it ran once; `null` where this source can't say.

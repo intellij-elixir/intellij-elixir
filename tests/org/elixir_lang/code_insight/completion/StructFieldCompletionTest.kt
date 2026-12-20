@@ -386,6 +386,23 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
     }
 
+    fun testInTheModuleItselfTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText("point.ex", "defmodule Point do\n  defstruct [:alpha, :beta]\n\n  def f, do: %__MODULE__{<caret>}\nend\n")
+
+        assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
+    }
+
+    /** In a `quote`, `__MODULE__` is each module the code is injected into. */
+    fun testInAQuoteUsedByAModuleWithAStructItsFieldsAreOfferedAtModuleWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText(
+            "provider.ex",
+            "defmodule Provider do\n  defmacro __using__(_) do\n    quote do\n      def build, do: %__MODULE__{<caret>}\n    end\n  end\nend\n\n" +
+                "defmodule User do\n  defstruct [:alpha, :beta]\n\n  use Provider\nend\n"
+        )
+
+        assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
+    }
+
     private fun configureDefining() {
         myFixture.configureByText(
             "point.ex",

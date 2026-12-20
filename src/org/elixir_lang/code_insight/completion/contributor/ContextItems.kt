@@ -34,10 +34,14 @@ import org.elixir_lang.code_insight.completion.startsWithTyped
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.declaration.CompletionPosition
+import org.elixir_lang.declaration.DefinedStruct
+import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Visible
+import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.GeneralAtomReference
 import org.elixir_lang.model.psi.atom.contentTextRange
+import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.call.Call
@@ -45,6 +49,7 @@ import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.scope.atom.Variants
 import org.elixir_lang.psi.scope.module.Variants as ModuleVariants
+import org.elixir_lang.psi.namedStruct
 import org.elixir_lang.reference.Callable
 import org.elixir_lang.reference.Module as ModuleReference
 
@@ -84,6 +89,7 @@ internal class ContextItems : CompletionContributor() {
             CaretContext.Expr -> modifiersOrFields(parameters, result, "")
 
             is CaretContext.LocalOrVar -> {
+                if (moduleItself(parameters, result, context.hint)) return
                 val head = definitionHead(context, parameters.position)
 
                 if (head != null) {
@@ -138,8 +144,9 @@ internal class ContextItems : CompletionContributor() {
                     moduleNameHead(context, parameters, result)
                 }
 
+            is CaretContext.Struct -> (context.inside as? CaretContext.LocalOrVar)?.let { moduleItself(parameters, result, it.hint) }
+
             CaretContext.None,
-            is CaretContext.Struct,
             is CaretContext.UnquotedAtom,
             is CaretContext.AnonymousCall,
             is CaretContext.CaptureArg,
@@ -168,6 +175,27 @@ private fun structNames(parameters: CompletionParameters, result: CompletionResu
                     .addAllElements(items)
             }
     }
+}
+
+/**
+ * At a struct's name typed as a variable's, with [hint] typed, `__MODULE__` where it starts with [hint] and the module
+ * may define a struct, inserted alone, and nothing else; whether it is offered. Elixir reads `%_` as a struct's only at
+ * the start of what it reads, and as a variable after anything else, so the name is found in the tree.
+ */
+@RequiresReadLock
+private fun moduleItself(parameters: CompletionParameters, result: CompletionResultSet, hint: String): Boolean {
+    if (!Function.__MODULE__.startsWith(hint)) return false
+    val position = parameters.position
+    generateSequence(position, PsiElement::getParent)
+        .takeWhile { it.textRange == position.textRange }
+        .firstNotNullOfOrNull(::namedStruct)
+        ?: return false
+    if (sourceFor(Feature.COMPLETION).definedStruct(position) == DefinedStruct.NotStruct) return false
+
+    result.withPrefixMatcher(hint).addElement(LookupElementBuilder.create(Function.__MODULE__))
+    result.stopHere()
+
+    return true
 }
 
 /** At a name with [hint] typed, a bitstring segment's modifiers where it is one, else a struct's [structFields]. */

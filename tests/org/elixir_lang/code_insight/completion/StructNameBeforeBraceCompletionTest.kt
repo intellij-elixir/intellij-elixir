@@ -119,6 +119,73 @@ class StructNameBeforeBraceCompletionTest : ExpanderSettingTestCase() {
         assertDoesntContain(offered, "UserHelper")
     }
 
+    fun testModuleIsOfferedInAModuleWithAStruct() = onTheWalk(::assertModuleIsOfferedInAModuleWithAStruct)
+
+    fun testModuleIsOfferedInAModuleWithAStructWithTheExpanderOn() =
+        withTheExpanderOn(::assertModuleIsOfferedInAModuleWithAStruct)
+
+    fun testModuleIsOfferedForItsStartInAModuleWithAStruct() = onTheWalk(::assertModuleIsOfferedForItsStartInAModuleWithAStruct)
+
+    fun testModuleIsOfferedForItsStartInAModuleWithAStructWithTheExpanderOn() =
+        withTheExpanderOn(::assertModuleIsOfferedForItsStartInAModuleWithAStruct)
+
+    fun testModuleIsOfferedInAnException() = onTheWalk(::assertModuleIsOfferedInAnException)
+
+    fun testModuleIsOfferedInAnExceptionWithTheExpanderOn() = withTheExpanderOn(::assertModuleIsOfferedInAnException)
+
+    fun testModuleIsNotOfferedInAModuleWithNoStructWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText("plain.ex", "defmodule Plain do\n  def f, do: %_<caret>\nend\n")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "__MODULE__")
+    }
+
+    fun testModuleIsNotOfferedOutsideAModuleWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText("script.exs", "x = %_<caret>\n")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "__MODULE__")
+    }
+
+    /** The run stops in the module before, so it never reaches this one. */
+    fun testModuleIsOfferedInAModuleAfterOneThatRaisesWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText(
+            "point.ex",
+            "defmodule Raises do\n  u()\nend\n\ndefmodule Point do\n  defstruct [:x]\n\n  def f, do: %_<caret>\nend\n"
+        )
+
+        assertContainsElements(myFixture.shownLookupStrings(), "__MODULE__")
+    }
+
+    /** The run stops at the call before the module, so it never enters this module's body. */
+    fun testModuleIsOfferedInAModuleAfterACallThatStopsTheRunWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText(
+            "point.ex",
+            "if true do\n  u()\n\n  defmodule Point do\n    defstruct [:x]\n\n    def f, do: %_<caret>\n  end\nend\n"
+        )
+
+        assertContainsElements(myFixture.shownLookupStrings(), "__MODULE__")
+    }
+
+    /** No module `use`s the macro module, so where the quote's code ends up, and whether that has a struct, is unknown. */
+    fun testModuleIsOfferedInAnUnusedQuoteWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText(
+            "provider.ex",
+            "defmodule Provider do\n  defmacro __using__(_) do\n    quote do\n      def f, do: %_<caret>\n    end\n  end\nend\n"
+        )
+
+        assertContainsElements(myFixture.shownLookupStrings(), "__MODULE__")
+    }
+
+    fun testItsOwnModuleIsNotOfferedWithNoStructWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText("plain.ex", "defmodule Shop.Plain do\n  def f, do: %Shop.Pla<caret>\nend\n")
+
+        assertDoesntContain(myFixture.shownLookupStrings(), "Plain")
+    }
+
+    fun testLocalsAreOfferedInACallNamingAStruct() = onTheWalk(::assertLocalsAreOfferedInACallNamingAStruct)
+
+    fun testLocalsAreOfferedInACallNamingAStructWithTheExpanderOn() =
+        withTheExpanderOn(::assertLocalsAreOfferedInACallNamingAStruct)
+
     private fun assertInABodyTheStructsUnderTheQualifierAreOffered() {
         configure("  def f, do: %Shop.Cat<caret>")
 
@@ -217,6 +284,34 @@ class StructNameBeforeBraceCompletionTest : ExpanderSettingTestCase() {
         configure("  def f, do: %<caret>")
 
         assertContainsElements(myFixture.shownLookupStrings(), "Shop.Catalog.ProductLink", "User")
+    }
+
+    private fun assertModuleIsOfferedInAModuleWithAStruct() {
+        myFixture.configureByText("point.ex", "defmodule Point do\n  defstruct [:x]\n\n  def f, do: %_<caret>\nend\n")
+
+        assertContainsElements(myFixture.shownLookupStrings(), "__MODULE__")
+    }
+
+    private fun assertModuleIsOfferedForItsStartInAModuleWithAStruct() {
+        myFixture.configureByText("point.ex", "defmodule Point do\n  defstruct [:x]\n\n  def f, do: %__MO<caret>\nend\n")
+
+        assertContainsElements(myFixture.shownLookupStrings(), "__MODULE__")
+    }
+
+    private fun assertModuleIsOfferedInAnException() {
+        myFixture.configureByText("failure.ex", "defmodule Failure do\n  defexception [:message]\n\n  def f, do: %_<caret>\nend\n")
+
+        assertContainsElements(myFixture.shownLookupStrings(), "__MODULE__")
+    }
+
+    /** In a call whose value names the struct, what is typed is the call's argument, not the struct's name. */
+    private fun assertLocalsAreOfferedInACallNamingAStruct() {
+        myFixture.configureByText(
+            "point.ex",
+            "defmodule Point do\n  defstruct [:x]\n\n  def __helper, do: Point\n\n  def f, do: %unquote(__<caret>){}\nend\n"
+        )
+
+        assertContainsElements(myFixture.shownLookupStrings(), "__helper")
     }
 
     private fun configure(body: String) {

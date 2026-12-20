@@ -94,20 +94,23 @@ internal class StructBraces(val struct: ElixirStructOperation?, val written: Lis
  * Where IEx offers a struct's fields: the caret is the last pair of `%Alias{...}`, or of `%Alias{s | ...}`, the pairs before
  * it keywords.
  *
- * @property struct the alias naming the struct, its head an alias or `__MODULE__`, as Elixir's `__aliases__`
+ * @property struct the struct's name: an alias whose head is an alias or `__MODULE__`, as Elixir's `__aliases__`, or
+ *   `__MODULE__` itself
  * @property given the keys the pairs before the caret give
  */
-internal class FieldPoint private constructor(val struct: QualifiableAlias, val given: Set<String>) {
+internal class FieldPoint private constructor(val struct: PsiElement, val given: Set<String>) {
     /** The fields of [struct], where the source completion reads knows them. */
     @RequiresReadLock
-    fun fields(): Set<String>? = sourceFor(Feature.COMPLETION).structFields(struct)
+    fun fields(): Set<String>? = sourceFor(Feature.COMPLETION).let { source ->
+        if (struct is QualifiableAlias) source.structFields(struct) else source.definedStruct(struct).fields
+    }
 
     companion object {
         /** The [FieldPoint] at [start], where the name being typed starts; `null` where IEx offers no fields there. */
         @RequiresReadLock
         fun at(file: PsiFile, start: Int): FieldPoint? {
             val braces = StructBraces.at(CaretContext.leafBefore(file, start)) ?: return null
-            val struct = braces.struct?.let(::aliasHeaded) ?: return null
+            val struct = braces.struct?.let(::moduleNamed) ?: return null
             // An update's `|` is the first of the braces' operators, before any `,` or key; its pairs are those after it.
             val update = braces.written
                 .lastOrNull { it.elementType in UPDATE_OR_PAIR }
@@ -126,12 +129,16 @@ internal class FieldPoint private constructor(val struct: QualifiableAlias, val 
             return FieldPoint(struct, given.toSet())
         }
 
-        /** The alias [struct] names, where its head is an alias or `__MODULE__`, not a variable or an attribute. */
-        private fun aliasHeaded(struct: ElixirStructOperation): QualifiableAlias? {
-            val name = structName(struct) as? QualifiableAlias ?: return null
+        /**
+         * [struct]'s name where it names a module: `__MODULE__`, or an alias whose head is an alias or `__MODULE__`, not a
+         * variable or an attribute.
+         */
+        private fun moduleNamed(struct: ElixirStructOperation): PsiElement? =
+            structName(struct)?.takeIf { name ->
+                val head = if (name is QualifiableAlias) firstSegment(name) else name
 
-            return name.takeIf { firstSegment(it).let { head -> head is ElixirAlias || __MODULE__.isUse(head) } }
-        }
+                head is ElixirAlias || __MODULE__.isUse(head)
+            }
 
         /** The name of the keyword key [first], a pair's first code, starts; `null` where it starts none. */
         private fun keywordKey(first: PsiElement): String? =
