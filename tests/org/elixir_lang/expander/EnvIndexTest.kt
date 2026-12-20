@@ -188,13 +188,109 @@ class EnvIndexTest : PlatformTestCase() {
         assertFalse(envs.finished(name))
     }
 
-    /** A name in a node whose stop starts before it, as `&(uniq)`'s raise on the capture, is placed past a stop. */
-    fun testANameInsideANodeThatStopsBeforeItIsPlacedPastAStop() {
+    /*
+     * A capture that raises before it expands any of its operands, as `&(uniq)` does on the capture, leaves what it holds
+     * in the env the capture was entered in, after the `import` before it, with nothing uncertain. Once a remote capture's
+     * module part is expanded, a raise after it leaves the name past a stop.
+     */
+
+    fun testANameInABareCaptureIsPlacedWithNothingUncertain() = assertPlacedInTheCapturesEnv("&(uniq)")
+
+    fun testANameInABlockCaptureIsPlacedWithNothingUncertain() = assertPlacedInTheCapturesEnv("&(uniq; 1)")
+
+    fun testANameBeforeAnArityAbove255IsPlacedWithNothingUncertain() = assertPlacedInTheCapturesEnv("&uniq/256")
+
+    fun testANameInACallWithAGapIsPlacedWithNothingUncertain() = assertPlacedInTheCapturesEnv("&uniq(&2)")
+
+    fun testANameInANestedCaptureInARemoteCapturesModuleIsPlacedWithNothingUncertain() =
+        assertPlacedInTheCapturesEnv("&(&Mod.uniq/1).f(&1)")
+
+    fun testANameAfterANestedCaptureIsPlacedWithNothingUncertain() = assertPlacedInTheCapturesEnv("&[&(&1), uniq]")
+
+    fun testANameAfterAnArgumentBelowOneIsPlacedWithNothingUncertain() = assertPlacedInTheCapturesEnv("&[&0, uniq]")
+
+    fun testANameInACaptureOfSuperWithoutAnOverridableIsPlacedWithNothingUncertain() =
+        assertPlacedInTheCapturesEnv("&super(uniq)")
+
+    fun testANameInACallOfSuperWithoutAnOverridableIsPlacedWithNothingUncertain() =
+        assertPlacedInTheCapturesEnv("super(uniq)")
+
+    fun testANameInACaptureInAGuardIsPlacedWithNothingUncertain() {
         val inputs = inputs("1.20.4")
-        val file = file("enclosing_stop.ex", "defmodule A do\n  def go do\n    &(uniq)\n  end\nend\n")
+        val file = file("guard.ex", "defmodule A do\n  def go(x) when &(uniq) do\n    x\n  end\nend\n")
+
+        assertNull(holder.indexed(file, inputs).envs.placed(uniqRange(file)).uncertain)
+    }
+
+    fun testANameInACaseInAGuardIsPlacedWithNothingUncertain() {
+        val inputs = inputs("1.20.4")
+        val file = file("guard_case.ex", "defmodule A do\n  def go(x) when case(uniq, do: (_ -> true)) do\n    x\n  end\nend\n")
+
+        assertNull(holder.indexed(file, inputs).envs.placed(uniqRange(file)).uncertain)
+    }
+
+    fun testANameInADirectiveInAPatternIsPlacedWithNothingUncertain() {
+        val inputs = inputs("1.20.4")
+        val file = file("directive_match.ex", "defmodule A do\n  def go do\n    alias(uniq) = 1\n  end\nend\n")
+
+        assertNull(holder.indexed(file, inputs).envs.placed(uniqRange(file)).uncertain)
+    }
+
+    fun testANameInACallWithoutCaptureArgumentsIsPlacedWithNothingUncertain() = assertPlacedInTheCapturesEnv("&uniq(1)")
+
+    fun testANameAfterAnAmbiguousImportIsPlacedWithNothingUncertain() {
+        val inputs = inputs("1.20.4")
+        val file = file(
+            "ambiguous.ex",
+            "defmodule M1 do\n  def uniq(x), do: x\nend\n\ndefmodule M2 do\n  def uniq(x), do: x\nend\n\n" +
+                "defmodule A do\n  def go do\n    import M1\n    import M2\n    &uniq/1\n  end\nend\n",
+        )
+        val placed = holder.indexed(file, inputs).envs.placed(lastUniqRange(file))
+
+        assertNull(placed.uncertain)
+        assertEquals(listOf("Elixir.M2", "Elixir.M1"), placed.env.functions.map { it.module }.filter { it != "Elixir.Kernel" })
+    }
+
+    fun testANameInACaptureOfALocalOutsideAFunctionIsPlacedWithNothingUncertain() {
+        val inputs = inputs("1.20.4")
+        val file = file("module_body_capture.ex", "defmodule A do\n  import String, only: [trim: 1]\n  _ = &uniq/1\nend\n")
+        val placed = holder.indexed(file, inputs).envs.placed(uniqRange(file))
+
+        assertNull(placed.uncertain)
+        assertEquals(listOf("Elixir.String"), placed.env.functions.map { it.module }.filter { it != "Elixir.Kernel" })
+    }
+
+    fun testANameInARemoteCaptureWithAGapIsPlacedPastAStop() {
+        val inputs = inputs("1.20.4")
+        val file = file("remote_gap.ex", "defmodule A do\n  def go do\n    &Mod.uniq(&2)\n  end\nend\n")
 
         assertEquals(Uncertain.STOP, holder.indexed(file, inputs).envs.placed(uniqRange(file)).uncertain)
     }
+
+    /** A statement after a capture that raised before its operands is past a stop, as after any raise. */
+    fun testANameAfterACaptureThatRaisedBeforeItsOperandsIsPlacedPastAStop() {
+        val inputs = inputs("1.20.4")
+        val file = file("after_capture.ex", "defmodule A do\n  def go do\n    &(other)\n    uniq\n  end\nend\n")
+
+        assertEquals(Uncertain.STOP, holder.indexed(file, inputs).envs.placed(uniqRange(file)).uncertain)
+    }
+
+    /** `uniq` in [capture], written in `A.go` after `import String`, is placed in that env with nothing uncertain. */
+    private fun assertPlacedInTheCapturesEnv(capture: String) {
+        val inputs = inputs("1.20.4")
+        val file = file(
+            "capture.ex",
+            "defmodule A do\n  def go do\n    import String, only: [trim: 1]\n    $capture\n  end\nend\n",
+        )
+        val placed = holder.indexed(file, inputs).envs.placed(uniqRange(file))
+
+        assertNull(placed.uncertain)
+        assertEquals(listOf("Elixir.String"), placed.env.functions.map { it.module }.filter { it != "Elixir.Kernel" })
+        assertEquals("go" to 0, placed.env.function?.let { it.name to it.arity })
+    }
+
+    /** The range of the last `uniq` written in [file]. */
+    private fun lastUniqRange(file: ElixirFile): TextRange = TextRange.from(file.text.lastIndexOf("uniq"), "uniq".length)
 
     /** The range of the first `uniq` written in [file]. */
     private fun uniqRange(file: ElixirFile): TextRange = TextRange.from(file.text.indexOf("uniq"), "uniq".length)

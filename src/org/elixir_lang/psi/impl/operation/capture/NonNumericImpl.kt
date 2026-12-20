@@ -13,8 +13,8 @@ import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.toBigInteger
 import org.elixir_lang.psi.operation.Multiplication
 import org.elixir_lang.psi.operation.capture.NonNumeric
-import org.elixir_lang.psi.operation.prefix.Normalized
-import org.elixir_lang.psi.operation.writesArity
+import org.elixir_lang.psi.operation.capture.arityCapture
+import org.elixir_lang.psi.operation.capture.strippedOperand
 import org.elixir_lang.psi.operation.infix.Normalized as InfixNormalized
 import org.elixir_lang.reference.Arity
 import org.elixir_lang.reference.CaptureNameArity
@@ -22,7 +22,7 @@ import org.elixir_lang.reference.CaptureNameArity
 private fun WholeNumber.toArity(): Arity? = toBigInteger()?.toInt()
 
 private fun NonNumeric.computeReference(): PsiReference? {
-    val multiplication = (Normalized.operand(this) as? Multiplication)?.takeIf { it.writesArity() } ?: return null
+    val multiplication = (strippedOperand() as? Multiplication)?.takeIf { it.arityCapture() == this } ?: return null
     val arity =
         (InfixNormalized.rightOperand(multiplication)?.stripAccessExpression() as? WholeNumber)?.toArity()
             ?: return null
@@ -39,6 +39,6 @@ fun getReference(nonNumeric: NonNumeric): PsiReference? =
 @RequiresReadLock
 fun getNameIdentifier(nonNumeric: NonNumeric): PsiElement? =
         when (nonNumeric.reference) {
-            is CaptureNameArity -> Normalized.operand(nonNumeric)
+            is CaptureNameArity -> nonNumeric.strippedOperand()
             else -> PsiNameIdentifierOwnerImpl.getNameIdentifier(nonNumeric as Named)
         }

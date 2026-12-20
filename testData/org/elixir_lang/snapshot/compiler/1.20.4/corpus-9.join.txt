@@ -1,11 +1,10 @@
 ref	matched	2116
 ref	no use	246
-ref	other	11
-ref	nothing	24
+ref	other	10
+ref	nothing	25
 alias	matched	650
 alias	no use	1
-alias	other	2
-alias	nothing	37
+alias	nothing	39
 def	matched	68
 def	nothing	888
 declaration	matched	75
@@ -21,11 +20,9 @@ nothing	ref	:rand	uniform	1	2	elixir/integer_test.exs:287:20
 nothing	ref	:lists	flatten	1	1	elixir/kernel/alias_test.exs:18:19
 nothing	alias	MyList.Bar	1	elixir/kernel/alias_test.exs:19:12
 nothing	alias	:"Elixir.lists.Bar"	1	elixir/kernel/alias_test.exs:20:12
-other	alias	Kernel.AliasTest.Nested	1	elixir/kernel/alias_test.exs:25:12
-other	ref	Kernel.AliasTest.Nested	value	0	1	elixir/kernel/alias_test.exs:25:19
-nothing	alias	Kernel.AliasTest.Nested	1	elixir/kernel/alias_test.exs:26:12
-nothing	ref	Kernel.AliasTest.Nested	value	0	1	elixir/kernel/alias_test.exs:26:20
-other	alias	List	1	elixir/kernel/alias_test.exs:31:12
+nothing	alias	Kernel.AliasTest.Nested	2	elixir/kernel/alias_test.exs:25:12
+nothing	ref	Kernel.AliasTest.Nested	value	0	2	elixir/kernel/alias_test.exs:25:19
+nothing	alias	List	1	elixir/kernel/alias_test.exs:31:12
 nothing	ref	List	flatten	1	1	elixir/kernel/alias_test.exs:31:19
 nothing	alias	Billing	1	elixir/kernel/alias_test.exs:37:12
 nothing	alias	MyApp.Billing	1	elixir/kernel/alias_test.exs:38:12

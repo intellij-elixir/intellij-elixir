@@ -21,13 +21,15 @@ import org.elixir_lang.structure_view.element.CallDefinitionHead
  * The parameters one definition of a function or macro takes, as text. The guard is not a parameter. [binding] are the
  * parameters of the head that declares the defaults, which say which parameter each argument of a call binds: the
  * names Elixir records can leave out a default a later clause declares. [namesRecorded] is whether the names are ones
- * the source, Elixir or the `.beam` records, rather than ones the plugin made up.
+ * the source, Elixir or the `.beam` records, rather than ones the plugin made up. [beamLanguage] is the language a
+ * `.beam`'s `Docs` chunk records as having written the names, where they are read from one.
  */
 data class Signature(
     val nameArityInterval: NameArityInterval,
     val parameters: List<String>,
     val namesRecorded: Boolean,
-    val binding: List<String> = parameters
+    val binding: List<String> = parameters,
+    val beamLanguage: String? = null,
 ) {
     /** How many default arguments its own parameters write, which may be fewer than the definition's. */
     internal val defaults: Int

@@ -32,6 +32,7 @@ import org.elixir_lang.psi.scope.Variable
 import org.elixir_lang.psi.scope.WalkProbe
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.scope.variable.BindingPattern
+import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.structure_view.element.Callback
 import org.elixir_lang.structure_view.element.Delegation
 
@@ -410,21 +411,64 @@ object ProcessDeclarationsImpl {
             true
         }
 
-    /** [scope]'s child expressions that do not create a scope of their own, and each child's position. */
-    private class DeclaringChildren(val declaring: List<PsiElement>, val positionByChild: Map<PsiElement, Int>)
+    /** Which of a block's expressions a walk meets beside the one it comes from. */
+    private enum class SiblingWalk {
+        /** A module attribute's walk meets every sibling. */
+        EVERY,
+
+        /** A module walk meets those that create no scope of their own, and a `defmodule` inside a module. */
+        MODULE,
+
+        /** Any other walk meets those that create no scope of their own. */
+        DECLARING;
+
+        companion object {
+            fun of(processor: PsiScopeProcessor): SiblingWalk =
+                when (processor) {
+                    is org.elixir_lang.psi.scope.ModuleAttribute -> EVERY
+                    is org.elixir_lang.psi.scope.Module -> MODULE
+                    else -> DECLARING
+                }
+        }
+    }
+
+    /** Whether [walk] meets [sibling], where [newScope] says whether a sibling creates a scope of its own. */
+    private fun keeps(
+        walk: SiblingWalk,
+        sibling: PsiElement,
+        newScope: (PsiElement) -> Boolean = ::createsNewScope
+    ): Boolean =
+        when (walk) {
+            SiblingWalk.EVERY -> true
+            SiblingWalk.MODULE ->
+                !newScope(sibling) ||
+                    sibling is Call && Stub.isModular(sibling) && CallDefinitionClause.enclosingModularMacroCall(sibling) != null
+            SiblingWalk.DECLARING -> !newScope(sibling)
+        }
+
+    /** [scope]'s child expressions that each walk reading the cache keeps ([keeps]), and each child's position. */
+    private class DeclaringChildren(val kept: Map<SiblingWalk, List<PsiElement>>, val positionByChild: Map<PsiElement, Int>)
 
     private val DECLARING_CHILDREN = Key<CachedValue<DeclaringChildren>>("DECLARING_CHILDREN")
 
     private fun declaringChildren(scope: PsiElement): DeclaringChildren =
         CachedValuesManager.getCachedValue(scope, DECLARING_CHILDREN) {
             val children = scope.childExpressions().toList()
+            val newScope = children.associateWith {
+                ProgressManager.checkCanceled()
+                createsNewScope(it)
+            }
+
+            val declaring = children.filter { keeps(SiblingWalk.DECLARING, it, newScope::getValue) }
+            val module = children.filter { keeps(SiblingWalk.MODULE, it, newScope::getValue) }
 
             CachedValueProvider.Result.create(
                 DeclaringChildren(
-                    children.filter {
-                        ProgressManager.checkCanceled()
-                        !createsNewScope(it)
-                    },
+                    // The module walk keeps more only beside a nested `defmodule`, so most blocks cache one list.
+                    mapOf(
+                        SiblingWalk.MODULE to if (module.size == declaring.size) declaring else module,
+                        SiblingWalk.DECLARING to declaring,
+                    ),
                     children.withIndex().associate { (position, child) -> child to position }
                 ),
                 PsiModificationTracker.MODIFICATION_COUNT
@@ -437,14 +481,15 @@ object ProcessDeclarationsImpl {
      */
     private fun previousSiblings(scope: PsiElement, lastParent: PsiElement, processor: PsiScopeProcessor): Sequence<PsiElement> {
         val all = { lastParent.siblingExpressions(forward = false, withSelf = false) }
+        val walk = SiblingWalk.of(processor)
 
-        if (processor is org.elixir_lang.psi.scope.ModuleAttribute) {
+        if (walk == SiblingWalk.EVERY) {
             return all()
         }
 
         val declaringChildren = declaringChildren(scope)
-        val lastParentPosition = declaringChildren.positionByChild[lastParent] ?: return all().filterNot(::createsNewScope)
-        val declaring = declaringChildren.declaring
+        val lastParentPosition = declaringChildren.positionByChild[lastParent] ?: return all().filter { keeps(walk, it) }
+        val declaring = declaringChildren.kept.getValue(walk)
         val before = declaring.binarySearchBy(lastParentPosition) { declaringChildren.positionByChild.getValue(it) }
             .let { if (it >= 0) it else -it - 1 }
 
@@ -460,7 +505,7 @@ object ProcessDeclarationsImpl {
     ): Boolean =
         // A block with its own variables can still be part of the module's body, as a DSL's is.
         processKept(
-            sequence.filter { processor is org.elixir_lang.psi.scope.ModuleAttribute || !createsNewScope(it) },
+            sequence.filter { keeps(SiblingWalk.of(processor), it) },
             processor,
             state,
             lastParent,

@@ -23,7 +23,12 @@ import org.elixir_lang.psi.scope.maxScope
 import org.elixir_lang.reference.module.UnaliasedName
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
-class MultiResolve internal constructor(private val name: String, private val incompleteCode: Boolean) : Module() {
+/** @property resolves whether what an alias gives is looked up, rather than only which alias gives the name ([aliased]) */
+class MultiResolve internal constructor(
+    private val name: String,
+    private val incompleteCode: Boolean,
+    private val resolves: Boolean = true,
+) : Module() {
     private val namePartList = split(name)
 
     /**
@@ -35,6 +40,9 @@ class MultiResolve internal constructor(private val name: String, private val in
     override fun executeOnAliasedName(match: PsiNamedElement,
                                       aliasedName: String,
                                       state: ResolveState): Boolean {
+        // An alias nearer the entrance gave the name its module, replacing this one.
+        if (aliased) return false
+
         if (aliasedName == name) {
             // `require Foo, as: M` serves `M` as `alias Foo, as: M` does, as well as the `require` call itself
             state.get(REQUIRE_CALL)?.let {
@@ -53,19 +61,32 @@ class MultiResolve internal constructor(private val name: String, private val in
             }
         }
 
-        return resolveResultOrderedSet.keepProcessing(incompleteCode)
+        // Once an alias gives the name, a farther one adds nothing (the guard above), so the walk ends here
+        return !aliased && resolveResultOrderedSet.keepProcessing(incompleteCode)
     }
 
     override fun executeOnModularName(modular: Named, modularName: String, state: ResolveState): Boolean {
-        if (modularName.startsWith(name)) {
-            val validResult = modularName == name
-            resolveResultOrderedSet.add(modular, modularName, validResult, state.visitedElementSet())
-        } else if (namePartList.size > 1 &&
-            namePartList[0] == modularName.substringBefore('.') &&
-            !DumbService.isDumb(modular.project)
-        ) {
-            // `defmodule Ns.Leaf` in `Outer` aliases `Ns` to `Outer.Ns`, so `Ns.Other` is `Outer.Ns.Other`
-            nestedAliasHead(modular, modularName)?.let { head ->
+        // An alias nearer the entrance gave the name its module, so a module written with that name is another.
+        if (aliased) return false
+
+        // `defmodule Ns.Leaf` in `Outer` aliases `Ns` to `Outer.Ns`, so `Ns` is `Outer.Ns` and `Ns.Other` is
+        // `Outer.Ns.Other`; a nested `defmodule Short` aliases `Short` to `Outer.Short`, itself
+        val head =
+            if (namePartList[0] == modularName.substringBefore('.') && !DumbService.isDumb(modular.project)) {
+                nestedAliasHead(modular, modularName)
+            } else {
+                null
+            }
+
+        if (head != null) {
+            aliased = true
+            aliasHead = head
+        }
+
+        if (modularName == name) {
+            resolveResultOrderedSet.add(modular, modularName, true, state.visitedElementSet())
+        } else {
+            if (head != null) {
                 addResolved(
                     modular,
                     concat(listOf(head) + namePartList.drop(1)),
@@ -73,12 +94,31 @@ class MultiResolve internal constructor(private val name: String, private val in
                     inScope = false
                 )
             }
+
+            if (modularName.startsWith(name)) {
+                resolveResultOrderedSet.add(modular, modularName, false, state.visitedElementSet())
+            }
         }
 
-        return resolveResultOrderedSet.keepProcessing(incompleteCode)
+        return !aliased && resolveResultOrderedSet.keepProcessing(incompleteCode)
     }
 
     fun resolveResults(): List<VisitedElementSetResolveResult> = resolveResultOrderedSet.toList()
+
+    /**
+     * Whether an alias in scope stands for the name, or for its first segment, so the name is the module the alias gives,
+     * defined or not.
+     */
+    var aliased: Boolean = false
+        private set
+
+    /** The module the alias that gives the name ([aliased]) stands for; `null` where it names no module. */
+    var aliasHead: String? = null
+        private set
+
+    /** Where that alias's [aliasHead] is written, where it is read through the aliases there ([readInScope]). */
+    var aliasTarget: PsiElement? = null
+        private set
 
     private val resolveResultOrderedSet = ResolveResultOrderedSet()
 
@@ -89,15 +129,19 @@ class MultiResolve internal constructor(private val name: String, private val in
     private fun addUnaliased(match: PsiNamedElement, state: ResolveState, tail: List<String>) {
         if (DumbService.isDumb(match.project)) return
 
+        aliased = true
         // An alias of something that is not a module resolves to nothing
         val head = head(match, state) ?: return
         val unaliased = target(match, state)
+        val inScope = readInScope(unaliased)
+        aliasHead = head
+        aliasTarget = unaliased.takeIf { inScope }
 
         val visitedElementSet = state.putVisitedElement(match).putVisitedElement(unaliased).visitedElementSet()
         val unaliasedName = concat(listOf(head) + tail)
 
         // the name looked for holds the segments after the alias's own: `Target.Missing` is not `Target`
-        addResolved(unaliased, unaliasedName, visitedElementSet, readInScope(unaliased))
+        addResolved(unaliased, unaliasedName, visitedElementSet, inScope)
     }
 
     /** Adds what [unaliasedName] resolves to from [entrance], each reached through [visitedElementSet]. */
@@ -107,7 +151,11 @@ class MultiResolve internal constructor(private val name: String, private val in
         visitedElementSet: Set<PsiElement>,
         inScope: Boolean
     ) {
-        RECURSION_GUARD.doPreventingRecursion(unaliasedName, false) {
+        if (!resolves) return
+
+        // Keyed on where the lookup starts, not the name: `alias Foo.Bar` under `alias Foo` asks for `Foo.Bar` twice, from
+        // two places, and each reads the aliases before it
+        RECURSION_GUARD.doPreventingRecursion(entrance, false) {
             for (result in ModuleResolver.resolveAll(entrance, unaliasedName, incompleteCode, inScope)) {
                 val resolvedElement = result.element
 
@@ -123,14 +171,14 @@ class MultiResolve internal constructor(private val name: String, private val in
 
     companion object {
         private val RECURSION_GUARD =
-                RecursionManager.createGuard<String>("org.elixir_lang.psi.scope.module.MultiResolve")
+                RecursionManager.createGuard<PsiElement>("org.elixir_lang.psi.scope.module.MultiResolve")
 
         /**
          * The module the alias [match] stands for: an `as:` directive's first argument where [state] carries the
          * directive, else [match]'s own name. Null where it names no module.
          */
         @RequiresReadLock
-        internal fun head(match: PsiNamedElement, state: ResolveState): String? =
+        private fun head(match: PsiNamedElement, state: ResolveState): String? =
             when (val directive = asDirective(state)) {
                 null -> UnaliasedName.unaliasedName(match)
                 else -> Alias.aliasTargetName(directive)
@@ -138,7 +186,7 @@ class MultiResolve internal constructor(private val name: String, private val in
 
         /** Where the module the alias [match] stands for is written: an `as:` directive's first argument, else [match]. */
         @RequiresReadLock
-        internal fun target(match: PsiNamedElement, state: ResolveState): PsiNamedElement =
+        private fun target(match: PsiNamedElement, state: ResolveState): PsiNamedElement =
             asDirective(state)?.let { Alias.firstArgument(it) as? PsiNamedElement } ?: match
 
         /**
@@ -148,7 +196,7 @@ class MultiResolve internal constructor(private val name: String, private val in
          * not looked up among them.
          */
         @RequiresReadLock
-        internal fun readInScope(target: PsiElement): Boolean =
+        private fun readInScope(target: PsiElement): Boolean =
             when (target) {
                 is QualifiableAlias -> !ModuleResolver.writtenName(target).absolute
                 is ElixirAtom -> moduleName(target)?.absolute != true
@@ -192,16 +240,19 @@ class MultiResolve internal constructor(private val name: String, private val in
         private fun aliasScope(modular: PsiElement): PsiElement =
             generateSequence(modular.parent) { it.parent }.first { it is PsiFile || keepsItsAliases(it) }
 
-        fun resolveResults(name: String,
-                           incompleteCode: Boolean,
-                           entrance: PsiElement): List<VisitedElementSetResolveResult> =
-                resolveResults(name, incompleteCode, entrance, ResolveState.initial())
+        /**
+         * [name] resolved in the scope at [entrance]: its [resolveResults], where it [resolves], and whether an alias gave
+         * it ([aliased]).
+         */
+        fun inScope(name: String, incompleteCode: Boolean, entrance: PsiElement, resolves: Boolean = true): MultiResolve =
+                inScope(name, incompleteCode, entrance, resolves, ResolveState.initial())
 
-        private fun resolveResults(name: String,
-                                   incompleteCode: Boolean,
-                                   entrance: PsiElement,
-                                   state: ResolveState): List<VisitedElementSetResolveResult> {
-            val multiResolve = MultiResolve(name, incompleteCode)
+        private fun inScope(name: String,
+                            incompleteCode: Boolean,
+                            entrance: PsiElement,
+                            resolves: Boolean,
+                            state: ResolveState): MultiResolve {
+            val multiResolve = MultiResolve(name, incompleteCode, resolves)
             val maxScope = maxScope(entrance)
 
             PsiTreeUtil.treeWalkUp(
@@ -211,7 +262,7 @@ class MultiResolve internal constructor(private val name: String, private val in
                     state.put(ENTRANCE, entrance).putInitialVisitedElement(entrance)
             )
 
-            return multiResolve.resolveResults()
+            return multiResolve
         }
     }
 }

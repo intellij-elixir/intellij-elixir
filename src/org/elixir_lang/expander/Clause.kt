@@ -762,11 +762,15 @@ internal enum class Clause(vararg val heads: Head) {
 }
 
 /**
- * `elixir_expand:assert_no_guard_scope/4` for [node], which is in a guard: the error names a bitstring size when
- * [state] is expanding one.
+ * `elixir_expand:assert_no_guard_scope/4` for [node], which is in a guard, raised before any of its operands is
+ * expanded: the error names a bitstring size when [state] is expanding one.
  */
 internal fun noGuardScope(node: ElixirAst, state: ExState): Expansion.Error =
-    Expansion.Error(if (state.prematch is Bitsize) "invalid_expr_in_bitsize" else "invalid_expr_in_guard", node)
+    Expansion.Error(
+        if (state.prematch is Bitsize) "invalid_expr_in_bitsize" else "invalid_expr_in_guard",
+        node,
+        beforeOperands = true,
+    )
 
 private fun expandHead(pattern: String) = Clause.Head("elixir_expand", "expand", 1, pattern)
 

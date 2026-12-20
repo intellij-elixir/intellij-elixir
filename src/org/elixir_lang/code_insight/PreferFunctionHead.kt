@@ -111,7 +111,12 @@ fun signatures(preferred: List<Preferred>): List<Signature> {
                 // Elixir's merge keeps only the first clause's defaults, so a call binds by the clause that declares them.
                 val declaring = group.maxBy { it.first.defaults }.first
 
-                declaring.copy(parameters = recorded.parameters, namesRecorded = recorded.namesRecorded, binding = declaring.parameters)
+                declaring.copy(
+                    parameters = recorded.parameters,
+                    namesRecorded = recorded.namesRecorded,
+                    binding = declaring.parameters,
+                    beamLanguage = recorded.beamLanguage,
+                )
             } ?: preferHead(group, call = { it.second.element as? Call }, defaultsOf = { it.first.defaults }).first
         }
 }
@@ -133,10 +138,13 @@ private fun recordedSignature(
         // The `Docs` chunk's signature at the definition's full arity, which is what keys it, read without decompiling.
         is Declared.Compiled ->
             (first.head.written as? BeamCallDefinition)?.let { head ->
-                head.containingFile.virtualFile
-                    ?.let(::docs)
+                val kept = head.containingFile.virtualFile?.let(::keptDocs)
+
+                kept?.docs
                     ?.let { docs -> BeamDocsHelper.signatures(docs, head, name, full).firstOrNull() }
-                    ?.let { text -> RecordedSignature(signatureParameters(text), text, namesRecorded = true) }
+                    ?.let { text ->
+                        RecordedSignature(signatureParameters(text), text, namesRecorded = true, beamLanguage = kept.beamLanguage)
+                    }
                     // A signature that is no call, as an operator's `left <~> right`, names no parameters to read.
                     ?.takeIf { full in ParameterText.arities(it.parameters) }
             }
@@ -145,11 +153,17 @@ private fun recordedSignature(
 }
 
 /** The `Docs` chunk of [file], a `.beam`, kept on it until it changes: each completion item reads its signature apart. */
-private fun docs(file: VirtualFile): Docs? =
-    file.keptUntilChanged(DOCS) { KeptDocs(BeamReader.read(file) { reader -> reader.documentation?.docs }) }.docs
+private fun keptDocs(file: VirtualFile): KeptDocs =
+    file.keptUntilChanged(DOCS) {
+        // `docs` and `beamLanguage` decode when read, so a malformed chunk is caught as the reader's other failures are
+        BeamReader.read(file) { reader -> reader.documentation?.let { KeptDocs(it.docs, it.beamLanguage) } } ?: KeptDocs(null, null)
+    }
 
-/** A `.beam` with no `Docs` chunk is kept as one too, so it is not read again. */
-private class KeptDocs(val docs: Docs?)
+/**
+ * A `.beam`'s [docs] and the language its `Docs` chunk records as having written them. A `.beam` with no `Docs` chunk
+ * is kept as one too, so it is not read again.
+ */
+private class KeptDocs(val docs: Docs?, val beamLanguage: String?)
 
 private val DOCS = Key.create<Pair<Long, KeptDocs>>("elixir.beam.docs")
 

@@ -39,8 +39,10 @@ sealed class Expansion {
      *
      * @property kind the error's reason as atom text, such as `undefined_var`, or `null` for a raise the evaluator
      *   computed whose exception isn't known
+     * @property beforeOperands whether Elixir raised before it expanded any operand of the node it stopped, as a capture
+     *   does at what it can't capture, so what the node holds is read in the env the node was entered in
      */
-    data class Error(val kind: String?, val at: ElixirAst) : Stop() {
+    data class Error(val kind: String?, val at: ElixirAst, val beforeOperands: Boolean = false) : Stop() {
         /**
          * The `only:` key an `invalid_import` error is raised for, before [IMPORT_OPTION_MISTAKES_WARN]; from it each
          * such key is a [Warning.InvalidImport] instead.

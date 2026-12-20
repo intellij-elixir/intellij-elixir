@@ -67,9 +67,15 @@ import org.elixir_lang.toOtpErlangList
 /**
  * The signature Elixir records for a function in its `Docs` chunk: [text] as `Code.fetch_docs` gives it, and each of
  * its [parameters] as text. [namesRecorded] is false for the stub, whose names the plugin made up where it does not know
- * the clauses Elixir names them from.
+ * the clauses Elixir names them from. [beamLanguage] is the language a `.beam`'s `Docs` chunk records as having written
+ * the names, where they are read from one.
  */
-class RecordedSignature(val parameters: List<String>, val text: String, val namesRecorded: Boolean) {
+class RecordedSignature(
+    val parameters: List<String>,
+    val text: String,
+    val namesRecorded: Boolean,
+    val beamLanguage: String? = null,
+) {
     /**
      * One clause of a function, as [form] declares it at [head], the head `DeclaringForm.head` gives, defined at [order]
      * in its module.

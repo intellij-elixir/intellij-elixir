@@ -115,14 +115,18 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
 
         /**
          * [name], written at [entrance], with its first segment read through the alias in scope there that gives it,
-         * and what that gives read again where it is written, each alias's target once, as Elixir expands an alias.
+         * and what that gives read again where it is written, each alias's target once, as Elixir expands an alias;
+         * `null` where that alias names no module.
          */
-        private fun unaliased(name: String, entrance: PsiElement, read: MutableSet<PsiElement> = HashSet()): String {
+        private fun unaliased(name: String, entrance: PsiElement, read: MutableSet<PsiElement> = HashSet()): String? {
             val first = name.substringBefore('.')
-            val aliasHead = AliasHead(first).also { walkInScope(it, entrance) }
-            val unaliased = aliasHead.head?.let { it + name.removePrefix(first) } ?: return name
+            val inScope = MultiResolve.inScope(first, incompleteCode = false, entrance, resolves = false)
+            if (!inScope.aliased) return name
 
-            return aliasHead.target?.takeIf(read::add)?.let { unaliased(unaliased, it, read) } ?: unaliased
+            val unaliased = (inScope.aliasHead ?: return null) + name.removePrefix(first)
+            val target = inScope.aliasTarget?.takeIf(read::add) ?: return unaliased
+
+            return unaliased(unaliased, target, read)
         }
 
         /**
@@ -219,35 +223,6 @@ class Variants(private val entrance: PsiElement, private val excluded: (PsiEleme
 
         /** Whether IEx offers [name] as a module's name, or the rest of one: each segment an alias, as `world` is not. */
         private fun isAlias(name: String): Boolean = ElixirModulesUtil.elixirAliasSegmentsRegex.matches(name)
-    }
-}
-
-/**
- * Finds the module the alias [name] in scope stands for, through [MultiResolve.head], and where an alias's [target] is
- * written, to read the name it writes through the aliases before it.
- */
-private class AliasHead(private val name: String) : Module() {
-    var head: String? = null
-        private set
-
-    /** Where the [head] an alias gives is written, where [MultiResolve.readInScope] reads it through the aliases there. */
-    var target: PsiElement? = null
-        private set
-
-    override fun executeOnAliasedName(match: PsiNamedElement, aliasedName: String, state: ResolveState): Boolean =
-        if (aliasedName == name) {
-            head = MultiResolve.head(match, state)
-            target = MultiResolve.target(match, state).takeIf(MultiResolve::readInScope)
-            false
-        } else {
-            true
-        }
-
-    override fun executeOnModularName(modular: Named, modularName: String, state: ResolveState): Boolean {
-        if (modularName.substringBefore('.') != name) return true
-        head = MultiResolve.nestedAliasHead(modular, modularName) ?: return true
-
-        return false
     }
 }
 

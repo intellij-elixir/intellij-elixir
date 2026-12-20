@@ -163,6 +163,18 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
 
     fun testAfterAnAliasOfAnAliasTheModulesUnderItsTargetAreOfferedWithTheExpanderOn() = withTheExpanderOn(::assertAfterAnAliasOfAnAliasTheModulesUnderItsTargetAreOffered)
 
+    fun testAfterAnAliasOfNoModuleNothingIsOffered() = assertAfterAnAliasOfNoModuleNothingIsOffered()
+
+    fun testAfterAnAliasOfNoModuleNothingIsOfferedWithTheExpanderOn() = withTheExpanderOn(::assertAfterAnAliasOfNoModuleNothingIsOffered)
+
+    fun testAfterANestedModulesAliasNoModuleUnderItsNameAsWrittenIsOffered() = assertAfterANestedModulesAliasNoModuleUnderItsNameAsWrittenIsOffered()
+
+    fun testAfterANestedModulesAliasNoModuleUnderItsNameAsWrittenIsOfferedWithTheExpanderOn() = withTheExpanderOn(::assertAfterANestedModulesAliasNoModuleUnderItsNameAsWrittenIsOffered)
+
+    fun testAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOffered() = assertAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOffered()
+
+    fun testAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOfferedWithTheExpanderOn() = withTheExpanderOn(::assertAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOffered)
+
     fun testAfterModuleInANestedModuleTheModulesUnderItsFullNameAreOffered() =
         assertAfterModuleInANestedModuleTheModulesUnderItsFullNameAreOffered()
 
@@ -577,6 +589,45 @@ class ModuleSegmentCompletionTest : ExpanderSettingTestCase() {
         myFixture.configureByText("repro.ex", "defmodule Repro do\n  alias Other, as: Repro\n  $body\nend\n")
 
         assertSameElements(myFixture.shownLookupStrings(), "Leaf")
+    }
+
+    /**
+     * `alias unquote(module), as: Short` names no module until the macro runs, so nothing is under `Short.` there, though
+     * a module `Short.Sub` exists.
+     */
+    private fun assertAfterAnAliasOfNoModuleNothingIsOffered() {
+        myFixture.addFileToProject("lib/short.ex", "defmodule Short do\nend\n\ndefmodule Short.Sub do\nend\n")
+        val text =
+            "defmodule Reader do\n  defmacro run(module) do\n    quote do\n      alias unquote(module), as: Short\n      Short.<caret>\n    end\n  end\nend\n"
+        myFixture.configureByText("reader.ex", text)
+
+        assertEmpty(myFixture.shownLookupStrings())
+        myFixture.checkResult(text)
+    }
+
+    /** `Ns` stands for `Outer.Ns` in `Outer`, so `Ns.Plain`, under the `Ns` written, is not offered after `Ns.`. */
+    private fun assertAfterANestedModulesAliasNoModuleUnderItsNameAsWrittenIsOffered() {
+        myFixture.addFileToProject("lib/ns/plain.ex", "defmodule Ns.Plain do\nend\n")
+        myFixture.configureByText(
+            "outer.ex",
+            "defmodule Outer do\n  defmodule Ns.Leaf do\n  end\n\n  def f, do: Ns.<caret>\nend\n"
+        )
+
+        assertSameElements(myFixture.shownLookupStrings(), "Leaf")
+    }
+
+    /**
+     * A nested `defmodule Short` after `alias Target, as: Short` aliases `Short` to `Outer.Short` from there on, so
+     * after `Short.` the modules under `Outer.Short` are offered, not those under `Target`.
+     */
+    private fun assertAfterANestedModuleNearerThanAnAliasOfItsNameTheModulesUnderItAreOffered() {
+        myFixture.addFileToProject("lib/target.ex", "defmodule Target do\nend\n\ndefmodule Target.Sub do\nend\n")
+        myFixture.configureByText(
+            "outer.ex",
+            "defmodule Outer do\n  alias Target, as: Short\n\n  defmodule Short do\n    defmodule Inner do\n    end\n  end\n\n  def f, do: Short.<caret>\nend\n"
+        )
+
+        assertSameElements(myFixture.shownLookupStrings(), "Inner")
     }
 
     /** The files of what the reference before the caret resolves to validly. */

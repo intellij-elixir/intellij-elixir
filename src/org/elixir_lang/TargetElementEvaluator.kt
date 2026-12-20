@@ -12,7 +12,7 @@ import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.operation.Multiplication
-import org.elixir_lang.psi.operation.capture.NonNumeric
+import org.elixir_lang.psi.operation.capture.arityCapture
 import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.hasMapFieldOptionalityName
@@ -35,19 +35,13 @@ internal class TargetElementEvaluator : TargetElementEvaluatorEx2() {
         parent is UnqualifiedNoArgumentsCall<*> -> when (val grandParent = parent.parent) {
             is AtOperation -> false
             // Don't allow `name` in `&name/arity` to be named parent. The capture needs to be the parent.
-            is Multiplication -> when (grandParent.parent) {
-                is NonNumeric -> false
-                else -> super.isAcceptableNamedParent(parent)
-            }
+            is Multiplication -> grandParent.arityCapture() == null && super.isAcceptableNamedParent(parent)
 
             else -> super.isAcceptableNamedParent(parent)
         }
         // Don't allow `Mod.name` in `&Mod.name/arity` to be named parent.  The capture needs to be the parent.
         parent is QualifiedNoArgumentsCall<*> -> when (val grandParent = parent.parent) {
-            is Multiplication -> when (grandParent.parent) {
-                is NonNumeric -> false
-                else -> super.isAcceptableNamedParent(parent)
-            }
+            is Multiplication -> grandParent.arityCapture() == null && super.isAcceptableNamedParent(parent)
 
             else -> super.isAcceptableNamedParent(parent)
         }

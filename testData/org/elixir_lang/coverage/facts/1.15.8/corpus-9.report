@@ -12,14 +12,12 @@ ref	remote_function	matched	callback+clause	1
 ref	remote_function	matched	clause	404
 ref	remote_function	matched	delegation	19
 ref	remote_function	no use	none	64
-ref	remote_function	other	none	1
-ref	remote_function	nothing	none	23
+ref	remote_function	nothing	none	24
 ref	remote_macro	matched	clause	17
 ref	remote_macro	no use	none	33
 alias	-	matched	none	599
 alias	-	no use	none	1
-alias	-	other	none	2
-alias	-	nothing	none	33
+alias	-	nothing	none	35
 def	def	matched	clause	23
 def	def	nothing	none	669
 def	defmacro	matched	clause	1

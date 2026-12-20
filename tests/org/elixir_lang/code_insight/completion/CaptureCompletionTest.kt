@@ -62,6 +62,18 @@ class CaptureCompletionTest : ExpanderSettingTestCase() {
     fun testALocalNameDividedOnTwoLinesInACaptureIsACallWithTheExpanderOn() =
         withTheExpanderOn(::assertALocalNameDividedOnTwoLinesInACaptureIsACall)
 
+    fun testARemoteNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACall() =
+        assertARemoteNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACall()
+
+    fun testARemoteNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACallWithTheExpanderOn() =
+        withTheExpanderOn(::assertARemoteNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACall)
+
+    fun testALocalNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACall() =
+        assertALocalNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACall()
+
+    fun testALocalNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACallWithTheExpanderOn() =
+        withTheExpanderOn(::assertALocalNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACall)
+
     fun testARemoteNameBeforeItsArityIsOfferedForEachArity() = assertARemoteNameBeforeItsArityIsOfferedForEachArity()
 
     fun testARemoteNameBeforeItsArityIsOfferedForEachArityWithTheExpanderOn() =
@@ -134,6 +146,37 @@ class CaptureCompletionTest : ExpanderSettingTestCase() {
     fun testARemoteNameBeforeASlashContinuedOnTheNextLineIsACallWithTheExpanderOn() =
         withTheExpanderOn(::assertARemoteNameBeforeASlashContinuedOnTheNextLineIsACall)
 
+    fun testALocalNameBeforeASlashWithNoArityYetAboveAMatchInsertsAlone() =
+        assertALocalNameBeforeASlashWithNoArityYetAboveAMatchInsertsAlone()
+
+    fun testALocalNameBeforeASlashWithNoArityYetAboveAMatchInsertsAloneWithTheExpanderOn() =
+        withTheExpanderOn(::assertALocalNameBeforeASlashWithNoArityYetAboveAMatchInsertsAlone)
+
+    fun testARemoteNameBeforeASlashWithNoArityYetAboveAMatchInsertsAlone() =
+        assertARemoteNameBeforeASlashWithNoArityYetAboveAMatchInsertsAlone()
+
+    fun testARemoteNameBeforeASlashWithNoArityYetAboveAMatchInsertsAloneWithTheExpanderOn() =
+        withTheExpanderOn(::assertARemoteNameBeforeASlashWithNoArityYetAboveAMatchInsertsAlone)
+
+    fun testALocalNameInParenthesesBeforeASlashWithNoArityYetAboveAMatchInsertsAlone() =
+        assertALocalNameInParenthesesBeforeASlashWithNoArityYetAboveAMatchInsertsAlone()
+
+    fun testALocalNameInParenthesesBeforeASlashWithNoArityYetAboveAMatchInsertsAloneWithTheExpanderOn() =
+        withTheExpanderOn(::assertALocalNameInParenthesesBeforeASlashWithNoArityYetAboveAMatchInsertsAlone)
+
+    /**
+     * The next line binds with `=`, which the parser joins to the `/` below the capture, as `&((na / _) = ...)`; the
+     * arity is still to come.
+     */
+    private fun assertALocalNameBeforeASlashWithNoArityYetAboveAMatchInsertsAlone() =
+        assertChoosingName("_ = &na<caret>/\n$NEXT_MATCH", "_ = &name/\n$NEXT_MATCH")
+
+    private fun assertARemoteNameBeforeASlashWithNoArityYetAboveAMatchInsertsAlone() =
+        assertChoosingName("_ = &Mod.na<caret>/\n$NEXT_MATCH", "_ = &Mod.name/\n$NEXT_MATCH")
+
+    private fun assertALocalNameInParenthesesBeforeASlashWithNoArityYetAboveAMatchInsertsAlone() =
+        assertChoosingName("_ = &(na<caret>/)\n$NEXT_MATCH", "_ = &(name/)\n$NEXT_MATCH")
+
     /** The arity is still to be written after the `/`. */
     private fun assertALocalNameBeforeASlashWithNoArityYetInsertsAlone() = assertChoosingName("&na<caret>/", "&name/")
 
@@ -173,6 +216,13 @@ class CaptureCompletionTest : ExpanderSettingTestCase() {
 
     private fun assertALocalNameDividedOnTwoLinesInACaptureIsACall() =
         assertChoosingName("&(na<caret> /\n  &1)", "&(name(a) /\n  &1)")
+
+    /** The parentheses close after the next line's `+`, which holds the `/`, so that line is the `/`'s operand too. */
+    private fun assertARemoteNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACall() =
+        assertChoosingName("&(Mod.na<caret> /\n  &1 + 2)", "&(Mod.name(a, b) /\n  &1 + 2)")
+
+    private fun assertALocalNameDividedOnTwoLinesBeforeAnotherOperatorInACaptureIsACall() =
+        assertChoosingName("&(na<caret> /\n  &1 + 2)", "&(name(a) /\n  &1 + 2)")
 
     private fun assertARemoteNameBeforeItsArityIsOfferedForEachArity() =
         assertOffered("&Mod.ru<caret>/2", "run(a)", "run(a, b)", "rune(a)")
@@ -241,6 +291,9 @@ class CaptureCompletionTest : ExpanderSettingTestCase() {
     private companion object {
         /** A statement on the line after the capture, indented as `run`'s body is in [module]. */
         const val NEXT_STATEMENT = "            Enum.map([1], mapper)"
+
+        /** A match on the line after the capture, indented as `run`'s body is in [module]. */
+        const val NEXT_MATCH = "            _ = &Mod.name/2"
     }
 
     private fun module(capture: String) =

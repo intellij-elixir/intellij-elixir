@@ -6,6 +6,7 @@ import org.elixir_lang.NameArity
 import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.beam.decompiler.generatedArguments
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
+import org.elixir_lang.code.erlangParameterName
 import org.elixir_lang.code_insight.signatures
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
@@ -39,8 +40,11 @@ class OfferedSignature internal constructor(
     @Volatile
     private var kept: Read? = null
 
-    /** @property binding the parameters of the head that declares the defaults, as [org.elixir_lang.code_insight.Signature.binding] */
-    private class Read(val parameters: List<String>?, val binding: List<String>? = null)
+    /**
+     * @property binding the parameters of the head that declares the defaults, as [org.elixir_lang.code_insight.Signature.binding]
+     * @property beamLanguage the language that wrote [parameters], as [org.elixir_lang.code_insight.Signature.beamLanguage]
+     */
+    private class Read(val parameters: List<String>?, val binding: List<String>? = null, val beamLanguage: String? = null)
 
     /** The parameters [element], the item's, is shown with; `null` where none is known. */
     @RequiresReadLock
@@ -50,16 +54,22 @@ class OfferedSignature internal constructor(
      * The [parameters] a call of [arity] arguments, all of them where it is `null`, fills, each without its default.
      * Which positions those are, the head that declares the defaults says, as it does for Parameter Info. Below the
      * arities those defaults reach, the names say nothing of the call, so the stub's are given, as a decompiled stub
-     * has them.
+     * has them. Names read from a `Docs` chunk Erlang wrote, Erlang variables (`Data`), are written as the Elixir
+     * variables its abstract code gives (`data`).
      */
     @RequiresReadLock
     fun reaching(element: PsiElement, arity: Int?): List<String>? {
         val read = read(element)
         val parameters = read.parameters ?: return null
         val target = arity ?: parameters.size
-
-        return ParameterText.covered(parameters, minOf(target, parameters.size), read.binding ?: parameters)
+        val reached = ParameterText.covered(parameters, minOf(target, parameters.size), read.binding ?: parameters)
             ?: generatedArguments(target)
+
+        return if (read.beamLanguage == "erlang") {
+            reached.map { if (ParameterText.isName(it)) erlangParameterName(it) else it }
+        } else {
+            reached
+        }
     }
 
     /** Whether [parameters] answers on this thread: once read, from the walk, or where the expander may run. */
@@ -90,7 +100,7 @@ class OfferedSignature internal constructor(
             ?.let { ParameterText.covered(signature.parameters, it.nameArityInterval.arityInterval.minimum, binding ?: signature.parameters) }
             ?: signature.parameters
 
-        return Read(parameters, binding?.takeIf { it.size == parameters.size })
+        return Read(parameters, binding?.takeIf { it.size == parameters.size }, signature.beamLanguage)
     }
 
     companion object {

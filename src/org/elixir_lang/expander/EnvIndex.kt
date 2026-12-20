@@ -38,11 +38,13 @@ internal class EnvIndex(private val top: Env) {
         fun stopsBefore(range: TextRange): Boolean = (reachedUntil ?: Int.MAX_VALUE) < range.endOffset
 
         /**
-         * Whether the expansion stopped before it reached [range]'s start: at a node starting before it, or with the
-         * module left uncompiled. A node starting at or after [range]'s start leaves everything before [range] expanded.
+         * Whether the expansion stopped before it reached [range]'s start: at a node starting before it, other than at
+         * [raisedBeforeOperands], or with the module left uncompiled. A node starting at or after [range]'s start leaves
+         * everything before [range] expanded.
          */
-        fun stopsBeforeReaching(range: TextRange): Boolean =
-            (stop ?: Int.MAX_VALUE) < range.startOffset || (uncompiled ?: Int.MAX_VALUE) < range.endOffset
+        fun stopsBeforeReaching(range: TextRange, raisedBeforeOperands: Int?): Boolean =
+            (stop?.takeIf { it != raisedBeforeOperands } ?: Int.MAX_VALUE) < range.startOffset ||
+                (uncompiled ?: Int.MAX_VALUE) < range.endOffset
     }
 
     private val byRange = LinkedHashMap<Long, Entry>()
@@ -106,7 +108,8 @@ internal class EnvIndex(private val top: Env) {
      * compiles directly, the [top] env, [Uncertain.UNREACHED]. A node after a stop in that node takes the env as it stood
      * at the stop, or, where the stop held none when the stopped node was left, the env that node was entered in, and is
      * [Uncertain.STOP]; past a stop at a node starting before it, or an opaque call, in a node containing it, it is
-     * [Uncertain.STOP] or [Uncertain.OPAQUE]. Otherwise, in the body of a call that defines a module ([definesModule]),
+     * [Uncertain.STOP] or [Uncertain.OPAQUE], except past an error the innermost node holding it raised before expanding
+     * any of its operands ([Expansion.Error.beforeOperands]). Otherwise, in the body of a call that defines a module ([definesModule]),
      * where the run never entered that body, as at a `defimpl` of a protocol that isn't available, no module's: the [top]
      * env, [Uncertain.UNREACHED].
      */
@@ -114,9 +117,14 @@ internal class EnvIndex(private val top: Env) {
         byRange[key(range.startOffset, range.endOffset)]?.let { return Placed(it.env, null) }
         val enclosing = enclosing(range) ?: return Placed(top, Uncertain.UNREACHED)
         enclosing.stoppedBefore()?.let { return Placed(it.stopEnv ?: it.env, Uncertain.STOP) }
+        // Elixir raised at the node holding the range before expanding any of its operands, so the range reads the env
+        // that node was entered in, as each node holding it that stopped there does.
+        val raisedBeforeOperands = (enclosing.entry.stopped as? Expansion.Error)
+            ?.takeIf { it.beforeOperands }
+            ?.at?.meta?.origin?.startOffset
         val uncertain = enclosing.chain().firstNotNullOfOrNull { entry ->
             when {
-                entry.stopsBeforeReaching(range) -> Uncertain.STOP
+                entry.stopsBeforeReaching(range, raisedBeforeOperands) -> Uncertain.STOP
                 (entry.opaque ?: Int.MAX_VALUE) < range.endOffset -> Uncertain.OPAQUE
                 else -> null
             }
