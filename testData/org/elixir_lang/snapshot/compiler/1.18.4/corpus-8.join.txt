@@ -6,7 +6,7 @@ alias	nothing	65
 def	matched	40
 def	nothing	524
 declaration	matched	39
-declaration	nothing	25
+declaration	nothing	24
 no use	ref	Kernel	@	1	126	elixir/code_formatter/comments_test.exs:8:3
 no use	ref	Kernel	sigil_S	2	162	elixir/code_formatter/comments_test.exs:210:19
 nothing	ref	:erpc	call	4	2	elixir/file/stream_test.exs:14:11
@@ -113,7 +113,7 @@ nothing	declaration	Kernel.GuardTest.UseGuardFromMacro	1	elixir/kernel/guard_tes
 nothing	declaration	Kernel.OverridableTest.OverridableDefault	4	elixir/kernel/overridable_test.exs:202
 nothing	declaration	KernelTest.TooLargeList	1	elixir/kernel_test.exs:488
 nothing	declaration	ModuleTest.RawModule	1	elixir/module_test.exs:290
-nothing	declaration	WithAny.Any	2	elixir/protocol/consolidation_test.exs:20
+nothing	declaration	WithAny.Any	1	elixir/protocol_test.exs:60
 nothing	declaration	Sample.ProtocolTest.ImplStructExplicitFor	1	elixir/protocol_test.exs:86
 nothing	declaration	Protocol.DebugInfoTest.DebugInfoProto	1	elixir/protocol_test.exs:439
 nothing	declaration	TypespecTest.TypeModuleAttributes	7	elixir/typespec_test.exs:1041

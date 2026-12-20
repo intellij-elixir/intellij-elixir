@@ -8,7 +8,7 @@ alias	nothing	19
 def	matched	15
 def	nothing	361
 declaration	matched	15
-declaration	nothing	23
+declaration	nothing	22
 no use	ref	Access	get	2	59	elixir/kernel/lexical_tracker_test.exs:14:29
 nothing	alias	Bar	2	elixir/kernel/lexical_tracker_test.exs:134:14
 nothing	alias	Foo.Bar	2	elixir/kernel/lexical_tracker_test.exs:137:14
@@ -81,7 +81,7 @@ nothing	declaration	Kernel.GuardTest.SoftOrLogicUsage	1	elixir/kernel/guard_test
 nothing	declaration	Kernel.GuardTest.ImportUsage	1	elixir/kernel/guard_test.exs:365
 nothing	declaration	Kernel.QuoteTest.VarHygieneTest.NestedQuote	1	elixir/kernel/quote_test.exs:446
 nothing	declaration	Kernel.RaiseTest.BadFunction.Missing	2	elixir/kernel/raise_test.exs:377
-nothing	declaration	WithAny.Map	2	elixir/protocol/consolidation_test.exs:14
+nothing	declaration	WithAny.Map	1	elixir/protocol_test.exs:49
 nothing	declaration	ExUnit.CallbacksTest.OnExitErrorTest	1	ex_unit/ex_unit/callbacks_test.exs:133
 nothing	declaration	Logger.TranslatorTest.WeirdFunctionNamesGenServer	3	logger/logger/translator_test.exs:1007
 nothing	declaration	LoggerTest.PerModuleLevels	2	logger/logger_test.exs:153

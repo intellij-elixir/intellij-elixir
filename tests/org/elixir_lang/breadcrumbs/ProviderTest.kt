@@ -122,6 +122,13 @@ class ProviderTest : PlatformTestCase() {
         assertEquals("hello/1", provider.getElementInfo(call("def hello")))
     }
 
+    /** Under `alias Long.Proto`, `defimpl Proto, for: X` defines `Long.Proto.X`, the name its breadcrumb shows. */
+    fun testElementInfoOfAnAliasedImplementationIsTheModuleElixirDefines() {
+        myFixture.configureByText("aliased.ex", "alias Long.Proto\n\ndefimpl Proto, for: X do\nend\n")
+
+        assertEquals("Long.Proto.X", Provider().getElementInfo(call("defimpl")))
+    }
+
     fun testStickyAncestryFromCaret() {
         configure()
         val provider = Provider()

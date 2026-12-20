@@ -43,6 +43,32 @@ class CurrentModuleHintsProviderTest : InlayHintsTestCase() {
         """
     )
 
+    /** The protocol and `for:` are read through the aliases in scope, as Elixir names the implementation. */
+    fun testAnImplementationForAnAliasedModuleShowsItsExpandedName() = assertHints(
+        """
+        defmodule Outer do
+          alias Long.T
+
+          defimpl Inspect, for: T do
+            def inspect(_, _), do: __MODULE__/*<# Inspect.Long.T #>*/
+          end
+        end
+        """
+    )
+
+    fun testAnImplementationOfAnAliasedProtocolAfterAUseShowsItsExpandedName() = assertHints(
+        """
+        defmodule S do
+          alias X.P
+          use GenServer
+
+          defimpl P, for: T do
+            def f, do: __MODULE__/*<# X.P.T #>*/
+          end
+        end
+        """
+    )
+
     fun testAnImplementationForAListShowsNothing() = assertHints(
         """
         defimpl Inspect, for: [Tuple, List] do

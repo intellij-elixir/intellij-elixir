@@ -4,6 +4,8 @@ import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.assertNoNavigationAtCaret
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
+import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.psi.underAnAliasOfNsFoo
 
@@ -485,6 +487,28 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         )
     }
 
+    /** A module nested in an implementation for an aliased protocol is found by its bare name there. */
+    fun testFindUsagesOnAModuleNestedInAnImplementationOfAnAliasedProtocolCountsItsBareName() {
+        assertEquals(
+            1,
+            usageViewRowCountOfText(
+                "defmodule X.P do\nend\n\nalias X.P\n\ndefimpl P, for: T do\n  defmodule Chil<caret>d do\n" +
+                    "    def g, do: 1\n  end\n\n  def f, do: Child.g()\nend\n"
+            )
+        )
+    }
+
+    /** Rename of a module nested in an implementation for an aliased protocol renames its bare name there. */
+    fun testRenameOfAModuleNestedInAnImplementationOfAnAliasedProtocolRenamesItsBareName() {
+        val source = "defmodule X.P do\nend\n\nalias X.P\n\ndefimpl P, for: T do\n  defmodule Child do\n" +
+            "    def g, do: 1\n  end\n\n  def f, do: Child.g()\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule Child", "defmodule Chil<caret>d"))
+
+        myFixture.renameTargetAtCaret("Kid")
+
+        assertEquals(source.replace("Child", "Kid"), myFixture.editor.document.text)
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────
 
     /** Find Usages from `defmodule [module]`, with [before] after it, then [body] in a module `User`. */
@@ -503,6 +527,12 @@ class ModuleFindUsagesTest : PlatformTestCase() {
     private fun nonDeclarationUsageCountOfText(source: String): Int {
         myFixture.configureByText("usages.ex", source)
         return myFixture.nonDeclarationUsageCountAtCaret(project)
+    }
+
+    /** How many rows the usage view lists from the caret in [source]. */
+    private fun usageViewRowCountOfText(source: String): Int {
+        myFixture.configureByText("usages.ex", source)
+        return myFixture.usageViewUsagesAtCaret(project).size
     }
 
     /**

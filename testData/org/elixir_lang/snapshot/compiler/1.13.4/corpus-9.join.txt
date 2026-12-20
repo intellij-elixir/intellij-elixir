@@ -5,10 +5,10 @@ ref	nothing	87
 alias	matched	595
 alias	no use	1
 alias	nothing	36
-def	matched	47
-def	nothing	660
-declaration	matched	57
-declaration	nothing	25
+def	matched	48
+def	nothing	659
+declaration	matched	58
+declaration	nothing	26
 no use	ref	Kernel	@	1	68	elixir/config/provider_test.exs:11:3
 no use	ref	Access	get	2	60	elixir/config/provider_test.exs:18:30
 nothing	ref	:file	consult	1	1	elixir/config/provider_test.exs:169:29
@@ -73,7 +73,7 @@ nothing	def	Inspect.NumberTest	10	Inspect.NumberTest:181
 nothing	def	Kernel.DialyzerTest	20	Kernel.DialyzerTest:3
 nothing	def	Kernel.SpecialFormsTest	76	Kernel.SpecialFormsTest:3
 nothing	def	List.Chars.ListTest	3	List.Chars.ListTest:37
-nothing	def	Protocol.ConsolidationTest.Sample.Protocol.ConsolidationTest.ImplStruct	2	Protocol.ConsolidationTest.Sample.Protocol.ConsolidationTest.ImplStruct:33
+nothing	def	Protocol.ConsolidationTest.Sample.Protocol.ConsolidationTest.ImplStruct	1	Protocol.ConsolidationTest.Sample.Protocol.ConsolidationTest.ImplStruct:33
 nothing	def	Protocol.DebugInfoTest	3	Protocol.DebugInfoTest:294
 nothing	def	ProtocolTest.ImplStruct	2	ProtocolTest.ImplStruct:66
 nothing	def	ProtocolTest.Sample.ProtocolTest.ImplStruct	2	ProtocolTest.Sample.ProtocolTest.ImplStruct:68
@@ -92,5 +92,6 @@ nothing	declaration	Kernel.GuardTest.OverriddenPrivateFunUsage	8	elixir/kernel/g
 nothing	declaration	Kernel.GuardTest.CaseUsage	1	elixir/kernel/guard_test.exs:395
 nothing	declaration	Kernel.OverridableTest.OverridableOrder	3	elixir/kernel/overridable_test.exs:181
 nothing	declaration	ModuleTest.Ordered	2	elixir/module_test.exs:378
+nothing	declaration	ProtocolTest.Multi.Integer	1	elixir/protocol_test.exs:197
 nothing	declaration	SupervisorTest.CustomSup	1	elixir/supervisor_test.exs:59
 nothing	declaration	ExUnit.RegisterTest.SingularTestTypeCase	2	ex_unit/ex_unit/register_test.exs:20

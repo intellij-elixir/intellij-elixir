@@ -4,10 +4,10 @@ ref	other	52
 ref	nothing	114
 alias	matched	1270
 alias	nothing	10
-def	matched	71
-def	nothing	595
-declaration	matched	73
-declaration	nothing	19
+def	matched	72
+def	nothing	594
+declaration	matched	74
+declaration	nothing	18
 no use	ref	Map	new	0	1	elixir/agent_test.exs:43:40
 nothing	ref	:proc_lib	translate_initial_call	1	2	elixir/agent_test.exs:48:22
 nothing	ref	:sys	suspend	1	2	elixir/agent_test.exs:77:16
@@ -85,7 +85,7 @@ nothing	def	MapTest	103	MapTest:7
 nothing	def	MapTest.LocalUser.NestedUser	2	MapTest.LocalUser.NestedUser:477
 nothing	def	ModuleTest	70	ModuleTest:50
 nothing	def	OptionParserTest	81	OptionParserTest:7
-nothing	def	ProtocolTest.Derivable.Any	2	ProtocolTest.Derivable.Any:51
+nothing	def	ProtocolTest.Derivable.Any	1	ProtocolTest.Derivable.Any:51
 nothing	def	ProtocolTest.Sample	4	ProtocolTest.Sample:13
 nothing	def	ProtocolTest.WithAny	4	ProtocolTest.WithAny:24
 nothing	def	String.Chars.BitStringTest	4	String.Chars.BitStringTest:36
@@ -99,7 +99,6 @@ nothing	declaration	ExceptionTest.BlameModule	1	elixir/exception_test.exs:891
 nothing	declaration	GenServerTest.CustomStack	1	elixir/gen_server_test.exs:56
 nothing	declaration	Kernel.GuardTest.String.Args	1	elixir/kernel/guard_test.exs:113
 nothing	declaration	ModuleTest	8	elixir/module_test.exs:470
-nothing	declaration	Derivable.Any	1	elixir/protocol_test.exs:52
 nothing	declaration	RecordTest.M	2	elixir/record_test.exs:327
 nothing	declaration	RecordTest.RecordSample	1	elixir/record_test.exs:371
 nothing	declaration	RegexTest.ModAttr	2	elixir/regex_test.exs:15

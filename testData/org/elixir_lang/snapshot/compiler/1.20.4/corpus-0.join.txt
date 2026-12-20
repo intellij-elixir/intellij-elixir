@@ -8,7 +8,7 @@ alias	nothing	49
 def	matched	41
 def	nothing	440
 declaration	matched	50
-declaration	nothing	25
+declaration	nothing	27
 no use	ref	Kernel	sigil_D	2	76	elixir/calendar/date_test.exs:14:12
 no use	ref	Kernel	sigil_s	2	16	elixir/calendar/date_test.exs:21:18
 no use	ref	Kernel	sigil_r	2	57	elixir/calendar/date_test.exs:96:18
@@ -94,6 +94,7 @@ nothing	declaration	Kernel.GuardTest.OnelinerBlockUsage	1	elixir/kernel/guard_te
 nothing	declaration	Kernel.GuardTest.LocalCallUsage	1	elixir/kernel/guard_test.exs:367
 nothing	declaration	Kernel.GuardTest.RequireUsage	1	elixir/kernel/guard_test.exs:391
 nothing	declaration	Kernel.QuoteTest.Dyn	2	elixir/kernel/quote_test.exs:171
+nothing	declaration	Protocol.ConsolidationTest.WithAny.Integer	2	elixir/protocol/consolidation_test.exs:81
 nothing	declaration	IEx.AutocompleteTest.Sample	3	iex/iex/autocomplete_test.exs:411
 nothing	declaration	IEx.InteractionTest.EchoParser	1	iex/iex/interaction_test.exs:258
 nothing	declaration	LoggerTest.AlwaysEvaluate	5	logger/logger_test.exs:678

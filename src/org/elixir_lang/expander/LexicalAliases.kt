@@ -1,10 +1,8 @@
 package org.elixir_lang.expander
 
 import com.intellij.openapi.progress.ProgressManager
-import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiElement
-import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
@@ -24,7 +22,6 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.enclosingMultipleAliases
 import org.elixir_lang.psi.impl.stripAccessExpression
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The aliases in lexical scope at a PSI element, read from the forms written before it as [aliasStore] classifies them,
@@ -58,6 +55,23 @@ internal object LexicalAliases {
         name: PsiElement,
         level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(name),
     ): PsiElement? = named(name, level)?.asValue
+
+    /**
+     * The module the `defimpl` [call] defines for each module its `for:` names, in order, read in the scope at [call]
+     * whether or not the forms before it are known; `null` where its protocol can't be read, and an element `null` where
+     * its module can't be. It is kept until the PSI changes, as [named]'s is.
+     */
+    @RequiresReadLock
+    fun implementations(
+        call: Call,
+        level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(call),
+    ): List<String?>? =
+        cached(call, IMPLEMENTATIONS, level) {
+            Ref.create(implementations(call, at(call, level), level)?.map { it?.first })
+        }.get()
+
+    private val IMPLEMENTATIONS =
+        LevelCache<Ref<List<String?>?>>("org.elixir_lang.expander.LexicalAliases.implementations")
 
     /**
      * Whether [directive] names a module [isModule] holds for, each member of its group included, each read as
@@ -96,10 +110,7 @@ internal object LexicalAliases {
     fun named(name: PsiElement, level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(name)): Named? =
         cached(name, NAMED, level) { Ref.create(read(name, level)) }.get()
 
-    private val NAMED =
-        Key.create<CachedValue<ConcurrentHashMap<ElixirLanguageLevel, Ref<Named?>>>>(
-            "org.elixir_lang.expander.LexicalAliases.named"
-        )
+    private val NAMED = LevelCache<Ref<Named?>>("org.elixir_lang.expander.LexicalAliases.named")
 
     /** [named], read anew. */
     @RequiresReadLock
@@ -345,25 +356,35 @@ internal object LexicalAliases {
         return Scope(table, known, certain, module, moduleKnown, injected, asValues)
     }
 
+    /** The one module the `defimpl` [call] defines in [scope], as [implementations] reads it; `null` for a list of others. */
+    @RequiresReadLock
+    private fun implementing(call: Call, scope: Scope, level: ElixirLanguageLevel): Pair<String, Boolean>? =
+        implementations(call, scope, level)?.singleOrNull()
+
     /**
-     * The module the `defimpl` [call] defines in [scope], the scope at it, as `Protocol.__impl__` names it, and whether
-     * it is known: its protocol and its `for:` each read through the aliases there, without `for:` the module around
-     * it, joined by [implementationName]; `null` where one can't be read or `for:` lists other than one module.
+     * The module the `defimpl` [call] defines in [scope], the scope at it, for each module its `for:` names, as
+     * `Protocol.__impl__` names them, and whether each is known: its protocol and each `for:` read through the aliases
+     * there, without `for:` the module around it, joined by [implementationName]; `null` where the protocol can't be
+     * read, and an element `null` where its module can't be.
      */
     @RequiresReadLock
-    private fun implementing(call: Call, scope: Scope, level: ElixirLanguageLevel): Pair<String, Boolean>? {
+    private fun implementations(call: Call, scope: Scope, level: ElixirLanguageLevel): List<Pair<String, Boolean>?>? {
         val protocolName = Implementation.protocolNameElement(call)?.let(ElementLowering::lower) ?: return null
         val protocol = moduleOf(protocolName, scope.table, level, scope.module) ?: return null
+        val protocolKnown = knows(scope, protocolName, null, level)
         val written = Implementation.forNameElement(call)?.let(ElementLowering::lower)
         // `Protocol.__impl__` defines one module for each module a list names.
-        val forName = if (written is ElixirAst.ListNode) written.elements.singleOrNull() ?: return null else written
-        val (forModule, forKnown) = when (forName) {
-            null -> (scope.module ?: return null) to scope.moduleKnown
-            else -> (moduleOf(forName, scope.table, level, scope.module) ?: return null) to knows(scope, forName, null, level)
-        }
-        val module = implementationName(level, protocol, forModule) ?: return null
+        val forNames = if (written is ElixirAst.ListNode) written.elements else listOf(written)
 
-        return module to (forKnown && knows(scope, protocolName, null, level))
+        return forNames.map { forName ->
+            val (forModule, forKnown) = when (forName) {
+                null -> (scope.module ?: return@map null) to scope.moduleKnown
+                else -> (moduleOf(forName, scope.table, level, scope.module) ?: return@map null) to
+                    knows(scope, forName, null, level)
+            }
+
+            implementationName(level, protocol, forModule)?.let { it to (forKnown && protocolKnown) }
+        }
     }
 
     /**

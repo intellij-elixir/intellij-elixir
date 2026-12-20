@@ -8,6 +8,7 @@ import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.stubs.StubIndex
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.code_insight.completionStringsAtCaret
+import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
 import org.elixir_lang.declaration.ExpanderSettingBeamLibraryTestCase
 import org.elixir_lang.psi.NamedElement
 import org.elixir_lang.psi.QualifiableAlias
@@ -392,6 +393,14 @@ class __MODULE__QualifierTest : ExpanderSettingBeamLibraryTestCase() {
         myFixture.configureByText("top.ex", "__MODULE__.<caret>Child\n")
 
         assertEquals(listOf("defmodule Child do"), resolvedModuleLinesAtCaret())
+    }
+
+    /** An alias names the protocol, so in `defimpl P, for: T` under `alias X.P` `__MODULE__` is `X.P.T`, as Elixir names it. */
+    fun testAModuleQualifiedNameInADefimplOfAnAliasedProtocolIsUnderElixirsName() {
+        myFixture.addFileToProject("children.ex", "defmodule X.P.T.Child do\nend\n\ndefmodule P.T.Child do\nend\n")
+        myFixture.configureByText("impl.ex", "alias X.P\n\ndefimpl P, for: T do\n  def f(_), do: __MODULE__.<caret>Child\nend\n")
+
+        assertEquals(listOf("defmodule X.P.T.Child do"), myFixture.gotoDeclarationLinesAtCaret())
     }
 
     /** A `defimpl` for a list defines a module for each type, so its `__MODULE__` names no one module. */

@@ -18,13 +18,13 @@ alias	-	matched	none	597
 alias	-	no use	none	1
 alias	-	other	none	7
 alias	-	nothing	none	35
-def	def	matched	clause	14
-def	def	nothing	none	648
+def	def	matched	clause	15
+def	def	nothing	none	647
 def	defmacro	matched	clause	1
 def	defp	matched	clause	29
 def	defp	nothing	none	9
-declaration	def	matched	clause	19
-declaration	def	nothing	clause	14
+declaration	def	matched	clause	20
+declaration	def	nothing	clause	15
 declaration	defmacro	matched	clause	1
 declaration	defmacro	nothing	clause	5
 declaration	defmacrop	nothing	clause	3

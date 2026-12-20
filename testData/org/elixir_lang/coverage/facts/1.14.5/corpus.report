@@ -37,18 +37,18 @@ alias	-	matched	none	14230
 alias	-	no use	none	36
 alias	-	other	none	9
 alias	-	nothing	none	432
-def	def	matched	clause	217
-def	def	nothing	none	7472
-def	defmacro	matched	clause	79
-def	defmacro	nothing	none	12
+def	def	matched	clause	221
+def	def	nothing	none	7468
+def	defmacro	matched	clause	80
+def	defmacro	nothing	none	11
 def	defmacrop	matched	clause	42
 def	defmacrop	nothing	none	12
 def	defp	matched	clause	240
 def	defp	nothing	none	72
-declaration	def	matched	clause	266
-declaration	def	nothing	clause	211
-declaration	defmacro	matched	clause	75
-declaration	defmacro	nothing	clause	48
+declaration	def	matched	clause	270
+declaration	def	nothing	clause	207
+declaration	defmacro	matched	clause	76
+declaration	defmacro	nothing	clause	47
 declaration	defmacrop	matched	clause	43
 declaration	defmacrop	nothing	clause	7
 declaration	defp	matched	clause	255

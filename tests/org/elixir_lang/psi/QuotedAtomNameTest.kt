@@ -4,6 +4,7 @@ import com.intellij.openapi.application.runReadAction
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
 import org.elixir_lang.module.PutAttribute
@@ -49,9 +50,11 @@ class QuotedAtomNameTest : PlatformTestCase() {
         )
     }
 
-    /** `Module.concat/2` also drops a leading `.` of an atom. */
+    /** Until 1.18.3 `Module.concat/2` also drops a leading `.` of an atom. */
     fun testImplementationForADottedAtomIsTheAliasModule() {
-        assertEquals(listOf("P.String"), implementationNames("defimpl P, for: :\".String\" do\nend\n"))
+        atLanguageLevel(project, "1.15.0") {
+            assertEquals(listOf("P.String"), implementationNames("defimpl P, for: :\".String\" do\nend\n"))
+        }
     }
 
     fun testImplementationForAnEscapedAtom() {

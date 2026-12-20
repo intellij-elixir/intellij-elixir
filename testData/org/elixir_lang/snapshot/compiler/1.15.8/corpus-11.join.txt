@@ -8,7 +8,7 @@ alias	nothing	19
 def	matched	34
 def	nothing	492
 declaration	matched	33
-declaration	nothing	21
+declaration	nothing	20
 no use	ref	Kernel	@	1	81	elixir/application_test.exs:9:3
 no use	ref	Kernel	sigil_r	2	14	elixir/application_test.exs:12:33
 no use	ref	Kernel	sigil_c	2	8	elixir/application_test.exs:145:22
@@ -87,6 +87,5 @@ nothing	declaration	Kernel.ErrorsTest.InvalidStructKey	2	elixir/kernel/errors_te
 nothing	declaration	Kernel.GuardTest.Tuple.Args	1	elixir/kernel/guard_test.exs:109
 nothing	declaration	Kernel.GuardTest.ListSubtractionUsage	2	elixir/kernel/guard_test.exs:335
 nothing	declaration	Kernel.WarningTest.Sample	1	elixir/kernel/warning_test.exs:711
-nothing	declaration	Sample.Protocol.ConsolidationTest.ImplStruct	1	elixir/protocol/consolidation_test.exs:36
 nothing	declaration	ProtocolTest.SampleDocsProto	1	elixir/protocol_test.exs:132
 nothing	declaration	Sample.?	1	elixir/protocol_test.exs:226

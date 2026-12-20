@@ -26,7 +26,7 @@ def	defmacrop	matched	clause	1
 def	defp	matched	clause	2
 def	defp	nothing	none	8
 declaration	def	matched	clause	36
-declaration	def	nothing	clause	20
+declaration	def	nothing	clause	22
 declaration	defmacro	matched	clause	8
 declaration	defmacro	nothing	clause	3
 declaration	defmacrop	matched	clause	1
