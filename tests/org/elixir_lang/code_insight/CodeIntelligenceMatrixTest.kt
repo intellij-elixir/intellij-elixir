@@ -164,6 +164,9 @@ abstract class CodeIntelligenceMatrixTest(private val shard: Int) {
 
 private val CAPTURE_ARITY = Regex("^/\\d+")
 
+/** Features that search for usages: the platform logs what a usage searcher throws and goes on with a partial list. */
+private val USAGE_FEATURES = setOf(Feature.FIND_USAGES, Feature.HIGHLIGHT_USAGES_IN_FILE)
+
 private val COMPLETION_FEATURES = setOf(
     Feature.COMPLETION_OFFERED,
     Feature.COMPLETION_INSERTED,
@@ -229,7 +232,7 @@ private class Group(val scenario: Scenario) {
                     try {
                         when {
                             answered != null -> answered.getOrThrow()
-                            feature in COMPLETION_FEATURES -> failingOnLoggedError { check(feature, binding, name) }
+                            feature in COMPLETION_FEATURES || feature in USAGE_FEATURES -> failingOnLoggedError { check(feature, binding, name) }
                             else -> check(feature, binding, name)
                         }
                     } catch (e: Throwable) {
@@ -741,7 +744,7 @@ private class Group(val scenario: Scenario) {
 
     /**
      * [block], failed when anything logged an error while it ran: the platform logs what a completion contributor
-     * throws and goes on to offer a partial list.
+     * or usage searcher throws and goes on with a partial list.
      */
     private fun failingOnLoggedError(block: () -> Unit) {
         logged.clear()
@@ -761,7 +764,7 @@ private class Group(val scenario: Scenario) {
         throw error
     }
 
-    private fun loggedError() = AssertionError("Completion at ${place.id} logged an error: ${logged.first()}")
+    private fun loggedError() = AssertionError("${place.id} logged an error: ${logged.first()}")
 
     private fun checkTypedCompletion(site: Site, feature: Feature) {
         val file = fileOf(site)
