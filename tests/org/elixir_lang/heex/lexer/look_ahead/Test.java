@@ -2,6 +2,7 @@ package org.elixir_lang.heex.lexer.look_ahead;
 
 import com.intellij.psi.tree.IElementType;
 import org.elixir_lang.heex.lexer.LookAhead;
+import org.elixir_lang.heex.psi.Types;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Arrays;
@@ -11,6 +12,9 @@ import static org.junit.Assert.assertEquals;
 
 public abstract class Test extends org.elixir_lang.flex_lexer.Test<LookAhead> {
     static class Lex {
+        /** For a row that pins token types only; restart rows cover the lexer's state. */
+        static final int ANY_STATE = -1;
+
         @NotNull
         final CharSequence text;
         @NotNull
@@ -23,6 +27,10 @@ public abstract class Test extends org.elixir_lang.flex_lexer.Test<LookAhead> {
             this.state = state;
         }
 
+        Lex(@NotNull CharSequence text, @NotNull IElementType tokenType) {
+            this(text, tokenType, ANY_STATE);
+        }
+
         @NotNull
         CharSequence text() {
             return text;
@@ -30,7 +38,8 @@ public abstract class Test extends org.elixir_lang.flex_lexer.Test<LookAhead> {
 
         @Override
         public String toString() {
-            return "\"" + text + "\" parses as " + tokenType + " and advances to state " + state;
+            return "\"" + text + "\" parses as " + tokenType +
+                    (state == ANY_STATE ? "" : " and advances to state " + state);
         }
     }
     public static class Sequence {
@@ -52,6 +61,49 @@ public abstract class Test extends org.elixir_lang.flex_lexer.Test<LookAhead> {
             return "\"" + text + "\" is a sequence where " +
                     Arrays.stream(lexes).map(Lex::toString).collect(Collectors.joining("; "));
         }
+    }
+
+    /*
+     * Shorthand for rows that pin token types: {@code lexes(data("<p>"), curly("@x"), data("</p>"))}.
+     */
+
+    static Lex data(@NotNull String text) {
+        return new Lex(text, Types.DATA);
+    }
+
+    /** The tokens of a {@code {expression}} lexed as Elixir. */
+    static Lex[] curly(@NotNull String expression) {
+        return new Lex[]{
+                new Lex("{", Types.BRACE_OPENING),
+                new Lex("", Types.EQUALS_MARKER),
+                new Lex(expression, Types.ELIXIR),
+                new Lex("}", Types.BRACE_CLOSING)
+        };
+    }
+
+    /** The tokens of a {@code <%= expression %>} tag, whose {@code %>} is followed by something other than whitespace and a tag. */
+    static Lex[] eex(@NotNull String expression) {
+        return new Lex[]{
+                new Lex("<%", Types.OPENING),
+                new Lex("=", Types.EQUALS_MARKER),
+                new Lex(expression, Types.ELIXIR),
+                new Lex("%>", Types.CLOSING)
+        };
+    }
+
+    /** Flattens {@link Lex} and {@code Lex[]} arguments into one row. */
+    static Lex[] lexes(@NotNull Object... parts) {
+        java.util.List<Lex> lexes = new java.util.ArrayList<>();
+
+        for (Object part : parts) {
+            if (part instanceof Lex) {
+                lexes.add((Lex) part);
+            } else {
+                lexes.addAll(Arrays.asList((Lex[]) part));
+            }
+        }
+
+        return lexes.toArray(new Lex[0]);
     }
 
     /*
@@ -91,7 +143,9 @@ public abstract class Test extends org.elixir_lang.flex_lexer.Test<LookAhead> {
 
             lexer.advance();
 
-            assertEquals("State " + i, lex.state, lexer.getState());
+            if (lex.state != Lex.ANY_STATE) {
+                assertEquals("State " + i, lex.state, lexer.getState());
+            }
         }
 
     }

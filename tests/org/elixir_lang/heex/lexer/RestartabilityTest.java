@@ -52,6 +52,69 @@ public class RestartabilityTest extends LexerTestCase {
         checkRestarts("before <%% literal %> after");
     }
 
+    public void testBraceAttributeOnScript() {
+        checkRestarts("<script defer src={~p\"/assets/js/app.js\"}></script>");
+    }
+
+    public void testBraceAttributeOnStyle() {
+        checkRestarts("<style nonce={@csp_nonce}></style>");
+    }
+
+    public void testRootAttributeOnScript() {
+        checkRestarts("<script {@rest}></script>");
+    }
+
+    public void testQuotedValueBrace() {
+        checkRestarts("<div x-data=\"{ open: false }\" title='{a}'>x</div>");
+    }
+
+    public void testQuoteCloserInsideBraces() {
+        checkRestarts("<script title=\"a>b\" src={@s}></script><script title=\"a/>b\">{x}</script>");
+    }
+
+    public void testSelfClosingScriptThenBrace() {
+        checkRestarts("<script src={@s} /><p>{@x}</p>");
+    }
+
+    public void testScriptBodyThenEexTag() {
+        checkRestarts("<script><%= a %>{x}</script><%= b %>");
+    }
+
+    public void testComponentTagNamesAreNotRawText() {
+        checkRestarts("<Script>{@x}</Script><STYLE>{@x}</STYLE>");
+    }
+
+    public void testLessThanWithoutTagName() {
+        checkRestarts("a < b {x}");
+    }
+
+    public void testEexTagInsideStartTag() {
+        checkRestarts("<div <%= x %> class={@c}>{@y}</div>");
+        checkRestarts("<div id=\"<%= @id %>\">{@y}</div>");
+        checkRestarts("<div title=\"<%= \"a>b\" %>\" class={@c}>{@y}</div>");
+    }
+
+    public void testUnquotedValue() {
+        checkRestarts("<input type=text value={@v}>{@y}");
+        checkRestarts("<script src=x />{a}<script src=x/>{a}");
+    }
+
+    public void testUnbalancedBraces() {
+        checkRestarts("{a} {%{b");
+    }
+
+    public void testBraceAttributeValueAndBody() {
+        checkRestarts("<p class={@c}>{a}</p>");
+    }
+
+    public void testBracesNestedToTheCounterBound() {
+        checkRestarts("{" + "{".repeat(7) + "x" + "}".repeat(7) + "}y");
+    }
+
+    public void testBracesNestedPastTheCounterBound() {
+        checkRestarts("{" + "{".repeat(8) + "x" + "}".repeat(8) + "}y");
+    }
+
     private void checkRestarts(String text) {
         checkCorrectRestart(text);
         checkCorrectRestartUsingPosition(text);

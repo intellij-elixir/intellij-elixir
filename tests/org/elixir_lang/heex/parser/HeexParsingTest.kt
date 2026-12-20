@@ -33,6 +33,19 @@ class HeexParsingTest : HeexParsingTestCase() {
         doTest(true)
     }
 
+    /**
+     * The report's tag: a `{...}` value in a `<script>` start tag is one `HEEx` outer element, as in
+     * [testBraceInAttribute], not HTML text.
+     */
+    fun testScriptBraceAttribute() {
+        doTest(true)
+    }
+
+    /** A `{` inside a quoted attribute value is attribute text. */
+    fun testQuotedBraceAttribute() {
+        doTest(true)
+    }
+
     fun testLocalComponent() {
         doTest(true)
     }

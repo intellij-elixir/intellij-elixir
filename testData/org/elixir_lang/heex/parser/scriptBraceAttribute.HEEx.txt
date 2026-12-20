@@ -1,0 +1,7 @@
+HTML Embedded Elixir File
+  PsiElement(Data)('<script defer phx-track-static type="text/javascript" src=')
+  HEExBracesImpl(BRACES)
+    PsiElement(BRACE_OPENING)('{')
+    PsiElement(Elixir)('~p"/assets/js/app.js"')
+    PsiElement(BRACE_CLOSING)('}')
+  PsiElement(Data)('></script>')
