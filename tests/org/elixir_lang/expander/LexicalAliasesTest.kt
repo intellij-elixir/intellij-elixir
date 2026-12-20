@@ -172,6 +172,39 @@ class LexicalAliasesTest : PlatformTestCase() {
         assertProject(module("import Foo\nunless true, do: 1\nuse Mix.Project"))
     }
 
+    /** A function's head isn't expanded, so after an `import` it is no call before a `do:` body that may alias. */
+    fun testANameInAKeywordBodyOfAFunctionAfterAnImportIsKnown() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defmodule U do\n  import Foo\n  alias A.Repo\n  def g(x), do: Re<caret>po.f(x)\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertEquals("Elixir.A.Repo", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** The same for a guarded head. */
+    fun testANameInAKeywordBodyOfAGuardedFunctionAfterAnImportIsKnown() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defmodule U do\n  import Foo\n  alias A.Repo\n  def g(x) when is_atom(x), do: Re<caret>po.f(x)\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertEquals("Elixir.A.Repo", LexicalAliases.moduleNamedBy(name))
+    }
+
+    /** The same for a head in parentheses. */
+    fun testANameInAKeywordBodyOfAParenthesizedFunctionAfterAnImportIsKnown() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defmodule U do\n  import Foo\n  alias A.Repo\n  def(g(x), do: Re<caret>po.f(x))\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertEquals("Elixir.A.Repo", LexicalAliases.moduleNamedBy(name))
+    }
+
     /** Once `Kernel` is imported without `if`, `if` may be another module's macro, which may define any alias. */
     fun testAKernelMacroAfterAnImportOfKernelExceptItMakesItUnknown() {
         assertModule(UsesMixProject.UNKNOWN, module("import Kernel, except: [if: 2]\nif true, do: 1\nuse Mix.Project"))

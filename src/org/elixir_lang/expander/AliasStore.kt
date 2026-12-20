@@ -20,6 +20,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.TAP_AND_THEN_MACROS
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.Module as DefModule
 import org.elixir_lang.psi.QuoteMacro
@@ -394,6 +395,7 @@ private fun earlierInScope(element: PsiElement, until: PsiElement? = null): Sequ
         .flatMap { it.siblingExpressions(forward = false, withSelf = false) }
         .flatMap { earlier ->
             when {
+                earlier is Call && CallDefinitionClause.isWrittenHead(SyntacticCall.of(earlier)) -> emptySequence()
                 earlier is Call -> sequenceOf(earlier)
                 earlier.parent is PsiFile || earlier.parent is ElixirStabBody -> exposedCalls(earlier, emptyList())
                 else -> emptySequence()
