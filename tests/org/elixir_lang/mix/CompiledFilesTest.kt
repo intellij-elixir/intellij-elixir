@@ -5,7 +5,6 @@ import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.mix.CompiledFiles.Compilation
-import org.junit.Assume.assumeTrue
 
 /**
  * Whether Mix compiles a file, as `Mix.Utils.extract_files(elixirc_paths, [:ex])` gives it: every `.ex` under a folder
@@ -131,12 +130,11 @@ class CompiledFilesTest : PlatformTestCase() {
         assertEquals(Compilation.COMPILED, of(a))
     }
 
-    /** A path names the folder spelled as it is where case matters, as on Linux, macOS's case-sensitive volumes and WSL. */
-    fun testAPathDifferingFromAFolderOnlyInCaseNamesNoFolderWhereCaseMatters() {
-        assumeTrue(SystemInfoRt.isFileSystemCaseSensitive)
+    fun testAPathDifferingFromAFolderOnlyInCaseNamesItOnlyWhereCaseFolds() {
         add("mix.exs", mixExs("[\"Lib\"]"))
 
-        assertEquals(Compilation.NOT_COMPILED, of(add("lib/a.ex")))
+        val expected = if (SystemInfoRt.isFileSystemCaseSensitive) Compilation.NOT_COMPILED else Compilation.COMPILED
+        assertEquals(expected, of(add("lib/a.ex")))
     }
 
     private fun add(path: String, text: String = "defmodule A do\nend\n"): VirtualFile = myFixture.addFileToProject(path, text).virtualFile
