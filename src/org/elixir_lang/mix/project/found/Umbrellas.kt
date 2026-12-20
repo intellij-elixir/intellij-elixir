@@ -222,6 +222,42 @@ object Umbrellas {
         return listOfNotNull(depsPath, leftoverOf(folder, depsPath))
     }
 
+    /**
+     * The Mix projects among [depsPathsByProject], each with the paths of the folders holding its deps
+     * ([ownDepsPathsOf]), that are apps of what holds them, not fetched dependencies of it.
+     *
+     * A project under another's deps path, the other's not its own, is that project's dependency unless every project whose
+     * deps path holds it is a dependency too, as a checkout's own `deps_path:` is never read by Mix. Projects under no
+     * project's deps path are kept, then each held project is decided by the projects holding it, until nothing changes.
+     * Every project still undecided, whose holders hold each other or are held only from there, is kept.
+     */
+    fun keptProjects(depsPathsByProject: Map<VirtualFile, List<String>>): Set<VirtualFile> {
+        val projects = depsPathsByProject.keys.toList()
+        val holders = projects.associateWith { project ->
+            projects.filter { holder ->
+                holder != project && depsPathsByProject.getValue(holder).any { isAtOrUnder(project.path, it, strict = true) }
+            }
+        }
+        val kept = mutableSetOf<VirtualFile>()
+        val dropped = mutableSetOf<VirtualFile>()
+        do {
+            ProgressManager.checkCanceled()
+            var changed = false
+            for (project in projects) {
+                if (project in kept || project in dropped) continue
+                val held = holders.getValue(project)
+                val decided = when {
+                    held.any { it in kept } -> dropped
+                    held.all { it in dropped } -> kept
+                    else -> continue
+                }
+                decided += project
+                changed = true
+            }
+        } while (changed)
+        return projects.filterTo(LinkedHashSet()) { it !in dropped }
+    }
+
     // A path on the machine Mix runs on, which for a project on WSL isn't the IDE's.
     private fun depsPathAt(folder: VirtualFile, depsPath: String): String? =
         depsPath.takeUnless(OSAgnosticPathUtil::isAbsolute)?.let { asOnDisk(folder, FileUtil.toCanonicalPath("${folder.path}/$it", '/')) }

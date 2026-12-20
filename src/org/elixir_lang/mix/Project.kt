@@ -58,12 +58,12 @@ object Project {
         withContext(Dispatchers.IO) { coroutineToIndicator { indicator -> findOtpApps(root, indicator) } }
 
     fun findOtpApps(root: VirtualFile, indicator: ProgressIndicator): List<OtpApp> {
-        val importedOtpApps = mutableSetOf<OtpApp>()
-        // The folders holding each found project's deps, which hold no app of the root.
-        val depsPaths = mutableSetOf<String>()
-
+        val foundOtpApps = mutableSetOf<OtpApp>()
         // synchronous and recursive
         root.refresh(false, true)
+
+        // The folders holding the root's own deps, which hold no app of it.
+        val rootDepsKeys = Umbrellas.ownDepsPathsOf(root).mapTo(HashSet(), Umbrellas::folderKey)
 
         VfsUtilCore.visitChildrenRecursively(root, object : VirtualFileVisitor<Any>() {
             override fun visitFile(file: VirtualFile): Boolean {
@@ -74,23 +74,21 @@ object Project {
                     indicator.text2 = file.path
 
                     // The scanned root is never skipped, whatever its name.
-                    if (file != root && (isHidden(file) || isAssetsOrBuildOrConfigOrDepsOrTestsDirectory(root, file) || file.path in depsPaths)) {
+                    if (file != root && (isHidden(file) || isAssetsOrBuildOrConfigOrDepsOrTestsDirectory(root, file) || Umbrellas.folderKey(file.path) in rootDepsKeys)) {
                         return false
                     }
                 }
 
-                createImportedOtpApp(file)?.let {
-                    importedOtpApps.add(it)
-                    depsPaths += Umbrellas.ownDepsPathsOf(file)
-                }
+                createImportedOtpApp(file)?.let(foundOtpApps::add)
 
                 return true
             }
         })
 
-        // A deps path can leave the project, into a folder the walk reached first.
-        return importedOtpApps
-            .filterNot { app -> depsPaths.any { Umbrellas.isAtOrUnder(app.root.path, it, strict = true) } }
+        val kept = Umbrellas.keptProjects(foundOtpApps.associate { it.root to Umbrellas.ownDepsPathsOf(it.root) })
+
+        return foundOtpApps
+            .filter { it.root in kept }
             .sortedWith(byName<OtpApp> { it.name }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.root.path })
     }
 
@@ -360,9 +358,9 @@ object Project {
         return when (directory.name) {
             "assets" -> true
             "config", "tests" -> parent == root
-            // The deps of a root that is no Mix project, and the _build of root or of a Mix project below it, hold fetched
-            // dependencies and their builds.
-            Umbrellas.DEPS -> parent == root
+            // The deps of a root that is no Mix project, and the deps and _build of root or of a Mix project below it, hold
+            // fetched dependencies and their builds.
+            Umbrellas.DEPS -> parent == root || isMixProject(parent)
             "_build" -> parent == root || isMixProject(parent)
             else -> false
         }
