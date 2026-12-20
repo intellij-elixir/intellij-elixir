@@ -42,7 +42,7 @@ internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
 
         return ElixirUsageQueries.searchRequests(parameters.project, target, closure.members, parameters.searchScope)
             .map { query ->
-                query.mapping { usage ->
+                query.filtering { (it as? ElixirPsiUsage)?.keptByRename != true }.mapping { usage ->
                     val psiUsage = usage as? PsiUsage
                         ?: error("ElixirUsageQueries produced a non-PsiUsage: ${usage::class.java.name}")
                     (psiUsage as? ElixirPsiUsage)?.let { elixirUsage ->

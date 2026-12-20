@@ -17,6 +17,8 @@ import com.intellij.usages.impl.rules.UsageType
  * aliased reference `Renamee.hello()` with only the new name's last segment. It must be a
  * stateless string transformation (the platform may run it on the UI thread during in-place
  * rename). `null` means the new name is written as-is.
+ *
+ * [keptByRename] marks a usage a rename of its target leaves as written, such as a `__MODULE__` naming the module.
  */
 @Suppress("UnstableApiUsage")
 class ElixirPsiUsage(
@@ -24,14 +26,16 @@ class ElixirPsiUsage(
     override val range: TextRange,
     override val declaration: Boolean,
     override val usageType: UsageType? = null,
-    val usageTextByName: ((String) -> String)? = null
+    val usageTextByName: ((String) -> String)? = null,
+    val keptByRename: Boolean = false
 ) : PsiUsage {
     override fun createPointer(): Pointer<out ElixirPsiUsage> {
         val declaration = this.declaration // capture for the restore lambda
         val usageType = this.usageType
         val usageTextByName = this.usageTextByName
+        val keptByRename = this.keptByRename
         return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            ElixirPsiUsage(restoredFile, restoredRange, declaration, usageType, usageTextByName)
+            ElixirPsiUsage(restoredFile, restoredRange, declaration, usageType, usageTextByName, keptByRename)
         }
     }
 
@@ -41,17 +45,19 @@ class ElixirPsiUsage(
             rangeInElement: TextRange,
             declaration: Boolean = false,
             usageType: UsageType? = null,
-            usageTextByName: ((String) -> String)? = null
+            usageTextByName: ((String) -> String)? = null,
+            keptByRename: Boolean = false
         ): ElixirPsiUsage =
             if (element is PsiFile) {
-                ElixirPsiUsage(element, rangeInElement, declaration, usageType, usageTextByName)
+                ElixirPsiUsage(element, rangeInElement, declaration, usageType, usageTextByName, keptByRename)
             } else {
                 ElixirPsiUsage(
                     element.containingFile,
                     rangeInElement.shiftRight(element.textRange.startOffset),
                     declaration,
                     usageType,
-                    usageTextByName
+                    usageTextByName,
+                    keptByRename
                 )
             }
     }

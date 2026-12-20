@@ -70,6 +70,7 @@ import org.elixir_lang.model.psi.words.WordOccurrenceMapper
 import org.elixir_lang.model.psi.words.buildQueryFromLeaves
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.impl.identifierTextRange
@@ -228,7 +229,8 @@ internal object ElixirUsageQueries {
                         injectedLanguageManager.injectedToHost(usage.file, usage.range),
                         usage.declaration,
                         usage.usageType,
-                        usage.usageTextByName
+                        usage.usageTextByName,
+                        usage.keptByRename
                     )
                 } else {
                     usage
@@ -269,6 +271,7 @@ internal object ElixirUsageQueries {
 
             is ModuleSymbol -> {
                 queries += moduleUsageQuery(project, target, searchScope)
+                queries += currentModuleUsageQuery(project, target, searchScope)
             }
 
             is TypeSymbol -> {
@@ -689,6 +692,50 @@ internal object ElixirUsageQueries {
                 .inScope(searchScope)
                 .buildQueryFromLeaves(ModuleUsageMapper(symbol.createPointer()))
         }
+
+    /**
+     * The `__MODULE__` sites in the file declaring [symbol] that name it. Each names the module it is written in, not
+     * [symbol] by name, so a rename leaves it ([ElixirPsiUsage.keptByRename]).
+     */
+    private fun currentModuleUsageQuery(
+        project: Project,
+        symbol: ModuleSymbol,
+        searchScope: SearchScope
+    ): Query<out PsiUsage> =
+        literalWordQuery(
+            project,
+            Function.__MODULE__,
+            LocalSearchScope(symbol.file).intersectWith(searchScope),
+            CurrentModuleUsageMapper(symbol.createPointer()),
+            injections = false
+        )
+
+    /** A `__MODULE__` whose reference resolves to the module. */
+    private class CurrentModuleUsageMapper(
+        private val symbolPointer: Pointer<out ModuleSymbol>
+    ) : WordOccurrenceMapper<PsiUsage> {
+        @RequiresReadLock
+        override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
+            val symbol = symbolPointer.dereference() ?: return emptyList()
+            val site = generateSequence(leaf) { it.parent }
+                .firstOrNull { it is Call || it is ElixirVariable }
+                ?.takeIf(__MODULE__::isUse)
+                ?: return emptyList()
+
+            return if (PsiSymbolReferenceService.getService().getReferences(site).any { it.resolvesTo(symbol) }) {
+                listOf(
+                    ElixirPsiUsage.create(
+                        site,
+                        TextRange(0, site.textLength),
+                        usageType = MODULE_REFERENCE,
+                        keptByRename = true
+                    )
+                )
+            } else {
+                emptyList()
+            }
+        }
+    }
 
     private class ModuleUsageMapper(
         private val symbolPointer: Pointer<out ModuleSymbol>

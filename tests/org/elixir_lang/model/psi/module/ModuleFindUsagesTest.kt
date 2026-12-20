@@ -487,6 +487,38 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         )
     }
 
+    /** A module's own `__MODULE__` is that module: bare, as a struct's name, and as a call's qualifier. */
+    fun testFindUsagesOnAModuleCountsItsOwnModuleSites() {
+        assertEquals(3, usageViewRowCountOfText(OWN_MODULE_SITES.replace("MyApp.Repo do", "MyApp.Rep<caret>o do")))
+    }
+
+    /** In `defmodule :worker`, `__MODULE__` is `:worker`, so Find Usages from it lists the module's own sites. */
+    fun testFindUsagesFromModuleInAnAtomNamedModuleCountsItsOwnModuleSites() {
+        val source = OWN_MODULE_SITES.replace("MyApp.Repo", ":worker").replace("do: __MODULE__\n", "do: __MODU<caret>LE__\n")
+
+        assertEquals(3, usageViewRowCountOfText(source))
+    }
+
+    /** A rename of the module renames its `defmodule` and leaves `__MODULE__`, which names whatever module it is in. */
+    fun testRenameOfAModuleLeavesItsOwnModuleSites() {
+        myFixture.configureByText("usages.ex", OWN_MODULE_SITES.replace("MyApp.Repo do", "MyApp.Rep<caret>o do"))
+
+        myFixture.renameTargetAtCaret("MyApp.Store")
+
+        assertEquals(OWN_MODULE_SITES.replace("MyApp.Repo do", "MyApp.Store do"), myFixture.editor.document.text)
+    }
+
+    /** In `defimpl P, for: T`, `__MODULE__` is `P.T`, so `__MODULE__.Child` is `P.T.Child`. */
+    fun testFindUsagesOnAModuleCountsANameUnderModuleInAnImplementation() {
+        assertEquals(
+            1,
+            usageViewRowCountFrom(
+                "P.T.Child",
+                "defmodule P.T.Child do\nend\n\ndefimpl P, for: T do\n  def f(_), do: __MODULE__.Child\nend"
+            )
+        )
+    }
+
     /** A module nested in an implementation for an aliased protocol is found by its bare name there. */
     fun testFindUsagesOnAModuleNestedInAnImplementationOfAnAliasedProtocolCountsItsBareName() {
         assertEquals(
@@ -509,6 +541,17 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         assertEquals(source.replace("Child", "Kid"), myFixture.editor.document.text)
     }
 
+    /** In a `quote`, `__MODULE__` is the module the code is injected into, not the module around the `quote`. */
+    fun testFindUsagesOnAModuleDoesNotCountANameUnderModuleInAQuote() {
+        assertEquals(
+            0,
+            usageViewRowCountFrom(
+                "M.X",
+                "defmodule M.X do\nend\n\ndefmodule M do\n  defmacro m do\n    quote do\n      __MODULE__.X\n    end\n  end\nend"
+            )
+        )
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────
 
     /** Find Usages from `defmodule [module]`, with [before] after it, then [body] in a module `User`. */
@@ -528,6 +571,12 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         myFixture.configureByText("usages.ex", source)
         return myFixture.nonDeclarationUsageCountAtCaret(project)
     }
+
+    /** How many rows the usage view lists from the `defmodule` of [module] in [source], the caret on its name's last letter. */
+    private fun usageViewRowCountFrom(module: String, source: String): Int =
+        usageViewRowCountOfText(
+            source.replace("defmodule $module do", "defmodule ${module.dropLast(1)}<caret>${module.last()} do")
+        )
 
     /** How many rows the usage view lists from the caret in [source]. */
     private fun usageViewRowCountOfText(source: String): Int {
@@ -556,3 +605,7 @@ private const val AN_ALIAS_THEN_A_REQUIRE_OF_THE_TOP_LEVEL_REPO =
 /** A module `Foo` whose `__using__` quotes `alias MyApp.Thing`. */
 private const val A_USE_ALIASING_THING =
     "defmodule Foo do\n  defmacro __using__(_) do\n    quote do\n      alias MyApp.Thing\n    end\n  end\nend\n\n"
+
+/** A module `MyApp.Repo` that writes `__MODULE__` bare, as a struct's name, and as a call's qualifier. */
+private const val OWN_MODULE_SITES =
+    "defmodule MyApp.Repo do\n  defstruct [:a]\n\n  def a, do: __MODULE__\n  def b, do: %__MODULE__{}\n  def c, do: __MODULE__.a()\nend\n"

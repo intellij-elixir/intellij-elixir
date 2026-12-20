@@ -14,8 +14,8 @@ capture.ex:3:47  (c)  psi  CaptureNameArity  `run`  capture.ex:2:7 FunctionSymbo
 capture.ex:3:47  (c)  symbol  CaptureFunctionReference  `run`  capture.ex:2:7 FunctionSymbol(Capture.run/1, macro=false)'s usages miss it: capture.ex:2:7, capture.ex:3:23, capture.ex:3:39
 capture.ex:3:47  (d)  psi  CaptureNameArity  `run`  Rename offers {capture.ex:3:47 WrongArityUse(run/2)}, Find Usages {capture.ex:2:7 FunctionSymbol(Capture.run/1, macro=false)}
 capture.ex:3:47  (d)  symbol  CaptureFunctionReference  `run`  Rename offers {capture.ex:3:47 WrongArityUse(run/2)}, Find Usages {capture.ex:2:7 FunctionSymbol(Capture.run/1, macro=false)}
-definitions.ex:25:42  (c)  psi  Module  `Definitions`  definitions.ex:1:11 ModuleSymbol(Definitions)'s usages miss it: definitions.ex:1:11, definitions.ex:25:29
-definitions.ex:25:42  (c)  symbol  ModuleReference  `Definitions`  definitions.ex:1:11 ModuleSymbol(Definitions)'s usages miss it: definitions.ex:1:11, definitions.ex:25:29
+definitions.ex:25:42  (c)  psi  Module  `Definitions`  definitions.ex:1:11 ModuleSymbol(Definitions)'s usages miss it: definitions.ex:1:11, definitions.ex:9:38, definitions.ex:25:29
+definitions.ex:25:42  (c)  symbol  ModuleReference  `Definitions`  definitions.ex:1:11 ModuleSymbol(Definitions)'s usages miss it: definitions.ex:1:11, definitions.ex:9:38, definitions.ex:25:29
 gen_server_request.ex:2:43  (a)  symbol  GenServerRequestReference  `ping`  resolves, but Find Usages has no target
 gen_server_request.ex:2:43  (b)  symbol  GenServerRequestReference  `ping`  gen_server_request.ex:4:7 GenServerHandlerTarget(def handle_call(:ping, _from, state)) is not a Find Usages target
 gen_server_request.ex:3:43  (a)  symbol  GenServerRequestReference  `poke`  resolves, but Find Usages has no target
