@@ -49,6 +49,9 @@ class ModuleAliasReferenceTest : PlatformTestCase() {
     fun testAsValueHostsAModuleReference() =
         assertHostsModuleReference("alias Foo.Bar, as: M\n", "M", hosts = true)
 
+    fun testImplModuleHostsAModuleReference() =
+        assertHostsModuleReference("defmodule M do\n  @impl Foo.Behaviour\n  def f, do: 1\nend\n", "Foo.Behaviour", hosts = true)
+
     /** `BitString` is the `defimpl ..., for: BitString` pseudo-module of bitstrings, which no module declares. */
     fun testBitStringHostsNoModuleReference() =
         assertHostsModuleReference("defimpl P, for: BitString do\nend\n", "BitString", hosts = false)
