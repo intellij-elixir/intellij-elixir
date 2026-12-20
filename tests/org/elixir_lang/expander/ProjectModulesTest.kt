@@ -2433,6 +2433,97 @@ class ProjectModulesTest : PlatformTestCase() {
         assertEquals(compiledWithTheLegsParserOptions(), defines(d))
     }
 
+    /** Mix compiles no file under `priv`, so an `.ex` there runs as a script does, with the leg's options. */
+    fun testAnExUnderPrivCompilesWithTheLegsParserOptions() {
+        addLegElixir()
+        add("mix.exs", mixProject("elixirc_paths: [\"lib\"], elixirc_options: [parser_options: [token_metadata: true]]"))
+        val a = add("priv/a.ex", parserOptionsNamed("A"))
+
+        assertEquals(compiledWithTheLegsParserOptions(), defines(a))
+    }
+
+    /** Mix compiles a file `elixirc_paths` names, whatever its extension, with the project's options. */
+    fun testAnExsElixircPathsNamesCompilesWithTheProjectsParserOptions() {
+        addLegElixir()
+        add("mix.exs", mixProject("elixirc_paths: [\"lib\", \"extra/setup.exs\"], elixirc_options: [parser_options: [token_metadata: true]]"))
+        val a = add("extra/setup.exs", parserOptionsNamed("A"))
+
+        assertEquals("compiled [token_metadata/0]", defines(a))
+    }
+
+    /** An `.ex` Mix doesn't compile may run on its own or in the compiler's process. */
+    fun testAnExUnderPrivCanAwaitModuleCompilationIsUnknown() {
+        addLegElixir()
+        add("mix.exs", mixProject("elixirc_paths: [\"lib\"]"))
+        val a = add("priv/a.ex", awaitNamed)
+
+        assertEquals("compiled [no/0, yes/0]", defines(a))
+    }
+
+    /** A file Mix compiles runs in a process its parallel compiler spawned, whatever its extension. */
+    fun testAnExsElixircPathsNamesCanAwaitModuleCompilation() {
+        addLegElixir()
+        add("mix.exs", mixProject("elixirc_paths: [\"lib\", \"extra/setup.exs\"]"))
+        val a = add("extra/setup.exs", awaitNamed)
+
+        assertEquals("compiled [yes/0]", defines(a))
+    }
+
+    /** An `.ex` a script evaluates runs in the script's process, not one the compiler spawned. */
+    fun testAnExAScriptFollowsCanAwaitModuleCompilationIsUnknown() {
+        addLegElixir()
+        add("mix.exs", mixProject("elixirc_paths: [\"lib\"]"))
+        add("priv/await.ex", "Code.can_await_module_compilation?()\n")
+        val a = add(
+            "priv/a.exs",
+            "defmodule A do\n  {x, _} = Code.eval_file(\"await.ex\", __DIR__)\n  if x, do: def(yes, do: 1)\n  if !x, do: def(no, do: 1)\nend\n",
+        )
+
+        assertEquals("compiled [no/0, yes/0]", defines(a))
+    }
+
+    /** Where the paths can't be read, an `.ex` is taken to be compiled, as before they were read. */
+    fun testAnExUnderUnknownPathsCanAwaitModuleCompilation() {
+        addLegElixir()
+        add("mix.exs", mixProject("elixirc_paths: Paths.all()"))
+        val a = add("priv/a.ex", awaitNamed)
+
+        assertEquals("compiled [yes/0]", defines(a))
+    }
+
+    /** A file in a `_build` is judged by the app whose build holds it, here one whose paths can't be read. */
+    fun testAnExInAnUmbrellaAppsBuildWhosePathsAreUnknownCanAwaitModuleCompilation() {
+        addLegElixir()
+        add("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\"]\nend\n")
+        add("apps/a/mix.exs", mixProject("build_path: \"../../_build\", deps_path: \"../../deps\", elixirc_paths: Paths.all()"))
+        val a = add("_build/dev/lib/a/priv/x.ex", awaitNamed)
+
+        assertEquals("compiled [yes/0]", defines(a))
+    }
+
+    /** A script in a `_build` runs with the options of the app whose build holds it, which may name any `parser_options:`. */
+    fun testAScriptInAnUmbrellaAppsBuildReadsThatAppsTestElixircOptions() {
+        addLegElixir()
+        add("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\"]\nend\n")
+        add(
+            "apps/a/mix.exs",
+            mixProject("build_path: \"../../_build\", deps_path: \"../../deps\", test_elixirc_options: [parser_options: [token_metadata: true]]"),
+        )
+        val a = add("_build/dev/lib/a/priv/x.exs", parserOptionsNamed("A"))
+
+        assertEquals("stopped []", defines(a))
+    }
+
+    /** A file in a `_build` is compiled in the folder of the app whose build holds it. */
+    fun testAFileInAnUmbrellaAppsBuildIsCompiledInThatAppsFolder() {
+        addLegElixir()
+        add("mix.exs", "defmodule Umbrella.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\"]\nend\n")
+        add("apps/a/mix.exs", mixProject("build_path: \"../../_build\", deps_path: \"../../deps\""))
+        val a = add("_build/dev/lib/a/priv/x.exs", named("A", "Path.basename(List.to_string(elem(:file.get_cwd(), 1)))"))
+
+        assertEquals("compiled [a/0]", defines(a))
+    }
+
     /** A dependency in the folder the project's `deps_path:` names is compiled as one, not with the project's options. */
     fun testADependencyInADeclaredDepsPathCompilesWithTheLegsParserOptions() {
         addLegElixir()
@@ -2907,6 +2998,10 @@ class ProjectModulesTest : PlatformTestCase() {
             "    end\n\n" +
             "  def unquote(name)(), do: 1\n" +
             "end\n"
+
+    /** `A`, defining `yes/0` where `Code.can_await_module_compilation?/0` may be true and `no/0` where it may be false. */
+    private val awaitNamed =
+        "defmodule A do\n  x = Code.can_await_module_compilation?()\n  if x, do: def(yes, do: 1)\n  if !x, do: def(no, do: 1)\nend\n"
 
     /** What [parserOptionsNamed] defines with the leg's `parser_options`. */
     private fun compiledWithTheLegsParserOptions() =
