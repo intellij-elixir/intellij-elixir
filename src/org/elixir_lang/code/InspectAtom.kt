@@ -83,15 +83,8 @@ object InspectAtom {
      * [literal] as [level]'s `inspect/1` writes [atom]: `null` where that release writes it otherwise, as before a change
      * to how it writes non-ASCII atoms or an operator set.
      */
-    fun literal(atom: String, level: ElixirLanguageLevel): String? {
-        val changed = when {
-            !IOUtil.isAscii(atom) -> ElixirLanguageFeature.UNICODE_17_ATOMS_INSPECTED
-            atom in DEPRECATED_OPERATORS -> ElixirLanguageFeature.DEPRECATED_OPERATORS_INSPECTED_QUOTED
-            else -> null
-        }
-
-        return if (changed?.isSufficient(level) == false) null else spelling(atom, Form.LITERAL, level)
-    }
+    fun literal(atom: String, level: ElixirLanguageLevel): String? =
+        if (inspectedAlike(atom, level)) spelling(atom, Form.LITERAL, level) else null
 
     /** `Macro.inspect_atom(:key, atom)`, a keyword key with its colon. */
     fun key(atom: String): String = keyName(atom, classify(atom)) + ":"
@@ -104,6 +97,27 @@ object InspectAtom {
             else -> atom
         }
 
+    /**
+     * [key] as [level]'s `inspect/1` writes [atom] as a keyword key: `null` where [literal] at [level] is. A key that
+     * release's tokenizer reads only quoted, `.` before 1.13, is still written bare.
+     */
+    fun key(atom: String, level: ElixirLanguageLevel): String? =
+        if (inspectedAlike(atom, level)) keyName(atom, classify(atom, level)) + ":" else null
+
+    /**
+     * Whether [level]'s `inspect/1` writes [atom] as [spelling] does: not before a change to how it writes non-ASCII
+     * atoms or an operator set.
+     */
+    private fun inspectedAlike(atom: String, level: ElixirLanguageLevel): Boolean {
+        val changed = when {
+            !IOUtil.isAscii(atom) -> ElixirLanguageFeature.UNICODE_17_ATOMS_INSPECTED
+            atom in DEPRECATED_OPERATORS -> ElixirLanguageFeature.DEPRECATED_OPERATORS_INSPECTED_QUOTED
+            else -> null
+        }
+
+        return changed?.isSufficient(level) != false
+    }
+
     /** `Macro.inspect_atom(:remote_call, atom)`, the name after `Module.`. */
     fun remoteCall(atom: String): String = remoteCall(atom, classify(atom))
 
@@ -115,9 +129,9 @@ object InspectAtom {
         }
 
     /**
-     * [remoteCall] as [level]'s undefined-function hint writes [atom]. Before the hint read `Macro.inspect_atom/2`,
-     * `Code.Identifier.inspect_as_function/1` quoted `**` until it was an operator and `//` until it was
-     * `not_atomable`; non-ASCII names are written by Elixir 1.20.4's tables.
+     * [remoteCall] as [level] writes [atom], in the undefined-function hint and in `inspect/1`'s capture. Before
+     * `Macro.inspect_atom/2`, `Code.Identifier.inspect_as_function/1` quoted `**` until it was an operator and `//` until
+     * it was `not_atomable`; non-ASCII names are written by Elixir 1.20.4's tables.
      */
     fun remoteCall(atom: String, level: ElixirLanguageLevel): String {
         if (ElixirLanguageFeature.UNDEFINED_FUNCTION_HINT_INSPECTS_REMOTE_CALL.isSufficient(level)) return remoteCall(atom)
@@ -128,6 +142,10 @@ object InspectAtom {
             else -> remoteCall(atom)
         }
     }
+
+    /** [remoteCall] as [level]'s `inspect/1` writes [atom] in a capture: `null` where [literal] at [level] is. */
+    fun captured(atom: String, level: ElixirLanguageLevel): String? =
+        if (inspectedAlike(atom, level)) remoteCall(atom, level) else null
 
     /**
      * The name of a definition head or a local call: a non-reserved identifier is bare, a reserved word is
@@ -141,7 +159,21 @@ object InspectAtom {
         }
 
     /** `Code.Identifier.escape/2`: [string] as the inside of a [delimiter]-quoted literal. */
-    fun escape(string: String, delimiter: Char = '"'): String =
+    fun escape(string: String, delimiter: Char = '"'): String = escape(string, delimiter, UNICODE_ESCAPED)
+
+    /**
+     * [escape] as [level]'s `inspect/1` escapes [string]: before
+     * [ElixirLanguageFeature.SPECIAL_CHARACTERS_INSPECTED_ESCAPED] only the byte order mark is written `\uFEFF`, and
+     * the other special-purpose characters as they are.
+     */
+    fun escape(string: String, delimiter: Char, level: ElixirLanguageLevel): String =
+        escape(
+            string,
+            delimiter,
+            if (ElixirLanguageFeature.SPECIAL_CHARACTERS_INSPECTED_ESCAPED.isSufficient(level)) UNICODE_ESCAPED else BYTE_ORDER_MARK,
+        )
+
+    private fun escape(string: String, delimiter: Char, unicodeEscaped: Set<Int>): String =
         buildString {
             var offset = 0
 
@@ -155,17 +187,17 @@ object InspectAtom {
                         offset++
                     }
 
-                    else -> append(ESCAPES[codePoint] ?: escapeCodePoint(codePoint))
+                    else -> append(ESCAPES[codePoint] ?: escapeCodePoint(codePoint, unicodeEscaped))
                 }
 
                 offset += Character.charCount(codePoint)
             }
         }
 
-    private fun escapeCodePoint(codePoint: Int): String =
+    private fun escapeCodePoint(codePoint: Int, unicodeEscaped: Set<Int>): String =
         when {
             codePoint == 0 -> "\\0"
-            codePoint in UNICODE_ESCAPED -> "\\u%04X".format(codePoint)
+            codePoint in unicodeEscaped -> "\\u%04X".format(codePoint)
             codePoint in 0x20..0x7E || codePoint in 0xA0..0xD7FF || codePoint in 0xE000..0xFFFD || codePoint >= 0x10000 ->
                 String(Character.toChars(codePoint))
 
@@ -310,6 +342,8 @@ object InspectAtom {
         0x07 to "\\a", 0x08 to "\\b", 0x7F to "\\d", 0x1B to "\\e", 0x0C to "\\f", 0x0A to "\\n", 0x0D to "\\r",
         0x09 to "\\t", 0x0B to "\\v", '\\'.code to "\\\\"
     )
+
+    private val BYTE_ORDER_MARK: Set<Int> = setOf(0xFEFF)
 
     private val UNICODE_ESCAPED: Set<Int> = buildSet {
         add(0xFEFF)

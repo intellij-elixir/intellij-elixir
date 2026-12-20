@@ -6,6 +6,7 @@ import org.elixir_lang.expander.ErrorSite.UNKNOWN_KEY_FOR_STRUCT
 import org.elixir_lang.language_level.ElixirLanguageFeature.STRUCT_KEYS_IN_FUNCTIONS_LEFT_TO_TYPES
 import org.elixir_lang.language_level.ElixirLanguageFeature.STRUCT_KEYS_MUST_BE_ATOMS
 import org.elixir_lang.language_level.ElixirLanguageFeature.STRUCT_OF_MODULE_BEING_DEFINED_NEVER_LOADED
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Import.Term
 
@@ -46,7 +47,7 @@ internal fun expandStruct(node: ElixirAst.Call, state: ExState, env: Env, run: R
                     ?.let { return@thenAst it }
 
                 structError(node, name.name, keys, mapUpdate(map) != null, env, run)
-                    ?: traced(keys)?.let { traced ->
+                    ?: traced(keys, run.level)?.let { traced ->
                         Expansion.Expanded(s, e, NODE, ast).also { run.observer.structExpanded(node, name.name, traced) }
                     }
                     ?: Expansion.Unported(node)
@@ -59,12 +60,12 @@ internal fun expandStruct(node: ElixirAst.Call, state: ExState, env: Env, run: R
     }
 }
 
-/** Each of [keys] as the `struct_expansion` trace is compared: an atom by its name, any other by `inspect/1`. */
-private fun traced(keys: List<Term>): List<String>? =
+/** Each of [keys] as the `struct_expansion` trace is compared: an atom by its name, any other by [level]'s `inspect/1`. */
+private fun traced(keys: List<Term>, level: ElixirLanguageLevel): List<String>? =
     keys.map { key ->
         ProgressManager.checkCanceled()
 
-        (key as? Term.Atom)?.name ?: inspected(key) ?: return null
+        (key as? Term.Atom)?.name ?: inspected(key, level) ?: return null
     }
 
 /**

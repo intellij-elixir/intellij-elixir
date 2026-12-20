@@ -11,7 +11,6 @@ import org.elixir_lang.settings.RUN_EXPANDER_PROPERTY
 class ExpanderFlagTest : LightTestCase() {
     override fun setUp() {
         super.setUp()
-        expanderSwitch(false, testRootDisposable)
         disableExpander(testRootDisposable)
     }
 

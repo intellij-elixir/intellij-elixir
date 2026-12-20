@@ -22,6 +22,7 @@ internal val EXPANDER_FEATURES = setOf(
     Feature.IMPLEMENTATIONS,
     Feature.EX_UNIT_TESTS,
     Feature.COMPLETION,
+    Feature.INLAY_HINTS,
 )
 
 /** The value of the expander that answers [feature]: navigation's reads only what is held, the rest the computing value. */
@@ -95,7 +96,14 @@ internal inline fun <T> underExpanderSwitch(on: Boolean, block: () -> T): T =
         block()
     }
 
+/**
+ * Sets the Experimental setting as [on] says until [disposable] is disposed. Off, it also clears [expanderSwitch], which
+ * outranks the setting, so a test of the setting off reads the walk under `-PdeclarationSource=expander` too; a test of
+ * the switch with the setting off sets the switch after it.
+ */
 private fun setExpander(on: Boolean, disposable: Disposable) {
+    if (!on && expanderSwitchOn()) expanderSwitch(false, disposable)
+
     val state = ElixirExperimentalSettings.instance.state
     val original = state.enableExpander
     state.enableExpander = on

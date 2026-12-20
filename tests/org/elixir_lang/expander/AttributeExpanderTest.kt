@@ -1,5 +1,6 @@
 package org.elixir_lang.expander
 
+import org.elixir_lang.language_level.ElixirLanguageFeature.ATTRIBUTES_EXPANDED_LAZILY
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
@@ -326,8 +327,127 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `@u`
               write u node `@u (:erlang.send(:erlang.self(), :decline); receive do :decline -> true after 0 -> true end)`
-              read u in def f/0: unexpanded
+              read u in def f/0: unknown
               final u: unknown
+            """.trimIndent(),
+        )
+
+    /**
+     * A comprehension takes a range with no `step` field by 1 toward its last, except from 1.12.0 until 1.12.3, whose
+     * `Enumerable` matches only a range with a step.
+     */
+    fun testAComprehensionOverARangeWithNoStep() =
+        assertLevels(
+            """
+            defmodule A do
+              @r (for x <- %{__struct__: Range, first: 3, last: 1}, do: x)
+              def r, do: @r
+            end
+            """.trimIndent(),
+            listOf("1.11.4", "1.12.0", "1.12.2", "1.12.3", "1.20.4"),
+        ) { version ->
+            val taken = !isBefore(version, "1.12.3") || isBefore(version, "1.12.0")
+            val written = if (taken) "[3, 2, 1]" else "node"
+            val value = if (taken) "[3, 2, 1]" else "unknown"
+
+            """
+            top expanded {} next 0
+            module Elixir.A compiled
+              write r $written `@r (for x <- %{__struct__: Range, first: 3, last: 1}, do: x)`
+              read r in def r/0: $value
+              final r: $value
+            """.trimIndent()
+        }
+
+    /** A read logs the value the table holds, which a map, a float and a fun only the evaluator's value can. */
+    fun testAReadLogsTheValueTheTableHolds() =
+        assertEvery(
+            """
+            defmodule A do
+              @m %{a: 1}
+              @f 1.5
+              @c &:erlang.abs/1
+              @u (:erlang.send(:erlang.self(), :decline); receive do :decline -> true after 0 -> true end)
+              def m, do: @m
+              def f, do: @f
+              def c, do: @c
+              def u, do: @u
+            end
+            """.trimIndent(),
+            """
+            top expanded {} next 0
+            module Elixir.A compiled
+              write m node `@m %{a: 1}`
+              write f non-tuple `@f 1.5`
+              write c node `@c &:erlang.abs/1`
+              write u node `@u (:erlang.send(:erlang.self(), :decline); receive do :decline -> true after 0 -> true end)`
+              read m in def m/0: held #{a => 1}
+              read f in def f/0: held 1.5
+              read c in def c/0: held #Fun<erlang.abs.1>
+              read u in def u/0: unknown
+              final c: held #Fun<erlang.abs.1>
+              final f: held 1.5
+              final m: held #{a => 1}
+              final u: unknown
+            """.trimIndent(),
+        )
+
+    /** A read in the module body logs what its `Module.__get_attribute__` read as the body ran. */
+    fun testAModuleBodyReadLogsWhatItsGetAttributeRead() =
+        assertEvery(
+            """
+            defmodule A do
+              @x 1
+              @y @x
+            end
+            """.trimIndent(),
+            """
+            top expanded {} next 0
+            module Elixir.A compiled
+              write x 1 `@x 1`
+              write y 1 `@y @x`
+              read x in body: held 1
+              final x: 1
+              final y: 1
+            """.trimIndent(),
+        )
+
+    /** A `Module.__get_attribute__` the module body writes is no `@`, so it logs no read. */
+    fun testAWrittenGetAttributeLogsNoRead() =
+        assertLevels(LEVELS) { version ->
+            val trace = if (ATTRIBUTES_EXPANDED_LAZILY.isSufficient(ElixirLanguageLevel.of(version))) ", true" else ""
+
+            """
+            defmodule A do
+              @x 1
+              Module.__get_attribute__(__MODULE__, :x, 3$trace)
+            end
+            """.trimIndent() to
+                """
+                top expanded {} next 0
+                module Elixir.A compiled
+                  write x 1 `@x 1`
+                  final x: 1
+                """.trimIndent()
+        }
+
+    /**
+     * A doc attribute's read in the module body logs nothing: its `Module.__get_attribute__` reads the stored
+     * `{line, doc}`, and the `case` around it takes the doc from that.
+     */
+    fun testAModuleBodyReadOfADocAttributeLogsNoRead() =
+        assertEvery(
+            """
+            defmodule A do
+              @moduledoc "m"
+              IO.inspect(@moduledoc)
+            end
+            """.trimIndent(),
+            """
+            top expanded {} next 0
+            module Elixir.A compiled
+              write moduledoc {2, "m"} `@moduledoc "m"`
+              final moduledoc: {2, "m"}
             """.trimIndent(),
         )
 
@@ -384,7 +504,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
               write a 1 `W.a(__MODULE__)`
               write c 3 `W.b(__MODULE__)`
               read a in def fa/0: 1
-              read a in def fb/0: unexpanded
+              read a in def fb/0: unknown
               final a: unknown
               final c: unknown
               attributes fb/0: impls [unknown]; doc unknown; deprecated unknown
@@ -442,7 +562,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
               def f, do: @a
             end`
               write a 1 `@a 1`
-              read a in def f/0: unexpanded
+              read a in def f/0: unknown
               final a: unknown
               attributes f/0: impls [unknown]; doc unknown; deprecated unknown
             module Elixir.Y stopped `defmodule Y do
@@ -452,7 +572,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             end`
               write a 1 `@a 1`
               write x node `@x W.b(__MODULE__)`
-              read a in def f/0: unexpanded
+              read a in def f/0: unknown
               final a: unknown
               final x: unknown
               attributes f/0: impls [unknown]; doc unknown; deprecated unknown
@@ -834,7 +954,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
               final a: 1
             module Elixir.E compiled
               write a node not a statement `Module.put_attribute(__MODULE__, :a, x)`
-              read a in def r/0: unexpanded
+              read a in def r/0: unknown
               final a: unknown
             module Elixir.C compiled
               write a 3 `Module.put_attribute(__MODULE__, :a, 3)`
@@ -989,7 +1109,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
               write a 1 `@a 1`
               write on_definition {:Elixir.Mac, :on_def} `@on_definition {Mac, :on_def}`
               read a in def f/0: 1
-              read a in def g/0: unexpanded
+              read a in def g/0: unknown
               final a: unknown
               final on_definition: unknown
               attributes f/0: impls [unknown]; doc unknown; deprecated unknown
@@ -1071,7 +1191,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A compiled
               write x 1 not a statement `@x 1`
-              read x in def r_x/0: unexpanded
+              read x in def r_x/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1093,7 +1213,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A compiled
               write a node not a statement `@a n`
-              read a in def f/0: unexpanded
+              read a in def f/0: unknown
               final a: unknown
             """.trimIndent(),
         )
@@ -1251,7 +1371,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             module Elixir.A compiled
               write a 2 not a statement `@a 2`
               write a 1 not a statement `@a 1`
-              read a in def f/0: unexpanded
+              read a in def f/0: unknown
               final a: unknown
             """.trimIndent(),
         )
@@ -1271,7 +1391,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             module Elixir.A compiled
               write a 1 not a statement `@a 1`
               write a 2 not a statement `@a 2`
-              read a in def f/0: unexpanded
+              read a in def f/0: unknown
               final a: unknown
             """.trimIndent(),
         )
@@ -1331,7 +1451,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A compiled
               write x node `@x self()`
-              read x in def r_x/0: unexpanded
+              read x in def r_x/0: held #Pid<nonode@nohost.0.0>
               final x: held #Pid<nonode@nohost.0.0>
             """.trimIndent(),
         )
@@ -1349,7 +1469,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `unit(@u)`
               write u node `@u (:erlang.send(:erlang.self(), :decline); receive do :decline -> 2 after 0 -> 2 end)`
-              read u in def g/1: unexpanded
+              read u in def g/1: unknown
               final u: unknown
             """.trimIndent(),
         )
@@ -1369,7 +1489,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             listOf("1.14.5", "1.15.8", "1.16.3", "1.20.4"),
         ) { version ->
             val segment = "`y::size(4)-unit(+@u)`"
-            val attribute = "  write u 2 not a statement `@u 2`\n  read u in def g/1: unexpanded\n  final u: unknown"
+            val attribute = "  write u 2 not a statement `@u 2`\n  read u in def g/1: unknown\n  final u: unknown"
 
             when (version) {
                 "1.14.5" -> "top error bad_unit_argument $segment\nmodule Elixir.A raised bad_unit_argument $segment\n$attribute"
@@ -1393,7 +1513,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `String.Chars.to_string(@x)`
               write x node `@x (:erlang.send(:erlang.self(), :decline); receive do :decline -> "a" after 0 -> "a" end)`
-              read x in def g/0: unexpanded
+              read x in def g/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1411,7 +1531,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `@x`
               write x node `@x (:erlang.send(:erlang.self(), :decline); receive do :decline -> "a" after 0 -> "a" end)`
-              read x in def g/1: unexpanded
+              read x in def g/1: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1429,7 +1549,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top error invalid_rescue_clause `x in [@e, 1] -> x`
             module Elixir.A raised invalid_rescue_clause `x in [@e, 1] -> x`
               write e :Elixir.ArgumentError not a statement `@e ArgumentError`
-              read e in def g/0: unexpanded
+              read e in def g/0: unknown
               final e: unknown
             """.trimIndent(),
         )
@@ -1450,14 +1570,14 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `size(@n)`
               write n node `@n (:erlang.send(:erlang.self(), :decline); receive do :decline -> 8 after 0 -> 8 end)`
-              read n in def f/1: unexpanded
+              read n in def f/1: unknown
               final n: unknown
             """.trimIndent(),
             """
             top expanded {} next 0
             module Elixir.A compiled
               write n node `@n (:erlang.send(:erlang.self(), :decline); receive do :decline -> 8 after 0 -> 8 end)`
-              read n in def f/1: unexpanded
+              read n in def f/1: unknown
               final n: unknown
             """.trimIndent(),
         )
@@ -1481,7 +1601,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `@opts`
               write opts node `@opts (:erlang.send(:erlang.self(), :decline); receive do :decline -> [only: [is_atom: 1]] after 0 -> [only: [is_atom: 1]] end)`
-              read opts in def f/0: unexpanded
+              read opts in def f/0: unknown
               final opts: unknown
             """.trimIndent(),
         )
@@ -1519,7 +1639,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `@opts`
               write opts node `@opts (:erlang.send(:erlang.self(), :decline); receive do :decline -> [as: L] after 0 -> [as: L] end)`
-              read opts in def f/0: unexpanded
+              read opts in def f/0: unknown
               final opts: unknown
             """.trimIndent(),
         )
@@ -1540,7 +1660,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `except: @fns`
               write fns node `@fns (:erlang.send(:erlang.self(), :decline); receive do :decline -> [is_atom: 1] after 0 -> [is_atom: 1] end)`
-              read fns in def f/0: unexpanded
+              read fns in def f/0: unknown
               final fns: unknown
             """.trimIndent(),
         )
@@ -1561,7 +1681,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top error unsupported_option `import Kernel, foo: @x`
             module Elixir.A raised unsupported_option `import Kernel, foo: @x`
               write x 1 not a statement `@x 1`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1581,7 +1701,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top error unsupported_option `alias :lists, as: L, foo: @x`
             module Elixir.A raised unsupported_option `alias :lists, as: L, foo: @x`
               write x 1 not a statement `@x 1`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1603,14 +1723,14 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top error only_and_except_given `import Kernel, only: [is_atom: 1], except: @x`
             module Elixir.A raised only_and_except_given `import Kernel, only: [is_atom: 1], except: @x`
               write x [{:is_atom, 1}] not a statement `@x [is_atom: 1]`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
             """
             top expanded {} next 0
             module Elixir.A stopped `only: [is_atom: 1], except: @x`
               write x [{:is_atom, 1}] not a statement `@x [is_atom: 1]`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1630,7 +1750,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `only: [is_atom: @x], except: [is_atom: 1]`
               write x node `@x (:erlang.send(:erlang.self(), :decline); receive do :decline -> 1 after 0 -> 1 end)`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1652,14 +1772,14 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top error invalid_option `import Kernel, only: :foo, except: @x`
             module Elixir.A raised invalid_option `import Kernel, only: :foo, except: @x`
               write x [{:is_atom, 1}] not a statement `@x [is_atom: 1]`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
             """
             top expanded {} next 0
             module Elixir.A stopped `only: :foo, except: @x`
               write x [{:is_atom, 1}] not a statement `@x [is_atom: 1]`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1681,14 +1801,14 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `only: @x, except: :foo`
               write x [{:is_atom, 1}] not a statement `@x [is_atom: 1]`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
             """
             top error invalid_option `import Kernel, only: @x, except: :foo`
             module Elixir.A raised invalid_option `import Kernel, only: @x, except: :foo`
               write x [{:is_atom, 1}] not a statement `@x [is_atom: 1]`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1709,7 +1829,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top error invalid_option `import Kernel, only: [{:is_list, 1} | @x]`
             module Elixir.A raised invalid_option `import Kernel, only: [{:is_list, 1} | @x]`
               write x [{:is_atom, 1}] not a statement `@x [is_atom: 1]`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1730,7 +1850,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top error unsupported_option `import Kernel, [@x, foo: 1]`
             module Elixir.A raised unsupported_option `import Kernel, [@x, foo: 1]`
               write x [{:is_atom, 1}] not a statement `@x [is_atom: 1]`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1751,7 +1871,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `[{@x, [is_atom: 1]}]`
               write x node `@x (:erlang.send(:erlang.self(), :decline); receive do :decline -> :only after 0 -> :only end)`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1772,7 +1892,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `only: [is_atom: 1], warn: @x`
               write x node `@x (:erlang.send(:erlang.self(), :decline); receive do :decline -> :maybe after 0 -> :maybe end)`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1792,7 +1912,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top error unsupported_option `require Kernel, [{@x, L}, foo: 1]`
             module Elixir.A raised unsupported_option `require Kernel, [{@x, L}, foo: 1]`
               write x [{:is_atom, 1}] not a statement `@x [is_atom: 1]`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
             """.trimIndent(),
         )
@@ -1944,7 +2064,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `%@s{}`
               write s node `@s (:erlang.send(:erlang.self(), :decline); receive do :decline -> URI after 0 -> URI end)`
-              read s in def f/0: unexpanded
+              read s in def f/0: unknown
               final s: unknown
             """.trimIndent(),
         )
@@ -1961,7 +2081,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `%@s{}`
               write s node `@s (:erlang.send(:erlang.self(), :decline); receive do :decline -> URI after 0 -> URI end)`
-              read s in def f/1: unexpanded
+              read s in def f/1: unknown
               final s: unknown
             """.trimIndent(),
         )
@@ -2026,6 +2146,13 @@ class AttributeExpanderTest : ExpanderTestCase() {
             "def f/0",
         )
 
+    /** Each of [versions] expands the code [case] gives it to what [case] says. */
+    private fun assertLevels(versions: List<String>, case: (String) -> Pair<String, String>) =
+        assertEquals(
+            versions.joinToString("\n") { "$it: ${case(it).second}" },
+            versions.joinToString("\n") { "$it: ${expandAndRender(case(it).first, it)}" },
+        )
+
     /** [h], an `H` whose `a/0` writes `@x` of `C` and then declines, leaves `C`'s later read of `@x` unknown. */
     private fun assertALastCallThatDeclinesLeavesALaterReadUnknown(h: String) =
         assertEvery(
@@ -2046,7 +2173,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             end`
               write x 0 `@x 0`
               write x 1 `H.a()`
-              read x in def f/0: unexpanded
+              read x in def f/0: unknown
               final x: unknown
               attributes f/0: impls [unknown]; doc unknown; deprecated unknown
             """.trimIndent(),
@@ -2063,7 +2190,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `$at`
               write $name node `$write`
-              read $name in $reader: unexpanded
+              read $name in $reader: unknown
               final $name: unknown
             """.trimIndent(),
         )
@@ -2084,7 +2211,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.A stopped `alias @m`
               write m node `@m (:erlang.send(:erlang.self(), :decline); receive do :decline -> URI after 0 -> URI end)`
-              read m in def f/0: unexpanded
+              read m in def f/0: unknown
               final m: unknown
             """.trimIndent(),
         )
@@ -2725,7 +2852,7 @@ class AttributeExpanderTest : ExpanderTestCase() {
             top expanded {} next 0
             module Elixir.U compiled
               write v node `@v :counters.get(c, 1)`
-              read v in def v/0: unexpanded
+              read v in def v/0: unknown
               final v: unknown
             """.trimIndent()
 

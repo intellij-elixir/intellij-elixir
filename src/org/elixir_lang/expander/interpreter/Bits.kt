@@ -399,41 +399,9 @@ internal class Bits(private val evaluation: Evaluation) {
         }
     }
 
-    private fun utf8(reader: Reader, offset: Int, remaining: Int): Pair<OtpErlangObject, Int>? {
-        if (remaining < 8) return null
-
-        val first = reader.integer(offset, 8, signed = false, little = false).toInt()
-        val (count, initial) = when {
-            first < 0x80 -> 1 to first
-            first and 0xE0 == 0xC0 -> 2 to (first and 0x1F)
-            first and 0xF0 == 0xE0 -> 3 to (first and 0x0F)
-            first and 0xF8 == 0xF0 -> 4 to (first and 0x07)
-            else -> return null
-        }
-
-        if (remaining < count * 8) return null
-
-        var code = initial
-
-        for (index in 1 until count) {
-            val byte = reader.integer(offset + index * 8, 8, signed = false, little = false).toInt()
-
-            if (byte and 0xC0 != 0x80) return null
-
-            code = (code shl 6) or (byte and 0x3F)
-        }
-
-        val minimum = when (count) {
-            1 -> 0
-            2 -> 0x80
-            3 -> 0x800
-            else -> 0x10000
-        }
-
-        if (code < minimum || !isScalarValue(code.toLong())) return null
-
-        return integer(code.toLong()) to offset + count * 8
-    }
+    private fun utf8(reader: Reader, offset: Int, remaining: Int): Pair<OtpErlangObject, Int>? =
+        utf8CodePoint(remaining / 8) { reader.integer(offset + it * 8, 8, signed = false, little = false).toInt() }
+            ?.let { (code, count) -> integer(code.toLong()) to offset + count * 8 }
 
     private fun utf16(reader: Reader, offset: Int, remaining: Int, little: Boolean): Pair<OtpErlangObject, Int>? {
         if (remaining < 16) return null
@@ -774,6 +742,44 @@ private fun bitsOf(bytes: ByteArray, offset: Int, count: Int): OtpErlangBitstr =
 
 /** The most bits a bitstring the interpreter builds holds: 16 MiB. */
 private const val MAX_BITS = 1 shl 27
+
+/**
+ * The code point `<<c::utf8, _::bits>>` matches at the start of the [size] bytes [byte] reads, with its length in bytes;
+ * `null` where it fails: a sequence cut short, overlong, past U+10FFFF or a surrogate.
+ */
+internal inline fun utf8CodePoint(size: Int, byte: (Int) -> Int): Pair<Int, Int>? {
+    if (size < 1) return null
+
+    val first = byte(0)
+    val (count, initial) = when {
+        first < 0x80 -> 1 to first
+        first and 0xE0 == 0xC0 -> 2 to (first and 0x1F)
+        first and 0xF0 == 0xE0 -> 3 to (first and 0x0F)
+        first and 0xF8 == 0xF0 -> 4 to (first and 0x07)
+        else -> return null
+    }
+
+    if (size < count) return null
+
+    var code = initial
+
+    for (index in 1 until count) {
+        val continuation = byte(index)
+
+        if (continuation and 0xC0 != 0x80) return null
+
+        code = (code shl 6) or (continuation and 0x3F)
+    }
+
+    val minimum = when (count) {
+        1 -> 0
+        2 -> 0x80
+        3 -> 0x800
+        else -> 0x10000
+    }
+
+    return if (code < minimum || !isScalarValue(code.toLong())) null else code to count
+}
 
 /**
  * Declines a bitstring of [held] bits growing by [count] past [MAX_BITS]. The VM would build it, but the interpreter

@@ -1,5 +1,7 @@
 package org.elixir_lang.expander
 
+import org.elixir_lang.code.InspectTerm
+import org.elixir_lang.expander.interpreter.otpOf
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFINER_REFUSED_IN_MATCH_OR_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.DEFMODULE_ALIASES_THROUGH_REQUIRE
 import org.elixir_lang.language_level.ElixirLanguageFeature.MACRO_ENV_VERSIONED_VARS
@@ -105,7 +107,7 @@ internal val DEFMODULE = Summary { _, node, state, env, run ->
                         }
                     }
                     // Only an atom is aliased; any other name raises once the module is compiled.
-                    else -> inspected(name)?.let { queueModule(node, it, false, body, state, env, run) }
+                    else -> inspected(name, level)?.let { queueModule(node, it, false, body, state, env, run) }
                         ?: Expansion.Unported(nameNode)
                 }
             }
@@ -146,18 +148,8 @@ private fun queueModule(
     }
 }
 
-/** `inspect/1` of a name that isn't an atom, for an integer or a binary of printable ASCII, the only ones ported. */
-internal fun inspected(name: Term): String? =
-    when (name) {
-        is Term.Integer -> name.value.toString()
-        // Latin-1 maps each byte to one char, so any byte past `~` fails the check.
-        is Term.Binary ->
-            name.bytes
-                ?.let { String(it, Charsets.ISO_8859_1) }
-                ?.takeIf { text -> text.all { it in ' '..'~' && it !in "\"\\#" } }
-                ?.let { "\"$it\"" }
-        else -> null
-    }
+/** `inspect/1` of a name that isn't an atom, as [level] writes it, or `null` where [InspectTerm] declines it. */
+internal fun inspected(name: Term, level: ElixirLanguageLevel): String? = InspectTerm.inspect(otpOf(name), level, Int.MAX_VALUE)
 
 /**
  * The directive `defmodule` expands where it is called, with `defined:` meta: from
@@ -203,12 +195,9 @@ private fun moduleState(state: ExState, level: ElixirLanguageLevel): ExState? {
 
     if (!MACRO_ENV_VERSIONED_VARS.isSufficient(level)) return empty.copy(read = state.read, version = state.version)
 
-    if (state.read.size > FLATMAP_KEYS) return null
+    if (state.read.size > MAP_SMALL_MAP_LIMIT) return null
 
     val sorted = state.read.keys.sortedWith(VARIABLE_ORDER)
 
     return empty.copy(read = sorted.withIndex().associate { (i, variable) -> variable to i }, version = sorted.size)
 }
-
-/** The most keys an Erlang map lists in term order. */
-private const val FLATMAP_KEYS = 32

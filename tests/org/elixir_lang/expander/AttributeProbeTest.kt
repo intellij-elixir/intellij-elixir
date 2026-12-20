@@ -140,8 +140,6 @@ class AttributeProbeTest : ProbeTestCase() {
                 end
                 """.trimIndent(),
                 attributes = listOf("x", "acc", "p", "behaviour"),
-                // A map has no Term.
-                unknown = setOf("r_map"),
             ),
             preamble = "\ndefmodule {token}.Beh do\n  @callback cb() :: any\nend\n",
         )
@@ -151,6 +149,24 @@ class AttributeProbeTest : ProbeTestCase() {
     fun testAPutAttributeReachesARead() {
         assertAttributesMatch(
             AttributeCase("Module.put_attribute(__MODULE__, :a, 1)\ndef r_a, do: @a", attributes = listOf("a"))
+        )
+    }
+
+    /** A `::utf8` segment matches only a well-formed code point: an overlong, a surrogate and a truncated one fail. */
+    fun testAUtf8SegmentMatchesOnlyAWellFormedCodePoint() {
+        assertAttributesMatch(
+            AttributeCase(
+                """
+                @u (for b <- [<<0xC0, 0x80>>, <<0xED, 0xA0, 0x80>>, <<0xE2, 0x82>>, <<0xE2, 0x82, 0xAC>>] do
+                      case b do
+                        <<c::utf8, _::binary>> -> c
+                        _ -> :none
+                      end
+                    end)
+                def r_u, do: @u
+                """.trimIndent(),
+                attributes = listOf("u"),
+            )
         )
     }
 

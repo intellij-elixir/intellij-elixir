@@ -45,6 +45,7 @@ import org.elixir_lang.expander.ModuleEffects
 import org.elixir_lang.expander.ModuleExports
 import org.elixir_lang.expander.QuoteEscape
 import org.elixir_lang.expander.implementationName
+import org.elixir_lang.expander.inMapOrder
 import org.elixir_lang.expander.Shape
 import org.elixir_lang.expander.TermEscapeBuilder
 import org.elixir_lang.expander.TermEscapeView
@@ -74,7 +75,6 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.IS_RECORD_GUARD
 import org.elixir_lang.language_level.ElixirLanguageFeature.LISTS_CHECK_THE_FUN_FIRST
 import org.elixir_lang.language_level.ElixirLanguageFeature.LISTS_SORT_KEEPS_EQUAL_ORDER
 import org.elixir_lang.language_level.ElixirLanguageFeature.MAKE_FUN_ARITY_CHECKED
-import org.elixir_lang.language_level.ElixirLanguageFeature.MAP_ATOM_KEYS_IN_ATOM_INDEX_ORDER
 import org.elixir_lang.language_level.ElixirLanguageFeature.RAISE_FRAME_TAKES_A_CAPTURE
 import org.elixir_lang.language_level.ElixirLanguageFeature.READ_FILE_TAKES_OPTIONS
 import org.elixir_lang.language_level.ElixirLanguageFeature.RE_IMPORTS_EXPORTED_PATTERNS
@@ -86,6 +86,8 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.MODULE_OVERRIDABLES_
 import org.elixir_lang.language_level.ElixirLanguageFeature.OVERRIDABLE_GUARDS_MODULE
 import org.elixir_lang.language_level.ElixirLanguageFeature.SPLICE_EMPTY_BEFORE_TAIL_RAISES
 import org.elixir_lang.language_level.ElixirLanguageFeature.STATIC_OPTIONS_IN_PERSISTENT_TERM
+import org.elixir_lang.language_level.ElixirLanguageFeature.STEPLESS_RANGE_READ
+import org.elixir_lang.language_level.ElixirLanguageFeature.STEPPED_RANGE_INSPECTED
 import org.elixir_lang.language_level.ElixirLanguageFeature.STRING_TO_ATOM_REQUIRES_BINARY
 import org.elixir_lang.language_level.ElixirLanguageFeature.PATH_WILDCARD_READS_FILE_INFO
 import org.elixir_lang.language_level.ElixirLanguageFeature.TERM_TO_BINARY_UTF8_ATOMS
@@ -1904,21 +1906,16 @@ internal class Natives(private val evaluation: Evaluation) {
         evaluation.error(atom(reason), frame("counters", function, list(args), location))
     }
 
-    /**
-     * [map]'s entries in the order `maps:to_list/1` gives them: term order, declining over 32 keys. Where the order must
-     * be [exact]ly the VM's, two atom keys decline from [MAP_ATOM_KEYS_IN_ATOM_INDEX_ORDER], which orders them by their
-     * index in its atom table.
-     */
-    private fun inOrder(map: OtpErlangMap, exact: Boolean = false): List<Pair<OtpErlangObject, OtpErlangObject>> {
-        val entries = entries(map)
-
-        if (entries.size > 32) decline("the order of a map of more than 32 keys")
-        if (exact && MAP_ATOM_KEYS_IN_ATOM_INDEX_ORDER.isSufficient(level) && entries.count { seen(it.first) is OtpErlangAtom } > 1) {
-            decline("the order of a map's atom keys, which is their index in the VM's atom table")
-        }
-
-        return entries.sortedWith { left, right -> compare(left.first, right.first, level, true) }
-    }
+    /** [map]'s entries in the order `maps:to_list/1` gives them ([inMapOrder]), [exact]ly the VM's where asked. */
+    private fun inOrder(map: OtpErlangMap, exact: Boolean = false): List<Pair<OtpErlangObject, OtpErlangObject>> =
+        inMapOrder(
+            entries(map),
+            level,
+            exact,
+            decline = { decline(it) },
+            isAtom = { seen(it) is OtpErlangAtom },
+            compare = { left, right -> compare(left, right, level, true) },
+        )
 
     /** `elixir_quote`'s run-time helpers, which an expanded `quote` calls. */
     private fun quote(key: String, args: List<OtpErlangObject>): RowResult {
@@ -2300,41 +2297,9 @@ internal class Natives(private val evaluation: Evaluation) {
     /** Whether a struct of [module] enumerates through its own implementation: any but a `Range`, which `Enum` enumerates. */
     private fun enumeratesItself(module: OtpErlangObject): Boolean = module != RANGE
 
-    /** [term] where it is a `Range`. */
-    private fun range(term: OtpErlangObject): Range? {
-        val map = term as? OtpErlangMap ?: return null
-
-        if (map.get(STRUCT) != RANGE) return null
-
-        val first = (map.get(atom("first")) as? OtpErlangLong)?.bigIntegerValue() ?: decline("a range's first")
-        val last = (map.get(atom("last")) as? OtpErlangLong)?.bigIntegerValue() ?: decline("a range's last")
-        val step = map.get(atom("step"))?.let { (it as? OtpErlangLong)?.bigIntegerValue() ?: decline("a range's step") }
-            ?: if (first <= last) BigInteger.ONE else BigInteger.ONE.negate()
-
-        if (step.signum() == 0) decline("a range's step")
-
-        return Range(first, last, step)
-    }
-
-    /** A range's integers, from [first] to [last] by [step], taken as they are read, as Elixir's `Enumerable` does. */
-    private class Range(val first: BigInteger, val last: BigInteger, val step: BigInteger) {
-        fun elements(): Sequence<OtpErlangObject> =
-            generateSequence(first) { it + step }
-                .takeWhile { holds(it) }
-                .map {
-                    ProgressManager.checkCanceled()
-                    integer(it)
-                }
-
-        /** `Enumerable.Range.member?/2`: an integer within the bounds, a whole number of steps from [first]. */
-        fun has(term: OtpErlangObject): Boolean {
-            val value = (seen(term) as? OtpErlangLong)?.bigIntegerValue() ?: return false
-
-            return holds(value) && (value - first).mod(step.abs()) == BigInteger.ZERO
-        }
-
-        private fun holds(value: BigInteger) = if (step.signum() > 0) value in first..last else value in last..first
-    }
+    /** [term] where it is a `Range` that `Enumerable` takes, which a step of 0 isn't. */
+    private fun range(term: OtpErlangObject): Range? =
+        rangeOf(term, level) { decline(it) }?.also { if (it.step.signum() == 0) decline("a range's step") }
 
     /**
      * `Access.fetch/2` and `get/2,3` (`Access:247–371` at v1.20.4): `fetch/2` gives what a struct's `fetch/2` gives,
@@ -5176,6 +5141,50 @@ private val SELF = OtpErlangPid(LOCAL_NODE, 0, 0, 0)
 
 /** The module of a `Range`. */
 private val RANGE = atom("Elixir.Range")
+
+/**
+ * [term] where it is a map whose `__struct__` is `Range`, as `Range`'s implementations at [level] match it: by its
+ * fields, whatever other keys it holds. One built before ranges had steps, with no `step`, steps by 1 toward its last,
+ * but from [STEPPED_RANGE_INSPECTED] until [STEPLESS_RANGE_READ] they match only a range with a step. [decline]s where
+ * it is a `Range` they don't take.
+ */
+internal fun rangeOf(term: OtpErlangObject, level: ElixirLanguageLevel, decline: (String) -> Nothing): Range? {
+    val map = term as? OtpErlangMap ?: return null
+
+    if (map.get(STRUCT) != RANGE) return null
+
+    val first = (map.get(atom("first")) as? OtpErlangLong)?.bigIntegerValue() ?: decline("a range's first")
+    val last = (map.get(atom("last")) as? OtpErlangLong)?.bigIntegerValue() ?: decline("a range's last")
+    val step = map.get(atom("step"))?.let { (it as? OtpErlangLong)?.bigIntegerValue() ?: decline("a range's step") }
+        ?: when {
+            STEPPED_RANGE_INSPECTED.isSufficient(level) && !STEPLESS_RANGE_READ.isSufficient(level) ->
+                decline("a range with no step")
+            first <= last -> BigInteger.ONE
+            else -> BigInteger.ONE.negate()
+        }
+
+    return Range(first, last, step)
+}
+
+/** A range's integers, from [first] to [last] by [step], taken as they are read, as Elixir's `Enumerable` does. */
+internal class Range(val first: BigInteger, val last: BigInteger, val step: BigInteger) {
+    fun elements(): Sequence<OtpErlangObject> =
+        generateSequence(first) { it + step }
+            .takeWhile { holds(it) }
+            .map {
+                ProgressManager.checkCanceled()
+                integer(it)
+            }
+
+    /** `Enumerable.Range.member?/2`: an integer within the bounds, a whole number of steps from [first]. */
+    fun has(term: OtpErlangObject): Boolean {
+        val value = (seen(term) as? OtpErlangLong)?.bigIntegerValue() ?: return false
+
+        return holds(value) && (value - first).mod(step.abs()) == BigInteger.ZERO
+    }
+
+    private fun holds(value: BigInteger) = if (step.signum() > 0) value in first..last else value in last..first
+}
 
 /** A binary that stands for [UnknownBinary] in a type test. */
 private val SOME_BINARY = OtpErlangBinary(ByteArray(0))

@@ -1,5 +1,6 @@
 package org.elixir_lang.expander
 
+import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
@@ -63,6 +64,7 @@ import org.elixir_lang.declaration.canHaveRunMarker
 import org.elixir_lang.declaration.startLine
 import org.elixir_lang.declaration.testModule
 import org.elixir_lang.declaration.InvalidImport
+import org.elixir_lang.expander.interpreter.oneKnownTerm
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
 import org.elixir_lang.language_level.ElixirLanguageLevel
@@ -71,6 +73,7 @@ import org.elixir_lang.lowering.Lowering
 import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.psi.Alias
+import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirFile
@@ -1339,6 +1342,27 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             present.hasInfo,
             present.hasInfo && ModuleExports.adds(ModuleExports.BEHAVIOUR_INFO) { present.behaviour },
         )
+    }
+
+    /**
+     * The value [read] takes where its file's expansion logged it: the reads whose `@` has [read]'s range as its origin,
+     * in every module the expansion compiled, as one body such as a `defimpl` for several types compiles to several.
+     * Code a macro or an `unquote` injects has the origin of that call, so its reads land on no `@` of its own. One value
+     * where every such read holds the same term, `null` where they differ, one is unknown, or none was logged.
+     */
+    @RequiresReadLock
+    override fun attributeValue(read: AtOperation): OtpErlangObject? {
+        ThreadingAssertions.assertReadAccess()
+
+        val at = at(read, readsEnv = false) ?: return null
+
+        val values = ProjectModules.results(at.expansion)
+            .flatMap { it.attributes.reads }
+            .filter { it.at.meta.origin == at.range }
+            .toList()
+            .map { it.value.otp() ?: return null }
+
+        return values.firstOrNull()?.takeIf { oneKnownTerm(values) }
     }
 
     /**

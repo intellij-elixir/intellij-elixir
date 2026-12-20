@@ -1017,7 +1017,7 @@ internal class QuoteEscape<I, O> private constructor(
         /**
          * [entries] in the order `do_escape/2` lists a map's: by [key], every integer before every float, and from
          * [ESCAPED_MAP_ENTRIES_SORTED] sorted as `{Key, Value}` pairs, where [value] is `null` for keys that order the
-         * entries alone. `null` for an order no term decides: before it, a map of more than [SMALL_MAP] entries is in
+         * entries alone. `null` for an order no term decides: before it, a map of more than [MAP_SMALL_MAP_LIMIT] entries is in
          * the order of the keys' hashes, and a pid, port, reference or closure is wherever the VM puts it.
          */
         private fun <E> listed(
@@ -1034,15 +1034,12 @@ internal class QuoteEscape<I, O> private constructor(
                         termOrder(level).let { terms ->
                             byKey.sortedWith(compareBy(terms, key).let { order -> value?.let { order.thenBy(terms, it) } ?: order })
                         }
-                    entries.size > SMALL_MAP -> null
+                    entries.size > MAP_SMALL_MAP_LIMIT -> null
                     else -> byKey
                 }
             } catch (_: UnorderedTerms) {
                 null
             }
-
-        /** The most entries a map holds sorted by key, `MAP_SMALL_MAP_LIMIT` in `erl_map.h`. */
-        private const val SMALL_MAP = 32
 
         private val PRUNED_KEYS = setOf("line", "no_parens")
 

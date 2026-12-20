@@ -18,6 +18,7 @@ import org.elixir_lang.NameArity
 import org.elixir_lang.expander.interpreter.Pairs
 import org.elixir_lang.expander.interpreter.bitSize
 import org.elixir_lang.expander.interpreter.cells
+import org.elixir_lang.language_level.ElixirLanguageFeature.MAP_ATOM_KEYS_IN_ATOM_INDEX_ORDER
 import org.elixir_lang.language_level.ElixirLanguageFeature.NEGATIVE_ZERO_IS_DISTINCT
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.TermKind
@@ -83,6 +84,34 @@ internal fun termOrder(level: ElixirLanguageLevel): Comparator<OtpErlangObject> 
 /** [termOrder] as a map orders its keys and `=:=` compares, every integer before every float. */
 internal fun mapKeyOrder(level: ElixirLanguageLevel): Comparator<OtpErlangObject> =
     if (NEGATIVE_ZERO_IS_DISTINCT.isSufficient(level)) SIGNED_MAP_KEY_ORDER else MAP_KEY_ORDER
+
+/** The most keys a map holds sorted in term order (`MAP_SMALL_MAP_LIMIT` in `erl_map.h`); past it the VM hashes them. */
+internal const val MAP_SMALL_MAP_LIMIT = 32
+
+/**
+ * [entries] in the order `maps:to_list/1` gives them at [level]: term order as [compare]s, declining ([decline]) past
+ * [MAP_SMALL_MAP_LIMIT] keys. Where the order must be [exact]ly the VM's, two keys [isAtom] says are atoms decline from
+ * [MAP_ATOM_KEYS_IN_ATOM_INDEX_ORDER], which orders them by their index in its atom table.
+ */
+internal fun <V> inMapOrder(
+    entries: List<Pair<OtpErlangObject, V>>,
+    level: ElixirLanguageLevel,
+    exact: Boolean,
+    decline: (String) -> Nothing,
+    isAtom: (OtpErlangObject) -> Boolean = { it is OtpErlangAtom },
+    compare: (OtpErlangObject, OtpErlangObject) -> Int = mapKeyOrder(level)::compare,
+): List<Pair<OtpErlangObject, V>> {
+    if (entries.size > MAP_SMALL_MAP_LIMIT) decline("the order of a map of more than $MAP_SMALL_MAP_LIMIT keys")
+    if (exact && MAP_ATOM_KEYS_IN_ATOM_INDEX_ORDER.isSufficient(level) && entries.count { isAtom(it.first) } > 1) {
+        decline("the order of a map's atom keys, which is their index in the VM's atom table")
+    }
+
+    return try {
+        entries.sortedWith { left, right -> compare(left.first, right.first) }
+    } catch (_: UnorderedTerms) {
+        decline("the order of a map's keys")
+    }
+}
 
 /** [mapKeyOrder] where [exact], as `=:=` compares, else [termOrder], as `==` does. */
 internal fun termOrder(level: ElixirLanguageLevel, exact: Boolean): Comparator<OtpErlangObject> =

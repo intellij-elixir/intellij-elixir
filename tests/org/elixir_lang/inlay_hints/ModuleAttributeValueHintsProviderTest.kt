@@ -4,12 +4,18 @@ import com.intellij.codeInsight.hints.declarative.InlayHintsProvider
 import com.intellij.codeInsight.hints.declarative.PsiPointerInlayActionNavigationHandler
 import com.intellij.codeInsight.hints.declarative.PsiPointerInlayActionPayload
 import com.intellij.codeInsight.hints.declarative.SymbolPointerInlayActionPayload
+import com.intellij.codeInsight.hints.declarative.impl.DeclarativeInlayHintsPassFactory
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
+import org.elixir_lang.declaration.enableExpander
+import org.elixir_lang.declaration.expanderAnswersChanged
+import org.elixir_lang.declaration.expanderFlagOn
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.elixir
 import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import java.util.concurrent.Callable
+import java.util.concurrent.TimeUnit
 
 @Suppress("UnstableApiUsage")
 class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
@@ -47,35 +53,111 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         """
     )
 
-    fun testWhatIsNotALiteralShowsNothing() = assertHints(
+    /** With Run the expander on, a value that isn't a literal shows as `inspect/1` writes the value it reads. */
+    fun testWhatIsNotALiteralShowsItsValueOnlyWithTheExpander() = assertExpanderHints(
         """
         defmodule Values do
           @negative -1
-          @call f(1)
           @sigil ~w(a b)
-          Module.register_attribute(__MODULE__, :acc, accumulate: true)
-          @acc 1
+          @sum 1 + 2
+          @map Map.put(%{}, :a, 1)
+          @capture &String.upcase/1
+          @range 1..3
+          @float 1 / 4
 
-          def negative, do: @negative
-          def call, do: @call
-          def sigil, do: @sigil
-          def acc, do: @acc
+          def negative, do: @negative/*<# -1 #>*/
+          def sigil, do: @sigil/*<# ["a", "b"] #>*/
+          def sum, do: @sum/*<# 3 #>*/
+          def map, do: @map/*<# %{a: 1} #>*/
+          def capture, do: @capture/*<# &String.upcase/1 #>*/
+          def range, do: @range/*<# 1..3 #>*/
+          def float, do: @float/*<# 0.25 #>*/
         end
         """
     )
 
-    fun testAnAccumulatingAttributeReadInAnExpressionShowsNothing() = assertHints(
+    /** A value the expansion doesn't know, as where the module doesn't compile or reads its environment, shows nothing. */
+    fun testAnUnknownValueShowsNothing() = assertHints(
+        """
+        defmodule Unknown do
+          @call f(1)
+
+          def call, do: @call
+        end
+
+        defmodule Environment do
+          @home System.get_env("HOME")
+
+          def home, do: @home
+        end
+        """
+    )
+
+    fun testAnAccumulatingAttributeShowsItsValueOnlyWithTheExpander() = assertExpanderHints(
         """
         defmodule Values do
           Module.register_attribute(__MODULE__, :acc, accumulate: true)
           @acc 1
 
-          def sum, do: Enum.sum(@acc)
-          def bound, do: (x = @acc; x)
-          def call, do: length(@acc)
+          def acc, do: @acc/*<# [1] #>*/
+          def sum, do: Enum.sum(@acc/*<# [1] #>*/)
+          def bound, do: (x = @acc/*<# [1] #>*/; x)
+          def call, do: length(@acc/*<# [1] #>*/)
         end
         """
     )
+
+    /** A literal shows as written, even where the expander reads another value. */
+    fun testALiteralShowsAsWrittenWhereTheExpanderReadsAnother() = assertHints(
+        """
+        defmodule Put do
+          @x 1
+          Module.put_attribute(__MODULE__, :x, 3)
+
+          def x, do: @x/*<# 1 #>*/
+        end
+        """
+    )
+
+    /** A read logged once per value of a `for` shows its value only where every one agrees. */
+    fun testAReadLoggedWithOneValueShowsIt() = assertExpanderHints(
+        """
+        defmodule Each do
+          for name <- [:a, :b] do
+            @value 1 + 2
+            def unquote(name)(), do: @value/*<# 3 #>*/
+          end
+        end
+        """
+    )
+
+    fun testAReadLoggedWithTwoValuesShowsNothing() = assertHints(
+        """
+        defmodule Each do
+          for {name, value} <- [a: 1, b: 2] do
+            @value value
+            def unquote(name)(), do: @value
+          end
+        end
+        """
+    )
+
+    fun testAReadInTheModuleBodyShowsItsValueOnlyWithTheExpander() = assertExpanderHints(
+        """
+        defmodule Body do
+          @a 1 + 1
+          @b @a/*<# 2 #>*/ + 1
+
+          def b, do: @b/*<# 3 #>*/
+        end
+        """
+    )
+
+    fun testALongValueIsCutToThirtyNineCharactersAndAnEllipsis() {
+        val shown = "\"" + "a".repeat(38) + Typography.ellipsis
+
+        assertExpanderHints(longValue("\"a\" <> \"${"a".repeat(49)}\"", shown.take(30), shown.drop(30)))
+    }
 
     fun testADeclarationShowsNothing() = assertHints(
         """
@@ -319,23 +401,69 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
     fun testReadsOfTheMicroSignShowBefore1_14() = assertMicroSignReadsShow("1.13.0")
 
     fun testAReadOpensItsDeclaration() = eachExpander {
-        val actionData = onlyNode(
+        assertOpensDeclaration(
             """
             defmodule Timeouts do
               @timeout 5000
 
               def timeout, do: @timeout
             end
-            """
-        ).actionData!!
-
-        assertEquals(PsiPointerInlayActionNavigationHandler.HANDLER_ID, actionData.handlerId)
-        assertEquals(
+            """,
             "@timeout 5000",
-            ReadAction.nonBlocking(Callable {
-                ((actionData.payload as PsiPointerInlayActionPayload).pointer.element as AtUnqualifiedNoParenthesesCall<*>).text
-            }).executeSynchronously()
         )
+    }
+
+    fun testAValueOpensItsDeclaration() {
+        enableExpander(module, testRootDisposable)
+
+        assertOpensDeclaration(
+            """
+            defmodule Sums do
+              @sum 1 + 2
+
+              def sum, do: @sum
+            end
+            """,
+            "@sum 1 + 2",
+        )
+    }
+
+    /** An accumulating attribute has no one declaration to open. */
+    fun testAnAccumulatingValueOpensNothing() {
+        enableExpander(module, testRootDisposable)
+
+        assertEquals(
+            TextNode("[1]", null),
+            onlyNode(
+                """
+                defmodule Values do
+                  Module.register_attribute(__MODULE__, :acc, accumulate: true)
+                  @acc 1
+
+                  def acc, do: @acc
+                end
+                """
+            )
+        )
+    }
+
+    /** Once the expander's answers change, an open editor's hints are collected again, though no PSI changed. */
+    fun testAChangeOfTheExpandersAnswersCollectsHintsAgain() {
+        enableExpander(module, testRootDisposable)
+        myFixture.configureByText("test.ex", "defmodule Sums do\n  @sum 1 + 2\n\n  def sum, do: @sum\nend\n")
+        myFixture.doHighlighting()
+
+        val factory = DeclarativeInlayHintsPassFactory()
+        // The factory asserts a background thread.
+        fun collects(): Boolean =
+            ApplicationManager.getApplication().executeOnPooledThread(Callable {
+                ReadAction.nonBlocking(Callable { factory.createHighlightingPass(myFixture.file, myFixture.editor) != null })
+                    .executeSynchronously()
+            }).get(30, TimeUnit.SECONDS)
+
+        assertFalse("collected again with nothing changed", collects())
+        expanderAnswersChanged(project, "a test")
+        assertTrue("not collected again once the expander's answers changed", collects())
     }
 
     fun testForOpensItsModule() = assertOpensModule(
@@ -376,6 +504,19 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         )
     }
 
+    /** Asserts the one hint over [text] opens the declaration written [declaration]. */
+    private fun assertOpensDeclaration(text: String, declaration: String) {
+        val actionData = onlyNode(text).actionData!!
+
+        assertEquals(PsiPointerInlayActionNavigationHandler.HANDLER_ID, actionData.handlerId)
+        assertEquals(
+            declaration,
+            ReadAction.nonBlocking(Callable {
+                ((actionData.payload as PsiPointerInlayActionPayload).pointer.element as AtUnqualifiedNoParenthesesCall<*>).text
+            }).executeSynchronously()
+        )
+    }
+
     private fun assertOpensModule(text: String, module: String) = eachExpander {
         val node = onlyNode(text)
         val actionData = node.actionData!!
@@ -390,8 +531,16 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         )
     }
 
+    /** Asserts the provider gives the hints [on] marks with the expander on, and none of them with it off. */
+    private fun assertExpanderHints(on: String) = eachExpander {
+        doTestProvider("test.ex", (if (expanderFlagOn()) on else on.replace(INLAY, "")).trimIndent(), provider())
+    }
+
     /** Asserts a read of an attribute set to [value] shows as the text [nodes]. */
-    private fun assertLongValueShows(value: String, vararg nodes: String) = assertHints(
+    private fun assertLongValueShows(value: String, vararg nodes: String) = assertHints(longValue(value, *nodes))
+
+    /** A read of an attribute set to [value], marked to show as the text [nodes]. */
+    private fun longValue(value: String, vararg nodes: String) =
         """
         defmodule Long do
           @long $value
@@ -399,7 +548,6 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
           def long, do: @long/*<# ${nodes.joinToString("|")} #>*/
         end
         """
-    )
 
     /** Asserts reads of the micro sign show at Elixir [version]. */
     private fun assertMicroSignReadsShow(version: String) {
@@ -417,3 +565,6 @@ class ModuleAttributeValueHintsProviderTest : InlayHintsTestCase() {
         return textNodes().single().single()
     }
 }
+
+/** A hint as a test's text marks it. */
+private val INLAY = Regex("""/\*<#.*?#>\*/""")

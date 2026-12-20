@@ -193,7 +193,7 @@ private fun read(name: String, node: ElixirAst.Call, env: Env, run: Run): Return
         val term = (value as? AttributeValue.Known)?.term ?: Term.Unexpanded
 
         if (compiling.attributes.mayHaveChanged(name)) compiling.readChanged = true
-        compiling.read(name, node, term)
+        compiling.read(name, node, value)
 
         if (value !is AttributeValue.Held) return Returned.Value(term)
 
@@ -210,7 +210,11 @@ private fun read(name: String, node: ElixirAst.Call, env: Env, run: Run): Return
         *(listOf(built.variable("__MODULE__"), built.atom(name), built.integer(line(node.meta))) + trailing).toTypedArray(),
     )
 
-    if (!doc) return Returned.Code(get)
+    if (!doc) {
+        run.compiling[module]?.readsInBody(node, name)
+
+        return Returned.Code(get)
+    }
 
     val fallback = if (MODULE_BODY_DOC_READ_BINDS_VALUE.isSufficient(run.level)) "value" else "other"
 

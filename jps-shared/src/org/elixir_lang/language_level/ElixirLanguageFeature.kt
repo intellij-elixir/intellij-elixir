@@ -457,8 +457,9 @@ enum class ElixirLanguageFeature(
     DEPRECATED_OPERATORS_INSPECTED_QUOTED(sinceElixir = "1.14.0-rc.0"),
 
     /**
-     * The undefined-function hint writes each name it suggests as `Macro.inspect_atom(:remote_call, name)` does. Before
-     * it, `Code.Identifier.inspect_as_function/1` wrote it, which differs on `**` and `//`.
+     * `Macro.inspect_atom(:remote_call, name)` writes a remote call's name where `Code.Identifier.inspect_as_function/1`
+     * did, which differs on `**` and `//`: in each name the undefined-function hint suggests, and in `inspect/1`'s
+     * `&Mod.fun/arity`.
      *
      * `elixir-lang/elixir@c4527b3ff` ("Add Macro.classify_atom/1 and Macro.inspect_atom/2", #11446), first released in
      * v1.14.0-rc.0.
@@ -491,6 +492,65 @@ enum class ElixirLanguageFeature(
      * `elixir-lang/elixir@fd9dbf849` ("Update Unicode to version 17.0.0", #14760), first released in v1.19.0-rc.1.
      */
     UNICODE_17_ATOMS_INSPECTED(sinceElixir = "1.19.0-rc.1"),
+
+    /**
+     * `Range` gains a step: `inspect/1` writes a range with a step other than 1 as `first..last//step`. Before it a
+     * range has no step, and is `first..last`.
+     *
+     * `elixir-lang/elixir@b84923547` ("Support stepped ranges", #10810), first released in v1.12.0-rc.0.
+     */
+    STEPPED_RANGE_INSPECTED(sinceElixir = "1.12.0-rc.0"),
+
+    /**
+     * `inspect/1` writes a range whose last is below its first with its step, `10..1//1`, where it was `10..1`.
+     *
+     * `elixir-lang/elixir@c6c473de2` ("Always show step when range is descending", #11290), first released in
+     * v1.13.0-rc.0.
+     */
+    DESCENDING_RANGE_INSPECTED_WITH_STEP(sinceElixir = "1.13.0-rc.0"),
+
+    /**
+     * `Range`'s `Enumerable` and `Inspect` take a range built before ranges had steps, with only `first` and `last`, and
+     * step it by 1 toward its last. From [STEPPED_RANGE_INSPECTED] until this release they matched only a range with a
+     * step, and raised for one without.
+     *
+     * `elixir-lang/elixir@13ba96be3` ("Keep backwards compatibility on range usage", closes #11110), first released in
+     * v1.12.3.
+     */
+    STEPLESS_RANGE_READ(sinceElixir = "1.12.3"),
+
+    /**
+     * `inspect/1` writes a struct whose keys are not its module's fields as a map, `%{first: 1, last: 3, __struct__:
+     * Range}`, where the struct's own `Inspect` implementation wrote it.
+     *
+     * `elixir-lang/elixir@d4ba7ee92` ("Inspect ill-formed structs as maps", #14718), first released in v1.20.0-rc.0.
+     */
+    ILL_FORMED_STRUCT_INSPECTED_AS_MAP(sinceElixir = "1.20.0-rc.0"),
+
+    /**
+     * `inspect/1` writes an integral float of at least 1.0 and below 1.0e16 as its integer and `.0`,
+     * `1000000000000000.0`, where it was the float's shortest text, `1.0e15`.
+     *
+     * `elixir-lang/elixir@d9e095625` ("Do not collapse small floats"), first released in v1.14.0-rc.0.
+     */
+    INTEGRAL_FLOAT_INSPECTED_WHOLE(sinceElixir = "1.14.0-rc.0"),
+
+    /**
+     * `inspect/1` writes a printable charlist as `~c"abc"`, where it was `'abc'`.
+     *
+     * `elixir-lang/elixir@890833404` ("Inspect charlists as ~c sigils", #12074), first released in v1.15.0-rc.0.
+     */
+    CHARLIST_INSPECTED_AS_SIGIL(sinceElixir = "1.15.0-rc.0"),
+
+    /**
+     * `inspect/1` writes the special-purpose characters `InspectAtom.escape` escapes (bidi
+     * controls, zero-width characters, no-break and other spaces) as `\uXXXX`. Before it only the byte order mark
+     * was escaped so.
+     *
+     * `elixir-lang/elixir@0793fc91b` ("Inspect special purpose chars using their unicode representation", #13676),
+     * first released in v1.18.0-rc.0.
+     */
+    SPECIAL_CHARACTERS_INSPECTED_ESCAPED(sinceElixir = "1.18.0-rc.0"),
 
     /**
      * `.:` is a keyword key.
@@ -3167,6 +3227,24 @@ enum class ElixirLanguageFeature(
      * `erlang/otp@c013d3ad41` ("erts: Optimize flatmap internal ordering of atoms"), first released in OTP 26.0-rc1.
      */
     MAP_ATOM_KEYS_IN_ATOM_INDEX_ORDER(sinceOtp = "26.0-rc1"),
+
+    /**
+     * `io_lib_format:fwrite_g/1`, which `inspect/1` writes a float through, finds its shortest digits by Ryu and lays
+     * them out as OTP 24 does: `1.0e-4`, `5.0e-4`, `1.0e15`.
+     *
+     * `erlang/otp@c7614bca94` ("Change io_lib_format:fwrite_g/1 to use Ryu"), first released in OTP 24.0-rc1.
+     */
+    FLOAT_INSPECTED_BY_RYU(sinceOtp = "24.0-rc1"),
+
+    /**
+     * A float's text is `float_to_list(Float, [short])`'s, which lays the shortest digits out fixed or in `e` notation by
+     * their count and exponent: `0.0001`, `0.0005`, `1.0e15`. `io_lib_format:fwrite_g/1` gives it from here, and
+     * `Float.to_charlist/1` reads it directly from Elixir 1.17, which needs this OTP.
+     *
+     * `erlang/otp@c4d9b08daf` ("add option short to float_to_list/2 and float_to_binary/2"), first released in OTP
+     * 25.0-rc1.
+     */
+    FLOAT_INSPECTED_SHORT(sinceOtp = "25.0-rc1"),
 
     /**
      * `erlang:term_to_binary/1` writes every atom in UTF-8, as minor version 2. Before it, an atom whose characters are

@@ -49,6 +49,45 @@ class InspectAtomTest : UnitTestCase() {
         )
     }
 
+    /**
+     * A key is written as its literal is: not before a change to how a release writes non-ASCII atoms or an operator
+     * set. `.` is written bare at every release, though before 1.13 the tokenizer reads it only quoted.
+     */
+    fun testKeyAtALevel() {
+        val atoms = listOf("**", "..//", "foo", "<|>", "\u00E9", ".")
+
+        assertEquals(
+            mapOf(
+                "1.11.4" to listOf("\"**\":", "\"..//\":", "foo:", null, null, ".:"),
+                "1.12.3" to listOf("\"**\":", "..//:", "foo:", null, null, ".:"),
+                "1.13.4" to listOf("**:", "..//:", "foo:", null, null, ".:"),
+                "1.14.0" to listOf("**:", "..//:", "foo:", "\"<|>\":", null, ".:"),
+                "1.18.0" to listOf("**:", "..//:", "foo:", "\"<|>\":", null, ".:"),
+            ),
+            atEachRelease { level -> atoms.map { InspectAtom.key(it, level) } },
+        )
+        assertEquals("\u00E9:", InspectAtom.key("\u00E9", ElixirLanguageLevel.of("1.19.0-rc.1")))
+    }
+
+    /**
+     * Before 1.18 only the byte order mark is escaped as `\uXXXX`; the other special-purpose characters are written as
+     * they are.
+     */
+    fun testEscapeAtALevel() {
+        val string = "a\u200Eb\uFEFF"
+
+        assertEquals(
+            mapOf(
+                "1.11.4" to "a\u200Eb\\uFEFF",
+                "1.12.3" to "a\u200Eb\\uFEFF",
+                "1.13.4" to "a\u200Eb\\uFEFF",
+                "1.14.0" to "a\u200Eb\\uFEFF",
+                "1.18.0" to "a\\u200Eb\\uFEFF",
+            ),
+            atEachRelease { level -> InspectAtom.escape(string, '"', level) },
+        )
+    }
+
     fun testSpellingAtALevel() {
         val atoms = listOf("**", "..//", "hello_привет", ".")
 

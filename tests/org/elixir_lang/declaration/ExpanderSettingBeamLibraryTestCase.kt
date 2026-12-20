@@ -6,7 +6,6 @@ import org.elixir_lang.beam.BeamLibraryTestCase
 abstract class ExpanderSettingBeamLibraryTestCase : BeamLibraryTestCase() {
     override fun setUp() {
         super.setUp()
-        expanderSwitch(false, testRootDisposable)
         disableExpander(testRootDisposable)
     }
 

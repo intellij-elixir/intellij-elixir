@@ -238,8 +238,8 @@ object Expander {
      */
     private fun fastName(nameNode: ElixirAst, env: Env, level: ElixirLanguageLevel): Pair<String, Boolean>? =
         when (nameNode) {
-            is ElixirAst.Literal.Integer -> inspected(Term.Integer(nameNode.value))?.let { it to false }
-            is ElixirAst.Literal.Binary -> inspected(Term.Binary(nameNode.bytes))?.let { it to false }
+            is ElixirAst.Literal.Integer -> inspected(Term.Integer(nameNode.value), level)?.let { it to false }
+            is ElixirAst.Literal.Binary -> inspected(Term.Binary(nameNode.bytes), level)?.let { it to false }
             else -> moduleOf(nameNode, env.aliasTable, level, env.module ?: "nil")?.let { it to true }
         }
 

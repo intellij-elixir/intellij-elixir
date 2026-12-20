@@ -1,6 +1,8 @@
 package org.elixir_lang.declaration
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
+import com.intellij.codeInsight.hints.declarative.impl.DeclarativeInlayHintsPassFactory
+import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiManager
 import org.elixir_lang.settings.ElixirExperimentalSettings
@@ -20,10 +22,16 @@ internal class ExpanderPathListener(private val project: Project) : ElixirExperi
     }
 }
 
-/** The expander's answers changed, for [reason]: what references resolved from them is dropped, and [project]'s editors are analysed again. */
+/**
+ * The expander's answers changed, for [reason]: what references resolved from them is dropped, and [project]'s editors
+ * are analysed again, their inlay hints included, which the platform collects again only once PSI changes.
+ */
 internal fun expanderAnswersChanged(project: Project, reason: String) {
     if (project.isDisposed) return
 
     PsiManager.getInstance(project).dropResolveCaches()
+    for (editor in EditorFactory.getInstance().allEditors) {
+        if (editor.project == project) DeclarativeInlayHintsPassFactory.scheduleRecompute(editor, project)
+    }
     DaemonCodeAnalyzer.getInstance(project).restart(reason)
 }

@@ -2,13 +2,13 @@ package org.elixir_lang.expander
 
 import org.elixir_lang.NameArity
 import org.elixir_lang.lowering.ElixirAst
-import org.elixir_lang.psi.Import.Term
 
 /**
  * What one module's body did to its attributes.
  *
  * @property effects each effect of the module body, in the order the body runs them
- * @property reads each read in a definition, in the order the definitions are expanded
+ * @property reads each `@` that read its attribute: one in a definition as the definition is stored, one in the module body
+ *   as its `Module.__get_attribute__` ran; a doc attribute's read in the module body is not logged
  * @property final the attributes when the module body ends, which is what `@before_compile` sees
  * @property definitions what each definition took from the attributes, keyed as [DefinitionTable] keys it
  * @property unnamed what each definition whose name isn't known took, in order
@@ -43,8 +43,8 @@ internal data class AttributeLog(
      */
     data class Logged(val effect: Effect, val at: ElixirAst, val statement: Boolean, val tie: Tie?)
 
-    /** @property value what `@` injected */
-    data class Read(val name: String, val at: ElixirAst, val owner: ExpansionResult.Owner, val value: Term)
+    /** @property value what the table held for [name] where `@` read it */
+    data class Read(val name: String, val at: ElixirAst, val owner: ExpansionResult.Owner, val value: AttributeValue)
 
     /** One clause's `@impl`. */
     data class Impl(val kind: DefinitionTable.Kind, val line: Int, val value: AttributeValue)

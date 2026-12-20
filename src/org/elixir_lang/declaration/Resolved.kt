@@ -154,7 +154,8 @@ object Resolved {
             Feature.STRUCTURE_VIEW,
             Feature.HEEX_COMPONENTS,
             Feature.IMPLEMENTATIONS,
-            Feature.EX_UNIT_TESTS -> true
+            Feature.EX_UNIT_TESTS,
+            Feature.INLAY_HINTS -> true
         }
 
     /** [step] at [use] from [feature]'s source as one list, each find where it is written where [locates]. */

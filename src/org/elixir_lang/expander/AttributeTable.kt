@@ -42,6 +42,14 @@ internal sealed interface AttributeValue {
     }
 }
 
+/** The term [this] holds, `null` where it is unknown. */
+internal fun AttributeValue.otp(): OtpErlangObject? =
+    when (this) {
+        is AttributeValue.Known -> otpOf(term)
+        is AttributeValue.Held -> value
+        AttributeValue.Unknown -> null
+    }
+
 /** Whether Elixir's `if` takes [this] as true, or `null` where it is a node or unexpanded. */
 internal fun Term.isTruthy(): Boolean? =
     when (this) {
@@ -405,18 +413,10 @@ internal class AttributeTable(private val level: ElixirLanguageLevel) {
             return AttributeValue.Known(Term.List(values.map { (it as AttributeValue.Known).term }))
         }
 
-        val elements = values.map { elementOf(it) ?: return AttributeValue.Unknown }
+        val elements = values.map { it.otp() ?: return AttributeValue.Unknown }
 
         return AttributeValue.Held(OtpErlangList(elements.toTypedArray()))
     }
-
-    /** [value] as an element of an accumulating attribute's list, `null` where it is unknown. */
-    private fun elementOf(value: AttributeValue): OtpErlangObject? =
-        when (value) {
-            is AttributeValue.Known -> otpOf(value.term)
-            is AttributeValue.Held -> value.value
-            AttributeValue.Unknown -> null
-        }
 
     private fun applyElsewhere(effect: Effect): EffectOutcome =
         when (effect) {

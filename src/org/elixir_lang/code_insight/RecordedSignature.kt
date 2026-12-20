@@ -21,6 +21,7 @@ import org.elixir_lang.beam.decompiler.generatedArguments
 import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.code.Identifier
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.code.InspectTerm
 import org.elixir_lang.debugger.stack_frame.value.Presentation
 import org.elixir_lang.declaration.ClauseOrder
 import org.elixir_lang.declaration.Declared
@@ -559,7 +560,7 @@ private class Simplifier(private val module: String?, head: PsiElement) {
             quoted is OtpErlangBinary -> Value(literal(quoted), quoted.takeIf { Presentation.toUtf8String(it) != null })
             quoted is OtpErlangList -> {
                 val elements = quoted.elements()
-                val charlist = elements.isNotEmpty() && (IOLib.printableList(quoted) || asciiPrintable(elements))
+                val charlist = elements.isNotEmpty() && (IOLib.printableList(quoted) || InspectTerm.asciiPrintable(elements))
 
                 Value(
                     literal(quoted),
@@ -588,12 +589,6 @@ private class Simplifier(private val module: String?, head: PsiElement) {
             quoted is OtpErlangString -> value(quoted.toOtpErlangList())
             quoted is OtpErlangDouble -> Value(literal(quoted), null)
             else -> null
-        }
-
-    /** `List.ascii_printable?/1`: `\a` to `\r`, `\e`, and space to `~`. */
-    private fun asciiPrintable(elements: Array<OtpErlangObject>): Boolean =
-        elements.all { element ->
-            (element as? OtpErlangLong)?.longValue()?.let { it in 7..13 || it == 27L || it in 32..126 } == true
         }
 
     /**

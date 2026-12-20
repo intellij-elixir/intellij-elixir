@@ -1,5 +1,6 @@
 package org.elixir_lang.declaration
 
+import com.ericsson.otp.erlang.OtpErlangObject
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
@@ -25,6 +26,7 @@ import org.elixir_lang.mix.TestFinder
 import org.elixir_lang.model.psi.atom.mfaReferenceDecision
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.psi.arityInterval
+import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
@@ -123,6 +125,10 @@ interface CandidateSource {
      */
     @RequiresReadLock
     fun replaced(modular: PsiElement, name: String): List<Found>? = null
+
+    /** The value [read], an `@name` with no argument, takes, or `null` where the source can't say, as the default does. */
+    @RequiresReadLock
+    fun attributeValue(read: AtOperation): OtpErlangObject? = null
 
     /**
      * [found], one of [use]'s candidates, where it is written, as a feature that reads that sees it

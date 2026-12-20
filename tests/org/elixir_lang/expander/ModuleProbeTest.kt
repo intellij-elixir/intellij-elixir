@@ -62,6 +62,8 @@ class ModuleProbeTest : ProbeTestCase() {
             "defmodule __MODULE__, do: :ok",
             "defmodule \"foo\", do: :ok",
             "defmodule 1, do: :ok",
+            "defmodule \"a\\\"b\", do: :ok",
+            "defmodule {1, 2}, do: :ok",
             "defmodule nil, do: :ok",
             "defmodule true, do: :ok",
             "defmodule false, do: :ok",

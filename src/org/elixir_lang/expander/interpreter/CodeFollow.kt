@@ -9,6 +9,7 @@ import com.intellij.openapi.progress.ProgressManager
 import org.elixir_lang.NameArity
 import org.elixir_lang.expander.Expansion
 import org.elixir_lang.expander.Followed
+import org.elixir_lang.expander.MAP_SMALL_MAP_LIMIT
 import org.elixir_lang.expander.Parsed
 import org.elixir_lang.expander.TermEscapeView
 import org.elixir_lang.expander.VARIABLE_ORDER
@@ -340,13 +341,13 @@ internal class CodeFollow(private val evaluation: Evaluation) {
 
     /**
      * `elixir_erl_var:dump_binding/4` of the variables [bound], those with an atom context: from [EVAL_BINDING_DESCENDS]
-     * in the order a map of `{name, context}` keys folds them, descending, which isn't known past [FLATMAP_KEYS]; before
+     * in the order a map of `{name, context}` keys folds them, descending, which isn't known past [MAP_SMALL_MAP_LIMIT]; before
      * it, sorted by key, a name without a context before `{name, context}`.
      */
     private fun dumped(bound: List<Pair<Variable, OtpErlangObject>>): OtpErlangObject {
         val named = bound.filter { (variable, _) -> variable.context is Variable.Context.Atom }
         val sorted = if (EVAL_BINDING_DESCENDS.isSufficient(level)) {
-            if (bound.size > FLATMAP_KEYS) return Unknown
+            if (bound.size > MAP_SMALL_MAP_LIMIT) return Unknown
 
             named.sortedWith(compareBy(VARIABLE_ORDER.reversed()) { it.first })
         } else {
@@ -449,9 +450,6 @@ internal class CodeFollow(private val evaluation: Evaluation) {
     }
 
     private companion object {
-        /** The most keys an Erlang map folds in term order. */
-        const val FLATMAP_KEYS = 32
-
         /** [node] inside any blocks of one expression, which expand to that expression. */
         fun unwrapped(node: ElixirAst): ElixirAst = blockExpressions(node)?.singleOrNull()?.let(::unwrapped) ?: node
     }
