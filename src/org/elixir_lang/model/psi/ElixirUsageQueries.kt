@@ -287,6 +287,10 @@ internal object ElixirUsageQueries {
             is VariableSymbol -> {
                 queries += variableUsageQuery(project, target, searchScope)
             }
+
+            is AliasSymbol -> {
+                queries += aliasUsageQuery(project, target, searchScope)
+            }
         }
         return queries
     }
@@ -635,6 +639,18 @@ internal object ElixirUsageQueries {
             VariableUsageMapper(symbol.createPointer())
         )
 
+    private fun aliasUsageQuery(
+        project: Project,
+        symbol: AliasSymbol,
+        searchScope: SearchScope
+    ): Query<out PsiUsage> =
+        wordQuery(
+            project,
+            symbol.searchText,
+            symbol.maximalSearchScope.intersectWith(searchScope),
+            AliasUsageMapper(symbol.createPointer())
+        )
+
     private fun moduleAttributeReadUsageQuery(
         project: Project,
         symbol: ModuleAttributeSymbol,
@@ -681,22 +697,25 @@ internal object ElixirUsageQueries {
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
 
-            // Walk up to the outermost QualifiableAlias containing this leaf.
-            val alias = generateSequence(leaf) { it.parent }
-                .filterIsInstance<QualifiableAlias>()
-                .lastOrNull()
+            val alias = PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java, false)?.outerMostQualifiableAlias()
                 ?: return emptyList()
 
             if (alias.reference == null) return emptyList()
 
-            val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
-            if (fqn != symbol.moduleName && !symbol.moduleName.endsWith(".$fqn")) return emptyList()
+            val boundHead = AliasSymbol.usedAt(alias)?.first
             // A name an `as:` binds is that `as:`'s ([AliasSymbol]), whatever module it names.
-            if (AliasSymbol.usedAt(alias)?.first === alias) return emptyList()
+            if (boundHead === alias) return emptyList()
 
-            // Primary: pure structural match via fullyQualifiedName(). Works for:
-            //   alias MyApp.Module, use MyApp.Module, MyApp.{Module, Other}, MyApp.Module in code
-            if (fqn == symbol.moduleName) return listOf(moduleNameUsage(alias, symbol))
+            val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
+
+            // A name whose head an `as:` binds, `R.Sub` after `alias Foo.Bar, as: R`, names its module through that
+            // `as:`, whatever it spells, so only the aliases in scope decide it.
+            if (boundHead == null) {
+                // Primary: pure structural match via fullyQualifiedName(). Works for:
+                //   alias MyApp.Module, use MyApp.Module, MyApp.{Module, Other}, MyApp.Module in code
+                if (fqn == symbol.moduleName) return listOf(moduleNameUsage(alias, symbol))
+                if (!symbol.moduleName.endsWith(".$fqn")) return emptyList()
+            }
 
             // A name no alias in scope applies to is the module it says ([ModuleResolver.writtenName]).
             if (ModuleResolver.writtenName(alias).absolute) return emptyList()
@@ -725,7 +744,7 @@ internal object ElixirUsageQueries {
                 // it, or name another after a form that may store any alias, such as a `use` whose `__using__` aliases
                 // it, which module it names is the resolver's answer.
                 namesIt || named?.known != true && symbol in ModuleReference.resolve(alias, fqn) ->
-                    listOf(moduleNameUsage(alias, symbol))
+                    listOf(moduleNameUsage(alias, symbol, boundHead))
                 else -> emptyList()
             }
         }
@@ -738,17 +757,31 @@ internal object ElixirUsageQueries {
          * spells only a suffix - `Renamee` in `alias Grouped.{Renamee, Sibling}`, or inside `Outer` - the qualifier
          * it leaves out is left out of the new text too, or the member would become `Grouped.Fresh`. A rename
          * that moves the module out of that qualifier cannot be written there, so the full name is.
+         *
+         * Where an `as:` binds [boundHead], the head of [alias], the head stands for the module that `as:` names, and
+         * stays written as the head: `R.Sub` after `alias Foo.Bar, as: R` becomes `R.Other` for `Foo.Bar.Other`.
          */
-        private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol): PsiUsage {
+        private fun moduleNameUsage(
+            alias: QualifiableAlias,
+            symbol: ModuleSymbol,
+            boundHead: QualifiableAlias? = null
+        ): PsiUsage {
             val moduleName = symbol.shownName
             val declaredPrefix =
                 if (moduleName.endsWith(symbol.targetName)) moduleName.removeSuffix(symbol.targetName) else ""
-            val qualifierPrefix = if (moduleName.endsWith(alias.text)) moduleName.removeSuffix(alias.text) else ""
+            val (qualifierPrefix, writtenPrefix) =
+                boundHead
+                    ?.let { head -> LexicalAliases.named(head)?.module?.removePrefix(ELIXIR_PREFIX) }
+                    ?.let { module -> "$module." to "${boundHead.text}." }
+                    ?: ((if (moduleName.endsWith(alias.text)) moduleName.removeSuffix(alias.text) else "") to "")
             val usageTextByName: ((String) -> String)? =
-                if (declaredPrefix == qualifierPrefix) {
+                if (declaredPrefix == qualifierPrefix && writtenPrefix.isEmpty()) {
                     null
                 } else {
-                    { newName -> (declaredPrefix + newName).removePrefix(qualifierPrefix) }
+                    { newName ->
+                        val name = declaredPrefix + newName
+                        if (name.startsWith(qualifierPrefix)) writtenPrefix + name.removePrefix(qualifierPrefix) else name
+                    }
                 }
 
             return ElixirPsiUsage.create(
@@ -1195,6 +1228,25 @@ internal object ElixirUsageQueries {
                     usageType = SPECIFICATION
                 )
             )
+        }
+    }
+
+    /** A use of the name [AliasSymbol] declares: the head of a name that [AliasSymbol.usedAt] says that `as:` binds. */
+    private class AliasUsageMapper(
+        private val symbolPointer: Pointer<out AliasSymbol>
+    ) : WordOccurrenceMapper<PsiUsage> {
+        @RequiresReadLock
+        override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
+            val symbol = symbolPointer.dereference() ?: return emptyList()
+            val alias = PsiTreeUtil.getParentOfType(leaf, QualifiableAlias::class.java, false)?.outerMostQualifiableAlias()
+                ?: return emptyList()
+            val (head, bound) = AliasSymbol.usedAt(alias) ?: return emptyList()
+
+            return if (bound == symbol && PsiTreeUtil.isAncestor(head, leaf, false)) {
+                listOf(ElixirPsiUsage.create(head, TextRange(0, head.textLength), usageType = MODULE_REFERENCE))
+            } else {
+                emptyList()
+            }
         }
     }
 

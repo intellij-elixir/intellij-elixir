@@ -165,7 +165,7 @@ class ModuleSymbol(
         }
 
         /** Whether `Elixir.` and [name] make an alias. */
-        private fun isAlias(name: String): Boolean = InspectAtom.classify("$ELIXIR_PREFIX$name") == InspectAtom.Class.ALIAS
+        internal fun isAlias(name: String): Boolean = InspectAtom.classify("$ELIXIR_PREFIX$name") == InspectAtom.Class.ALIAS
 
         /** Whether [name] is `:` and an atom, written as `inspect` writes an atom that is not an alias. */
         private fun isAtomLiteral(name: String): Boolean =

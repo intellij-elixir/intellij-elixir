@@ -17,13 +17,17 @@ import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.LexicalAliases
+import org.elixir_lang.expander.concat
+import org.elixir_lang.expander.isSimpleAlias
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.module.ModuleReference
+import org.elixir_lang.model.psi.module.ModuleSymbol
 import org.elixir_lang.model.psi.module.chainNodes
 import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirAlias
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.impl.namesAModule
 import org.elixir_lang.psi.impl.stripAccessExpression
@@ -39,6 +43,19 @@ class AliasSymbol(
 ) : ElixirRenameTarget, NavigationTarget, SearchTarget {
     override val searchText: String get() = name
     override val targetName: String get() = name
+
+    /**
+     * Elixir takes only an alias of one segment for `as:`, and a name with an `Elixir` head is the module it spells at a
+     * use, so the atom Elixir makes of [newName] must be that one segment under `Elixir.`.
+     */
+    override fun newNameRefusal(newName: String): String? =
+        if (concat(newName.split('.'))?.takeIf { it == "$ELIXIR_PREFIX$newName" }?.let(::isSimpleAlias) == true &&
+            ModuleSymbol.isAlias(newName)
+        ) {
+            null
+        } else {
+            "$newName is not an alias of one segment"
+        }
 
     override fun createPointer(): Pointer<out AliasSymbol> {
         // A rename replaces the name's leaf, so the pointer holds the directive and reads its `as:` again.
