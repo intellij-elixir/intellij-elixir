@@ -17,6 +17,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveResult
+import com.intellij.psi.ResolveState
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
@@ -33,6 +34,8 @@ import com.intellij.util.Query
 import com.intellij.util.UniqueResultsQuery
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.code_insight.defaults
+import org.elixir_lang.code_insight.definition
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Resolved
@@ -95,8 +98,8 @@ import java.util.concurrent.Callable as JCallable
  *
  * - Every searchable symbol contributes its self-declaration usage.
  * - A [ProtocolFunction] additionally contributes each **call site** that dispatches to it, each atom and import key
- *   naming it, and each implementing `def`/`defmacro` clause inside a `defimpl` of the same protocol, each a
- *   declaration, and every use of those definitions (so rename keeps every implementation in sync, and Find Usages
+ *   naming it, and each implementing `def`/`defmacro` clause inside a `defimpl` of the same protocol, and every use
+ *   of those definitions (so rename keeps every implementation in sync, and Find Usages
  *   lists what rename touches).
  * - A [FunctionSymbol] that implements a callback or a protocol function also contributes everything that member does.
  * - A [FunctionSymbol] additionally contributes each **call site** that dispatches to it.
@@ -169,11 +172,45 @@ internal object ElixirUsageQueries {
 
         val all = queries + with.flatMap { ownSearchRequests(project, it, searchScope) }
 
-        return listOf(
-            UniqueResultsQuery(all.reduce { merged, next -> MergeQuery(merged, next) }) { usage ->
-                (usage as? PsiUsage)?.let { it.file to it.range } ?: usage
-            }
-        )
+        return listOf(ImplementationOverDeclaration(all.reduce { merged, next -> MergeQuery(merged, next) }))
+    }
+
+    /**
+     * [query]'s usages, one per file and range: where an implementation and a declaration share one, the
+     * implementation, so that a head implementing one symbol of the search is listed though another declares it;
+     * elsewhere the first found.
+     */
+    private class ImplementationOverDeclaration(private val query: Query<out Usage>) : AbstractQuery<Usage>() {
+        override fun processResults(consumer: Processor<in Usage>): Boolean {
+            val lock = Any()
+            val emitted = HashSet<Any>()
+            val held = LinkedHashMap<Any, Usage>()
+
+            val completed = delegateProcessResults(query, Processor { usage: Usage ->
+                ProgressManager.checkCanceled()
+                val key = (usage as? PsiUsage)?.let { it.file to it.range } ?: usage
+                val shown = synchronized(lock) {
+                    when {
+                        key in emitted -> null
+                        usage.declaration -> {
+                            held.putIfAbsent(key, usage)
+                            null
+                        }
+                        else -> {
+                            emitted += key
+                            held.remove(key)?.takeUnless { (usage as? ElixirPsiUsage)?.usageType == IMPLEMENTATION } ?: usage
+                        }
+                    }
+                }
+
+                shown == null || consumer.process(shown)
+            })
+            if (!completed) return false
+
+            val declarations = synchronized(lock) { held.values.toList().also { held.clear() } }
+
+            return declarations.all { ReadAction.nonBlocking(JCallable { consumer.process(it) }).executeSynchronously() }
+        }
     }
 
     @RequiresReadLock
@@ -333,10 +370,9 @@ internal object ElixirUsageQueries {
 
     /**
      * For each implementing definition [implementerAt] finds at an occurrence of [name]: the other clauses of the
-     * function it defines, which implement nothing themselves, as a default argument's header leaves them, and its
-     * uses. One search per definition, however many clauses of one function there are. The implementing definitions
-     * are found everywhere, so that a search limited to a client lists its calls of an implementation defined outside
-     * it; only the uses are limited to [searchScope].
+     * function it defines, which implement nothing themselves, and its uses. One search per definition, however many
+     * clauses of one function there are. The implementing definitions are found everywhere, so that a search limited
+     * to a client lists its calls of an implementation defined outside it; only the uses are limited to [searchScope].
      */
     private fun implementedQuery(
         project: Project,
@@ -519,20 +555,24 @@ internal object ElixirUsageQueries {
         }
     }
 
-    /**
-     * A definition that implements a callback or a protocol function, its [nameIdentifier] being the head's name. Its
-     * head is a declaration of the function.
-     */
+    /** A definition that implements a callback or a protocol function, its [nameIdentifier] being the head's name. */
     private class Implementer(val definition: Call, val nameIdentifier: PsiElement) {
+        /**
+         * An implementation, but a declaration of the function for a clause behind the head that declares its
+         * defaults: that head is the listed implementation, as a function's own other clauses are declarations.
+         */
         @RequiresReadLock
-        fun usage(): PsiUsage =
-            ElixirPsiUsage.create(
+        fun usage(): PsiUsage {
+            val behindDefaultsHead = isBehindDefaultsHead(definition)
+
+            return ElixirPsiUsage.create(
                 nameIdentifier,
                 nameRangeIn(nameIdentifier),
-                declaration = true,
-                usageType = IMPLEMENTATION,
+                declaration = behindDefaultsHead,
+                usageType = IMPLEMENTATION.takeUnless { behindDefaultsHead },
                 usageTextByName = UseSymbols.nameText(nameIdentifier)
             )
+        }
     }
 
     /**
@@ -581,6 +621,24 @@ internal object ElixirUsageQueries {
         val nameIdentifier = DeclaringForm.names(definition, form).singleOrNull() ?: return null
 
         return Implementer(definition, nameIdentifier)
+    }
+
+    /**
+     * Whether [definition] is a clause after an earlier one of the same name and definition that declares default
+     * arguments, as a bodiless head does for the clauses below it.
+     */
+    @RequiresReadLock
+    private fun isBehindDefaultsHead(definition: Call): Boolean {
+        val (name, arityInterval) = CallDefinitionClause.nameArityInterval(definition, ResolveState.initial()) ?: return false
+        if (arityInterval.singleOrNull() == null) return false
+        val own = arityInterval.definition()
+
+        return generateSequence(definition.prevSibling) { it.prevSibling }
+            .filterIsInstance<Call>()
+            .mapNotNull { CallDefinitionClause.nameArityInterval(it, ResolveState.initial()) }
+            .any { earlier ->
+                earlier.name == name && earlier.arityInterval.defaults() > 0 && earlier.arityInterval.definition() == own
+            }
     }
 
     /**

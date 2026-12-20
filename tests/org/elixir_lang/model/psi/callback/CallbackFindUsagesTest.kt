@@ -1,8 +1,10 @@
 package org.elixir_lang.model.psi.callback
 
+import com.intellij.usages.UsageInfo2UsageAdapter
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
+import org.elixir_lang.declaration.legSdkWhenTheExpanderIsOn
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.call.Call
 
@@ -13,13 +15,7 @@ import org.elixir_lang.psi.call.Call
  * These drive the SAME production search pipeline the Find Usages action uses - the `SearchTarget`
  * resolved at the caret (via [com.intellij.find.usages.impl.searchTargets], i.e. our `Callback` symbol) fed through [com.intellij.find.usages.impl.buildQuery]
  * (which runs `ElixirSymbolUsageSearcher` and yields the very [com.intellij.find.usages.api.PsiUsage]s the tool window would
- * display). We deliberately do NOT go through
- * `CodeInsightTestFixture.testFindUsagesUsingAction`: that wrapper fires the async, EDT-/modality-bound
- * `FindUsagesAction` and then polls for a `UsageView`, which is unreliable headless (the view is never
- * surfaced even though target arbitration is correct - verified separately: exactly one `SEARCH_TARGET`
- * = `perform/0`, no ambiguity popup). Asserting on the query's usages is deterministic and still
- * behavior-level: real caret -> real symbol -> real searcher -> real usages. Assertions never touch
- * internal resolver classes, so they survive refactoring.
+ * display).
  */
 class CallbackFindUsagesTest : PlatformTestCase() {
     override fun getTestDataPath(): String = "testData/org/elixir_lang/model/psi/callback"
@@ -74,7 +70,7 @@ class CallbackFindUsagesTest : PlatformTestCase() {
     /**
      * The calls to an implementation are uses of the callback, as a rename of it renames them: the implementing
      * function's local call and capture, and a call qualified by the implementing module, besides its `@spec`. The
-     * `@callback` and the implementing head are declarations.
+     * `@callback` is a declaration.
      */
     fun testCallToImplementationIsListed() {
         myFixture.configureByFiles("usages_implementation_calls.ex")
@@ -83,7 +79,7 @@ class CallbackFindUsagesTest : PlatformTestCase() {
             listOf(
                 "@callback size(term) :: integer" to true,
                 "@spec size(list) :: integer" to false,
-                "def size(list), do: length(list)" to true,
+                "def size(list), do: length(list)" to false,
                 "def twice(list), do: size(list) * 2" to false,
                 "def capture, do: &size/1" to false,
                 "def by_implementation(data), do: UsagesImplementationCallsImpl.size(data)" to false
@@ -102,7 +98,7 @@ class CallbackFindUsagesTest : PlatformTestCase() {
         assertEquals(
             listOf(
                 "@callback run(term) :: term" to true,
-                "def run(x, option \\\\ nil)" to true,
+                "def run(x, option \\\\ nil)" to false,
                 "def run(x, :a), do: x" to true,
                 "def run(x, option), do: {x, option}" to true,
                 "def twice(x), do: run(x, :a)" to false
@@ -110,6 +106,61 @@ class CallbackFindUsagesTest : PlatformTestCase() {
             usageEntriesAtCaret()
         )
     }
+
+    /** What the usage view lists from a callback a `use` injects: the implementing head, besides its call. */
+    fun testUsageViewFromAUseInjectedCallbackListsTheImplementation() {
+        assertEquals(
+            listOf("def perform(job), do: job", "def run(job), do: UsagesViewIngest.perform(job)"),
+            usageViewLines("usages_view_use_injected.ex", "kernel.ex")
+        )
+    }
+
+    /** What the usage view lists from a callback of a literal `@behaviour`: each implementing head. */
+    fun testUsageViewFromALiteralBehavioursCallbackListsEachImplementation() {
+        assertEquals(
+            listOf("def perform, do: :ok", "def perform, do: :other"),
+            usageViewLines("usages_view_literal_behaviour.ex", "kernel.ex")
+        )
+    }
+
+    /**
+     * From an implementing head, the search target is the callback that head implements, so the usage view lists
+     * each implementing head, that one included; the `@callback` is the view's target.
+     */
+    fun testUsageViewFromAnImplementationListsEachImplementation() {
+        assertEquals(
+            listOf("def perform(job), do: job", "def perform(job), do: {:export, job}"),
+            usageViewLines("usages_view_from_implementation.ex", "kernel.ex")
+        )
+    }
+
+    /**
+     * From a call of an implementation behind a default argument's header, the search target is the callback, so the
+     * usage view lists the header as the implementation, not the clauses behind it, and each call.
+     */
+    fun testUsageViewFromACallOfADefaultArgumentImplementationListsItsHeader() {
+        legSdkWhenTheExpanderIsOn(module, testRootDisposable)
+
+        assertEquals(STACK_USAGE_VIEW, usageViewLines("usages_view_from_call.ex", "kernel.ex"))
+    }
+
+    /** As from the call with every argument, from the call that leaves the default argument out. */
+    fun testUsageViewFromACallLeavingTheDefaultOutListsItsHeader() {
+        legSdkWhenTheExpanderIsOn(module, testRootDisposable)
+
+        assertEquals(STACK_USAGE_VIEW, usageViewLines("usages_view_from_default_call.ex", "kernel.ex"))
+    }
+
+    /**
+     * A clause after an unquote fragment's open arity is no clause behind a default argument's header, so the usage
+     * view lists it as an implementation.
+     */
+    fun testUsageViewListsAClauseAfterAnUnquoteFragment() =
+        assertContainsElements(usageViewLines("usages_view_unquote_fragment.ex", "kernel.ex"), "def run(x), do: x")
+
+    /** The line of each usage the Find Usages action shows from the caret in [files], sorted. */
+    private fun usageViewLines(vararg files: String): List<String> =
+        myFixture.testFindUsagesUsingAction(*files).map { (it as UsageInfo2UsageAdapter).plainText.trim() }.sorted()
 
     /** Each usage's line and whether it is a declaration. */
     private fun usageEntriesAtCaret(): List<Pair<String, Boolean>> =
@@ -122,7 +173,7 @@ class CallbackFindUsagesTest : PlatformTestCase() {
 
     /**
      * Runs Find Usages on the `@callback` at the caret in [files] and counts usages located on the name of a
-     * call-definition clause (`def`/`defmacro`) - i.e. implementations, which are declarations of the function. The
+     * call-definition clause (`def`/`defmacro`) - i.e. implementations. The
      * callback's own self-declaration usage is on the `@callback`, not on a clause. We resolve each
      * usage by its `(file, range)` - the searcher models a [com.intellij.find.usages.api.PsiUsage] as file + absolute range (so its
      * `.element` is the file, not the def name), matching how the tool window navigates.
@@ -137,5 +188,13 @@ class CallbackFindUsagesTest : PlatformTestCase() {
                     .filterIsInstance<Call>()
                     .any { CallDefinitionClause.`is`(it) }
             }
+    }
+
+    private companion object {
+        val STACK_USAGE_VIEW = listOf(
+            "UsagesViewListStack.push([], 1),",
+            "UsagesViewListStack.push([])",
+            "def push(stack, item \\\\ nil)"
+        ).sorted()
     }
 }

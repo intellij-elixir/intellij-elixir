@@ -1,5 +1,7 @@
 package org.elixir_lang.intellij_elixir.refactoring.callback
 
+import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.declaration.legSdkWhenTheExpanderIsOn
 import org.elixir_lang.intellij_elixir.refactoring.InPlaceSymbolRenameTestCase
 
 /**
@@ -50,5 +52,39 @@ class InPlaceRenameTest : InPlaceSymbolRenameTestCase() {
         inPlaceRenameAtCaret("execute")
 
         myFixture.checkResultByFile("override.ex", "overridable_after.ex", false)
+    }
+
+    fun testDefaultArgumentHeaderInPlaceRename() {
+        myFixture.configureByFiles("default_header.ex")
+
+        inPlaceRenameAtCaret("execute")
+
+        myFixture.checkResultByFile("default_header.ex", "default_header_after.ex", false)
+    }
+
+    fun testDefaultArgumentHeaderDialogRename() {
+        myFixture.configureByFiles("default_header.ex")
+
+        myFixture.renameTargetAtCaret("execute")
+
+        myFixture.checkResultByFile("default_header.ex", "default_header_after.ex", false)
+    }
+
+    fun testDefaultArgumentHeaderCallInPlaceRename() {
+        legSdkWhenTheExpanderIsOn(module, testRootDisposable)
+        myFixture.configureByFiles("default_header_call.ex")
+
+        inPlaceRenameAtCaret("execute")
+
+        myFixture.checkResultByFile("default_header_call.ex", "default_header_after.ex", false)
+    }
+
+    fun testDefaultArgumentHeaderCallDialogRename() {
+        legSdkWhenTheExpanderIsOn(module, testRootDisposable)
+        myFixture.configureByFiles("default_header_call.ex")
+
+        myFixture.renameTargetAtCaret("execute")
+
+        myFixture.checkResultByFile("default_header_call.ex", "default_header_after.ex", false)
     }
 }

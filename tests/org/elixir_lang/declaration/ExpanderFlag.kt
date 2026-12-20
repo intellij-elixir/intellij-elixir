@@ -48,6 +48,14 @@ internal fun enableExpander(module: Module, disposable: Disposable) {
     enableExpander(disposable)
 }
 
+/**
+ * With "Run the expander" on, the leg's SDK as [module]'s until [disposable] is disposed, so the expansion answers
+ * rather than the name index; with it off, nothing.
+ */
+internal fun legSdkWhenTheExpanderIsOn(module: Module, disposable: Disposable) {
+    if (expanderFlagOn()) enableExpander(module, disposable)
+}
+
 /** [block] with `ExpanderThreads`' assertion key on until it returns, under [parent], as the IDE has it. */
 internal fun <T> underTheAssertionKey(parent: Disposable, block: () -> T): T =
     Disposer.newDisposable(parent, ASSERTION_KEY).use { key ->

@@ -1,6 +1,7 @@
 package org.elixir_lang.intellij_elixir.refactoring.protocol
 
 import org.elixir_lang.declaration.disableExpander
+import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.intellij_elixir.refactoring.InPlaceSymbolRenameTestCase
 
 /**
@@ -41,5 +42,37 @@ class InPlaceRenameTest : InPlaceSymbolRenameTestCase() {
         inPlaceRenameAtCaret("transform")
 
         myFixture.checkResultByFile("usage.ex", "usage_after.ex", false)
+    }
+
+    fun testSiblingImplementationInPlaceRename() {
+        myFixture.configureByFiles("sibling_implementation.ex")
+
+        inPlaceRenameAtCaret("transform")
+
+        myFixture.checkResultByFile("sibling_implementation.ex", "sibling_after.ex", false)
+    }
+
+    fun testSiblingImplementationDialogRename() {
+        myFixture.configureByFiles("sibling_implementation.ex")
+
+        myFixture.renameTargetAtCaret("transform")
+
+        myFixture.checkResultByFile("sibling_implementation.ex", "sibling_after.ex", false)
+    }
+
+    fun testSiblingImplementationCallInPlaceRename() {
+        myFixture.configureByFiles("sibling_call.ex")
+
+        inPlaceRenameAtCaret("transform")
+
+        myFixture.checkResultByFile("sibling_call.ex", "sibling_after.ex", false)
+    }
+
+    fun testSiblingImplementationCallDialogRename() {
+        myFixture.configureByFiles("sibling_call.ex")
+
+        myFixture.renameTargetAtCaret("transform")
+
+        myFixture.checkResultByFile("sibling_call.ex", "sibling_after.ex", false)
     }
 }
