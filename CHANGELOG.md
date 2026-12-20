@@ -22,6 +22,8 @@
 
 ### Enhancements
 
+- [#5134](https://github.com/intellij-elixir/intellij-elixir/pull/5134) [@sh41](https://github.com/sh41)
+  - **With Run the expander on, a module attribute's value hint shows a computed value, such as `@sum 1 + 2`, as the expander evaluates it.** Fixes [#4708](https://github.com/intellij-elixir/intellij-elixir/issues/4708).
 - [#5047](https://github.com/intellij-elixir/intellij-elixir/pull/5047) [@sh41](https://github.com/sh41)
   - **Basic completion shows and inserts each function with the signature Parameter Info shows, and, with "Run the expander" on, offers what the expander sees: the functions `defexception` generates and a `use` injects, a struct's fields in its braces, none of Kernel's functions an `import Kernel` leaves out, a definition the expander can't be sure of, and, past a call it can't see past, any module's functions for the name typed.** Refs [#4797](https://github.com/intellij-elixir/intellij-elixir/issues/4797).
 
