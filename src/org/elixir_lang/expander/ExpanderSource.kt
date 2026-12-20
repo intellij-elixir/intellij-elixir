@@ -38,6 +38,7 @@ import org.elixir_lang.declaration.CompiledOrigin
 import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Declared
+import org.elixir_lang.declaration.DefinedStruct
 import org.elixir_lang.declaration.Definer
 import org.elixir_lang.declaration.ExUnitPart
 import org.elixir_lang.declaration.Form
@@ -1126,21 +1127,21 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         ThreadingAssertions.assertReadAccess()
 
         val at = at(struct, readsEnv = false) ?: return null
-        if (!isOpenQuoted(at, struct)) return receiver(at, struct)?.let { fieldsOf(at, it) }
+        if (!isOpenQuoted(at, struct)) return receiver(at, struct)?.let { definedStruct(at, it).fields }
         // Each module the code is injected into may name another struct; completion offers the fields of any.
         val quoted = quotedQualifier(at, struct) ?: return null
 
         return quoted.placements
-            .mapNotNull { placement -> quoted.moduleAt(placement.entry)?.let { fieldsOf(placement.injector, it) } }
+            .mapNotNull { placement -> quoted.moduleAt(placement.entry)?.let { definedStruct(placement.injector, it).fields } }
             .ifEmpty { null }
             ?.flatMapTo(HashSet()) { it }
     }
 
     /**
-     * The fields of [module]'s struct, as Elixir loads [module] for [at]'s file; for a source module whose run ended,
-     * which loads nowhere, those its `defstruct` recorded before it ended, as [endedRead] reads them.
+     * Whether [module] defines a struct, as Elixir loads [module] for [at]'s file; for a source module whose run ended,
+     * which loads nowhere, the struct its `defstruct` recorded before it ended, as [endedRead] reads it.
      */
-    private fun fieldsOf(at: At, module: String): Set<String>? {
+    private fun definedStruct(at: At, module: String): DefinedStruct {
         val located = at.locate(module)
         val loaded = loadedCopy<ModuleStruct?>(
             at,
@@ -1149,16 +1150,28 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             LoadedModules::struct
         )
 
-        return (loaded as? ModuleStruct.Present)?.fields
-            ?: (located as? ProjectModules.Located.Source)?.let { heldFields(at, it) }
+        return definedStruct(
+            loaded as? ModuleStruct.Present ?: (located as? ProjectModules.Located.Source)?.let { heldStruct(at, it) } ?: loaded
+        )
     }
 
-    /** The fields [source]'s `defstruct` recorded where its run ended, as [endedRead] reads them at [at]. */
-    private fun heldFields(at: At, source: ProjectModules.Located.Source): Set<String>? {
+    /**
+     * [struct] as [DefinedStruct]: one that can't be read is [DefinedStruct.Unknown], as [ModuleStruct.Unreadable] also
+     * stands for a module that is not placed once or is still being read.
+     */
+    private fun definedStruct(struct: ModuleStruct?): DefinedStruct =
+        when (struct) {
+            is ModuleStruct.Present -> DefinedStruct.of(struct.fields)
+            ModuleStruct.Absent -> DefinedStruct.NotStruct
+            ModuleStruct.Unreadable, null -> DefinedStruct.Unknown
+        }
+
+    /** The struct [source]'s `defstruct` recorded where its run ended, as [endedRead] reads it at [at]. */
+    private fun heldStruct(at: At, source: ProjectModules.Located.Source): ModuleStruct.Present? {
         val result = source.result ?: return null
         if (endedRead(at, source, fromItself = false) == EndedRead.LOADS) return null
 
-        return (result.struct as? ModuleStruct.Present)?.fields
+        return result.struct as? ModuleStruct.Present
     }
 
     /**
