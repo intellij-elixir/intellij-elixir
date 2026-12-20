@@ -27,7 +27,7 @@ import org.jetbrains.annotations.Contract
 fun QualifiableAlias.computeReference(): PsiPolyVariantReference? =
     if (declaresAName(this)) {
         null
-    } else when (val parent = this.parent) {
+    } else when (this.parent) {
         is QualifiableAlias ->
             // The outermost alias ending where this one ends represents the fully-qualified name.
             if (outermostEndingHere() === this) {
