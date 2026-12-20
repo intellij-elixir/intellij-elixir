@@ -546,6 +546,17 @@ class LexicalAliasesTest : PlatformTestCase() {
         assertEquals(offset, LexicalAliases.asValueBinding(name)?.textRange?.startOffset)
     }
 
+    /** A `defmodule` in `defimpl P, for: T` is nested in the implementation's module, `P.T`, and aliased there. */
+    fun testAModuleAnImplementationDefinesIsUnderTheImplementation() {
+        val file = myFixture.configureByText(
+            "m.ex",
+            "defimpl P, for: T do\n  defmodule Child do\n  end\n\n  Chi<caret>ld\nend\n"
+        )
+        val name = file.findElementAt(myFixture.caretOffset)!!.parent
+
+        assertEquals("Elixir.P.T.Child", LexicalAliases.moduleNamedBy(name))
+    }
+
     /** The qualified alias around the caret in the file [text]. */
     private fun qualifiedAliasAtCaret(text: String): QualifiedAlias {
         val file = myFixture.configureByText("m.ex", text)

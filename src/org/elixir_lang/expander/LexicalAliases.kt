@@ -239,8 +239,9 @@ internal object LexicalAliases {
      * through [storeAlias], with the alias each enclosing `defmodule` stores where it is written. A form that may store
      * any alias, or stores one that can't be read, is read as storing none, and the aliases aren't known. An alias a
      * later form binds or unbinds through a module that [isCertain] is certain, whatever the forms before it did.
-     * Inside a module whose name isn't read, such as a `defimpl`'s, and in a `quote`'s body, where it is the module the
-     * code is injected into, `__MODULE__` isn't read, until a module written there whose name isn't nested, as
+     * In a `defimpl`'s body `__MODULE__` is the module it defines ([implementing]). Inside a module whose name isn't
+     * read, such as a `defimpl` for several modules, and in a `quote`'s body, where it is the module the code is
+     * injected into, `__MODULE__` isn't read, until a module written there whose name isn't nested, as
      * `defmodule Elixir.Generated`'s, which is read ([defining]). Code an `unquote` escapes is read where its `quote`
      * is ([Unquote.escaped]). Where [quoted] is given, and the aliases at its `quote` bind its head, they are the scope
      * instead.
@@ -264,7 +265,7 @@ internal object LexicalAliases {
             .map { it.textRange.startOffset }
             .sorted()
             .let(::ArrayDeque)
-        val implementations = holders.filterIsInstance<Call>().filter(Implementation::`is`)
+        val implementations = holders.filterIsInstance<Call>().filter { Implementation.`is`(it) && isInBody(it, runs) }
         // Source order: an enclosing module starts after the forms written before it and before those inside it.
         val forms = (aliasingForms(runs, level) + implementations)
             .map { it to it.textRange.startOffset }
@@ -300,6 +301,11 @@ internal object LexicalAliases {
 
             val store = aliasStore(form, level)
             val defined = if (store == AliasStore.DEFINES) defining(form, table, module, moduleRead, level) else null
+            val implemented = if (form in implementations) {
+                implementing(form, Scope(table, known, certain, module, moduleKnown, injected, asValues), level)
+            } else {
+                null
+            }
             // Read before the form's own directive, as its name is.
             val definedKnown = defined?.takeIf { form in holders }?.let { (nesting) ->
                 // A nested name is the module around it and its own head, whatever the aliases ([aliasDefmodule]).
@@ -328,15 +334,36 @@ internal object LexicalAliases {
                 asValues = asValuesAfter(form, store, after, asValues)
             }
             if (form in holders) {
-                moduleKnown = definedKnown
-                module = defined?.first?.full
-                moduleRead = defined != null
+                moduleKnown = implemented?.second ?: definedKnown
+                module = implemented?.first ?: defined?.first?.full
+                moduleRead = implemented != null || defined != null
                 injected = null
             }
         }
         enterQuotesBefore(Int.MAX_VALUE)
 
         return Scope(table, known, certain, module, moduleKnown, injected, asValues)
+    }
+
+    /**
+     * The module the `defimpl` [call] defines in [scope], the scope at it, as `Protocol.__impl__` names it, and whether
+     * it is known: its protocol and its `for:` each read through the aliases there, without `for:` the module around
+     * it, joined by [implementationName]; `null` where one can't be read or `for:` lists other than one module.
+     */
+    @RequiresReadLock
+    private fun implementing(call: Call, scope: Scope, level: ElixirLanguageLevel): Pair<String, Boolean>? {
+        val protocolName = Implementation.protocolNameElement(call)?.let(ElementLowering::lower) ?: return null
+        val protocol = moduleOf(protocolName, scope.table, level, scope.module) ?: return null
+        val written = Implementation.forNameElement(call)?.let(ElementLowering::lower)
+        // `Protocol.__impl__` defines one module for each module a list names.
+        val forName = if (written is ElixirAst.ListNode) written.elements.singleOrNull() ?: return null else written
+        val (forModule, forKnown) = when (forName) {
+            null -> (scope.module ?: return null) to scope.moduleKnown
+            else -> (moduleOf(forName, scope.table, level, scope.module) ?: return null) to knows(scope, forName, null, level)
+        }
+        val module = implementationName(level, protocol, forModule) ?: return null
+
+        return module to (forKnown && knows(scope, protocolName, null, level))
     }
 
     /**
