@@ -20,6 +20,7 @@ import com.intellij.testFramework.registerOrReplaceServiceInstance
 import com.intellij.workspaceModel.ide.JpsProjectLoadingManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import org.elixir_lang.mix.library.Kind as MixLibraryKind
 import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.reference.resolver.narrowedScope
@@ -95,6 +96,128 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
             libraryNames().filter { it.startsWith("phoenix [") }.flatMap(::sourcesOf).filter { it.startsWith("${umbrella.url}/") },
         )
     }
+
+    /** The folder the deps path left holds a dependency no project keeps there now, and the folder it moves to holds the rest. */
+    fun testRemovingTheDepsPathRemovesTheLibrariesOnlyItGave() = aDepsPathEditedAway(null)
+
+    fun testMovingTheDepsPathRemovesTheLibrariesOnlyTheOldGave() = aDepsPathEditedAway("other")
+
+    /** `solo`, keeping its deps in `vendor`, whose `mix.exs` is edited to keep them in [after] (`deps` if null). */
+    private fun aDepsPathEditedAway(after: String?) {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(File(soloDir, "mix.exs"), soloMixExs("vendor"))
+        File(soloDir, "vendor/stale/lib").mkdirs()
+        File(soloDir, "${after ?: "deps"}/phoenix/lib").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val stale = libraryNames().filter { it.startsWith("stale [") }
+        assertNotEmpty(stale)
+
+        WriteAction.runAndWait<Throwable> { VfsUtil.saveText(solo.findChild("mix.exs")!!, soloMixExs(after)) }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        SdkFixtures.waitUntil("the libraries only the old deps path gave go") { libraryNames().none(stale::contains) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        assertEquals(
+            listOf("${solo.url}/${after ?: "deps"}/phoenix/lib"),
+            sourcesOf(scopedDepLibraryName(contentRootToken(project, solo.url), "phoenix")),
+        )
+    }
+
+    /**
+     * An edit made while the IDE was closed, or one no scan saw, leaves the library its old deps path gave: the open
+     * check asks for a sync, which the one full sync it asks for answers.
+     */
+    fun testADepsPathEditTheIdeDidNotSeeIsPrunedByOneFullSync() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(File(soloDir, "mix.exs"), soloMixExs(null))
+        File(soloDir, "deps/phoenix/lib").mkdirs()
+        File(soloDir, "vendor/stale/lib").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        assertFalse("a settled project needs no sync", needsResync())
+        val stale = scopedDepLibraryName(contentRootToken(project, solo.url), "stale")
+        seedLibrary(stale, "${solo.url}/vendor/stale/lib")
+
+        assertTrue("a root outside everything the deps come from must trigger a full sync", needsResync())
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+        service.enqueue(SyncRequest.All)
+        drainDirectly(service)
+
+        assertDoesntContain(libraryNames(), stale)
+        assertFalse("one full sync must clear it", needsResync())
+    }
+
+    fun testRemovingAnUmbrellasDepsPathRemovesTheLibrariesOnlyItGave() {
+        val umbrellaDir = createTempDir("umbrella")
+        FileUtil.writeToFile(File(umbrellaDir, "mix.exs"), umbrellaMixExs("[apps_path: \"apps\", deps_path: \"vendor\"]"))
+        File(umbrellaDir, "deps/phoenix/lib").mkdirs()
+        File(umbrellaDir, "vendor/stale/lib").mkdirs()
+        FileUtil.writeToFile(
+            File(umbrellaDir, "apps/alpha/mix.exs"),
+            appMixExs("alpha", "deps: [{:phoenix, \">= 0.0.0\"}]"),
+        )
+        val umbrella = writtenFolder(umbrellaDir)
+        PsiTestUtil.addContentRoot(createModule("alpha"), umbrella.findFileByRelativePath("apps/alpha")!!)
+        synced()
+        val stale = libraryNames().filter { it.startsWith("stale [") }
+        assertNotEmpty(stale)
+
+        WriteAction.runAndWait<Throwable> {
+            VfsUtil.saveText(umbrella.findChild("mix.exs")!!, umbrellaMixExs("[apps_path: \"apps\"]"))
+        }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        SdkFixtures.waitUntil("the libraries only the old deps path gave go") { libraryNames().none(stale::contains) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+        assertEquals(
+            listOf("${umbrella.url}/deps/phoenix/lib"),
+            libraryNames().filter { it.startsWith("phoenix [") }.flatMap(::sourcesOf).filter { it.startsWith("${umbrella.url}/") },
+        )
+    }
+
+    /** A `path:` dep's library roots are outside the deps folder by design, so they ask no sync. */
+    fun testAPathDepOutsideTheDepsFolderAsksNoSync() {
+        val dir = createTempDir("w")
+        FileUtil.writeToFile(File(dir, "solo/mix.exs"), aPathDepOn("solo", "../shared"))
+        FileUtil.writeToFile(File(dir, "shared/mix.exs"), appMixExs("shared", ""))
+        FileUtil.writeToFile(File(dir, "shared/lib/shared.ex"), "defmodule Shared do\nend\n")
+        val folder = writtenFolder(dir)
+        val solo = folder.findChild("solo")!!
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+
+        assertContainsElements(libraryNames(), scopedDepLibraryName(contentRootToken(project, solo.url), "shared"))
+        assertFalse(needsResync())
+    }
+
+    /** An app of a single-module umbrella declares a `path:` dep from its own folder, which only the app's `mix.exs` names. */
+    fun testASingleModuleUmbrellaAppsPathDepAsksNoSync() {
+        val dir = createTempDir("w")
+        FileUtil.writeToFile(File(dir, "umb/mix.exs"), umbrellaMixExs("[apps_path: \"apps\"]"))
+        FileUtil.writeToFile(File(dir, "umb/apps/a/mix.exs"), aPathDepOn("a", "../../../shared"))
+        FileUtil.writeToFile(File(dir, "shared/mix.exs"), appMixExs("shared", ""))
+        FileUtil.writeToFile(File(dir, "shared/lib/shared.ex"), "defmodule Shared do\nend\n")
+        val umb = writtenFolder(dir).findChild("umb")!!
+        PsiTestUtil.addContentRoot(createModule("umb"), umb)
+        synced()
+
+        assertContainsElements(libraryNames(), scopedDepLibraryName(contentRootToken(project, umb.url), "shared"))
+        assertFalse(needsResync())
+    }
+
+    /** The `mix.exs` of [app], with a `path:` dep `shared` at [path]. */
+    private fun aPathDepOn(app: String, path: String): String =
+        appMixExs(app, "deps: deps()").replace("\nend\n", "\n\n  defp deps, do: [{:shared, path: \"$path\"}]\nend\n")
+
+    private fun needsResync(): Boolean = runSuspendOnPooledThread { MixLibraryReconciler.needsResync(project) }
+
+    /** The `mix.exs` of `solo`, keeping its deps in [depsPath] (`deps` if null) and declaring `phoenix`. */
+    private fun soloMixExs(depsPath: String?): String =
+        appMixExs("solo", depsPath?.let { "deps_path: \"$it\", " }.orEmpty() + "deps: [{:phoenix, \">= 0.0.0\"}]")
 
     /** A written `path:` to a project below a checkout in `deps`, as one app of a fetched umbrella, gives its library its sources. */
     fun testAWrittenPathBelowACheckoutInDepsGivesItsLibraryItsSources() = aWrittenPathBelowACheckout(null)
@@ -294,6 +417,172 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         MixSyncTestHelpers.awaitMixDepsSyncs(project)
 
         assertFalse(local in libraryNames())
+    }
+
+    /** A library only a `_build` root holds, for a checkout no deps folder holds now, goes with the deps path that held it. */
+    fun testRemovingTheDepsPathRemovesALibraryOnlyItsBuildFolderHolds() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(File(soloDir, "mix.exs"), soloMixExs("vendor"))
+        FileUtil.writeToFile(File(soloDir, "vendor/stale/mix.exs"), appMixExs("stale", "elixirc_paths: [\"code\"]"))
+        File(soloDir, "_build/dev/lib/stale/ebin").mkdirs()
+        File(soloDir, "deps/phoenix/lib").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val stale = scopedDepLibraryName(contentRootToken(project, solo.url), "stale")
+        assertContainsElements(libraryNames(), stale)
+
+        WriteAction.runAndWait<Throwable> { VfsUtil.saveText(solo.findChild("mix.exs")!!, soloMixExs(null)) }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        SdkFixtures.waitUntil("the library only the old deps path gave goes") { stale !in libraryNames() }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), stale)
+        assertFalse("one full sync must clear it", needsResync())
+    }
+
+    /** A checkout in `deps` no dependency declares keeps the library its folder names, so its `_build`-only roots ask no sync. */
+    fun testAnUndeclaredCheckoutInDepsWithOnlyBuildRootsAsksNoSync() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(File(soloDir, "mix.exs"), soloMixExs(null))
+        FileUtil.writeToFile(File(soloDir, "deps/orphan/mix.exs"), appMixExs("orphan", "elixirc_paths: [\"code\"]"))
+        File(soloDir, "_build/dev/lib/orphan/ebin").mkdirs()
+        File(soloDir, "deps/phoenix/lib").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+
+        assertContainsElements(libraryNames(), scopedDepLibraryName(contentRootToken(project, solo.url), "orphan"))
+        assertFalse(needsResync())
+    }
+
+    /** A checkout in `deps` no dependency declares, writing an app other than its folder's name, is as settled. */
+    fun testAnUndeclaredCheckoutInDepsWritingAnotherAppWithOnlyBuildRootsAsksNoSync() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(File(soloDir, "mix.exs"), soloMixExs(null))
+        FileUtil.writeToFile(File(soloDir, "deps/foo/mix.exs"), appMixExs("bar", "elixirc_paths: [\"code\"]"))
+        File(soloDir, "_build/dev/lib/bar/ebin").mkdirs()
+        File(soloDir, "deps/phoenix/lib").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+
+        assertContainsElements(libraryNames(), scopedDepLibraryName(contentRootToken(project, solo.url), "bar"))
+        assertFalse(needsResync())
+    }
+
+    /** A checkout a project does not declare, which another project sharing the deps folder does, keeps the library that project's app names. */
+    fun testACheckoutAnotherProjectSharingTheDepsFolderDeclaresWithOnlyBuildRootsAsksNoSync() {
+        val dir = createTempDir("w")
+        FileUtil.writeToFile(
+            File(dir, "p1/mix.exs"),
+            appMixExs("p1", "deps_path: \"../vendor\", deps: deps()").replace(
+                "\nend\n",
+                "\n\n  defp deps, do: [{:foo, git: \"https://example.invalid/foo.git\", subdir: \"pkg\"}]\nend\n",
+            ),
+        )
+        FileUtil.writeToFile(File(dir, "p2/mix.exs"), appMixExs("p2", "deps_path: \"../vendor\""))
+        FileUtil.writeToFile(File(dir, "vendor/foo/mix.exs"), appMixExs("x", ""))
+        FileUtil.writeToFile(File(dir, "vendor/foo/pkg/mix.exs"), appMixExs("foo", ""))
+        for (app in listOf("p1", "p2")) File(dir, "$app/_build/dev/lib/foo/ebin").mkdirs()
+        val folder = writtenFolder(dir)
+        for (app in listOf("p1", "p2")) PsiTestUtil.addContentRoot(createModule(app), folder.findChild(app)!!)
+        synced()
+
+        for (app in listOf("p1", "p2")) {
+            assertContainsElements(libraryNames(), scopedDepLibraryName(contentRootToken(project, folder.findChild(app)!!.url), "foo"))
+        }
+        assertFalse(needsResync())
+    }
+
+    /**
+     * Another project sharing the deps folder that declares a `path:` dep at the checkout does not fetch it, so the sync still
+     * names the checkout's library for the app its own `mix.exs` writes.
+     */
+    fun testACheckoutAnotherProjectSharingTheDepsFolderDeclaresAsAPathDepAsksNoSync() {
+        val dir = createTempDir("w")
+        FileUtil.writeToFile(
+            File(dir, "p1/mix.exs"),
+            appMixExs("p1", "deps_path: \"../vendor\", deps: deps()").replace(
+                "\nend\n",
+                "\n\n  defp deps, do: [{:x, path: \"../vendor/foo\"}]\nend\n",
+            ),
+        )
+        FileUtil.writeToFile(File(dir, "p2/mix.exs"), appMixExs("p2", "deps_path: \"../vendor\""))
+        FileUtil.writeToFile(File(dir, "vendor/foo/mix.exs"), appMixExs("foo", ""))
+        File(dir, "p2/_build/dev/lib/foo/ebin").mkdirs()
+        val folder = writtenFolder(dir)
+        for (app in listOf("p1", "p2")) PsiTestUtil.addContentRoot(createModule(app), folder.findChild(app)!!)
+        synced()
+
+        assertContainsElements(libraryNames(), scopedDepLibraryName(contentRootToken(project, folder.findChild("p2")!!.url), "foo"))
+        assertFalse(needsResync())
+    }
+
+    /**
+     * A checkout the project fetches itself, from a `subdir:` whose app is not the one the checkout's own `mix.exs` writes, gives
+     * its library the subdirectory's app, so a build-only library the checkout's own app named is stale and one full sync removes it.
+     */
+    fun testABuildOnlyLibraryNamedForAFetchedCheckoutsOwnAppIsRemovedByOneFullSync() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace(
+                "\nend\n",
+                "\n\n  defp deps, do: [{:foo, git: \"https://example.invalid/foo.git\", subdir: \"pkg\"}]\nend\n",
+            ),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/foo/mix.exs"), appMixExs("x", ""))
+        FileUtil.writeToFile(File(soloDir, "deps/foo/pkg/mix.exs"), appMixExs("foo", ""))
+        for (app in listOf("foo", "x")) File(soloDir, "_build/dev/lib/$app/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val stale = scopedDepLibraryName(contentRootToken(project, solo.url), "x")
+        seedLibrary(stale, "${solo.url}/_build/dev/lib/x/ebin")
+
+        assertTrue("a build-only library no dep names, beside a fetched checkout writing its app, must trigger a full sync", needsResync())
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+        service.enqueue(SyncRequest.All)
+        drainDirectly(service)
+
+        assertDoesntContain(libraryNames(), stale)
+        assertContainsElements(libraryNames(), scopedDepLibraryName(contentRootToken(project, solo.url), "foo"))
+        assertFalse("one full sync must clear it", needsResync())
+    }
+
+    /** The sources a consolidated library keeps are no dependency's, so they are no stranded root. */
+    fun testAConsolidatedLibrarysKeptSourcesAskNoSync() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(File(soloDir, "mix.exs"), soloMixExs(null))
+        File(soloDir, "deps/phoenix/lib").mkdirs()
+        File(soloDir, "consolidated_sources").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        seedLibrary(scopedDepLibraryName(contentRootToken(project, solo.url), CONSOLIDATED_LIBRARY_BASE_NAME), "${solo.url}/consolidated_sources")
+
+        assertFalse(needsResync())
+    }
+
+    /** A library only `_build` holds, in a content root whose `mix.exs` is gone, is removed by the one full sync the open check asks for. */
+    fun testABuildOnlyLibraryOfARootWithNoMixExsIsPrunedByOneFullSync() {
+        val soloDir = createTempDir("solo")
+        File(soloDir, "_build/dev/lib/ghost/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        val ghost = scopedDepLibraryName(contentRootToken(project, solo.url), "ghost")
+        seedLibrary(ghost, "${solo.url}/_build/dev/lib/ghost/ebin")
+
+        assertTrue("a library only `_build` holds, that no dep names, must trigger a full sync", needsResync())
+        val service = project.service<MixDepsSyncService>()
+        service.clearPendingForTesting()
+        service.enqueue(SyncRequest.All)
+        drainDirectly(service)
+
+        assertDoesntContain(libraryNames(), ghost)
+        assertFalse("one full sync must clear it", needsResync())
     }
 
     /** A deletion spelt in another case than its library's roots takes that library where case folds. */
