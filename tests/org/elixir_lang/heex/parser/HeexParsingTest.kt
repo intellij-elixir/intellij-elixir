@@ -51,6 +51,11 @@ class HeexParsingTest : HeexParsingTestCase() {
         doTest(true)
     }
 
+    /** After a tag with `phx-no-curly-interpolation`, a `{` is text until its closing tag. */
+    fun testNoCurlyInterpolation() {
+        doTest(true)
+    }
+
     fun testLocalComponent() {
         doTest(true)
     }

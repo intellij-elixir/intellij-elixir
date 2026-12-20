@@ -84,9 +84,10 @@ public class Flex implements com.intellij.lexer.FlexLexer {
     "\1\5\1\0\1\6\1\0\1\7\5\0\1\10\1\0"+
     "\1\11\14\0\1\12\1\13\1\14\4\0\1\15\1\16"+
     "\1\17\11\0\1\20\1\21\3\0\1\22\4\0\1\23"+
-    "\2\0\1\24\6\0\1\25\1\26\1\27\3\0\1\30"+
-    "\2\0\1\31\2\0\1\32\1\33\1\0\1\34\1\35"+
-    "\1\36\4\0\1\37\1\0\1\40\1\41\1\42\u0182\0";
+    "\2\0\1\24\4\0\1\25\1\0\1\26\1\27\1\30"+
+    "\2\0\1\31\1\32\2\0\1\33\1\0\1\34\1\35"+
+    "\1\36\1\0\1\37\1\40\1\41\1\42\2\0\1\43"+
+    "\1\44\1\0\1\45\1\46\1\47\u0182\0";
 
   private static int [] zzUnpackcmap_blocks() {
     int [] result = new int[512];
@@ -115,15 +116,17 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final String ZZ_ACTION_PACKED_0 =
     "\20\0\2\1\1\2\2\3\2\4\2\5\1\6\1\7"+
     "\1\10\1\11\1\12\1\13\1\5\1\14\1\15\2\1"+
-    "\1\0\1\4\1\1\1\16\1\17\2\1\1\20\1\21"+
-    "\1\22\1\1\1\23\1\24\1\0\1\25\1\24\2\0"+
-    "\1\26\4\0\1\27\5\0\1\30\2\24\3\0\1\31"+
-    "\1\0\1\32\3\0\2\24\1\33\2\0\1\34\2\0"+
-    "\1\35\2\24\4\0\1\24\1\36\4\0\1\37\3\0"+
-    "\1\40";
+    "\1\0\1\4\1\1\1\16\1\17\2\1\1\20\1\1"+
+    "\1\21\1\22\1\1\1\23\1\24\1\0\1\25\1\0"+
+    "\1\24\2\0\1\26\4\0\1\27\1\1\5\0\1\30"+
+    "\1\0\2\24\3\0\1\31\1\0\1\1\1\32\3\0"+
+    "\1\33\2\24\1\34\2\0\1\35\1\1\2\0\1\36"+
+    "\2\24\2\0\1\1\2\0\1\24\1\37\2\0\1\1"+
+    "\2\0\1\40\1\0\1\1\2\0\1\1\1\41\21\1"+
+    "\1\42";
 
   private static int [] zzUnpackAction() {
-    int [] result = new int[103];
+    int [] result = new int[132];
     int offset = 0;
     offset = zzUnpackAction(ZZ_ACTION_PACKED_0, offset, result);
     return result;
@@ -148,22 +151,26 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final int [] ZZ_ROWMAP = zzUnpackRowMap();
 
   private static final String ZZ_ROWMAP_PACKED_0 =
-    "\0\0\0\43\0\106\0\151\0\214\0\257\0\322\0\365"+
-    "\0\u0118\0\u013b\0\u015e\0\u0181\0\u01a4\0\u01c7\0\u01ea\0\u020d"+
-    "\0\u0230\0\u0253\0\u0230\0\u0230\0\u0276\0\u0230\0\u0299\0\u0230"+
-    "\0\u0299\0\u0230\0\u0230\0\u0230\0\u0230\0\u0230\0\u0230\0\u02bc"+
-    "\0\u0230\0\u0230\0\u02df\0\u0302\0\u0325\0\u0348\0\u036b\0\u0230"+
-    "\0\u0230\0\u038e\0\u03b1\0\u0230\0\u0230\0\u0230\0\u03d4\0\u0230"+
-    "\0\u03f7\0\u041a\0\u043d\0\u0460\0\u0276\0\u0483\0\u0230\0\u04a6"+
-    "\0\u04c9\0\u04ec\0\u050f\0\u0230\0\u0532\0\u0555\0\u0578\0\u059b"+
-    "\0\u05be\0\u0230\0\u05e1\0\u0604\0\u0627\0\u064a\0\u066d\0\u0230"+
-    "\0\u0690\0\u0230\0\u06b3\0\u06d6\0\u06f9\0\u071c\0\u073f\0\u0230"+
-    "\0\u0762\0\u0785\0\u0230\0\u07a8\0\u07cb\0\u0230\0\u07ee\0\u0811"+
-    "\0\u0834\0\u0857\0\u087a\0\u089d\0\u08c0\0\u03f7\0\u08e3\0\u0906"+
-    "\0\u0929\0\u094c\0\u03f7\0\u096f\0\u0992\0\u09b5\0\u0230";
+    "\0\0\0\50\0\120\0\170\0\240\0\310\0\360\0\u0118"+
+    "\0\u0140\0\u0168\0\u0190\0\u01b8\0\u01e0\0\u0208\0\u0230\0\u0258"+
+    "\0\u0280\0\u02a8\0\u0280\0\u0280\0\u02d0\0\u0280\0\u02f8\0\u0280"+
+    "\0\u02f8\0\u0280\0\u0280\0\u0280\0\u0280\0\u0280\0\u0280\0\u0320"+
+    "\0\u0280\0\u0280\0\u0348\0\u0370\0\u0398\0\u03c0\0\u03e8\0\u0280"+
+    "\0\u0280\0\u0410\0\u0438\0\u0280\0\u0460\0\u0280\0\u0280\0\u0488"+
+    "\0\u0280\0\u04b0\0\u04d8\0\u0500\0\u0528\0\u0550\0\u02d0\0\u0578"+
+    "\0\u0280\0\u05a0\0\u05c8\0\u05f0\0\u0618\0\u0280\0\u0640\0\u0668"+
+    "\0\u0690\0\u06b8\0\u06e0\0\u0708\0\u0280\0\u0730\0\u0758\0\u0780"+
+    "\0\u07a8\0\u07d0\0\u07f8\0\u0280\0\u0820\0\u0848\0\u0280\0\u0870"+
+    "\0\u0898\0\u08c0\0\u0280\0\u08e8\0\u0910\0\u0280\0\u0938\0\u0960"+
+    "\0\u0280\0\u0988\0\u09b0\0\u09d8\0\u0280\0\u0a00\0\u0a28\0\u0a50"+
+    "\0\u0a78\0\u0aa0\0\u0ac8\0\u0af0\0\u0b18\0\u04b0\0\u0b40\0\u0b68"+
+    "\0\u0b90\0\u0bb8\0\u0be0\0\u04b0\0\u0c08\0\u0c30\0\u0c58\0\u0c80"+
+    "\0\u0ca8\0\u0280\0\u0cd0\0\u0cf8\0\u0d20\0\u0d48\0\u0d70\0\u0d98"+
+    "\0\u0dc0\0\u0de8\0\u0e10\0\u0e38\0\u0e60\0\u0e88\0\u0eb0\0\u0ed8"+
+    "\0\u0f00\0\u0f28\0\u0f50\0\u03e8";
 
   private static int [] zzUnpackRowMap() {
-    int [] result = new int[103];
+    int [] result = new int[132];
     int offset = 0;
     offset = zzUnpackRowMap(ZZ_ROWMAP_PACKED_0, offset, result);
     return result;
@@ -186,47 +193,82 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final int [] ZZ_TRANS = zzUnpacktrans();
 
   private static final String ZZ_TRANS_PACKED_0 =
-    "\12\21\1\22\25\21\1\23\2\21\1\24\2\25\40\24"+
-    "\6\26\1\27\34\26\6\30\1\31\34\30\5\32\1\33"+
-    "\3\32\1\34\1\32\1\35\25\32\1\36\1\32\43\37"+
-    "\24\30\1\40\13\30\1\41\1\30\1\42\12\21\1\43"+
-    "\42\21\1\44\30\21\3\0\1\45\37\0\10\26\1\46"+
-    "\32\26\1\47\2\21\1\47\1\50\2\47\1\51\1\47"+
-    "\1\52\1\53\1\21\1\54\23\47\1\55\2\47\4\21"+
-    "\1\56\5\21\1\53\37\21\1\56\2\21\1\53\40\21"+
-    "\1\57\1\21\1\53\42\21\1\53\1\21\1\60\26\21"+
-    "\43\0\1\61\2\0\1\62\1\0\1\61\1\63\1\0"+
-    "\1\61\4\0\20\61\1\64\5\61\1\0\2\65\7\0"+
-    "\1\66\44\0\1\67\66\0\1\30\1\0\1\30\6\0"+
-    "\1\63\2\0\1\70\37\0\1\63\2\0\1\71\41\0"+
-    "\1\72\42\0\1\73\32\0\1\47\2\0\1\47\1\0"+
-    "\2\47\1\0\1\47\4\0\26\47\14\0\1\74\34\0"+
-    "\1\63\44\0\1\75\32\0\1\61\2\0\1\61\1\0"+
-    "\2\61\1\0\1\61\4\0\26\61\10\0\1\76\5\0"+
-    "\1\77\7\0\1\100\17\0\1\101\2\0\1\102\34\0"+
-    "\1\61\2\0\1\61\1\0\2\61\1\0\1\61\4\0"+
-    "\10\61\1\103\10\61\1\104\4\61\6\0\1\105\71\0"+
-    "\1\106\42\0\1\107\15\0\1\110\40\0\1\111\50\0"+
-    "\1\60\36\0\1\112\52\0\1\113\54\0\1\114\20\0"+
-    "\1\115\32\0\1\61\2\0\1\61\1\0\2\61\1\0"+
-    "\1\61\4\0\17\61\1\116\7\61\2\0\1\61\1\0"+
-    "\2\61\1\0\1\61\4\0\22\61\1\117\3\61\2\0"+
-    "\1\120\76\0\1\121\31\0\1\122\31\0\1\123\43\0"+
-    "\1\124\52\0\1\125\25\0\1\126\32\0\1\61\2\0"+
-    "\1\61\1\0\2\61\1\0\1\61\4\0\13\61\1\127"+
-    "\13\61\2\0\1\61\1\0\2\61\1\0\1\61\4\0"+
-    "\14\61\1\130\11\61\37\0\1\131\37\0\1\132\30\0"+
-    "\1\133\56\0\1\134\4\0\1\61\2\0\1\61\1\0"+
-    "\2\61\1\0\1\61\4\0\16\61\1\135\10\61\2\0"+
-    "\1\61\1\0\2\61\1\0\1\61\4\0\12\61\1\136"+
-    "\13\61\31\0\1\137\41\0\1\140\35\0\1\141\56\0"+
-    "\1\142\3\0\1\61\2\0\1\61\1\0\2\61\1\0"+
-    "\1\61\4\0\21\61\1\143\4\61\27\0\1\75\46\0"+
-    "\1\144\30\0\1\145\54\0\1\146\45\0\1\75\23\0"+
-    "\1\147\52\0\1\147\13\0";
+    "\12\21\1\22\32\21\1\23\2\21\1\24\2\25\45\24"+
+    "\6\26\1\27\41\26\6\30\1\31\41\30\5\32\1\33"+
+    "\3\32\1\34\1\32\1\35\32\32\1\36\1\32\50\37"+
+    "\24\30\1\40\20\30\1\41\1\30\1\42\12\21\1\43"+
+    "\47\21\1\44\35\21\3\0\1\45\44\0\10\26\1\46"+
+    "\37\26\1\47\2\21\1\47\1\50\2\47\1\51\1\47"+
+    "\1\52\1\53\1\21\1\54\21\47\1\55\6\47\1\56"+
+    "\2\47\4\21\1\57\5\21\1\53\44\21\1\57\2\21"+
+    "\1\53\45\21\1\60\1\21\1\53\47\21\1\53\1\21"+
+    "\1\61\33\21\50\0\1\62\2\0\1\63\1\0\1\62"+
+    "\1\64\1\0\1\62\1\65\3\0\23\62\1\66\7\62"+
+    "\1\0\2\67\7\0\1\70\51\0\1\71\100\0\1\30"+
+    "\1\0\1\30\6\0\1\64\2\0\1\72\44\0\1\64"+
+    "\2\0\1\73\46\0\1\74\47\0\1\75\37\0\1\47"+
+    "\2\0\1\47\1\0\2\47\1\0\1\47\4\0\33\47"+
+    "\14\0\1\76\41\0\1\64\41\0\1\47\2\0\1\47"+
+    "\1\0\2\47\1\0\1\47\4\0\14\47\1\77\16\47"+
+    "\10\0\1\100\37\0\1\62\2\0\1\62\1\0\2\62"+
+    "\1\0\1\62\4\0\33\62\10\0\1\101\5\0\1\102"+
+    "\10\0\1\103\23\0\1\104\2\0\1\105\41\0\1\106"+
+    "\2\0\1\106\1\0\2\106\1\0\1\106\4\0\33\106"+
+    "\1\62\2\0\1\62\1\0\2\62\1\0\1\62\4\0"+
+    "\11\62\1\107\12\62\1\110\6\62\6\0\1\111\101\0"+
+    "\1\112\47\0\1\113\17\0\1\114\45\0\1\115\41\0"+
+    "\1\47\2\0\1\47\1\0\2\47\1\0\1\47\4\0"+
+    "\26\47\1\116\4\47\14\0\1\61\43\0\1\117\57\0"+
+    "\1\120\64\0\1\121\22\0\1\122\37\0\1\106\2\0"+
+    "\1\106\1\0\2\106\1\0\1\106\3\0\1\123\33\106"+
+    "\1\62\2\0\1\62\1\0\2\62\1\0\1\62\4\0"+
+    "\22\62\1\124\11\62\2\0\1\62\1\0\2\62\1\0"+
+    "\1\62\4\0\27\62\1\125\3\62\2\0\1\126\106\0"+
+    "\1\127\34\0\1\130\35\0\1\131\33\0\1\47\2\0"+
+    "\1\47\1\0\2\47\1\0\1\132\4\0\33\47\15\0"+
+    "\1\133\60\0\1\134\31\0\1\135\37\0\1\62\2\0"+
+    "\1\62\1\0\2\62\1\0\1\62\4\0\15\62\1\136"+
+    "\16\62\2\0\1\62\1\0\2\62\1\0\1\62\4\0"+
+    "\16\62\1\137\14\62\44\0\1\140\42\0\1\141\10\0"+
+    "\1\47\2\0\1\47\1\0\2\47\1\0\1\47\4\0"+
+    "\17\47\1\142\13\47\22\0\1\143\66\0\1\144\6\0"+
+    "\1\62\2\0\1\62\1\0\2\62\1\0\1\62\4\0"+
+    "\21\62\1\145\12\62\2\0\1\62\1\0\2\62\1\0"+
+    "\1\62\4\0\13\62\1\146\17\62\33\0\1\147\46\0"+
+    "\1\150\15\0\1\47\2\0\1\47\1\0\2\47\1\0"+
+    "\1\47\4\0\20\47\1\151\12\47\23\0\1\152\70\0"+
+    "\1\153\3\0\1\62\2\0\1\62\1\0\2\62\1\0"+
+    "\1\62\4\0\24\62\1\154\6\62\30\0\1\100\55\0"+
+    "\1\155\11\0\1\47\2\0\1\47\1\0\2\47\1\0"+
+    "\1\156\4\0\33\47\21\0\1\157\64\0\1\160\52\0"+
+    "\1\100\6\0\1\47\2\0\1\47\1\0\2\47\1\0"+
+    "\1\47\4\0\11\47\1\161\21\47\17\0\1\162\60\0"+
+    "\1\162\17\0\1\47\2\0\1\47\1\0\2\47\1\0"+
+    "\1\47\4\0\25\47\1\163\6\47\2\0\1\47\1\0"+
+    "\2\47\1\0\1\47\4\0\22\47\1\164\11\47\2\0"+
+    "\1\47\1\0\2\47\1\0\1\47\4\0\16\47\1\165"+
+    "\15\47\2\0\1\47\1\0\2\47\1\0\1\47\4\0"+
+    "\27\47\1\166\4\47\2\0\1\47\1\0\2\47\1\0"+
+    "\1\167\4\0\34\47\2\0\1\47\1\0\2\47\1\0"+
+    "\1\47\4\0\15\47\1\170\16\47\2\0\1\47\1\0"+
+    "\2\47\1\0\1\47\4\0\17\47\1\171\14\47\2\0"+
+    "\1\47\1\0\2\47\1\0\1\47\4\0\24\47\1\172"+
+    "\7\47\2\0\1\47\1\0\2\47\1\0\1\47\4\0"+
+    "\13\47\1\173\20\47\2\0\1\47\1\0\2\47\1\0"+
+    "\1\47\4\0\22\47\1\174\11\47\2\0\1\47\1\0"+
+    "\2\47\1\0\1\47\4\0\21\47\1\175\12\47\2\0"+
+    "\1\47\1\0\2\47\1\0\1\47\4\0\20\47\1\176"+
+    "\13\47\2\0\1\47\1\0\2\47\1\0\1\47\4\0"+
+    "\16\47\1\177\15\47\2\0\1\47\1\0\2\47\1\0"+
+    "\1\47\4\0\10\47\1\200\23\47\2\0\1\47\1\0"+
+    "\2\47\1\0\1\47\4\0\24\47\1\201\7\47\2\0"+
+    "\1\47\1\0\2\47\1\0\1\47\4\0\15\47\1\202"+
+    "\16\47\2\0\1\47\1\0\2\47\1\0\1\47\4\0"+
+    "\20\47\1\203\13\47\2\0\1\47\1\0\2\47\1\0"+
+    "\1\47\4\0\17\47\1\204\13\47";
 
   private static int [] zzUnpacktrans() {
-    int [] result = new int[2520];
+    int [] result = new int[3960];
     int offset = 0;
     offset = zzUnpacktrans(ZZ_TRANS_PACKED_0, offset, result);
     return result;
@@ -266,13 +308,16 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private static final String ZZ_ATTRIBUTE_PACKED_0 =
     "\20\0\1\11\1\1\2\11\1\1\1\11\1\1\1\11"+
     "\1\1\6\11\1\1\2\11\2\1\1\0\2\1\2\11"+
-    "\2\1\3\11\1\1\1\11\1\1\1\0\2\1\2\0"+
-    "\1\11\4\0\1\11\5\0\1\11\2\1\3\0\1\11"+
-    "\1\0\1\11\3\0\2\1\1\11\2\0\1\11\2\0"+
-    "\1\11\2\1\4\0\2\1\4\0\1\1\3\0\1\11";
+    "\2\1\1\11\1\1\2\11\1\1\1\11\1\1\1\0"+
+    "\1\1\1\0\1\1\2\0\1\11\4\0\1\11\1\1"+
+    "\5\0\1\11\1\0\2\1\3\0\1\11\1\0\1\1"+
+    "\1\11\3\0\1\11\2\1\1\11\2\0\1\11\1\1"+
+    "\2\0\1\11\2\1\2\0\1\1\2\0\2\1\2\0"+
+    "\1\1\2\0\1\1\1\0\1\1\2\0\1\1\1\11"+
+    "\22\1";
 
   private static int [] zzUnpackAttribute() {
-    int [] result = new int[103];
+    int [] result = new int[132];
     int offset = 0;
     offset = zzUnpackAttribute(ZZ_ATTRIBUTE_PACKED_0, offset, result);
     return result;
@@ -341,11 +386,13 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   /* user code: */
   // Everything the lexer reads after a token has to be in the state `Adapter` reports for it, because the
   // editor restarts from a token's state alone (`LookAheadLexer.start` keeps 16 bits of it). The state packs
-  // the lexical state (6 bits), `carried` (5 bits) and nothing else; the fields below are what `carried`
-  // holds, and each is back at its default whenever the lexical state is YYINITIAL.
+  // the lexical state (6 bits), `carried` (5 bits) and the no-curly depth (5 bits); the fields below `carried`
+  // holds are back at their defaults whenever the lexical state is YYINITIAL.
   private static final int LEXICAL_STATE_MASK = 0x3F;
   private static final int CARRIED_SHIFT = 6;
   private static final int CARRIED_MASK = 0x1F;
+  private static final int NO_CURLY_SHIFT = 11;
+  private static final int NO_CURLY_MASK = 0x1F;
 
   // The kind of start tag being read: only `<script` and `<style` are followed by raw text.
   private static final int TAG_PLAIN = 0;
@@ -366,6 +413,17 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private int braceReturn = 0;
   private int openBraceCount = 0;
 
+  // After a plain tag with `phx-no-curly-interpolation`, a `{` is text until Phoenix's tokenizer counter, which starts
+  // at 0 on that tag, comes back to braces on: every start tag's `>` but `<script`'s and `<style`'s adds one, every
+  // `</name>` takes one away (from 1 that turns braces on), and `/>` changes nothing, so a self-closing tag's depth
+  // goes below 0 when it closes. The depth is held within the bounds below, and packs as 0 when braces are on, else
+  // as the depth plus NO_CURLY_CODE_OFFSET.
+  private static final int NO_CURLY_MIN_DEPTH = -4;
+  private static final int NO_CURLY_MAX_DEPTH = 15;
+  private static final int NO_CURLY_CODE_OFFSET = 1 - NO_CURLY_MIN_DEPTH;
+  private boolean noCurly = false;
+  private int noCurlyDepth = 0;
+
   int packedState() {
     int lexicalState = yystate();
     int carried;
@@ -379,14 +437,20 @@ public class Flex implements com.intellij.lexer.FlexLexer {
         carried = tagReturnIndex | tagKind << 3;
     }
 
-    return lexicalState | carried << CARRIED_SHIFT;
+    int noCurlyCode = noCurly ? noCurlyDepth + NO_CURLY_CODE_OFFSET : 0;
+
+    return lexicalState | carried << CARRIED_SHIFT | noCurlyCode << NO_CURLY_SHIFT;
   }
 
   void resumeAt(CharSequence buffer, int start, int end, int packedState) {
     int lexicalState = packedState & LEXICAL_STATE_MASK;
     int carried = packedState >>> CARRIED_SHIFT & CARRIED_MASK;
 
+    int noCurlyCode = packedState >>> NO_CURLY_SHIFT & NO_CURLY_MASK;
+
     reset(buffer, start, end, lexicalState);
+    noCurly = noCurlyCode != 0;
+    noCurlyDepth = noCurly ? noCurlyCode - NO_CURLY_CODE_OFFSET : 0;
     braceReturn = 0;
     openBraceCount = 0;
     tagKind = TAG_PLAIN;
@@ -421,6 +485,29 @@ public class Flex implements com.intellij.lexer.FlexLexer {
   private void openTag(int kind) {
     tagKind = kind;
     yybegin(OPEN_TAG);
+  }
+
+  private void startNoCurly() {
+    if (!noCurly && tagKind == TAG_PLAIN) {
+      noCurly = true;
+      noCurlyDepth = 0;
+    }
+  }
+
+  private void pushNoCurly() {
+    if (noCurly) {
+      noCurlyDepth = Math.min(NO_CURLY_MAX_DEPTH, noCurlyDepth + 1);
+    }
+  }
+
+  private void popNoCurly() {
+    if (noCurly) {
+      if (noCurlyDepth == 1) {
+        noCurly = false;
+      } else {
+        noCurlyDepth = Math.max(NO_CURLY_MIN_DEPTH, noCurlyDepth - 1);
+      }
+    }
   }
 
   private void closeTag(int nextLexicalState) {
@@ -703,65 +790,68 @@ public class Flex implements com.intellij.lexer.FlexLexer {
             { return Types.DATA;
             }
           // fall through
-          case 33: break;
+          case 35: break;
           case 2:
-            { openBraces(0);
+            { if (noCurly) {
+                        return Types.DATA;
+                      }
+                      openBraces(0);
                       return Types.BRACE_OPENING;
             }
           // fall through
-          case 34: break;
+          case 36: break;
           case 3:
             { yypushback(yylength());
                                          returnFromEexTag();
             }
           // fall through
-          case 35: break;
+          case 37: break;
           case 4:
             { return Types.COMMENT;
             }
           // fall through
-          case 36: break;
+          case 38: break;
           case 5:
             { return Types.ELIXIR;
             }
           // fall through
-          case 37: break;
+          case 39: break;
           case 6:
             { handleInState(ELIXIR);
                            return Types.EMPTY_MARKER;
             }
           // fall through
-          case 38: break;
+          case 40: break;
           case 7:
             { yybegin(COMMENT);
                            return Types.COMMENT_MARKER;
             }
           // fall through
-          case 39: break;
+          case 41: break;
           case 8:
             { yybegin(ELIXIR);
                            return Types.FORWARD_SLASH_MARKER;
             }
           // fall through
-          case 40: break;
+          case 42: break;
           case 9:
             { yybegin(ELIXIR);
                            return Types.EQUALS_MARKER;
             }
           // fall through
-          case 41: break;
+          case 43: break;
           case 10:
             { yybegin(ELIXIR);
                            return Types.PIPE_MARKER;
             }
           // fall through
-          case 42: break;
+          case 44: break;
           case 11:
             { handleInState(MATCHED_BRACES);
                            return Types.EQUALS_MARKER;
             }
           // fall through
-          case 43: break;
+          case 45: break;
           case 12:
             { if (openBraceCount < MAX_OPEN_BRACE_COUNT) {
                              openBraceCount++;
@@ -769,7 +859,7 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                            return Types.ELIXIR;
             }
           // fall through
-          case 44: break;
+          case 46: break;
           case 13:
             { if (openBraceCount > 0) {
                              openBraceCount--;
@@ -780,81 +870,90 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                            }
             }
           // fall through
-          case 45: break;
+          case 47: break;
           case 14:
             { yybegin(DQUOTED_VALUE); return Types.DATA;
             }
           // fall through
-          case 46: break;
+          case 48: break;
           case 15:
             { yybegin(SQUOTED_VALUE); return Types.DATA;
             }
           // fall through
-          case 47: break;
+          case 49: break;
           case 16:
-            { closeTag(tagKind == TAG_SCRIPT ? SCRIPT_TAG : tagKind == TAG_STYLE ? STYLE_TAG : YYINITIAL);
+            { if (tagKind == TAG_PLAIN) {
+                        pushNoCurly();
+                      }
+                      closeTag(tagKind == TAG_SCRIPT ? SCRIPT_TAG : tagKind == TAG_STYLE ? STYLE_TAG : YYINITIAL);
                       return Types.DATA;
             }
           // fall through
-          case 48: break;
+          case 50: break;
           case 17:
             { openBraces(1 + tagKind);
                       tagKind = TAG_PLAIN;
                       return Types.BRACE_OPENING;
             }
           // fall through
-          case 49: break;
+          case 51: break;
           case 18:
             { yybegin(OPEN_TAG); return Types.DATA;
             }
           // fall through
-          case 50: break;
+          case 52: break;
           case 19:
             { yybegin(YYINITIAL); return Types.DATA;
             }
           // fall through
-          case 51: break;
+          case 53: break;
           case 20:
             { openTag(TAG_PLAIN);
                       return Types.DATA;
             }
           // fall through
-          case 52: break;
+          case 54: break;
           case 21:
             { openEexTag();
                            yybegin(MARKER_MAYBE);
                            return Types.OPENING;
             }
           // fall through
-          case 53: break;
+          case 55: break;
           case 22:
             { yybegin(WHITESPACE_MAYBE);
               return Types.CLOSING;
             }
           // fall through
-          case 54: break;
+          case 56: break;
           case 23:
             { closeTag(YYINITIAL); return Types.DATA;
             }
           // fall through
-          case 55: break;
+          case 57: break;
           case 24:
             { return Types.ESCAPED_OPENING;
             }
           // fall through
-          case 56: break;
+          case 58: break;
           case 25:
             { yybegin(LONG_COMMENT);
           return Types.COMMENT_MARKER;
             }
           // fall through
-          case 57: break;
+          case 59: break;
           case 26:
             { yybegin(HTML_COMMENT); return Types.DATA;
             }
           // fall through
-          case 58: break;
+          case 60: break;
           case 27:
+            { popNoCurly();
+                      return Types.DATA;
+            }
+          // fall through
+          case 61: break;
+          case 28:
             // lookahead expression with fixed lookahead length
             zzMarkedPos = Character.offsetByCodePoints
                 (zzBufferL, zzMarkedPos, -3);
@@ -862,38 +961,44 @@ public class Flex implements com.intellij.lexer.FlexLexer {
                                          return TokenType.WHITE_SPACE;
             }
           // fall through
-          case 59: break;
-          case 28:
+          case 62: break;
+          case 29:
             { yybegin(WHITESPACE_MAYBE);
                             return Types.CLOSING;
             }
           // fall through
-          case 60: break;
-          case 29:
+          case 63: break;
+          case 30:
             { openEexTag();
                            yypushback(3);
                            yybegin(LONG_COMMENT_MARKER);
                            return Types.OPENING;
             }
           // fall through
-          case 61: break;
-          case 30:
+          case 64: break;
+          case 31:
             { openTag(TAG_STYLE);
                       return Types.DATA;
             }
           // fall through
-          case 62: break;
-          case 31:
+          case 65: break;
+          case 32:
             { openTag(TAG_SCRIPT);
                       return Types.DATA;
             }
           // fall through
-          case 63: break;
-          case 32:
+          case 66: break;
+          case 33:
             { yybegin(DOCTYPE); return Types.DATA;
             }
           // fall through
-          case 64: break;
+          case 67: break;
+          case 34:
+            { startNoCurly();
+                      return Types.DATA;
+            }
+          // fall through
+          case 68: break;
           default:
             zzScanError(ZZ_NO_MATCH);
           }

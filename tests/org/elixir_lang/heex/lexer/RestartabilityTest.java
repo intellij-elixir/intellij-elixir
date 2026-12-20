@@ -131,6 +131,49 @@ public class RestartabilityTest extends LexerTestCase {
         checkRestarts("<!DOCTYPE <%= x %> {a}>{y}");
     }
 
+    public void testNoCurlyInterpolationBody() {
+        checkRestarts("<div phx-no-curly-interpolation>{open}<%= :eval %>{close}</div>");
+        checkRestarts("<div phx-no-curly-interpolation>{open}{<%= :eval %>}{close}</div>");
+    }
+
+    public void testNoCurlyInterpolationOnStyle() {
+        checkRestarts("{:pre}<style phx-no-curly-interpolation>{css}</style>{:post}");
+        checkRestarts("<div phx-no-curly-interpolation>{:pre}<style phx-no-curly-interpolation>{css}</style>{:post}</div>");
+    }
+
+    public void testNoCurlyInterpolationStartTagInsideBody() {
+        checkRestarts("<div phx-no-curly-interpolation><p class={@c}>{a}</p></div>{b}");
+    }
+
+    public void testNoCurlyInterpolationEndsMidDocument() {
+        checkRestarts("<p>{x}</p><div phx-no-curly-interpolation>{a}");
+    }
+
+    public void testNoCurlyInterpolationVoidTag() {
+        checkRestarts("<div phx-no-curly-interpolation><br>{a}</div>{b}</p>{c}");
+    }
+
+    public void testNoCurlyInterpolationSelfClosing() {
+        checkRestarts("<input phx-no-curly-interpolation />{a}<p>{b}</p>{c}");
+        checkRestarts("<div><input phx-no-curly-interpolation /></div>{x}");
+    }
+
+    public void testNoCurlyInterpolationDepthAtItsUpperBound() {
+        checkRestarts("<div phx-no-curly-interpolation>" + "<p>".repeat(14) + "{a}" + "</p>".repeat(14) + "{b}</div>{c}");
+    }
+
+    public void testNoCurlyInterpolationDepthPastItsUpperBound() {
+        checkRestarts("<div phx-no-curly-interpolation>" + "<p>".repeat(16) + "{a}" + "</p>".repeat(16) + "{b}</div>{c}");
+    }
+
+    public void testNoCurlyInterpolationDepthAtItsLowerBound() {
+        checkRestarts("<div><div><div><div><input phx-no-curly-interpolation />{a}</div></div></div></div>{b}");
+    }
+
+    public void testNoCurlyInterpolationDepthPastItsLowerBound() {
+        checkRestarts("<div><div><div><div><div><input phx-no-curly-interpolation />{a}</div></div></div></div></div>{b}");
+    }
+
     private void checkRestarts(String text) {
         checkCorrectRestart(text);
         checkCorrectRestartUsingPosition(text);

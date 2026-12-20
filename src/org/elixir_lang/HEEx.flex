@@ -20,11 +20,13 @@ import org.elixir_lang.heex.psi.Types;
 %{
   // Everything the lexer reads after a token has to be in the state `Adapter` reports for it, because the
   // editor restarts from a token's state alone (`LookAheadLexer.start` keeps 16 bits of it). The state packs
-  // the lexical state (6 bits), `carried` (5 bits) and nothing else; the fields below are what `carried`
-  // holds, and each is back at its default whenever the lexical state is YYINITIAL.
+  // the lexical state (6 bits), `carried` (5 bits) and the no-curly depth (5 bits); the fields below `carried`
+  // holds are back at their defaults whenever the lexical state is YYINITIAL.
   private static final int LEXICAL_STATE_MASK = 0x3F;
   private static final int CARRIED_SHIFT = 6;
   private static final int CARRIED_MASK = 0x1F;
+  private static final int NO_CURLY_SHIFT = 11;
+  private static final int NO_CURLY_MASK = 0x1F;
 
   // The kind of start tag being read: only `<script` and `<style` are followed by raw text.
   private static final int TAG_PLAIN = 0;
@@ -45,6 +47,17 @@ import org.elixir_lang.heex.psi.Types;
   private int braceReturn = 0;
   private int openBraceCount = 0;
 
+  // After a plain tag with `phx-no-curly-interpolation`, a `{` is text until Phoenix's tokenizer counter, which starts
+  // at 0 on that tag, comes back to braces on: every start tag's `>` but `<script`'s and `<style`'s adds one, every
+  // `</name>` takes one away (from 1 that turns braces on), and `/>` changes nothing, so a self-closing tag's depth
+  // goes below 0 when it closes. The depth is held within the bounds below, and packs as 0 when braces are on, else
+  // as the depth plus NO_CURLY_CODE_OFFSET.
+  private static final int NO_CURLY_MIN_DEPTH = -4;
+  private static final int NO_CURLY_MAX_DEPTH = 15;
+  private static final int NO_CURLY_CODE_OFFSET = 1 - NO_CURLY_MIN_DEPTH;
+  private boolean noCurly = false;
+  private int noCurlyDepth = 0;
+
   int packedState() {
     int lexicalState = yystate();
     int carried;
@@ -58,14 +71,20 @@ import org.elixir_lang.heex.psi.Types;
         carried = tagReturnIndex | tagKind << 3;
     }
 
-    return lexicalState | carried << CARRIED_SHIFT;
+    int noCurlyCode = noCurly ? noCurlyDepth + NO_CURLY_CODE_OFFSET : 0;
+
+    return lexicalState | carried << CARRIED_SHIFT | noCurlyCode << NO_CURLY_SHIFT;
   }
 
   void resumeAt(CharSequence buffer, int start, int end, int packedState) {
     int lexicalState = packedState & LEXICAL_STATE_MASK;
     int carried = packedState >>> CARRIED_SHIFT & CARRIED_MASK;
 
+    int noCurlyCode = packedState >>> NO_CURLY_SHIFT & NO_CURLY_MASK;
+
     reset(buffer, start, end, lexicalState);
+    noCurly = noCurlyCode != 0;
+    noCurlyDepth = noCurly ? noCurlyCode - NO_CURLY_CODE_OFFSET : 0;
     braceReturn = 0;
     openBraceCount = 0;
     tagKind = TAG_PLAIN;
@@ -100,6 +119,29 @@ import org.elixir_lang.heex.psi.Types;
   private void openTag(int kind) {
     tagKind = kind;
     yybegin(OPEN_TAG);
+  }
+
+  private void startNoCurly() {
+    if (!noCurly && tagKind == TAG_PLAIN) {
+      noCurly = true;
+      noCurlyDepth = 0;
+    }
+  }
+
+  private void pushNoCurly() {
+    if (noCurly) {
+      noCurlyDepth = Math.min(NO_CURLY_MAX_DEPTH, noCurlyDepth + 1);
+    }
+  }
+
+  private void popNoCurly() {
+    if (noCurly) {
+      if (noCurlyDepth == 1) {
+        noCurly = false;
+      } else {
+        noCurlyDepth = Math.max(NO_CURLY_MIN_DEPTH, noCurlyDepth - 1);
+      }
+    }
   }
 
   private void closeTag(int nextLexicalState) {
@@ -166,8 +208,13 @@ ATTRIBUTE_NAME = [^<>/=\"' \t\f\r\n{] {NAME_CHAR}*
 %%
 
 <YYINITIAL> {
-  {BRACE_OPENING}   { openBraces(0);
+  {BRACE_OPENING}   { if (noCurly) {
+                        return Types.DATA;
+                      }
+                      openBraces(0);
                       return Types.BRACE_OPENING; }
+  "</" {NAME_CHAR}+ ">" { popNoCurly();
+                      return Types.DATA; }
   // `<script` and `<style`, spelled so, are the only tags followed by raw text. The case matters: `<Script>`
   // and `<STYLE>` are components. A longer name such as `<scripts` is `{TAG_NAME}`'s longer match.
   "<script"         { openTag(TAG_SCRIPT);
@@ -206,7 +253,12 @@ ATTRIBUTE_NAME = [^<>/=\"' \t\f\r\n{] {NAME_CHAR}*
   "\""              { yybegin(DQUOTED_VALUE); return Types.DATA; }
   "'"               { yybegin(SQUOTED_VALUE); return Types.DATA; }
   "/>"              { closeTag(YYINITIAL); return Types.DATA; }
-  ">"               { closeTag(tagKind == TAG_SCRIPT ? SCRIPT_TAG : tagKind == TAG_STYLE ? STYLE_TAG : YYINITIAL);
+  ">"               { if (tagKind == TAG_PLAIN) {
+                        pushNoCurly();
+                      }
+                      closeTag(tagKind == TAG_SCRIPT ? SCRIPT_TAG : tagKind == TAG_STYLE ? STYLE_TAG : YYINITIAL);
+                      return Types.DATA; }
+  "phx-no-curly-interpolation" { startNoCurly();
                       return Types.DATA; }
   {ATTRIBUTE_NAME}  { return Types.DATA; }
 }
