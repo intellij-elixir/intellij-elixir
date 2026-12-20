@@ -416,6 +416,9 @@
 
 ### Bug Fixes
 
+- [#5130](https://github.com/intellij-elixir/intellij-elixir/pull/5130) [@sh41](https://github.com/sh41)
+  - **In a file Mix compiles, Go to Declaration, completion and the unresolved-module inspection now reach the modules Mix compiles, from the folders `elixirc_paths:` names such as `test/support`, and no longer a module in `priv` or in an `.exs` under `lib`.** Refs [#5039](https://github.com/intellij-elixir/intellij-elixir/issues/5039).
+  - **With "Run the expander" on, a file is expanded as Mix compiles it: a file Mix doesn't compile, such as an `.ex` in `priv`, as a script, and one it does, such as an `.exs` `elixirc_paths:` names or a file under a nested `mix.exs` in those folders, as the project's, with its app, config and `parser_options`.** Refs [#5039](https://github.com/intellij-elixir/intellij-elixir/issues/5039).
 - [#5133](https://github.com/intellij-elixir/intellij-elixir/pull/5133) [@sh41](https://github.com/sh41)
   - **Deleting or renaming an Elixir or Erlang SDK is told in one notice once the dialog closes: a deleted SDK in use is named as deleted, deleting a paired Erlang SDK opens no dialog, references updated to a renamed SDK at open or after an intellij-erlang SDK moves are named, and a run whose program can't start no longer also blames "Mix settings".** Refs [#5089](https://github.com/intellij-elixir/intellij-elixir/issues/5089), [#5029](https://github.com/intellij-elixir/intellij-elixir/issues/5029).
 - [#5127](https://github.com/intellij-elixir/intellij-elixir/pull/5127) [@sh41](https://github.com/sh41)
