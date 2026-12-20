@@ -1360,11 +1360,12 @@ private class Group(val scenario: Scenario) {
         // A delegation without `as:` is a use of the function it delegates to.
         // Where something declares the family (a protocol's `def`, a `@callback`), every implementing head is listed as an
         // implementation usage, the one asked from included (DEC-1404); the declaration is dropped by the view
-        // (`buildUsageViewQuery`, impl.kt:78-84). A plain function's head is its own declaration and is dropped too.
+        // (`buildUsageViewQuery`, impl.kt:78-84). A plain function's head is its own declaration and is dropped too. The clauses
+        // behind a default-argument header are hidden: the header, the first of a definition's declarations, is the listed one.
         val declared = scenario.sites.any { it.impl!!.role == "declaration" && it.impl.family == family }
         val expected = scenario.sites.filter {
             (it.impl!!.role == "call" && it.impl.family == family) || it.impl.delegatesTo == family ||
-                (declared && it.impl.role == "head" && it.impl.family == family)
+                (declared && it.impl.role == "head" && it.impl.family == family && it.impl.declarations.first() == it.id)
         }.map { it.id }.sorted()
 
         assertEquals("Find Usages from ${place.id} found the wrong calls from $targets search targets at the caret", expected, found)
