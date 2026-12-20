@@ -585,6 +585,236 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         assertFalse("one full sync must clear it", needsResync())
     }
 
+    /** The library named for a deleted checkout's folder is not another dependency's, a live one that shares the name. */
+    fun testDeletingAPathDepInDepsKeepsAnotherDependencysLibraryNamedForItsFolder() {
+        val dir = createTempDir("w")
+        FileUtil.writeToFile(
+            File(dir, "solo/mix.exs"),
+            appMixExs("solo", "deps: deps()").replace(
+                "\nend\n",
+                "\n\n  defp deps, do: [{:foo, path: \"deps/foo_src\"}, {:foo_src, path: \"../foo_src\"}]\nend\n",
+            ),
+        )
+        FileUtil.writeToFile(File(dir, "solo/deps/foo_src/mix.exs"), appMixExs("foo", "elixirc_paths: [\"code\"]"))
+        File(dir, "solo/_build/dev/lib/foo/ebin").mkdirs()
+        FileUtil.writeToFile(File(dir, "foo_src/mix.exs"), appMixExs("foo_src", ""))
+        FileUtil.writeToFile(File(dir, "foo_src/lib/foo_src.ex"), "defmodule FooSrc do\nend\n")
+        val solo = writtenFolder(dir).findChild("solo")!!
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val token = contentRootToken(project, solo.url)
+        val kept = scopedDepLibraryName(token, "foo_src")
+        assertContainsElements(libraryNames(), kept, scopedDepLibraryName(token, "foo"))
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/foo_src")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), scopedDepLibraryName(token, "foo"))
+        assertContainsElements(libraryNames(), kept)
+    }
+
+    /** A `path:` into `deps` whose `mix.exs` writes its `app:` as an attribute is built, so imported, as the app its tuple declares. */
+    fun testAPathDepInDepsWritingItsAppAsAnAttributeIsImportedAsItsDeclaredApp() {
+        val solo = soloWithAnAttributeAppPathDep()
+        synced()
+
+        val token = contentRootToken(project, solo.url)
+        assertContainsElements(libraryNames(), scopedDepLibraryName(token, "local"))
+        assertDoesntContain(libraryNames(), scopedDepLibraryName(token, "local_src"))
+    }
+
+    /** An older import also gave that checkout a library named for its folder, with no root, which no sync removes. */
+    fun testDeletingAPathDepInDepsWritingItsAppAsAnAttributeRemovesEveryLibraryOfIt() {
+        val solo = soloWithAnAttributeAppPathDep()
+        val token = contentRootToken(project, solo.url)
+        val olderImports = scopedDepLibraryName(token, "local_src")
+        seedLibrary(olderImports, null)
+        synced()
+        assertContainsElements(libraryNames(), scopedDepLibraryName(token, "local"), olderImports)
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/local_src")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), scopedDepLibraryName(token, "local"), olderImports)
+    }
+
+    /**
+     * A written `path:` into `deps` whose checkout holds none of the folders a library takes sources from gives its library
+     * only its `_build` roots, so the deleted folder names no root, and the library is found by the app the project declares.
+     */
+    fun testDeletingAPathDepInDepsWithNoSourceFolderRemovesItsLibrary() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace("\nend\n", "\n\n  defp deps, do: [{:local, path: \"deps/local_src\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/mix.exs"), appMixExs("local", "elixirc_paths: [\"code\"]"))
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/code/local.ex"), "defmodule Local do\nend\n")
+        File(soloDir, "_build/dev/lib/local/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val local = scopedDepLibraryName(contentRootToken(project, solo.url), "local")
+        assertContainsElements(libraryNames(), local)
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/local_src")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), local)
+    }
+
+    /** A written `path:` spelt with `..` segments, absolute, names the checkout it normalises to. */
+    fun testDeletingAPathDepWrittenAbsoluteWithDotSegmentsRemovesItsLibrary() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace("\nend\n", "\n\n  defp deps, do: [{:local, path: \"${FileUtil.toSystemIndependentName(soloDir.path)}/deps/../deps/local_src\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/mix.exs"), appMixExs("local", "elixirc_paths: [\"code\"]"))
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/code/local.ex"), "defmodule Local do\nend\n")
+        File(soloDir, "_build/dev/lib/local/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val local = scopedDepLibraryName(contentRootToken(project, solo.url), "local")
+        assertContainsElements(libraryNames(), local)
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/local_src")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), local)
+    }
+
+    /** A library of a project below the deleted checkout does not stand for the checkout's own, which holds none of its roots. */
+    fun testDeletingAPathDepHoldingAnotherPathDepsFolderRemovesBothLibraries() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace(
+                "\nend\n",
+                "\n\n  defp deps, do: [{:local, path: \"deps/local_src\"}, {:inner, path: \"deps/local_src/apps/inner\"}]\nend\n",
+            ),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/mix.exs"), appMixExs("local", "elixirc_paths: [\"code\"]"))
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/code/local.ex"), "defmodule Local do\nend\n")
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/apps/inner/mix.exs"), appMixExs("inner", ""))
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/apps/inner/lib/inner.ex"), "defmodule Inner do\nend\n")
+        File(soloDir, "_build/dev/lib/local/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val token = contentRootToken(project, solo.url)
+        assertContainsElements(libraryNames(), scopedDepLibraryName(token, "local"), scopedDepLibraryName(token, "inner"))
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/local_src")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), scopedDepLibraryName(token, "local"), scopedDepLibraryName(token, "inner"))
+    }
+
+    /** A `path:` dep below the deleted checkout whose library holds only `_build` roots goes with it, as one whose library holds roots in the checkout does. */
+    fun testDeletingAPathDepHoldingAnotherPathDepWithOnlyBuildRootsRemovesBothLibraries() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace(
+                "\nend\n",
+                "\n\n  defp deps, do: [{:local, path: \"deps/local_src\"}, {:inner, path: \"deps/local_src/apps/inner\"}]\nend\n",
+            ),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/mix.exs"), appMixExs("local", "elixirc_paths: [\"code\"]"))
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/code/local.ex"), "defmodule Local do\nend\n")
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/apps/inner/mix.exs"), appMixExs("inner", "elixirc_paths: [\"code\"]"))
+        File(soloDir, "_build/dev/lib/local/ebin").mkdirs()
+        File(soloDir, "_build/dev/lib/inner/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val token = contentRootToken(project, solo.url)
+        assertContainsElements(libraryNames(), scopedDepLibraryName(token, "local"), scopedDepLibraryName(token, "inner"))
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/local_src")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), scopedDepLibraryName(token, "local"), scopedDepLibraryName(token, "inner"))
+    }
+
+    /** A `path:` dep below the deleted checkout does not stand for the checkout's own library, which no dependency declares. */
+    fun testDeletingACheckoutHoldingOnlyADeclaredPathDepBelowItRemovesBothLibraries() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace(
+                "\nend\n",
+                "\n\n  defp deps, do: [{:inner, path: \"deps/mono/packages/inner\"}]\nend\n",
+            ),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/mono/mix.exs"), appMixExs("mono", "elixirc_paths: [\"code\"]"))
+        FileUtil.writeToFile(File(soloDir, "deps/mono/packages/inner/mix.exs"), appMixExs("inner", "elixirc_paths: [\"code\"]"))
+        File(soloDir, "_build/dev/lib/mono/ebin").mkdirs()
+        File(soloDir, "_build/dev/lib/inner/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val token = contentRootToken(project, solo.url)
+        assertContainsElements(libraryNames(), scopedDepLibraryName(token, "mono"), scopedDepLibraryName(token, "inner"))
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/mono")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), scopedDepLibraryName(token, "mono"), scopedDepLibraryName(token, "inner"))
+    }
+
+    /** The same where the `path:` dep below the checkout holds source roots in it, which are the only roots the deleted checkout held. */
+    fun testDeletingACheckoutHoldingOnlyADeclaredPathDepWithSourcesBelowItRemovesBothLibraries() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace(
+                "\nend\n",
+                "\n\n  defp deps, do: [{:inner, path: \"deps/mono/packages/inner\"}]\nend\n",
+            ),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/mono/mix.exs"), appMixExs("mono", "elixirc_paths: [\"code\"]"))
+        FileUtil.writeToFile(File(soloDir, "deps/mono/packages/inner/mix.exs"), appMixExs("inner", ""))
+        FileUtil.writeToFile(File(soloDir, "deps/mono/packages/inner/lib/inner.ex"), "defmodule Inner do\nend\n")
+        File(soloDir, "_build/dev/lib/mono/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val token = contentRootToken(project, solo.url)
+        assertContainsElements(libraryNames(), scopedDepLibraryName(token, "mono"), scopedDepLibraryName(token, "inner"))
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/mono")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), scopedDepLibraryName(token, "mono"), scopedDepLibraryName(token, "inner"))
+    }
+
+    /** A checkout in `deps` that a dependency, not the project, declares by a written `path:` is found by the app that dependency declares. */
+    fun testDeletingAPathDepDeclaredByADependencyRemovesItsLibrary() {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(File(soloDir, "mix.exs"), aPathDepOn("solo", "deps/parent").replace(":shared", ":parent"))
+        FileUtil.writeToFile(
+            File(soloDir, "deps/parent/mix.exs"),
+            aPathDepOn("parent", "../local_src").replace(":shared", ":local"),
+        )
+        FileUtil.writeToFile(File(soloDir, "deps/parent/lib/parent.ex"), "defmodule Parent do\nend\n")
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/mix.exs"), appMixExs("local", "elixirc_paths: [\"code\"]"))
+        FileUtil.writeToFile(File(soloDir, "deps/local_src/code/local.ex"), "defmodule Local do\nend\n")
+        File(soloDir, "_build/dev/lib/local/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+        val local = scopedDepLibraryName(contentRootToken(project, solo.url), "local")
+        assertContainsElements(libraryNames(), local)
+
+        WriteAction.runAndWait<Throwable> { solo.findFileByRelativePath("deps/local_src")!!.delete(this) }
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        assertDoesntContain(libraryNames(), local)
+    }
+
     /** A deletion spelt in another case than its library's roots takes that library where case folds. */
     fun testADeletionSpeltInAnotherCaseTakesTheLibraryNamedForItsAppWhereCaseFolds() {
         val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
@@ -771,11 +1001,28 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
             )
         }
 
-    private fun seedLibrary(name: String, source: String) =
+    /** `solo`, declaring `{:local, path: "deps/local_src"}`, whose `mix.exs` writes `app: @app`, built at `_build/dev/lib/local`. */
+    private fun soloWithAnAttributeAppPathDep(): VirtualFile {
+        val soloDir = createTempDir("solo")
+        FileUtil.writeToFile(
+            File(soloDir, "mix.exs"),
+            appMixExs("solo", "deps: deps()").replace("\nend\n", "\n\n  defp deps, do: [{:local, path: \"deps/local_src\"}]\nend\n"),
+        )
+        FileUtil.writeToFile(
+            File(soloDir, "deps/local_src/mix.exs"),
+            "defmodule Local.MixProject do\n  use Mix.Project\n  @app :local\n  def project, do: [app: @app, version: \"0.1.0\", elixirc_paths: [\"code\"]]\nend\n",
+        )
+        File(soloDir, "_build/dev/lib/local/ebin").mkdirs()
+        val solo = writtenFolder(soloDir)
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        return solo
+    }
+
+    private fun seedLibrary(name: String, source: String?) =
         WriteAction.runAndWait<Throwable> {
             val model = libraryTable().modifiableModel
             model.createLibrary(name, MixLibraryKind).modifiableModel.let {
-                it.addRoot(source, OrderRootType.SOURCES)
+                if (source != null) it.addRoot(source, OrderRootType.SOURCES)
                 it.commit()
             }
             model.commit()

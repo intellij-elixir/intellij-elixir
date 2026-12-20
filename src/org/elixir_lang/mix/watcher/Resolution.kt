@@ -24,6 +24,18 @@ class Resolution(
     val rootVirtualFileToDepSet: Map<VirtualFile, Set<Dep>>,
     val depToRootVirtualFile: Map<Dep, VirtualFile?>
 ) {
+    /**
+     * The app each `path:` dep a reached `mix.exs` declares is declared as, by the [Umbrellas.folderKey] of the folder it
+     * names, the first reached winning: the name Mix builds it under.
+     */
+    val declaredPathApps: Map<String, String> by lazy {
+        buildMap {
+            for ((root, deps) in rootVirtualFileToDepSet) {
+                for ((folderKey, app) in Dep.declaredPathApps(root, deps)) putIfAbsent(folderKey, app)
+            }
+        }
+    }
+
     companion object {
         /**
          * Resolves the transitive dep-set for all given [rootVirtualFiles].

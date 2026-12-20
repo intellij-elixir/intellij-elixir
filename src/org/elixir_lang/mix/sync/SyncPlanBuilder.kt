@@ -25,6 +25,7 @@ import org.elixir_lang.mix.Dep
 import org.elixir_lang.mix.ProjectKeywords
 import org.elixir_lang.mix.ProjectKeywords.Reading
 import org.elixir_lang.mix.library.Kind
+import org.elixir_lang.mix.watcher.Resolution
 import org.elixir_lang.mix.watcher.TransitiveResolution.transitiveDepRoots
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.mix.project.found.Umbrellas
@@ -316,6 +317,11 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
     }
 
     val (modulePlans, fetchedDeps) = buildModuleDepsPlans(project, moduleNames, planner)
+    val declaredApps = declaredAppsAt(
+        project,
+        holdersByCheckout.values.flatMapTo(LinkedHashSet()) { depsProjects -> depsProjects.map { it.url } } +
+            requests.deleteOnes.mapNotNull { it.contentRootUrl },
+    )
     // A checkout gives the library of the fetched dep resolved at or under it, read from where Mix reads it, as a `subdir:`
     // one is; a checkout no module plan reaches keeps the library its folder, named for its app, gives.
     val requestedLibraryPlans = readAction {
@@ -325,7 +331,7 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
         holdersByCheckout.filterKeys(VirtualFile::isValid).flatMap { (checkout, depsProjects) ->
             val fetched = fetchedByCheckout[checkout].orEmpty()
             depsProjects.filter(VirtualFile::isValid).map { depsProject ->
-                val (folder, app) = checkoutLibrary(psiManager, checkout, depsProject, fetched)
+                val (folder, app) = checkoutLibrary(psiManager, checkout, depsProject, fetched, declaredApps[depsProject.url].orEmpty())
                 planner.plan(folder, depsProject, app)
             }
         }
@@ -341,7 +347,7 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
         deleteAlls = (requests.deleteAlls.mapNotNull { it.contentRootUrl } + staleDepsOwners)
             .distinct()
             .map(::DeleteAllPlan),
-        deleteOnes = readAction { requests.deleteOnes.flatMap { deleteOnePlansOf(project, basePath, it) } },
+        deleteOnes = readAction { requests.deleteOnes.flatMap { deleteOnePlansOf(project, basePath, it, declaredApps) } },
         libraryPlans = libraryPlans,
         modulePlans = modulePlans,
         consolidatedPlans = consolidatedPlans,
@@ -430,7 +436,7 @@ internal suspend fun strandedDepsOwnerUrls(project: Project): List<String> {
         // A library is named for its dep's `application`, as the sync that plans it names it.
         val declaredApps = deps.keys.mapTo(HashSet()) { it.application }
         val undeclared = candidate.buildOnlyApps.filter { it !in declaredApps }
-        undeclared.isNotEmpty() && !undeclaredCheckoutApps(candidate, psiManager, planner, depsOf).containsAll(undeclared)
+        undeclared.isNotEmpty() && !undeclaredCheckoutApps(project, candidate, psiManager, planner, depsOf).containsAll(undeclared)
     }.map { it.depsProject.url }
 }
 
@@ -439,6 +445,7 @@ internal suspend fun strandedDepsOwnerUrls(project: Project): List<String> {
  * projects sharing its deps folder fetched there.
  */
 private suspend fun undeclaredCheckoutApps(
+    project: Project,
     candidate: StrandedCandidate,
     psiManager: PsiManager,
     planner: LibraryRootsPlanner,
@@ -447,10 +454,11 @@ private suspend fun undeclaredCheckoutApps(
     val fetchedDeps = (listOf(candidate.depsProject) + candidate.sharing).flatMap { depsProject ->
         fetchedDepsOf(depsOf(depsProject)) { depsProject }
     }
+    val declaredApps = declaredAppsAt(project, setOf(candidate.depsProject.url))[candidate.depsProject.url].orEmpty()
     return readAction {
         val fetchedByCheckout = fetchedByCheckout(fetchedDeps, planner)
         candidate.checkouts.filter(VirtualFile::isValid).mapTo(HashSet()) { checkout ->
-            checkoutLibrary(psiManager, checkout, candidate.depsProject, fetchedByCheckout[checkout].orEmpty()).second
+            checkoutLibrary(psiManager, checkout, candidate.depsProject, fetchedByCheckout[checkout].orEmpty(), declaredApps).second
         }
     }
 }
@@ -553,14 +561,31 @@ private suspend fun buildConsolidatedLibraryPlans(
 
 /**
  * The plans removing the libraries the checkout [request] deleted gave: each of its project's whose roots were in it,
- * named for the app its `mix.exs` wrote, which can no longer be read; else the one named for the checkout's folder.
+ * named for the app its `mix.exs` wrote, which can no longer be read; and the one named for the app the project holding
+ * the deps folder declares for each `path:` dep at or below the checkout, which may have no root in it; and the one named
+ * for the checkout's folder, which a checkout whose `mix.exs` writes its `app:` as an attribute is imported under, unless a
+ * `path:` dep outside the checkout declares that app.
  */
 @RequiresReadLock
-private fun deleteOnePlansOf(project: Project, basePath: String?, request: SyncRequest.DeleteOne): List<DeleteOnePlan> {
+private fun deleteOnePlansOf(
+    project: Project,
+    basePath: String?,
+    request: SyncRequest.DeleteOne,
+    declaredApps: Map<String, Map<String, String>>,
+): List<DeleteOnePlan> {
     val contentRootUrl = request.contentRootUrl ?: return emptyList()
     val token = contentRootToken(basePath, contentRootUrl)
     val checkout = VfsUtilCore.urlToPath("${request.depsUrl}/${request.depName}")
-    val apps = LibraryTablesRegistrar.getInstance().getLibraryTable(project).libraries
+    val (declaredHere, declaredElsewhere) = declaredApps[contentRootUrl].orEmpty().entries.partition { Umbrellas.isAtOrUnder(it.key, checkout) }
+    val folderApp = request.depName.takeUnless { app -> declaredElsewhere.any { it.value == app } }
+    val apps = (appsWithRootsIn(project, token, checkout) + declaredHere.map { it.value } + listOfNotNull(folderApp)).distinct()
+    return apps.map { DeleteOnePlan(it, contentRootUrl, token) }
+}
+
+/** The apps of the Mix libraries scoped to [token] with a root at or under [checkout]. */
+@RequiresReadLock
+private fun appsWithRootsIn(project: Project, token: String, checkout: String): List<String> =
+    LibraryTablesRegistrar.getInstance().getLibraryTable(project).libraries
         .filter { library ->
             (library as? LibraryEx)?.kind == Kind &&
                 (library.getUrls(OrderRootType.CLASSES) + library.getUrls(OrderRootType.SOURCES)).any { url ->
@@ -568,7 +593,27 @@ private fun deleteOnePlansOf(project: Project, basePath: String?, request: SyncR
                 }
         }
         .mapNotNull { library -> library.name?.let { name -> scopedLibraryNameDep(name, token) } }
-    return apps.ifEmpty { listOf(request.depName) }.map { DeleteOnePlan(it, contentRootUrl, token) }
+
+/**
+ * For each deps project among [depsProjectUrls], the app each `path:` dep it, or a dependency it reaches, declares is
+ * declared as, by the [Umbrellas.folderKey] of the folder it names: the first the `mix.exs` files Mix reads for it
+ * ([Umbrellas.projectFoldersOf]) write, with its `path:` resolved from the folder of the `mix.exs` that wrote it. Each deps
+ * project is resolved once, however many of its checkouts a batch names.
+ */
+private suspend fun declaredAppsAt(project: Project, depsProjectUrls: Set<String>): Map<String, Map<String, String>> {
+    if (depsProjectUrls.isEmpty()) return emptyMap()
+    val rootsByDepsProjectUrl = readAction {
+        depsProjectUrls.associateWith { url ->
+            VirtualFileManager.getInstance().findFileByUrl(url)?.let { Umbrellas.projectFoldersOf(project, it).toList() }.orEmpty()
+        }
+    }
+    val psiManager = PsiManager.getInstance(project)
+    val indicator = EmptyProgressIndicator()
+    return depsProjectUrls.associateWith { depsProjectUrl ->
+        val roots = rootsByDepsProjectUrl[depsProjectUrl].orEmpty()
+        // A `path:` is relative to the project that wrote it, which may be a dependency the resolution reached.
+        if (roots.isEmpty()) emptyMap() else Resolution.resolution(psiManager, indicator, *roots.toTypedArray()).declaredPathApps
+    }
 }
 
 /** The `app:` the `mix.exs` in [folder] writes, `null` where it writes none. */
@@ -600,7 +645,8 @@ private fun fetchedByCheckout(
 
 /**
  * The folder and app [depsProject] takes its library at [checkout] from: what it fetched there, else what another holder of
- * the checkout fetched, else the checkout, named for the app its own `mix.exs` writes. [fetched] is what each holder fetched there.
+ * the checkout fetched, else the checkout, named for the app a `path:` dep declares for it ([declaredApps], by
+ * [Umbrellas.folderKey]), else for the app its own `mix.exs` writes. [fetched] is what each holder fetched there.
  */
 @RequiresReadLock
 private fun checkoutLibrary(
@@ -608,8 +654,10 @@ private fun checkoutLibrary(
     checkout: VirtualFile,
     depsProject: VirtualFile,
     fetched: Map<VirtualFile, Pair<VirtualFile, String>>,
+    declaredApps: Map<String, String>,
 ): Pair<VirtualFile, String> =
-    fetched[depsProject] ?: fetched.values.firstOrNull() ?: (checkout to depAppOf(psiManager, checkout))
+    fetched[depsProject] ?: fetched.values.firstOrNull()
+        ?: (checkout to (declaredApps[Umbrellas.folderKey(checkout.path)] ?: depAppOf(psiManager, checkout)))
 
 /** The app Mix builds the dependency at [folder] as ([Dep.builtAppOf]). */
 @RequiresReadLock
