@@ -119,12 +119,12 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
         assertEquals(listOf("Count"), protocolsOfARequireAsAlias())
     }
 
-    /** Go To on `C` in `C.count`, with `require Count, as: C`, lands on the compiled `Count`. */
+    /** Go To on `C` in `C.count`, with `require Count, as: C`, lands on the `as:` that names the compiled `Count`. */
     fun testGotoDeclarationOnARequireAsNameOfACompiledModuleWithTheSettingOff() =
-        assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(CALL_THROUGH_C))
+        assertEquals(listOf(AS_C_LINE), gotoDeclarationLines(CALL_THROUGH_C))
 
     fun testGotoDeclarationOnARequireAsNameOfACompiledModuleWithTheSettingOn() = withTheExpanderOn {
-        assertEquals(listOf(COUNT_LINE), gotoDeclarationLines(CALL_THROUGH_C))
+        assertEquals(listOf(AS_C_LINE), gotoDeclarationLines(CALL_THROUGH_C))
     }
 
     /** The reference on `C` in `C.count`, with `require Count, as: C`, gives the compiled `Count` as well as the `as:` name. */
@@ -349,6 +349,7 @@ class ProtocolImplementationBeamTest : ExpanderSettingBeamLibraryTestCase() {
 
     private companion object {
         val COUNT_LINE = FileLine("Elixir.Count.beam.decompiled.ex", 2, "defmodule Count do")
+        val AS_C_LINE = FileLine("through_c.ex", 2, "require Count, as: C")
         const val CALL_THROUGH_C = "  def f(x), do: <caret>C.count(x)"
         const val FOR_C = "  defimpl Shape, for: C do\n    def describe(s), do: @f<caret>or\n  end"
         val IMPLEMENTERS = listOf("Size.List", "Size.Map", "Size.Tuple", "Size.BitString", "Size.Atom")

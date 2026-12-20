@@ -43,8 +43,12 @@ object Alias {
      * `null`: the name such a call gives a module, which declares none.
      */
     @RequiresReadLock
-    fun asValueOf(element: PsiElement): PsiElement? =
-        (positionIn(element) { `is`(it) || Require.`is`(it) } as? Position.InAsValue)?.asValue
+    fun asValueOf(element: PsiElement): PsiElement? = inAsValue(element)?.asValue
+
+    /** Where [element] is when it is in the `as:` value of the `alias` or `require` call closest around it, else `null`. */
+    @RequiresReadLock
+    fun inAsValue(element: PsiElement): Position.InAsValue? =
+        positionIn(element) { `is`(it) || Require.`is`(it) } as? Position.InAsValue
 
     /** Which part of an enclosing `alias` call an element is in. */
     sealed interface Position {

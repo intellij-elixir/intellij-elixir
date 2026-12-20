@@ -4,6 +4,7 @@ import com.intellij.codeInsight.TargetElementUtil
 import com.intellij.codeInsight.navigation.ImplementationSearcher
 import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.psi.search.searches.DefinitionsScopedSearch
+import com.intellij.testFramework.fixtures.CodeInsightTestUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.call.Call
@@ -29,6 +30,14 @@ class ProtocolGotoImplementationTest : PlatformTestCase() {
     fun testGotoImplementationOnCallQualifierFindsDefimpl() =
         assertFindsOneDefimpl("goto_implementation_call_qualifier.ex")
 
+    /** `SC` of `alias GotoImplementationProtocol, as: SC` names the protocol. */
+    fun testGotoImplementationOnAnAsValueFindsDefimpl() =
+        assertFindsOneDefimpl("goto_implementation_as_value.ex")
+
+    /** A `use` before the `alias` leaves `LexicalAliases` not knowing the module; the resolver still finds it. */
+    fun testGotoImplementationOnAnAsValueAfterAUseFindsDefimpl() =
+        assertFindsOneDefimpl("goto_implementation_as_value_after_use.ex")
+
     private fun assertFindsOneDefimpl(file: String) {
         myFixture.configureByFiles(file)
 
@@ -39,5 +48,9 @@ class ProtocolGotoImplementationTest : PlatformTestCase() {
         val implementations = DefinitionsScopedSearch.search(source!!).findAll()
 
         assertEquals(1, implementations.count { it is Call && Implementation.`is`(it) })
+
+        val listed = CodeInsightTestUtil.gotoImplementation(myFixture.editor, myFixture.file).targets
+
+        assertEquals("Go To Implementation lists the one `defimpl`", 1, listed.count { it is Call && Implementation.`is`(it) })
     }
 }

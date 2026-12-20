@@ -1,0 +1,98 @@
+package org.elixir_lang.model.psi.alias
+
+import com.intellij.find.usages.api.SearchTarget
+import com.intellij.find.usages.api.UsageHandler
+import com.intellij.icons.AllIcons
+import com.intellij.model.Pointer
+import com.intellij.openapi.util.TextRange
+import com.intellij.platform.backend.navigation.NavigationRequest
+import com.intellij.platform.backend.navigation.NavigationTarget
+import com.intellij.platform.backend.presentation.TargetPresentation
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import com.intellij.psi.ResolveResult
+import com.intellij.psi.SmartPointerManager
+import com.intellij.psi.search.LocalSearchScope
+import com.intellij.psi.search.SearchScope
+import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.expander.LexicalAliases
+import org.elixir_lang.model.psi.ElixirRenameTarget
+import org.elixir_lang.model.psi.module.ModuleReference
+import org.elixir_lang.psi.Alias
+import org.elixir_lang.psi.ElixirAlias
+import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.reference.resolver.Module as ModuleResolver
+import java.util.*
+
+/** The name an `alias` or `require` gives a module with `as:`, `R` of `alias Foo.Bar, as: R`, declared where `as:` writes it. */
+@Suppress("UnstableApiUsage")
+class AliasSymbol(
+    override val file: PsiFile,
+    override val range: TextRange,
+    val name: String,
+) : ElixirRenameTarget, NavigationTarget, SearchTarget {
+    override val searchText: String get() = name
+    override val targetName: String get() = name
+
+    override fun createPointer(): Pointer<out AliasSymbol> {
+        // A rename replaces the name's leaf, so the pointer holds the directive and reads its `as:` again.
+        val directivePointer = PsiTreeUtil.getParentOfType(file.findElementAt(range.startOffset), Call::class.java)
+            ?.let(SmartPointerManager::createPointer)
+
+        return Pointer { directivePointer?.element?.let(Alias::asValue)?.stripAccessExpression()?.let(::declaredBy) }
+    }
+
+    override fun computePresentation(): TargetPresentation = presentation()
+
+    override fun presentation(): TargetPresentation =
+        TargetPresentation.builder(name).icon(AllIcons.Nodes.Module).containerText("alias").presentation()
+
+    override fun navigationRequest(): NavigationRequest? = NavigationRequest.sourceNavigationRequest(file, range)
+
+    /** An alias is lexical, so every use is in its file. */
+    override val maximalSearchScope: SearchScope get() = LocalSearchScope(file)
+
+    override val usageHandler: UsageHandler get() = UsageHandler.createEmptyUsageHandler(name)
+
+    override fun equals(other: Any?): Boolean =
+        other is AliasSymbol && other.file.virtualFile == file.virtualFile && other.range == range
+
+    override fun hashCode(): Int = Objects.hash(file.virtualFile, range)
+
+    override fun toString(): String = "AliasSymbol($name, $range)"
+
+    companion object {
+        /** The Symbol [element] declares where it is the `as:` value of an `alias` or `require`, a one-segment alias. */
+        @RequiresReadLock
+        fun declaredBy(element: PsiElement): AliasSymbol? =
+            (element as? ElixirAlias)
+                ?.takeIf { Alias.asValueOf(it)?.stripAccessExpression() === it }
+                ?.let { AliasSymbol(it.containingFile, it.textRange, it.text) }
+
+        /** The Symbol of the `as:` that binds [name], a one-segment alias, as [LexicalAliases.asValueBinding] reads it. */
+        @RequiresReadLock
+        fun boundAt(name: PsiElement): AliasSymbol? =
+            LexicalAliases.asValueBinding(name)?.stripAccessExpression()?.let(::declaredBy)
+
+        /**
+         * The declarations of the module the `alias` or `require` names whose `as:` value holds [element], read through
+         * the aliases in scope at its first argument, or, where [LexicalAliases] doesn't know them, as that argument's
+         * own reference resolves; `null` where [element] is in no `as:` value.
+         */
+        @RequiresReadLock
+        fun modulesNamedAt(element: PsiElement): List<PsiElement>? {
+            val firstArgument = (Alias.inAsValue(element) ?: return null).firstArgument ?: return emptyList()
+            val declarations = LexicalAliases.moduleNamedBy(firstArgument)
+                ?.let { ModuleReference.declarations(element, ModuleReference.moduleName(it)) }
+                ?: (firstArgument as? QualifiableAlias)?.let { ModuleReference.declarations(it, ModuleResolver.writtenName(it)) }
+                ?: return emptyList()
+
+            return declarations
+                .filter(ResolveResult::isValidResult)
+                .mapNotNull(ResolveResult::getElement)
+        }
+    }
+}

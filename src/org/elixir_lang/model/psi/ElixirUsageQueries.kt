@@ -46,6 +46,7 @@ import org.elixir_lang.heex.isInHeex
 import org.elixir_lang.heex.xml.ComponentTagName
 import org.elixir_lang.heex.xml.HeexComponentResolver
 import org.elixir_lang.injection.PsiLanguageInjectionHost
+import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.atom.AtomReference
 import org.elixir_lang.model.psi.callback.BehaviourMembership
 import org.elixir_lang.model.psi.callback.Callback
@@ -686,16 +687,16 @@ internal object ElixirUsageQueries {
                 .lastOrNull()
                 ?: return emptyList()
 
-            // Skip module declaration names - null reference by convention.
-            // The declaration is already contributed by ElixirDirectUsageQuery.
             if (alias.reference == null) return emptyList()
+
+            val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
+            if (fqn != symbol.moduleName && !symbol.moduleName.endsWith(".$fqn")) return emptyList()
+            // A name an `as:` binds is that `as:`'s ([AliasSymbol]), whatever module it names.
+            if (AliasSymbol.boundAt(alias) != null) return emptyList()
 
             // Primary: pure structural match via fullyQualifiedName(). Works for:
             //   alias MyApp.Module, use MyApp.Module, MyApp.{Module, Other}, MyApp.Module in code
-            val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
             if (fqn == symbol.moduleName) return listOf(moduleNameUsage(alias, symbol))
-
-            if (!symbol.moduleName.endsWith(".$fqn")) return emptyList()
 
             // A name no alias in scope applies to is the module it says ([ModuleResolver.writtenName]).
             if (ModuleResolver.writtenName(alias).absolute) return emptyList()

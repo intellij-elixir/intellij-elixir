@@ -24,7 +24,7 @@ import org.jetbrains.annotations.Contract
 
 @RequiresReadLock
 fun QualifiableAlias.computeReference(): PsiPolyVariantReference? =
-    if (declaringModuleCall(this) != null) {
+    if (declaresAName(this)) {
         null
     } else when (val parent = this.parent) {
         is QualifiableAlias ->
@@ -68,6 +68,14 @@ internal fun declaringModuleCall(name: PsiElement): Call? {
     return moduleCall.takeIf { PsiTreeUtil.isAncestor(firstPrimaryArgument, name, false) }
 }
 
+/**
+ * Whether [name] is, or is part of, the name a declaration gives: a module's in its declaration ([declaringModuleCall]),
+ * or the `as:` value of an `alias` or `require`. It is that declaration's anchor, which a reference, even an unresolving
+ * one, would shadow.
+ */
+@RequiresReadLock
+internal fun declaresAName(name: PsiElement): Boolean = declaringModuleCall(name) != null || Alias.asValueOf(name) != null
+
 fun QualifiableAlias.cachedReference(): PsiPolyVariantReference? =
     CachedValuesManager.getCachedValue(this) {
         CachedValueProvider.Result.create(computeReference(), this)
@@ -93,25 +101,19 @@ fun QualifiableAlias.isOutermostQualifiableAlias(): Boolean {
 }
 
 /**
- * Whether this alias node names a module: the outermost node of its chain, and neither a module declaration's name nor
- * a name no one module declares.
+ * Whether this alias node names a module: the outermost node of its chain, and neither a name a declaration gives
+ * ([declaresAName]) nor a name no one module declares.
  */
 @RequiresReadLock
 fun QualifiableAlias.namesAModule(): Boolean =
-    isOutermostQualifiableAlias() &&
-        // A declaration's name is an anchor owned by `ModuleSymbolDeclarationProvider`; a reference there, even an
-        // unresolving one, would shadow it.
-        declaringModuleCall(this) == null &&
-        !namesNoDeclaredModule()
+    isOutermostQualifiableAlias() && !declaresAName(this) && !namesNoDeclaredModule()
 
 /**
- * Whether the compiler requires the module this alias node names to exist: it [namesAModule], and it is neither the name
- * an `alias` or `require` gives a module with `as:`, which declares none, nor the `Foo` of `alias Foo.{A}`, which is
- * only the prefix of the members' names.
+ * Whether the compiler requires the module this alias node names to exist: it [namesAModule], and it is not the `Foo`
+ * of `alias Foo.{A}`, which is only the prefix of the members' names.
  */
 @RequiresReadLock
-fun QualifiableAlias.moduleMustExist(): Boolean =
-    namesAModule() && Alias.asValueOf(this) == null && !isMultipleAliasesQualifier()
+fun QualifiableAlias.moduleMustExist(): Boolean = namesAModule() && !isMultipleAliasesQualifier()
 
 /** Whether this alias is the `Foo` of `Foo.{A, B}`, as written. */
 private fun QualifiableAlias.isMultipleAliasesQualifier(): Boolean =

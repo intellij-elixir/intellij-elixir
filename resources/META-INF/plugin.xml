@@ -461,6 +461,9 @@
                                      hostLanguage="Elixir"
                                      implementationClass="org.elixir_lang.model.psi.module_attribute.ImplementationAttributeReferenceProvider"
                                      targetClass="org.elixir_lang.model.psi.module.ModuleSymbol"/>
+        <!-- Symbol-API: the name `as:` gives a module in an `alias` or `require`. -->
+        <psi.declarationProvider
+                implementation="org.elixir_lang.model.psi.alias.AliasSymbolDeclarationProvider"/>
         <!-- Symbol-API: local variables and parameters. -->
         <psi.declarationProvider
                 implementation="org.elixir_lang.model.psi.variable.VariableSymbolDeclarationProvider"/>

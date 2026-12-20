@@ -38,6 +38,17 @@ class ModuleNameQuickDocumentationTest : QuickDocumentationTestCase() {
             """.trimIndent()
         )
 
+    /** `D` of `alias Documented, as: D` names `Documented`. */
+    fun testQuickDocOnAnAsValueShowsTheModulesModuledoc() = assertShowsModuledoc(named("alias Documented, as: <caret>D"))
+
+    /** `L` of `alias :documented, as: L` names the module `:documented`. */
+    fun testQuickDocOnAnAsValueOfAnAtomShowsTheModulesModuledoc() =
+        assertShowsModuledoc(named("alias :documented, as: <caret>L").replace("defmodule Documented", "defmodule :documented"))
+
+    /** A `use` before the `alias` leaves `LexicalAliases` not knowing the module; the resolver still finds it. */
+    fun testQuickDocOnAnAsValueAfterAUseShowsTheModulesModuledoc() =
+        assertShowsModuledoc(named("use GenServer; alias Documented, as: <caret>D"))
+
     fun testQuickDocOnDefprotocolNameShowsModuledocWithTheExpanderOn() = withTheExpanderOn(::testQuickDocOnDefprotocolNameShowsModuledoc)
 
     fun testQuickDocOnQualifiedDefprotocolNameShowsModuledocWithTheExpanderOn() =

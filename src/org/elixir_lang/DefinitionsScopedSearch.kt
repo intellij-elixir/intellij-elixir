@@ -13,6 +13,7 @@ import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolImplementation
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall
@@ -46,7 +47,8 @@ internal class DefinitionsScopedSearch :
         if (declaringModuleCall != null) {
             processQuery(declaringModuleCall, consumer)
         } else {
-            outerMostQualifiableAlias.maybeModularNameToModulars(qualifiableAlias.containingFile)
+            (AliasSymbol.modulesNamedAt(outerMostQualifiableAlias)
+                ?: outerMostQualifiableAlias.maybeModularNameToModulars(qualifiableAlias.containingFile))
                 .forEach { modular ->
                     processQuery(modular, consumer)
                 }

@@ -168,8 +168,6 @@ forms.ex:24:3  psi  Callable  `alias`  ->  nothing
 forms.ex:24:3  symbol  FunctionCallReference  `alias`  ->  nothing
 forms.ex:24:9  psi  Module  `Target`  ->  nothing
 forms.ex:24:9  symbol  ModuleReference  `Target`  ->  nothing
-forms.ex:24:21  psi  Module  `T`  ->  nothing
-forms.ex:24:21  symbol  ModuleReference  `T`  ->  nothing
 forms.ex:25:3  psi  Callable  `use`  ->  nothing
 forms.ex:25:3  symbol  FunctionCallReference  `use`  ->  nothing
 forms.ex:25:7  psi  Module  `Target`  ->  nothing
