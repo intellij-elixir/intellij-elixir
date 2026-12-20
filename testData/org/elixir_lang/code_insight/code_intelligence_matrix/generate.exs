@@ -2296,7 +2296,8 @@ defmodule Matrix do
     |> then(fn {modules, sites} -> {Enum.concat(modules), Enum.concat(sites)} end)
   end
 
-  # An alias of a module nothing defines, beside a module spelled as the alias's short name.
+  # An alias of a module nothing defines, beside a module spelled as the alias's short name: its name lands on the
+  # alias's `as:`, never on the decoy, and `Sub` after it lands nowhere.
   defp widened_undefined_alias(backing, prefix) do
     decoy_lines = ["defmodule MatrixShort do", "  defmodule Sub do", "  end", "", "  def decoy_fn(x), do: x", "end"]
     reader = "#{prefix}.UndefinedAlias"
@@ -2304,13 +2305,14 @@ defmodule Matrix do
     nested = "    _ = MatrixShort.Sub"
     dotted = "    _ = [MatrixShort.Sub]"
 
-    lines = ["defmodule #{reader} do", "  alias #{prefix}.Absent.Target, as: MatrixShort", "", "  def run do", head, nested, dotted, "  end", "end"]
+    alias_line = "  alias #{prefix}.Absent.Target, as: MatrixShort"
+    lines = ["defmodule #{reader} do", alias_line, "", "  def run do", head, nested, dotted, "  end", "end"]
 
     {decoy, []} = widened_file(backing, "short_decoy", decoy_lines, [])
 
     specs = [
-      {"undefined_alias_resolve", head, "MatrixShort", {:lands, []}},
-      {"undefined_alias_head_resolve", nested, "MatrixShort", {:lands, []}},
+      {"undefined_alias_resolve", head, "MatrixShort", {:lands, [alias_line]}},
+      {"undefined_alias_head_resolve", nested, "MatrixShort", {:lands, [alias_line]}},
       {"undefined_alias_nested_resolve", nested, "Sub", {:lands, []}},
       {"undefined_alias_completion", dotted, "Sub", {:offers, "MatrixShort.", "]", %{}}}
     ]
