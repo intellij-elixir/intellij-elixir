@@ -416,6 +416,8 @@
 
 ### Bug Fixes
 
+- [#5136](https://github.com/intellij-elixir/intellij-elixir/pull/5136) [@sh41](https://github.com/sh41)
+  - **Go To and Find Usages at `&(name/arity)` work as at `&name/arity`, completing `&name/` inserts the name alone, an alias to a module defined nowhere no longer jumps to another module of the same short name, the last of several aliases of one name wins, also in `alias Foo.{Short, Other.Short}`, reformatting keeps a capture such as `&Mod.name()/1` together, completing an Erlang function such as `:base64.encode` inserts its parameters as variables (`data, options`), not as aliases (`Data, Options`), and with Run the expander on, completion inside a capture that fails to expand still offers the names in scope.** Refs [#5101](https://github.com/intellij-elixir/intellij-elixir/issues/5101).
 - [#5130](https://github.com/intellij-elixir/intellij-elixir/pull/5130) [@sh41](https://github.com/sh41)
   - **In a file Mix compiles, Go to Declaration, completion and the unresolved-module inspection now reach the modules Mix compiles, from the folders `elixirc_paths:` names such as `test/support`, and no longer a module in `priv` or in an `.exs` under `lib`.** Refs [#5039](https://github.com/intellij-elixir/intellij-elixir/issues/5039).
   - **With "Run the expander" on, a file is expanded as Mix compiles it: a file Mix doesn't compile, such as an `.ex` in `priv`, as a script, and one it does, such as an `.exs` `elixirc_paths:` names or a file under a nested `mix.exs` in those folders, as the project's, with its app, config and `parser_options`.** Refs [#5039](https://github.com/intellij-elixir/intellij-elixir/issues/5039).
