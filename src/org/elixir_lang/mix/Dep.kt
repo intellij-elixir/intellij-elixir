@@ -29,14 +29,15 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
      * refreshing [org.elixir_lang.sdk.wsl.WslCompatService.findFileByPath] lookup.
      *
      * @param moduleRoot The content root of the module that declared this dependency.
+     * @param refresh Whether that lookup may refresh the VFS, which a caller under the read lock can't.
      * @return The VirtualFile for the dep directory, or null if not found.
      */
-    fun virtualFile(moduleRoot: VirtualFile): VirtualFile? {
+    fun virtualFile(moduleRoot: VirtualFile, refresh: Boolean): VirtualFile? {
         // First try VFS traversal - VirtualFile.findFileByRelativePath handles ../ by walking up
         // via getParent(), so this works whenever the ancestor directories are in the VFS.
         moduleRoot.findFileByRelativePath(path)?.let { return it }
 
-        return writtenPathFrom(moduleRoot)?.let { wslCompat.findFileByPath(it, refresh = true) }
+        return writtenPathFrom(moduleRoot)?.let { wslCompat.findFileByPath(it, refresh) }
     }
 
     /**
@@ -64,11 +65,20 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
 
     companion object {
         /**
-         * The app Mix builds the dependency checked out at [folder] as: the `app:` its `mix.exs` writes, as [writtenApp]
-         * reads it, else, as for a fetched one, the folder's name.
+         * The app Mix builds the dependency checked out at [checkout] as: the `app:` the `mix.exs` of [projectFolder], the
+         * folder Mix builds it from (a `subdir:` of the checkout, or one of an umbrella's apps), writes, as [writtenApp]
+         * reads it. Where it writes none readably, the app the project keeping the deps declares for it ([declaredApp]); else an
+         * app of an umbrella at or below the checkout ([isUmbrellaApp]) is built under its folder's name, and anything else under
+         * the checkout's, the name the parent declares it by. Each fallback is read only where the ones before it give none.
          */
-        fun builtAppOf(folder: VirtualFile, writtenApp: (mixExs: VirtualFile) -> String?): String =
-            folder.findChild(Project.MIX_EXS)?.let(writtenApp) ?: folder.name
+        fun builtAppOf(
+            checkout: VirtualFile,
+            projectFolder: VirtualFile = checkout,
+            isUmbrellaApp: () -> Boolean = { false },
+            declaredApp: () -> String? = { null },
+            writtenApp: (mixExs: VirtualFile) -> String?,
+        ): String =
+            projectFolder.findChild(Project.MIX_EXS)?.let(writtenApp) ?: declaredApp() ?: (if (isUmbrellaApp()) projectFolder else checkout).name
 
         /**
          * The folder key ([writtenFolderKeyFrom]) of each `path:` dep among [deps], which the `mix.exs` in [moduleRoot]

@@ -1,6 +1,7 @@
 package org.elixir_lang.mix.watcher
 
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
@@ -49,6 +50,44 @@ class Resolution(
             psiManager: PsiManager,
             progressIndicator: ProgressIndicator,
             vararg rootVirtualFiles: VirtualFile
+        ): Resolution =
+            walk(
+                rootVirtualFiles,
+                progressIndicator,
+                refresh = true,
+                depSetOf = { root, isDependency -> readAction { depSetOf(psiManager, root, isDependency) } },
+                depsDirectoryOf = { root, projectRoots, depsProjects ->
+                    readAction { depsDirectoryOf(psiManager.project, root, projectRoots, depsProjects) }
+                },
+            )
+
+        /**
+         * The same resolution for a caller that holds the read lock, which a refresh can't run under: a `path:` dep whose
+         * folder the VFS doesn't hold yet resolves to none.
+         */
+        @RequiresReadLock
+        fun resolutionUnderReadLock(psiManager: PsiManager, vararg rootVirtualFiles: VirtualFile): Resolution =
+            walk(
+                rootVirtualFiles,
+                EmptyProgressIndicator(),
+                refresh = false,
+                depSetOf = { root, isDependency -> depSetOf(psiManager, root, isDependency) },
+                depsDirectoryOf = { root, projectRoots, depsProjects ->
+                    depsDirectoryOf(psiManager.project, root, projectRoots, depsProjects)
+                },
+            )
+
+        /** The one walk both [resolution] and [resolutionUnderReadLock] make, differing in how each reads under a lock. */
+        private inline fun walk(
+            rootVirtualFiles: Array<out VirtualFile>,
+            progressIndicator: ProgressIndicator,
+            refresh: Boolean,
+            depSetOf: (root: VirtualFile, isDependency: Boolean) -> Set<Dep>,
+            depsDirectoryOf: (
+                root: VirtualFile,
+                projectRoots: Set<VirtualFile>,
+                depsProjects: MutableMap<VirtualFile, VirtualFile>,
+            ) -> VirtualFile?,
         ): Resolution {
             val rootVirtualFileQueue: Queue<VirtualFile> = ArrayDeque()
             rootVirtualFileQueue.addAll(rootVirtualFiles)
@@ -72,21 +111,15 @@ class Resolution(
                 val rootVirtualFile = rootVirtualFileQueue.remove()
 
                 if (!rootVirtualFileToDepSet.containsKey(rootVirtualFile)) {
-                    val depSet = rootVirtualFileToDepSet(
-                        psiManager,
-                        progressIndicator,
-                        rootVirtualFile,
-                        isDependency = rootVirtualFile !in projectRootVirtualFiles,
-                    )
+                    progressIndicator.text2 = "Finding deps under ${rootVirtualFile.path}"
+                    val depSet = depSetOf(rootVirtualFile, rootVirtualFile !in projectRootVirtualFiles)
 
                     // `Mix.Project.in_project` applies the inherited `deps_path` as post-config, so
                     // it overrides whatever the file itself declares: a dependency, or an umbrella's
                     // app, uses the deps directory of the project that reached it, never one of its own.
                     val inheritedDepsDirectory = rootVirtualFileToDepsDirectory[rootVirtualFile]
-                    val depsDirectory = inheritedDepsDirectory ?: readAction {
-                        owningProjectRoot(psiManager.project, rootVirtualFile, projectRootVirtualFiles, depsProjectByProjectRoot)
-                            ?.let { Umbrellas.depsFolderOf(psiManager.project, it) }
-                    }
+                    val depsDirectory = inheritedDepsDirectory
+                        ?: depsDirectoryOf(rootVirtualFile, projectRootVirtualFiles, depsProjectByProjectRoot)
 
                     for (dep in depSet) {
                         if (progressIndicator.isCanceled) {
@@ -96,7 +129,7 @@ class Resolution(
 
                         if (!depToRootVirtualFile.contains(dep)) {
                             val depRootVirtualFile =
-                                depRootVirtualFile(dep, rootVirtualFile, depsDirectory)
+                                depRootVirtualFile(dep, rootVirtualFile, depsDirectory, refresh)
 
                             depToRootVirtualFile[dep] = depRootVirtualFile
 
@@ -150,6 +183,7 @@ class Resolution(
             dep: Dep,
             declaringRootVirtualFile: VirtualFile,
             depsDirectory: VirtualFile?,
+            refresh: Boolean,
         ): VirtualFile? {
             // Mix checks a dep out into the deps directory and nowhere else, so a `deps` beside the declaring
             // `mix.exs` that isn't it holds nothing Mix reads. A written `path:` is read as written, under `deps/` or not.
@@ -157,7 +191,7 @@ class Resolution(
                 return depsDirectory?.findFileByRelativePath(dep.path.removePrefix(MIX_DEPS_DIRECTORY_PREFIX))
             }
 
-            return dep.virtualFile(declaringRootVirtualFile)
+            return dep.virtualFile(declaringRootVirtualFile, refresh)
         }
 
         /**
@@ -186,61 +220,32 @@ class Resolution(
             return depsProjectByProjectRoot.getOrPut(root) { Umbrellas.depsProjectOf(project, root) }
         }
 
-        private suspend fun rootVirtualFileToDepSet(
-            psiManager: PsiManager,
-            progressIndicator: ProgressIndicator,
-            rootVirtualFile: VirtualFile,
-            isDependency: Boolean
-        ): Set<Dep> {
-            progressIndicator.text2 = "Finding package file under ${rootVirtualFile.path}"
-            val packageManagerVirtualFile = virtualFile(rootVirtualFile)
+        @RequiresReadLock
+        private fun depsDirectoryOf(
+            project: Project,
+            declaringRootVirtualFile: VirtualFile,
+            projectRootVirtualFiles: Set<VirtualFile>,
+            depsProjectByProjectRoot: MutableMap<VirtualFile, VirtualFile>,
+        ): VirtualFile? =
+            owningProjectRoot(project, declaringRootVirtualFile, projectRootVirtualFiles, depsProjectByProjectRoot)
+                ?.let { Umbrellas.depsFolderOf(project, it) }
 
-            return if (packageManagerVirtualFile != null) {
-                val (packageManager, packageVirtualFile) = packageManagerVirtualFile
-
-                packageVirtualFileToDepSet(
-                    psiManager,
-                    progressIndicator,
-                    packageManager,
-                    packageVirtualFile,
-                    isDependency
-                )
-            } else {
-                emptySet()
-            }
-        }
-
-        private suspend fun packageVirtualFileToDepSet(
-            psiManager: PsiManager,
-            progressIndicator: ProgressIndicator,
-            packageManager: PackageManager,
-            packageVirtualFile: VirtualFile,
-            isDependency: Boolean
-        ): Set<Dep> {
-            if (progressIndicator.isCanceled) {
-                return emptySet()
+        /**
+         * The deps the package file in [rootVirtualFile] declares, none where there is none. The file is found and read in
+         * one read action because a write action between the two can drop its provider and leave the PsiFile invalid.
+         * IncorrectOperationException can occur when the VirtualFile is no longer valid (e.g., deleted while we waited
+         * for the lock).
+         */
+        @RequiresReadLock
+        private fun depSetOf(psiManager: PsiManager, rootVirtualFile: VirtualFile, isDependency: Boolean): Set<Dep> {
+            val (packageManager, packageVirtualFile) = virtualFile(rootVirtualFile) ?: return emptySet()
+            val packagePsiFile = try {
+                psiManager.findFile(packageVirtualFile)
+            } catch (@Suppress("unused") error: IncorrectOperationException) {
+                null
             }
 
-            progressIndicator.text2 = "Finding deps in ${packageVirtualFile.path}"
-
-            // WARA: acquires the read lock without blocking the EDT. If a write action preempts,
-            // readAction restarts the lambda. The file is found and read in the one action because a
-            // write action between two can drop its provider and leave the PsiFile invalid.
-            // IncorrectOperationException can occur when the VirtualFile is no longer valid (e.g.,
-            // deleted while we waited for the lock).
-            return readAction {
-                val packagePsiFile = try {
-                    psiManager.findFile(packageVirtualFile)
-                } catch (@Suppress("unused") error: IncorrectOperationException) {
-                    null
-                }
-
-                if (packagePsiFile != null) {
-                    packagePsiFileToDepSet(packageManager, packagePsiFile, isDependency)
-                } else {
-                    emptySet()
-                }
-            }
+            return packagePsiFile?.let { packagePsiFileToDepSet(packageManager, it, isDependency) }.orEmpty()
         }
 
         /**

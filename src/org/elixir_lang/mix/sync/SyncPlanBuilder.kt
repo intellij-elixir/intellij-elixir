@@ -645,8 +645,8 @@ private fun fetchedByCheckout(
 
 /**
  * The folder and app [depsProject] takes its library at [checkout] from: what it fetched there, else what another holder of
- * the checkout fetched, else the checkout, named for the app a `path:` dep declares for it ([declaredApps], by
- * [Umbrellas.folderKey]), else for the app its own `mix.exs` writes. [fetched] is what each holder fetched there.
+ * the checkout fetched, else the checkout, named as [Dep.builtAppOf] names it, given the app a `path:` dep declares for it
+ * ([declaredApps], by [Umbrellas.folderKey]). [fetched] is what each holder fetched there.
  */
 @RequiresReadLock
 private fun checkoutLibrary(
@@ -657,11 +657,12 @@ private fun checkoutLibrary(
     declaredApps: Map<String, String>,
 ): Pair<VirtualFile, String> =
     fetched[depsProject] ?: fetched.values.firstOrNull()
-        ?: (checkout to (declaredApps[Umbrellas.folderKey(checkout.path)] ?: depAppOf(psiManager, checkout)))
+        ?: (checkout to depAppOf(psiManager, checkout, declaredApps[Umbrellas.folderKey(checkout.path)]))
 
-/** The app Mix builds the dependency at [folder] as ([Dep.builtAppOf]). */
+/** The app Mix builds the dependency at [folder] as ([Dep.builtAppOf], with [declaredApp] as its fallback). */
 @RequiresReadLock
-private fun depAppOf(psiManager: PsiManager, folder: VirtualFile): String = Dep.builtAppOf(folder) { appOfMixExs(psiManager, it) }
+private fun depAppOf(psiManager: PsiManager, folder: VirtualFile, declaredApp: String?): String =
+    Dep.builtAppOf(folder, declaredApp = { declaredApp }) { appOfMixExs(psiManager, it) }
 
 private suspend fun allModuleNames(project: Project): List<String> =
     readAction {
