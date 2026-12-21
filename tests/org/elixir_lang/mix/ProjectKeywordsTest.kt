@@ -973,6 +973,21 @@ class ProjectKeywordsTest : PlatformTestCase() {
         assertEquals(ProjectKeywords.Reading.Unknown, cancelledAfter(10) { ProjectKeywords.elixircPaths(mixExs) })
     }
 
+    /** `Mix.env()` is an atom, so a clause for a float never runs. */
+    fun testElixircPathsOfAFloatClauseAreNotMixEnvs() {
+        assertEquals(
+            paths(compiled("lib")),
+            ProjectKeywords.elixircPaths(elixircPathsProject("defp elixirc_paths(1.0), do: [\"tools\"]\ndefp elixirc_paths(_), do: [\"lib\"]")),
+        )
+    }
+
+    fun testElixircPathsOfATupleClauseAreNotMixEnvs() {
+        assertEquals(
+            paths(compiled("lib")),
+            ProjectKeywords.elixircPaths(elixircPathsProject("defp elixirc_paths({:test, _}), do: [\"tools\"]\ndefp elixirc_paths(_), do: [\"lib\"]")),
+        )
+    }
+
     /** A project whose `elixirc_paths:` is `elixirc_paths(Mix.env())`, defined by [clauses]. */
     private fun elixircPathsProject(clauses: String): ElixirFile =
         mixExs(

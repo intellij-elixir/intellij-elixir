@@ -457,8 +457,8 @@ private fun definers(call: Call): List<Call> {
  * The [clauses] a call with [argument] may run, in order, as Elixir runs the first whose pattern matches. Where
  * [argument] is a literal, a clause whose pattern is a literal of another value or type is skipped, and one whose
  * pattern surely matches ends the search unless it has a guard. Where it is `Mix.env()`, an atom, a clause whose
- * pattern is a literal other than an atom is skipped. A guarded clause, or one whose pattern isn't read here, may run,
- * so it is kept and the search goes on. Any other argument keeps every clause.
+ * pattern can't be an atom ([Destructure.canMatchAnAtom]) is skipped. A guarded clause, or one whose pattern isn't read
+ * here, may run, so it is kept and the search goes on. Any other argument keeps every clause.
  */
 @RequiresReadLock
 private fun reached(clauses: List<Call>, argument: PsiElement?): List<Call> {
@@ -484,10 +484,12 @@ private fun reached(clauses: List<Call>, argument: PsiElement?): List<Call> {
  */
 @RequiresReadLock
 private fun matches(head: PsiElement, literal: OtpErlangObject?): Boolean? {
-    val pattern = parameters(head).singleOrNull()?.let(::quoted) ?: return null
+    val parameter = parameters(head).singleOrNull() ?: return null
+    if (literal == null && !Destructure.canMatchAnAtom(parameter)) return false
+    val pattern = quoted(parameter) ?: return null
 
     return when {
-        isLiteral(pattern) -> if (literal != null) pattern == literal else if (pattern is OtpErlangAtom) null else false
+        isLiteral(pattern) -> if (literal != null) pattern == literal else null
         isVariable(pattern, ElixirLanguageLevelResolver.languageLevelFor(head)) -> true
         else -> null
     }

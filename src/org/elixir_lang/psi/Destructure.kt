@@ -99,6 +99,10 @@ object Destructure {
         }
     }
 
+    /** Whether [pattern] may match an atom, as `Mix.env()` is: `false` only for a shape that can't be one. */
+    @RequiresReadLock
+    fun canMatchAnAtom(pattern: PsiElement): Boolean = !bucket(pattern.stripAccessExpression()).disjointFrom(Bucket.ATOM)
+
     private fun keysAgree(pattern: PsiElement, value: PsiElement): Boolean {
         val patternPair = pattern as? ElixirKeywordPair ?: return true
         val valuePair = value as? ElixirKeywordPair ?: return true

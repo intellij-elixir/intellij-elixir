@@ -76,6 +76,12 @@ class CompiledScopeTest : CompiledScopeTestCase() {
         assertEquals("lib/nested/r.ex:1", destinations(SHOP, "Shop.Nes<caret>ted.new"))
     }
 
+    /** `Mix.env()` is an atom, so the clause for `1.0` never runs. */
+    fun testCompiledCodeDoesNotReachAFolderOnlyAFloatClauseNames() = assertToolsUnreached(
+        "elixirc_paths(Mix.env())",
+        "defp elixirc_paths(1.0), do: [\"tools\"]\n  defp elixirc_paths(_), do: [\"lib\"]",
+    )
+
     // Guards: each keeps the scope it has today.
 
     fun testAPrivScriptResolvesAModuleInLib() {
@@ -119,5 +125,20 @@ class CompiledScopeTest : CompiledScopeTestCase() {
         add(DEP, "defmodule Dep do\n  def migrate, do: Shop.Repo.Migrations.CreateX.change()\nend\n")
 
         assertEquals("$MIGRATION:1", destinations(DEP, "Shop.Repo.Migrations.Create<caret>X"))
+    }
+
+    /**
+     * That `lib/a.ex` doesn't reach `Tools.T` in `tools`, marked Sources beside `lib`, where `elixirc_paths:` is [call],
+     * one of the functions [clauses] define, which never names `tools` in a clause Mix runs.
+     */
+    private fun assertToolsUnreached(call: String, clauses: String) {
+        shop(
+            "defmodule Shop.MixProject do\n  use Mix.Project\n  def project, do: [app: :shop, elixirc_paths: $call]\n  $clauses\nend\n",
+            sources = listOf("lib", "tools"),
+        )
+        add("tools/t.ex", "defmodule Tools.T do\n  def t, do: 1\nend\n")
+        add("lib/a.ex", "defmodule A do\n  def t, do: Tools.T.t()\nend\n")
+
+        assertEquals("none", destinations("lib/a.ex", "Tools.<caret>T.t"))
     }
 }
