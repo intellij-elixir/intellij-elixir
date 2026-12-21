@@ -1,6 +1,17 @@
 package org.elixir_lang.mix.project
 
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectBundle
+import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiManager
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.mix.CompiledFiles
+import org.elixir_lang.mix.Project.MIX_EXS
+import org.elixir_lang.mix.ProjectKeywords
+import org.elixir_lang.mix.project.found.Umbrellas
+import org.elixir_lang.model.psi.config.ConfigFiles
+import org.elixir_lang.psi.ElixirFile
 
 /**
  * The mark that a canonical Mix project folder should have, matching the specification enforced by
@@ -25,7 +36,8 @@ enum class FolderMark(private val bundleKey: String) {
  * A folder in a standard Elixir Mix project and the IntelliJ mark that
  * [org.elixir_lang.mix.Project.addFolders] applies to it.
  *
- * @param relativePath  Path relative to the content root (e.g. `"lib"`, `"assets/node_modules/phoenix"`).
+ * @param relativePath  Path relative to the content root (e.g. `"lib"`, `"assets/node_modules/phoenix"`), empty for the
+ *   content root itself.
  * @param folderMark  The mark that `addFolders()` would apply.
  */
 data class CanonicalFolder(
@@ -33,7 +45,42 @@ data class CanonicalFolder(
     val folderMark: FolderMark,
 )
 
-val CANONICAL_FOLDER_MARKS: List<CanonicalFolder> = listOf(
+/**
+ * The folders the Mix project in [folder] marks, as its `mix.exs` says Mix reads them: Sources where a clause of
+ * `elixirc_paths:` for an env other than `:test` names the folder, Test Sources where `test_paths:` names it or only
+ * `:test` clauses compile it, and the Excluded rows of [CANONICAL_FOLDER_MARKS]. A path outside [folder] marks nothing.
+ * An umbrella compiles and tests nothing of its own, so it marks the Excluded rows only.
+ * Where the paths can't be read, or the `mix.exs` isn't in the VFS yet, the whole [CANONICAL_FOLDER_MARKS].
+ */
+@RequiresReadLock
+fun canonicalFolderMarks(project: Project, folder: VirtualFile): List<CanonicalFolder> {
+    val mixExs = folder.findChild(MIX_EXS)?.let(PsiManager.getInstance(project)::findFile) as? ElixirFile
+        ?: return CANONICAL_FOLDER_MARKS
+    val sources = CompiledFiles.sources(mixExs)?.distinct()?.singleOrNull() ?: return CANONICAL_FOLDER_MARKS
+    val excluded = CANONICAL_FOLDER_MARKS.filter { it.folderMark == FolderMark.EXCLUDED }
+    if (sources.umbrella) return excluded
+    val testPaths = (ProjectKeywords.testPaths(mixExs) as? ProjectKeywords.Reading.Written)?.value
+        ?: return CANONICAL_FOLDER_MARKS
+
+    fun pathOf(written: String) = ConfigFiles.configFilePath(mixExs.virtualFile, written)
+    fun marked(written: String, folderMark: FolderMark): CanonicalFolder? {
+        val path = pathOf(written)
+        if (!Umbrellas.isAtOrUnder(path, folder.path)) return null
+        val relativePath = FileUtil.getRelativePath(folder.path, path, '/') ?: return null
+
+        return CanonicalFolder(if (relativePath == ".") "" else relativePath, folderMark)
+    }
+
+    val (testNamed, compiled) = sources.paths.partition { it.testOnly }
+    val testOnly = testNamed.filterNot { named -> compiled.any { CompiledFiles.reaches(pathOf(it.path), pathOf(named.path)) } }
+
+    return compiled.mapNotNull { marked(it.path, FolderMark.SOURCES) } +
+        (testPaths + testOnly.map { it.path }).mapNotNull { marked(it, FolderMark.TEST_SOURCES) } +
+        excluded
+}
+
+/** What a Mix project marks where its paths can't be read: the folders Mix projects conventionally use. */
+private val CANONICAL_FOLDER_MARKS: List<CanonicalFolder> = listOf(
     // --- Source roots ---
     CanonicalFolder("lib", FolderMark.SOURCES),
     // Pre-Phoenix 1.3 projects used web/ instead of lib/ for source code

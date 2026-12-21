@@ -415,6 +415,73 @@ class ReconfigureModuleSetupActionTest : PlatformTestCase() {
         )
     }
 
+    fun testReconfigureMarksAFolderElixircPathsNames() {
+        addMixContentEntry(
+            "dev_app",
+            subdirs = listOf("lib", "dev"),
+            mixExs = mixExsReturning("[app: :dev_app, elixirc_paths: [\"lib\", \"dev\"]]"),
+        )
+
+        runReconfigure(project)
+
+        val entry = ModuleRootManager.getInstance(module).contentEntries.find { it.file?.name == "dev_app" }!!
+        assertTrue(
+            "dev_app/dev should be Sources, got: ${entry.sourceFolders.map { it.url }}",
+            entry.sourceFolders.any { it.url.endsWith("/dev_app/dev") && !it.isTestSource },
+        )
+    }
+
+    fun testReconfigureMarksTheProjectFolderElixircPathsNames() {
+        val root = addMixContentEntry(
+            "root_app",
+            subdirs = listOf("lib", "test"),
+            mixExs = mixExsReturning("[app: :root_app, elixirc_paths: [\".\"]]"),
+        ) { content, rootUrl -> content.addSourceFolder("$rootUrl/test", true) }
+        assertEquals(listOf("root_app"), detectIssuesOnBgThread().map { it.folderRelativePath })
+
+        runReconfigure(project)
+
+        val entry = ModuleRootManager.getInstance(module).contentEntries.find { it.file?.name == "root_app" }!!
+        assertTrue(
+            "root_app should be Sources, got: ${entry.sourceFolders.map { it.url }}",
+            entry.sourceFolders.any { it.file == root && !it.isTestSource },
+        )
+        assertEmpty(detectIssuesOnBgThread())
+    }
+
+    fun testReconfigureMarksAnUmbrellaSubAppsFolderElixircPathsNames() {
+        myFixture.tempDirFixture.findOrCreateDir("umbrella_root/apps/a/test")
+        myFixture.tempDirFixture.createFile("umbrella_root/apps/a/mix.exs", mixExsReturning("[app: :a, elixirc_paths: [\".\"]]"))
+        addMixContentEntry("umbrella_root", mixExs = UMBRELLA_MIX_EXS)
+
+        runReconfigure(project)
+
+        val entry = ModuleRootManager.getInstance(module).contentEntries.find { it.file?.name == "umbrella_root" }!!
+        assertTrue(
+            "apps/a should be Sources, got: ${entry.sourceFolders.map { it.url }}",
+            entry.sourceFolders.any { it.url.endsWith("/apps/a") && !it.isTestSource },
+        )
+    }
+
+    /** A sub-app with no content entry of its own is marked in the umbrella's, from the sub-app's own `mix.exs`. */
+    fun testAnUmbrellaSubAppWithoutItsOwnContentEntryIsMarkedFromItsOwnMixExs() {
+        myFixture.tempDirFixture.findOrCreateDir("umbrella_dev/apps/a/lib")
+        myFixture.tempDirFixture.findOrCreateDir("umbrella_dev/apps/a/dev")
+        myFixture.tempDirFixture.createFile(
+            "umbrella_dev/apps/a/mix.exs",
+            mixExsReturning("[app: :a, elixirc_paths: [\"lib\", \"dev\"]]"),
+        )
+        addMixContentEntry("umbrella_dev", mixExs = UMBRELLA_MIX_EXS)
+
+        runReconfigure(project)
+
+        val entry = ModuleRootManager.getInstance(module).contentEntries.find { it.file?.name == "umbrella_dev" }!!
+        assertTrue(
+            "apps/a/dev should be Sources, got: ${entry.sourceFolders.map { it.url }}",
+            entry.sourceFolders.any { it.url.endsWith("/apps/a/dev") && !it.isTestSource },
+        )
+    }
+
     // -------------------------------------------------------------------------
     // Scenario 4: Project SDK = Java, Reconfigure action invoked
     // -> folder marks applied; module SDK left untouched

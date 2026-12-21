@@ -558,30 +558,79 @@ class ProjectSdkConditionsTest : HeavyTestCase() {
         awaitFolderMarks("the folder made", emptyList())
     }
 
-    fun testAFolderIAboveNoDepsPathInDottedCapitalIAsksForNoScan() = madeInIAsksForNoScan("""[app: :hub, deps_path: "\u0130/deps"]""", "i")
+    /** `dev` is a folder the scan reads before it exists, as `elixirc_paths:` names it. */
+    fun testAFolderOnlyElixircPathsNamesMadeReScans() {
+        val dir = createTempDir("hub")
+        File(dir, "mix.exs").writeText(mixExsReturning("""[app: :hub, elixirc_paths: ["lib", "dev"]]"""))
+        val root = writtenFolder(dir)
+        hubOn(root, emptyList())
 
-    fun testAFolderIAboveNoAppsPathInDottedCapitalIAsksForNoScan() = madeInIAsksForNoScan("""[apps_path: "\u0130"]""", "i")
+        WriteAction.run<Throwable> { root.createChildDirectory(this, "dev") }
 
-    fun testAFolderInIBesideAnAppsPathInDottedCapitalIAsksForNoScan() = madeInIAsksForNoScan("""[apps_path: "\u0130"]""", "i/alpha", "i")
+        awaitFolderMarks("the folder made", listOf(FolderMarkIssue("hub", "dev", FolderMark.SOURCES, "unmarked")))
+    }
+
+    /** `dev` is a file at the first scan, so it gets no mark until a folder takes its place. */
+    fun testAFolderReplacingAFileElixircPathsNamesReScans() {
+        val dir = createTempDir("hub")
+        File(dir, "mix.exs").writeText(mixExsReturning("""[app: :hub, elixirc_paths: ["lib", "dev"]]"""))
+        File(dir, "dev").writeText("")
+        val root = writtenFolder(dir)
+        hubOn(root, emptyList())
+
+        WriteAction.run<Throwable> {
+            root.findChild("dev")!!.delete(this)
+            root.createChildDirectory(this, "dev")
+        }
+
+        awaitFolderMarks("the folder made", listOf(FolderMarkIssue("hub", "dev", FolderMark.SOURCES, "unmarked")))
+    }
+
+    /** `src/gen` is a folder the scan reads, as `elixirc_paths:` names it, so deleting `src` above it re-scans. */
+    fun testAFolderAboveOneElixircPathsNamesDeletedReScans() {
+        val dir = createTempDir("hub")
+        File(dir, "mix.exs").writeText(mixExsReturning("""[app: :hub, elixirc_paths: ["src/gen"]]"""))
+        File(dir, "src/gen").mkdirs()
+        val root = writtenFolder(dir)
+        hubOn(root, listOf(FolderMarkIssue("hub", "src/gen", FolderMark.SOURCES, "unmarked")))
+
+        WriteAction.run<Throwable> { root.findChild("src")!!.delete(this) }
+
+        awaitFolderMarks("the folder deleted", emptyList())
+    }
+
+    /** With `hub`'s paths read, `web` is a folder like any other, which no scan reads. */
+    fun testAFolderNoReadingNamesMadeAsksForNoScan() = madeAsksForNoScan("[app: :hub]", listOf(UNMARKED_TEST, UNMARKED_COVER), "web")
+
+    // `i` and the folders in it are none that Mix reads for `hub`: those are in `İ`, which NTFS keeps apart.
+
+    fun testAFolderIAboveNoDepsPathInDottedCapitalIAsksForNoScan() =
+        madeAsksForNoScan("""[app: :hub, deps_path: "\u0130/deps"]""", listOf(UNMARKED_TEST, UNMARKED_COVER), "i")
+
+    fun testAFolderIAboveNoAppsPathInDottedCapitalIAsksForNoScan() = madeAsksForNoScan("""[apps_path: "\u0130"]""", listOf(UNMARKED_COVER), "i")
+
+    fun testAFolderInIBesideAnAppsPathInDottedCapitalIAsksForNoScan() =
+        madeAsksForNoScan("""[apps_path: "\u0130"]""", listOf(UNMARKED_COVER), "i/alpha", "i")
 
     /**
      * Making the folder [made] in `hub`, whose `mix.exs` returns [keywords], with the folders [existing] in it, asks for no
-     * scan: it is in or above `i`, and the folders Mix reads for `hub` are in `İ`, which NTFS keeps apart.
+     * scan. The scan before it answers [expected].
      */
-    private fun madeInIAsksForNoScan(keywords: String, made: String, vararg existing: String) {
+    private fun madeAsksForNoScan(keywords: String, expected: List<FolderMarkIssue>, made: String, vararg existing: String) {
         val dir = createTempDir("hub")
         File(dir, "test").mkdirs()
+        File(dir, "cover").mkdirs()
         File(dir, "mix.exs").writeText(mixExsReturning(keywords))
         for (folder in existing) File(dir, folder).mkdirs()
         val hub = writtenFolder(dir)
-        hubOn(hub, listOf(UNMARKED_TEST))
+        hubOn(hub, expected)
         // Only a scan reads this: its answer then holds no folder marks.
         SdkNotices(project).dontAskAgain()
 
         WriteAction.run<Throwable> { VfsUtil.createDirectoryIfMissing(hub, made) }
         dispatchForAWhile(millis = 2_000)
 
-        assertEquals("no scan", listOf(UNMARKED_TEST), conditions.latest.value?.folderMarks)
+        assertEquals("no scan", expected, conditions.latest.value?.folderMarks)
     }
 
     fun testAFolderMadeWhileTheFirstScanOfItsRootRunsReScans() {
@@ -732,6 +781,9 @@ internal class DisposedMidScan(private val real: WslCompatService, private val h
 
 /** `hub`'s `test` folder, unmarked. */
 private val UNMARKED_TEST = FolderMarkIssue("hub", "test", FolderMark.TEST_SOURCES, "unmarked")
+
+/** `hub`'s `cover` folder, unmarked. */
+private val UNMARKED_COVER = FolderMarkIssue("hub", "cover", FolderMark.EXCLUDED, "unmarked")
 
 /** `hub`'s `lib` folder, unmarked. */
 private val UNMARKED_LIB = FolderMarkIssue("hub", "lib", FolderMark.SOURCES, "unmarked")

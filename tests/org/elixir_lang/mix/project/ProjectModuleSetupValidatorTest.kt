@@ -332,6 +332,48 @@ class ProjectModuleSetupValidatorTest : PlatformTestCase() {
         assertEquals(FolderMark.SOURCES, webIssues.single().folderMark)
     }
 
+    /** Mix compiles `dev`, so code in it resolves only where it is marked Sources. */
+    fun testAnUnmarkedFolderElixircPathsNamesIsReported() {
+        myFixture.tempDirFixture.findOrCreateDir("dev_app/lib")
+        myFixture.tempDirFixture.findOrCreateDir("dev_app/dev")
+
+        addMixContentEntry("dev_app", mixExsReturning("[app: :dev_app, elixirc_paths: [\"lib\", \"dev\"]]")) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+        }
+
+        val devIssues = detectFolderMarkIssuesOnBackgroundThread().filter { it.folderRelativePath == "dev" }
+        assertEquals(1, devIssues.size)
+        assertEquals(FolderMark.SOURCES, devIssues.single().folderMark)
+        assertEquals("unmarked", devIssues.single().currentState)
+    }
+
+    /** Mix compiles only `lib` here, so `web` is a folder like any other. */
+    fun testAnUnmarkedWebIsNotReportedWhenPathsAreKnown() {
+        myFixture.tempDirFixture.findOrCreateDir("known_web_app/lib")
+        myFixture.tempDirFixture.findOrCreateDir("known_web_app/web")
+
+        addMixContentEntry("known_web_app", mixExsReturning("[app: :known_web_app]")) { content, rootUrl ->
+            content.addSourceFolder("$rootUrl/lib", false)
+        }
+
+        assertEmpty(detectFolderMarkIssuesOnBackgroundThread().filter { it.folderRelativePath == "web" })
+    }
+
+    fun testAnUmbrellaSubAppsUnmarkedFolderItsMixExsNamesIsReported() {
+        myFixture.tempDirFixture.findOrCreateDir("umbrella_dev/apps/a/lib")
+        myFixture.tempDirFixture.findOrCreateDir("umbrella_dev/apps/a/dev")
+        myFixture.tempDirFixture.createFile(
+            "umbrella_dev/apps/a/mix.exs",
+            mixExsReturning("[app: :a, elixirc_paths: [\"lib\", \"dev\"]]"),
+        )
+
+        addMixContentEntry("umbrella_dev", UMBRELLA_MIX_EXS)
+
+        val devIssues = detectFolderMarkIssuesOnBackgroundThread().filter { it.folderRelativePath == "apps/a/dev" }
+        assertEquals(1, devIssues.size)
+        assertEquals(FolderMark.SOURCES, devIssues.single().folderMark)
+    }
+
     /**
      * Umbrella projects have multiple content entries in the same module (or one module per
      * sub-app).  The validator must independently validate each content entry that contains a

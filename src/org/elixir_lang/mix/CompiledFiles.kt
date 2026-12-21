@@ -42,53 +42,55 @@ object CompiledFiles {
     @RequiresBackgroundThread(generateAssertion = false)
     fun of(file: VirtualFile, mixExs: VirtualFile, project: Project): Compilation {
         val psi = PsiManager.getInstance(project).findFile(mixExs) as? ElixirFile ?: return Compilation.UNKNOWN
-        val candidates = compiledPaths(psi) ?: return Compilation.UNKNOWN
+        val candidates = sources(psi) ?: return Compilation.UNKNOWN
         val path = file.path
 
-        return when (candidates.map { paths -> paths.any { compiles(ConfigFiles.configFilePath(mixExs, it), path) } }.distinct().singleOrNull()) {
+        return when (candidates.map { sources -> sources.paths.any { compiles(ConfigFiles.configFilePath(mixExs, it.path), path) } }.distinct().singleOrNull()) {
             true -> Compilation.COMPILED
             false -> if (file.extension == "ex" || file.extension == "exs") Compilation.NOT_COMPILED else Compilation.UNKNOWN
             null -> Compilation.UNKNOWN
         }
     }
 
-    private val COMPILED_PATHS: Key<CachedValue<List<List<String>>?>> = Key.create("ELIXIR_MIX_COMPILED_PATHS")
+    private val SOURCES: Key<CachedValue<List<Sources>?>> = Key.create("ELIXIR_MIX_SOURCES")
 
     /**
-     * The paths each list `project/0` may return compiles, as written: none for an umbrella, which compiles only its apps,
-     * each in its own folder. `null` where any can't be read.
+     * What Mix compiles in a project's own folder: the [paths] `elixirc_paths:` names, none for an [umbrella], which
+     * compiles only its apps, each in its own folder.
      */
+    data class Sources(val paths: List<ProjectKeywords.ElixircPath>, val umbrella: Boolean)
+
+    /** The [Sources] of each list `project/0` may return, as written. `null` where any can't be read. */
     @RequiresReadLock
-    private fun compiledPaths(mixExs: ElixirFile): List<List<String>>? =
-        CachedValuesManager.getCachedValue(mixExs, COMPILED_PATHS) {
-            CachedValueProvider.Result.create(readCompiledPaths(mixExs), mixExs)
+    fun sources(mixExs: ElixirFile): List<Sources>? =
+        CachedValuesManager.getCachedValue(mixExs, SOURCES) {
+            CachedValueProvider.Result.create(readSources(mixExs), mixExs)
         }
 
     @RequiresReadLock
-    private fun readCompiledPaths(mixExs: ElixirFile): List<List<String>>? =
+    private fun readSources(mixExs: ElixirFile): List<Sources>? =
         ProjectKeywords.appsPath(mixExs).candidates.flatMap { umbrella ->
             when (umbrella) {
-                is Reading.Written -> listOf(emptyList())
+                is Reading.Written -> listOf(Sources(emptyList(), umbrella = true))
                 Reading.Absent -> ProjectKeywords.elixircPaths(mixExs).candidates.map { paths ->
-                    (paths as? Reading.Written)?.value?.map { it.path } ?: return null
+                    Sources((paths as? Reading.Written)?.value ?: return null, umbrella = false)
                 }
                 Reading.Unknown -> return null
             }
         }
 
-    /**
-     * Whether [compiled], a path `elixirc_paths:` names, compiles the file at [path]: it is that file, or an `.ex` under
-     * it that `Path.wildcard`'s `**` and `*` reach, through no folder or name starting with `.`.
-     */
+    /** Whether [compiled], a path `elixirc_paths:` names, compiles the file at [path]: it is that file, or an `.ex` it [reaches]. */
     private fun compiles(compiled: String, path: String): Boolean {
-        if (!Umbrellas.isAtOrUnder(path, compiled)) return false
-
-        val folder = Umbrellas.folderKey(compiled)
         val key = Umbrellas.folderKey(path)
-        if (key.length == folder.length) return true
 
-        val relative = key.substring(folder.length + 1)
-
-        return relative.endsWith(".ex") && relative.split('/').none { it.startsWith(".") }
+        return reaches(compiled, path) && (key.endsWith(".ex") || key == Umbrellas.folderKey(compiled))
     }
+
+    /**
+     * Whether Mix looks for files to compile at [path] for [compiled], a path `elixirc_paths:` names: it is that path, or
+     * under it where `Path.wildcard`'s `**` and `*` reach, through no folder or name starting with `.`.
+     */
+    fun reaches(compiled: String, path: String): Boolean =
+        Umbrellas.isAtOrUnder(path, compiled) &&
+            Umbrellas.folderKey(path).removePrefix(Umbrellas.folderKey(compiled)).split('/').none { it.startsWith(".") }
 }

@@ -143,6 +143,13 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
     @Volatile
     private var appFolders: Set<String> = emptySet()
 
+    /**
+     * The [Umbrellas.folderKey]s of the paths the latest scan that reads folder marks decided a mark for, whatever is
+     * there; none while those are not asked.
+     */
+    @Volatile
+    private var decidedFolders: Set<String> = emptySet()
+
     /** The folders Mix reads for every content root's Mix project at the latest scan; null before the first. */
     @Volatile
     internal var mixFolders: Umbrellas.MixFolders? = null
@@ -193,14 +200,15 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
                 val homes = homes
                 val contentRoots = contentRoots
                 val appFolders = appFolders
+                val decidedFolders = decidedFolders
                 val mixFolders = mixFolders ?: return
                 if ((homes.isNotEmpty() || mixFolders.mixExsFolders.isNotEmpty()) &&
                     (
                         events.changeAPath {
-                            touchesAHome(homes, it) || readsFolderMarks(contentRoots, appFolders, mixFolders, it) ||
+                            touchesAHome(homes, it) || readsFolderMarks(contentRoots, appFolders, decidedFolders, mixFolders, it) ||
                                 changesApps(mixFolders.appsPaths, it)
                         } ||
-                            // An edit of `apps_path:`, `apps:` or `deps_path:` changes which folders are apps or hold deps.
+                            // An edit of a `mix.exs` changes which folders are apps, hold deps or are marked.
                             events.any { it is VFileContentChangeEvent && Umbrellas.isMixExsOf(mixFolders.mixExsFolders, it.path) }
                         )
                 ) {
@@ -224,13 +232,29 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
 
     /**
      * Whether [path] is one that [ProjectModuleSetupValidator.detectFolderMarkIssues] reads under one of [contentRoots]
-     * or [appFolders], or one of the folders holding deps in [mixFolders], which it excludes, or a folder above one, which
-     * can change the folders a Mix project marks without changing the module's roots.
+     * or [appFolders] (any `mix.exs`, which says what its project marks, the `deps` beside it, or one of [decidedFolders]),
+     * or one of the folders holding deps in [mixFolders], which it excludes, or a folder above one, which can change the
+     * folders a Mix project marks without changing the module's roots.
      */
-    private fun readsFolderMarks(contentRoots: Set<String>, appFolders: Set<String>, mixFolders: Umbrellas.MixFolders, path: String): Boolean =
-        contentRoots.any { readsUnder(it, path) } || appFolders.any { app -> readsUnder(app, path) } ||
+    private fun readsFolderMarks(
+        contentRoots: Set<String>,
+        appFolders: Set<String>,
+        decidedFolders: Set<String>,
+        mixFolders: Umbrellas.MixFolders,
+        path: String,
+    ): Boolean {
+        // VFS paths are canonical already, so no `FileUtil.isAncestor`, which canonicalises both sides for every root.
+        val under = (contentRoots.asSequence() + appFolders).filter { Umbrellas.isAtOrUnder(path, it, strict = true) }.toList()
+
+        return under.isNotEmpty() &&
+            (
+                Umbrellas.folderKey(path).substringAfterLast('/') == MixProject.MIX_EXS ||
+                    under.any { Umbrellas.isAtOrUnder("$it/${Umbrellas.DEPS}", path) } ||
+                    decidedFolders.any { Umbrellas.isAtOrUnder(it, path) }
+                ) ||
             contentRoots.isNotEmpty() &&
             (mixFolders.depsPaths.keys.asSequence() + mixFolders.leftovers.keys).any { Umbrellas.isAtOrUnder(it, path) }
+    }
 
     /**
      * Whether [path] is a folder in or above one of [appsPaths], or the `mix.exs` of a folder in one, which changes an
@@ -245,12 +269,6 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             Umbrellas.isAtOrUnder(apps, path) || Umbrellas.folderKey(folder) == Umbrellas.folderKey(apps) ||
                 Umbrellas.isMixExsOf(listOf(folder), path) && Umbrellas.folderKey(folder.substringBeforeLast('/')) == Umbrellas.folderKey(apps)
         }
-
-    // VFS paths are canonical already, so no `FileUtil.isAncestor`, which canonicalises both sides for every root.
-    private fun readsUnder(folder: String, path: String): Boolean =
-        Umbrellas.isAtOrUnder(path, folder, strict = true) &&
-            // By the keys: lower-casing can change a path's length, as it does `İ`'s.
-            ProjectModuleSetupValidator.readsAt(Umbrellas.folderKey(path).substring(Umbrellas.folderKey(folder).length).trimStart('/'))
 
     /**
      * Scans again, and returns once that scan's answer is in [latest] and the editors' banners are updated if it moved.
@@ -333,6 +351,7 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             } else {
                 contentRoots = emptySet()
                 appFolders = emptySet()
+                decidedFolders = emptySet()
                 emptyList()
             }
         // `mix new` writes umbrella apps outside the VFS.
@@ -354,7 +373,14 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
             homes = if (modules.isEmpty()) emptySet() else tableHomes()
             Scanned(
                 modules,
-                if (foldersAsked) ProjectModuleSetupValidator.detectFolderMarkIssues(project) else emptyList(),
+                if (foldersAsked) {
+                    // Known only once read, so set by the read: a change during it runs the read again.
+                    val decided = HashSet<String>()
+                    ProjectModuleSetupValidator.detectFolderMarkIssues(project) { decided += Umbrellas.folderKey(it) }
+                        .also { decidedFolders = decided }
+                } else {
+                    emptyList()
+                },
                 // Only the notice that offers it reads it, so no other answer moves with the table.
                 if (!offersUse(modules.values.filterIsInstance<SdkCondition.Refused>().map { it.refusal })) null
                 else SdkConditions.onlyWorkingElixirSdk(project),
