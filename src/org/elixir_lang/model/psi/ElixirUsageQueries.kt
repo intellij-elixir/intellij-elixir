@@ -59,6 +59,7 @@ import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
 import org.elixir_lang.model.psi.module.ModuleReference
 import org.elixir_lang.model.psi.module.ModuleSymbol
+import org.elixir_lang.model.psi.module.chainNodes
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeReference
 import org.elixir_lang.model.psi.module_attribute.ModuleAttributeSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
@@ -77,6 +78,7 @@ import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName
 import org.elixir_lang.psi.impl.identifierTextRange
+import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.reference.Callable
@@ -814,26 +816,24 @@ internal object ElixirUsageQueries {
             val fqn = alias.fullyQualifiedName().removePrefix(ELIXIR_PREFIX)
 
             // A name whose head an `as:` binds, `R.Sub` after `alias Foo.Bar, as: R`, names its module through that
-            // `as:`, whatever it spells, so only the aliases in scope decide it.
-            if (boundHead == null) {
-                // Primary: pure structural match via fullyQualifiedName(). Works for:
-                //   alias MyApp.Module, use MyApp.Module, MyApp.{Module, Other}, MyApp.Module in code
-                if (fqn == symbol.moduleName) return listOf(moduleNameUsage(alias, symbol))
-                if (!symbol.moduleName.endsWith(".$fqn")) return emptyList()
-            }
+            // `as:`, whatever it spells. Any other alias in scope only adds a qualifier, so the name ends the module's.
+            if (boundHead == null && fqn != symbol.moduleName && !symbol.moduleName.endsWith(".$fqn")) return emptyList()
 
             // A name no alias in scope applies to is the module it says ([ModuleResolver.writtenName]).
-            if (ModuleResolver.writtenName(alias).absolute) return emptyList()
+            if (ModuleResolver.writtenName(alias).absolute) {
+                return if (fqn == symbol.moduleName) listOf(moduleNameUsage(alias, symbol)) else emptyList()
+            }
 
             val named = LexicalAliases.named(alias)
 
-            // Secondary: a name the aliases in lexical scope at it make the module, `Module` after
-            // `alias MyApp.Module`, or `Inner.Sub` after `alias A.Inner`. A form before it that may store any alias
-            // still leaves the alias it follows.
+            // A name the aliases in lexical scope at it make the module, `Module` after `alias MyApp.Module`, or
+            // `Inner.Sub` after `alias A.Inner`. A form before it that may store any alias still leaves the alias it
+            // follows.
             val namesIt = named?.module?.removePrefix(ELIXIR_PREFIX) == symbol.moduleName
 
             return when {
-                namesIt && fqn == symbol.searchText ->
+                // A name shorter than the module, `Module` after `alias MyApp.Module`.
+                namesIt && fqn == symbol.searchText && fqn != symbol.moduleName ->
                     listOf(
                         ElixirPsiUsage.create(
                             alias,
@@ -845,17 +845,17 @@ internal object ElixirUsageQueries {
                             usageTextByName = { newName -> newName.substringAfterLast('.') }
                         )
                     )
-                // A partly qualified name they make the module, `Inner.Sub`. Tertiary: where they name no module for
-                // it, or name another after a form that may store any alias, such as a `use` whose `__using__` aliases
-                // it, which module it names is the resolver's answer.
+                // A partly qualified name they make the module, `Inner.Sub`. Where they name no module for it, or name
+                // another after a form that may store any alias, such as a `use` whose `__using__` aliases it, which
+                // module it names is the resolver's answer.
                 namesIt || named?.known != true && symbol in ModuleReference.resolve(alias, fqn) ->
-                    listOf(moduleNameUsage(alias, symbol, boundHead))
+                    listOf(moduleNameUsage(alias, symbol))
                 else -> emptyList()
             }
         }
 
         /**
-         * [alias] spelling [symbol]'s name, or a suffix of it.
+         * [alias] naming [symbol].
          *
          * A rename's new name replaces the name as declared ([ModuleSymbol.targetName]), so the module's new name is
          * the rest of the old one, `Outer.` for `Renamee` declared in `Outer`, then the new name. Where [alias]
@@ -863,22 +863,22 @@ internal object ElixirUsageQueries {
          * it leaves out is left out of the new text too, or the member would become `Grouped.Fresh`. A rename
          * that moves the module out of that qualifier cannot be written there, so the full name is.
          *
-         * Where an `as:` binds [boundHead], the head of [alias], the head stands for the module that `as:` names, and
-         * stays written as the head: `R.Sub` after `alias Foo.Bar, as: R` becomes `R.Other` for `Foo.Bar.Other`.
+         * Where [alias] has a qualifier of its own, not a group's, its head stands for the module less the rest of
+         * [alias], and stays written as the head: `Inner.Sub` after `alias A.Inner` becomes `Inner.Other` for `A.Inner.Other`, and `R.Sub` after
+         * `alias Foo.Bar, as: R` becomes `R.Other` for `Foo.Bar.Other`.
          */
-        private fun moduleNameUsage(
-            alias: QualifiableAlias,
-            symbol: ModuleSymbol,
-            boundHead: QualifiableAlias? = null
-        ): PsiUsage {
+        private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol): PsiUsage {
             val moduleName = symbol.shownName
             val declaredPrefix =
                 if (moduleName.endsWith(symbol.targetName)) moduleName.removeSuffix(symbol.targetName) else ""
+            val head = chainNodes(alias).last()
+            val tail = alias.text.removePrefix(head.text)
             val (qualifierPrefix, writtenPrefix) =
-                boundHead
-                    ?.let { head -> LexicalAliases.named(head)?.module?.removePrefix(ELIXIR_PREFIX) }
-                    ?.let { module -> "$module." to "${boundHead.text}." }
-                    ?: ((if (moduleName.endsWith(alias.text)) moduleName.removeSuffix(alias.text) else "") to "")
+                if (tail.isNotEmpty() && moduleName.endsWith(tail) && alias.multipleAliasesMember() == null) {
+                    "${moduleName.removeSuffix(tail)}." to "${head.text}."
+                } else {
+                    (if (moduleName.endsWith(alias.text)) moduleName.removeSuffix(alias.text) else "") to ""
+                }
             val usageTextByName: ((String) -> String)? =
                 if (declaredPrefix == qualifierPrefix && writtenPrefix.isEmpty()) {
                     null

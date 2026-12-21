@@ -133,6 +133,90 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         assertEquals(1, nonDeclarationUsageCountFrom("Foo.Bar", A_ROOTED_MEMBER_OF_FOO))
     }
 
+    /** After `alias Other.Foo`, `Foo.Bar` is `Other.Foo.Bar`: it is not a usage of the top-level `Foo.Bar`. */
+    fun testFindUsagesOnAModuleDoesNotCountItsNameAfterAnAliasOfItsHead() {
+        assertEquals(0, nonDeclarationUsageCountFrom("Foo.Bar", FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO))
+    }
+
+    /** The same source: a rename of the top-level `Foo.Bar` leaves the `Foo.Bar` that is `Other.Foo.Bar`. */
+    fun testRenameOfAModuleLeavesItsNameAfterAnAliasOfItsHead() {
+        myFixture.configureByText(
+            "usages.ex",
+            FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO.replace("defmodule Foo.Bar do", "defmodule Foo.Ba<caret>r do")
+        )
+
+        myFixture.renameTargetAtCaret("Baz")
+
+        assertEquals(
+            FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO.replace("defmodule Foo.Bar do", "defmodule Baz do"),
+            myFixture.editor.document.text
+        )
+    }
+
+    /** The same source, caret on `Other.Foo.Bar`: the `Foo.Bar` after `alias Other.Foo` is its one usage. */
+    fun testFindUsagesOnAModuleCountsANameThroughAnAliasOfItsHead() {
+        assertEquals(1, nonDeclarationUsageCountFrom("Other.Foo.Bar", FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO))
+    }
+
+    /** After `alias A.Inner`, a rename of `A.Inner.Sub` to `A.Other` writes `A.Other` for `Inner.Sub`, which `Inner` no longer heads. */
+    fun testRenameOfAModuleOutOfItsAliasedQualifierWritesTheFullName() {
+        val source = "defmodule A.Inner.Sub do\n  def f, do: :ok\nend\n\ndefmodule User do\n  alias A.Inner\n  def g, do: Inner.Sub.f()\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule A.Inner.Sub do", "defmodule A.Inner.Su<caret>b do"))
+
+        myFixture.renameTargetAtCaret("A.Other")
+
+        assertEquals(
+            source.replace("defmodule A.Inner.Sub do", "defmodule A.Other do").replace("Inner.Sub.f()", "A.Other.f()"),
+            myFixture.editor.document.text
+        )
+    }
+
+    /**
+     * After a `use` whose `__using__` aliases `MyApp.Thing`, a rename of `MyApp.Thing.Sub` to `MyApp.Other` writes
+     * `MyApp.Other` for `Thing.Sub`, which `Thing` no longer heads.
+     */
+    fun testRenameOfAModuleOutOfAQualifierAUseAliasesWritesTheFullName() {
+        val source = "defmodule MyApp.Thing.Sub do\n  def f, do: :ok\nend\n\n$A_USE_ALIASING_THING" +
+            "defmodule User do\n  use Foo\n  def g, do: Thing.Sub.f()\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule MyApp.Thing.Sub do", "defmodule MyApp.Thing.Su<caret>b do"))
+
+        myFixture.renameTargetAtCaret("MyApp.Other")
+
+        assertEquals(
+            source.replace("defmodule MyApp.Thing.Sub do", "defmodule MyApp.Other do").replace("Thing.Sub.f()", "MyApp.Other.f()"),
+            myFixture.editor.document.text
+        )
+    }
+
+    /**
+     * A rename of `One.Two.Three` to `One.Five` rewrites the member `Two.Three` of `alias One.{Two.Three, Four}` under
+     * the group's `One`, as `Five`.
+     */
+    fun testRenameOfAGroupMemberOutOfItsHeadWritesItUnderTheGroup() {
+        val source = "defmodule One.Two.Three do\n  def a, do: :a\nend\n\ndefmodule One.Four do\n  def b, do: :b\nend\n\n" +
+            "defmodule User do\n  alias One.{Two.Three, Four}\n  def g, do: {Three.a(), Four.b()}\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule One.Two.Three do", "defmodule One.Two.Thre<caret>e do"))
+
+        myFixture.renameTargetAtCaret("One.Five")
+
+        assertEquals(
+            source.replace("defmodule One.Two.Three do", "defmodule One.Five do")
+                .replace("One.{Two.Three, Four}", "One.{Five, Four}")
+                .replace("Three.a()", "Five.a()"),
+            myFixture.editor.document.text
+        )
+    }
+
+    /** In `Outer`, a rename of `Outer.Sub.Child` to `Outer.Sub.Kid` keeps `__MODULE__.Sub` heading `__MODULE__.Sub.Child`. */
+    fun testRenameOfAModuleKeepsTheModuleHeadedQualifierItStaysUnder() {
+        val source = "defmodule Outer.Sub.Child do\n  def f, do: :ok\nend\n\ndefmodule Outer do\n  def g, do: __MODULE__.Sub.Child.f()\nend\n"
+        myFixture.configureByText("usages.ex", source.replace("defmodule Outer.Sub.Child do", "defmodule Outer.Sub.Chil<caret>d do"))
+
+        myFixture.renameTargetAtCaret("Outer.Sub.Kid")
+
+        assertEquals(source.replace("Child", "Kid"), myFixture.editor.document.text)
+    }
+
     /**
      * In `Outer.Repro`, `__MODULE__.Missing` is `Outer.Repro.Missing`, which no alias rewrites, so after a `use`, which may
      * store any alias, and `alias X.Outer`, it is not a usage of `X.Outer.Repro.Missing`; `Outer.Repro.Missing` there is.
@@ -593,6 +677,11 @@ class ModuleFindUsagesTest : PlatformTestCase() {
         return myFixture.nonDeclarationUsageCountAtCaret(project)
     }
 }
+
+/** A top-level `Foo.Bar` and `Other.Foo.Bar`, then `Foo.Bar.f()` after `alias Other.Foo` in `User`. */
+private const val FOO_BAR_AFTER_AN_ALIAS_OF_OTHER_FOO =
+    "defmodule Foo.Bar do\n  def f, do: :ok\nend\n\ndefmodule Other.Foo.Bar do\n  def f, do: :ok\nend\n\n" +
+        "defmodule User do\n  alias Other.Foo\n  def g, do: Foo.Bar.f()\nend\n"
 
 private val NS_FOO_AND_A_ROOTED_FOO = underAnAliasOfNsFoo("\ndef g, do: Elixir.Foo")
 
