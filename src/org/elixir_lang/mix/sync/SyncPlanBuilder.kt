@@ -567,7 +567,7 @@ private suspend fun buildConsolidatedLibraryPlans(
  * named for the app its `mix.exs` wrote, which can no longer be read; and the one named for the app the project holding
  * the deps folder declares for each `path:` dep at or below the checkout, which may have no root in it; and the one named
  * for the checkout's folder, which a checkout whose `mix.exs` writes its `app:` as an attribute is imported under, unless a
- * `path:` dep outside the checkout declares that app.
+ * `path:` dep outside the checkout declares that app. Only a library the project holds is planned.
  */
 @RequiresReadLock
 private fun deleteOnePlansOf(
@@ -582,7 +582,11 @@ private fun deleteOnePlansOf(
     val (declaredHere, declaredElsewhere) = declaredApps[contentRootUrl].orEmpty().entries.partition { Umbrellas.isAtOrUnder(it.key, checkout) }
     val folderApp = request.depName.takeUnless { app -> declaredElsewhere.any { it.value == app } }
     val apps = (appsWithRootsIn(project, token, checkout) + declaredHere.map { it.value } + listOfNotNull(folderApp)).distinct()
-    return apps.map { DeleteOnePlan(it, contentRootUrl, token) }
+    val libraryTable = LibraryTablesRegistrar.getInstance().getLibraryTable(project)
+
+    return apps
+        .map { DeleteOnePlan(it, contentRootUrl, token) }
+        .filter { plan -> plan.libraryNames.any { (libraryTable.getLibraryByName(it) as? LibraryEx)?.kind == Kind } }
 }
 
 /** The apps of the Mix libraries scoped to [token] with a root at or under [checkout]. */

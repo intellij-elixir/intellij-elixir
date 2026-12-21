@@ -823,7 +823,37 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
 
         val plan = MixSyncTestHelpers.runSuspendOnPooledThread { buildSyncPlan(project, coalesceRequests(listOf(deletion))) }
 
-        assertEquals(listOf(if (SystemInfoRt.isFileSystemCaseSensitive) "Local_src" else "local"), plan.deleteOnes.map { it.depName })
+        assertEquals(if (SystemInfoRt.isFileSystemCaseSensitive) emptyList() else listOf("local"), plan.deleteOnes.map { it.depName })
+    }
+
+    fun testADeletionPlansNoLibraryNamedForTheCheckoutFolderWhereTheProjectHoldsNone() {
+        val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
+        synced()
+
+        assertEquals(listOf("local"), deletionPlans(solo, "local_src"))
+    }
+
+    fun testADeletionPlansNoLibraryForADeclaredPathDepWhereTheProjectHoldsNone() {
+        val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
+
+        assertEquals(emptyList<String>(), deletionPlans(solo, "local_src"))
+    }
+
+    fun testADeletionPlansTheFolderNamedLibraryAnOlderVersionNamedAfterTheRootsUrl() {
+        val solo = aWrittenPathIntoDepsToAFolderNotNamedForItsApp()
+        synced()
+        // A full sync removes this name, so it is added after one
+        seedLibrary(scopedDepLibraryName(solo.url, "local_src"), null)
+
+        assertEquals(listOf("local", "local_src"), deletionPlans(solo, "local_src"))
+    }
+
+    /** The apps whose libraries deleting [solo]'s `deps/`[folder] removes. */
+    private fun deletionPlans(solo: VirtualFile, folder: String): List<String> {
+        val deletion = SyncRequest.DeleteOne(folder, "${solo.url}/deps", solo.url)
+        val plan = MixSyncTestHelpers.runSuspendOnPooledThread { buildSyncPlan(project, coalesceRequests(listOf(deletion))) }
+
+        return plan.deleteOnes.map { it.depName }
     }
 
     /** `solo`, whose `{:local, path: "deps/local_src"}` names a folder in `deps` whose `mix.exs` writes `app: :local`. */
