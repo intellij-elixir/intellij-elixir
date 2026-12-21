@@ -1,6 +1,22 @@
 package org.elixir_lang.debugger
 
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.testFramework.VfsTestUtil
+import com.intellij.util.system.OS
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.beam.BeamBytes
+
+/** A `.beam` whose line chunk names a template as [nameInLineChunk]. */
+internal fun beamNamingTemplate(nameInLineChunk: String): ByteArray {
+    val name = nameInLineChunk.toByteArray(Charsets.ISO_8859_1)
+    val fileName = BeamBytes.bytesOf(name.size shr 8, name.size, name)
+
+    return BeamBytes.beam("Line" to BeamBytes.lineChunkData(0, 1, fileName))
+}
 
 /** The module atom a line breakpoint is set in, which must be the atom Elixir compiles the enclosing module to. */
 class BreakpointModuleTest : PlatformTestCase() {
@@ -48,6 +64,37 @@ class BreakpointModuleTest : PlatformTestCase() {
 
     fun testBeamFileOfAnAtomNamedModule() =
         assertEquals(setOf("my_templates"), moduleAtoms(setOf(beamFileModuleName("my_templates.beam"))))
+
+    /** The line chunk names a template outside the working directory by its whole path. */
+    fun testTemplateOutsideTheWorkingDirectory() {
+        val root = VirtualFileManager.getInstance().findFileByUrl("temp:///")!!
+        val file = VfsTestUtil.createFile(root, "shared/page.html.eex", "<%= 1 %>\n")
+
+        try {
+            assertTemplateModule(file, file.path)
+        } finally {
+            VfsTestUtil.deleteFile(file.parent)
+        }
+    }
+
+    /** Elixir records a Windows drive letter in lower case. */
+    fun testTemplateOnAWindowsDriveOutsideTheWorkingDirectory() {
+        if (OS.CURRENT != OS.Windows) return
+
+        val template = FileUtil.createTempDirectory("shared", null).resolve("page.html.eex")
+        template.writeText("<%= 1 %>\n")
+        val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(template.toPath())!!
+
+        assertTemplateModule(file, file.path.replaceFirstChar(Char::lowercaseChar))
+    }
+
+    /** A `.beam` whose line chunk names [template] as [nameInLineChunk] gives its module to a breakpoint there. */
+    private fun assertTemplateModule(template: VirtualFile, nameInLineChunk: String) {
+        val beamFile = myFixture.tempDirFixture.createFile("ebin/Elixir.PageView.beam")
+        WriteAction.run<Throwable> { beamFile.setBinaryContent(beamNamingTemplate(nameInLineChunk)) }
+
+        assertEquals(setOf("Elixir.PageView"), moduleAtoms(breakpointModuleNames(project, template, 0)))
+    }
 
     /** A module a `quote` defines is named where the `quote` is injected, so its module is not known here. */
     fun testModuleInAQuote() = assertModuleAtoms(
