@@ -15,6 +15,7 @@ import org.elixir_lang.expander.LegSdk
 import org.elixir_lang.expander.edit
 import org.elixir_lang.injection.PsiLanguageInjectionHost
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.model.psi.config.withSigilInjection
 import org.elixir_lang.model.psi.config.withSourceLibrary
@@ -333,10 +334,14 @@ class UnreadConfigKeyTest : PlatformTestCase() {
     }
 
     /** The keys this inspection reports in the open file. */
-    private fun reported(): List<String> =
-        myFixture.doHighlighting()
+    private fun reported(): List<String> {
+        // A deps sync a row's files start commits to the project model, which highlighting forbids.
+        MixSyncTestHelpers.awaitMixDepsSyncs(project)
+
+        return myFixture.doHighlighting()
             .filter { it.inspectionToolId == SHORT_NAME }
             .map { it.text }
+    }
 
     private companion object {
         const val SHORT_NAME = "UnreadConfigKey"
