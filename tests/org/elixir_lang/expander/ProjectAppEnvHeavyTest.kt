@@ -969,6 +969,98 @@ class ProjectAppEnvHeavyTest : ConfigHeavyTestCase() {
         assertEquals("Elixir.R compiled equal/0", ended(psi(root, "deps/umb/apps/a/lib/r.ex")))
     }
 
+    /** A `subdir:` into a checkout whose `mix.exs` writes its app as an attribute is built under the declared app, not the subdirectory's name. */
+    fun testADependencyFromASubdirWritingItsAppAsAnAttributeCompilesAsItsDeclaredApp() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[app: :app, deps: deps()]", "defp deps, do: [{:foo, path: \"deps/foo\"}]"),
+            "deps/foo/libs/foo_core/mix.exs" to "defmodule Foo.MixProject do\n  use Mix.Project\n  @app :foo\n\n  def project, do: [app: @app, version: \"0.1.0\"]\nend\n",
+            "deps/foo/libs/foo_core/lib/r.ex" to module("R", read, ":foo"),
+            "deps/foo/libs/foo_core/lib/s.ex" to module("S", read, ":foo"),
+        )
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(root, "deps/foo/libs/foo_core/lib/r.ex")))
+        assertEquals("Elixir.S compiled equal/0", ended(psi(root, "deps/foo/libs/foo_core/lib/s.ex")))
+    }
+
+    /** A `path:` dep into a checkout under the app the project declares it by, whose `mix.exs` writes its app as an attribute, is built under the declared app. */
+    fun testAPathDepIntoACheckoutWritingItsAppAsAnAttributeCompilesAsItsDeclaredApp() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[app: :app, deps: deps()]", "defp deps, do: [{:foo_core, path: \"deps/mono/packages/foo_core\"}]"),
+            "deps/mono/packages/foo_core/mix.exs" to "defmodule FooCore.MixProject do\n  use Mix.Project\n  @app :foo_core\n\n  def project, do: [app: @app, version: \"0.1.0\"]\nend\n",
+            "deps/mono/packages/foo_core/lib/r.ex" to module("R", read, ":foo_core"),
+        )
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(root, "deps/mono/packages/foo_core/lib/r.ex")))
+    }
+
+    /** The same where a dependency, not the project, declares the `path:` dep: Mix builds it under the name that dependency gives. */
+    fun testAPathDepDeclaredByADependencyWritingItsAppAsAnAttributeCompilesAsItsDeclaredApp() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[app: :app, deps: deps()]", "defp deps, do: [{:parent, path: \"deps/parent\"}]"),
+            "deps/parent/mix.exs" to projectMixExs("[app: :parent, deps: deps()]", "defp deps, do: [{:local, path: \"../local_src\"}]"),
+            "deps/local_src/mix.exs" to "defmodule Local.MixProject do\n  use Mix.Project\n  @app :local\n\n  def project, do: [app: @app, version: \"0.1.0\"]\nend\n",
+            "deps/local_src/lib/r.ex" to module("R", read, ":local"),
+        )
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(root, "deps/local_src/lib/r.ex")))
+    }
+
+    /** The same where the dependency declaring the `path:` dep is a fetched one, checked out into the deps folder. */
+    fun testAPathDepDeclaredByAFetchedDependencyWritingItsAppAsAnAttributeCompilesAsItsDeclaredApp() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[app: :app, deps: deps()]", "defp deps, do: [{:fetched, \"~> 1.0\"}]"),
+            "deps/fetched/mix.exs" to projectMixExs("[app: :fetched, deps: deps()]", "defp deps, do: [{:local, path: \"../local_src\"}]"),
+            "deps/local_src/mix.exs" to "defmodule Local.MixProject do\n  use Mix.Project\n  @app :local\n\n  def project, do: [app: @app, version: \"0.1.0\"]\nend\n",
+            "deps/local_src/lib/r.ex" to module("R", read, ":local"),
+        )
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(root, "deps/local_src/lib/r.ex")))
+    }
+
+    /** An app of an umbrella checked out as a dependency is built under its folder's name though it writes its `app:` as an attribute. */
+    fun testAnAppOfAnUmbrellaDependencyWritingItsAppAsAnAttributeCompilesAsItsApp() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[app: :app, deps: deps()]", "defp deps, do: [{:umb, path: \"deps/umb\"}]"),
+            "deps/umb/mix.exs" to projectMixExs("[apps_path: \"apps\", version: \"0.1.0\"]"),
+            "deps/umb/apps/a/mix.exs" to "defmodule A.MixProject do\n  use Mix.Project\n  @app :a\n\n  def project, do: [app: @app, version: \"0.1.0\"]\nend\n",
+            "deps/umb/apps/a/lib/r.ex" to module("R", read, ":a"),
+        )
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(root, "deps/umb/apps/a/lib/r.ex")))
+    }
+
+    /** The same through an umbrella that is itself an app of the umbrella checked out as a dependency. */
+    fun testAnAppOfAnUmbrellaAppOfAnUmbrellaDependencyWritingItsAppAsAnAttributeCompilesAsItsApp() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[app: :app, deps: deps()]", "defp deps, do: [{:umb, path: \"deps/umb\"}]"),
+            "deps/umb/mix.exs" to projectMixExs("[apps_path: \"apps\", version: \"0.1.0\"]"),
+            "deps/umb/apps/inner/mix.exs" to projectMixExs("[apps_path: \"apps\", version: \"0.1.0\"]"),
+            "deps/umb/apps/inner/apps/x/mix.exs" to "defmodule X.MixProject do\n  use Mix.Project\n  @app :x\n\n  def project, do: [app: @app, version: \"0.1.0\"]\nend\n",
+            "deps/umb/apps/inner/apps/x/lib/r.ex" to module("R", read, ":x"),
+        )
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(root, "deps/umb/apps/inner/apps/x/lib/r.ex")))
+    }
+
+    /** An app of an umbrella below the checkout, as a `subdir:` of a repository gives, is built under its folder's name though it writes its `app:` as an attribute. */
+    fun testAnAppOfAnUmbrellaBelowADependencyCheckoutWritingItsAppAsAnAttributeCompilesAsItsApp() {
+        val read = "Application.get_env(:logger, :compile_time_application)"
+        val root = project(
+            "mix.exs" to projectMixExs("[app: :app, deps: deps()]", "defp deps, do: [{:mono, path: \"deps/mono\"}]"),
+            "deps/mono/packages/umb/mix.exs" to projectMixExs("[apps_path: \"apps\", version: \"0.1.0\"]"),
+            "deps/mono/packages/umb/apps/a/mix.exs" to "defmodule A.MixProject do\n  use Mix.Project\n  @app :a\n\n  def project, do: [app: @app, version: \"0.1.0\"]\nend\n",
+            "deps/mono/packages/umb/apps/a/lib/r.ex" to module("R", read, ":a"),
+        )
+
+        assertEquals("Elixir.R compiled equal/0", ended(psi(root, "deps/mono/packages/umb/apps/a/lib/r.ex")))
+    }
+
     /** A content root with no `mix.exs` of its own is compiled by the project above it, under that project's app and config. */
     fun testAContentRootWithNoMixExsCompilesAsTheProjectAboveIt() {
         val directory = createTempDir("app")

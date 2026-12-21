@@ -47,9 +47,8 @@ class MixLibraryReconcilerTest : PlatformTestCase() {
 
     /** The common case, and the one the cost argument rests on. */
     fun testCurrentRootScopedLibraryWithLiveRootsNeedsNoResync() {
-        val root = myFixture.tempDirFixture.findOrCreateDir("reconcile_ok")
+        val root = MixTestFixtures.createMixRootWithDeps(myFixture, "reconcile_ok", "phoenix")
         val ebin = myFixture.tempDirFixture.findOrCreateDir("reconcile_ok/_build/dev/lib/phoenix/ebin")
-        PsiTestUtil.addContentRoot(myFixture.module, root)
 
         createMixLibrary(scopedDepLibraryName(contentRootToken(project, root.url), "phoenix"), ebin.url)
 

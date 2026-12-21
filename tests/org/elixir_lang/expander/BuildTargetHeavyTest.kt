@@ -104,6 +104,26 @@ class BuildTargetHeavyTest : MixProjectHeavyTestCase() {
         assertEquals("compiled [three/0]", defines(root, "deps/dep_src/lib/in_dep.ex"))
     }
 
+    /**
+     * A `subdir:` into a checkout whose `mix.exs` writes its app as an attribute is built under the app the parent
+     * declares for it, the checkout's name, not the subdirectory's.
+     */
+    fun testADependencyFromASubdirWritingItsAppAsAnAttributeReadsItsEnvsTable() {
+        val reads = "  @k Application.get_env(:foo, :k)\n  if @k == 2, do: def(two, do: 1)\n  if @k == 3, do: def(three, do: 1)\n"
+        val root = project(
+            "config/config.exs" to "import Config\n\nconfig :foo, k: 1\nimport_config \"#{Mix.env()}.exs\"\n",
+            "config/dev.exs" to "import Config\n\nconfig :foo, k: 2\n",
+            "config/test.exs" to "import Config\n\nconfig :foo, k: 3\n",
+            "lib/in_lib.ex" to "defmodule InLib do\nend\n",
+            "deps/foo/libs/foo_core/mix.exs" to
+                "defmodule Foo.MixProject do\n  use Mix.Project\n  @app :foo\n\n  def project, do: [app: @app, version: \"0.1.0\"]\nend\n",
+            "deps/foo/libs/foo_core/lib/in_foo.ex" to "defmodule InFoo do\n${reads}end\n",
+            "_build/dev/lib/foo/ebin/foo.app" to "{application, foo, [{vsn, \"0.1.0\"}, {modules, []}]}.\n",
+        )
+
+        assertEquals("compiled [two/0]", defines(root, "deps/foo/libs/foo_core/lib/in_foo.ex"))
+    }
+
     fun testMixTargetIsHost() {
         val root = project("lib/in_lib.ex" to "defmodule InLib do\n  @target Mix.target()\n  if @target == :host, do: def(host, do: 1)\n  if @target != :host, do: def(other, do: 1)\nend\n")
 

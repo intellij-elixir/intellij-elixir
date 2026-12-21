@@ -88,6 +88,60 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
         assertEquals(listOf("/", "/apps/z"), appPaths("umbrella"))
     }
 
+    /**
+     * Mix reads a dependency's deps from the top project's deps folder and never the dependency's own `deps_path:`, so a
+     * checkout in `zhost`'s deps path, `avend`, holds none of the apps its `deps_path:` names, which `zhost` does not
+     * hold.
+     */
+    fun testADepsPathACheckoutWritesHoldsNoneOfItsHoldersApps() = aCheckoutWritingADepsPath(hostFirst = false)
+
+    /** The same where the walk reaches the project holding the checkout first. */
+    fun testWhichDepsPathsCountDoesNotHangOnWalkOrder() = aCheckoutWritingADepsPath(hostFirst = true)
+
+    /** `ahost` sorts and measures before `avend` and `apps`, `zhost` after, which is the order the walk reaches them in. */
+    private fun aCheckoutWritingADepsPath(hostFirst: Boolean) {
+        val host = if (hostFirst) "ahost" else "zhost"
+        addMixExsReturning("w/$host", """[app: :$host, deps_path: "../avend"]""")
+        addMixExs("w/apps/main", "main")
+        addMixExsReturning("w/avend/pkg", """[app: :pkg, deps_path: "../../apps"]""")
+
+        assertEquals(listOf("/$host", "/apps/main").sorted(), appPaths("w"))
+    }
+
+    /** The walk reaches `avend/pkg` before `zapps`, which only `pkg` names, and `pkg` is no app. */
+    fun testADepsPathACheckoutTheWalkReachesFirstHoldsNoneOfItsHoldersApps() {
+        addMixExsReturning("w/avend/pkg", """[app: :pkg, deps_path: "../../zapps"]""")
+        addMixExs("w/zapps/main", "main")
+        addMixExsReturning("w/zhost", """[app: :zhost, deps_path: "../avend"]""")
+
+        assertEquals(listOf("/zapps/main", "/zhost"), appPaths("w"))
+    }
+
+    /** Each is under the other's deps path, so neither is held by a project that is itself kept. */
+    fun testTwoProjectsWhoseDepsPathsNameEachOtherAreBothApps() {
+        addMixExsReturning("w/a", """[app: :a, deps_path: "../b"]""")
+        addMixExsReturning("w/b", """[app: :b, deps_path: "../a"]""")
+
+        assertEquals(listOf("/a", "/b"), appPaths("w"))
+    }
+
+    /** `zhost` holds `c`, `c` holds `b`, `b` holds `a`: `c` and `a` are checkouts, `b` is held only by `c`. */
+    fun testADepsPathChainKeepsEveryOtherProject() {
+        addMixExsReturning("w/zhost", """[app: :zhost, deps_path: "../a1"]""")
+        addMixExsReturning("w/a1/c", """[app: :c, deps_path: "../../b1"]""")
+        addMixExsReturning("w/b1/b", """[app: :b, deps_path: "../../c1"]""")
+        addMixExs("w/c1/a", "a")
+
+        assertEquals(listOf("/b1/b", "/zhost"), appPaths("w"))
+    }
+
+    fun testTheRootsOwnDepsPathIsNotWalked() {
+        addMixExsReturning("folder", """[app: :root, deps_path: "vendor"]""")
+        addMixExs("folder/vendor/pkg", "pkg")
+
+        assertEquals(listOf("/"), appPaths("folder"))
+    }
+
     /** A deps path in `İ` holds none of the apps in `i`, which NTFS keeps apart. */
     fun testADepsPathInDottedCapitalIHoldsNoAppsInI() {
         addMixExsReturning("umbrella", """[apps_path: "apps"]""")

@@ -38,6 +38,8 @@ object TransitiveResolution {
         while (unvisitedDepQueue.isNotEmpty()) {
             val unvisitedDep =  unvisitedDepQueue.remove()
 
+            if (!visitedDepSet.add(unvisitedDep)) continue
+
             resolution.depToRootVirtualFile[unvisitedDep]?.let { depRootVirtualFile ->
                 for (depDep in resolution.rootVirtualFileToDepSet[depRootVirtualFile]!!) {
                     if (!visitedDepSet.contains(depDep)) {
@@ -45,8 +47,6 @@ object TransitiveResolution {
                     }
                 }
             }
-
-            visitedDepSet.add(unvisitedDep)
         }
 
         return visitedDepSet

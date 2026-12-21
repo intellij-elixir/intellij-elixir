@@ -731,6 +731,28 @@ class TransitiveResolutionTest : PlatformTestCase() {
         )
     }
 
+    /**
+     * A dep every dep of the layer above declares is expanded once, however many paths reach it: each layer's two apps
+     * declare both apps of the next, so the paths to the last layer number 2^layers (28).
+     */
+    fun testALayeredDiamondOfPathDepsIsResolvedWithoutExpandingADepPerPath() {
+        val layers = 28
+        val path = nextFixturePath()
+        fun layerDeps(layer: Int, prefix: String) =
+            listOf("a", "b").joinToString(", ") { "{:l${layer}$it, path: \"$prefix/l${layer}$it\"}" }
+
+        val root = mixProject(path, layerDeps(0, "vendor"))
+        for (layer in 0 until layers) {
+            val deps = if (layer + 1 < layers) layerDeps(layer + 1, "..") else ""
+            for (app in listOf("a", "b")) mixProject("$path/vendor/l${layer}$app", deps)
+        }
+
+        assertEquals(
+            (0 until layers).flatMap { layer -> listOf("l${layer}a", "l${layer}b") }.toSet(),
+            applicationsFrom(root),
+        )
+    }
+
     fun testADroppedMixExsStillGivesADepsOwnDeps() {
         val path = nextFixturePath()
         val root = mixProject(path, "{:cachex, \">= 0.0.0\"}")

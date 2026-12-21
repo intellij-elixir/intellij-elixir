@@ -58,9 +58,11 @@ import org.elixir_lang.mix.library.Kind as MixLibraryKind
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.sync.scopedDepLibraryName
 import org.elixir_lang.mix.sync.scopedLibraryNameToken
+import org.elixir_lang.mix.watcher.Resolution
 import org.elixir_lang.model.psi.config.ConfigFiles
 import org.elixir_lang.model.psi.config.ConfigSettings
 import org.elixir_lang.navigation.isDecompiled
+import org.elixir_lang.package_manager.virtualFile as packageFile
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.Import.Term
 import org.elixir_lang.psi.stub.index.ModularName
@@ -1448,7 +1450,18 @@ internal class ProjectModules(private val project: Project) {
         val script = isScript(file, compiling)
         if (dependency != null) {
             // Mix builds it as its app, which a written `path:` need not name its folder for.
-            val name = Dep.builtAppOf(MixExs.builtFolder(file, dependency)) { stamps.source(it); MixExs.app(it, project) }
+            val projectFolder = MixExs.builtFolder(file, dependency)
+            val isUmbrellaApp = {
+                // The umbrella whose app the project folder is, at the checkout or between it and the project folder, as a
+                // `subdir:` gives, is read from the `mix.exs` files that walk reads.
+                MixExs.walked(project, listOf(projectFolder)).forEach(stamps::source)
+                val umbrella = Umbrellas.umbrellasWalked(project, projectFolder).firstOrNull()
+                umbrella != null && VfsUtilCore.isAncestor(dependency.folder, umbrella, false)
+            }
+            val name = Dep.builtAppOf(dependency.folder, projectFolder, isUmbrellaApp, { declaredAppOf(dependency, projectFolder, stamps) }) {
+                stamps.source(it)
+                MixExs.app(it, project)
+            }
             val built = dependency.depsProjects.flatMap { depsProject ->
                 val build = Umbrellas.buildPathOf(project, depsProject)
                 // An env, or the dependency in one, created or deleted moves the build.
@@ -1499,6 +1512,20 @@ internal class ProjectModules(private val project: Project) {
         val inSdk = Module.inSdk(asker) ?: return false
 
         return loaded.all { it?.let(inSdk) == false }
+    }
+
+    /**
+     * The app the projects keeping [dependency]'s deps declare for the `path:` dep at [projectFolder], where one does: the
+     * sync's reading, [Resolution.declaredPathApps], over the `mix.exs` files that resolution reaches, each of which moves
+     * the answer. Mix builds that dep under the name it is declared by.
+     */
+    private fun declaredAppOf(dependency: Umbrellas.Dependency, projectFolder: VirtualFile, stamps: Stamps): String? {
+        val roots = dependency.depsProjects.flatMap { Umbrellas.projectFoldersOf(project, it) }
+        if (roots.isEmpty()) return null
+        val resolution = Resolution.resolutionUnderReadLock(PsiManager.getInstance(project), *roots.toTypedArray())
+        resolution.rootVirtualFileToDepSet.keys.forEach { packageFile(it)?.let { found -> stamps.source(found.virtualFile) } }
+
+        return resolution.declaredPathApps[Umbrellas.folderKey(projectFolder.path)]
     }
 
     /**
