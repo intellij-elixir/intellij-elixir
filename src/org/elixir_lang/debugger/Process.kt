@@ -33,14 +33,10 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileTypes.FileType
-import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.MessageType
-import com.intellij.psi.PsiManager
-import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.testFramework.LightVirtualFile
 import com.intellij.util.containers.ContainerUtil
-import com.intellij.util.indexing.FileBasedIndex
 import com.intellij.xdebugger.XDebugProcess
 import com.intellij.xdebugger.XDebugSession
 import com.intellij.xdebugger.XExpression
@@ -57,7 +53,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.elixir_lang.ElixirFileType
-import org.elixir_lang.beam.chunk.lines.file_names.Index
 import org.elixir_lang.beam.term.inspect
 import org.elixir_lang.debugger.configuration.Debuggable
 import org.elixir_lang.debugger.configuration.doNotInterpretPatterns
@@ -68,7 +63,6 @@ import org.elixir_lang.debugger.node.event.Listener
 import org.elixir_lang.debugger.node.ok_error_reason.ErrorReason
 import org.elixir_lang.debugger.node.ok_error_reason.OK
 import org.elixir_lang.run.Configuration
-import org.elixir_lang.run.ensureWorkingDirectory
 import org.elixir_lang.util.ElixirCoroutineService
 import org.elixir_lang.util.supervisedChildScope
 import java.util.*
@@ -333,39 +327,7 @@ class Process(session: XDebugSession, private val executionEnvironment: Executio
         val virtualFile = breakpointPosition.file
         val project = debuggableConfiguration.getProject()
 
-        return breakpointModuleNames(project, virtualFile, breakpointPosition.sourcePosition.offset) ?: PsiManager
-            .getInstance(project)
-            .findFile(virtualFile)
-            ?.let { psiFile ->
-                when (psiFile) {
-                    is org.elixir_lang.eex.File -> {
-                        val module = ModuleUtilCore.findModuleForPsiElement(psiFile)
-                        val rootDirectory = ensureWorkingDirectory(project, module)
-
-                        val path = virtualFile.path
-                        try {
-                            java.io.File(path).relativeTo(
-                                java.io.File(rootDirectory)
-                            )
-                        } catch (_: IllegalArgumentException) {
-                            null
-                        }?.let { relativeFile ->
-                            val filename = relativeFile.path
-
-                            FileBasedIndex
-                                .getInstance()
-                                .getContainingFiles(
-                                    Index.NAME,
-                                    filename,
-                                    GlobalSearchScope.allScope(project)
-                                )
-                                .map { fileNameVirtualFile -> beamFileModuleName(fileNameVirtualFile.name) }
-                                .toSet()
-                        } ?: emptySet()
-                    }
-                    else -> emptySet()
-                }
-            } ?: emptySet()
+        return breakpointModuleNames(project, virtualFile, breakpointPosition.sourcePosition.offset)
     }
 
     fun removeBreakpoint(breakpoint: XLineBreakpoint<Properties>) {

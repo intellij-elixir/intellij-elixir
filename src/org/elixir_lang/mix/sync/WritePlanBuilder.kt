@@ -167,15 +167,12 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
         val contentRootUrl = deleteAll.contentRootUrl
         // Both scope schemes: a project last synced by an older version names its libraries after
         // the absolute URL, and matching only today's token would leave every one of them behind.
-        val scopedSuffixes = setOf(
-            " [${contentRootToken(basePath, contentRootUrl)}]",
-            " [$contentRootUrl]",
-        )
+        val scopes = libraryNameScopes(contentRootToken(basePath, contentRootUrl), contentRootUrl)
         for ((name, snap) in libSnap) {
             ProgressManager.checkCanceled()
             // Not a consolidated library: its evidence is `_build`, which deleting deps leaves. An unscoped legacy
             // library needs no match here: the sweep below removes every one.
-            if (snap.isKind && !isConsolidatedLibraryName(name) && scopedSuffixes.any { name.endsWith(it) }) {
+            if (snap.isKind && !isConsolidatedLibraryName(name) && scopedLibraryNameToken(name) in scopes) {
                 librariesToRemove += name
             }
         }
@@ -183,21 +180,8 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
 
     for (deleteOne in syncPlan.deleteOnes) {
         ProgressManager.checkCanceled()
-        if (libSnap[deleteOne.libraryName]?.isKind == true) {
-            librariesToRemove += deleteOne.libraryName
-        }
-        // Legacy cleanup: if the scoped name differs from the dep name, also remove the legacy
-        // unscoped library (only if it is a Mix-Kind library to avoid touching user libraries).
-        if (deleteOne.depName != deleteOne.libraryName && libSnap[deleteOne.depName]?.isKind == true) {
-            librariesToRemove += deleteOne.depName
-        }
-        // And the absolute-URL-scoped name from before tokens went relative, so a delete still
-        // finds its target in a project last synced by an older plugin version.
-        deleteOne.previousLibraryName?.let { previousName ->
-            if (libSnap[previousName]?.isKind == true) {
-                librariesToRemove += previousName
-            }
-        }
+        // Only Mix-Kind libraries, so a user's library of the same name is left.
+        librariesToRemove += deleteOne.libraryNames.filter { libSnap[it]?.isKind == true }
     }
 
     // A scoped name whose token is not in this set names a root that left the project, or names a current root in a
@@ -226,14 +210,8 @@ private fun buildWritePlanInCurrentContext(project: Project, syncPlan: SyncPlan)
     val userLibraryNames = libSnap.filterValues { !it.isKind }.keys
     for (plan in syncPlan.libraryPlans) {
         ProgressManager.checkCanceled()
-        // Legacy cleanup, whether or not the planned name is free: when the scoped name differs from the unscoped dep
-        // name, and for the absolute-URL-scoped name used before tokens went relative.
-        if (plan.libraryName != plan.depName && libSnap[plan.depName]?.isKind == true) {
-            legacyLibrariesToRemove += plan.depName
-        }
-        plan.previousLibraryName?.let { previousName ->
-            if (libSnap[previousName]?.isKind == true) legacyLibrariesToRemove += previousName
-        }
+        // Legacy cleanup, whether or not the planned name is free.
+        legacyLibrariesToRemove += plan.legacyLibraryNames.filter { libSnap[it]?.isKind == true }
 
         val existing = libSnap[plan.libraryName]
         if (plan.libraryName in userLibraryNames) {

@@ -19,6 +19,8 @@ import org.elixir_lang.PackageManager
 import org.elixir_lang.mix.Dep
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.package_manager.virtualFile
+import org.elixir_lang.takeIfValidRoot
+import org.elixir_lang.validRoots
 import java.util.*
 
 class Resolution(
@@ -211,6 +213,7 @@ class Resolution(
             depsProjectByProjectRoot: MutableMap<VirtualFile, VirtualFile>,
         ): VirtualFile? {
             val root = projectRootVirtualFiles
+                .validRoots()
                 .filter { VfsUtilCore.isAncestor(it, declaringRootVirtualFile, false) }
                 .maxByOrNull { it.path.length }
                 ?: return null
@@ -228,6 +231,7 @@ class Resolution(
             depsProjectByProjectRoot: MutableMap<VirtualFile, VirtualFile>,
         ): VirtualFile? =
             owningProjectRoot(project, declaringRootVirtualFile, projectRootVirtualFiles, depsProjectByProjectRoot)
+                ?.takeIfValidRoot()
                 ?.let { Umbrellas.depsFolderOf(project, it) }
 
         /**
@@ -238,7 +242,8 @@ class Resolution(
          */
         @RequiresReadLock
         private fun depSetOf(psiManager: PsiManager, rootVirtualFile: VirtualFile, isDependency: Boolean): Set<Dep> {
-            val (packageManager, packageVirtualFile) = virtualFile(rootVirtualFile) ?: return emptySet()
+            val root = rootVirtualFile.takeIfValidRoot() ?: return emptySet()
+            val (packageManager, packageVirtualFile) = virtualFile(root) ?: return emptySet()
             val packagePsiFile = try {
                 psiManager.findFile(packageVirtualFile)
             } catch (@Suppress("unused") error: IncorrectOperationException) {

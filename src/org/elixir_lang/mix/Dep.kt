@@ -4,7 +4,6 @@ import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.errorreport.Logger
 import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.psi.*
@@ -103,11 +102,6 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
             val options = depsListElement.children.drop(1).lastOrNull()?.completeKeywordEntries().orEmpty().distinctBy { it.name }
                 .fold(Options(name)) { acc, (option, _, value) ->
                     when (option) {
-                        "allow_pre", "app", "branch", "commit", "compile", "env", "hex",
-                        "manager", "organization", "override", "ref", "repo", "runtime",
-                        GUARDIAN_RUNTIME_TYPO, "submodules", "system_env", "tag", "targets",
-                        EDELIVER_DISTILLERY_WARN_MISSING, "sha", "depth", "warn_if_outdated" -> acc
-
                         // Only `Mix.SCM.Git` joins `sparse`/`subdir` onto the destination, and it takes a dep only
                         // when its `git:` or `github:` is truthy. One that can't be read is taken as a Git dep.
                         "git", "github" -> acc.copy(hasGitScm = acc.hasGitScm || truthy(value) != false)
@@ -122,14 +116,7 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
                         "in_umbrella" -> acc.copy(inUmbrella = truthy(value) != false)
                         // A `path:` that isn't a string, as `path: helper()` isn't, leaves the dep where it was.
                         "path" -> acc.copy(path = ProjectKeywords.literalText(value))
-                        else -> {
-                            Logger.error(
-                                logger,
-                                "Don't know if Mix.Dep option `$option` is important for determining location of dependency",
-                                depsListElement
-                            )
-                            acc
-                        }
+                        else -> acc
                     }
                 }
 
@@ -207,8 +194,6 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
 
         private const val PROD_ENVIRONMENT = "prod"
 
-        private val logger by lazy { com.intellij.openapi.diagnostic.Logger.getInstance(Dep::class.java) }
-
         /** The atom [tuple], a dependency, names its app with: its first element, read through parentheses. */
         @RequiresReadLock
         internal fun nameAtom(tuple: ElixirTuple): ElixirAtom? = tuple.elements().firstOrNull() as? ElixirAtom
@@ -217,7 +202,3 @@ data class Dep(val application: String, val path: String, val fetched: Boolean, 
         private fun name(atom: ElixirAtom): String = quotedAtomValue(atom) ?: writtenAtomText(atom)
     }
 }
-
-// https://github.com/ueberauth/guardian/issues/594
-const val GUARDIAN_RUNTIME_TYPO: String = "runtume"
-const val EDELIVER_DISTILLERY_WARN_MISSING: String = "warn_missing"

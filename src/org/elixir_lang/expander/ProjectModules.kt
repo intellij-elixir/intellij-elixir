@@ -69,6 +69,7 @@ import org.elixir_lang.psi.stub.index.ModularName
 import org.elixir_lang.reference.Resolver
 import org.elixir_lang.reference.resolver.Module
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.validContentRoots
 import org.jetbrains.annotations.TestOnly
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -1050,7 +1051,7 @@ internal class ProjectModules(private val project: Project) {
         val declarations = HashMap<String, AppDeclaration>()
         // Read once for every app this expansion asks about.
         val depsFolders by lazy {
-            val contentRoots = ProjectRootManager.getInstance(project).contentRoots.toList()
+            val contentRoots = project.validContentRoots()
             contentRoots.firstOrNull()?.let { Umbrellas.holdersOf(project, it, contentRoots).keys }.orEmpty()
         }
 

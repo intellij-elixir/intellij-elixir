@@ -20,6 +20,7 @@ import org.elixir_lang.mix.ProjectKeywords.Reading
 import org.elixir_lang.mix.project.readWithNoProject
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.sdk.foldedCase
+import org.elixir_lang.validContentRoots
 
 /**
  * Umbrellas among a project's modules, found as Mix's `apps_paths/1` finds an umbrella's apps: the folders under its
@@ -64,7 +65,7 @@ object Umbrellas {
     @RequiresReadLock
     fun appsOf(root: Module, modules: Collection<Module>): List<Module> {
         val appFolders =
-            ModuleRootManager.getInstance(root).contentRoots.flatMapTo(mutableSetOf()) { appFolders(root.project, it) }
+            root.validContentRoots().flatMapTo(mutableSetOf()) { appFolders(root.project, it) }
         if (appFolders.isEmpty()) return emptyList()
         return modules.filter { it != root && folderOf(it) in appFolders }
     }
@@ -142,7 +143,7 @@ object Umbrellas {
      */
     @RequiresReadLock
     private fun umbrellaOf(project: Project, folder: VirtualFile): VirtualFile? {
-        val contentRoots = ProjectRootManager.getInstance(project).contentRoots.asSequence()
+        val contentRoots = project.validContentRoots().asSequence()
         return (contentRoots + generateSequence(folder.parent, VirtualFile::getParent)).firstOrNull { candidate ->
             ProgressManager.checkCanceled()
             candidate != folder && folder in appFolders(project, candidate)

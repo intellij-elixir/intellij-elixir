@@ -22,6 +22,7 @@ import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.sdk.condition.SdkCondition
 import org.elixir_lang.sdk.condition.SdkConditions
+import org.elixir_lang.takeIfValidRoot
 import org.elixir_lang.trust.ProjectProcesses
 import java.io.FileNotFoundException
 import java.nio.charset.StandardCharsets
@@ -146,6 +147,7 @@ private fun workingDirectory(psiFile: PsiFile): String? =
                     .getInstance(psiFile.project)
                     .fileIndex
                     .getContentRootForFile(virtualFile)
+                    ?.takeIfValidRoot()
             }
             ?.takeIf { contentRoot ->
                 contentRoot.findChild(MixProject.MIX_EXS) != null

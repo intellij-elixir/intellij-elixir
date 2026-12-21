@@ -23,7 +23,6 @@ import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootEvent
 import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.roots.ModuleRootManager
-import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
@@ -75,6 +74,8 @@ import org.elixir_lang.status_bar_widget.statusBarWidgetOn
 import org.elixir_lang.tool_manager.ToolManagerSdkAnalyser
 import org.elixir_lang.util.awaitJpsProjectLoaded
 import org.elixir_lang.util.changeAPath
+import org.elixir_lang.validContentRoots
+import org.elixir_lang.validRoots
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.time.Duration.Companion.milliseconds
@@ -340,10 +341,10 @@ class ProjectSdkConditions(private val project: Project, scope: CoroutineScope) 
         val previousDepsChecked = publishedDepsChecked
         val (modules, folderMarks, onlyWorkingElixirSdk, deletions) = readAction {
             // Whatever folder marks are asked: the deps sync reads it.
-            mixFolders = Umbrellas.mixFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.asList())
+            mixFolders = Umbrellas.mixFoldersOf(project, project.validContentRoots())
             depsChecked = MixEventClassifier.depsCheckedOf(project)
             if (foldersAsked) {
-                val umbrellas = mixRoots.flatMap { Umbrellas.umbrellasOf(project, it).keys }
+                val umbrellas = mixRoots.validRoots().flatMap { Umbrellas.umbrellasOf(project, it).keys }
                 appFolders = umbrellas.flatMapTo(HashSet()) { umbrella -> Umbrellas.appFolders(project, umbrella).map(VirtualFile::getPath) } -
                     contentRoots
             }

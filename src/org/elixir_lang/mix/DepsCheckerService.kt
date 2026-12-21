@@ -34,6 +34,7 @@ import org.elixir_lang.sdk.elixir.findElixirSdkForRoot
 import org.elixir_lang.sdk.erlang_dependent.ElixirSdkSnapshot
 import org.elixir_lang.sdk.isElixirOrErlangSdk
 import org.elixir_lang.settings.ElixirExperimentalSettings
+import org.elixir_lang.takeIfValidRoot
 import org.elixir_lang.trust.ProjectProcesses
 import org.elixir_lang.trust.onTrustChange
 import java.util.concurrent.atomic.AtomicBoolean
@@ -370,7 +371,7 @@ class DepsCheckerService(private val project: Project, private val cs: Coroutine
 
         // Re-check and cache only the selected roots.
         for (root in rootsToCheck) {
-            val snapshot = readAction { snapshotOf(sdkRootByTopLevelRoot.getValue(root)) }
+            val snapshot = readAction { sdkRootByTopLevelRoot.getValue(root).takeIfValidRoot()?.let(::snapshotOf) }
             nextSnapshotByRootUrl[root.url] = snapshot
             rootStatusCache[root.url] = when (
                 // `coroutineToIndicator`, so the blocking wait on `mix deps` ends when this coroutine is cancelled.

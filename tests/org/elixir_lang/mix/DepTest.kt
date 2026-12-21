@@ -6,23 +6,13 @@ import org.elixir_lang.psi.ElixirTuple
 
 /**
  * Pins how [Dep.from] sorts a Mix dep's options.
- *
- * Every option lands in one of three arms: ignored because it cannot move the dep's directory,
- * handled because it can, or reported through [org.elixir_lang.errorreport.Logger] because the
- * plugin has never seen it. The reported arm is the only one a user ever notices, and none of the
- * three was asserted anywhere before this class - an ignored option and an unknown one both return
- * `deps/<name>`, so the logged error is the only difference between them.
- *
- * The option names here are [Dep.from]'s own list, so dropping one from either without the other
- * fails.
  */
 class DepTest : PlatformTestCase() {
     /**
      * Options Mix accepts that genuinely cannot change where the dep is checked out.
      *
-     * `sha`, `commit` and `organization` are absent from `Mix.Tasks.Deps`' documented set. The two
-     * named constants are misspellings that widely installed packages ship, referenced by name rather
-     * than spelled out so a future reader does not "correct" them.
+     * `sha`, `commit` and `organization` are absent from `Mix.Tasks.Deps`' documented set. `runtume`
+     * and `warn_missing` are misspellings that widely installed packages ship.
      *
      * `sparse` and `subdir` are absent because they are not path-neutral - `Mix.SCM.Git` joins each
      * onto the dep's destination. They are handled options, covered by their own cases below.
@@ -34,8 +24,8 @@ class DepTest : PlatformTestCase() {
     private val pathNeutralOptions = listOf(
         "allow_pre", "app", "branch", "commit", "compile", "depth", "env", "git", "github", "hex",
         "manager", "only", "optional", "organization", "override", "ref", "repo", "runtime",
-        GUARDIAN_RUNTIME_TYPO, "sha", "submodules", "system_env", "tag", "targets",
-        EDELIVER_DISTILLERY_WARN_MISSING, "warn_if_outdated"
+        "runtume", "sha", "submodules", "system_env", "tag", "targets",
+        "warn_missing", "warn_if_outdated"
     )
 
     fun testPathNeutralOptionsAreNotReported() {
@@ -52,17 +42,15 @@ class DepTest : PlatformTestCase() {
         }
     }
 
-    fun testUnknownOptionIsReported() {
-        val (deps, errorTitles) = depsFrom("{:my_dep, \"~> 1.0\", not_a_mix_dep_option: true}")
-
-        assertEquals(
-            listOf(
-                "Don't know if Mix.Dep option `not_a_mix_dep_option` is important for determining " +
-                        "location of dependency"
-            ),
-            errorTitles
+    fun testUnreadOptionIsNotReported() {
+        val (deps, errorTitles) = depsFrom(
+            "{:my_dep, \"~> 1.0\", version: \"~> 1.0\"},\n" +
+                "{:my_dep, \"~> 1.0\", not_a_mix_dep_option: true},\n" +
+                "{:d, \"~> 1.0\", [not_a_mix_dep_option: true]}"
         )
-        assertEquals("An unknown option must still leave the accumulated dep", "deps/my_dep", deps.single()?.path)
+
+        assertEmpty(errorTitles)
+        assertEquals(listOf("deps/my_dep", "deps/my_dep", "deps/d"), deps.map { it?.path })
     }
 
     /**
@@ -563,19 +551,6 @@ class DepTest : PlatformTestCase() {
         val (deps, _) = depsFrom("{:d, [git: \"u\", subdir: \"sd\"]}")
 
         assertEquals("deps/d/sd", deps.single()?.path)
-    }
-
-    /** An unknown option must still be reported when bracketed, or the tripwire has a blind spot. */
-    fun testBracketedUnknownOptionIsReported() {
-        val (_, errorTitles) = depsFrom("{:d, \"~> 1.0\", [not_a_mix_dep_option: true]}")
-
-        assertEquals(
-            listOf(
-                "Don't know if Mix.Dep option `not_a_mix_dep_option` is important for determining " +
-                        "location of dependency"
-            ),
-            errorTitles
-        )
     }
 
     /**
