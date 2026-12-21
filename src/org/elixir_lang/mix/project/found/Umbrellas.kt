@@ -448,14 +448,6 @@ object Umbrellas {
     data class Dependency(val folder: VirtualFile, val depsProjects: List<VirtualFile>)
 
     /**
-     * The [Dependency] holding [file]: under the nearest of the folders holding the deps ([depsFoldersOf]) of the Mix
-     * projects at [folders]; null where none holds it.
-     */
-    @RequiresReadLock
-    internal fun dependencyOf(project: Project, file: VirtualFile, folders: Collection<VirtualFile>): Dependency? =
-        dependencyHolding(file, holdersOf(project, file, folders)::get)
-
-    /**
      * Each folder holding the deps ([depsFoldersOf]) of the Mix projects at [folders] that is there, on [near]'s file
      * system, to the projects whose deps it holds, as [dependencyHolding] reads them.
      */

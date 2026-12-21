@@ -10,6 +10,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.validContentRoots
+import java.util.concurrent.ConcurrentHashMap
 
 /** Where a file's Mix project is. */
 object MixExs {
@@ -25,24 +26,53 @@ object MixExs {
      * The `mix.exs` of the project that compiles [file]: of those above it, innermost first, the first whose paths don't
      * leave it out ([CompiledFiles]), else the innermost, as Mix compiles every `.ex` under a project's paths, one under a
      * nested `mix.exs` too, and each umbrella app in its own folder. For a dependency's file, that of the project Mix
-     * builds it in ([builtFolder]); for a file in a `_build`, that of the project whose build holds it ([builder]).
-     * [read] is given each `mix.exs` the answer rests on.
+     * builds it in ([builtFolder]), [dependency] by default [dependencyOf]; for a file in a `_build`, that of the project
+     * whose build holds it ([builder]). [read] is given each `mix.exs` the answer rests on.
      */
     @RequiresReadLock
     @RequiresBackgroundThread(generateAssertion = false)
     fun compiling(
         file: VirtualFile,
         project: com.intellij.openapi.project.Project,
-        read: (VirtualFile) -> Unit = {},
-        dependency: () -> Umbrellas.Dependency?,
+        read: ((VirtualFile) -> Unit)? = null,
+        dependency: () -> Umbrellas.Dependency? = { dependencyOf(project, file, read) },
     ): VirtualFile? {
         buildEnvFolder(file)?.let { return builder(file, it, project, read) }
         val innermost = nearest(file) ?: return null
-        dependency()?.let { return builtFolder(file, it).findChild(Project.MIX_EXS)?.also(read) }
+        dependency()?.let { return builtFolder(file, it).findChild(Project.MIX_EXS)?.also { mixExs -> read?.invoke(mixExs) } }
 
         return (sequenceOf(innermost) + above(innermost.parent))
-            .firstOrNull { read(it); CompiledFiles.of(file, it, project) != CompiledFiles.Compilation.NOT_COMPILED }
+            .firstOrNull { read?.invoke(it); CompiledFiles.of(file, it, project) != CompiledFiles.Compilation.NOT_COMPILED }
             ?: innermost
+    }
+
+    /**
+     * The dependency holding [file], `null` outside one: under the nearest folder holding the deps of a content root or of
+     * a Mix project above [file] ([Umbrellas.dependencyHolding]). [read] is given each `mix.exs` that lookup reads, the
+     * umbrellas' it walks through included ([walked]).
+     */
+    @RequiresReadLock
+    fun dependencyOf(
+        project: com.intellij.openapi.project.Project,
+        file: VirtualFile,
+        read: ((VirtualFile) -> Unit)? = null,
+    ): Umbrellas.Dependency? = Dependencies(project, asker = null).holding(file, read)
+
+    /**
+     * [dependencyOf] for many files, with the folders holding the deps of each set of Mix projects read once and kept. The
+     * deps of the project at [asker] count too, as its `deps_path:` may name a folder outside it.
+     */
+    class Dependencies(private val project: com.intellij.openapi.project.Project, private val asker: VirtualFile?) {
+        private val holders = ConcurrentHashMap<List<VirtualFile>, Map<VirtualFile, List<VirtualFile>>>()
+
+        /** The dependency holding [file]; [read] is as [dependencyOf]'s. */
+        @RequiresReadLock
+        fun holding(file: VirtualFile, read: ((VirtualFile) -> Unit)? = null): Umbrellas.Dependency? {
+            val candidates = (dependencyFolders(project, file) + listOfNotNull(asker)).distinct()
+            read?.let { walked(project, candidates).forEach(it) }
+
+            return Umbrellas.dependencyHolding(file, holders.getOrPut(candidates) { Umbrellas.holdersOf(project, file, candidates) }::get)
+        }
     }
 
     /**
@@ -55,12 +85,14 @@ object MixExs {
         file: VirtualFile,
         env: VirtualFile,
         project: com.intellij.openapi.project.Project,
-        read: (VirtualFile) -> Unit,
+        read: ((VirtualFile) -> Unit)?,
     ): VirtualFile? {
         val owner = env.parent.parent ?: return null
-        walked(project, listOf(owner)).forEach(read)
-        // Mix reads its apps'.
-        Umbrellas.projectFoldersOf(project, owner).mapNotNull { it.findChild(Project.MIX_EXS) }.forEach(read)
+        read?.let {
+            walked(project, listOf(owner)).forEach(it)
+            // Mix reads its apps'.
+            Umbrellas.projectFoldersOf(project, owner).mapNotNull { folder -> folder.findChild(Project.MIX_EXS) }.forEach(it)
+        }
         val builders = Umbrellas.projectsBuildingIn(project, owner).ifEmpty { return null }
         val app = builtApp(file, env)
         val builder = builders.singleOrNull { builder -> app != null && builder.findChild(Project.MIX_EXS)?.let { app(it, project) } == app }
@@ -84,8 +116,8 @@ object MixExs {
             ?.let(ProjectKeywords::app) as? ProjectKeywords.Reading.Written)?.value
 
     /**
-     * Each `mix.exs` the walks from [folders] to their deps projects read ([Umbrellas.dependencyOf]), matched or not: each
-     * content root's, and each at or above a folder a walk goes through.
+     * Each `mix.exs` the walks from [folders] to their deps projects read, matched or not: each content root's, and each at
+     * or above a folder a walk goes through.
      */
     @RequiresReadLock
     fun walked(project: com.intellij.openapi.project.Project, folders: Collection<VirtualFile>): Set<VirtualFile> {
@@ -110,11 +142,11 @@ object MixExs {
             ?: dependency.folder
 
     /**
-     * The folders whose projects' deps may hold [file] ([Umbrellas.dependencyOf]): each content root, and each folder
+     * The folders whose projects' deps may hold [file] ([Umbrellas.dependencyHolding]): each content root, and each folder
      * above [file] with a `mix.exs`.
      */
     @RequiresReadLock
-    fun dependencyFolders(project: com.intellij.openapi.project.Project, file: VirtualFile): List<VirtualFile> =
+    private fun dependencyFolders(project: com.intellij.openapi.project.Project, file: VirtualFile): List<VirtualFile> =
         (project.validContentRoots().asSequence() + above(file).map(VirtualFile::getParent))
             .distinct()
             .toList()

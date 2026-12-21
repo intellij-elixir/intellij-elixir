@@ -100,6 +100,126 @@ class HeldAgainstFreshHeavyTest : HeavyTestCase() {
         if (failed.isNotEmpty()) fail("${failed.size} of ${results.size} rows failed:\n" + failed.joinToString("\n") { it.line })
     }
 
+    fun testAPathAddedToAMixExsOutsideContentMovesTheHeldCopies() = assertHeldFollowsSharedMixExs(
+        "[{:shared, path: \"../shared\"}]",
+        mixExs("Shared", "shared", ", elixirc_paths: [\"src\"]"),
+        mixExs("Shared", "shared", ", elixirc_paths: [\"src\", \"lib\"]"),
+        "Shared.M",
+        "shared/lib/m.ex",
+    )
+
+    /** With the reach Unknown, only the reading of `shared/lib/m.ex`'s own `mix.exs` reads `shared/mix.exs`. */
+    fun testAPathAddedToAMixExsOutsideContentMovesTheHeldCopiesWhereTheReachIsUnknown() = assertHeldFollowsSharedMixExs(
+        "[{:shared, path: shared_path()}]\n  defp shared_path, do: Path.expand(\"../shared\", __DIR__)",
+        mixExs("Shared", "shared", ", elixirc_paths: [\"src\"]"),
+        mixExs("Shared", "shared", ", elixirc_paths: [\"src\", \"lib\"]"),
+        "Shared.M",
+        "shared/lib/m.ex",
+    )
+
+    /** `other/lib/o.ex` is compiled by `other/mix.exs`, so only the reach reads `shared/mix.exs` here. */
+    fun testADepAddedToAMixExsOutsideContentMovesTheHeldCopies() = assertHeldFollowsSharedMixExs(
+        "[{:shared, path: \"../shared\"}]",
+        mixExs("Shared", "shared"),
+        mixExs("Shared", "shared", ", deps: deps()", "  defp deps, do: [{:other, path: \"../other\"}]\n"),
+        "Other.O",
+        "other/lib/o.ex",
+        listOf("other/lib"),
+    )
+
+    /** A missing dep folder leaves the reach Unknown, so making it cuts `other`, which `app` doesn't reach. */
+    fun testADepsFolderMadeMovesTheHeldCopies() {
+        val fresh = heldAfter("[{:shared, path: \"../shared\"}]", null, "Other.O", listOf("other/lib")) { outside ->
+            VfsUtil.createDirectoryIfMissing(vf(outside), "shared")
+        }
+
+        assertTrue("$fresh", fresh.values.none { "other/lib/o.ex" in it })
+    }
+
+    /** `shared` is an umbrella, which reaches `other` once it gains the app declaring it. */
+    fun testAnAppAddedToAnUmbrellaDepMovesTheHeldCopies() = assertAppMadeInSharedMovesTheHeldCopies()
+
+    fun testAMixExsAddedInAnUmbrellaDepsAppsFolderMovesTheHeldCopies() =
+        assertAppMadeInSharedMovesTheHeldCopies("shared/apps/one/README.md" to "")
+
+    /** [there] is written before the first answer, and the app `shared/apps/one`, whose path dep is `other`, after it. */
+    private fun assertAppMadeInSharedMovesTheHeldCopies(vararg there: Pair<String, String>) {
+        val umbrella = "defmodule Shared.MixProject do\n  use Mix.Project\n\n  def project, do: [apps_path: \"apps\"]\nend\n"
+        val fresh = heldAfter("[{:shared, path: \"../shared\"}]", umbrella, "Other.O", listOf("other/lib"), mapOf(*there)) { outside ->
+            val app = VfsUtil.createDirectoryIfMissing(vf(File(outside, "shared")), "apps/one")!!
+            VfsUtil.saveText(
+                app.createChildData(this, "mix.exs"),
+                mixExs("One", "one", ", deps: deps()", "  defp deps, do: [{:other, path: \"../../../other\"}]\n"),
+            )
+        }
+
+        assertTrue("$fresh", fresh.values.any { "other/lib/o.ex" in it })
+    }
+
+    /**
+     * Where `app` and `shared/lib` are content and `shared/mix.exs` is not, and `app/mix.exs`'s `deps/0` returns [appDeps],
+     * `app/lib/a.ex`'s held copies of [name], after `shared/mix.exs` changes from [before] to [after], are where a fresh
+     * search finds them, in [file]. [more] are content roots too.
+     */
+    private fun assertHeldFollowsSharedMixExs(
+        appDeps: String,
+        before: String,
+        after: String,
+        name: String,
+        file: String,
+        more: List<String> = emptyList(),
+    ) {
+        val fresh = heldAfter(appDeps, before, name, more) { outside -> VfsUtil.saveText(vf(File(outside, "shared/mix.exs")), after) }
+
+        assertTrue("$fresh", fresh.values.any { file in it })
+    }
+
+    /**
+     * Where `app` is content, `app/mix.exs`'s `deps/0` returns [appDeps], and `shared` is a project whose `mix.exs` is
+     * [shared], its `lib` content, or no folder where [shared] is `null`: the fresh answers for `app/lib/a.ex`'s copies of
+     * [name] after [change], having asserted the held ones agree. [more] are content roots too, and [files] written.
+     */
+    private fun heldAfter(
+        appDeps: String,
+        shared: String?,
+        name: String,
+        more: List<String>,
+        files: Map<String, String> = emptyMap(),
+        change: (File) -> Unit,
+    ): Map<String, String> {
+        val outside = createTempDir("outside")
+        VfsRootAccess.allowRootAccess(testRootDisposable, outside.path)
+        fun write(relative: String, text: String) = File(outside, relative).apply { parentFile.mkdirs() }.writeText(text)
+
+        write("app/mix.exs", mixExs("App", "app", ", deps: deps()", "  defp deps, do: $appDeps\n"))
+        write("app/lib/a.ex", "defmodule App.A do\n  def run, do: $name.f()\nend\n")
+        if (shared != null) {
+            write("shared/mix.exs", shared)
+            write("shared/lib/m.ex", "defmodule Shared.M do\n  def f, do: 1\nend\n")
+        }
+        write("other/mix.exs", mixExs("Other", "other"))
+        write("other/lib/o.ex", "defmodule Other.O do\n  def f, do: 1\nend\n")
+        files.forEach(::write)
+        ModuleRootModificationUtil.updateModel(module) { model ->
+            model.addContentEntry(vf(File(outside, "app"))).addSourceFolder(vf(File(outside, "app/lib")), false)
+            for (root in listOfNotNull("shared/lib".takeIf { shared != null }) + more) {
+                model.addContentEntry(vf(File(outside, root))).addSourceFolder(vf(File(outside, root)), false)
+            }
+        }
+        settle()
+        val asker = ReadAction.computeBlocking<PsiFile, Throwable> { PsiManager.getInstance(project).findFile(vf(File(outside, "app/lib/a.ex")))!! }
+        val scene = Scene(listOf(asker), listOf("Elixir.$name"), emptyList(), asker as ElixirFile)
+        val held = ProjectModules(project)
+        answers(held, scene)
+        WriteAction.runAndWait<Throwable> { change(outside) }
+        settle()
+        val fresh = answers(ProjectModules(project), scene)
+
+        assertEquals(fresh, answers(held, scene))
+
+        return fresh
+    }
+
     // The project
 
     /** The app `fix`, with one path dep, `dep1`, compiled into `_build/dev`. */
@@ -115,9 +235,9 @@ class HeldAgainstFreshHeavyTest : HeavyTestCase() {
         File(BEAMS, "Elixir.Dep1.beam").copyTo(File(root, "_build/dev/lib/dep1/ebin/Elixir.Dep1.beam"))
     }
 
-    /** A `mix.exs` defining [module]`.MixProject`, whose project is [app] at 0.1.0 with [more] after. */
-    private fun mixExs(module: String, app: String, more: String = "") =
-        "defmodule $module.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :$app, version: \"0.1.0\"$more]\nend\n"
+    /** A `mix.exs` defining [module]`.MixProject`, whose project is [app] at 0.1.0 with [more] after, and then [functions]. */
+    private fun mixExs(module: String, app: String, more: String = "", functions: String = "") =
+        "defmodule $module.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :$app, version: \"0.1.0\"$more]\n${functions}end\n"
 
     /** As Mix import and the deps sync shape a project: the app's own build in content, a dep's excluded and a library. */
     private fun open(sdk: Sdk) {
@@ -951,7 +1071,8 @@ class HeldAgainstFreshHeavyTest : HeavyTestCase() {
         for (how in listOf(Route.PSI, Route.VFS_PSI, Route.VFS_NOPSI)) {
             val r = how.name.lowercase()
             row("chain", "chain-reading-stops-$r", "a config file reads a module, whose file stops defining it, by $r: only `chosen` stamps it") {
-                val (m, scene) = modReadScene("$folder/mod.ex")
+                // In `sub<n>`'s own folder: a nested project's code doesn't reach the outer project's modules.
+                val (m, scene) = modReadScene("sub$n/lib/mod.ex")
                 scene to { route(how, m, "defmodule $p.Other do\nend\n") }
             }
             row("chain", "chain-ensure-loaded-stops-$r", "a config file asks `Code.ensure_loaded?` of a module, whose file stops defining it, by $r") {

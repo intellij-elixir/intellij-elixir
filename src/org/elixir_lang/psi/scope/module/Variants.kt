@@ -5,6 +5,7 @@ import com.intellij.codeInsight.completion.PrefixMatcher
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementWeigher
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.*
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.ProjectScope
@@ -25,6 +26,7 @@ import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.scope.LookupElementByLookupName
 import org.elixir_lang.psi.scope.Module
 import org.elixir_lang.psi.stub.index.ModularName
+import org.elixir_lang.reference.resolver.cutFrom
 import org.elixir_lang.utils.ElixirModulesUtil
 import org.elixir_lang.Module as ElixirModule
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
@@ -144,7 +146,7 @@ class Variants private constructor(
 
         override fun weigh(element: LookupElement): Boolean =
             (element.`object` as? OfferedModule)?.name?.let { name ->
-                libraryOnly.computeIfAbsent(name) { !indexed(it, project, content) }
+                libraryOnly.computeIfAbsent(name) { indexedIn(it, project, content).none() }
             } ?: false
     }
 
@@ -157,22 +159,25 @@ class Variants private constructor(
         private val source = sourceFor(Feature.COMPLETION)
         private val answers = HashMap<String, DefinedStruct>()
         private val scope by lazy { GlobalSearchScope.allScope(entrance.project) }
+        private val cut by lazy { cutFrom(entrance) }
 
         /** Whether completion shows [lookupName] for what is typed. */
         fun matches(lookupName: String): Boolean = matcher.prefixMatches(lookupName)
 
         /**
          * Puts the module whose index name is [name] into [into] under [lookupName], with no element, where completion
-         * shows [lookupName] for what is typed, a file still defines the module, and it is offered.
+         * shows [lookupName] for what is typed, the module is offered, and a file the code isn't cut from
+         * ([cutFrom]) defines it.
          */
         fun put(into: LookupElementByLookupName, lookupName: String, name: String) {
-            if (matches(lookupName) && isAlias(lookupName) && !into.contains(lookupName) && defined(name) && offers(name)) {
+            if (!matches(lookupName) || !isAlias(lookupName) || into.contains(lookupName)) return
+
+            // none for a deleted module, whose name the index keeps
+            val files = indexedIn(name, entrance.project, scope).toList()
+            if (files.isNotEmpty() && offers(name) && files.any { !cut(it) }) {
                 into.put(lookupName, OfferedModule(name), insertHandler(name))
             }
         }
-
-        /** Whether any file still defines a module named [name], as the index keeps a deleted one's name. */
-        private fun defined(name: String): Boolean = indexed(name, entrance.project, scope)
 
         /** Whether the module whose index name is [name] is offered. */
         fun offers(name: String): Boolean =
@@ -389,6 +394,6 @@ private fun walkInScope(processor: Module, entrance: PsiElement) {
 internal fun firstSegment(name: PsiElement): PsiElement =
     generateSequence(name) { (it as? QualifiedAlias)?.qualifier() }.last()
 
-/** Whether a module named [name] is indexed in [scope]; reads file ids, resolving nothing. */
-private fun indexed(name: String, project: Project, scope: GlobalSearchScope): Boolean =
-    StubIndex.getInstance().getContainingFilesIterator(ModularName.KEY, name, project, scope).hasNext()
+/** The files in [scope] a module named [name] is indexed in; reads file ids, resolving nothing. */
+private fun indexedIn(name: String, project: Project, scope: GlobalSearchScope): Sequence<VirtualFile> =
+    StubIndex.getInstance().getContainingFilesIterator(ModularName.KEY, name, project, scope).asSequence()

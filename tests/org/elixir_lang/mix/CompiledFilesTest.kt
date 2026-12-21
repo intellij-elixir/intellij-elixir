@@ -216,7 +216,8 @@ class CompiledFilesTest : PlatformTestCase() {
 
     private fun add(path: String, text: String = "defmodule A do\nend\n"): VirtualFile = myFixture.addFileToProject(path, text).virtualFile
 
-    private fun of(file: VirtualFile): Compilation = CompiledFiles.of(file, project)
+    private fun of(file: VirtualFile): Compilation =
+        MixExs.compiling(file, project)?.let { CompiledFiles.of(file, it, project) } ?: Compilation.UNKNOWN
 
     /** A project whose `elixirc_paths(_)` gives [paths]. */
     private fun mixExs(paths: String) =

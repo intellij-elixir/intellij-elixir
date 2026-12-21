@@ -662,15 +662,28 @@ internal class ProjectModules(private val project: Project) {
 
     /**
      * What moves which project files defining [indexName] [asker]'s scope holds, as an asker Mix compiles reaches only the
-     * files Mix compiles: a `mix.exs` coming or going above the asker or one of those files, or a content `mix.exs` changing.
+     * files Mix compiles in the projects it reaches: a `mix.exs` coming or going above the asker or one of those files, a
+     * content `mix.exs` changing, one outside content that the asker's reach ([CompiledFiles.reached]) or the finding of a
+     * file's project ([compilingOf]) reads, or a folder or `mix.exs` the reach looks for, or an entry of an apps folder
+     * it lists, coming or going.
      */
     private fun trackCompiling(asker: PsiFile, indexName: String, stamps: Stamps) {
         val projectScope = GlobalSearchScope.projectScope(project)
-        fileOf(asker)?.let { stamps.track(names.above(it.path)) }
+        val askerFile = fileOf(asker)
+        askerFile?.let { stamps.track(names.above(it.path)) }
         StubIndex.getInstance().getContainingFilesIterator(ModularName.KEY, indexName, project, projectScope).forEach {
             stamps.track(names.above(it.path))
+            compilingOf(it, stamps)
         }
         FilenameIndex.getVirtualFilesByName(MIX_EXS, projectScope).forEach(stamps::source)
+        askerFile
+            ?.let { compilingOf(it, stamps) }
+            ?.let { CompiledFiles.reached(it, project) }
+            ?.let { reached ->
+                reached.read.forEach(stamps::source)
+                reached.paths.forEach { stamps.track(names.path(it)) }
+                reached.listings.forEach { stamps.track(names.listing(it)) }
+            }
     }
 
     private fun compiled(beam: VirtualFile): Answer {
@@ -1445,9 +1458,9 @@ internal class ProjectModules(private val project: Project) {
                 mixExs = builder,
             )
         }
-        val dependency = dependencyOf(file, stamps)
+        val dependency = MixExs.dependencyOf(project, file, stamps::source)
         // An edit of a `mix.exs` that decides which project compiles it moves whether it is a script, and its app.
-        val compiling = compilingOf(file, stamps) { dependency }
+        val compiling = MixExs.compiling(file, project, stamps::source) { dependency }
         val script = isScript(file, compiling)
         if (dependency != null) {
             // Mix builds it as its app, which a written `path:` need not name its folder for.
@@ -1527,18 +1540,6 @@ internal class ProjectModules(private val project: Project) {
         resolution.rootVirtualFileToDepSet.keys.forEach { packageFile(it)?.let { found -> stamps.source(found.virtualFile) } }
 
         return resolution.declaredPathApps[Umbrellas.folderKey(projectFolder.path)]
-    }
-
-    /**
-     * The dependency holding [file], `null` outside one: under the nearest folder holding the deps of a content root or of
-     * a Mix project above [file] ([Umbrellas.dependencyOf]). Each `mix.exs` that lookup reads, the umbrellas' it walks
-     * through included, moves the answer.
-     */
-    private fun dependencyOf(file: VirtualFile, stamps: Stamps): Umbrellas.Dependency? {
-        val candidates = MixExs.dependencyFolders(project, file)
-        MixExs.walked(project, candidates).forEach(stamps::source)
-
-        return Umbrellas.dependencyOf(project, file, candidates)
     }
 
     /**
@@ -1640,11 +1641,7 @@ internal class ProjectModules(private val project: Project) {
     private fun compileDirectory(file: VirtualFile, stamps: Stamps): String? = compilingOf(file, stamps)?.parent?.path
 
     /** The [MixExs.compiling] `mix.exs` of [file]. Each `mix.exs` read for it moves the answer. */
-    private fun compilingOf(
-        file: VirtualFile,
-        stamps: Stamps,
-        dependency: () -> Umbrellas.Dependency? = { dependencyOf(file, stamps) },
-    ): VirtualFile? = MixExs.compiling(file, project, stamps::source, dependency)
+    private fun compilingOf(file: VirtualFile, stamps: Stamps): VirtualFile? = MixExs.compiling(file, project, stamps::source)
 
     /**
      * A [Copy] as held: its file, whether it is a `.beam`, and for a `.beam`, the source its library or SDK attaches

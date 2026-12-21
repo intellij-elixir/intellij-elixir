@@ -28,22 +28,10 @@ object CompiledFiles {
     enum class Compilation { COMPILED, NOT_COMPILED, UNKNOWN }
 
     /**
-     * Whether the project that compiles [file] ([MixExs.compiling]) compiles it: [Compilation.UNKNOWN] where no project
-     * does, or its paths can't be read, or the lists `project/0` may return disagree, and for a file other than an `.ex`
-     * or `.exs` that they don't name, as a template, an Erlang file or a `.beam`, which other compilers than Elixir's
-     * take.
+     * Whether the project of [mixExs] compiles [file]: [Compilation.UNKNOWN] where its paths can't be read, or the lists
+     * `project/0` may return disagree, and for a file other than an `.ex` or `.exs` that they don't name, as a template
+     * or an Erlang file, which other compilers than Elixir's take.
      */
-    @RequiresReadLock
-    @RequiresBackgroundThread(generateAssertion = false)
-    fun of(file: VirtualFile, project: Project): Compilation {
-        val mixExs = MixExs.compiling(file, project) {
-            Umbrellas.dependencyOf(project, file, MixExs.dependencyFolders(project, file))
-        } ?: return Compilation.UNKNOWN
-
-        return of(file, mixExs, project)
-    }
-
-    /** Whether the project of [mixExs] compiles [file]. */
     @RequiresReadLock
     @RequiresBackgroundThread(generateAssertion = false)
     fun of(file: VirtualFile, mixExs: VirtualFile, project: Project): Compilation {
