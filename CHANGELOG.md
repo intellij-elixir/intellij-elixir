@@ -22,6 +22,10 @@
 
 ### Enhancements
 
+- [#5152](https://github.com/intellij-elixir/intellij-elixir/pull/5152) [@sh41](https://github.com/sh41)
+  - **With the expander on, accepting a struct's name in completion writes its `{}` and opens completion of its fields, and so does typing `{` after one.** Refs [#5143](https://github.com/intellij-elixir/intellij-elixir/issues/5143).
+- [#5152](https://github.com/intellij-elixir/intellij-elixir/pull/5152) [@sh41](https://github.com/sh41)
+  - **Completing `%_` or `%__MO` as a struct's name offers `__MODULE__`, except, with the expander on, outside a module or in one that defines no struct.** Refs [#5143](https://github.com/intellij-elixir/intellij-elixir/issues/5143).
 - [#5134](https://github.com/intellij-elixir/intellij-elixir/pull/5134) [@sh41](https://github.com/sh41)
   - **With Run the expander on, a module attribute's value hint shows a computed value, such as `@sum 1 + 2`, as the expander evaluates it.** Fixes [#4708](https://github.com/intellij-elixir/intellij-elixir/issues/4708).
 - [#5047](https://github.com/intellij-elixir/intellij-elixir/pull/5047) [@sh41](https://github.com/sh41)
@@ -416,6 +420,8 @@
 
 ### Bug Fixes
 
+- [#5152](https://github.com/intellij-elixir/intellij-elixir/pull/5152) [@sh41](https://github.com/sh41)
+  - **Completing a struct's name after `%`, before its `{` is typed, offers the structs under what is typed.** Refs [#5143](https://github.com/intellij-elixir/intellij-elixir/issues/5143).
 - [#5137](https://github.com/intellij-elixir/intellij-elixir/pull/5137) [@sh41](https://github.com/sh41)
   - **Removing or changing `deps_path:` removes the libraries only the old deps folder gave.** Refs [#5114](https://github.com/intellij-elixir/intellij-elixir/issues/5114).
   - **Deleting a `path:` dependency in the deps folder removes its library even when no source folder of it was imported.** Refs [#5115](https://github.com/intellij-elixir/intellij-elixir/issues/5115).
