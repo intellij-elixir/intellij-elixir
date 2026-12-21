@@ -5,6 +5,7 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.EditorModificationUtil
+import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.PlatformTestUtil
 import org.elixir_lang.beam.ReadResult
 import org.elixir_lang.declaration.ExpanderSettingTestCase
@@ -431,6 +432,8 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
     }
 
     private fun addErlangLibrary(name: String, ebin: String) {
+        // Docs chunks beside a `.beam` are outside the library's root
+        VfsRootAccess.allowRootAccess(testRootDisposable, File(ebin).absoluteFile.resolveSibling("doc").path)
         WalkTestSupport.addLibrary(project, myFixture.module, testRootDisposable, name, File(ebin))
     }
 
