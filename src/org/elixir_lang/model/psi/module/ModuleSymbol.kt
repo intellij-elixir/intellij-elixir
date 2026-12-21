@@ -14,6 +14,12 @@ import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.expander.concat
+import org.elixir_lang.expander.isReservedModule
+import org.elixir_lang.expander.isRootedDefmodule
+import org.elixir_lang.expander.nestedDefmodule
+import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.QualifiableAlias
@@ -39,12 +45,33 @@ class ModuleSymbol(
      * The name as the declaration writes it, which a rename replaces: `Inner` for `A.Inner`. A declaration written
      * as an atom with an alias spelling seeds that spelling: `A.B` for `:"Elixir.A.B"`.
      */
-    override val targetName: String
+    override val targetName: String,
+    /**
+     * The module the declaration is in, as [CanonicallyNamedImpl.enclosingIdentity] gives it, read where the Symbol is
+     * built, as [level] is: `null` at the top level, a name with no value where that module's name is unknown or it is
+     * in a `quote`.
+     */
+    private val enclosing: String? = declaring(file, range)?.let(CanonicallyNamedImpl::enclosingIdentity),
+    /**
+     * The text at [range]: `Elixir.Inner` for `defmodule Elixir.Inner`. A caller holding the name's PSI passes its text,
+     * which reads no document.
+     */
+    declarationText: String = textOf(file, range)
 ) : ElixirRenameTarget, NavigationTarget, SearchTarget {
+    /** The level [file] is written for, read here, where read access is held: the rename validator has none. */
+    private val level: ElixirLanguageLevel = ElixirLanguageLevelResolver.languageLevelFor(file)
+
     override val searchText: String get() = moduleName.substringAfterLast('.')
 
-    override val declarationTextByName: ((String) -> String)?
-        get() = textAt(file.viewProvider.contents.subSequence(range.startOffset, range.endOffset).toString(), null)
+    /**
+     * The text a rename writes at the declaration, [textAt]'s: non-`null` where it is written from `Elixir.` or as an
+     * atom, which a rename keeps rooted. Read where the Symbol is built, as [level] is.
+     */
+    override val declarationTextByName: ((String) -> String)? = textAt(declarationText, null)
+
+    /** What the declaration leaves out of [shownName] before [targetName]: `Outer.` for `Inner` declared in `Outer`. */
+    val declaredPrefix: String
+        get() = if (shownName.endsWith(targetName)) shownName.removeSuffix(targetName) else ""
 
     override fun newNameRefusal(newName: String): String? {
         val accepted = when {
@@ -52,14 +79,25 @@ class ModuleSymbol(
             targetName.startsWith(":") -> isAlias(newName) || isAtomLiteral(newName)
             else -> true
         }
+        val segments = newName.split('.')
+        val renamed = if (enclosing == null || declarationTextByName != null || isRootedDefmodule(segments.first(), segments.size)) {
+            concat(segments)
+        } else {
+            org.elixir_lang.Module.atom(enclosing)?.let { nestedDefmodule(it, segments.first(), segments.drop(1))?.full }
+        }
 
-        return if (accepted) null else "$newName is not a module name"
+        return when {
+            !accepted -> "$newName is not a module name"
+            renamed != null && isReservedModule(renamed, level) -> "$newName is reserved by Elixir"
+            else -> null
+        }
     }
 
     override fun createPointer(): Pointer<out ModuleSymbol> {
         val moduleName = this.moduleName
         val shownName = this.shownName
         val targetName = this.targetName
+        val enclosing = this.enclosing
         // Anchor to the enclosing declaring call (a stable ancestor) rather than to the
         // name-identifier element or a bare file range: an in-place (Shift+F6) rename fully replaces
         // the identifier's text, which swaps out the identifier leaf (collapsing a pointer anchored to
@@ -72,14 +110,23 @@ class ModuleSymbol(
                 .createSmartPsiElementPointer(modular, file)
             return Pointer {
                 val restoredModular = modularPointer.dereference() ?: return@Pointer null
-                val restoredRange = moduleNameElement(restoredModular)?.textRange
-                    ?: return@Pointer null
+                val restoredName = moduleNameElement(restoredModular) ?: return@Pointer null
 
-                restored(restoredModular.containingFile, restoredRange, moduleName, shownName, targetName)
+                restored(
+                    restoredModular.containingFile,
+                    restoredName.textRange,
+                    moduleName,
+                    shownName,
+                    targetName,
+                    enclosing,
+                    restoredName.text
+                )
             }
         }
         return Pointer.fileRangePointer(file, range) { restoredFile, restoredRange ->
-            restored(restoredFile, restoredRange, moduleName, shownName, targetName)
+            val declarationText = textOf(restoredFile, restoredRange)
+
+            restored(restoredFile, restoredRange, moduleName, shownName, targetName, enclosing, declarationText)
         }
     }
 
@@ -127,7 +174,15 @@ class ModuleSymbol(
             // originalFile is the file itself.
             val declarationFile = call.containingFile.originalFile
 
-            return ModuleSymbol(declarationFile, nameElement.textRange, moduleName, shownName, targetName)
+            return ModuleSymbol(
+                declarationFile,
+                nameElement.textRange,
+                moduleName,
+                shownName,
+                targetName,
+                CanonicallyNamedImpl.enclosingIdentity(call),
+                nameElement.text
+            )
         }
 
         /** The declaring call whose name is [range] in [file]. */
@@ -139,9 +194,22 @@ class ModuleSymbol(
 
         /** The Symbol a pointer restores at [range] in [file], its [moduleName] as [OwnIdentity.restored] gives it. */
         @RequiresReadLock
-        private fun restored(file: PsiFile, range: TextRange, moduleName: String, shownName: String, targetName: String): ModuleSymbol? =
+        private fun restored(
+            file: PsiFile,
+            range: TextRange,
+            moduleName: String,
+            shownName: String,
+            targetName: String,
+            enclosing: String?,
+            declarationText: String
+        ): ModuleSymbol? =
             OwnIdentity.restored(moduleName) { declaring(file, range)?.let(CanonicallyNamedImpl::identity) }
-                ?.let { ModuleSymbol(file, range, it, shownName, targetName) }
+                ?.let { ModuleSymbol(file, range, it, shownName, targetName, enclosing, declarationText) }
+
+        /** The text at [range] in [file], read through its view provider, which loads its document. */
+        @RequiresReadLock
+        private fun textOf(file: PsiFile, range: TextRange): String =
+            file.viewProvider.contents.subSequence(range.startOffset, range.endOffset).toString()
 
         @RequiresReadLock
         fun moduleNameElement(call: Call): PsiElement? {

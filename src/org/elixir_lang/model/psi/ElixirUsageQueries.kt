@@ -869,8 +869,7 @@ internal object ElixirUsageQueries {
          */
         private fun moduleNameUsage(alias: QualifiableAlias, symbol: ModuleSymbol): PsiUsage {
             val moduleName = symbol.shownName
-            val declaredPrefix =
-                if (moduleName.endsWith(symbol.targetName)) moduleName.removeSuffix(symbol.targetName) else ""
+            val declaredPrefix = symbol.declaredPrefix
             val head = chainNodes(alias).last()
             val tail = alias.text.removePrefix(head.text)
             val (qualifierPrefix, writtenPrefix) =

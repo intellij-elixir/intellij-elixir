@@ -92,6 +92,9 @@ object CanonicallyNamedImpl {
 
     /** `__MODULE__` at [call] by [identity]: unknown in a `quote`, a `defimpl`'s canonical name, `null` at the top level. */
     @RequiresReadLock
+    fun enclosingIdentity(call: Call): String? = enclosingIdentity(SyntacticCall.of(call))
+
+    @RequiresReadLock
     private fun enclosingIdentity(call: SyntacticCall): String? =
         nameOf(call.enclosingQuoteOrModular()) { identity(it) ?: it.canonicalName() }
 

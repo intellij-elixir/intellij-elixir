@@ -1,10 +1,12 @@
 package org.elixir_lang.model.psi.module
 
+import com.intellij.refactoring.rename.api.RenameValidationResult
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.assertNoNavigationAtCaret
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
 import org.elixir_lang.code_insight.renameTargetAtCaret
+import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.psi.underAnAliasOfNsFoo
@@ -204,6 +206,96 @@ class ModuleFindUsagesTest : PlatformTestCase() {
                 .replace("One.{Two.Three, Four}", "One.{Five, Four}")
                 .replace("Three.a()", "Five.a()"),
             myFixture.editor.document.text
+        )
+    }
+
+    /** Elixir reserves `True` as a module name, so Rename refuses it; `True.Foo` and a nested `Outer.True` are free. */
+    fun testRenameOfAModuleRefusesANameElixirReserves() {
+        myFixture.configureByText("usages.ex", "defmodule Fo<caret>o do\nend\n")
+        val validator = myFixture.renameTargetsAtCaret().single().validator()
+
+        assertNotSame("True is refused", RenameValidationResult.ok(), validator.validate("True"))
+        assertSame("True.Foo is taken", RenameValidationResult.ok(), validator.validate("True.Foo"))
+
+        myFixture.configureByText("nested.ex", "defmodule Outer do\n  defmodule Inne<caret>r do\n  end\nend\n")
+        val nestedValidator = myFixture.renameTargetsAtCaret().single().validator()
+
+        assertSame("Outer.True is taken", RenameValidationResult.ok(), nestedValidator.validate("True"))
+    }
+
+    /** Elixir reserves `True` from 1.14, so Rename refuses it there. */
+    fun testRenameOfAModuleRefusesTrueFrom114() {
+        assertNotSame("True is refused", RenameValidationResult.ok(), atLanguageLevel(project, "1.14.0") { validateAt("True") })
+    }
+
+    /** Before 1.14, Elixir defines `defmodule True`, so Rename takes it. */
+    fun testRenameOfAModuleTakesTrueBefore114() {
+        assertSame("True is taken", RenameValidationResult.ok(), atLanguageLevel(project, "1.13.0") { validateAt("True") })
+    }
+
+    /** What the rename validator of `Foo` answers for [newName]. */
+    private fun validateAt(newName: String): RenameValidationResult {
+        myFixture.configureByText("usages.ex", "defmodule Fo<caret>o do\nend\n")
+
+        return myFixture.renameTargetsAtCaret().single().validator().validate(newName)
+    }
+
+    /** `defmodule Elixir` defines the root, which Elixir reserves. */
+    fun testRenameOfAModuleRefusesElixir() {
+        assertNotSame("Elixir is refused", RenameValidationResult.ok(), validateAt("Elixir"))
+    }
+
+    /** Only a name headed by `Elixir` with more after it is rooted, so `defmodule Elixir` in `Outer` defines `Outer.Elixir`. */
+    fun testRenameOfANestedModuleTakesElixir() {
+        myFixture.configureByText("nested.ex", "defmodule Outer do\n  defmodule Inne<caret>r do\n  end\nend\n")
+
+        assertSame("Outer.Elixir is taken", RenameValidationResult.ok(), myFixture.renameTargetsAtCaret().single().validator().validate("Elixir"))
+    }
+
+    /** A module nested in one whose name has no static value is still nested, so `True` there defines `Foo.Bar.True`. */
+    fun testRenameOfAModuleNestedInAnUnnamedModuleTakesTrue() {
+        myFixture.configureByText("nested.ex", "defmodule Module.concat(Foo, Bar) do\n  defmodule Inne<caret>r do\n  end\nend\n")
+
+        assertSame(
+            "Foo.Bar.True is taken",
+            RenameValidationResult.ok(),
+            atLanguageLevel(project, "1.14.0") { myFixture.renameTargetsAtCaret().single().validator().validate("True") }
+        )
+    }
+
+    /** A module defined in a `quote` nests in the caller's module, which is unknown, so `True` there is not refused. */
+    fun testRenameOfAModuleInAQuoteTakesTrue() {
+        myFixture.configureByText(
+            "quoted.ex",
+            "defmodule Outer do\n  defmacro __using__(_) do\n    quote do\n      defmodule Inne<caret>r do\n      end\n    end\n  end\nend\n"
+        )
+
+        assertSame(
+            "True in the caller is taken",
+            RenameValidationResult.ok(),
+            atLanguageLevel(project, "1.14.0") { myFixture.renameTargetsAtCaret().single().validator().validate("True") }
+        )
+    }
+
+    /** Rename keeps a declaration written from `Elixir.` rooted, so `True` there writes `defmodule Elixir.True`. */
+    fun testRenameOfARootedModuleInAModuleRefusesTrue() {
+        myFixture.configureByText("rooted.ex", "defmodule Outer do\n  defmodule Elixir.Inne<caret>r do\n  end\nend\n")
+
+        assertNotSame(
+            "Elixir.True is refused",
+            RenameValidationResult.ok(),
+            atLanguageLevel(project, "1.14.0") { myFixture.renameTargetsAtCaret().single().validator().validate("True") }
+        )
+    }
+
+    /** Rename keeps a declaration written as an atom an atom, which no module nests, so `True` there writes `:"Elixir.True"`. */
+    fun testRenameOfAnAtomNamedModuleInAModuleRefusesTrue() {
+        myFixture.configureByText("atom.ex", "defmodule Outer do\n  defmodule :\"Elixir.Inne<caret>r\" do\n  end\nend\n")
+
+        assertNotSame(
+            "Elixir.True is refused",
+            RenameValidationResult.ok(),
+            atLanguageLevel(project, "1.14.0") { myFixture.renameTargetsAtCaret().single().validator().validate("True") }
         )
     }
 
