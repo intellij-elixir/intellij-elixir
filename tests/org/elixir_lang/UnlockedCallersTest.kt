@@ -8,6 +8,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.usageView.UsageViewTypeLocation
+import com.intellij.util.ThreeState
 import com.intellij.xdebugger.XDebuggerUtil
 import org.elixir_lang.breadcrumbs.Provider
 import org.elixir_lang.debugger.breakpointModuleNames
@@ -87,6 +88,61 @@ class UnlockedCallersTest : PlatformTestCase() {
         assertEquals(true to "bar/0", unlocked { provider.acceptElement(definer) to provider.getElementInfo(definer) })
     }
 
+    fun testTextOffsetOnTheEdt() {
+        val variable = variableDeclaration()
+
+        val unlockedAnswer = onLockFreeEdt { variable.textOffset }
+
+        assertEquals(ReadAction.computeBlocking<Int, RuntimeException> { variable.textOffset }, unlockedAnswer)
+    }
+
+    fun testAcceptableNamedParentOnTheEdt() {
+        val variable = variableDeclaration()
+        val evaluator = TargetElementEvaluator()
+
+        val unlockedAnswer = onLockFreeEdt { evaluator.isAcceptableNamedParent(variable) }
+
+        assertEquals(
+            ReadAction.computeBlocking<Boolean, RuntimeException> { evaluator.isAcceptableNamedParent(variable) },
+            unlockedAnswer,
+        )
+    }
+
+    fun testAcceptableReferencedElementOnTheEdt() {
+        val variable = variableDeclaration()
+        val evaluator = TargetElementEvaluator()
+
+        val unlockedAnswer = onLockFreeEdt { evaluator.isAcceptableReferencedElement(variable, variable) }
+
+        assertEquals(
+            ReadAction.computeBlocking<ThreeState, RuntimeException> {
+                evaluator.isAcceptableReferencedElement(variable, variable)
+            },
+            unlockedAnswer,
+        )
+    }
+
+    fun testTargetCandidatesOnTheEdt() {
+        val file = myFixture.configureByText("unlocked.ex", CALL_SOURCE)
+        val reference = file.findReferenceAt(CALL_SOURCE.indexOf("baz()"))!!
+        val evaluator = TargetElementEvaluator()
+
+        val unlockedAnswer = onLockFreeEdt { evaluator.getTargetCandidates(reference) }
+
+        assertEquals(
+            ReadAction.computeBlocking<MutableCollection<PsiElement>?, RuntimeException> {
+                evaluator.getTargetCandidates(reference)
+            },
+            unlockedAnswer,
+        )
+    }
+
+    private fun variableDeclaration(): Call {
+        val file = myFixture.configureByText("unlocked.ex", VARIABLE_SOURCE)
+
+        return PsiTreeUtil.getParentOfType(file.findElementAt(VARIABLE_SOURCE.indexOf("x = 1")), Call::class.java)!!
+    }
+
     private fun aliasAt(text: String, word: String): PsiElement {
         myFixture.configureByText("unlocked.ex", text)
 
@@ -113,6 +169,9 @@ class UnlockedCallersTest : PlatformTestCase() {
 
     private companion object {
         const val SOURCE = "defmodule Foo do\n  def bar, do: 1\nend\n"
+
+        const val VARIABLE_SOURCE = "defmodule Foo do\n  def bar do\n    x = 1\n    x\n  end\nend\n"
+        const val CALL_SOURCE = "defmodule Foo do\n  def bar do\n    baz()\n  end\n\n  def baz, do: 1\nend\n"
 
         /** Finding its name reads the keys before `do:`. */
         const val KEYWORD_MODULE = "defmodule Foo, other: 1, do: (def bar, do: 1)\n"
