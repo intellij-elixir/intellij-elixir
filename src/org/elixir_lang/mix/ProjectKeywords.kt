@@ -433,6 +433,11 @@ private fun isTestClause(clause: Call): Boolean =
     parameters(CallDefinitionClause.head(clause)?.stripAccessExpressionAndParentheses()).singleOrNull()?.let(::literal) ==
         OtpErlangAtom("test")
 
+/** Each parameter of [head] with the one of [arguments] it is given, `null` where a default argument leaves those fewer. */
+@RequiresReadLock
+private fun given(head: PsiElement?, arguments: List<Argument>): List<Pair<PsiElement, Argument>>? =
+    parameters(head).takeIf { it.size == arguments.size }?.zip(arguments)
+
 /** The values [call] may give: each that the clauses it reaches ([definers]) may return, `null` where it reaches none. */
 @RequiresReadLock
 internal fun calledValues(call: Call): List<PsiElement?>? = definers(call).ifEmpty { null }?.flatMap(ProjectKeywords::returnedValues)
@@ -449,27 +454,35 @@ private fun definers(call: Call): List<Call> {
         Module.enclosing(call.parent)?.let(::modularChildCalls).orEmpty()
             .onEach { ProgressManager.checkCanceled() }
             .filter { isDefining(it, nameArity) && it.body() != null },
-        call.finalArguments()?.singleOrNull(),
+        call.finalArguments().orEmpty().map(::argument),
     )
 }
 
+/** What the clause reading knows of an argument: its [value] where it is a literal, and whether it is surely an [atom]. */
+private data class Argument(val value: OtpErlangObject?, val atom: Boolean) {
+    /** Whether this is `Mix.env()`. */
+    val isMixEnv: Boolean get() = atom && value == null
+}
+
+/** [element] as an [Argument]: `Mix.env()` is an atom of a name not known. */
+@RequiresReadLock
+private fun argument(element: PsiElement): Argument =
+    literal(element)?.let { Argument(it, it is OtpErlangAtom) } ?: Argument(null, isMixEnv(element))
+
 /**
- * The [clauses] a call with [argument] may run, in order, as Elixir runs the first whose pattern matches. Where
- * [argument] is a literal, a clause whose pattern is a literal of another value or type is skipped, and one whose
- * pattern surely matches ends the search unless it has a guard. Where it is `Mix.env()`, an atom, a clause whose
- * pattern can't be an atom ([Destructure.canMatchAnAtom]) is skipped. A guarded clause, or one whose pattern isn't read
- * here, may run, so it is kept and the search goes on. Any other argument keeps every clause.
+ * The [clauses] a call with [arguments] may run, in order, as Elixir runs the first whose patterns all match: a clause
+ * one of whose patterns surely fails its argument ([matches]) is skipped, and one whose patterns all surely match ends
+ * the search unless it has a guard. A guarded clause, or one any of whose patterns isn't read here, may run, so it is
+ * kept and the search goes on.
  */
 @RequiresReadLock
-private fun reached(clauses: List<Call>, argument: PsiElement?): List<Call> {
-    val literal = argument?.let(::literal)
-    if (literal == null && !isMixEnv(argument)) return clauses
+private fun reached(clauses: List<Call>, arguments: List<Argument>): List<Call> {
     val reached = mutableListOf<Call>()
 
     for (clause in clauses) {
         ProgressManager.checkCanceled()
         val head = CallDefinitionClause.head(clause)?.stripAccessExpressionAndParentheses()
-        val matched = head?.let { matches(it, literal) }
+        val matched = head?.let { matches(it, arguments) }
 
         if (matched != false) reached += clause
         if (matched == true && head !is When) break
@@ -479,21 +492,69 @@ private fun reached(clauses: List<Call>, argument: PsiElement?): List<Call> {
 }
 
 /**
- * Whether the one pattern of [head] matches [literal], or, where it is `null`, an atom of a name not known: `null` where
- * that depends on what the pattern is bound to.
+ * Whether the patterns of [head] match [arguments]: `false` where one surely fails, `true` where all surely match, and
+ * `null` where that depends on what they are bound to, or where a default argument leaves the arguments fewer. A
+ * variable named by several patterns binds one term, so it matches only arguments that are equal ([areOneTerm]), and
+ * `Mix.env()` given to several patterns is one env, so it fails where they say two ([envs]).
  */
 @RequiresReadLock
-private fun matches(head: PsiElement, literal: OtpErlangObject?): Boolean? {
-    val parameter = parameters(head).singleOrNull() ?: return null
-    if (literal == null && !Destructure.canMatchAnAtom(parameter)) return false
+private fun matches(head: PsiElement, arguments: List<Argument>): Boolean? {
+    val given = given(head, arguments) ?: return null
+    val level = ElixirLanguageLevelResolver.languageLevelFor(head)
+    val matched = given.map { (parameter, argument) -> matches(parameter, argument, level) } +
+        byVariable(given, level).filter { it.size > 1 }.map(::areOneTerm)
+
+    return when {
+        false in matched || envs(given, level).size > 1 -> false
+        null in matched -> null
+        else -> true
+    }
+}
+
+/** The arguments of [given] each variable is given, `_` aside, which binds nothing. */
+@RequiresReadLock
+private fun byVariable(given: List<Pair<PsiElement, Argument>>, level: ElixirLanguageLevel): Collection<List<Argument>> =
+    given.groupBy({ (parameter, _) -> variableName(parameter, level) }, { (_, argument) -> argument })
+        .filterKeys { it != null && it != "_" }
+        .values
+
+/**
+ * What the parameters [given] say a `Mix.env()` whose env isn't known is: each literal it is given to, and each value
+ * given to a variable it is given to as well.
+ */
+@RequiresReadLock
+private fun envs(given: List<Pair<PsiElement, Argument>>, level: ElixirLanguageLevel): List<OtpErlangObject> =
+    (given.mapNotNull { (parameter, argument) -> literal(parameter)?.takeIf { argument.isMixEnv } } +
+        byVariable(given, level).filter { held -> held.any { it.isMixEnv } }.flatten().mapNotNull { it.value }).distinct()
+
+/** Whether [arguments] are equal, as two `Mix.env()`s are; `null` where that depends on one whose value isn't known. */
+private fun areOneTerm(arguments: List<Argument>): Boolean? = when {
+    arguments.all { it.isMixEnv } -> true
+    arguments.any { it.value == null } -> null
+    else -> arguments.distinct().size == 1
+}
+
+/**
+ * Whether [parameter] matches [argument], read at [level]: a literal compares by value, an atom fails a pattern that
+ * can't be one ([Destructure.canMatchAnAtom]), and a variable matches anything; `null` where that depends on what the
+ * pattern or the argument is bound to.
+ */
+@RequiresReadLock
+private fun matches(parameter: PsiElement, argument: Argument, level: ElixirLanguageLevel): Boolean? {
+    if (argument.atom && !Destructure.canMatchAnAtom(parameter)) return false
     val pattern = quoted(parameter) ?: return null
 
     return when {
-        isLiteral(pattern) -> if (literal != null) pattern == literal else null
-        isVariable(pattern, ElixirLanguageLevelResolver.languageLevelFor(head)) -> true
+        isLiteral(pattern) -> argument.value?.let { it == pattern }
+        isVariable(pattern, level) -> true
         else -> null
     }
 }
+
+/** The name of the variable [parameter] is, read at [level]; `null` where it is no variable. */
+@RequiresReadLock
+private fun variableName(parameter: PsiElement, level: ElixirLanguageLevel): String? =
+    quoted(parameter)?.takeIf { isVariable(it, level) }?.let { ((it as OtpErlangTuple).elementAt(0) as OtpErlangAtom).atomValue() }
 
 /** The patterns of the parameters of a definition's [head], its guard and any default value (`env \\ :prod`) aside. */
 @RequiresReadLock

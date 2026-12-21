@@ -76,6 +76,16 @@ class CompiledScopeTest : CompiledScopeTestCase() {
         assertEquals("lib/nested/r.ex:1", destinations(SHOP, "Shop.Nes<caret>ted.new"))
     }
 
+    fun testCompiledCodeDoesNotReachAFolderOnlyAClauseAfterOneEveryArgumentMatchesNames() = assertToolsUnreached(
+        "paths(:dev, :local)",
+        "defp paths(:dev, _), do: [\"lib\"]\n  defp paths(_, _), do: [\"tools\"]",
+    )
+
+    fun testCompiledCodeDoesNotReachAFolderOnlyAClauseAnArgumentRulesOutNames() = assertToolsUnreached(
+        "paths(:dev, :local)",
+        "defp paths(_, :remote), do: [\"tools\"]\n  defp paths(_, _), do: [\"lib\"]",
+    )
+
     /** `Mix.env()` is an atom, so the clause for `1.0` never runs. */
     fun testCompiledCodeDoesNotReachAFolderOnlyAFloatClauseNames() = assertToolsUnreached(
         "elixirc_paths(Mix.env())",

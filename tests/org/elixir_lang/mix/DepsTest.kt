@@ -553,11 +553,20 @@ class DepsTest : PlatformTestCase() {
     fun testAVariableClauseEndsTheSearch() =
         assertClauses(setOf("v"), "deps(:prod)", "defp deps(env), do: [{:v, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]")
 
+    /** An atom is no tuple, so the clause for `{:a, _}` never runs for `:prod`. */
+    fun testAClauseWhosePatternCantBeTheArgumentIsSkipped() =
+        assertClauses(
+            setOf("p"),
+            "deps(:prod)",
+            "defp deps({:a, _}), do: [{:t, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
+        )
+
+    /** A struct pattern isn't read here, though no atom is a struct. */
     fun testAClauseThatCantBeReadIsTakenAndTheSearchGoesOn() =
         assertClauses(
             setOf("t", "p"),
             "deps(:prod)",
-            "defp deps({:a, _}), do: [{:t, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
+            "defp deps(%Env{}), do: [{:t, \"~> 1.0\"}]\n\ndefp deps(:prod), do: [{:p, \"~> 1.0\"}]\n\ndefp deps(_), do: [{:o, \"~> 1.0\"}]",
         )
 
     /** A head with no body, as default arguments need beside several clauses, runs no clause of its own. */
