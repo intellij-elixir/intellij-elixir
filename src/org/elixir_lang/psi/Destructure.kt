@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.lowering.TermKind
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.keywordAtom
 import org.elixir_lang.psi.impl.quotedAtomValue
@@ -33,6 +34,15 @@ object Destructure {
         value: PsiElement?,
         declaration: PsiElement,
         followed: Set<PsiElement>
+    ): List<PsiElement> =
+        if (matches(pattern, value)) valuesInside(pattern, value, declaration, followed) else emptyList()
+
+    /** [valuesAt] in a [pattern] and [value] that are, or are inside, a pair that [matches]. */
+    private fun valuesInside(
+        pattern: PsiElement?,
+        value: PsiElement?,
+        declaration: PsiElement,
+        followed: Set<PsiElement>
     ): List<PsiElement> {
         val strippedPattern = pattern?.stripAccessExpression() ?: return emptyList()
         val strippedValue = value?.stripAccessExpression() ?: return emptyList()
@@ -46,8 +56,7 @@ object Destructure {
         }
 
         if (!sameShapeAs(strippedPattern, strippedValue)) {
-            // two containers of different kinds are a match that raises, so nothing is bound
-            if (bucket(strippedValue) != Bucket.OPAQUE) {
+            if (bucket(strippedValue).descends || disjoint(strippedPattern, strippedValue)) {
                 return emptyList()
             }
 
@@ -61,32 +70,32 @@ object Destructure {
         }
 
         return descend(strippedPattern, strippedValue, declaration).flatMap { (nextPattern, nextValue) ->
-            valuesAt(nextPattern, nextValue, declaration, followed)
+            valuesInside(nextPattern, nextValue, declaration, followed)
         }
     }
 
     /**
-     * Whether `[pattern] = [value]` can match at all, for a caller holding the whole match rather than a declaration
-     * inside it. `true` whenever this cannot tell - an unreadable side, an unmodelled shape.
+     * Whether `[pattern] = [value]` can match at all. `true` whenever this cannot tell - an unreadable side, an
+     * unmodelled shape.
      */
     @RequiresReadLock
     fun matches(pattern: PsiElement?, value: PsiElement?): Boolean {
         val strippedPattern = pattern?.stripAccessExpression() ?: return true
         val strippedValue = value?.stripAccessExpression() ?: return true
 
-        if (bucket(strippedPattern) == Bucket.OPAQUE || bucket(strippedValue) == Bucket.OPAQUE) {
-            return true
+        if (disjoint(strippedPattern, strippedValue)) {
+            return false
         }
 
         if (!sameShapeAs(strippedPattern, strippedValue)) {
-            return oneShapeTwoSpellings(bucket(strippedPattern), bucket(strippedValue))
+            return true
         }
 
         return when (bucket(strippedPattern)) {
             Bucket.LIST, Bucket.TUPLE -> linesUp(strippedPattern, strippedValue)
             Bucket.KEYWORD_PAIR -> keysAgree(strippedPattern, strippedValue)
-            // a `__using__` whose returned value holds a literal map never compiles, so judging one decides nothing
-            Bucket.MAP, Bucket.OPAQUE -> true
+            Bucket.MAP -> holdsKeys(strippedPattern, strippedValue)
+            else -> true
         }
     }
 
@@ -98,14 +107,9 @@ object Destructure {
                 matches(patternPair.keywordValue, valuePair.keywordValue)
     }
 
-    /** A key [key] could not read pairs with nothing when binding, but rules nothing out when judging a whole match. */
+    /** Whether two keys may be one when judging a whole match: a key that isn't written as an atom rules nothing out. */
     private fun keysCanAgree(pattern: String?, value: String?): Boolean =
-        pattern == null || value == null || pattern == value
-
-    /** Whether the buckets differ only in spelling - `{:a, x}` and `a: x` are one shape written two ways. */
-    private fun oneShapeTwoSpellings(pattern: Bucket, value: Bucket): Boolean =
-        (pattern == Bucket.KEYWORD_PAIR && value == Bucket.TUPLE) ||
-                (pattern == Bucket.TUPLE && value == Bucket.KEYWORD_PAIR)
+        !isAtom(pattern) || !isAtom(value) || pattern == value
 
     private fun linesUp(pattern: PsiElement, value: PsiElement): Boolean {
         val (heads, tail) = positions(pattern) ?: return true
@@ -119,6 +123,19 @@ object Destructure {
         val lengthAccepted = if (tail == null) heads.size == valueElements.size else heads.size <= valueElements.size
 
         return lengthAccepted && heads.zip(valueElements).all { (head, element) -> matches(head, element) }
+    }
+
+    /** Whether the map [value] may hold each atom key of the map [pattern], with a value that matches. */
+    private fun holdsKeys(pattern: PsiElement, value: PsiElement): Boolean {
+        val valueEntries = entries(value)
+        val updates = (value as? ElixirMapOperation)?.mapArguments?.mapUpdateArguments != null
+
+        return entries(pattern).filter { (key, _) -> isAtom(key) }.all { (key, element) ->
+            // the last value written is the key's
+            val last = valueEntries.lastOrNull { (valueKey, _) -> keysCanAgree(key, valueKey) }
+
+            if (last == null) updates else !isAtom(last.first) || matches(element, last.second)
+        }
     }
 
     private data class Bound(val value: PsiElement, val followed: Set<PsiElement>)
@@ -150,28 +167,43 @@ object Destructure {
             .orEmpty()
 
     /**
-     * How a shape can be taken apart by a match. Read from [ShapeTable], so a new grammar shape fails
-     * `ShapeCoverageTest` until somebody classifies it rather than defaulting silently.
+     * How a shape can be taken apart by a match, and the [kinds] of term it may be: two shapes whose kinds are disjoint
+     * can't be one term. Read from [ShapeTable], so a new grammar shape fails `ShapeCoverageTest` until somebody
+     * classifies it rather than defaulting silently.
      */
-    enum class Bucket {
+    enum class Bucket(private val kinds: Set<TermKind>, internal val descends: Boolean) {
         /** Positions matched by index; `[h | t]` matches any list at least as long as its heads. */
-        LIST,
+        LIST(setOf(TermKind.LIST), true),
         /** Positions matched by index, counting a trailing keyword list as the single element it is. */
-        TUPLE,
+        TUPLE(setOf(TermKind.TUPLE), true),
         /** Keys, of which the pattern may name a subset. */
-        MAP,
-        /** One key and its value, as a keyword list's elements are. */
-        KEYWORD_PAIR,
+        MAP(setOf(TermKind.MAP), true),
+        /** One key and its value, as a keyword list's elements are: a tuple of two. */
+        KEYWORD_PAIR(setOf(TermKind.TUPLE), true),
+        /** An atom. */
+        ATOM(setOf(TermKind.ATOM), false),
+        /** An integer, a float or a character. */
+        NUMBER(setOf(TermKind.NUMBER), false),
+        /** A `<<>>`. */
+        BITSTRING(setOf(TermKind.BITSTRING), false),
+        /** A string or a charlist, which is a list. */
+        QUOTE(setOf(TermKind.BITSTRING, TermKind.LIST), false),
         /** Cannot be taken apart here, so a name in the pattern may carry whatever it holds. */
-        OPAQUE
+        OPAQUE(TermKind.entries.toSet(), false);
+
+        internal fun disjointFrom(other: Bucket): Boolean = kinds.none { it in other.kinds }
     }
 
     val classifier = ShapeTable.column(Bucket.OPAQUE) { it.destructure }
 
     private fun bucket(element: PsiElement): Bucket = classifier.classify(element)
 
+    /** Whether both are one container shape, which only then is taken apart position by position or key by key. */
     private fun sameShapeAs(pattern: PsiElement, value: PsiElement): Boolean =
-        bucket(pattern).let { it != Bucket.OPAQUE && it == bucket(value) }
+        bucket(pattern).let { it.descends && it == bucket(value) }
+
+    /** Whether [pattern] and [value] can't be one term, so that a match of them raises. */
+    private fun disjoint(pattern: PsiElement, value: PsiElement): Boolean = bucket(pattern).disjointFrom(bucket(value))
 
     /** The pair one level in from [pattern] and [value] that still contains [declaration], or none. */
     private fun descend(
@@ -184,7 +216,7 @@ object Destructure {
             Bucket.LIST, Bucket.TUPLE -> byPosition(pattern, value, declaration)
             Bucket.KEYWORD_PAIR -> byPairedKey(pattern, value, declaration)
             // `sameShapeAs` has already answered false, so `valuesAt` never descends into one
-            Bucket.OPAQUE -> emptyList()
+            Bucket.ATOM, Bucket.NUMBER, Bucket.BITSTRING, Bucket.QUOTE, Bucket.OPAQUE -> emptyList()
         }
 
     private fun byPosition(
@@ -337,8 +369,12 @@ object Destructure {
         return associationEntries + keywordEntries
     }
 
+    private const val ATOM_KEY = "atom "
+
+    private fun isAtom(key: String?): Boolean = key?.startsWith(ATOM_KEY) == true
+
     /** A keyword key's identity for pairing, or `null` when it quotes to no atom, as `"#{x}":` does. */
-    private fun key(keywordPair: QuotableKeywordPair): String? = keywordPair.keywordAtom()?.let { "atom $it" }
+    private fun key(keywordPair: QuotableKeywordPair): String? = keywordPair.keywordAtom()?.let { ATOM_KEY + it }
 
     /**
      * An association key's identity for pairing, or `null` when it cannot be read. `:a` and `:"a"` are the atom `a:`
@@ -346,7 +382,7 @@ object Destructure {
      */
     private fun key(element: PsiElement): String? =
         when (val stripped = element.stripAccessExpression()) {
-            is ElixirAtom, is ElixirAtomKeyword -> quotedAtomValue(stripped)?.let { "atom $it" }
+            is ElixirAtom, is ElixirAtomKeyword -> quotedAtomValue(stripped)?.let { ATOM_KEY + it }
             else -> "term ${stripped.text}"
         }
 }

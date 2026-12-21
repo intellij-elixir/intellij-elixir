@@ -285,7 +285,7 @@ object ShapeTable {
             descent = VariableDescent.Bucket.CHILDREN,
             typeDescent = TypeDescent.Bucket.PASS,
             typeAscent = TypeAscent.Bucket.NONE,
-            destructure = Destructure.Bucket.OPAQUE,
+            destructure = Destructure.Bucket.BITSTRING,
             lowering = Lowering.Bucket.LITERAL,
         ),
         Row(
@@ -617,7 +617,7 @@ object ShapeTable {
         Row(
             ElixirLine::class.java,
             typeDescent = TypeDescent.Bucket.HALT,
-            destructure = Destructure.Bucket.OPAQUE,
+            destructure = Destructure.Bucket.QUOTE,
             lowering = Lowering.Bucket.LITERAL,
         ),
         Row(Arguments::class.java, typeAscent = TypeAscent.Bucket.PARENT),
@@ -692,8 +692,8 @@ object ShapeTable {
         ),
         leaf(Operator::class.java, Lowering.Bucket.OPERATOR),
         leaf(Digits::class.java, Lowering.Bucket.LITERAL),
-        leaf(WholeNumber::class.java, Lowering.Bucket.LITERAL, typeDescent = TypeDescent.Bucket.HALT),
-        leaf(ElixirDecimalFloat::class.java, Lowering.Bucket.LITERAL),
+        leaf(WholeNumber::class.java, Lowering.Bucket.LITERAL, typeDescent = TypeDescent.Bucket.HALT, destructure = Destructure.Bucket.NUMBER),
+        leaf(ElixirDecimalFloat::class.java, Lowering.Bucket.LITERAL, destructure = Destructure.Bucket.NUMBER),
         leaf(ElixirDecimalFloatIntegral::class.java, Lowering.Bucket.BY_PARENT),
         leaf(ElixirDecimalFloatFractional::class.java, Lowering.Bucket.BY_PARENT),
         leaf(ElixirDecimalFloatExponent::class.java, Lowering.Bucket.BY_PARENT),
@@ -761,6 +761,8 @@ object ShapeTable {
             destructure = Destructure.Bucket.OPAQUE,
             lowering = Lowering.Bucket.BY_PARENT,
         ),
+        // a string or charlist heredoc; a sigil heredoc, which may be a struct, falls to the row below
+        Row(ElixirHeredoc::class.java, destructure = Destructure.Bucket.QUOTE),
         Row(
             HeredocLiteral::class.java,
             variable = VariableWalk.Bucket.TRANSPARENT,
@@ -776,7 +778,7 @@ object ShapeTable {
         leaf(ElixirHeredocPrefix::class.java, Lowering.Bucket.BY_PARENT),
         leaf(ElixirHeredocLinePrefix::class.java, Lowering.Bucket.BY_PARENT),
         leaf(ElixirSigilModifiers::class.java, Lowering.Bucket.LITERAL),
-        leaf(ElixirCharToken::class.java, Lowering.Bucket.LITERAL),
+        leaf(ElixirCharToken::class.java, Lowering.Bucket.LITERAL, destructure = Destructure.Bucket.NUMBER),
         // `:"a#{x}"` is a line behind a colon
         Row(
             ElixirAtom::class.java,
@@ -787,10 +789,10 @@ object ShapeTable {
             descent = VariableDescent.Bucket.CHILDREN_READING,
             typeDescent = TypeDescent.Bucket.HALT,
             typeAscent = TypeAscent.Bucket.LEAF,
-            destructure = Destructure.Bucket.OPAQUE,
+            destructure = Destructure.Bucket.ATOM,
             lowering = Lowering.Bucket.LITERAL,
         ),
-        leaf(ElixirAtomKeyword::class.java, Lowering.Bucket.LITERAL),
+        leaf(ElixirAtomKeyword::class.java, Lowering.Bucket.LITERAL, destructure = Destructure.Bucket.ATOM),
         leaf(ElixirNullaryRangeOperation::class.java, Lowering.Bucket.OPERATOR),
         leaf(ElixirAtIdentifier::class.java, Lowering.Bucket.BY_PARENT),
         leaf(ElixirIdentifier::class.java, Lowering.Bucket.CALL),
@@ -840,7 +842,8 @@ object ShapeTable {
         shape: Class<*>,
         lowering: Lowering.Bucket,
         typeDescent: TypeDescent.Bucket? = TypeDescent.Bucket.LEAF,
-        typeAscent: TypeAscent.Bucket? = TypeAscent.Bucket.LEAF
+        typeAscent: TypeAscent.Bucket? = TypeAscent.Bucket.LEAF,
+        destructure: Destructure.Bucket = Destructure.Bucket.OPAQUE
     ) = Row(
         shape,
         variable = VariableWalk.Bucket.LEAF,
@@ -850,7 +853,7 @@ object ShapeTable {
         descent = VariableDescent.Bucket.LEAF,
         typeDescent = typeDescent,
         typeAscent = typeAscent,
-        destructure = Destructure.Bucket.OPAQUE,
+        destructure = destructure,
         lowering = lowering
     )
 

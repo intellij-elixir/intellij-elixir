@@ -3,6 +3,8 @@ package org.elixir_lang.reference.callable
 import org.elixir_lang.declaration.ExpanderSettingTestCase
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ResolveResult
+import org.elixir_lang.code_insight.assertNoNavigationAtCaret
+import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 
 /**
  * The two places `Using` reads a `__using__` body's value and used to stop at a container: a fragment in the list a
@@ -96,6 +98,35 @@ class UsingDestructuredBindingTest : ExpanderSettingTestCase() {
 
     fun testInterpolatedKeyResolves() = assertResolves("""[imports, a: _x] = [$QUOTE, "#{:a}": 1]""")
 
+    /** An atom can't be a list, so the match raises and nothing is spliced. */
+    fun testAnAtomPatternAgainstAListDoesNotResolve() = assertDoesNotNavigate(":ok = [$QUOTE]")
+
+    fun testAnAtomAgainstATupleInAListDoesNotResolve() = assertDoesNotNavigate("[imports, :a] = [$QUOTE, {:b, 1}]")
+
+    /** A heredoc is a string, which no atom matches. */
+    fun testAnAtomAgainstAHeredocInAListDoesNotResolve() =
+        assertDoesNotNavigate("[imports, :a] = [$QUOTE, \"\"\"\n    heredoc\n    \"\"\"]")
+
+    /** The match raises at its second position, so the first is never bound, however the name is read afterwards. */
+    fun testANameBoundBesideAnAtomAgainstATupleDoesNotResolve() =
+        assertDoesNotNavigate("[imports, :ok] = [$QUOTE, {}]\n\n    [imports]")
+
+    fun testANameBoundByAMatchOfANameBoundToAnotherShapeDoesNotResolve() =
+        assertDoesNotNavigate("pair = {$QUOTE, {}}\n\n    {imports, :ok} = pair\n\n    [imports]")
+
+    fun testANameBoundBesideAnAtomAgainstAnAtomResolves() =
+        assertNavigates("[imports, :ok] = [$QUOTE, :ok]\n\n    [imports]")
+
+    /** Two atoms may be one term; which atom isn't compared here. */
+    fun testAnAtomAgainstTheSameAtomInAListResolves() = assertNavigates("[imports, :a] = [$QUOTE, :a]")
+
+    /** A charlist is a list. */
+    fun testACharlistAgainstAListInAListResolves() = assertNavigates("[imports, 'a'] = [$QUOTE, [97]]")
+
+    /** A sigil heredoc may be a struct, which a map pattern matches. */
+    fun testAMapAgainstASigilHeredocInAListResolves() =
+        assertNavigates("[imports, %{}] = [$QUOTE, ~r\"\"\"\n    heredoc\n    \"\"\"]")
+
     /**
      * A refusal stops the one match, not the walk, so an alias injected by an earlier `use` still resolves. Only an
      * alias catches this: `CallDefinitionClause` drops the walk's answer, so no function resolve can see it.
@@ -125,8 +156,32 @@ class UsingDestructuredBindingTest : ExpanderSettingTestCase() {
 
     private fun assertDoesNotResolve(body: String) = assertEmpty(resolveInjected(body).toList())
 
+    /** That Go to Declaration at `injected()` lands nowhere, in a module using an injector whose `__using__` has [body]. */
+    private fun assertDoesNotNavigate(body: String) {
+        configureInjected(body)
+        myFixture.assertNoNavigationAtCaret()
+    }
+
+    /** That Go to Declaration at `injected()` lands on a definition, in a module using an injector whose `__using__` has [body]. */
+    private fun assertNavigates(body: String) {
+        configureInjected(body)
+        assertNotEmpty(myFixture.gotoDeclarationTargetsAtCaret().orEmpty())
+    }
+
     /** Resolves `injected()` in a module that `use`s an injector whose `__using__` has [body]. */
     private fun resolveInjected(body: String): Array<out ResolveResult> {
+        configureInjected(body)
+        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset)!! as PsiPolyVariantReference
+
+        val (resolveResults, errors) = captureLoggedErrors { reference.multiResolve(false) }
+
+        assertEmpty(errors)
+
+        return resolveResults
+    }
+
+    /** A module that `use`s an injector whose `__using__` has [body], the caret at its `injected()`. */
+    private fun configureInjected(body: String) {
         myFixture.configureByText(
             "injector.ex",
             "defmodule Injector do\n  defmacro __using__(_opts) do\n    $body\n  end\nend\n"
@@ -135,13 +190,6 @@ class UsingDestructuredBindingTest : ExpanderSettingTestCase() {
             "user.ex",
             "defmodule User do\n  use Injector\n  def call, do: <caret>injected()\nend\n"
         )
-        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset)!! as PsiPolyVariantReference
-
-        val (resolveResults, errors) = captureLoggedErrors { reference.multiResolve(false) }
-
-        assertEmpty(errors)
-
-        return resolveResults
     }
 
     companion object {
