@@ -973,6 +973,59 @@ class ProjectKeywordsTest : PlatformTestCase() {
         assertEquals(ProjectKeywords.Reading.Unknown, cancelledAfter(10) { ProjectKeywords.elixircPaths(mixExs) })
     }
 
+    /** `inner(Mix.env())` in the clause `outer(:dev)` runs only where the env is `:dev`, so never `inner(:test)`. */
+    fun testElixircPathsCarryTheEnvAClauseWasChosenForIntoTheCallsItMakes() {
+        assertEquals(
+            paths(compiled("lib")),
+            ProjectKeywords.elixircPaths(
+                projectCalling(
+                    "outer(Mix.env())",
+                    "defp outer(:dev), do: inner(Mix.env())\ndefp outer(_), do: [\"lib\"]\n" +
+                        "defp inner(:test), do: [\"tools\"]\ndefp inner(_), do: [\"lib\"]",
+                )
+            ),
+        )
+    }
+
+    /** `env` is `Mix.env()`, so `paths(:test)` runs only in the test env. */
+    fun testElixircPathsCarryMixEnvThroughAParameter() {
+        assertEquals(
+            paths(compiled("lib"), testOnly("support")),
+            ProjectKeywords.elixircPaths(elixircPathsProject("defp elixirc_paths(env), do: paths(env)\n$ENV_PATHS")),
+        )
+    }
+
+    /** `helper(Mix.env())` in the clause `outer(:dev)` gives `env` the env that clause runs in, so never `paths(:test)`. */
+    fun testElixircPathsCarryAChosenEnvThroughAParameter() {
+        assertEquals(
+            paths(compiled("lib")),
+            ProjectKeywords.elixircPaths(
+                projectCalling(
+                    "outer(Mix.env())",
+                    "defp outer(:dev), do: helper(:mix, Mix.env())\ndefp outer(_), do: [\"lib\"]\n" +
+                        "defp helper(_kind, env), do: paths(env)\n$ENV_PATHS",
+                )
+            ),
+        )
+    }
+
+    fun testElixircPathsCarryALiteralThroughAParameter() {
+        assertEquals(
+            paths(compiled("lib")),
+            ProjectKeywords.elixircPaths(projectCalling("base(:dev)", "defp base(env), do: paths(env)\n$ENV_PATHS")),
+        )
+    }
+
+    /** The body binds `env` again, to a value that isn't read, so either clause of `paths` may run in any env. */
+    fun testElixircPathsOfAParameterBoundAgainAreEveryClauses() {
+        assertEquals(
+            paths(compiled("lib"), compiled("support")),
+            ProjectKeywords.elixircPaths(
+                elixircPathsProject("defp elixirc_paths(env) do\n  env = other(env)\n  paths(env)\nend\n$ENV_PATHS")
+            ),
+        )
+    }
+
     fun testElixircPathsOfAClauseEveryArgumentMatchesEndTheSearch() {
         assertEquals(
             paths(compiled("lib")),
@@ -1003,6 +1056,28 @@ class ProjectKeywordsTest : PlatformTestCase() {
             paths(compiled("lib")),
             ProjectKeywords.elixircPaths(
                 projectCalling("paths(Mix.env(), Mix.env())", "defp paths(:dev, :test), do: [\"tools\"]\ndefp paths(_, _), do: [\"lib\"]")
+            ),
+        )
+    }
+
+    fun testElixircPathsOfAClauseNamingOneEnvTwiceAreThatEnvs() {
+        assertEquals(
+            paths(compiled("lib"), testOnly("support")),
+            ProjectKeywords.elixircPaths(
+                projectCalling(
+                    "paths(Mix.env(), Mix.env())",
+                    "defp paths(:test, :test), do: [\"lib\", \"support\"]\ndefp paths(_, _), do: [\"lib\"]",
+                )
+            ),
+        )
+    }
+
+    /** `x` is `:test`, so `Mix.env()`, given to the same `x`, is too. */
+    fun testElixircPathsOfAClauseRepeatingAVariableForMixEnvAndAnAtomAreThatEnvs() {
+        assertEquals(
+            paths(compiled("lib"), testOnly("support")),
+            ProjectKeywords.elixircPaths(
+                projectCalling("paths(Mix.env(), :test)", "defp paths(x, x), do: [\"lib\", \"support\"]\ndefp paths(_, _), do: [\"lib\"]")
             ),
         )
     }
@@ -1052,6 +1127,19 @@ class ProjectKeywordsTest : PlatformTestCase() {
         )
     }
 
+    /** Mix runs `elixirc_paths(:test)` in every env, so the paths of the clause it runs are compiled in every env. */
+    fun testElixircPathsOfALiteralTestArgumentAreNotTestOnly() {
+        assertEquals(
+            paths(compiled("lib"), compiled("test/support")),
+            ProjectKeywords.elixircPaths(
+                projectCalling(
+                    "elixirc_paths(:test)",
+                    "defp elixirc_paths(:test), do: [\"lib\", \"test/support\"]\ndefp elixirc_paths(_), do: [\"lib\"]",
+                )
+            ),
+        )
+    }
+
     /** A project whose [keyword] is [call], one of the functions [clauses] define. */
     private fun projectCalling(call: String, clauses: String, keyword: String = "elixirc_paths"): ElixirFile =
         mixExs(
@@ -1098,3 +1186,6 @@ class ProjectKeywordsTest : PlatformTestCase() {
 
 /** The `project/0` of a module read as the project of `my_app`. */
 private const val MY_APP_PROJECT = "def project, do: [app: :my_app]"
+
+/** A `paths/1` that names `support` only where its argument is `:test`. */
+private const val ENV_PATHS = "defp paths(:test), do: [\"lib\", \"support\"]\ndefp paths(_), do: [\"lib\"]"

@@ -76,6 +76,13 @@ class CompiledScopeTest : CompiledScopeTestCase() {
         assertEquals("lib/nested/r.ex:1", destinations(SHOP, "Shop.Nes<caret>ted.new"))
     }
 
+    /** `inner(Mix.env())` under `outer(:dev)` runs only in `:dev`, so `inner(:test)`'s `tools` is never compiled. */
+    fun testCompiledCodeDoesNotReachAFolderOnlyAClauseForAnotherEnvNames() = assertToolsUnreached(
+        "outer(Mix.env())",
+        "defp outer(:dev), do: inner(Mix.env())\n  defp outer(_), do: [\"lib\"]\n" +
+            "  defp inner(:test), do: [\"tools\"]\n  defp inner(_), do: [\"lib\"]",
+    )
+
     fun testCompiledCodeDoesNotReachAFolderOnlyAClauseAfterOneEveryArgumentMatchesNames() = assertToolsUnreached(
         "paths(:dev, :local)",
         "defp paths(:dev, _), do: [\"lib\"]\n  defp paths(_, _), do: [\"tools\"]",
