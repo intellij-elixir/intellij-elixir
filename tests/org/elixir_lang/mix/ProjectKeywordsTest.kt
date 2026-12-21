@@ -1140,6 +1140,33 @@ class ProjectKeywordsTest : PlatformTestCase() {
         )
     }
 
+    /** `test_paths:` is read through a local call as `elixirc_paths:` is: each clause's paths. */
+    fun testTestPathsThroughALocalCallAreItsClausesPaths() {
+        assertEquals(
+            ProjectKeywords.Reading.Written(listOf("integration", "test")),
+            ProjectKeywords.testPaths(
+                projectCalling(
+                    "test_paths(Mix.env())",
+                    "defp test_paths(:integration), do: [\"integration\"]\ndefp test_paths(_), do: [\"test\"]",
+                    keyword = "test_paths",
+                )
+            ),
+        )
+    }
+
+    fun testTestPathsWhoseClauseInterpolatesAreUnknown() {
+        assertEquals(
+            ProjectKeywords.Reading.Unknown,
+            ProjectKeywords.testPaths(
+                projectCalling(
+                    "test_paths(System.get_env(\"POOL\"))",
+                    "defp test_paths(nil), do: [\"test\"]\ndefp test_paths(pool), do: [\"integration_test/#{pool}\"]",
+                    keyword = "test_paths",
+                )
+            ),
+        )
+    }
+
     /** A project whose [keyword] is [call], one of the functions [clauses] define. */
     private fun projectCalling(call: String, clauses: String, keyword: String = "elixirc_paths"): ElixirFile =
         mixExs(

@@ -63,13 +63,23 @@ object ProjectKeywords {
         }
 
     /**
-     * The folders `mix test` reads its tests from, as the project's `test_paths:` writes them: Mix's default `["test"]`
-     * where the list `project/0` returns is `[]` or pairs without one, or gives `nil`; [Reading.Unknown] where it is no
-     * literal list of strings. Never [Reading.Absent]: Mix's default is the answer.
+     * The folders `mix test` reads its tests from in any env, as the project's `test_paths:` writes them, in the order
+     * first written: Mix's default `["test"]` where the list `project/0` returns is `[]` or pairs without one, or gives
+     * `nil`; [Reading.Unknown] where a list it may be made of ([lists]) can't be read or holds anything but a string.
+     * Never [Reading.Absent]: Mix's default is the answer.
      */
     @RequiresReadLock
     fun testPaths(mixExs: ElixirFile): Reading<List<String>> =
-        keyword(mixExs, "test_paths", DEFAULT_TEST_PATHS) { value -> literalList(value, DEFAULT_TEST_PATHS, ::stringText) }
+        keyword(mixExs, "test_paths", DEFAULT_TEST_PATHS) { value ->
+            if (value is ElixirAtomKeyword && AtomName.of(value) == "nil") {
+                DEFAULT_TEST_PATHS
+            } else {
+                lists(value)
+                    ?.flatMap { listed -> listed?.elements?.map { element -> stringText(element) ?: return@keyword null } ?: return@keyword null }
+                    ?.distinct()
+                    ?.let { Reading.Written(it) }
+            }
+        }
 
     /**
      * The umbrella's `apps_path:`, relative to its folder: [Reading.Absent] where the project is no umbrella;

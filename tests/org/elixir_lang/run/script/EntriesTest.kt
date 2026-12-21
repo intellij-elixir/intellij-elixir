@@ -79,6 +79,16 @@ class EntriesTest : RunConfigurationTestCase() {
         assertNone(addScript("integration/test_helper.exs"))
     }
 
+    fun testATestHelperInAFolderALocalTestPathsCallNamesHasNoEntries() {
+        myFixture.addFileToProject(
+            "mix.exs",
+            "defmodule MixProject do\n  use Mix.Project\n\n  def project, do: [app: :my_app, test_paths: test_paths(Mix.env())]\n\n" +
+                "  defp test_paths(:integration), do: [\"integration\"]\n  defp test_paths(_), do: [\"test\"]\nend\n"
+        )
+
+        assertNone(addScript("integration/test_helper.exs"))
+    }
+
     fun testTestAndSpecFilesAndSourcesGetNone() {
         mixExs("[app: :my_app]")
 
