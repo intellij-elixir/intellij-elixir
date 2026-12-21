@@ -101,7 +101,7 @@ class BreakpointModuleTest : PlatformTestCase() {
 
         assertEquals(
             expected.toSet(),
-            moduleAtoms(breakpointModuleNames(project, file.virtualFile, myFixture.caretOffset)!!),
+            moduleAtoms(breakpointModuleNames(project, file.virtualFile, myFixture.caretOffset)),
         )
     }
 }
