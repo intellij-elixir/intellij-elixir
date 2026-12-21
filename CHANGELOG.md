@@ -416,6 +416,13 @@
 
 ### Bug Fixes
 
+- [#5137](https://github.com/intellij-elixir/intellij-elixir/pull/5137) [@sh41](https://github.com/sh41)
+  - **Removing or changing `deps_path:` removes the libraries only the old deps folder gave.** Refs [#5114](https://github.com/intellij-elixir/intellij-elixir/issues/5114).
+  - **Deleting a `path:` dependency in the deps folder removes its library even when no source folder of it was imported.** Refs [#5115](https://github.com/intellij-elixir/intellij-elixir/issues/5115).
+  - **A `path:` dependency in the deps folder whose `mix.exs` writes its `app:` as an attribute is imported as the one library its declaration names, so a library named for its folder no longer appears.** Refs [#5115](https://github.com/intellij-elixir/intellij-elixir/issues/5115).
+  - **Mix projects are found as apps whichever order the folders are walked in when one project's `deps_path:` holds another.** Refs [#5116](https://github.com/intellij-elixir/intellij-elixir/issues/5116).
+  - **A dependency from a `subdir:`, or a `path:` dependency a project declares under another name, whose `mix.exs` writes its `app:` as an attribute reads its own app's config.** Refs [#5117](https://github.com/intellij-elixir/intellij-elixir/issues/5117).
+  - **Resolving the dependencies of a project whose dependencies form layered diamonds no longer takes exponential time and memory.**
 - [#5142](https://github.com/intellij-elixir/intellij-elixir/pull/5142) [@sh41](https://github.com/sh41)
   - **HEEx reads `{` as Phoenix does in start tags, comments, doctypes and `phx-no-curly-interpolation` bodies, so `<script src={~p"/assets/js/app.js"}>` no longer reports "Cannot resolve file".** Refs [#5138](https://github.com/intellij-elixir/intellij-elixir/issues/5138).
 - [#5136](https://github.com/intellij-elixir/intellij-elixir/pull/5136) [@sh41](https://github.com/sh41)
