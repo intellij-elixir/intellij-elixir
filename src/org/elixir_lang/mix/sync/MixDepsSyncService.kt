@@ -417,9 +417,9 @@ internal fun scopedDepLibraryName(contentRootToken: String, depName: String): St
  */
 internal fun scopedLibraryNameToken(libraryName: String): String? {
     if (!libraryName.endsWith("]")) return null
-    // First occurrence, not last: dep names are Mix app atoms and can never contain " [", but
-    // the content-root token may (a directory named "work [old]" is legal on every OS).  Matching
-    // the last occurrence would truncate such tokens and misclassify the entry as stale.
+    // First occurrence, not last: the content-root token may contain " [" (a directory named
+    // "work [old]" is legal on every OS).  Matching the last occurrence would truncate such tokens
+    // and misclassify the entry as stale.
     val markerIndex = libraryName.indexOf(" [")
     if (markerIndex <= 0) return null
     return libraryName.substring(markerIndex + 2, libraryName.length - 1)
@@ -428,6 +428,13 @@ internal fun scopedLibraryNameToken(libraryName: String): String? {
 /** The dep name of [libraryName] where [scopedDepLibraryName] scoped it to [contentRootToken], else `null`. */
 internal fun scopedLibraryNameDep(libraryName: String, contentRootToken: String): String? =
     libraryName.substringBefore(" [").takeIf { scopedDepLibraryName(contentRootToken, it) == libraryName }
+
+/**
+ * What the library names of the project at [contentRootUrl] are scoped to: [contentRootToken], then, where it differs,
+ * the URL itself, which an older version used.
+ */
+internal fun libraryNameScopes(contentRootToken: String, contentRootUrl: String): List<String> =
+    listOf(contentRootToken, contentRootUrl).distinct()
 
 // ---------------------------------------------------------------------------
 // Internal top-level plan data classes
@@ -439,41 +446,21 @@ internal fun scopedLibraryNameDep(libraryName: String, contentRootToken: String)
 /** Removes the Mix libraries of the deps of the project at [contentRootUrl]. */
 internal data class DeleteAllPlan(val contentRootUrl: String)
 
-internal data class DeleteOnePlan(
-    val depName: String,
-    val contentRootUrl: String,
-    /** [contentRootUrl] reduced by [contentRootToken]. */
-    val contentRootToken: String,
-) {
-    /** The library name to delete. */
-    val libraryName: String
-        get() = scopedDepLibraryName(contentRootToken, depName)
+/** The names the Mix library of [depName] in the project at [contentRootUrl] has, and those an older version gave it. */
+internal interface ScopedDepLibrary {
+    val depName: String
+    val contentRootUrl: String
 
-    /** The absolute-URL-scoped name used before tokens went relative, so a delete still finds it. */
-    val previousLibraryName: String?
-        get() = scopedDepLibraryName(contentRootUrl, depName).takeIf { it != libraryName }
-}
-
-internal data class ExcludeFolderPlan(
-    val moduleName: String,
-    val folderUrl: String,
-)
-
-internal data class LibraryRootsPlan(
-    val contentRootUrl: String,
     /** [contentRootUrl] reduced by [contentRootToken] - the form that appears in [libraryName]. */
-    val contentRootToken: String,
-    val depName: String,
-    val classRootUrls: List<String>,
-    val sourceRootUrls: List<String>,
-    val excludeFolders: List<ExcludeFolderPlan>,
-) {
+    val contentRootToken: String
+
     /**
      * The scoped project-library name for this dep.
      * Two content roots with the same dep name produce distinct [libraryName] values,
      * preventing cross-contamination between unrelated projects.
      */
-    val libraryName: String get() = scopedDepLibraryName(contentRootToken, depName)
+    val libraryName: String
+        get() = scopedDepLibraryName(contentRootToken, depName)
 
     /**
      * The absolute-URL-scoped name used before tokens went relative, or null when unchanged.
@@ -481,8 +468,36 @@ internal data class LibraryRootsPlan(
      * share the same `"<dep> [<token>]"` shape, so no format check could tell them apart.
      */
     val previousLibraryName: String?
-        get() = scopedDepLibraryName(contentRootUrl, depName).takeIf { it != libraryName }
+        get() = libraryNameScopes(contentRootToken, contentRootUrl).getOrNull(1)?.let { scopedDepLibraryName(it, depName) }
+
+    /** The names other than [libraryName] an older version gave the library: the unscoped [depName] and [previousLibraryName]. */
+    val legacyLibraryNames: List<String>
+        get() = listOfNotNull(depName.takeIf { it != libraryName }, previousLibraryName)
+
+    /** Every name the library may have: [libraryName] and [legacyLibraryNames]. */
+    val libraryNames: List<String>
+        get() = listOf(libraryName) + legacyLibraryNames
 }
+
+internal data class DeleteOnePlan(
+    override val depName: String,
+    override val contentRootUrl: String,
+    override val contentRootToken: String,
+) : ScopedDepLibrary
+
+internal data class ExcludeFolderPlan(
+    val moduleName: String,
+    val folderUrl: String,
+)
+
+internal data class LibraryRootsPlan(
+    override val contentRootUrl: String,
+    override val contentRootToken: String,
+    override val depName: String,
+    val classRootUrls: List<String>,
+    val sourceRootUrls: List<String>,
+    val excludeFolders: List<ExcludeFolderPlan>,
+) : ScopedDepLibrary
 
 internal data class ModuleDepsPlan(
     val moduleName: String,

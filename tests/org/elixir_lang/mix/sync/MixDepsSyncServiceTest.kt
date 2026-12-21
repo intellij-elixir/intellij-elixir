@@ -1419,9 +1419,9 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
     }
 
     /**
-     * Deleting a deps directory must remove that root's libraries under either scope scheme. The
-     * match is by name suffix, so a project last synced by an older version - whose names carry the
-     * absolute URL - would otherwise keep every library it had.
+     * Deleting a deps directory must remove that root's libraries under either scope scheme, or a
+     * project last synced by an older version - whose names carry the absolute URL - would keep
+     * every library it had.
      */
     @RequiresEdt
     fun testBuildWritePlan_deleteAllRemovesBothScopeSchemes() {
@@ -1449,6 +1449,23 @@ class MixDepsSyncServiceTest : PlatformTestCase() {
                 "Removing: ${writePlan.librariesToRemove}",
             olderSchemeName in writePlan.librariesToRemove
         )
+    }
+
+    /** A folder name may hold ` [`, so the name of one root's library can end like another root's. */
+    @RequiresEdt
+    fun testBuildWritePlan_deleteAllKeepsAnotherRootsLibraryWhoseTokenEndsLikeThisOne() {
+        val contentRootUrl = "file://${project.basePath}/b"
+        assertEquals("b", contentRootToken(project, contentRootUrl))
+        val ownName = scopedDepLibraryName("b", "phoenix")
+        val otherRootsName = scopedDepLibraryName("a [b", "ecto")
+
+        createMixLibrary(ownName)
+        createMixLibrary(otherRootsName)
+
+        val plan = SyncPlan(deleteAlls = listOf(DeleteAllPlan(contentRootUrl)))
+        val writePlan = runSuspendOnPooledThread { buildWritePlan(project, plan) }
+
+        assertEquals(listOf(ownName), writePlan.librariesToRemove.filter { it == ownName || it == otherRootsName })
     }
 
     // ------------------------------------------------------------------
