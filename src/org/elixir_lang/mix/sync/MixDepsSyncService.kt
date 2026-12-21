@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import org.elixir_lang.mix.library.CONSOLIDATED_LIBRARY_BASE_NAME
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.util.awaitJpsProjectLoaded
+import org.elixir_lang.validContentRoots
 import org.jetbrains.annotations.TestOnly
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -353,7 +354,7 @@ internal fun contentRootTokens(project: Project, systemIndependentBasePath: Stri
 /** The content roots whose Mix project takes another's `deps`, as an umbrella's app takes its umbrella's. */
 @RequiresReadLock
 internal fun contentRootsTakingAnothersDeps(project: Project): List<VirtualFile> =
-    ProjectRootManager.getInstance(project).contentRoots.filter { Umbrellas.depsProjectOf(project, it) != it }
+    project.validContentRoots().filter { Umbrellas.depsProjectOf(project, it) != it }
 
 /**
  * Reduces a content-root URL to the scope token [scopedDepLibraryName] embeds in a library name.
@@ -553,8 +554,9 @@ internal fun isSweptMixLibraryName(
  * dep's, an umbrella's whose root was left out at import, or one under a content root that is deleted or cannot be
  * read, keeps its roots.
  */
+@RequiresReadLock
 internal fun liveContentRootTokens(project: Project, systemIndependentBasePath: String?): Set<String> =
-    ProjectRootManager.getInstance(project).contentRoots.mapTo(HashSet()) {
+    project.validContentRoots().mapTo(HashSet()) {
         contentRootToken(systemIndependentBasePath, it.url)
     }
 

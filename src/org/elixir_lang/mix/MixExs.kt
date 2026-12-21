@@ -1,6 +1,5 @@
 package org.elixir_lang.mix
 
-import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
@@ -10,6 +9,7 @@ import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.validContentRoots
 
 /** Where a file's Mix project is. */
 object MixExs {
@@ -89,7 +89,7 @@ object MixExs {
      */
     @RequiresReadLock
     fun walked(project: com.intellij.openapi.project.Project, folders: Collection<VirtualFile>): Set<VirtualFile> {
-        val read = ProjectRootManager.getInstance(project).contentRoots.mapNotNullTo(HashSet()) { it.findChild(Project.MIX_EXS) }
+        val read = project.validContentRoots().mapNotNullTo(HashSet()) { it.findChild(Project.MIX_EXS) }
         for (folder in folders) {
             for (walked in listOf(folder) + Umbrellas.umbrellasWalked(project, folder)) {
                 walked.findChild(Project.MIX_EXS)?.let(read::add)
@@ -113,8 +113,9 @@ object MixExs {
      * The folders whose projects' deps may hold [file] ([Umbrellas.dependencyOf]): each content root, and each folder
      * above [file] with a `mix.exs`.
      */
+    @RequiresReadLock
     fun dependencyFolders(project: com.intellij.openapi.project.Project, file: VirtualFile): List<VirtualFile> =
-        (ProjectRootManager.getInstance(project).contentRoots.asSequence() + above(file).map(VirtualFile::getParent))
+        (project.validContentRoots().asSequence() + above(file).map(VirtualFile::getParent))
             .distinct()
             .toList()
 

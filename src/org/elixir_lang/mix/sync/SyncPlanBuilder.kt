@@ -30,6 +30,9 @@ import org.elixir_lang.mix.watcher.TransitiveResolution.transitiveDepRoots
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.takeIfValidRoot
+import org.elixir_lang.validContentRoots
+import org.elixir_lang.validRoots
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -69,9 +72,9 @@ internal data class CoalescedRequests(
  */
 internal suspend fun resolvePathShapedRequests(project: Project, requests: List<SyncRequest>): List<SyncRequest> =
     readAction {
-        val contentRoots = ProjectRootManager.getInstance(project).contentRoots
+        val contentRoots = project.validContentRoots()
         val contentRootUrls = contentRoots.mapTo(HashSet()) { it.url }
-        val depsFolders by lazy { Umbrellas.depsFoldersOf(project, contentRoots.asList()) }
+        val depsFolders by lazy { Umbrellas.depsFoldersOf(project, contentRoots) }
         val depsProjectUrlsByDepsFolderKey by lazy {
             depsFolders.depsPaths.entries.associate { (depsPath, depsProjects) ->
                 Umbrellas.folderUrlKey(urlOf(depsProjects.first(), depsPath)) to depsProjects.map(VirtualFile::getUrl)
@@ -173,7 +176,7 @@ private fun resolveMixFileRequest(project: Project, mixFile: VirtualFile): SyncR
     if (!mixFile.isValid || mixFile.name != MixProject.MIX_EXS) return null
     val module = ModuleUtil.findModuleForFile(mixFile, project) ?: return null
     val mixRoot = mixFile.parent ?: return null
-    val contentRoots = ModuleRootManager.getInstance(module).contentRoots
+    val contentRoots = module.validContentRoots()
     val inContentRoot = contentRoots.any { contentRoot -> contentRoot == mixRoot }
     // An umbrella app's mix.exs in a single-module umbrella: the app dir is not a content root of
     // its own, but one of the module's entries holds it as an app.  Resolve to that module so that
@@ -258,7 +261,7 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
                 // SyncRoot is only produced from BuildPath or BuildDep after the URL is verified as a registered
                 // module content root (see resolvePathShapedRequest), so the firstOrNull lookup
                 // always succeeds in production.
-                val contentRoots = ProjectRootManager.getInstance(project).contentRoots
+                val contentRoots = project.validContentRoots()
                 val fromSyncRoots = depRootsOf(
                     project,
                     requests.syncRoots.mapNotNull { syncRoot -> contentRoots.firstOrNull { it.url == syncRoot.contentRootUrl } },
@@ -283,7 +286,7 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
                     requests.syncModuleNames.flatMap { moduleName ->
                         moduleManager.findModuleByName(moduleName)
                             ?.takeIf { !it.isDisposed }
-                            ?.let { ModuleRootManager.getInstance(it).contentRoots.toList() }
+                            ?.validContentRoots()
                             .orEmpty()
                     },
                 )
@@ -330,7 +333,7 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
         // Deleted since they were read, as by `mix deps.clean`.
         holdersByCheckout.filterKeys(VirtualFile::isValid).flatMap { (checkout, depsProjects) ->
             val fetched = fetchedByCheckout[checkout].orEmpty()
-            depsProjects.filter(VirtualFile::isValid).map { depsProject ->
+            depsProjects.validRoots().map { depsProject ->
                 val (folder, app) = checkoutLibrary(psiManager, checkout, depsProject, fetched, declaredApps[depsProject.url].orEmpty())
                 planner.plan(folder, depsProject, app)
             }
@@ -355,7 +358,7 @@ internal suspend fun buildSyncPlan(project: Project, requests: CoalescedRequests
 }
 
 private suspend fun allDepRoots(project: Project): List<VirtualFile> =
-    readAction { depRootsOf(project, ProjectRootManager.getInstance(project).contentRoots.toList()) }
+    readAction { depRootsOf(project, project.validContentRoots()) }
 
 /** The deps in the deps folder of [contentRoots]' deps projects, each project's once however many of its apps are named. */
 @RequiresReadLock
@@ -364,7 +367,7 @@ private fun depRootsOf(project: Project, contentRoots: List<VirtualFile>): List<
 
 private suspend fun leftoverDepsOwnerUrls(project: Project): List<String> =
     readAction {
-        Umbrellas.depsFoldersOf(project, ProjectRootManager.getInstance(project).contentRoots.asList()).leftovers.values.map { it.url }
+        Umbrellas.depsFoldersOf(project, project.validContentRoots()).leftovers.values.map { it.url }
     }
 
 /**
@@ -399,7 +402,7 @@ internal suspend fun strandedDepsOwnerUrls(project: Project): List<String> {
             .filterIsInstance<LibraryEx>()
             .filter { it.kind == Kind && !it.isDisposed && !isConsolidatedLibraryName(it.name.orEmpty()) }
             .groupBy { scopedLibraryNameToken(it.name.orEmpty()) }
-        val contentRoots = ProjectRootManager.getInstance(project).contentRoots.asList()
+        val contentRoots = project.validContentRoots()
         val all = resolutionRoots(project, contentRoots)
         // Each deps project's deps folder with the deps projects keeping their deps there, as the sync groups them.
         val depsFolders = Umbrellas.depsProjectsByDepsFolder(project, contentRoots).entries
@@ -493,11 +496,11 @@ private suspend fun buildConsolidatedLibraryPlans(
     if (!hasPositiveSync) return emptyList()
 
     return readAction {
-        val allContentRoots = ProjectRootManager.getInstance(project).contentRoots
-        val depsProjectsByDepsFolder by lazy { Umbrellas.depsProjectsByDepsFolder(project, allContentRoots.asList()) }
+        val allContentRoots = project.validContentRoots()
+        val depsProjectsByDepsFolder by lazy { Umbrellas.depsProjectsByDepsFolder(project, allContentRoots) }
 
         val contentRoots: List<VirtualFile> = when {
-            requests.hasAll -> allContentRoots.toList()
+            requests.hasAll -> allContentRoots
             else -> {
                 val fromSyncRoots = requests.syncRoots.mapNotNull { syncRoot ->
                     allContentRoots.firstOrNull { it.url == syncRoot.contentRootUrl }
@@ -508,11 +511,11 @@ private suspend fun buildConsolidatedLibraryPlans(
                     depsProjects.orEmpty().flatMap { Umbrellas.projectsBuildingIn(project, it) }.filter { it in allContentRoots }
                 val fromDepsRoots = requests.depsRoots.flatMap { builtIn(depsProjectsByDepsFolder[it.depsRoot]) }
                 val fromDepRoots = requests.depRoots.flatMap { builtIn(depsProjectsHolding(it.depRoot, depsProjectsByDepsFolder)) }
-                val fromConsolidated = requests.consolidatedRoots.map { it.contentRootCandidate }.filter { it.isValid }
+                val fromConsolidated = requests.consolidatedRoots.map { it.contentRootCandidate }.validRoots()
                 val fromModules = requests.syncModuleNames.flatMap { moduleName ->
                     ModuleManager.getInstance(project).findModuleByName(moduleName)
                         ?.takeIf { !it.isDisposed }
-                        ?.let { ModuleRootManager.getInstance(it).contentRoots.toList() }
+                        ?.validContentRoots()
                         .orEmpty()
                 }
                 buildList {
@@ -696,14 +699,14 @@ private suspend fun affectedModuleNamesForLibraryPlans(
             .modules
             .filter { !it.isDisposed }
             .map { module ->
-                val contentRoots = ModuleRootManager.getInstance(module).contentRoots
+                val contentRoots = module.validContentRoots()
                 val sourceUrls = ModuleRootManager.getInstance(module).orderEntries.filterIsInstance<LibraryOrderEntry>()
                     .map { it.library?.getUrls(OrderRootType.SOURCES).orEmpty() }
                 // The module's content root IS the deps-owner root, or takes its deps from it, as an umbrella's app does.
                 val affected = contentRoots.any { it.url in affectedContentRootUrls } ||
                     contentRoots.any { Umbrellas.depsProjectOf(project, it).url in affectedContentRootUrls } ||
                     sourceUrls.any { urls -> urls.any { url -> depRootUrls.any { VfsUtilCore.isEqualOrAncestor(it, url) } } }
-                Triple(module.name, contentRoots.takeIf { sourceUrls.any { it.isEmpty() } }, affected)
+                Triple(module.name, contentRoots.takeIf { sourceUrls.any { it.isEmpty() } }?.toTypedArray(), affected)
             }
     }
     return modules.filter { (_, waiting, affected) ->
@@ -721,7 +724,7 @@ private suspend fun affectedModuleNamesForLibraryPlans(
 private data class FetchedDep(val folder: VirtualFile, val depsProject: VirtualFile, val app: String)
 
 /** Each dep a module resolves, in the order reached, with the folder it resolved to, null where none is there yet. */
-private data class ResolvedDeps(val depRoots: Map<Dep, VirtualFile?>, val depsProjects: Map<Dep, VirtualFile>)
+internal data class ResolvedDeps(val depRoots: Map<Dep, VirtualFile?>, val depsProjects: Map<Dep, VirtualFile>)
 
 /**
  * The roots whose `mix.exs` [contentRoots]' module plans resolve deps from, by the deps project each belongs to.
@@ -738,10 +741,10 @@ private fun resolutionRoots(project: Project, contentRoots: Collection<VirtualFi
         .groupBy { Umbrellas.depsProjectOf(project, it) }
 
 /** The deps a module with [contentRoots] resolves, each with the deps project that declares it ([ResolvedDeps.depsProjects]). */
-private suspend fun resolvedDeps(project: Project, contentRoots: Array<VirtualFile>): ResolvedDeps {
+internal suspend fun resolvedDeps(project: Project, contentRoots: Array<VirtualFile>): ResolvedDeps {
     // Mix builds a project's deps, `path:` ones included, in that project's `_build`, so each dep is resolved from the
     // deps project that declares it, the first to reach it where several do.
-    val rootsByDepsProject = readAction { resolutionRoots(project, contentRoots.asList()) }
+    val rootsByDepsProject = readAction { resolutionRoots(project, contentRoots.asList().validRoots()) }
     val psiManager = PsiManager.getInstance(project)
     val indicator = EmptyProgressIndicator()
     val depRoots = LinkedHashMap<Dep, VirtualFile?>()
@@ -795,7 +798,8 @@ private suspend fun buildModuleDepsPlan(
             .getInstance(project)
             .findModuleByName(moduleName)
             ?.takeIf { !it.isDisposed }
-            ?.let { ModuleRootManager.getInstance(it).contentRoots }
+            ?.validContentRoots()
+            ?.toTypedArray()
             ?: return@readAction null
     } ?: return null
 
@@ -873,7 +877,7 @@ private suspend fun buildOwnLibraryPlans(
         ProgressManager.checkCanceled()
         val folder = dir?.let(folders::get)
         if (folder == null || dir in plans || !dir.isValid) continue
-        val depsProject = depsProjects.getValue(dep)
+        val depsProject = depsProjects.getValue(dep).takeIfValidRoot() ?: continue
         // Excluded too, as a folder in the `deps` left beside a deps path is.
         val external = folder.module == null && !folder.inLibrary && folder.holders == null
         if (external || folder.holders != null && (depsProject !in folder.holders || !dep.fetched)) {
@@ -900,7 +904,7 @@ private class LibraryRootsPlanner(private val project: Project) {
     private val basePath = project.basePath?.let { FileUtil.toSystemIndependentName(it) }
 
     private val depsProjectsByDepsFolder by lazy {
-        Umbrellas.depsProjectsByDepsFolder(project, ProjectRootManager.getInstance(project).contentRoots.asList())
+        Umbrellas.depsProjectsByDepsFolder(project, project.validContentRoots())
     }
 
     // Each deps project's, read once for all its deps.

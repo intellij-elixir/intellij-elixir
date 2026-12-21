@@ -3,7 +3,6 @@ package org.elixir_lang.inspection
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
@@ -19,6 +18,7 @@ import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.config.Set
 import org.elixir_lang.model.psi.config.WrittenKey
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.validContentRoots
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -68,7 +68,7 @@ internal class UnreadConfigKey : LocalInspectionTool() {
      */
     private fun judgedApps(project: Project): kotlin.collections.Set<String> {
         val erlangSources = FilenameIndex.getAllFilesByExt(project, "erl", GlobalSearchScope.projectScope(project))
-        val contentRoots by lazy(LazyThreadSafetyMode.NONE) { ProjectRootManager.getInstance(project).contentRoots.toList() }
+        val contentRoots by lazy(LazyThreadSafetyMode.NONE) { project.validContentRoots() }
 
         return ConfigFiles.ownAppFolders(project)
             .filterValues { folders ->

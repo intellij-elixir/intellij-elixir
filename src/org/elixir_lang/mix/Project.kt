@@ -40,6 +40,7 @@ import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.sdk.condition.byName
 import org.elixir_lang.util.ElixirCoroutineService
+import org.elixir_lang.validRoots
 import java.io.EOFException
 import java.io.File
 import java.util.concurrent.Callable
@@ -305,7 +306,7 @@ object Project {
         val refreshed = mutableSetOf<VirtualFile>()
         while (true) {
             val umbrellas = ReadAction.nonBlocking(Callable {
-                roots.flatMap { Umbrellas.umbrellasOf(project, it).entries }.associate { it.toPair() }
+                roots.validRoots().flatMap { Umbrellas.umbrellasOf(project, it).entries }.associate { it.toPair() }
             }).executeSynchronously()
                 .filterKeys { it !in refreshed }
             if (umbrellas.isEmpty()) return
