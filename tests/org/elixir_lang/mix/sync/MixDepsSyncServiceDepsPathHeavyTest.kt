@@ -194,6 +194,23 @@ class MixDepsSyncServiceDepsPathHeavyTest : MixDepsSyncServiceHeavyTestBase() {
         assertFalse(needsResync())
     }
 
+    /** A `deps:` written as a list in `project/0` gives its `path:` dep's library. */
+    fun testAPathDepOfALiteralDepsListGetsItsLibrary() {
+        val dir = createTempDir("w")
+        FileUtil.writeToFile(File(dir, "solo/mix.exs"), appMixExs("solo", "deps: [{:shared, path: \"../shared\"}]"))
+        FileUtil.writeToFile(File(dir, "shared/mix.exs"), appMixExs("shared", ""))
+        FileUtil.writeToFile(File(dir, "shared/lib/shared.ex"), "defmodule Shared do\nend\n")
+        val folder = writtenFolder(dir)
+        val solo = folder.findChild("solo")!!
+        PsiTestUtil.addContentRoot(createModule("solo"), solo)
+        synced()
+
+        assertEquals(
+            listOf("${folder.url}/shared/lib"),
+            sourcesOf(scopedDepLibraryName(contentRootToken(project, solo.url), "shared")),
+        )
+    }
+
     /** An app of a single-module umbrella declares a `path:` dep from its own folder, which only the app's `mix.exs` names. */
     fun testASingleModuleUmbrellaAppsPathDepAsksNoSync() {
         val dir = createTempDir("w")

@@ -347,8 +347,8 @@ class DepsTest : PlatformTestCase() {
         assertUnread(projectWith("deps() ++ extra()", "defp deps, do: [{:foo, \"~> 1.0\"}]"))
     }
 
-    fun testAnInlineDepsListIsUnread() {
-        assertUnread("def project, do: [deps: [{:foo, \"~> 1.0\"}]]")
+    fun testAnInlineDepsListIsDeclaredAndGathered() {
+        assertDeclaredAndGathered(setOf("foo"), "def project, do: [deps: [{:foo, \"~> 1.0\"}]]")
     }
 
     fun testDepsNamedThroughAnAttributeAreUnread() {
@@ -463,10 +463,10 @@ class DepsTest : PlatformTestCase() {
     /** A clause's head binds its names in its body, so a bare `deps` an `else` or `rescue` clause binds is that variable. */
     fun testABareDepsNameAnElseClauseBindsIsUnread() = assertUnreadAndNoneGathered(handlerBound("else", "deps"))
 
-    fun testABareDepsNameARescueClauseBindsIsUnread() = assertUnread(handlerBound("rescue", "deps"))
+    fun testABareDepsNameARescueClauseBindsIsUnread() = assertEquals(bodyOrUnknown, declared(handlerBound("rescue", "deps")))
 
     fun testABareDepsNameARescueKeywordClauseBindsIsUnread() =
-        assertUnread(besideGhost("def project, do: [deps: []], rescue: ({deps, _} -> [deps: deps])"))
+        assertEquals(bodyOrUnknown, declared(besideGhost("def project, do: [deps: []], rescue: ({deps, _} -> [deps: deps])")))
 
     fun testABareDepsNameAnElseClauseDoesNotBindIsItsDepsFunction() = assertDeclared(setOf("ghost"), handlerBound("else", "other"))
 
@@ -509,18 +509,17 @@ class DepsTest : PlatformTestCase() {
         assertEquals(setOf("a"), gatheredApps(body))
     }
 
-    /** The body's `deps:` reads `[]`, and the handler's inline list can't be read. */
-    fun testAProjectFunctionWithARescueBlockHasTwoDepsReadings() = assertEquals(bodyOrUnknown, declared(projectBlock("rescue")))
+    fun testAProjectFunctionWithARescueBlockHasTwoDepsReadings() = assertEquals(bodyOrFoo, declared(projectBlock("rescue")))
 
-    fun testAProjectFunctionWithACatchBlockHasTwoDepsReadings() = assertEquals(bodyOrUnknown, declared(projectBlock("catch")))
+    fun testAProjectFunctionWithACatchBlockHasTwoDepsReadings() = assertEquals(bodyOrFoo, declared(projectBlock("catch")))
 
-    fun testAProjectFunctionWithAnElseBlockHasOnlyTheElsesDeps() = assertUnread(projectBlock("else"))
+    fun testAProjectFunctionWithAnElseBlockHasOnlyTheElsesDeps() = assertDeclared(setOf("foo"), projectBlock("else"))
 
-    fun testAProjectFunctionWithARescueKeywordHasTwoDepsReadings() = assertEquals(bodyOrUnknown, declared(projectKeyword("rescue")))
+    fun testAProjectFunctionWithARescueKeywordHasTwoDepsReadings() = assertEquals(bodyOrFoo, declared(projectKeyword("rescue")))
 
-    fun testAProjectFunctionWithACatchKeywordHasTwoDepsReadings() = assertEquals(bodyOrUnknown, declared(projectKeyword("catch")))
+    fun testAProjectFunctionWithACatchKeywordHasTwoDepsReadings() = assertEquals(bodyOrFoo, declared(projectKeyword("catch")))
 
-    fun testAProjectFunctionWithAnElseKeywordHasOnlyTheElsesDeps() = assertUnread(projectKeyword("else"))
+    fun testAProjectFunctionWithAnElseKeywordHasOnlyTheElsesDeps() = assertDeclared(setOf("foo"), projectKeyword("else"))
 
     fun testTheWatcherGathersTheDepsOfEachListAProjectFunctionMayReturn() {
         val body = "def project do\n  [deps: deps()]\nrescue\n  _ -> [deps: other()]\nend\n\n" +
@@ -815,6 +814,53 @@ class DepsTest : PlatformTestCase() {
 
     private val bodyOrUnknown =
         ProjectKeywords.Reading.Ambiguous(listOf(ProjectKeywords.Reading.Written(emptySet<String>()), ProjectKeywords.Reading.Unknown))
+
+    private val bodyOrFoo =
+        ProjectKeywords.Reading.Ambiguous(listOf(ProjectKeywords.Reading.Written(emptySet()), ProjectKeywords.Reading.Written(setOf("foo"))))
+
+    /** Mix reaches a `path:` dep at its path and an `in_umbrella:` one beside the project; a Hex or Git dep is fetched. */
+    fun testUnfetchedDepsArePathAndInUmbrellaFolders() = assertUnfetched(
+        listOf("deps_src/a", "../b"),
+        "defp deps, do: [{:a, path: \"deps_src/a\"}, {:b, in_umbrella: true}, {:c, \"~> 1.0\"}, {:d, git: \"https://example.com/d.git\"}]",
+    )
+
+    /** Read as Mix reads a dependency's own `mix.exs`, from its folder, its `in_umbrella:` dep is the folder beside it. */
+    fun testADepsOwnInUmbrellaDepIsBesideIt() = assertUnfetched(listOf("../x"), "defp deps, do: [{:x, in_umbrella: true, only: :test}]")
+
+    fun testAnUnreadablePathIsUnknown() = assertUnfetchedUnknown("defp deps, do: [{:a, path: helper()}]")
+
+    /** Mix takes a Git dep before a path one, so where `git:` can't be read, which it is isn't known. */
+    fun testAnUnreadableGitBesideAPathIsUnknown() = assertUnfetchedUnknown("defp deps, do: [{:a, git: url(), path: \"deps_src/dep\"}]")
+
+    /** Mix expands `~` to the home folder, which a project's source doesn't say. */
+    fun testAPathFromHomeIsUnknown() = assertUnfetchedUnknown("defp deps, do: [{:a, path: \"~/dep\"}]")
+
+    fun testAnUnreadableInUmbrellaIsUnknown() = assertUnfetchedUnknown("defp deps, do: [{:a, in_umbrella: flag()}]")
+
+    /** Mix takes `{app, opts}` for any list, so options that can't be read may place the dep anywhere. */
+    fun testOptionsThatCantBeReadAreUnknown() = assertUnfetchedUnknown("defp deps, do: [{:a, a_opts()}]\n\ndefp a_opts, do: [path: \"x\"]")
+
+    fun testOptionsAfterARequirementThatCantBeReadAreUnknown() = assertUnfetchedUnknown("defp deps, do: [{:a, \"~> 1.0\", a_opts()}]")
+
+    /** A string is a requirement, whatever it interpolates. */
+    fun testAnInterpolatedRequirementIsNoOptions() =
+        assertUnfetched(listOf("b"), "defp deps, do: [{:a, \"~> #{@version}\"}, {:b, path: \"b\"}]")
+
+    fun testUnfetchedDepsAreUnknownWhereDeclaredIs() {
+        assertEquals(ProjectKeywords.Reading.Unknown, unfetchedIn(inModule("\ndef project, do: [deps: Deps.all()]")))
+    }
+
+    private fun assertUnfetched(expected: List<String>, deps: String) =
+        assertEquals(ProjectKeywords.Reading.Written(expected), unfetchedIn(inModule("\n" + projectWith("deps()", deps))))
+
+    private fun assertUnfetchedUnknown(deps: String) =
+        assertEquals(ProjectKeywords.Reading.Unknown, unfetchedIn(inModule("\n" + projectWith("deps()", deps))))
+
+    private fun unfetchedIn(text: String): ProjectKeywords.Reading<List<String>> {
+        val mixExs = myFixture.configureByText("mix.exs", text) as ElixirFile
+
+        return ReadAction.computeBlocking<ProjectKeywords.Reading<List<String>>, Throwable> { DepGatherer.unfetched(mixExs) }
+    }
 
     /** That `deps: [call]` with the `deps` [clauses] declares and gathers [expected]. */
     private fun assertClauses(expected: Set<String>, call: String, clauses: String) =

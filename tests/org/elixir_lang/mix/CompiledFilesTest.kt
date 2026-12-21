@@ -2,7 +2,9 @@ package org.elixir_lang.mix
 
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.util.SystemInfoRt
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiDocumentManager
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.mix.CompiledFiles.Compilation
 
@@ -137,6 +139,81 @@ class CompiledFilesTest : PlatformTestCase() {
         assertEquals(expected, of(add("lib/a.ex")))
     }
 
+    /** Where a `path:` dep's folder isn't there, what Mix reaches through it isn't known. */
+    fun testReachedIsUnknownWhereADepsFolderIsMissing() {
+        val mixExs = add("mix.exs", withDeps("[{:dep, path: \"deps_src/missing\"}]"))
+
+        assertNull(CompiledFiles.reached(mixExs, project).folders)
+    }
+
+    /** Where Mix fetches deps isn't known where the lists `project/0` may return write different `deps_path:`s. */
+    fun testReachedIsUnknownWhereProjectMayWriteTwoDepsPaths() {
+        val mixExs = add(
+            "mix.exs",
+            "defmodule Shop.MixProject do\n  use Mix.Project\n  def project do\n    [app: :shop, deps_path: \"a\"]\n" +
+                "  rescue\n    _ -> [app: :shop, deps_path: \"b\"]\n  end\nend\n",
+        )
+
+        assertNull(CompiledFiles.reached(mixExs, project).folders)
+    }
+
+    /** Mix installs an umbrella app's deps where the umbrella's `deps_path:` says. */
+    fun testReachedIsKnownWhereOnlyAnAppsOwnDepsPathCantBeRead() {
+        add("mix.exs", UMBRELLA_OF_B)
+        val mixExs = add(
+            "apps/b/mix.exs",
+            "defmodule B.MixProject do\n  use Mix.Project\n  def project, do: [app: :b, deps_path: System.get_env(\"DEPS\")]\nend\n",
+        )
+
+        assertEquals(listOf("/src/apps/b"), reachedPaths(mixExs))
+    }
+
+    fun testReachedIsUnknownWhereADepUmbrellasAppsCantBeRead() {
+        val mixExs = add("mix.exs", withDeps("[{:umb, path: \"deps_src/umb\"}]"))
+        add(
+            "deps_src/umb/mix.exs",
+            "defmodule Umb.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: apps_path()]\n  defp apps_path, do: \"apps\"\nend\n",
+        )
+
+        assertNull(CompiledFiles.reached(mixExs, project).folders)
+    }
+
+    fun testReachedFollowsAnEditToADepsMixExs() {
+        val mixExs = add("mix.exs", withDeps("[{:dep, path: \"deps_src/dep\"}]"))
+        val dep = add("deps_src/dep/mix.exs", "defmodule Dep.MixProject do\n  use Mix.Project\n  def project, do: [app: :dep]\nend\n")
+        add("deps_src/dep2/lib/dep2.ex")
+        assertDoesntContain(reachedPaths(mixExs), "/src/deps_src/dep2")
+
+        WriteAction.run<Throwable> {
+            VfsUtil.saveText(
+                dep,
+                "defmodule Dep.MixProject do\n  use Mix.Project\n  def project, do: [app: :dep, deps: deps()]\n" +
+                    "  defp deps, do: [{:dep2, path: \"../dep2\"}]\nend\n",
+            )
+        }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertContainsElements(reachedPaths(mixExs), "/src/deps_src/dep", "/src/deps_src/dep2")
+    }
+
+    fun testReachedFollowsAnEditMakingItAnAppOfAnUmbrellaThatDoesntPrune() {
+        val umbrella = add("mix.exs", UMBRELLA_OF_B)
+        val mixExs = add("apps/a/mix.exs", "defmodule A.MixProject do\n  use Mix.Project\n  def project, do: [app: :a]\nend\n")
+        add("apps/b/mix.exs", "defmodule B.MixProject do\n  use Mix.Project\n  def project, do: [app: :b]\nend\n")
+        assertEquals(listOf("/src/apps/a"), reachedPaths(mixExs))
+
+        WriteAction.run<Throwable> { VfsUtil.saveText(umbrella, UMBRELLA_OF_B.replace("apps: [:b]", "apps: [:a, :b], prune_code_paths: false")) }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertNull(CompiledFiles.reached(mixExs, project).folders)
+    }
+
+    private fun reachedPaths(mixExs: VirtualFile): List<String> = checkNotNull(CompiledFiles.reached(mixExs, project).folders).map { it.path }
+
+    /** A `shop` project whose `deps:` is `deps()`, giving [deps]. */
+    private fun withDeps(deps: String) =
+        "defmodule Shop.MixProject do\n  use Mix.Project\n  def project, do: [app: :shop, deps: deps()]\n  defp deps, do: $deps\nend\n"
+
     private fun add(path: String, text: String = "defmodule A do\nend\n"): VirtualFile = myFixture.addFileToProject(path, text).virtualFile
 
     private fun of(file: VirtualFile): Compilation = CompiledFiles.of(file, project)
@@ -150,3 +227,6 @@ class CompiledFilesTest : PlatformTestCase() {
 private const val MIX_EXS =
     "defmodule Shop.MixProject do\n  use Mix.Project\n  def project, do: [app: :shop, elixirc_paths: elixirc_paths(Mix.env())]\n" +
         "  defp elixirc_paths(:test), do: [\"lib\", \"test/support\"]\n  defp elixirc_paths(_), do: [\"lib\"]\nend\n"
+
+/** An umbrella whose apps under `apps` are `:b` alone. */
+private const val UMBRELLA_OF_B = "defmodule Umb.MixProject do\n  use Mix.Project\n  def project, do: [apps_path: \"apps\", apps: [:b]]\nend\n"
