@@ -3,8 +3,10 @@ package org.elixir_lang.code_insight.completion.contributor
 import com.intellij.codeInsight.completion.CompletionContributor
 import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionResultSet
+import com.intellij.codeInsight.completion.CompletionSorter
 import com.intellij.codeInsight.completion.InsertHandler
 import com.intellij.codeInsight.completion.InsertionContext
+import com.intellij.codeInsight.completion.LegacyCompletionContributor
 import com.intellij.codeInsight.completion.PrefixMatcher
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
@@ -32,12 +34,14 @@ import org.elixir_lang.code_insight.completion.startsWithTyped
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.code_insight.completion.unqualifiedLookupElements
 import org.elixir_lang.declaration.CompletionPosition
+import org.elixir_lang.declaration.DefinedStruct
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.atom.GeneralAtomReference
 import org.elixir_lang.model.psi.atom.contentTextRange
+import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.call.Call
@@ -45,11 +49,14 @@ import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.scope.atom.Variants
 import org.elixir_lang.psi.scope.module.Variants as ModuleVariants
+import org.elixir_lang.psi.namedStruct
 import org.elixir_lang.reference.Callable
+import org.elixir_lang.reference.Module as ModuleReference
 
 /**
  * Offers what IEx offers where the caret's [CaretContext] alone says what is being typed, and no reference answers;
- * and in an atom, the module atoms starting with the name typed in it.
+ * at a struct's name, the modules that define one, which its reference leaves to completion; and in an atom, the module
+ * atoms starting with the name typed in it.
  */
 @Suppress("CanBeDumbAware") // It reads indexes.
 internal class ContextItems : CompletionContributor() {
@@ -68,6 +75,8 @@ internal class ContextItems : CompletionContributor() {
         // Elixir's context reads a literal's content as code, which it is not.
         if (inLiteralContent(file, caret)) return
 
+        structNames(parameters, result)
+
         when (val context = CaretContext.at(file, caret)) {
             is CaretContext.BlockKeywordOrBinaryOperator -> {
                 val prefixed = result.withPrefixMatcher(context.hint)
@@ -80,6 +89,7 @@ internal class ContextItems : CompletionContributor() {
             CaretContext.Expr -> modifiersOrFields(parameters, result, "")
 
             is CaretContext.LocalOrVar -> {
+                if (moduleItself(parameters, result, context.hint)) return
                 val head = definitionHead(context, parameters.position)
 
                 if (head != null) {
@@ -134,8 +144,9 @@ internal class ContextItems : CompletionContributor() {
                     moduleNameHead(context, parameters, result)
                 }
 
+            is CaretContext.Struct -> (context.inside as? CaretContext.LocalOrVar)?.let { moduleItself(parameters, result, it.hint) }
+
             CaretContext.None,
-            is CaretContext.Struct,
             is CaretContext.UnquotedAtom,
             is CaretContext.AnonymousCall,
             is CaretContext.CaptureArg,
@@ -144,6 +155,47 @@ internal class ContextItems : CompletionContributor() {
             -> {}
         }
     }
+}
+
+/**
+ * At a struct's name, the modules that define a struct, only those whose names completion shows for what is typed asked
+ * about, with the prefix the platform reads from the name's reference, and the project's ranked above the libraries'.
+ */
+@RequiresReadLock
+private fun structNames(parameters: CompletionParameters, result: CompletionResultSet) {
+    LegacyCompletionContributor.processReferences(parameters, result) { reference, prefixed ->
+        (reference as? ModuleReference)
+            ?.let { ModuleVariants.structLookupElements(it.element, prefixed.prefixMatcher) }
+            ?.let { items ->
+                prefixed
+                    .withRelevanceSorter(
+                        CompletionSorter.defaultSorter(parameters, prefixed.prefixMatcher)
+                            .weighBefore("proximity", ModuleVariants.ProjectFirst(parameters.originalFile.project))
+                    )
+                    .addAllElements(items)
+            }
+    }
+}
+
+/**
+ * At a struct's name typed as a variable's, with [hint] typed, `__MODULE__` where it starts with [hint] and the module
+ * may define a struct, inserted alone, and nothing else; whether it is offered. Elixir reads `%_` as a struct's only at
+ * the start of what it reads, and as a variable after anything else, so the name is found in the tree.
+ */
+@RequiresReadLock
+private fun moduleItself(parameters: CompletionParameters, result: CompletionResultSet, hint: String): Boolean {
+    if (!Function.__MODULE__.startsWith(hint)) return false
+    val position = parameters.position
+    generateSequence(position, PsiElement::getParent)
+        .takeWhile { it.textRange == position.textRange }
+        .firstNotNullOfOrNull(::namedStruct)
+        ?: return false
+    if (sourceFor(Feature.COMPLETION).definedStruct(position) == DefinedStruct.NotStruct) return false
+
+    result.withPrefixMatcher(hint).addElement(LookupElementBuilder.create(Function.__MODULE__))
+    result.stopHere()
+
+    return true
 }
 
 /** At a name with [hint] typed, a bitstring segment's modifiers where it is one, else a struct's [structFields]. */
@@ -166,7 +218,7 @@ private fun structFields(parameters: CompletionParameters, result: CompletionRes
     // The copy's dummy completes a struct the original leaves unparsed, as an update's `|` with nothing after it.
     val point = (FieldPoint.at(parameters.originalFile, start) ?: FieldPoint.at(parameters.position.containingFile, start))
         ?: return
-    val fields = sourceFor(Feature.COMPLETION).structFields(point.struct) ?: return
+    val fields = point.fields() ?: return
 
     result.withPrefixMatcher(hint).addAllElements(fieldLookupElements(fields, point.given, hint))
     result.stopHere()

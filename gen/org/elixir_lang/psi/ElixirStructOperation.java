@@ -15,7 +15,7 @@ public interface ElixirStructOperation extends Quotable {
   @Nullable
   ElixirAtom getAtom();
 
-  @NotNull
+  @Nullable
   ElixirMapArguments getMapArguments();
 
   @NotNull

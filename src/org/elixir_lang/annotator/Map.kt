@@ -53,7 +53,7 @@ class Map : Annotator, DumbAware {
                         highlight(holder, structOperation.mapPrefixOperator, ElixirSyntaxHighlighter.STRUCT)
                         /* DO NOT highlight mapExpression.  It will be highlighted as either an alias or module
                           attribute, which are more specific and useful. */
-                        highlight(holder, structOperation.mapArguments, ElixirSyntaxHighlighter.STRUCT)
+                        structOperation.mapArguments?.let { highlight(holder, it, ElixirSyntaxHighlighter.STRUCT) }
                     }
                 }
         )

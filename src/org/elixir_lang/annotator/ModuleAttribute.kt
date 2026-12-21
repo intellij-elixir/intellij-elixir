@@ -916,12 +916,9 @@ internal class ModuleAttribute : Annotator, DumbAware {
         annotationHolder: AnnotationHolder,
         typeTextAttributesKey: TextAttributesKey,
     ) {
-        highlightTypesAndTypeParameterUsages(
-            structOperation.mapArguments,
-            typeParameterNameSet,
-            annotationHolder,
-            typeTextAttributesKey
-        )
+        structOperation.mapArguments?.let {
+            highlightTypesAndTypeParameterUsages(it, typeParameterNameSet, annotationHolder, typeTextAttributesKey)
+        }
     }
 
     private fun highlightTypesAndTypeParameterUsages(

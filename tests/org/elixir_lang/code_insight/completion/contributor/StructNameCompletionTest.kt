@@ -6,13 +6,6 @@ import org.elixir_lang.code_insight.completeCandidateAtCaret
 /**
  * Completion of a struct name - `%Us<caret>{}` completes to `%User{}`.
  *
- * Nothing special-cases the struct-literal context. `%User{}`'s `User` parses as a
- * [org.elixir_lang.psi.QualifiableAlias], so `computeReference` attaches a
- * [org.elixir_lang.reference.Module] to it like any other non-declaration alias, and the variants
- * come from [org.elixir_lang.psi.scope.module.Variants] - the same mechanism that completes
- * `alias Us<caret>`.
- *
- * That generality is why this is worth pinning, and it is also what decides the shape of this class.
  * The cases are indexed on the branches of `computeReference` rather than on a list of places a
  * struct name can be written:
  *

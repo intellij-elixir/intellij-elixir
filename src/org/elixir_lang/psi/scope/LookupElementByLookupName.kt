@@ -1,5 +1,6 @@
 package org.elixir_lang.psi.scope
 
+import com.intellij.codeInsight.completion.InsertHandler
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.psi.PsiElement
@@ -10,9 +11,17 @@ import com.intellij.psi.PsiElement
 class LookupElementByLookupName {
     fun contains(lookupName: String): Boolean = lookupElementByLookupName.contains(lookupName)
 
-    fun put(lookupName: String, element: PsiElement) {
+    /** Puts [element] under [lookupName], inserted by [insertHandler] where one is given, unless one is there already. */
+    fun put(lookupName: String, element: PsiElement, insertHandler: InsertHandler<LookupElement>? = null) {
         lookupElementByLookupName.computeIfAbsent(lookupName) {
-            LookupElementBuilder.createWithSmartPointer(it, element)
+            LookupElementBuilder.createWithSmartPointer(it, element).withInsertHandler(insertHandler)
+        }
+    }
+
+    /** Puts an item for [lookupObject] under [lookupName], inserted by [insertHandler], unless one is there already. */
+    fun put(lookupName: String, lookupObject: Any, insertHandler: InsertHandler<LookupElement>?) {
+        lookupElementByLookupName.computeIfAbsent(lookupName) {
+            LookupElementBuilder.create(lookupObject, it).withInsertHandler(insertHandler)
         }
     }
 

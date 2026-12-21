@@ -1,5 +1,7 @@
 package org.elixir_lang.expander
 
+import com.intellij.codeInsight.completion.CompletionUtilCore
+import com.intellij.codeInsight.completion.impl.CamelHumpMatcher
 import com.intellij.openapi.application.ApplicationInfo
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
@@ -10,8 +12,12 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiFileFactory
+import com.intellij.psi.impl.source.PsiFileImpl
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.replaceService
+import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.elixir_surface.LegManifest.environment
@@ -19,7 +25,11 @@ import org.elixir_lang.expander.PhoenixCorpus.Companion.APP
 import org.elixir_lang.expander.PhoenixCorpus.Companion.DEP
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.ElixirStructOperation
+import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.call.qualification.Qualified
+import org.elixir_lang.psi.scope.module.Variants
+import org.elixir_lang.psi.structName
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.erlang_dependent.SdkAdditionalData
 import java.io.File
@@ -101,6 +111,13 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
             fresh(held) {
                 for (phase in PHASES) {
                     pass(times, "visible, no prefix", phase, asked, sampled = true) { _, use -> ExpanderSource.visible(CompletionPosition.OfCall(use.entrance)) }
+                }
+            }
+
+            fresh(held) {
+                val names = STRUCT_HINTS.associateWith { hint -> structNames(asked, hint) }
+                for (phase in PHASES) {
+                    for ((hint, entrances) in names) structNamesPass(times, "struct names, %$hint", phase, hint, entrances)
                 }
             }
 
@@ -213,6 +230,37 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
                     }
                 }
             }
+        }
+        times.add("$measure, $phase, a pass", total)
+    }
+
+    /** Completion's copy of each app file in [asked] with `%`, [hint] and the completion's dummy written at its end: that name. */
+    private fun structNames(asked: List<PhoenixCorpus.Asked>, hint: String): List<QualifiableAlias> =
+        corpus.read {
+            asked.filter { it.set == APP }.map { file ->
+                val text = "${file.psi.text}\n%$hint${CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED}\n"
+                val copy = PsiFileFactory.getInstance(project).createFileFromText(file.name, ElixirLanguage, text) as PsiFileImpl
+                copy.originalFile = file.psi
+
+                structName(PsiTreeUtil.findChildrenOfType(copy, ElixirStructOperation::class.java).last()) as QualifiableAlias
+            }
+        }
+
+    /**
+     * Times the module names offered under [hint] at each struct name of [entrances], each weighed by whether the project
+     * defines it, per use and for the pass.
+     */
+    private fun structNamesPass(times: Times, measure: String, phase: String, hint: String, entrances: List<QualifiableAlias>) {
+        var total = 0L
+        for (entrance in entrances) {
+            val nanos = corpus.read {
+                measureNanoTime {
+                    val offered = Variants.structLookupElements(entrance, CamelHumpMatcher(hint)).orEmpty()
+                    Variants.ProjectFirst(project).let { first -> offered.forEach(first::weigh) }
+                }
+            }
+            total += nanos
+            times.add("$measure, $phase, per use, $APP", nanos)
         }
         times.add("$measure, $phase, a pass", total)
     }
@@ -379,7 +427,12 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
             "candidates, warm, a pass" to 470_000_000L,
             "visible, no prefix, warm, per use, $APP" to 1_100_000L,
             "visible, no prefix, warm, per use, $DEP" to 1_100_000L,
+            "struct names, %, warm, per use, $APP" to 19_000_000L,
+            "struct names, %W, warm, per use, $APP" to 5_000_000L,
         )
+
+        /** What is typed after a struct's `%` where the module names offered are timed: nothing, and one letter. */
+        val STRUCT_HINTS = listOf("", "W")
 
         /** The prefixes completion past a stop is timed at, each reading the index: a name's first letter, and the whole name. */
         val PREFIXES: List<Pair<String, (Use.OfCall) -> String>> = listOf(

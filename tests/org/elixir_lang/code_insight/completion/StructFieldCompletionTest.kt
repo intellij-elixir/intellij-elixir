@@ -40,6 +40,10 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertOffered("%Geo.Point{al<caret>}", "alpha")
     }
 
+    fun testInUnclosedBracesATypedNameOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
+        assertOffered("%Geo.Point{al<caret>", "alpha")
+    }
+
     fun testAtATypedUnderscoreTheWalkOffersNoField() = assertNoField("%Geo.Point{_<caret>}")
 
     fun testATypedUnderscoreOffersTheFieldsStartingWithItWithTheExpanderOn() = withTheExpanderOn {
@@ -373,6 +377,30 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         myFixture.configureByText("user.ex", text("%URI{sch<caret>}"))
 
         assertSameElements(myFixture.shownLookupStrings(), "scheme")
+    }
+
+    fun testUnderModuleTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        addStructs()
+        myFixture.configureByText("geo.ex", "defmodule Geo do\n  def f, do: %__MODULE__.Point{<caret>}\nend\n")
+
+        assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
+    }
+
+    fun testInTheModuleItselfTheFieldsAreOfferedWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText("point.ex", "defmodule Point do\n  defstruct [:alpha, :beta]\n\n  def f, do: %__MODULE__{<caret>}\nend\n")
+
+        assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
+    }
+
+    /** In a `quote`, `__MODULE__` is each module the code is injected into. */
+    fun testInAQuoteUsedByAModuleWithAStructItsFieldsAreOfferedAtModuleWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText(
+            "provider.ex",
+            "defmodule Provider do\n  defmacro __using__(_) do\n    quote do\n      def build, do: %__MODULE__{<caret>}\n    end\n  end\nend\n\n" +
+                "defmodule User do\n  defstruct [:alpha, :beta]\n\n  use Provider\nend\n"
+        )
+
+        assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
     }
 
     private fun configureDefining() {

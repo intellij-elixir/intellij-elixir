@@ -30,6 +30,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
+import org.elixir_lang.psi.scope.module.Variants as ModuleVariants
 import org.elixir_lang.structure_view.element.Delegation
 import org.intellij.markdown.html.HtmlGenerator
 import org.intellij.markdown.parser.MarkdownParser
@@ -192,9 +193,9 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
         psiManager: PsiManager?,
         `object`: Any?,
         element: PsiElement?
-    ): PsiElement? {
-        return super.getDocumentationElementForLookupItem(psiManager, `object`, element)
-    }
+    ): PsiElement? =
+        (`object` as? ModuleVariants.OfferedModule)?.let { module -> element?.let(module::element) }
+            ?: super.getDocumentationElementForLookupItem(psiManager, `object`, element)
 
     @RequiresReadLock
     override fun getDocumentationElementForLink(

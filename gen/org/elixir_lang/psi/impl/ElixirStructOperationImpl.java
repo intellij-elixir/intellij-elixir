@@ -42,9 +42,9 @@ public class ElixirStructOperationImpl extends ASTWrapperPsiElement implements E
   }
 
   @Override
-  @NotNull
+  @Nullable
   public ElixirMapArguments getMapArguments() {
-    return notNullChild(PsiTreeUtil.getChildOfType(this, ElixirMapArguments.class));
+    return PsiTreeUtil.getChildOfType(this, ElixirMapArguments.class);
   }
 
   @Override
