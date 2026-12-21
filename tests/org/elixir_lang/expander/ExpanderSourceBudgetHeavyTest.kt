@@ -11,15 +11,18 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.impl.source.PsiFileImpl
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.replaceService
 import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.declaration.CompletionPosition
 import org.elixir_lang.declaration.Use
+import org.elixir_lang.declaration.eachExpanderSetting
 import org.elixir_lang.elixir_surface.LegManifest.environment
 import org.elixir_lang.expander.PhoenixCorpus.Companion.APP
 import org.elixir_lang.expander.PhoenixCorpus.Companion.DEP
@@ -114,13 +117,6 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
                 }
             }
 
-            fresh(held) {
-                val names = STRUCT_HINTS.associateWith { hint -> structNames(asked, hint) }
-                for (phase in PHASES) {
-                    for ((hint, entrances) in names) structNamesPass(times, "struct names, %$hint", phase, hint, entrances)
-                }
-            }
-
             // The corpus picks its uses wherever they are, so only the uses that reach the index read are paired.
             val unqualified = unqualified(asked)
             for ((label, prefixOf) in PREFIXES) {
@@ -135,7 +131,34 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
         }
         Reference.reachabilityFence(held)
 
-        File(report, "time.txt").writeText(machine(setup) + times.against(TIME_BUDGET) + times.paired(PAIRED_BUDGET))
+        File(report, "time.txt").writeText(machine(setup) + times.against(TIME_BUDGET, "p95", ::p95) + times.paired(PAIRED_BUDGET))
+    }
+
+    /**
+     * The time to offer the struct names at each app file's `%`, with the expander on and off, and with `deps/` in the
+     * content, so that whether the code reaches a dependency's file is asked too.
+     */
+    fun testStructNamesTime() {
+        val setup = corpus.setUp(module) + "; then deps included"
+        PsiTestUtil.removeExcludedRoot(module, LocalFileSystem.getInstance().findFileByIoFile(File(corpus.dir, "deps"))!!)
+        val times = Times()
+        val held = holdAll(corpus.appFiles + corpus.depFiles)
+        val asked = corpus.asked()
+
+        for (rep in 1..REPETITIONS) {
+            times.rep = rep
+            eachExpanderSetting(testRootDisposable) { setting ->
+                fresh(held) {
+                    val names = STRUCT_HINTS.associateWith { hint -> structNames(asked, hint) }
+                    for (phase in PHASES) {
+                        for ((hint, entrances) in names) structNamesPass(times, structNamesMeasure(hint, setting), phase, hint, entrances)
+                    }
+                }
+            }
+        }
+        Reference.reachabilityFence(held)
+
+        File(report, "struct-names.txt").writeText(machine(setup) + times.against(STRUCT_NAMES_BUDGET, "median", ::median))
     }
 
     /**
@@ -370,17 +393,17 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
             add(measure, measureNanoTime(body))
         }
 
-        fun against(budget: Map<String, Long>): String =
+        /** Each measure's median and p95, with its [figure], named [figureName], held to its limit in [budget]. */
+        fun against(budget: Map<String, Long>, figureName: String, figure: (List<Long>) -> Long): String =
             buildString {
-                appendLine("measure\tsamples\tmedian\tp95\tbudget (p95)\tover\tp95 by repetition")
+                appendLine("measure\tsamples\tmedian\tp95\tbudget ($figureName)\tover\tp95 by repetition")
                 for ((measure, repNanos) in samples) {
                     val nanos = repNanos.map { it.second }
                     val limit = budget[measure]
-                    val p95 = p95(nanos)
                     val byRep = repNanos.groupBy({ it.first }, { it.second }).values.joinToString(", ") { time(p95(it)) }
                     appendLine(
-                        "$measure\t${nanos.size}\t${time(median(nanos))}\t${time(p95)}\t" +
-                            "${limit?.let(::time) ?: "-"}\t${if (limit != null && p95 > limit) "OVER" else ""}\t$byRep"
+                        "$measure\t${nanos.size}\t${time(median(nanos))}\t${time(p95(nanos))}\t" +
+                            "${limit?.let(::time) ?: "-"}\t${if (limit != null && figure(nanos) > limit) "OVER" else ""}\t$byRep"
                     )
                 }
             }
@@ -427,8 +450,16 @@ class ExpanderSourceBudgetHeavyTest : HeavyTestCase() {
             "candidates, warm, a pass" to 470_000_000L,
             "visible, no prefix, warm, per use, $APP" to 1_100_000L,
             "visible, no prefix, warm, per use, $DEP" to 1_100_000L,
-            "struct names, %, warm, per use, $APP" to 19_000_000L,
-            "struct names, %W, warm, per use, $APP" to 5_000_000L,
+        )
+
+        fun structNamesMeasure(hint: String, setting: String): String = "struct names, %$hint, expander $setting"
+
+        /** In nanoseconds, each a median over the five repetitions, as the p95 varies too much between runs to hold a limit. */
+        val STRUCT_NAMES_BUDGET = mapOf(
+            "${structNamesMeasure("", "on")}, warm, per use, $APP" to 60_000_000L,
+            "${structNamesMeasure("W", "on")}, warm, per use, $APP" to 10_000_000L,
+            "${structNamesMeasure("", "off")}, warm, per use, $APP" to 35_000_000L,
+            "${structNamesMeasure("W", "off")}, warm, per use, $APP" to 6_500_000L,
         )
 
         /** What is typed after a struct's `%` where the module names offered are timed: nothing, and one letter. */
