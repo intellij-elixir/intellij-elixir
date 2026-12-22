@@ -69,6 +69,14 @@ class TemplateBlockTagTest : PlatformTestCase() {
         )
     )
 
+    fun testBlockTagAfterASection() = assertParses(
+        "<%= try do %>t<% rescue _ -> %>u<% after %>v<% end %>",
+        "<%= try do %>t<% rescue _ -> %><% after %><% end %>",
+        "<%= try do %>t<% after %>u<% rescue _ -> %>v<% end %>",
+        "<%= try do %>t<% after %><% rescue _ -> %>v<% end %>",
+        "<%= try do %>t<% else %>u<% after %>v<% end %>"
+    )
+
     fun testClausesAndBodies() = assertParses(
         "<%= case @a do %><% 1 -> %>t<% _ -> %>u<% end %>",
         lines("<%= case @a do %>", "<% 1 -> %>t", "<% _ -> %>u", "<% end %>"),

@@ -581,7 +581,7 @@ public class ElixirParser implements PsiParser, LightPsiParser {
 
   /* ********************************************************** */
   // blockIdentifier endOfExpressionMaybe // @see https://github.com/elixir-lang/elixir/blob/39b6789a8625071e149f0a7347ca7a2111f7c8f2/lib/elixir/src/elixir_parser.yrl#L290-L291
-  //               (doBlockStab endOfExpressionMaybe)?
+  //               (doBlockStab stabBodyExpressionSeparatorMaybe)?
   public static boolean blockItem(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "blockItem")) return false;
     if (!nextTokenIs(b, "<block item>", AFTER, CATCH, ELSE, RESCUE)) return false;
@@ -594,20 +594,20 @@ public class ElixirParser implements PsiParser, LightPsiParser {
     return r;
   }
 
-  // (doBlockStab endOfExpressionMaybe)?
+  // (doBlockStab stabBodyExpressionSeparatorMaybe)?
   private static boolean blockItem_2(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "blockItem_2")) return false;
     blockItem_2_0(b, l + 1);
     return true;
   }
 
-  // doBlockStab endOfExpressionMaybe
+  // doBlockStab stabBodyExpressionSeparatorMaybe
   private static boolean blockItem_2_0(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "blockItem_2_0")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = doBlockStab(b, l + 1);
-    r = r && endOfExpressionMaybe(b, l + 1);
+    r = r && stabBodyExpressionSeparatorMaybe(b, l + 1);
     exit_section_(b, m, null, r);
     return r;
   }
