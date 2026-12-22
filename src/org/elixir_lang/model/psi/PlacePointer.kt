@@ -43,6 +43,17 @@ internal fun <E : PsiElement> anchoredPlace(
     }
 }
 
+/** A pointer to [range] of [file] by its offset in [ancestor], which it holds; null where [ancestor] does not span it. */
+@Suppress("UnstableApiUsage")
+internal fun placeInAncestor(ancestor: PsiElement, file: PsiFile, range: TextRange): Pointer<Pair<PsiFile, TextRange>>? {
+    if (!ancestor.textRange.contains(range)) return null
+    val rangeInAncestor = range.shiftLeft(ancestor.textRange.startOffset)
+
+    return anchoredPlace(ancestor, file) { restored ->
+        rangeInAncestor.shiftRight(restored.textRange.startOffset).takeIf { it.endOffset <= restored.textRange.endOffset }
+    }
+}
+
 /**
  * A pointer to what [restore] makes of [range] in [file], or null where [file] is no injected fragment.
  *

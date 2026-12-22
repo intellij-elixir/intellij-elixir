@@ -19,7 +19,7 @@ import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
-import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.placeInAncestor
 import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.ElixirVariable
 import org.elixir_lang.psi.CallDefinitionClause
@@ -71,15 +71,10 @@ class VariableSymbol(
         // re-dereferences the target pointer; if it is null the whole rename is dropped (a no-op). The
         // enclosing clause survives the identifier replacement, so the occurrence range is recomputed
         // from the (restored) clause on dereference.
-        val clause = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
+        return generateSequence(file.findElementAt(range.startOffset)) { it.parent }
             .filterIsInstance<Call>()
             .firstOrNull { CallDefinitionClause.`is`(it) }
-        if (clause == null || !clause.textRange.contains(range)) return null
-        val rangeInClause = range.shiftLeft(clause.textRange.startOffset)
-
-        return anchoredPlace(clause, file) { restored ->
-            rangeInClause.shiftRight(restored.textRange.startOffset).takeIf { it.endOffset <= restored.textRange.endOffset }
-        }
+            ?.let { placeInAncestor(it, file, range) }
     }
 
     override fun computePresentation(): TargetPresentation = presentation()

@@ -14,7 +14,7 @@ import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
-import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.placeInAncestor
 import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.ElixirKeywordKey
@@ -56,13 +56,7 @@ class TypeVariableSymbol(
         // recompute the occurrence by its offset within that attribute. An in-place (Shift+F6) rename
         // replaces the identifier leaf, which would invalidate a pointer anchored to the leaf/marker; the
         // enclosing attribute survives, so the range is recomputed from the restored attribute.
-        val attribute = enclosingTypeSpecAttribute()
-        if (attribute == null || !attribute.textRange.contains(range)) return null
-        val rangeInAttribute = range.shiftLeft(attribute.textRange.startOffset)
-
-        return anchoredPlace(attribute, file) { restored ->
-            rangeInAttribute.shiftRight(restored.textRange.startOffset).takeIf { it.endOffset <= restored.textRange.endOffset }
-        }
+        return enclosingTypeSpecAttribute()?.let { placeInAncestor(it, file, range) }
     }
 
     override fun computePresentation(): TargetPresentation = presentation()
