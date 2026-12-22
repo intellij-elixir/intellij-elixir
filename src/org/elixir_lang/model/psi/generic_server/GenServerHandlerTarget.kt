@@ -8,10 +8,8 @@ import com.intellij.platform.backend.navigation.NavigationRequest
 import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
 import com.intellij.psi.PsiFile
-import org.elixir_lang.model.psi.function.UseSymbols
-import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.placePointer
-import org.elixir_lang.psi.CallDefinitionClause
 import java.util.Objects
 
 /**
@@ -36,21 +34,9 @@ class GenServerHandlerTarget(
 
     override fun createPointer(): Pointer<out GenServerHandlerTarget> {
         val presentationText = this.presentationText
-        return placePointer(file, range, anchored = { clausePlace() }) { restoredFile, restoredRange ->
+        return placePointer(file, range, anchored = { FunctionSymbol.declaringCallPlace(file, range) }) { restoredFile, restoredRange ->
             GenServerHandlerTarget(restoredFile, restoredRange, presentationText)
         }
-    }
-
-    private fun clausePlace(): Pointer<Pair<PsiFile, TextRange>>? {
-        // Anchor to the enclosing call-definition clause (a stable ancestor) rather than to the
-        // name-identifier element or a bare file range, so the name-identifier range is recomputed
-        // correctly on restore even if the clause is edited.
-        val clause = file.findElementAt(range.startOffset)
-            ?.let(CallDefinitionClause::namedAt)
-            ?.takeIf { CallDefinitionClause.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
-            ?: return null
-
-        return anchoredPlace(clause, file) { CallDefinitionClause.nameIdentifier(it)?.let(UseSymbols::nameRange) }
     }
 
     override fun computePresentation(): TargetPresentation =

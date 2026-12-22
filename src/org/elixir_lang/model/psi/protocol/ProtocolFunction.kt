@@ -17,7 +17,6 @@ import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.RenameClosure
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
-import org.elixir_lang.model.psi.anchoredPlace
 import org.elixir_lang.model.psi.placePointer
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.Protocol
@@ -60,24 +59,9 @@ class ProtocolFunction(
         val name = this.name
         val arity = this.arity
         val macro = this.macro
-        return placePointer(file, range, anchored = { clausePlace() }) { restoredFile, restoredRange ->
+        return placePointer(file, range, anchored = { FunctionSymbol.declaringCallPlace(file, range) }) { restoredFile, restoredRange ->
             restored(owner, restoredFile, restoredRange, name, arity, macro)
         }
-    }
-
-    private fun clausePlace(): Pointer<Pair<PsiFile, TextRange>>? {
-        // Anchor to the enclosing call-definition clause (a stable ancestor) rather than to the
-        // name-identifier element or a bare file range: an in-place (Shift+F6) rename fully replaces
-        // the identifier's text, which swaps out the identifier leaf (collapsing a pointer anchored to
-        // it) and collapses a plain range marker to an empty range - either way the subsequent
-        // programmatic commit edits the wrong range and applies nothing. The clause survives the
-        // identifier replacement, so its name-identifier range is recomputed correctly on restore.
-        val clause = file.findElementAt(range.startOffset)
-            ?.let(CallDefinitionClause::namedAt)
-            ?.takeIf { CallDefinitionClause.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
-            ?: return null
-
-        return anchoredPlace(clause, file) { CallDefinitionClause.nameIdentifier(it)?.let(UseSymbols::nameRange) }
     }
 
     // --- NavigationTarget ---
