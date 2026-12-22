@@ -1444,6 +1444,10 @@ intellijPlatformTesting.testIde.register("testFullMatrix") {
         reports.html.required = false
         extensions.configure<TestLoggerExtension>("testlogger") { showFailed = false }
         systemProperty("elixir.matrix.shards", shards)
+        inputs.property("declarationSource", providers.gradleProperty("declarationSource").orElse(""))
+        providers.gradleProperty("declarationSource").orNull?.takeIf { it.isNotBlank() }?.let {
+            systemProperty("org.elixir_lang.declaration.source", it)
+        }
         if (providers.gradleProperty("runExpander").map(String::toBoolean).getOrElse(false)) {
             systemProperty("org.elixir_lang.expander.run", "true")
         }
