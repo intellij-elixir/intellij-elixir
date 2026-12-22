@@ -83,11 +83,11 @@ interface CandidateSource {
     fun qualifiedExports(call: Call): QualifiedExports? = null
 
     /**
-     * The fields of the struct the alias [struct] names, `__struct__` left out; `null` where this source can't say, or
-     * it names no module whose struct can be read.
+     * The fields of the struct the alias [struct] names, as [DefinedStruct.fields]; `null` where this source can't say,
+     * or it names no module whose struct can be read.
      */
     @RequiresReadLock
-    fun structFields(struct: QualifiableAlias): Set<String>? = null
+    fun structFields(struct: QualifiableAlias): List<StructField>? = null
 
     /** Whether the module [module], an atom such as `Elixir.URI`, defines a struct, as the code at [position] sees it. */
     @RequiresReadLock

@@ -219,8 +219,9 @@ private fun structFields(parameters: CompletionParameters, result: CompletionRes
     val point = (FieldPoint.at(parameters.originalFile, start) ?: FieldPoint.at(parameters.position.containingFile, start))
         ?: return
     val fields = point.fields() ?: return
+    val level = ElixirLanguageLevelResolver.languageLevelFor(parameters.originalFile)
 
-    result.withPrefixMatcher(hint).addAllElements(fieldLookupElements(fields, point.given, hint))
+    result.withPrefixMatcher(hint).addAllElements(fieldLookupElements(fields, point.given, hint, level))
     result.stopHere()
 }
 

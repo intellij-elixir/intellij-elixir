@@ -403,6 +403,112 @@ class StructFieldCompletionTest : ExpanderSettingTestCase() {
         assertSameElements(myFixture.shownLookupStrings(), "alpha", "beta")
     }
 
+    fun testAFieldIsShownWithItsDefaultWithTheExpanderOn() = withTheExpanderOn {
+        assertShown(
+            "defstruct [:id, active: true]",
+            "id: = nil",
+            "active: = true"
+        )
+    }
+
+    fun testAnEnforcedFieldIsMarkedWithTheExpanderOn() = withTheExpanderOn {
+        assertShown(
+            "@enforce_keys [:id]\n  defstruct [:id, active: true]",
+            "id: = nil enforced",
+            "active: = true"
+        )
+    }
+
+    fun testAFieldThatNeedsQuotesIsShownAsAQuotedKeyWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.addFileToProject("lib/person.ex", "defmodule Person do\n  defstruct [\"first-name\": 1]\nend\n")
+        myFixture.configureByText("user.ex", text("%Person{fir<caret>}"))
+
+        assertSameElements(shownFields(), "\"first-name\": = 1")
+    }
+
+    /** A struct's `inspect/1` is its own, so a default that is one is not shown. */
+    fun testAFieldWhoseDefaultIsAStructIsShownAloneWithTheExpanderOn() = withTheExpanderOn {
+        assertShown("defstruct [site: %URI{}]", "site:")
+    }
+
+    /**
+     * In a `quote` that two modules expand, each has the struct `%__MODULE__{}` names, so a field both have shows what
+     * they agree on: `same` its default, while `default` and `kept`, whose defaults or enforcement differ, show neither.
+     */
+    fun testInAQuoteAFieldIsShownAsItsModulesAgreeWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText(
+            "provider.ex",
+            """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  def build(%__MODULE__{<caret>}), do: :ok
+                end
+              end
+            end
+
+            defmodule First do
+              @enforce_keys [:kept, :both]
+              defstruct [:alpha, :kept, :both, default: 1, same: 2]
+              use Provider
+            end
+
+            defmodule Second do
+              @enforce_keys [:both]
+              defstruct [:beta, :kept, :both, default: 3, same: 2]
+              use Provider
+            end
+            """.trimIndent() + "\n"
+        )
+
+        assertSameElements(shownFields(), "alpha: = nil", "beta: = nil", "both: = nil enforced", "default:", "kept:", "same: = 2")
+    }
+
+    /**
+     * In a `quote` that two modules expand, one with a `defstruct` that can't be read: what that one gives the fields
+     * isn't known, so the other's defaults and enforcement aren't said of both.
+     */
+    fun testInAQuoteAFieldIsShownAloneWhereOneModulesStructCannotBeReadWithTheExpanderOn() = withTheExpanderOn {
+        myFixture.configureByText(
+            "provider.ex",
+            """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  def build(%__MODULE__{<caret>}), do: :ok
+                end
+              end
+            end
+
+            defmodule First do
+              @enforce_keys [:id]
+              defstruct [:id, active: true]
+              use Provider
+            end
+
+            defmodule Second do
+              use Provider
+              defstruct Unfollowed.fields()
+            end
+            """.trimIndent() + "\n"
+        )
+
+        assertSameElements(shownFields(), "id:", "active:")
+    }
+
+    /** At a struct whose module's body is [defstruct], each of its fields is shown as in [fields]: its key, tail and type. */
+    private fun assertShown(defstruct: String, vararg fields: String) {
+        myFixture.addFileToProject("lib/team.ex", "defmodule Team do\n  $defstruct\nend\n")
+        myFixture.configureByText("user.ex", text("%Team{<caret>}"))
+
+        assertSameElements(shownFields(), *fields)
+    }
+
+    private fun shownFields(): List<String> =
+        myFixture.shownLookup().items.map(::shownPresentation).map { item ->
+            item.itemText.orEmpty() + item.tailText.orEmpty() + item.typeText?.let { " $it" }.orEmpty()
+        }
+
     private fun configureDefining() {
         myFixture.configureByText(
             "point.ex",

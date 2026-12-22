@@ -2,28 +2,31 @@ package org.elixir_lang.declaration
 
 /** Whether a module defines a struct, and its fields, as a [CandidateSource] can say. */
 sealed interface DefinedStruct {
-    /** The struct's fields, `__struct__` left out; `null` where there is no struct or it can't be said. */
-    val fields: Set<String>?
+    /**
+     * The struct's fields in `defstruct` order, where the source knows it, `__struct__` left out; `null` where there is
+     * no struct or it can't be said.
+     */
+    val fields: List<StructField>?
 
     /** A struct that is no exception. */
-    data class Struct(override val fields: Set<String>) : DefinedStruct
+    data class Struct(override val fields: List<StructField>) : DefinedStruct
 
     /** An exception's struct. */
-    data class Exception(override val fields: Set<String>) : DefinedStruct
+    data class Exception(override val fields: List<StructField>) : DefinedStruct
 
     /** The module defines no struct. */
     data object NotStruct : DefinedStruct {
-        override val fields: Set<String>? get() = null
+        override val fields: List<StructField>? get() = null
     }
 
     /** The source can't say. */
     data object Unknown : DefinedStruct {
-        override val fields: Set<String>? get() = null
+        override val fields: List<StructField>? get() = null
     }
 
     companion object {
         /** The struct with [fields]: an exception's where `defexception` put `__exception__` among them. */
-        fun of(fields: Set<String>): DefinedStruct =
-            if ("__exception__" in fields) Exception(fields) else Struct(fields)
+        fun of(fields: List<StructField>): DefinedStruct =
+            if (fields.any { it.name == "__exception__" }) Exception(fields) else Struct(fields)
     }
 }

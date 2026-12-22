@@ -9,7 +9,6 @@ import com.intellij.codeInsight.hints.declarative.PsiPointerInlayActionPayload
 import com.intellij.codeInsight.hints.declarative.SharedBypassCollector
 import com.intellij.codeInsight.hints.declarative.SymbolPointerInlayActionPayload
 import com.intellij.openapi.editor.Editor
-import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.SmartPointerManager
@@ -44,20 +43,19 @@ internal class ModuleAttributeValueHintsProvider : InlayHintsProvider {
             if (element !is AtOperation) return
             val read = moduleAttributeCall(element) as? UnqualifiedNoArgumentsCall<*> ?: return
             val implementation = ImplementationAttributeReference.readImplementation(read)
-            val (source, actionData) = when {
+            val (text, actionData) = when {
                 implementation != null -> implementationHint(read, implementation)
                 // A read in a `quote` reads the attribute of the module the code is injected into.
                 currentModularAt(read) != null -> valueHint(element)
                 else -> null
             } ?: return
-            val text = shown(source) ?: return
 
             sink.addTextAfter(element, text, actionData)
         }
 
         private fun implementationHint(read: Call, implementation: Call): Pair<String, InlayActionData?>? {
             val moduleNames = ImplementationAttributeReference.moduleNames(read, implementation)
-            val text = singleModuleText(moduleNames.map { it.name }) ?: return null
+            val text = singleModuleText(moduleNames.map { it.name })?.let(InspectTerm::shown) ?: return null
             val actionData = (ImplementationAttributeReference.resolve(read, implementation).singleOrNull() as? ModuleSymbol)?.let {
                 InlayActionData(SymbolPointerInlayActionPayload(it.createPointer()), SymbolNavigationHandler.HANDLER_ID)
             }
@@ -74,10 +72,10 @@ internal class ModuleAttributeValueHintsProvider : InlayHintsProvider {
             val written = declaration?.moduleAttributeValue()
             val level = ElixirLanguageLevelResolver.languageLevelFor(read)
             val text = if (written != null && QuotedLiteral.of(ElementLowering.lower(written), level)) {
-                ParameterText.normalised(written.text)
+                InspectTerm.shown(ParameterText.normalised(written.text))
             } else {
-                sourceFor(Feature.INLAY_HINTS).attributeValue(read)?.let { InspectTerm.inspect(it, level, MAX_LENGTH) } ?: return null
-            }
+                sourceFor(Feature.INLAY_HINTS).attributeValue(read)?.let { InspectTerm.shown(it, level) }
+            } ?: return null
 
             return text to declaration?.let {
                 InlayActionData(
@@ -87,16 +85,6 @@ internal class ModuleAttributeValueHintsProvider : InlayHintsProvider {
             }
         }
     }
-}
-
-/** A longer text is cut to one less, then an ellipsis. */
-private const val MAX_LENGTH = 40
-
-/** [text], cut past [MAX_LENGTH] code points, or `null` when it spans lines. */
-private fun shown(text: String): String? = when {
-    StringUtil.containsLineBreak(text) -> null
-    text.codePointCount(0, text.length) > MAX_LENGTH -> text.substring(0, text.offsetByCodePoints(0, MAX_LENGTH - 1)) + Typography.ellipsis
-    else -> text
 }
 
 /** The one module in [names], as Elixir writes it, when its name has a value. */
