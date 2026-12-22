@@ -37,8 +37,11 @@ data class ConfigKeySymbol(val app: String, val key: String) : NavigatableSymbol
     /** [symbol] as Go To offers it from the setting at [range] in [file]: the key's other settings. */
     data class FromSetting(private val symbol: ConfigKeySymbol, private val file: PsiFile, private val range: TextRange) :
         NavigatableSymbol, SearchTargetSymbol {
-        override fun createPointer(): Pointer<out FromSetting> =
-            placePointer(file, range) { restoredFile, restoredRange -> FromSetting(symbol, restoredFile, restoredRange) }
+        override fun createPointer(): Pointer<out FromSetting> {
+            val symbol = this.symbol
+
+            return placePointer(file, range) { restoredFile, restoredRange -> FromSetting(symbol, restoredFile, restoredRange) }
+        }
 
         @RequiresReadLock
         override fun getNavigationTargets(project: Project): Collection<NavigationTarget> =
