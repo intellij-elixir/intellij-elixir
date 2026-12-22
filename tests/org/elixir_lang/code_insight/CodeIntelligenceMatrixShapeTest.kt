@@ -388,6 +388,22 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
         Disposer.register(testRootDisposable) { settings.state.enableHtmlInjection = injection }
         HeadlessDataManager.fallbackToProductionDataManager(testRootDisposable)
         InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
+        // `use Phoenix.Component` must bring a `sigil_H` macro in, as a project that depends on Phoenix has
+        myFixture.addFileToProject(
+            "deps/phoenix_live_view/lib/phoenix_component.ex",
+            """
+            defmodule Phoenix.Component do
+              defmacro __using__(_) do
+                quote do
+                  import Phoenix.Component
+                end
+              end
+
+              defmacro sigil_H(_, _), do: nil
+              defmacro embed_templates(_), do: nil
+            end
+            """.trimIndent()
+        )
         files.forEach { (path, text) -> addTemplate(path, text) }
 
         val occurrences = files.flatMap { (path, _) ->
