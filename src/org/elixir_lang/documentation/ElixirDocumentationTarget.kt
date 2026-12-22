@@ -6,6 +6,7 @@ import com.intellij.model.Pointer
 import com.intellij.navigation.NavigationItem
 import com.intellij.openapi.util.Iconable
 import com.intellij.openapi.util.NlsSafe
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.newvfs.VfsPresentationUtil
 import com.intellij.platform.backend.documentation.DocumentationResult
 import com.intellij.platform.backend.documentation.DocumentationTarget
@@ -82,7 +83,7 @@ internal class ElixirDocumentationTarget private constructor(
     /** Describes the element, unless the caret is on it. */
     override fun computeDocumentationHint(): @NlsSafe String? =
         if (targetElement !== sourceElement && targetElement !== sourceElement?.parent) {
-            hint()
+            hint()?.let(StringUtil::escapeXmlEntities)
         } else {
             null
         }

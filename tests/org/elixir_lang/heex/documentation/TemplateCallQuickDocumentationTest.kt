@@ -71,7 +71,7 @@ class TemplateCallQuickDocumentationTest : HeexHostTestCase() {
     fun testTheHintAtACallInAnHSigilNamesTheFunctionWithTheExpanderOff() {
         myFixture.configureByText("test.ex", moduleHolding("""~H"<p>{Helper.he<caret>lp()}</p>""""))
 
-        assertEquals("function \"help\" [test.ex]", myFixture.documentationHintAtCaret(project))
+        assertEquals("function &quot;help&quot; [test.ex]", myFixture.documentationHintAtCaret(project))
     }
 
     fun testTheHintAtACallInAnHSigilNamesTheFunctionWithTheExpanderOn() = on(::testTheHintAtACallInAnHSigilNamesTheFunctionWithTheExpanderOff)

@@ -257,11 +257,11 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
 
         documentationHtml.append(DocumentationMarkup.DEFINITION_START)
 
-        fetchedDocs.module?.let { documentationHtml.append("<i>module</i> <b>").append(it).append("</b>\n") }
+        fetchedDocs.module?.let { documentationHtml.append("<i>module</i> <b>").append(StringUtil.escapeXmlEntities(it)).append("</b>\n") }
 
         when (fetchedDocs) {
             is FetchedDocs.CallbackDocumentation -> {
-                documentationHtml.append(fetchedDocs.head).append("\n")
+                documentationHtml.append(StringUtil.escapeXmlEntities(fetchedDocs.head)).append("\n")
             }
 
             is FetchedDocs.FunctionOrMacroDocumentation -> fetchedDocs.heading.appendTo(documentationHtml, link = null)
@@ -274,7 +274,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
 
             is FetchedDocs.ModuleDocumentation -> Unit
             is FetchedDocs.TypeDocumentation -> {
-                documentationHtml.append(fetchedDocs.head).append("\n")
+                documentationHtml.append(StringUtil.escapeXmlEntities(fetchedDocs.head)).append("\n")
             }
         }
 
@@ -411,7 +411,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
                 for (impl in impls) {
                     documentationHtml
                         .append("<pre>")
-                        .append(impl)
+                        .append(StringUtil.escapeXmlEntities(impl))
                         .append("</pre>")
                 }
 

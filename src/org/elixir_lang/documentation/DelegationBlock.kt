@@ -143,7 +143,7 @@ internal object DelegationBlock {
     fun appendTo(documentationHtml: StringBuilder, entries: List<Entry>, appendOwn: (FetchedDocs.FunctionOrMacroDocumentation, String?) -> Unit) {
         for (entry in entries) {
             documentationHtml.append(DocumentationMarkup.DEFINITION_START)
-            entry.module?.let { documentationHtml.append("<i>module</i> <b>").append(it).append("</b>\n") }
+            entry.module?.let { documentationHtml.append("<i>module</i> <b>").append(StringUtil.escapeXmlEntities(it)).append("</b>\n") }
             entry.heading.appendTo(documentationHtml, link = null)
             documentationHtml.append(DocumentationMarkup.DEFINITION_END)
             entry.own?.let { appendOwn(it, entry.module) }
