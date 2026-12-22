@@ -157,10 +157,8 @@ sealed interface GtduNavigation {
  */
 fun CodeInsightTestFixture.gtduNavigationAtCaret(): GtduNavigation {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = file
-    val offset = caretOffset
     val project = project
-    val editor = editor
+    val (editor, targetFile, offset) = atCaret(project)
     return onPooledThread {
         ReadAction.nonBlocking(Callable { resolveGtduNavigation(project, editor, targetFile, offset) }).executeSynchronously()
     }
@@ -258,10 +256,8 @@ fun CodeInsightTestFixture.gotoDeclarationLinesAtCaret(): List<String> = gotoDec
 /** [gotoDeclarationTargetsAtCaret], with [onTheResolvingThread] wrapped around the resolve on the pooled thread it runs on. */
 fun <T> CodeInsightTestFixture.gotoDeclarationTargetsAtCaret(onTheResolvingThread: (resolve: () -> List<GtduTarget>?) -> T): T {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = file
-    val offset = caretOffset
     val project = project
-    val editor = editor
+    val (editor, targetFile, offset) = atCaret(project)
     return onPooledThread {
         onTheResolvingThread {
             ReadAction.nonBlocking(Callable { resolveGotoDeclarationTargets(project, editor, targetFile, offset) }).executeSynchronously()
@@ -587,8 +583,7 @@ fun CodeInsightTestFixture.singleTargetPsiUsagesAtCaretInScope(project: Project,
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.searchTargetsAtCaret(project: Project): List<SearchTarget> {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = symbolResolutionFile(project)
-    val offset = caretOffset
+    val (_, targetFile, offset) = atCaret(project)
 
     return ReadAction.nonBlocking(Callable { searchTargets(targetFile, offset) }).executeSynchronously()
 }
@@ -634,8 +629,7 @@ private fun <T> CodeInsightTestFixture.searchAtCaret(
     search: (SearchTarget, AllSearchOptions) -> List<T>,
 ): List<T> {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = symbolResolutionFile(project)
-    val offset = caretOffset
+    val (_, targetFile, offset) = atCaret(project)
     val allOptions = AllSearchOptions(
         UsageOptions.createOptions(scope),
         textSearch = false
@@ -655,8 +649,7 @@ private fun <T> CodeInsightTestFixture.searchAtCaret(
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.everyTargetPsiUsagesAtCaret(project: Project): List<PsiUsage> {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = symbolResolutionFile(project)
-    val offset = caretOffset
+    val (_, targetFile, offset) = atCaret(project)
     val allOptions = AllSearchOptions(
         UsageOptions.createOptions(GlobalSearchScope.allScope(project)),
         textSearch = false
@@ -677,8 +670,7 @@ fun CodeInsightTestFixture.everyTargetPsiUsagesAtCaret(project: Project): List<P
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.everyTargetPsiUsagesInFileAtCaret(project: Project): Pair<PsiFile, List<PsiUsage>> {
     PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-    val targetFile = symbolResolutionFile(project)
-    val offset = caretOffset
+    val (_, targetFile, offset) = atCaret(project)
     val allOptions = AllSearchOptions(
         UsageOptions.createOptions(LocalSearchScope(targetFile)),
         textSearch = false
@@ -701,12 +693,12 @@ fun CodeInsightTestFixture.nonDeclarationUsageCountAtCaret(project: Project): In
 /** Number of Find Usages search targets resolved at the caret. */
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.searchTargetCountAtCaret(): Int =
-    searchTargets(symbolResolutionFile(project), caretOffset).size
+    atCaret(project).let { (_, file, offset) -> searchTargets(file, offset) }.size
 
 /** The text each Find Usages search target at the caret presents, as the usages view and target chooser show it. */
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.searchTargetPresentableTextsAtCaret(): List<String> =
-    searchTargets(symbolResolutionFile(project), caretOffset).map { it.presentation().presentableText }
+    atCaret(project).let { (_, file, offset) -> searchTargets(file, offset) }.map { it.presentation().presentableText }
 
 /**
  * Renames the symbol at the caret the way the user-facing Rename refactoring (Shift+F6) does.
@@ -816,7 +808,7 @@ fun CodeInsightTestFixture.renamePreviewAsHeadingsAtCaret(): List<Pair<Int, Stri
  */
 @Suppress("UnstableApiUsage")
 fun CodeInsightTestFixture.renameTargetsAtCaret(): List<RenameTarget> =
-    targetSymbols(symbolResolutionFile(project), caretOffset).mapNotNull { renameTarget(it) }.distinct()
+    atCaret(project).let { (_, file, offset) -> targetSymbols(file, offset) }.mapNotNull { renameTarget(it) }.distinct()
 
 /**
  * The [RenameTarget] the platform's `SymbolRenameTargetRenamerFactory` renames [symbol] through: a
@@ -839,6 +831,15 @@ fun renameTarget(symbol: Symbol): RenameTarget? =
 @Suppress("UnstableApiUsage")
 private fun CodeInsightTestFixture.symbolResolutionFile(project: Project): PsiFile =
     PsiUtilBase.getPsiFileInEditor(editor, project) ?: file
+
+/** Where the platform's actions resolve from: the injected editor when the caret is in an injected fragment. */
+@Suppress("UnstableApiUsage")
+private fun CodeInsightTestFixture.atCaret(project: Project): Triple<Editor, PsiFile, Int> {
+    val hostFile = symbolResolutionFile(project)
+    val injected = InjectedLanguageEditorUtil.getEditorForInjectedLanguageNoCommit(editor, hostFile)
+    val file = if (injected === editor) null else PsiDocumentManager.getInstance(project).getPsiFile(injected.document)
+    return if (file == null) Triple(editor, hostFile, caretOffset) else Triple(injected, file, injected.caretModel.offset)
+}
 
 
 

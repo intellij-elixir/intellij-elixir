@@ -11,6 +11,12 @@ import org.elixir_lang.code_insight.completion.shownLookupStringsOnce
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.model.psi.config.caret
+import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.util.Disposer
+import org.elixir_lang.injection.ElixirSigilInjector
+import org.elixir_lang.settings.ElixirExperimentalSettings
 import java.io.File
 
 /**
@@ -248,6 +254,22 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
     }
 
     private companion object {
+        val ITEM = HeexName("item", "for={")
+        val TITLE = HeexName("title", "    ")
+        val FMT = HeexName("fmt", "def ")
+
+        private val MARKUP = "<h1>{title}</h1>\n<li :for={item <- @items}>{fmt(item)}</li>\n"
+
+        val SIGIL = mapOf(
+            "lib/page.ex" to "defmodule Page do\n  use Phoenix.Component\n\n  def render(assigns) do\n" +
+                "    title = \"t\"\n\n    ~H\"\"\"\n" + MARKUP.prependIndent("    ") + "\"\"\"\n  end\n\n  def fmt(x), do: x\nend\n",
+        )
+
+        val TEMPLATE = mapOf(
+            "lib/page.ex" to "defmodule Page do\n  use Phoenix.Component\n\n  embed_templates \"page/*\"\n\n  def fmt(x), do: x\nend\n",
+            "lib/page/index.html.heex" to "<li :for={item <- @items}>{fmt(item)}</li>\n",
+        )
+
         const val PROTO = "defprotocol Proto do\n  def own_snoc(q, x)\n  def own_snox(q)\nend\n\n"
         const val RELATIVE_MODULE = "defmodule Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: <call>\n      end"
         const val IMPLEMENTATION = "defimpl Elixir.Proto, for: Elixir.Written do\n        def own_snoc(q, x), do: {q, x}\n        def own_snox(q), do: q\n        def at_self(a, b), do: <call>\n      end"
@@ -279,6 +301,153 @@ class CodeIntelligenceMatrixShapeTest : LegSdkFixtureTestCase() {
 
         assertEquals(listOf(tail), tails)
     }
+
+    fun testHeexSigilRenameFromUseOfForVariable() =
+        assertHeexRename(SIGIL, ITEM, fromUse = true)
+
+    fun testHeexSigilRenameFromDeclarationOfForVariable() =
+        assertHeexRename(SIGIL, ITEM, fromUse = false)
+
+    fun testHeexSigilFindUsagesFromUseOfForVariable() =
+        assertHeexUsages(SIGIL, ITEM, fromUse = true)
+
+    fun testHeexSigilFindUsagesFromDeclarationOfForVariable() =
+        assertHeexUsages(SIGIL, ITEM, fromUse = false)
+
+    fun testHeexSigilGoToDeclarationFromUseOfForVariable() =
+        assertHeexGoToDeclaration(SIGIL, ITEM)
+
+    fun testHeexSigilRenameFromUseOfHostVariable() =
+        assertHeexRename(SIGIL, TITLE, fromUse = true)
+
+    fun testHeexSigilRenameFromDeclarationOfHostVariable() =
+        assertHeexRename(SIGIL, TITLE, fromUse = false)
+
+    fun testHeexSigilFindUsagesFromUseOfHostVariable() =
+        assertHeexUsages(SIGIL, TITLE, fromUse = true)
+
+    fun testHeexSigilFindUsagesFromDeclarationOfHostVariable() =
+        assertHeexUsages(SIGIL, TITLE, fromUse = false)
+
+    fun testHeexSigilGoToDeclarationFromUseOfHostVariable() =
+        assertHeexGoToDeclaration(SIGIL, TITLE)
+
+    fun testHeexSigilRenameFromUseOfFunction() =
+        assertHeexRename(SIGIL, FMT, fromUse = true)
+
+    fun testHeexSigilRenameFromDeclarationOfFunction() =
+        assertHeexRename(SIGIL, FMT, fromUse = false)
+
+    fun testHeexSigilFindUsagesFromUseOfFunction() =
+        assertHeexUsages(SIGIL, FMT, fromUse = true)
+
+    fun testHeexSigilFindUsagesFromDeclarationOfFunction() =
+        assertHeexUsages(SIGIL, FMT, fromUse = false)
+
+    fun testHeexSigilGoToDeclarationFromUseOfFunction() =
+        assertHeexGoToDeclaration(SIGIL, FMT)
+
+    fun testHeexTemplateRenameFromUseOfForVariable() =
+        assertHeexRename(TEMPLATE, ITEM, fromUse = true)
+
+    fun testHeexTemplateRenameFromDeclarationOfForVariable() =
+        assertHeexRename(TEMPLATE, ITEM, fromUse = false)
+
+    fun testHeexTemplateFindUsagesFromUseOfForVariable() =
+        assertHeexUsages(TEMPLATE, ITEM, fromUse = true)
+
+    fun testHeexTemplateFindUsagesFromDeclarationOfForVariable() =
+        assertHeexUsages(TEMPLATE, ITEM, fromUse = false)
+
+    fun testHeexTemplateGoToDeclarationFromUseOfForVariable() =
+        assertHeexGoToDeclaration(TEMPLATE, ITEM)
+
+    fun testHeexTemplateRenameFromUseOfFunction() =
+        assertHeexRename(TEMPLATE, FMT, fromUse = true)
+
+    fun testHeexTemplateRenameFromDeclarationOfFunction() =
+        assertHeexRename(TEMPLATE, FMT, fromUse = false)
+
+    fun testHeexTemplateFindUsagesFromUseOfFunction() =
+        assertHeexUsages(TEMPLATE, FMT, fromUse = true)
+
+    fun testHeexTemplateFindUsagesFromDeclarationOfFunction() =
+        assertHeexUsages(TEMPLATE, FMT, fromUse = false)
+
+    fun testHeexTemplateGoToDeclarationFromUseOfFunction() =
+        assertHeexGoToDeclaration(TEMPLATE, FMT)
+
+    /** A name in a HEEx place, found by what is written just before its declaration. */
+    private data class HeexName(val name: String, val declaredAfter: String)
+
+    /** Opens the file holding the caret; each occurrence of [name] is a `file to offset`, the declaration first. */
+    private fun heexAt(files: Map<String, String>, name: HeexName, fromUse: Boolean): List<Pair<String, Int>> {
+        val settings = ElixirExperimentalSettings.instance
+        val injection = settings.state.enableHtmlInjection
+        settings.state.enableHtmlInjection = true
+        Disposer.register(testRootDisposable) { settings.state.enableHtmlInjection = injection }
+        HeadlessDataManager.fallbackToProductionDataManager(testRootDisposable)
+        InjectedLanguageManager.getInstance(project).registerMultiHostInjector(ElixirSigilInjector(), testRootDisposable)
+        files.forEach { (path, text) -> addTemplate(path, text) }
+
+        val occurrences = files.flatMap { (path, _) ->
+            val text = myFixture.findFileInTempDir(path).let { String(it.contentsToByteArray()) }
+            Regex("\\b${name.name}\\b").findAll(text).map { match ->
+                val declaration = text.take(match.range.first).endsWith(name.declaredAfter)
+                Triple(path, match.range.first, declaration)
+            }.toList()
+        }.sortedByDescending { it.third }.map { it.first to it.second }
+        val (path, offset) = occurrences[if (fromUse) 1 else 0]
+        myFixture.openFileInEditor(myFixture.findFileInTempDir(path))
+        myFixture.editor.caretModel.moveToOffset(offset + 1)
+
+        return occurrences
+    }
+
+    private fun assertHeexRename(files: Map<String, String>, name: HeexName, fromUse: Boolean) {
+        heexAt(files, name, fromUse)
+        val before = files.keys.associateWith { documentText(it) }
+
+        val targets = myFixture.renameTargetsAtCaret()
+        assertEquals("one rename target", 1, targets.size)
+        myFixture.renameTargetDirectly(targets.single(), "renamed")
+
+        val word = Regex("\\b${name.name}\\b")
+        assertEquals(before.mapValues { word.replace(it.value, "renamed") }, files.keys.associateWith { documentText(it) })
+    }
+
+    private fun assertHeexUsages(files: Map<String, String>, name: HeexName, fromUse: Boolean) {
+        val uses = heexAt(files, name, fromUse).drop(1)
+        val injected = InjectedLanguageManager.getInstance(project)
+
+        val found = myFixture.everyTargetPsiUsagesAtCaret(project).filterNot { it.declaration }.map { usage ->
+            val host = injected.getTopLevelFile(usage.file)
+            val path = files.keys.single { host.virtualFile.path.endsWith("/$it") }
+            path to injected.injectedToHost(usage.file, usage.range).startOffset
+        }
+
+        assertSameElements(found, uses)
+    }
+
+    private fun assertHeexGoToDeclaration(files: Map<String, String>, name: HeexName) {
+        val (path, offset) = heexAt(files, name, fromUse = true).first()
+        val injected = InjectedLanguageManager.getInstance(project)
+
+        val landed = myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { target ->
+            val element = target.destination!!
+            val host = injected.getTopLevelFile(element.containingFile)
+            val at = injected.injectedToHost(element, element.textRange).startOffset
+            val line = host.text.take(at).count { it == '\n' } + 1
+            "${files.keys.single { host.virtualFile.path.endsWith("/$it") }}:$line" to at
+        }
+
+        val line = documentText(path).take(offset).count { it == '\n' } + 1
+        assertEquals(listOf("$path:$line"), landed.map { it.first })
+        assertFalse("landed on the use itself", landed.single().second == myFixture.caretOffset - 1)
+    }
+
+    private fun documentText(path: String): String =
+        FileDocumentManager.getInstance().getDocument(myFixture.findFileInTempDir(path))!!.text
 
     private fun inProvider(quoted: String, provider: String = "", user: String = ""): String =
         "defmodule Lib do\n  def trim_it(x), do: x\n  def trim_too(x), do: x\nend\n\n" +
