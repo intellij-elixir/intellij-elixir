@@ -70,7 +70,7 @@ private fun recoverLocalFile(file: VirtualFile): VirtualFile? {
 }
 
 /**
- * Builds a search scope that covers the module owning [element], its transitive
+ * Builds a search scope that covers [element]'s own file, the module owning it, its transitive
  * dependencies, and the SDK + non-SDK library sources attached to that specific module.
  *
  * Falls back to [GlobalSearchScope.allScope] when no module can be determined
@@ -129,7 +129,10 @@ fun narrowedScope(element: PsiElement, project: Project): GlobalSearchScope {
 
     val scope = moduleScope.uniteWith(sdkSourceScope).uniteWith(librarySourceScope).uniteWith(facetSdkScope)
 
-    return virtualFile?.let { compilingIn(module, it) }?.let { compiledScope(module, scope, it) } ?: scope
+    if (virtualFile == null) return scope
+
+    return compilingIn(module, virtualFile)?.let { compiledScope(module, scope, it) }
+        ?: scope.uniteWith(GlobalSearchScope.fileScope(project, virtualFile))
 }
 
 /**

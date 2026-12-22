@@ -1,12 +1,13 @@
 package org.elixir_lang.reference.resolver
 
 import com.intellij.openapi.application.WriteAction
+import org.elixir_lang.code_insight.nonDeclarationUsageCountAtCaret
+import org.elixir_lang.model.psi.config.caret
 import java.io.File
 import java.io.IOException
 
 /**
- * Code in a file Mix compiles reaches only modules defined in files Mix compiles, whatever the folder marks say; a file
- * Mix doesn't compile, a dependency's, and one under paths that can't be read keep the source folders' scope.
+ * Code in a file Mix compiles reaches only modules defined in files Mix compiles, whatever the folder marks say.
  */
 class CompiledScopeTest : CompiledScopeTestCase() {
     fun testCompiledCodeDoesNotResolveAModuleInPriv() {
@@ -325,6 +326,17 @@ class CompiledScopeTest : CompiledScopeTestCase() {
         assertEquals("lib/shop/order.ex:1", destinations(TEST, "Shop.Or<caret>der.new"))
     }
 
+    fun testFindUsagesInAnUnmarkedScriptCountsItsOwnMODULE() = assertItsOwnUsagesAreFound("priv/repo/helper.exs")
+
+    fun testFindUsagesInAnUnmarkedSpecCountsItsOwnMODULE() = assertItsOwnUsagesAreFound("spec/helper_spec.exs")
+
+    fun testAnUnmarkedScriptDoesNotReachAnotherOutsideTheMarkedFolders() {
+        shop(MIX_EXS)
+        add("priv/repo/helper.exs", "defmodule Helper do\n  def migrate, do: Shop.Repo.Migrations.CreateX.change()\nend\n")
+
+        assertEquals("none", destinations("priv/repo/helper.exs", "Shop.Repo.Migrations.Create<caret>X"))
+    }
+
     fun testCompiledCodeUnderUnknownPathsKeepsTodaysScope() {
         shop(
             "defmodule Shop.MixProject do\n  use Mix.Project\n  def project, do: [app: :shop, elixirc_paths: Paths.all()]\nend\n",
@@ -402,6 +414,15 @@ class CompiledScopeTest : CompiledScopeTestCase() {
     private fun mixProject(app: String, keywords: String = "", functions: String = "") =
         "defmodule ${app.replaceFirstChar { it.uppercase() }}.MixProject do\n  use Mix.Project\n" +
             "  def project, do: [app: :$app$keywords]\n$functions" + "end\n"
+
+    /** Find Usages from `__MODULE__` in the module [path] defines lists it and the use of the module's name. */
+    private fun assertItsOwnUsagesAreFound(path: String) {
+        shop(MIX_EXS)
+        add(path, "defmodule Helper do\n  def name, do: __MODULE__\n  def go, do: Helper.name()\nend\n")
+        myFixture.caret(path, "__MOD<caret>ULE__")
+
+        assertEquals(2, myFixture.nonDeclarationUsageCountAtCaret(project))
+    }
 
     private companion object {
         const val SUPPORT = "test/support/support.ex"
