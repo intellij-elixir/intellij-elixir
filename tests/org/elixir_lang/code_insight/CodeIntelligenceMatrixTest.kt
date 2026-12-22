@@ -1550,7 +1550,10 @@ private class Group(val scenario: Scenario) {
         for ((target, targetDefinition) in together.toList()) {
             for (delegator in scenario.modules.filter { it.delegateTo == target.module && it.delegateAs == null }) {
                 delegator.definitions
-                    .filter { it.name == targetDefinition.name && delegatedTarget(delegator, it) === target }
+                    .filter {
+                        it.name == targetDefinition.name && delegatedTarget(delegator, it) === target &&
+                            it.maxArity in targetDefinition.minArity..targetDefinition.maxArity
+                    }
                     .forEach { add(delegator, it) }
             }
         }
