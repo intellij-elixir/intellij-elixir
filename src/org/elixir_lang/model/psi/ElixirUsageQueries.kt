@@ -253,19 +253,17 @@ internal object ElixirUsageQueries {
             queries += usageQueries(project, target, LocalSearchScope(mirror))
         }
 
-        // The per-symbol mappers anchor each usage to the mirror element's `containingFile` - the
-        // in-memory mirror `ElixirFile`, which has no editor document/VirtualFile. The usage view cannot
-        // map such usages to real lines, so they all collapse onto a single line. Re-anchor them to the
-        // navigable compiled BEAM file (the mirror's `originalFile`): the mirror text is byte-for-byte the
-        // decompiled editor's document text, so the absolute offsets are identical and now resolve to the
-        // correct decompiled-editor lines - exactly like Go To Declaration.
-        // A use in a documentation example is found in a fragment of the mirror, so its range is read in the host.
+        // The per-symbol mappers anchor each usage to the in-memory mirror `ElixirFile`, which has no editor
+        // document/VirtualFile. The usage view cannot map such usages to real lines, so they all collapse onto a
+        // single line. Re-anchor them to the navigable compiled BEAM file (the mirror's `originalFile`): the mirror
+        // text is byte-for-byte the decompiled editor's document text, so the absolute offsets are identical and now
+        // resolve to the correct decompiled-editor lines - exactly like Go To Declaration.
         return queries.map { query ->
             query.mapping { usage: Usage ->
-                if (usage is ElixirPsiUsage && liesInMirror(usage.file)) {
+                if (usage is ElixirPsiUsage && usage.file === mirror) {
                     ElixirPsiUsage(
                         compiledFile,
-                        injectedLanguageManager.injectedToHost(usage.file, usage.range),
+                        usage.range,
                         usage.declaration,
                         usage.usageType,
                         usage.usageTextByName,

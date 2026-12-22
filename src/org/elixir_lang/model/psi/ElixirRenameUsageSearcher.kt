@@ -63,9 +63,11 @@ internal class ElixirRenameUsageSearcher : RenameUsageSearcher {
         val option = "as: ${InspectAtom.literal(delegation.name)}"
         val heading = heading(option, delegation.owner.functionName(delegation.name, delegation.arity), gaining.reason)
 
+        val (file, range) = onHost(delegation.file, TextRange(offset, offset))
+
         return AsInsertionRenameUsage(
-            delegation.file,
-            TextRange(offset, offset),
+            file,
+            range,
             ", $option",
             headings.getOrPut(heading) { UsageType { heading } }
         )

@@ -1,6 +1,7 @@
 package org.elixir_lang.model.psi
 
 import com.intellij.find.usages.api.PsiUsage
+import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.model.Pointer
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
@@ -47,18 +48,31 @@ class ElixirPsiUsage(
             usageType: UsageType? = null,
             usageTextByName: ((String) -> String)? = null,
             keptByRename: Boolean = false
-        ): ElixirPsiUsage =
-            if (element is PsiFile) {
-                ElixirPsiUsage(element, rangeInElement, declaration, usageType, usageTextByName, keptByRename)
-            } else {
-                ElixirPsiUsage(
-                    element.containingFile,
-                    rangeInElement.shiftRight(element.textRange.startOffset),
-                    declaration,
-                    usageType,
-                    usageTextByName,
-                    keptByRename
-                )
-            }
+        ): ElixirPsiUsage {
+            val (file, range) =
+                if (element is PsiFile) {
+                    element to rangeInElement
+                } else {
+                    element.containingFile to rangeInElement.shiftRight(element.textRange.startOffset)
+                }
+            // A host can carry two injected languages, and a pointer into one fragment can restore into the other.
+            val (hostFile, hostRange) = onHost(file, range)
+
+            return ElixirPsiUsage(
+                hostFile,
+                hostRange,
+                declaration,
+                usageType,
+                usageTextByName,
+                keptByRename
+            )
+        }
     }
+}
+
+/** [range] of [file] in the file that hosts it, which is [file] itself where [file] is no injected fragment. */
+internal fun onHost(file: PsiFile, range: TextRange): Pair<PsiFile, TextRange> {
+    val manager = InjectedLanguageManager.getInstance(file.project)
+
+    return manager.getTopLevelFile(file) to manager.injectedToHost(file, range)
 }
