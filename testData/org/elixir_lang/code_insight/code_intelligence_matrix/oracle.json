@@ -606662,12 +606662,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_def_x_two_quotes_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_def_x_two_quotes_hidden"
             }
           ],
           "delegateAs": null,
@@ -606775,12 +606769,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_def_x_two_quotes_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_def_x_two_quotes_hidden"
             }
           ],
           "delegateAs": null,
@@ -607893,12 +607881,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_def_x_use_injected_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_def_x_use_injected_hidden"
             }
           ],
           "delegateAs": null,
@@ -608006,12 +607988,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_def_x_use_injected_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_def_x_use_injected_hidden"
             }
           ],
           "delegateAs": null,
@@ -609119,12 +609095,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_def_x_use_injected_defaults_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_def_x_use_injected_defaults_hidden"
             }
           ],
           "delegateAs": null,
@@ -612474,12 +612444,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defp_x_two_quotes_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defp_x_two_quotes_hidden"
             }
           ],
           "delegateAs": null,
@@ -613008,12 +612972,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defp_x_use_injected_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defp_x_use_injected_hidden"
             }
           ],
           "delegateAs": null,
@@ -613500,12 +613458,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defp_x_use_injected_defaults_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defp_x_use_injected_defaults_hidden"
             }
           ],
           "delegateAs": null,
@@ -619965,12 +619917,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defmacro_x_two_quotes_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defmacro_x_two_quotes_hidden"
             }
           ],
           "delegateAs": null,
@@ -620078,12 +620024,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defmacro_x_two_quotes_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defmacro_x_two_quotes_hidden"
             }
           ],
           "delegateAs": null,
@@ -620846,12 +620786,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defmacro_x_use_injected_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defmacro_x_use_injected_hidden"
             }
           ],
           "delegateAs": null,
@@ -620959,12 +620893,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defmacro_x_use_injected_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defmacro_x_use_injected_hidden"
             }
           ],
           "delegateAs": null,
@@ -621891,12 +621819,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defmacro_x_use_injected_defaults_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defmacro_x_use_injected_defaults_hidden"
             }
           ],
           "delegateAs": null,
@@ -626493,12 +626415,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defguard_x_two_quotes_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defguard_x_two_quotes_hidden"
             }
           ],
           "delegateAs": null,
@@ -626606,12 +626522,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defguard_x_two_quotes_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defguard_x_two_quotes_hidden"
             }
           ],
           "delegateAs": null,
@@ -627374,12 +627284,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defguard_x_use_injected_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defguard_x_use_injected_hidden"
             }
           ],
           "delegateAs": null,
@@ -627487,12 +627391,6 @@
               "maxArity": 1,
               "minArity": 1,
               "name": "ex_dbgi_defguard_x_use_injected_chained"
-            },
-            {
-              "clauses": 1,
-              "maxArity": 1,
-              "minArity": 1,
-              "name": "ex_dbgi_defguard_x_use_injected_hidden"
             }
           ],
           "delegateAs": null,

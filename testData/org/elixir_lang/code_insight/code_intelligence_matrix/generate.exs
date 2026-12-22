@@ -3624,7 +3624,10 @@ defmodule Matrix do
       "delegateAs" => form[:as],
       # Under `if`/`else` only the `if`'s definition is compiled, and so only it is defined.
       "definitions" =>
-        Enum.map(if(form[:branches], do: Enum.take(definitions, 1), else: definitions) ++ injected(form, :definitions), &definition(&1, backing.language)),
+        if(form[:branches], do: Enum.take(definitions, 1), else: definitions)
+        |> Kernel.++(injected(form, :definitions))
+        |> Enum.map(&definition(&1, backing.language))
+        |> in_code(if(backing.compiled, do: binary)),
       "declarations" =>
         cond do
           # A user of a `use` declares nothing itself: what it defines is written in the quotes it uses.
@@ -3640,6 +3643,15 @@ defmodule Matrix do
       docs = if form[:delegate], do: function_docs(binary), else: []
       if docs == [], do: record, else: Map.put(record, "docs", docs)
     end)
+  end
+
+  # The compiler drops an unused private function from the code, so a `.beam`'s mirror has no head for it.
+  defp in_code(definitions, nil), do: definitions
+
+  defp in_code(definitions, binary) do
+    {:beam_file, _, _, _, _, code} = :beam_disasm.file(binary)
+    names = MapSet.new(code, fn {:function, name, _, _, _} -> name |> Atom.to_string() |> String.replace_prefix("MACRO-", "") |> nfc() end)
+    Enum.filter(definitions, &(nfc(&1["name"]) in names))
   end
 
   # Each function `Code.fetch_docs/1` has a doc for. A `defdelegate` without an `@doc` of its own has none there, only

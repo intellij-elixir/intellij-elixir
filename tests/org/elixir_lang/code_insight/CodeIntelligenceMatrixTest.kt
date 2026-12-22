@@ -2132,7 +2132,6 @@ private class Group(val scenario: Scenario) {
     /** Every feature asks at the same place, so the file is opened once per group. */
     private fun openAt(place: Place) {
         if (opened) return
-        opened = true
         // `createAndSetEditor` makes a new editor per open and closes none, so a fixture reused across places
         // accumulates one for every open it has ever done.
         FileEditorManager.getInstance(project).let { manager -> manager.openFiles.forEach(manager::closeFile) }
@@ -2176,6 +2175,8 @@ private class Group(val scenario: Scenario) {
         }
 
         myFixture.editor.caretModel.moveToOffset(offset + 1)
+        // Only once the caret is in place, or a later feature here would ask at the previous place.
+        opened = true
     }
 
     private fun checkAtNameStart(feature: Feature, binding: Binding?, name: String?) {
