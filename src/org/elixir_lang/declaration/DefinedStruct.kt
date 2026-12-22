@@ -25,8 +25,11 @@ sealed interface DefinedStruct {
     }
 
     companion object {
-        /** The struct with [fields]: an exception's where `defexception` put `__exception__` among them. */
+        /** The field `defexception` adds to those written for it. */
+        const val EXCEPTION_FIELD = "__exception__"
+
+        /** The struct with [fields]: an exception's where `defexception` put [EXCEPTION_FIELD] among them. */
         fun of(fields: List<StructField>): DefinedStruct =
-            if (fields.any { it.name == "__exception__" }) Exception(fields) else Struct(fields)
+            if (fields.any { it.name == EXCEPTION_FIELD }) Exception(fields) else Struct(fields)
     }
 }

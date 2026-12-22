@@ -146,7 +146,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
 
     /**
      * Where [use] is read: where it is written, but a link where the module it names is written in source, else where
-     * the link is written; a link in a `.beam`'s docs is read in the `.beam`'s decompiled source.
+     * the link is written ([sourceAt]).
      */
     private fun readAt(use: Use): PsiElement =
         when (use) {
@@ -154,11 +154,12 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
             is Use.Specified -> use.head
             is Use.Remote -> use.atom
             is Use.Link ->
-                use.entrance.takeIf { it.containingFile is ElixirFile }
-                    ?: (use.context as? PsiCompiledElement)?.mirror
-                    ?: use.context
+                use.entrance.takeIf { it.containingFile is ElixirFile } ?: sourceAt(use.context)
             is Use.Tag -> use.tag
         }
+
+    /** Where code or docs at [element] are written: in a `.beam`, its decompiled source. */
+    private fun sourceAt(element: PsiElement): PsiElement = (element as? PsiCompiledElement)?.mirror ?: element
 
     /**
      * [use]'s answer: what [reach] reaches where [element] is, its file expanded with its SDK's inputs; marked by the env
@@ -1180,7 +1181,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     override fun definedStruct(module: String, position: PsiElement): DefinedStruct {
         ThreadingAssertions.assertReadAccess()
 
-        return at(position, readsEnv = false)?.let { definedStruct(it, module) } ?: DefinedStruct.Unknown
+        return at(sourceAt(position), readsEnv = false)?.let { definedStruct(it, module) } ?: DefinedStruct.Unknown
     }
 
     /**
