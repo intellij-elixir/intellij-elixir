@@ -116,8 +116,9 @@ internal fun UsefulTestCase.removeTheDistribution() {
 
 /** Deletes [home] on disk and refreshes its folder, as an uninstall seen by the IDE. */
 internal fun deleteOnDisk(home: String) {
-    // An index scan still reading the home when it goes logs an error, though its retry succeeds.
+    // An index scan or the SDK watch still reading the home when it goes logs an error, though its retry succeeds.
     IndexingTestUtil.waitUntilIndexesAreReadyInAllOpenedProjects()
+    SdkFixtures.watchSettles("the SDK watch is done with $home before it is deleted")
     val parent = LocalFileSystem.getInstance().refreshAndFindFileByPath(File(home).parent)!!
     assertTrue("deleted $home", FileUtil.delete(File(home)))
     VfsUtil.markDirtyAndRefresh(false, false, true, parent)
