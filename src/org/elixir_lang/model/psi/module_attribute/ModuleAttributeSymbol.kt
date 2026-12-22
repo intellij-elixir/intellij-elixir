@@ -112,8 +112,9 @@ class ModuleAttributeSymbol(
             }
                 .firstNotNullOfOrNull { module -> CanonicallyNamedImpl.identityOrName(module)?.let { module to it } }
 
+        /** The declaration whose name [range] of [file] is. */
         @RequiresReadLock
-        private fun declaration(file: PsiFile, range: TextRange): AtUnqualifiedNoParenthesesCall<*>? =
+        internal fun declaration(file: PsiFile, range: TextRange): AtUnqualifiedNoParenthesesCall<*>? =
             generateSequence(file.findElementAt(range.startOffset)) { it.parent }
                 .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
                 .firstOrNull { declaration ->

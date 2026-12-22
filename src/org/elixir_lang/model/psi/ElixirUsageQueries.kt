@@ -1452,10 +1452,7 @@ internal object ElixirUsageQueries {
         override fun processResults(consumer: Processor<in PsiUsage>): Boolean =
             ReadAction.nonBlocking(JCallable {
                 val symbol = symbolPointer.dereference() ?: return@JCallable true
-                val declaration = generateSequence(symbol.file.findElementAt(symbol.range.startOffset)) { it.parent }
-                    .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-                    .firstOrNull { it.atIdentifier.identifierTextRange() == symbol.range }
-                    ?: return@JCallable true
+                val declaration = ModuleAttributeSymbol.declaration(symbol.file, symbol.range) ?: return@JCallable true
                 val modular = CallDefinitionClause.enclosingModularMacroCall(declaration) ?: return@JCallable true
                 val seen = mutableSetOf<TextRange>(declaration.atIdentifier.textRange)
 
