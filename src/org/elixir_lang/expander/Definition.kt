@@ -196,13 +196,49 @@ internal fun define(
             run.compiling[env.module]?.isStatement(node) == true,
             // `elixir_def:store_definition/5`: a head with unquotes or from a quote isn't checked for clauses.
             checksClauses = !unquotes && !hasMetaKey(extractGuards(head).first.meta, "context"),
-            injectedBy = run.injecting?.takeIf { builtBy(node, it) },
+            injectedBy = run.injecting?.takeIf { builtBy(node, it) && !isCallersDefinition(node, head, it, run) },
             followed = run.compiling[env.module]?.statements?.follows(node) == true,
         )
 
         // Not built: Elixir's `:elixir_def.store_definition/5` call; the body is queued, not expanded here.
         Expansion.Expanded(s, e, NODE, run.ast { node })
     }
+}
+
+/**
+ * Whether what [node], in [by]'s output, defines is the caller's own: [head] is one of [by]'s arguments, or is rebuilt at
+ * the place of one, with its name and argument count.
+ */
+private fun isCallersDefinition(node: ElixirAst, head: ElixirAst, by: ElixirAst.Call, run: Run): Boolean {
+    // A `def*` the caller wrote, which the macro rebuilt, stays injected, so that it is placed at itself and not at [by].
+    if (run.placedAt[node].let { it is Place.Written && it.file == null && by.meta.origin.contains(it.origin) }) return false
+
+    val defined = extractGuards(head).first as? ElixirAst.Call ?: return false
+
+    if (!builtBy(defined, by)) return true
+
+    val place = run.placedAt[defined] as? Place.Written ?: return false
+
+    if (place.file != null) return false
+
+    // The walk starts at the last root, so reversed: the head before the body.
+    eachNodeOnce(by.arguments.orEmpty().asReversed()) { written ->
+        if (written is ElixirAst.Call && written.meta.origin == place.origin && isSameHead(written, defined)) return true
+    }
+
+    return false
+}
+
+private fun isSameHead(written: ElixirAst.Call, defined: ElixirAst.Call): Boolean {
+    val name = defined.callee
+    val writtenName = written.callee
+
+    return written.arguments.orEmpty().size == defined.arguments.orEmpty().size &&
+        if (name is ElixirAst.Literal.Atom) {
+            (writtenName as? ElixirAst.Literal.Atom)?.name == name.name
+        } else {
+            writtenName.meta.origin == name.meta.origin
+        }
 }
 
 /**
@@ -1092,8 +1128,8 @@ internal fun storeDefinition(
 /**
  * [definition], [unquoted] as the `def` ran it, stored as [name] and [arity] with [defaults] defaults: the kind of the
  * error the store raises, if any.
- * A definition whose `def*` call a macro's output built is recorded as injected by the call that injected it, and
- * placed where its `def*` call was built.
+ * A definition with a [Pending.Definition.injectedBy] is recorded as injected by that call, and placed where its `def*`
+ * call was built.
  */
 private fun store(
     definition: Pending.Definition,
